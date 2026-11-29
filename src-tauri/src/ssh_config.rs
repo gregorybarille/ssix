@@ -677,16 +677,16 @@ fn expand_include(arg: &str, home: &Path) -> Result<Vec<PathBuf>, String> {
             let Ok(entries) = fs::read_dir(dir) else {
                 continue;
             };
-            let mut names: Vec<String> = entries
+            let names = entries
                 .flatten()
                 .map(|e| e.file_name().to_string_lossy().into_owned())
                 .filter(|name| !name.starts_with('.') || part.starts_with('.'))
                 .filter(|name| wildcard_match(&part, name))
-                .filter(|name| last || dir.join(name).is_dir())
-                .collect();
-            names.sort();
-            next.extend(names.into_iter().map(|name| dir.join(name)));
+                .filter(|name| last || dir.join(name).is_dir());
+            next.extend(names.map(|name| dir.join(name)));
         }
+        // Sorted before a cut below, so what is kept is what would be read first.
+        next.sort_by_cached_key(glob_order);
         if next.len() > MAX_FILES + 1 {
             // Folders cut here would drop their files without a word.
             if !last {
@@ -701,7 +701,18 @@ fn expand_include(arg: &str, home: &Path) -> Result<Vec<PathBuf>, String> {
         current = next;
     }
     current.retain(|path| path.exists());
+    current.sort_by_cached_key(glob_order);
     Ok(current)
+}
+
+/// What glob(3) sorts by: the whole path as text, not names folder by folder,
+/// so `prod-eu/config` is before `prod/config`; the first value of an option
+/// wins. With `/` between the parts on every system, since `\` sorts after
+/// the digits and capitals that `/` sorts before.
+#[allow(clippy::ptr_arg)]
+fn glob_order(path: &PathBuf) -> String {
+    path.to_string_lossy()
+        .replace(std::path::MAIN_SEPARATOR, "/")
 }
 
 struct Reader<'a> {
@@ -1799,6 +1810,22 @@ mod tests {
         let config = ParsedConfig::read(&main, &home.0).unwrap();
         assert_eq!(aliases(&config), ["play", "work"]);
         assert!(config.notices.is_empty(), "{:?}", config.notices);
+    }
+
+    #[test]
+    fn files_under_a_wildcard_folder_are_read_in_the_order_of_their_whole_path() {
+        let home = TempHome::new();
+        home.write(".ssh/d/prod/config", "Host x\n  Port 1001\n");
+        home.write(".ssh/d/prod-eu/config", "Host x\n  Port 1002\n");
+        home.write(".ssh/d/prod.old/config", "Host x\n  Port 1003\n");
+        home.write(".ssh/d/prod2/config", "Host x y\n  Port 1004\n");
+        home.write(".ssh/d/prod/extra", "Host y\n  Port 1005\n");
+        let main = home.write(".ssh/config", "Include d/*/*\n");
+        let config = ParsedConfig::read(&main, &home.0).unwrap();
+        // What `ssh -G` answers: '-' and '.' sort before '/', and '2' after it,
+        // on Windows too.
+        assert_eq!(single(&config.resolve("x").port).as_deref(), Some("1002"));
+        assert_eq!(single(&config.resolve("y").port).as_deref(), Some("1005"));
     }
 
     #[test]

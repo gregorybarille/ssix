@@ -28,6 +28,8 @@ interface InstallKeyDialogProps {
   onSuccess?: () => void;
   /** Told while an install is under way, so the caller can keep this dialog. */
   onBusyChange?: (busy: boolean) => void;
+  /** False once the defaults are another target's: the fields then stay as they are. */
+  followDefaults?: boolean;
 }
 
 /**
@@ -46,6 +48,7 @@ export function InstallKeyDialog({
   defaultUsername,
   onSuccess,
   onBusyChange,
+  followDefaults = true,
 }: InstallKeyDialogProps) {
   const [host, setHost] = useState("");
   // Port is held as a controlled string (per AGENTS.md "Port number
@@ -150,12 +153,13 @@ export function InstallKeyDialog({
   // The form beside this panel stays live: a host corrected there is followed
   // here, without touching the password already typed.
   useEffect(() => {
+    if (!followDefaults) return;
     setHost(defaultHost ?? "");
     setPort(String(defaultPort ?? 22));
     setUsername(defaultUsername ?? "");
     // As for an edit made here: another target is no longer "installed".
     setDismissedEpoch(successEpochRef.current);
-  }, [defaultHost, defaultPort, defaultUsername]);
+  }, [defaultHost, defaultPort, defaultUsername, followDefaults]);
 
   useEffect(() => {
     if (open) {

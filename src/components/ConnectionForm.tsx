@@ -1,6 +1,6 @@
 import { errorMessage } from "@/lib/errors";
 import { log as appLog } from "@/lib/log";
-import { useActionState, useState, useEffect, useRef } from "react";
+import { useActionState, useState, useEffect, useRef, useCallback } from "react";
 import {
   Connection,
   ConnectionAdvanced,
@@ -326,6 +326,10 @@ export function ConnectionForm({
   // into state, so it can never be a stale snapshot of the previous render.
   const baselineRef = useRef<string>("");
   const loadedFolderRef = useRef<string | undefined>(undefined);
+  const installBusyRef = useRef(false);
+  const noteInstallBusy = useCallback((busy: boolean) => {
+    installBusyRef.current = busy;
+  }, []);
   useEffect(() => {
     const init = initialFormState(connection, isClone);
     loadedFolderRef.current = init.advanced.folder;
@@ -342,6 +346,10 @@ export function ConnectionForm({
     setInlinePassphrase(EMPTY_INLINE.inlinePassphrase);
     setInlineCredentialName(EMPTY_INLINE.inlineCredentialName);
     setSaveCredential(EMPTY_INLINE.saveCredential);
+    // The install panel belongs to the connection it was opened from. One with
+    // an install under way stays to show its result, on the target it has.
+    if (open && installBusyRef.current) setInstallStale(true);
+    else setInstallFor(null);
     baselineRef.current = serializeFormState({ ...init, ...EMPTY_INLINE });
   }, [connection, open, isClone]);
 
@@ -706,6 +714,7 @@ export function ConnectionForm({
   // The credential the install panel was opened for: picking another one in the
   // form must neither remount it mid-install nor show its result as the other's.
   const [installFor, setInstallFor] = useState<Credential | null>(null);
+  const [installStale, setInstallStale] = useState(false);
 
   const saveCredentialFields = (
     method: "password" | "ssh_key",
@@ -765,7 +774,10 @@ export function ConnectionForm({
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => setInstallFor(selectedCredential)}
+            onClick={() => {
+              setInstallFor(selectedCredential);
+              setInstallStale(false);
+            }}
           >
             <UploadCloud className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
             Install on remote
@@ -775,6 +787,8 @@ export function ConnectionForm({
               open
               onOpenChange={(open) => !open && setInstallFor(null)}
               credentialId={installFor.id}
+              onBusyChange={noteInstallBusy}
+              followDefaults={!installStale}
               defaultHost={form.host}
               defaultPort={parsePort(portInputs.port).value ?? form.port}
               defaultUsername={installFor.username}
