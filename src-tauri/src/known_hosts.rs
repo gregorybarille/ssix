@@ -112,7 +112,8 @@ fn prefer_recorded_key_types_in(
 ) -> Result<Option<String>, String> {
     let recorded = {
         let _guard = KNOWN_HOSTS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        recorded_keys(&load(session, path)?, &entry_name(host, port))?.keys
+        let hosts = load(session, path)?;
+        recorded_keys(&hosts, &name_on_record(&hosts, host, port)?)?.keys
     };
     let supported = session
         .supported_algs(MethodType::HostKey)
@@ -159,13 +160,26 @@ pub fn fingerprint(session: &Session) -> String {
         .unwrap_or_else(|| "unknown".to_string())
 }
 
-/// OpenSSH spells non-default ports as `[host]:port`.
+/// OpenSSH spells non-default ports as `[host]:port`. So is a name of one or
+/// two characters spelt here: libssh2 reads a line back only when its name is
+/// longer, and a key that is not read back is never checked again.
 fn entry_name(host: &str, port: u16) -> String {
-    if port == 22 {
+    if port == 22 && host.len() > 2 {
         host.to_string()
     } else {
         format!("[{}]:{}", host, port)
     }
+}
+
+/// The name to look `host:port` up by. A hashed line holds the plain name
+/// whatever its length, and libssh2 reads it, so a short name recorded that way
+/// (`ssh-keygen -H`) is still found under it.
+fn name_on_record(hosts: &ssh2::KnownHosts, host: &str, port: u16) -> Result<String, String> {
+    let name = entry_name(host, port);
+    if name != host && port == 22 && recorded_keys(hosts, host)?.hashed {
+        return Ok(host.to_string());
+    }
+    Ok(name)
 }
 
 fn load(session: &Session, path: &Path) -> Result<ssh2::KnownHosts, String> {
@@ -206,9 +220,11 @@ pub(crate) fn check_and_record(
 ) -> Result<(), String> {
     let _guard = KNOWN_HOSTS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let _instances = lock_across_instances(path);
-    let name = entry_name(host, port);
-    let trusted = TRUSTED_FINGERPRINTS.remove(&name).map(|(_, fp)| fp);
+    let trusted = TRUSTED_FINGERPRINTS
+        .remove(&entry_name(host, port))
+        .map(|(_, fp)| fp);
     let mut hosts = load(session, path)?;
+    let name = name_on_record(&hosts, host, port)?;
     let refusal = match (lookup(&hosts, &name, key)?, trusted) {
         (Lookup::Match, _) => return Ok(()),
         // Trusting replaces entries by name, which a hashed line hides, so
@@ -260,6 +276,15 @@ pub(crate) fn check_and_record(
         .add(&name, key, "", format)
         .map_err(|e| format!("known_hosts add failed: {}", e))?;
     persist(&hosts, path)?;
+    // A name the file cannot give back (a comma in it, say) would be a first use
+    // every time, with any key accepted: no connection is better than that.
+    if !matches!(lookup(&load(session, path)?, &name, key)?, Lookup::Match) {
+        return Err(format!(
+            "The host key for {}:{} cannot be recorded under that host name, so a changed \
+             key would never be noticed. The connection was not made.",
+            host, port
+        ));
+    }
     crate::logs::log_local(
         "info",
         "ssh",
@@ -481,6 +506,24 @@ mod tests {
     }
 
     #[test]
+    fn a_changed_key_is_refused_for_a_host_with_a_very_short_name() {
+        for host in ["pi", "x"] {
+            let path = temp_path(&format!("short-{host}"));
+            check(&path, host, 22, b"key-one").unwrap();
+            check(&path, host, 22, b"key-one").unwrap();
+            let err = check(&path, host, 22, b"key-two").unwrap_err();
+            assert!(err.starts_with(MISMATCH_PREFIX), "{host}: {err}");
+        }
+    }
+
+    #[test]
+    fn a_host_name_the_file_cannot_give_back_is_refused_not_trusted_every_time() {
+        let path = temp_path("unreadable-name");
+        let err = check(&path, "a,b", 22, b"key-one").unwrap_err();
+        assert!(err.contains("cannot be recorded"), "got: {err}");
+    }
+
+    #[test]
     fn changed_key_is_refused_with_machine_readable_prefix() {
         let path = temp_path("mismatch");
         check(&path, "example.com", 22, b"key-one").unwrap();
@@ -545,6 +588,17 @@ mod tests {
 
     /// A server asked for a hashed line's key type first presents the key
     /// that line holds, not one libssh2 happens to prefer.
+    #[test]
+    fn a_short_name_on_a_hashed_line_is_still_checked_against_it() {
+        let path = temp_path("hashed-short");
+        let line = "|1|AAECAwQFBgcICQoLDA0ODxAREhM=|8lhxvQJnQ8kvAILVoXVbhbWuP9A= ssh-ed25519 a2V5LW9uZQ==\n";
+        fs::write(&path, line).unwrap();
+        check(&path, "pi", 22, b"key-one").unwrap();
+        let err = check(&path, "pi", 22, b"key-two").unwrap_err();
+        assert!(err.contains("ssh-keygen -R "), "{err}");
+        assert_eq!(fs::read_to_string(&path).unwrap(), line, "nothing recorded");
+    }
+
     #[test]
     fn a_hashed_entry_puts_its_key_type_first() {
         let path = temp_path("hashed-order");

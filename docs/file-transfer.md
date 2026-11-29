@@ -44,7 +44,9 @@ code as the [Files view](sftp.md#transfers):
 - **Nothing partial under the real name.** A copy goes to a hidden `.ssix-part-<id>`
   beside its target and is renamed when complete, so a failed one leaves the old file
   as it was. If the connection is cut during an upload, that temporary file can stay
-  on the server.
+  on the server. Where the server can sync a file to disk, an upload is synced
+  before it replaces anything, and a sync that fails (a full or failing disk that
+  reports it late) ends the upload with the old file kept.
 - **Uploads need write permission on the target folder**, for the temporary file,
   even when the file itself is writable. Replacing a file also means renaming it, so a
   sticky folder such as `/tmp` refuses to replace another user's file.

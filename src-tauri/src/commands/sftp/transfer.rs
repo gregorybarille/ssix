@@ -1155,6 +1155,21 @@ impl RemoteTarget {
     }
 }
 
+/// Whether this server can sync a file, asked on the staged file while it is
+/// still empty. Not every server has the extension, and some file systems or
+/// server settings refuse the call: asked now, such a refusal cannot be taken
+/// for the disk's own failure after the data is written (full, over quota, an
+/// I/O error on storage that writes late), which is then the only report there
+/// will be, since the `close` that follows succeeds. A lost connection ends the
+/// copy: libssh2 would hand its late reply to the next file's fsync.
+fn can_sync(probe: Result<(), ssh2::Error>) -> Result<bool, ssh2::Error> {
+    match probe {
+        Ok(()) => Ok(true),
+        Err(e) if super::transport_failed(&e) => Err(e),
+        Err(_) => Ok(false),
+    }
+}
+
 /// Copy `source` to a new temporary name beside the target and return that
 /// name. If this fails, the temporary file is gone and the target untouched.
 pub(super) fn stage_upload(
@@ -1182,22 +1197,20 @@ pub(super) fn stage_upload(
             OpenType::File,
         )
         .map_err(|e| call_error("Could not create a temporary file in", &dir, &e))?;
-    let written = copy_stream_growing(source, &mut remote, on_chunk).and_then(|()| {
-        with_finish_limit(session, || {
-            // Durable before it can replace anything. Not every server has the
-            // extension. A timeout must end the copy: libssh2 would hand
-            // its late reply to the next file's fsync on this session.
-            if let Err(e) = remote.fsync() {
-                if e.code() == ssh2::ErrorCode::Session(libssh2_sys::LIBSSH2_ERROR_TIMEOUT) {
-                    let lost = call_error("Could not finish writing", &target.path, &e);
-                    return Err(Stop::Failed(lost));
+    let unfinished =
+        |e: &ssh2::Error| Stop::Failed(call_error("Could not finish writing", &target.path, e));
+    let written = can_sync(remote.fsync())
+        .map_err(|e| unfinished(&e))
+        .and_then(|syncs| {
+            copy_stream_growing(source, &mut remote, on_chunk)?;
+            with_finish_limit(session, || {
+                // Durable before it can replace anything.
+                if syncs {
+                    remote.fsync().map_err(|e| unfinished(&e))?;
                 }
-            }
-            remote
-                .close()
-                .map_err(|e| Stop::Failed(call_error("Could not finish writing", &target.path, &e)))
-        })
-    });
+                remote.close().map_err(|e| unfinished(&e))
+            })
+        });
     if let Err(stop) = written {
         limit_tidying(session);
         drop(remote);
@@ -1974,6 +1987,27 @@ mod tests {
         let server = ScriptedServer::new(&[STAGED, TARGET], &[]);
         place_staged(&server, STAGED, TARGET).unwrap();
         assert_eq!(server.files(), [TARGET]);
+    }
+
+    #[test]
+    fn a_server_that_refuses_to_sync_an_empty_file_is_not_asked_again() {
+        let sftp = |code| ssh2::Error::new(ssh2::ErrorCode::SFTP(code), "status");
+        assert!(matches!(can_sync(Ok(())), Ok(true)));
+        // No extension, a file system without fsync, a server told to refuse
+        // it, or one that answers an unknown request with a plain failure.
+        for code in [
+            libssh2_sys::LIBSSH2_FX_OP_UNSUPPORTED,
+            libssh2_sys::LIBSSH2_FX_BAD_MESSAGE,
+            libssh2_sys::LIBSSH2_FX_PERMISSION_DENIED,
+            libssh2_sys::LIBSSH2_FX_FAILURE,
+        ] {
+            assert!(
+                matches!(can_sync(Err(sftp(code))), Ok(false)),
+                "status {code}"
+            );
+        }
+        let timeout = ssh2::ErrorCode::Session(libssh2_sys::LIBSSH2_ERROR_TIMEOUT);
+        assert!(can_sync(Err(ssh2::Error::new(timeout, "timeout"))).is_err());
     }
 
     #[test]
