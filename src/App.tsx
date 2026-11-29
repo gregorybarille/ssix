@@ -328,6 +328,15 @@ function App() {
     });
   };
 
+  /** Several tabs from one menu action: one question for all that have a shell. */
+  const handleCloseTabsRequest = (tabIds: string[]) => {
+    const asked = tabs.filter((t) => tabIds.includes(t.id));
+    const live = asked.filter((t) => t.panes.some((p) => !p.error && !(p.retrying && !p.reconnect)));
+    for (const tab of asked) if (!live.includes(tab)) void closeTab(tab.id);
+    if (live.length === 1) handleCloseTabRequest(live[0].id);
+    else if (live.length > 1) dialogs.askClosePane({ kind: "tabs", tabIds: live.map((t) => t.id) });
+  };
+
   /* ----------------------------- Layout helpers ----------------------------- */
 
   const updateLayout = <K extends "connection_layout" | "credential_layout" | "tunnel_layout">(
@@ -395,6 +404,7 @@ function App() {
                 activeTabId={activeTabId}
                 onSelectTab={setActiveTabId}
                 onCloseTab={handleCloseTabRequest}
+                onCloseTabs={handleCloseTabsRequest}
                 onClosePane={(_tabId, sessionId) => handleClosePaneRequest(sessionId)}
                 onNewTab={(mode) => dialogs.openPicker(mode)}
                 onRetry={(conn, replaceSessionId) => void connect(conn, { replaceSessionId })}
@@ -571,9 +581,15 @@ function App() {
           key={dialogs.closePaneTurn}
           open={!!dialogs.confirmClosePane}
           onOpenChange={(o) => !o && dialogs.closePaneAnswered()}
-          title="Close terminal?"
+          title={
+            dialogs.confirmClosePane?.kind === "tabs"
+              ? `Close ${dialogs.confirmClosePane.tabIds.length} tabs?`
+              : "Close terminal?"
+          }
           description={
-            dialogs.confirmClosePane ? (
+            dialogs.confirmClosePane?.kind === "tabs" ? (
+              "Their sessions will be disconnected. Any unsaved work in the shells will be lost."
+            ) : dialogs.confirmClosePane ? (
               <>
                 The session for <strong>{dialogs.confirmClosePane.name}</strong> will
                 be disconnected. Any unsaved work in the shell will be lost.
@@ -586,7 +602,8 @@ function App() {
           onConfirm={async () => {
             const target = dialogs.confirmClosePane;
             if (!target) return;
-            if (target.kind === "tab") await closeTab(target.tabId);
+            if (target.kind === "tabs") await Promise.all(target.tabIds.map(closeTab));
+            else if (target.kind === "tab") await closeTab(target.tabId);
             else await closePane(target.sessionId);
           }}
         />

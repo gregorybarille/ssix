@@ -10,12 +10,18 @@ export interface ScreenshotToast {
 
 export type ClosePaneTarget =
   | { kind: "pane"; sessionId: string; name: string }
-  | { kind: "tab"; tabId: string; name: string };
+  | { kind: "tab"; tabId: string; name: string }
+  /** Several tabs closed with one menu action, and so asked about once. */
+  | { kind: "tabs"; tabIds: string[] };
 
-const sameTarget = (a: ClosePaneTarget, b: ClosePaneTarget) =>
-  a.kind === "pane"
-    ? b.kind === "pane" && a.sessionId === b.sessionId
-    : b.kind === "tab" && a.tabId === b.tabId;
+const targetKey = (target: ClosePaneTarget) =>
+  target.kind === "pane"
+    ? `pane:${target.sessionId}`
+    : target.kind === "tab"
+      ? `tab:${target.tabId}`
+      : `tabs:${target.tabIds.join()}`;
+
+const sameTarget = (a: ClosePaneTarget, b: ClosePaneTarget) => targetKey(a) === targetKey(b);
 
 const stillOpen = (target: ClosePaneTarget) =>
   useTerminalsStore
@@ -23,7 +29,9 @@ const stillOpen = (target: ClosePaneTarget) =>
     .tabs.some((tab) =>
       target.kind === "tab"
         ? tab.id === target.tabId
-        : tab.panes.some((pane) => pane.sessionId === target.sessionId),
+        : target.kind === "tabs"
+          ? target.tabIds.includes(tab.id)
+          : tab.panes.some((pane) => pane.sessionId === target.sessionId),
     );
 
 /**

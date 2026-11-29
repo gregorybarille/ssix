@@ -372,21 +372,26 @@ impl Capture {
     }
 }
 
-/// Read everything `stream` has buffered into `capture`. Returns whether
-/// any bytes arrived.
+/// How many reads one `drain` makes: with the 32 KiB buffer, a whole SSH window.
+const DRAIN_READS: usize = 64;
+
+/// Read what `stream` has buffered into `capture`. Returns whether any bytes
+/// arrived. It stops after `DRAIN_READS` reads: a script that writes faster
+/// than this reads would otherwise never let the caller see a cancel.
 fn drain(stream: &mut impl Read, capture: &mut Capture, buf: &mut [u8]) -> Result<bool, String> {
     let mut got = false;
-    loop {
+    for _ in 0..DRAIN_READS {
         match stream.read(buf) {
-            Ok(0) => return Ok(got),
+            Ok(0) => break,
             Ok(n) => {
                 capture.push(&buf[..n]);
                 got = true;
             }
-            Err(e) if e.kind() == io::ErrorKind::WouldBlock => return Ok(got),
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock => break,
             Err(e) => return Err(format!("Failed to read the script output: {}", e)),
         }
     }
+    Ok(got)
 }
 
 /// Run `body` through `interpreter` on `session`. The script is stopped at
@@ -800,6 +805,19 @@ mod tests {
 
         let mut idle = Chunks(vec![Err(io::ErrorKind::WouldBlock.into())]);
         assert!(!drain(&mut idle, &mut c, &mut buf).unwrap());
+
+        // A flood never blocks: the caller still gets its turn.
+        struct Flood(usize);
+        impl Read for Flood {
+            fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+                self.0 += 1;
+                buf.fill(b'y');
+                Ok(buf.len())
+            }
+        }
+        let mut flood = Flood(0);
+        assert!(drain(&mut flood, &mut c, &mut buf).unwrap());
+        assert_eq!(flood.0, DRAIN_READS);
 
         let mut broken = Chunks(vec![Err(io::ErrorKind::ConnectionReset.into())]);
         assert!(drain(&mut broken, &mut c, &mut buf).is_err());

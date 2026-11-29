@@ -149,7 +149,10 @@ fn run_attempt<S: Discard + Send + 'static>(
     control: &ControlRx,
     pty_size: &mut Option<(u32, u32)>,
 ) -> Attempt<S> {
-    let (tx, rx) = mpsc::channel();
+    // No room in the channel: a shell is either taken here or handed back to the
+    // helper when this side goes, and never left in a queue to be dropped. A
+    // shell must be discarded to be freed.
+    let (tx, rx) = mpsc::sync_channel(0);
     let open = Arc::clone(open);
     let cancelled = Arc::new(AtomicBool::new(false));
     let flag = Arc::clone(&cancelled);
@@ -181,11 +184,6 @@ fn run_attempt<S: Discard + Send + 'static>(
         match wait_for_user(control, Some(ATTEMPT_POLL), pty_size) {
             Some(action @ (UserAction::Close | UserAction::Cancel)) => {
                 cancelled.store(true, Ordering::SeqCst);
-                // One that arrived during the wait would be dropped with the
-                // receiver, and a shell must be discarded to be freed.
-                if let Ok(Ok(shell)) = rx.try_recv() {
-                    shell.discard();
-                }
                 return Attempt::Interrupted(action);
             }
             // Already attempting: nothing to do sooner.

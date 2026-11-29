@@ -103,6 +103,17 @@ where
     answer.recv().map_err(|_| lost())?
 }
 
+/// What a link lookup that timed out leaves behind, for a test: such a link
+/// needs a mount that does not answer.
+#[cfg(test)]
+pub(super) fn pass_over_a_timeout(session_id: &str) {
+    with_browser(session_id, |browser| {
+        browser.stale_reply.set(true);
+        Ok(())
+    })
+    .unwrap();
+}
+
 fn run_worker(mut browser: Browser, jobs: Receiver<Job>, session_id: String, keepalive: u16) {
     browser.session.set_keepalive(false, u32::from(keepalive));
     let tick = (keepalive > 0).then(|| Duration::from_secs(u64::from(keepalive)));

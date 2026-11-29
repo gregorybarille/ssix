@@ -105,6 +105,11 @@ interface CredentialSelectProps {
   error?: string;
   /** Id of the element describing an error, when the caller renders one. */
   errorId?: string;
+  /**
+   * The connection's inline credential that was not saved under a name. It is
+   * in no list, and without an item of its own the field would look empty.
+   */
+  ownCredentialId?: string;
 }
 
 /** Saved-credential picker with a "None" entry; `undefined` means none. */
@@ -118,6 +123,7 @@ export function CredentialSelect({
   testId,
   error,
   errorId,
+  ownCredentialId,
 }: CredentialSelectProps) {
   return (
     <Select
@@ -142,6 +148,11 @@ export function CredentialSelect({
             {cred.name} ({cred.username})
           </SelectItem>
         ))}
+        {ownCredentialId && (
+          <SelectItem value={ownCredentialId} data-name="This connection's own credential">
+            This connection's own credential
+          </SelectItem>
+        )}
       </SelectContent>
     </Select>
   );

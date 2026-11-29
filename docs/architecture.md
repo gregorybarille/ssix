@@ -29,7 +29,7 @@ SSIX is a Tauri v2 desktop application with a React frontend and a Rust backend.
 - `src-tauri/src/commands/` contains domain-specific Tauri commands.
 - `src-tauri/src/ssh.rs` handles shell sessions, authentication, jump host bridging (`ssh -J`), and SSH I/O loops.
 - `src-tauri/src/forwards.rs` handles port forwards (`ssh -L`, `-R`, `-D`; SOCKS5 in `forwards/socks5.rs`): `start_port_forward`, `start_remote_forward`, `start_dynamic_forward`, `ForwardStatus` and the `ssix:forward:status:{id}` event. See [Port Forwards](forwards.md). It builds on the `pub(crate)` session helpers in `ssh.rs` (`connect_endpoint`, `authenticate`, `open_authenticated_session_over_stream`, `open_hop_session`, `forward_bidi`).
-- `src-tauri/src/known_hosts.rs` verifies server host keys (trust-on-first-use) against `~/.ssix/known_hosts`.
+- `src-tauri/src/known_hosts.rs` verifies server host keys (trust-on-first-use) against `~/.ssix/known_hosts`. Each check, which may record a key, holds a file lock on `known_hosts.lock` beside it (waiting at most 2 s for it), so two running SSIX do not overwrite each other's new entry.
 - `src-tauri/src/reconnect.rs` and `src-tauri/src/session_log.rs` hold a shell worker's auto-reconnect and session log (see [session-resilience.md](session-resilience.md)).
 - `src-tauri/src/remote_script.rs` runs a saved script on an authenticated session (see Script Runs).
 - `src-tauri/src/ssh_config.rs` reads OpenSSH client config files for `commands/import_config.rs`, and gives `resolve_endpoint` the `HostName` of a host alias each time it connects (see [Import from SSH config](ssh-config-import.md)).

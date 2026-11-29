@@ -18,6 +18,14 @@ env:
   RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || github.ref_name }}
 
 jobs:
+  # Lint, audits, generated files and the live SSH tests: a tag does not start
+  # the Test workflow on its own, and may sit on a commit it never ran on.
+  checks:
+    name: Checks
+    uses: ./.github/workflows/test.yml
+    with:
+      ref: refs/tags/${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || github.ref_name }}
+
   windows-tests:
     name: Windows Tests
     runs-on: windows-latest
@@ -214,6 +222,7 @@ jobs:
     permissions:
       contents: write
     needs:
+      - checks
       - windows-tests
       - windows-build
       - macos-tests

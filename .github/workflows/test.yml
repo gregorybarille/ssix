@@ -5,6 +5,13 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # The release runs these checks on its tag before it publishes.
+  workflow_call:
+    inputs:
+      ref:
+        description: "What to check out; empty for the commit that started the run"
+        type: string
+        default: ""
 
 # Jobs only read the repository; the audit job adds what it needs.
 permissions:
@@ -16,6 +23,8 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
       - uses: actions/setup-node@v5
         with:
           node-version: "26"
@@ -30,6 +39,8 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
       - name: Install Tauri system dependencies
         run: |
           sudo apt-get update
@@ -81,6 +92,8 @@ jobs:
       SSIX_LIVE_PLATFORM: windows
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
       # The release runs these on Windows too, so a failure here would only
       # show up at release time.
       - uses: actions/setup-node@v5
@@ -132,6 +145,8 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo install cargo-audit --locked
       # From the repo root, where cargo audit reads the ignore list (.cargo/audit.toml).

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { CredentialList } from "@/components/CredentialList";
 import { Credential } from "@/types";
 
@@ -149,5 +149,25 @@ describe("CredentialList", () => {
     // Only the ssh_key credential should have an install button
     const installBtns = screen.getAllByRole("button", { name: /^Install public key for / });
     expect(installBtns).toHaveLength(1);
+  });
+
+  it("opens no other row's install while one is under way, which would drop its result", async () => {
+    const { invoke } = await import("@tauri-apps/api/core");
+    let finish: (v: undefined) => void = () => {};
+    vi.mocked(invoke).mockImplementationOnce(() => new Promise<undefined>((res) => { finish = res; }));
+    const keys: Credential[] = [
+      { id: "k1", name: "key-one", username: "root", type: "ssh_key" },
+      { id: "k2", name: "key-two", username: "root", type: "ssh_key" },
+    ];
+    render(<CredentialList credentials={keys} onEdit={vi.fn()} onDelete={vi.fn()} />);
+    const other = screen.getByRole("button", { name: "Install public key for key-two on a remote host" });
+    fireEvent.click(screen.getByRole("button", { name: "Install public key for key-one on a remote host" }));
+    fireEvent.change(screen.getByLabelText(/^Host/i), { target: { value: "a.example" } });
+    fireEvent.change(screen.getByLabelText(/One-time Password/i), { target: { value: "p" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Install$/i }));
+
+    await waitFor(() => expect(other).toBeDisabled());
+    finish(undefined);
+    await waitFor(() => expect(other).toBeEnabled());
   });
 });

@@ -695,9 +695,17 @@ export function ConnectionForm({
     : "New Connection";
 
   const selectedCredential = credentials.find((c) => c.id === form.credential_id);
+  // What the saved connection uses and no list holds: its own inline credential.
+  const savedCredentialId = connection?.credential_id;
+  const ownCredentialId =
+    savedCredentialId && !credentials.some((c) => c.id === savedCredentialId)
+      ? savedCredentialId
+      : undefined;
   const canInstallKey =
     selectedCredential?.type === "ssh_key" && form.host.trim().length > 0;
-  const [installOpen, setInstallOpen] = useState(false);
+  // The credential the install panel was opened for: picking another one in the
+  // form must neither remount it mid-install nor show its result as the other's.
+  const [installFor, setInstallFor] = useState<Credential | null>(null);
 
   const saveCredentialFields = (
     method: "password" | "ssh_key",
@@ -737,6 +745,7 @@ export function ConnectionForm({
         required
         credentials={credentials}
         value={form.credential_id}
+        ownCredentialId={ownCredentialId}
         onChange={(credential_id) => {
           setForm({ ...form, credential_id });
           clearFieldError("credential_id");
@@ -756,19 +765,21 @@ export function ConnectionForm({
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => setInstallOpen(true)}
+            onClick={() => setInstallFor(selectedCredential)}
           >
             <UploadCloud className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
             Install on remote
           </Button>
-          <InstallKeyDialog
-            open={installOpen}
-            onOpenChange={setInstallOpen}
-            credentialId={selectedCredential.id}
-            defaultHost={form.host}
-            defaultPort={parsePort(portInputs.port).value ?? form.port}
-            defaultUsername={selectedCredential.username}
-          />
+          {installFor && (
+            <InstallKeyDialog
+              open
+              onOpenChange={(open) => !open && setInstallFor(null)}
+              credentialId={installFor.id}
+              defaultHost={form.host}
+              defaultPort={parsePort(portInputs.port).value ?? form.port}
+              defaultUsername={installFor.username}
+            />
+          )}
         </>
       )}
     </div>

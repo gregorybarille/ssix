@@ -130,7 +130,6 @@ services:
       - ssix-node-modules:/workspace/node_modules
     environment:
       - E2E_INSIDE_DOCKER=1
-      - SSIX_DATA_DIR=/tmp/ssix-e2e-data
     networks:
       - public
       - private_a

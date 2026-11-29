@@ -9,7 +9,7 @@ const host = process.env.TAURI_DEV_HOST;
 // which silently shifts which JS features are down-leveled. SSIX runs inside
 // Tauri's WebView (WKWebView on macOS, WebView2 on Windows, WebKitGTK on
 // Linux); pinning the target makes browser-feature support deterministic
-// and matches Node 22 / Tauri 2's runtime baseline.
+// and matches Tauri 2's runtime baseline.
 const buildTarget = ["es2022", "safari16", "chrome120", "edge120"];
 
 export default defineConfig({

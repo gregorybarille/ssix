@@ -71,6 +71,30 @@
 3. **Consistency**: Error shapes identical across frontend/backend; reference `docs/architecture.md`
 4. **Docs**: Update `docker/README.md` when `docker-compose.yml` changes; update relevant docs for any API/port/command change
 
+## Audits and Finding Fixes
+
+A whole-repo audit never comes back empty: it samples the code and fills its report. These rules keep audit → fix → audit from looping.
+
+**Stop rule**
+
+- A round is done when no confirmed **Must fix** finding is left (a bug, security hole or data loss with a case traced through the code). Do not start another whole-repo audit to "check the fixes": review the diff instead (below).
+- **Should fix** and **Nice to have** findings are a backlog. Fix them when asked, not as a reason for a new round.
+- A finding nobody reproduced is labelled "not reproduced". Reproduce it, or get a test that shows it, before changing code that works; otherwise leave it in the backlog.
+- A second audit is worth running only after a large change, or when asked. It should say which findings come from changes made since the last one.
+
+**Regression check, for each finding fixed**
+
+1. Before the edit: read the whole function and every caller (grep), and write down what the old code did that must still hold.
+2. The fix comes with a test that fails without it. Run the test once with the fix reverted to prove it. Where no test is possible, say so in the PR and name what was checked instead.
+3. Run the tests of the area touched before moving to the next finding, not only the full suite at the end.
+4. A fix that changes what the user sees or does updates the docs and the E2E spec in the same change.
+
+**Regression check, for the batch**
+
+5. Before committing: an independent review of the finished diff (`git diff main`) whose only job is to find what the diff made worse, not to audit the repo. The reviewer gets the diff and the questions, not the author's conclusions. Fix what it finds, then run the full suites again.
+6. Before merging: CI green on the pull request, with the live SSH tests, E2E and Windows jobs. These cannot run on a machine without Docker, and they have caught regressions the local suites passed.
+7. The PR says which fixes were not verified in a running app.
+
 ## Key Conventions
 
 - **UI primitives**: Always use shared components (`<Input>`, `<NumberInput>`, `<Button>`, `<Checkbox>`, `<PasswordInput>`, `<RadioGroup>`, `<ConfirmDialog>`, `<ContextMenu>`, `<ErrorBanner>`, `<Tooltip>`) — never hand-roll

@@ -46,6 +46,19 @@ function fmtTs(ts: number) {
   return d.toISOString().substring(11, 23);
 }
 
+// An entry keeps its key while the list moves under it: with the index in the
+// key, each new line at the cap rebuilt all thousand rows.
+const rowKeys = new WeakMap<LogEntry, number>();
+let nextRowKey = 0;
+function rowKey(entry: LogEntry): number {
+  let key = rowKeys.get(entry);
+  if (key === undefined) {
+    key = nextRowKey++;
+    rowKeys.set(entry, key);
+  }
+  return key;
+}
+
 function LogList({ entries, empty }: { entries: LogEntry[]; empty: string }) {
   if (entries.length === 0) {
     return (
@@ -56,9 +69,9 @@ function LogList({ entries, empty }: { entries: LogEntry[]; empty: string }) {
   }
   return (
     <div className="font-mono text-xs space-y-0.5 px-2 py-2">
-      {entries.map((e, i) => (
+      {entries.map((e) => (
         <div
-          key={`${e.ts}-${e.source}-${e.message}-${i}`}
+          key={rowKey(e)}
           data-testid="log-entry"
           data-level={e.level}
           className="grid grid-cols-[90px_72px_100px_1fr] gap-2 px-2 py-0.5 hover:bg-accent/30 rounded items-start"

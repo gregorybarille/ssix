@@ -72,6 +72,8 @@ new ones finish; failed and cancelled ones stay until you dismiss or clear them.
   removed. A rename that fails puts the old file back, but there is a brief
   moment when the name does not exist. If putting it back fails too, the error
   names where the old file and the new copy are, and neither is removed.
+  If the connection stops answering while the old file is being removed, the
+  transfer ends with an error that names it: the new file is in place by then.
   A folder found at the name by then (one put there during the transfer, or
   where an edited file was) is never moved aside: the upload stops and says so.
 - **A target that is a symlink is written through**, so the link stays and the

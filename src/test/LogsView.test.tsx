@@ -60,6 +60,21 @@ describe("LogsView", () => {
     expect(screen.getByText("App started")).toBeInTheDocument();
   });
 
+  it("keeps a row's element when a new line moves the list under it", async () => {
+    const user = userEvent.setup();
+    const line = (n: number): LogEntry => ({ ts: 1, level: "info", source: "app", message: `line ${n}` });
+    useFrontendLogs.setState({ entries: [line(0), line(1), line(2)] });
+    render(<LogsView />);
+    await user.click(screen.getByRole("tab", { name: /Frontend/ }));
+    const row = screen.getByText("line 1").closest('[data-testid="log-entry"]');
+
+    // What the store does at its cap: the oldest goes, one arrives.
+    act(() => useFrontendLogs.setState((s) => ({ entries: [...s.entries.slice(1), line(3)] })));
+
+    expect(screen.queryByText("line 0")).toBeNull();
+    expect(screen.getByText("line 1").closest('[data-testid="log-entry"]')).toBe(row);
+  });
+
   it("shows empty state message when there are no frontend entries", async () => {
     const user = userEvent.setup();
     render(<LogsView />);

@@ -37,6 +37,7 @@ import {
   pickOption,
   pressPaletteShortcut,
   reveal,
+  rightClick,
   saveConnectionForm,
   textContentOf,
   waitForTerminalContains,
@@ -358,6 +359,75 @@ describe("Terminal UX", () => {
       await press("\n");
       await waitForText(first, "TYPING-42", 10_000);
       expect(await textOf(second)).not.toContain("TYPING");
+    });
+  });
+
+  describe("the tab bar from the keyboard", () => {
+    const names = ["conn-20-arrow-1", "conn-20-arrow-2", "conn-20-arrow-3"];
+
+    before(async () => {
+      for (const name of names) await createConnectionA(name);
+    });
+
+    /** One tab per connection, in order, each with its shell up. */
+    async function openThreeTabs(): Promise<string[]> {
+      for (const [index, name] of names.entries()) {
+        await navigateTo("connections");
+        await connectToConnection(name);
+        await browser.waitUntil(async () => (await sessionIds()).length === index + 1, {
+          timeout: 30_000,
+          timeoutMsg: `The tab for ${name} never opened`,
+        });
+        await waitForText((await sessionIds())[index], PROMPT_A);
+      }
+      return sessionIds();
+    }
+
+    it("keeps the keyboard on the tabs while the arrow keys move through them", async () => {
+      const ids = await openThreeTabs();
+      const selected = async (name: string) =>
+        (await (await browser.$(sel.terminalTabByName(name))).getAttribute("aria-selected")) === "true";
+      const waitForSelected = (name: string) =>
+        browser.waitUntil(() => selected(name), {
+          timeout: 10_000,
+          timeoutMsg: `The arrow key did not select the tab of ${name}`,
+        });
+
+      await browser.execute(
+        (tab: string) => document.querySelector<HTMLElement>(tab)?.focus(),
+        sel.terminalTabByName(names[2]),
+      );
+      await browser.keys(["ArrowLeft"]);
+      await waitForSelected(names[1]);
+      // Longer than the moment after which a terminal coming on screen takes the keyboard.
+      await browser.pause(SETTLE_MS);
+      await browser.keys(["ArrowLeft"]);
+      await waitForSelected(names[0]);
+      await browser.pause(SETTLE_MS);
+      for (const id of ids) expect((await stateOf(id)).focused).toBe(false);
+
+      // Enter hands the keyboard to the terminal of the tab reached.
+      await browser.keys(["Enter"]);
+      await waitForFocus(ids[0]);
+      await press("echo ARROWED-$((40+2))\n");
+      await waitForText(ids[0], "ARROWED-42", 10_000);
+    });
+
+    it("asks once before closing the other tabs, and closes them all", async () => {
+      await openThreeTabs();
+      await rightClick(sel.terminalTabByName(names[0]));
+      await click(sel.sidebarMenuItem("Close other tabs"));
+
+      const question = await browser.$(sel.confirmClosePane);
+      await question.waitForDisplayed({ timeout: 10_000 });
+      expect(await textContentOf(question)).toContain("Close 2 tabs?");
+      await click(sel.confirmClosePaneConfirm);
+
+      await browser.waitUntil(async () => (await sessionIds()).length === 1, {
+        timeout: 10_000,
+        timeoutMsg: "The other tabs did not close",
+      });
+      await expectGone(sel.confirmClosePane);
     });
   });
 

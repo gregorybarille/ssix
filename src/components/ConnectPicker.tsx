@@ -6,6 +6,7 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
+  DialogDescription,
 } from "./ui/dialog";
 import { Input } from "./ui/input";
 import { cn } from "@/lib/utils";
@@ -133,6 +134,9 @@ export function ConnectPicker({
       <DialogContent kind="palette" className="sm:max-w-[480px] p-0 gap-0">
         <DialogHeader className="sr-only">
           <DialogTitle>Open Connection</DialogTitle>
+          <DialogDescription>
+            Type to filter the connections, then press Enter to open the highlighted one.
+          </DialogDescription>
         </DialogHeader>
         <div className="flex items-center gap-2 border-b px-3 py-2">
           <Search

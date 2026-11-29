@@ -244,4 +244,22 @@ describe("ConnectionForm credential validation", () => {
     await user.click(screen.getByRole("tab", { name: "Saved Credential" }));
     expect(screen.queryByText("Credential is required")).not.toBeInTheDocument();
   });
+
+  it("names a connection's own inline credential, which is in no list, and keeps it on save", async () => {
+    const connection = {
+      id: "k1",
+      name: "web",
+      host: "10.0.0.1",
+      port: 22,
+      type: "direct" as const,
+      credential_id: "private-1",
+    };
+    const { onSubmit } = renderForm({ connection });
+    expect(screen.getByTestId("connection-form-credential")).toHaveTextContent(
+      "This connection's own credential",
+    );
+    fireEvent.submit(screen.getByTestId("connection-form-credential").closest("form")!);
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ credential_id: "private-1" });
+  });
 });

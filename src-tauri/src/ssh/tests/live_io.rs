@@ -781,6 +781,57 @@ fn live_a_flood_pauses_at_the_limit_stays_controllable_and_resumes() {
     });
 }
 
+/// A shell that ends behind output the terminal has not caught up with. What
+/// follows the server's EOF stays unread on the socket: waiting on that must
+/// cost nothing, and the rest of the output still arrives before the close.
+#[test]
+#[ignore]
+fn live_a_shell_that_ends_during_a_pause_waits_idle_and_closes_with_its_last_output() {
+    let target = Target::from_env();
+    with_isolated_data_dir(|| {
+        let shell = LiveShell::open(&target, 0);
+        shell.wait_for_prompt();
+        shell.keeps_up.store(false, Ordering::SeqCst);
+        // Past the limit by less than the SSH window, so the end of the output,
+        // the EOF and the close all get here while reading is paused.
+        let limit = OUTPUT_PAUSE_BYTES as usize;
+        let bytes = limit + 256 * 1024;
+        shell.send(format!("yes ssixline | head -c {bytes}; echo last$((6*7)); exit\n").as_bytes());
+        let start = Instant::now();
+        while shell.total() < limit {
+            assert!(
+                start.elapsed() < Duration::from_secs(30),
+                "no output: {} bytes",
+                shell.total()
+            );
+            thread::sleep(Duration::from_millis(20));
+        }
+        thread::sleep(Duration::from_secs(2));
+        let held = shell.total();
+
+        assert_idle("a shell that ended during a pause", Duration::from_secs(5));
+        assert_eq!(shell.total(), held, "output went on while paused");
+        assert!(
+            shell.ended.try_recv().is_err(),
+            "ended before its output was shown"
+        );
+
+        shell.keeps_up.store(true, Ordering::SeqCst);
+        shell.handle.ack_output(u64::MAX);
+        match shell.ended.recv_timeout(Duration::from_secs(20)) {
+            Ok(ShellEnd::Closed) => {}
+            Ok(ShellEnd::Dropped(reason)) => panic!("counted as a lost connection: {reason}"),
+            Err(_) => panic!("never closed; {} bytes printed", shell.total()),
+        }
+        assert!(
+            shell.total() > bytes,
+            "only {} of {bytes} bytes",
+            shell.total()
+        );
+        assert!(shell.contains("last42"), "the last line is missing");
+    });
+}
+
 /// A connection that fails during a pause does not wait for the terminal.
 #[test]
 #[ignore]

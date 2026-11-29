@@ -39,4 +39,37 @@ describe("closing a terminal tab", () => {
 
     expect(useDialogsStore.getState().confirmClosePane).toBeNull();
   });
+
+  it("asks once for the tabs a menu action closes together, and closes them all on Close", async () => {
+    const tab = (id: string, live: boolean) => ({
+      id,
+      mode: "single" as const,
+      panes: [{ sessionId: `s-${id}`, connectionName: id, connection: conn, ...(live ? {} : { error: "down" }) }],
+    });
+    useDialogsStore.setState({ confirmClosePane: null, closePaneQueue: [] });
+    useTerminalsStore.setState({
+      tabs: [tab("a", true), tab("b", true), tab("dead", false), tab("c", true)],
+      activeTabId: "a",
+    });
+    useViewStore.setState({ view: "terminals" });
+    render(<App />);
+
+    fireEvent.contextMenu(screen.getByRole("tab", { name: /Terminal a/ }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /close other tabs/i }));
+
+    // The failed tab needs no question; the two with a shell share one.
+    await vi.waitFor(() =>
+      expect(useDialogsStore.getState().confirmClosePane).toEqual({ kind: "tabs", tabIds: ["b", "c"] }),
+    );
+    expect(useDialogsStore.getState().closePaneQueue).toEqual([]);
+    expect(useTerminalsStore.getState().tabs.map((t) => t.id)).toEqual(["a", "b", "c"]);
+    expect(await screen.findByText("Close 2 tabs?")).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("confirm-close-pane-confirm"));
+    });
+    await vi.waitFor(() =>
+      expect(useTerminalsStore.getState().tabs.map((t) => t.id)).toEqual(["a"]),
+    );
+  });
 });

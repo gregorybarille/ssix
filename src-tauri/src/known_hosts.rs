@@ -38,6 +38,33 @@ pub(crate) fn with_known_hosts_locked<T>(f: impl FnOnce() -> T) -> T {
     f()
 }
 
+const LOCK_RETRY: std::time::Duration = std::time::Duration::from_millis(20);
+/// Two seconds in all.
+const LOCK_TRIES: usize = 100;
+
+/// Holds off another instance of the app while this one reads `path`, adds a key
+/// and writes it back: the lock above is this process's only. The lock is on a
+/// file beside `path`, which is itself replaced by every save. `None` where the
+/// file cannot be made or locked, or the other instance holds it for longer than
+/// its few milliseconds (stopped, or on a disk that hangs): the check then goes
+/// ahead as it did before, since every connection passes through here.
+fn lock_across_instances(path: &Path) -> Option<std::fs::File> {
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(path.with_extension("lock"))
+        .ok()?;
+    for _ in 0..LOCK_TRIES {
+        match file.try_lock() {
+            Ok(()) => return Some(file),
+            Err(std::fs::TryLockError::WouldBlock) => std::thread::sleep(LOCK_RETRY),
+            Err(std::fs::TryLockError::Error(_)) => return None,
+        }
+    }
+    None
+}
+
 /// The fingerprint the user agreed to, by known_hosts entry name, until the next
 /// handshake with that `host:port`. In memory only: the agreement is for the
 /// reconnect it was given for, and there is no key to write down until then.
@@ -178,6 +205,7 @@ pub(crate) fn check_and_record(
     path: &Path,
 ) -> Result<(), String> {
     let _guard = KNOWN_HOSTS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _instances = lock_across_instances(path);
     let name = entry_name(host, port);
     let trusted = TRUSTED_FINGERPRINTS.remove(&name).map(|(_, fp)| fp);
     let mut hosts = load(session, path)?;
@@ -462,6 +490,30 @@ mod tests {
         // The stored key is left untouched so the user keeps the evidence.
         let content = fs::read_to_string(&path).unwrap();
         assert_eq!(content.lines().count(), 1);
+    }
+
+    #[test]
+    fn a_second_instance_waits_for_the_first_to_finish_its_save() {
+        let path = temp_path("instances");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let first = lock_across_instances(&path).expect("a lock");
+        let (done, waited) = std::sync::mpsc::channel();
+        let other = path.clone();
+        let second = std::thread::spawn(move || {
+            let _lock = lock_across_instances(&other).expect("a lock");
+            done.send(()).unwrap();
+        });
+        assert!(
+            waited
+                .recv_timeout(std::time::Duration::from_millis(200))
+                .is_err(),
+            "the second did not wait"
+        );
+        drop(first);
+        waited
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .unwrap();
+        second.join().unwrap();
     }
 
     /// `ssh-keygen -H` lines name no host; their keys still count.
