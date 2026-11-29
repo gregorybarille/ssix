@@ -919,6 +919,7 @@ fn upload_plan(
     run: &mut Run<'_>,
 ) -> Result<(), Stop> {
     let mut clashes = CaseClashes::new(plan);
+    let mut answers = SyncAnswers::new();
     carry_out(
         run,
         plan,
@@ -942,9 +943,15 @@ fn upload_plan(
                     return Ok(false);
                 }
             }
-            let staged = stage_upload(session, sftp, &mut file, &destination, mode, &mut |n| {
-                run.on_chunk(n)
-            })?;
+            let staged = stage_upload(
+                session,
+                sftp,
+                &mut file,
+                &destination,
+                &mut answers,
+                mode,
+                &mut |n| run.on_chunk(n),
+            )?;
             commit_upload(session, sftp, &staged, &destination)?;
             clashes.record(rel);
             Ok(true)
@@ -1170,6 +1177,26 @@ fn can_sync(probe: Result<(), ssh2::Error>) -> Result<bool, ssh2::Error> {
     }
 }
 
+/// What `can_sync` found, by remote folder. Files of one folder are on one
+/// file system, so a folder's files after the first are not asked again; another
+/// folder may be another mount with another answer.
+pub(super) type SyncAnswers = HashMap<String, bool>;
+
+/// The answer for `dir`, asking with `probe` only the first time. A probe that
+/// lost the connection leaves nothing behind.
+fn sync_answer(
+    answers: &mut SyncAnswers,
+    dir: &str,
+    probe: impl FnOnce() -> Result<(), ssh2::Error>,
+) -> Result<bool, ssh2::Error> {
+    if let Some(known) = answers.get(dir) {
+        return Ok(*known);
+    }
+    let syncs = can_sync(probe())?;
+    answers.insert(dir.to_string(), syncs);
+    Ok(syncs)
+}
+
 /// Copy `source` to a new temporary name beside the target and return that
 /// name. If this fails, the temporary file is gone and the target untouched.
 pub(super) fn stage_upload(
@@ -1177,6 +1204,7 @@ pub(super) fn stage_upload(
     sftp: &Sftp,
     source: &mut dyn Read,
     target: &RemoteTarget,
+    answers: &mut SyncAnswers,
     mode: Option<u32>,
     on_chunk: &mut dyn FnMut(usize) -> Result<(), Stop>,
 ) -> Result<String, Stop> {
@@ -1199,7 +1227,7 @@ pub(super) fn stage_upload(
         .map_err(|e| call_error("Could not create a temporary file in", &dir, &e))?;
     let unfinished =
         |e: &ssh2::Error| Stop::Failed(call_error("Could not finish writing", &target.path, e));
-    let written = can_sync(remote.fsync())
+    let written = sync_answer(answers, &dir, || remote.fsync())
         .map_err(|e| unfinished(&e))
         .and_then(|syncs| {
             copy_stream_growing(source, &mut remote, on_chunk)?;
@@ -2008,6 +2036,34 @@ mod tests {
         }
         let timeout = ssh2::ErrorCode::Session(libssh2_sys::LIBSSH2_ERROR_TIMEOUT);
         assert!(can_sync(Err(ssh2::Error::new(timeout, "timeout"))).is_err());
+    }
+
+    #[test]
+    fn a_folder_is_asked_once_whether_its_files_can_be_synced() {
+        let mut answers = SyncAnswers::new();
+        let mut asked = 0;
+        let mut ask = |answers: &mut SyncAnswers, dir: &str, reply: Result<(), ssh2::Error>| {
+            sync_answer(answers, dir, || {
+                asked += 1;
+                reply
+            })
+        };
+        let refusal =
+            || ssh2::Error::new(ssh2::ErrorCode::SFTP(libssh2_sys::LIBSSH2_FX_FAILURE), "no");
+        let lost = ssh2::ErrorCode::Session(libssh2_sys::LIBSSH2_ERROR_TIMEOUT);
+
+        assert!(matches!(ask(&mut answers, "/a", Ok(())), Ok(true)));
+        assert!(matches!(ask(&mut answers, "/a", Err(refusal())), Ok(true)));
+        // Another folder can be another mount.
+        assert!(matches!(
+            ask(&mut answers, "/a/b", Err(refusal())),
+            Ok(false)
+        ));
+        assert!(matches!(ask(&mut answers, "/a/b", Ok(())), Ok(false)));
+        // A lost connection is no answer.
+        assert!(ask(&mut answers, "/c", Err(ssh2::Error::new(lost, "timeout"))).is_err());
+        assert!(matches!(ask(&mut answers, "/c", Ok(())), Ok(true)));
+        assert_eq!(asked, 4);
     }
 
     #[test]

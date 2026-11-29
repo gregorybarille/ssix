@@ -94,6 +94,10 @@ impl SshDebug {
         ] {
             let algs = session
                 .supported_algs(m)
+                .map(|a| match m {
+                    MethodType::HostKey => crate::known_hosts::checkable(a),
+                    _ => a,
+                })
                 .map(|a| a.join(","))
                 .unwrap_or_else(|e| format!("unavailable ({})", e));
             self.at(3, || format!("local client {}: {}", what, algs));
