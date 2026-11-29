@@ -23,6 +23,7 @@ vi.mock("react-resizable-panels", () => ({
 const handlers = {
   onSelectTab: vi.fn(),
   onCloseTab: vi.fn(),
+  onCloseTabs: vi.fn(),
   onClosePane: vi.fn(),
   onNewTab: vi.fn(),
   onRetry: vi.fn(),

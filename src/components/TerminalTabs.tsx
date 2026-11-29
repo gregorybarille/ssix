@@ -17,8 +17,8 @@ import {
 import { cn } from "@/lib/utils";
 import { AppSettings, Connection, OpenMode } from "@/types";
 import { getColorHex } from "@/lib/colors";
-import { isPanelOpen, nobodyTypingElsewhere } from "@/lib/focus";
-import { focusSession } from "@/lib/terminalRegistry";
+import { isPanelOpen, markArrowed, nobodyTypingElsewhere } from "@/lib/focus";
+import { activeSessionId, focusSession } from "@/lib/terminalRegistry";
 import type { ReconnectState } from "@/lib/reconnect";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { useDialogsStore } from "@/store/useDialogsStore";
@@ -73,6 +73,8 @@ interface TerminalTabsProps {
   activeTabId: string | null;
   onSelectTab: (tabId: string) => void;
   onCloseTab: (tabId: string) => void;
+  /** Several tabs closed with one menu action. */
+  onCloseTabs: (tabIds: string[]) => void;
   onClosePane: (tabId: string, sessionId: string) => void;
   onNewTab: (mode: OpenMode) => void;
   onRetry: (conn: Connection, sessionId: string) => void;
@@ -202,6 +204,7 @@ export function TerminalTabs({
   activeTabId,
   onSelectTab,
   onCloseTab,
+  onCloseTabs,
   onClosePane,
   onNewTab,
   onRetry,
@@ -249,22 +252,32 @@ export function TerminalTabs({
         label: "Close other tabs",
         icon: <X className="h-3.5 w-3.5" />,
         disabled: otherTabs.length === 0,
-        onClick: () => otherTabs.forEach((t) => onCloseTab(t.id)),
+        onClick: () => onCloseTabs(otherTabs.map((t) => t.id)),
       },
       {
         label: "Close tabs to the right",
         icon: <X className="h-3.5 w-3.5" />,
         disabled: tabsToRight.length === 0,
-        onClick: () => tabsToRight.forEach((t) => onCloseTab(t.id)),
+        onClick: () => onCloseTabs(tabsToRight.map((t) => t.id)),
       },
     ];
   };
+
+  // The mark of the arrow keys ends with the tab's turn on screen. Its blur ends
+  // it too, but a shortcut can show another tab or view with no blur at all, and
+  // coming back would find the tab still marked and keep its terminal waiting.
+  React.useEffect(() => {
+    tabRefs.current.forEach((el, id) => {
+      if (hidden || id !== activeTabId) markArrowed(el, false);
+    });
+  }, [activeTabId, hidden]);
 
   const focusTabAt = (index: number) => {
     const wrapped = (index + tabs.length) % tabs.length;
     const id = tabs[wrapped]?.id;
     if (!id) return;
     const el = tabRefs.current.get(id);
+    if (el) markArrowed(el, true);
     el?.focus();
     onSelectTab(id);
   };
@@ -285,7 +298,14 @@ export function TerminalTabs({
     } else if (e.key === "End") {
       e.preventDefault();
       focusTabAt(tabs.length - 1);
-    } else if ((e.key === "Delete" || (e.metaKey && e.key === "w")) && tabs[index]) {
+    } else if (e.key === "Enter" || e.key === " ") {
+      // The arrow keys leave the keyboard on the tab: this hands it to the terminal.
+      e.preventDefault();
+      const session = activeSessionId();
+      if (session) focusSession(session);
+    } else if (e.key === "Delete" && tabs[index]) {
+      // Cmd+W is the global shortcut's: handled here too, it closed this tab
+      // and then the one that became active.
       e.preventDefault();
       onCloseTab(tabs[index].id);
     } else if (((e.shiftKey && e.key === "F10") || e.key === "ContextMenu") && tabs[index]) {
@@ -365,6 +385,7 @@ export function TerminalTabs({
               )}
               style={color ? { borderLeft: `3px solid ${color}` } : undefined}
               onClick={() => onSelectTab(tab.id)}
+              onBlur={(e) => markArrowed(e.currentTarget, false)}
               onContextMenu={(e) => openTabContextMenu(e, tab.id)}
               onKeyDown={(e) => handleTabKeyDown(e, idx)}
             >

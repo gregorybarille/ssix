@@ -10,8 +10,8 @@
 //! Windows target, whose paths and permissions these checks do not cover.
 
 use super::browse::{
-    sftp_chmod, sftp_connect_sync, sftp_delete, sftp_disconnect, sftp_list, sftp_mkdir,
-    sftp_rename, PaneTarget, TempDir,
+    pass_over_a_timeout, sftp_chmod, sftp_connect_sync, sftp_delete, sftp_disconnect, sftp_list,
+    sftp_mkdir, sftp_rename, PaneTarget, TempDir,
 };
 use super::edit::{edit_close, edit_open, edit_save, edit_status, open_sftp, EditSaveOutcome};
 use super::transfer::{
@@ -248,6 +248,32 @@ fn live_sftp_browses_and_changes_files() {
         sftp_disconnect(session.session_id.clone());
         let err = block_on(sftp_list(sid(), dir.path.clone())).unwrap_err();
         assert!(err.starts_with(super::SESSION_LOST), "{}", err);
+    });
+}
+
+/// After a link lookup's timeout was passed over, the pane opens a new SFTP
+/// channel on the same login and drops the old one. Both must leave the pane working.
+#[test]
+#[ignore]
+fn live_sftp_goes_on_with_a_new_channel_after_a_passed_over_timeout() {
+    with_connection(|id| {
+        let dir = RemoteDir::new(id);
+        let session = sftp_connect_sync(id).unwrap();
+        let sid = || remote(&session.session_id);
+        block_on(sftp_mkdir(sid(), dir.path.clone(), "before".to_string())).unwrap();
+
+        for round in 0..2 {
+            pass_over_a_timeout(&session.session_id);
+            let name = format!("after{round}");
+            block_on(sftp_mkdir(sid(), dir.path.clone(), name.clone())).unwrap();
+            let listing = block_on(sftp_list(sid(), dir.path.clone())).unwrap();
+            let names: Vec<_> = listing.entries.iter().map(|e| e.name.as_str()).collect();
+            assert!(
+                names.contains(&"before") && names.contains(&name.as_str()),
+                "{names:?}"
+            );
+        }
+        sftp_disconnect(session.session_id);
     });
 }
 

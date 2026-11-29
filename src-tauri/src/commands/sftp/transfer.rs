@@ -1233,7 +1233,7 @@ fn place_staged(calls: &dyn ReplaceCalls, staged: &str, target: &str) -> Result<
             let _ = calls.unlink(staged);
             Err(error)
         }
-        Err(ReplaceFailure::Stranded(error)) => Err(error),
+        Err(ReplaceFailure::Stranded(error) | ReplaceFailure::Replaced(error)) => Err(error),
     }
 }
 
@@ -1284,6 +1284,9 @@ enum ReplaceFailure {
     /// The target's name is empty: the old file is aside and the new one
     /// still staged. Neither may be removed, and the message names both.
     Stranded(String),
+    /// The new file is in place, but the link gave no answer about the old
+    /// copy, which may still be there. The message names it.
+    Replaced(String),
 }
 
 /// The calls a replace makes, so a test can refuse any of them.
@@ -1365,6 +1368,17 @@ fn replace_remote(
         });
     }
     if let Err(e) = calls.unlink(&aside) {
+        // An answer that comes late would be taken for the next removal's, so
+        // this session must not go on to another file.
+        if super::transport_failed(&e) {
+            return Err(ReplaceFailure::Replaced(format!(
+                "{} was replaced, but the connection stopped answering before its old copy {} \
+                 was removed: {}",
+                target,
+                aside,
+                e.message()
+            )));
+        }
         log_local(
             "warn",
             "sftp",
@@ -1903,6 +1917,8 @@ mod tests {
         folders: Vec<String>,
         refused_renames: Vec<usize>,
         renames: Cell<usize>,
+        /// How a removal fails, when it does.
+        unlink_error: Option<ssh2::ErrorCode>,
     }
 
     impl ScriptedServer {
@@ -1912,6 +1928,7 @@ mod tests {
                 folders: Vec::new(),
                 refused_renames: refused_renames.to_vec(),
                 renames: Cell::new(0),
+                unlink_error: None,
             }
         }
 
@@ -1941,6 +1958,9 @@ mod tests {
         }
 
         fn unlink(&self, path: &str) -> Result<(), ssh2::Error> {
+            if let Some(code) = self.unlink_error {
+                return Err(ssh2::Error::new(code, "no"));
+            }
             self.files.borrow_mut().remove(path);
             Ok(())
         }
@@ -1954,6 +1974,26 @@ mod tests {
         let server = ScriptedServer::new(&[STAGED, TARGET], &[]);
         place_staged(&server, STAGED, TARGET).unwrap();
         assert_eq!(server.files(), [TARGET]);
+    }
+
+    #[test]
+    fn an_old_copy_the_server_refuses_to_remove_is_no_failure() {
+        let mut server = ScriptedServer::new(&[STAGED, TARGET], &[]);
+        server.unlink_error = Some(ssh2::ErrorCode::SFTP(3));
+        place_staged(&server, STAGED, TARGET).unwrap();
+        assert_eq!(server.files().len(), 2);
+    }
+
+    #[test]
+    fn a_removal_the_link_did_not_answer_ends_the_transfer_and_names_the_old_copy() {
+        let mut server = ScriptedServer::new(&[STAGED, TARGET], &[]);
+        server.unlink_error = Some(ssh2::ErrorCode::Session(-9));
+        let err = place_staged(&server, STAGED, TARGET).unwrap_err();
+        let files = server.files();
+        assert!(files.contains(&TARGET.to_string()), "{:?}", files);
+        let aside = files.iter().find(|f| *f != TARGET).unwrap();
+        assert!(err.contains("was replaced"), "{}", err);
+        assert!(err.contains(aside.as_str()), "{}", err);
     }
 
     #[test]

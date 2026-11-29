@@ -26,6 +26,8 @@ interface InstallKeyDialogProps {
   defaultPort?: number;
   defaultUsername?: string;
   onSuccess?: () => void;
+  /** Told while an install is under way, so the caller can keep this dialog. */
+  onBusyChange?: (busy: boolean) => void;
 }
 
 /**
@@ -43,6 +45,7 @@ export function InstallKeyDialog({
   defaultPort,
   defaultUsername,
   onSuccess,
+  onBusyChange,
 }: InstallKeyDialogProps) {
   const [host, setHost] = useState("");
   // Port is held as a controlled string (per AGENTS.md "Port number
@@ -101,6 +104,11 @@ export function InstallKeyDialog({
       }
     }, initialInstallState);
 
+  useEffect(() => {
+    onBusyChange?.(isSubmitting);
+    return () => onBusyChange?.(false);
+  }, [isSubmitting, onBusyChange]);
+
   // Ref keeps the open-effect below from needing successEpoch in its
   // dependency array (which would re-run field resets after every install).
   const successEpochRef = React.useRef(successEpoch);
@@ -139,11 +147,18 @@ export function InstallKeyDialog({
     setUsername(v);
   };
 
+  // The form beside this panel stays live: a host corrected there is followed
+  // here, without touching the password already typed.
+  useEffect(() => {
+    setHost(defaultHost ?? "");
+    setPort(String(defaultPort ?? 22));
+    setUsername(defaultUsername ?? "");
+    // As for an edit made here: another target is no longer "installed".
+    setDismissedEpoch(successEpochRef.current);
+  }, [defaultHost, defaultPort, defaultUsername]);
+
   useEffect(() => {
     if (open) {
-      setHost(defaultHost ?? "");
-      setPort(String(defaultPort ?? 22));
-      setUsername(defaultUsername ?? "");
       setPassword("");
       // Dismiss any stale success from a previous session so the dialog
       // opens clean even though useActionState state persists.
@@ -152,7 +167,7 @@ export function InstallKeyDialog({
       // A closed dialog keeps no one-time password in memory.
       setPassword("");
     }
-  }, [open, defaultHost, defaultPort, defaultUsername]);
+  }, [open]);
 
   return (
     <Dialog

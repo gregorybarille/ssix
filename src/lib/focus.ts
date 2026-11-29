@@ -54,6 +54,23 @@ export function keyboardIsInItsTab(terminal: Element | null): boolean {
   return !!terminal?.closest('[role="tabpanel"]')?.contains(document.activeElement);
 }
 
+const ARROWED = "data-arrowed";
+
+/** Mark `tab` as reached with the arrow keys, until it loses the keyboard. */
+export function markArrowed(tab: HTMLElement, arrowed: boolean): void {
+  tab.toggleAttribute(ARROWED, arrowed);
+}
+
+/**
+ * Whether the arrow keys are moving through the tabs. Each tab they reach comes
+ * on screen, and its terminal must leave the keyboard on the tab: the next
+ * arrow, or Delete, would be typed into the shell. Only on the selected tab, so
+ * a click or a shortcut that shows another one still hands over the keyboard.
+ */
+export function keyboardIsOnTabs(): boolean {
+  return !!document.activeElement?.matches(`[role="tab"][aria-selected="true"][${ARROWED}]`);
+}
+
 /** `<input>` types that take no text, so focusing them is not "typing". */
 const NON_TEXT_INPUT_TYPES = ["button", "checkbox", "radio", "submit", "reset", "file", "range", "color"];
 

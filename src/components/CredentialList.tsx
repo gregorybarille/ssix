@@ -34,6 +34,8 @@ export function CredentialList({
   layout = "list",
 }: CredentialListProps) {
   const [installCred, setInstallCred] = useState<Credential | null>(null);
+  // Opening another row's dialog would drop the one installing, and its result.
+  const [installBusy, setInstallBusy] = useState(false);
 
   const roving = useRovingFocus({
     itemCount: credentials.length,
@@ -64,6 +66,7 @@ export function CredentialList({
           size="icon"
           className="h-7 w-7"
           onClick={() => setInstallCred(cred)}
+          disabled={installBusy}
           data-testid={`install-key-${cred.id}`}
           aria-label={`Install public key for ${cred.name} on a remote host`}
         >
@@ -101,6 +104,7 @@ export function CredentialList({
       onOpenChange={(o) => !o && setInstallCred(null)}
       credentialId={installCred.id}
       defaultUsername={installCred.username}
+      onBusyChange={setInstallBusy}
     />
   );
 

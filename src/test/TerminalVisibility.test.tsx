@@ -368,6 +368,35 @@ describe("a terminal off screen", () => {
       expect(term().focus).toHaveBeenCalledOnce();
       button.remove();
     });
+
+    const tabButton = (selected: boolean) => {
+      const tab = document.createElement("button");
+      tab.setAttribute("role", "tab");
+      tab.setAttribute("aria-selected", String(selected));
+      tab.toggleAttribute("data-arrowed", true);
+      document.body.append(tab);
+      tab.focus();
+      return tab;
+    };
+
+    it("leaves it on the tab the arrow keys reached, for the next arrow", () => {
+      const view = render(inTab({ isVisible: false }));
+      const tab = tabButton(true);
+      view.rerender(inTab({}));
+      settle();
+      expect(mocks.fit).toHaveBeenCalled();
+      expect(term().focus).not.toHaveBeenCalled();
+      tab.remove();
+    });
+
+    it("takes it when a click or a shortcut showed another tab than the arrowed one", () => {
+      const view = render(inTab({ isVisible: false }));
+      const tab = tabButton(false);
+      view.rerender(inTab({}));
+      settle();
+      expect(term().focus).toHaveBeenCalledOnce();
+      tab.remove();
+    });
   });
 
   it("refuses every key, on keypress too, which xterm would otherwise send", () => {

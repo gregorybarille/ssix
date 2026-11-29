@@ -622,12 +622,15 @@ export function CredentialForm({
           </Button>
         </DialogFooter>
       </form>
-      <GenerateKeyDialog
-        open={generateOpen}
-        onOpenChange={setGenerateOpen}
-        nameHint={name}
-        onGenerated={handleGenerated}
-      />
+      {/* Mounted while open only, so a failed attempt's error does not come back. */}
+      {generateOpen && (
+        <GenerateKeyDialog
+          open
+          onOpenChange={setGenerateOpen}
+          nameHint={name}
+          onGenerated={handleGenerated}
+        />
+      )}
     </>
   );
 

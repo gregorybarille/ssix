@@ -4,6 +4,7 @@ import { vi } from "vitest";
 export const terminalTabsCallbacks = () => ({
   onSelectTab: vi.fn(),
   onCloseTab: vi.fn(),
+  onCloseTabs: vi.fn(),
   onClosePane: vi.fn(),
   onNewTab: vi.fn(),
   onRetry: vi.fn(),

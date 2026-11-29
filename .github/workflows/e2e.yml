@@ -15,6 +15,10 @@ on:
     paths-ignore: ["docs/**", "**/*.md"]
   workflow_dispatch:
 
+# The jobs only read the repository.
+permissions:
+  contents: read
+
 # A second push to main while one is running is wasted time — let
 # the in-progress run finish only when it's the latest commit.
 concurrency:
@@ -84,10 +88,6 @@ jobs:
         run: npm run tauri build -- --debug --no-bundle
 
       - name: Run E2E suite
-        env:
-          # Per-job isolated state dir; honored by data_dir() in
-          # storage.rs and secrets_path() in keychain.rs.
-          SSIX_DATA_DIR: ${{ runner.temp }}/ssix-e2e
         run: xvfb-run -a npm run e2e:wdio
 
       - name: Capture docker-compose logs (always)

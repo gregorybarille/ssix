@@ -302,6 +302,39 @@ describe("InstallKeyDialog", () => {
     resolveInvoke(undefined);
   });
 
+  it("tells its caller while an install is under way", async () => {
+    let resolveInvoke: (v: undefined) => void = () => {};
+    vi.mocked(invoke).mockImplementationOnce(
+      () => new Promise<undefined>((res) => { resolveInvoke = res; }),
+    );
+    const onBusyChange = vi.fn();
+    render(
+      <InstallKeyDialog
+        open
+        onOpenChange={vi.fn()}
+        credentialId="cred-1"
+        defaultHost="a.example"
+        defaultUsername="root"
+        onBusyChange={onBusyChange}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText(/One-time Password/i), { target: { value: "p" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Install$/i }));
+    await waitFor(() => expect(onBusyChange).toHaveBeenLastCalledWith(true));
+    resolveInvoke(undefined);
+    await waitFor(() => expect(onBusyChange).toHaveBeenLastCalledWith(false));
+  });
+
+  it("follows a host corrected in the form beside it, and keeps the typed password", () => {
+    const props = { open: true, onOpenChange: vi.fn(), credentialId: "cred-1", defaultUsername: "root" };
+    const view = render(<InstallKeyDialog {...props} defaultHost="a.exmaple" />);
+    const password = screen.getByLabelText(/One-time Password/i);
+    fireEvent.change(password, { target: { value: "p" } });
+    view.rerender(<InstallKeyDialog {...props} defaultHost="a.example" />);
+    expect(screen.getByLabelText(/^Host/i)).toHaveValue("a.example");
+    expect(password).toHaveValue("p");
+  });
+
   /*
    * Audit-3 follow-up P2#6: required text fields advertise
    * required-state to AT via aria-required, not just a visual

@@ -39,6 +39,7 @@ vi.mock("react-resizable-panels", () => ({
 const defaultProps = {
   onSelectTab: vi.fn(),
   onCloseTab: vi.fn(),
+  onCloseTabs: vi.fn(),
   onClosePane: vi.fn(),
   onNewTab: vi.fn(),
   onRetry: vi.fn(),
@@ -150,6 +151,39 @@ describe("TerminalTabs", () => {
     const tabs = screen.getAllByRole("tab");
     fireEvent.keyDown(tabs[0], { key: "ArrowRight" });
     expect(onSelectTab).toHaveBeenCalledWith("t2");
+    // Marked, so its terminal leaves the keyboard here for the next arrow.
+    expect(tabs[1]).toHaveFocus();
+    expect(tabs[1]).toHaveAttribute("data-arrowed");
+    fireEvent.blur(tabs[1]);
+    expect(tabs[1]).not.toHaveAttribute("data-arrowed");
+  });
+
+  it("drops the arrow keys' mark when a shortcut shows another tab or view, with no blur", () => {
+    const props = { ...defaultProps, tabs: mockTabs };
+    const view = render(<TerminalTabs {...props} activeTabId="t1" />);
+    const arrowTo = (index: number) => {
+      fireEvent.keyDown(screen.getAllByRole("tab")[index - 1], { key: "ArrowRight" });
+      view.rerender(<TerminalTabs {...props} activeTabId={mockTabs[index].id} />);
+      expect(screen.getAllByRole("tab")[index]).toHaveAttribute("data-arrowed");
+    };
+
+    arrowTo(1);
+    // Another tab, then back: the terminal must get the keyboard this time.
+    view.rerender(<TerminalTabs {...props} activeTabId="t3" />);
+    view.rerender(<TerminalTabs {...props} activeTabId="t2" />);
+    expect(screen.getAllByRole("tab")[1]).not.toHaveAttribute("data-arrowed");
+
+    view.rerender(<TerminalTabs {...props} activeTabId="t1" />);
+    arrowTo(1);
+    view.rerender(<TerminalTabs {...props} activeTabId="t2" hidden />);
+    expect(screen.getAllByRole("tab", { hidden: true })[1]).not.toHaveAttribute("data-arrowed");
+  });
+
+  it("leaves Cmd+W to the global shortcut, which would otherwise close a second tab", () => {
+    const onCloseTab = vi.fn();
+    render(<TerminalTabs {...defaultProps} tabs={mockTabs} activeTabId="t1" onCloseTab={onCloseTab} />);
+    fireEvent.keyDown(screen.getAllByRole("tab")[0], { key: "w", metaKey: true });
+    expect(onCloseTab).not.toHaveBeenCalled();
   });
 
   it("passes isVisible=true only to the active tab's pane", () => {
@@ -492,12 +526,12 @@ describe("TerminalTabs", () => {
       await waitFor(() => expect(onCloseTab).toHaveBeenCalledWith("t2"));
     });
 
-    it("Close other tabs invokes onCloseTab once per other tab", async () => {
-      const onCloseTab = vi.fn();
+    it("Close other tabs hands over all the others at once, for one question", async () => {
+      const onCloseTabs = vi.fn();
       render(
         <TerminalTabs
           {...defaultProps}
-          onCloseTab={onCloseTab}
+          onCloseTabs={onCloseTabs}
           tabs={mockTabs}
           activeTabId="t2"
         />,
@@ -506,9 +540,7 @@ describe("TerminalTabs", () => {
       fireEvent.click(
         screen.getByRole("menuitem", { name: /close other tabs/i }),
       );
-      await waitFor(() => expect(onCloseTab).toHaveBeenCalledTimes(2));
-      expect(onCloseTab).toHaveBeenCalledWith("t1");
-      expect(onCloseTab).toHaveBeenCalledWith("t3");
+      await waitFor(() => expect(onCloseTabs).toHaveBeenCalledWith(["t1", "t3"]));
     });
 
     it("disables Close to the right on the last tab", () => {

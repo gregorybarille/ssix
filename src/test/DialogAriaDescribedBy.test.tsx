@@ -5,6 +5,7 @@ import { CredentialForm } from "@/components/CredentialForm";
 import { ScpDialog } from "@/components/ScpDialog";
 import { GenerateKeyDialog } from "@/components/GenerateKeyDialog";
 import { InstallKeyDialog } from "@/components/InstallKeyDialog";
+import { ConnectPicker } from "@/components/ConnectPicker";
 
 /*
  * Audit-3 follow-up P1#5: every dialog in SSIX must wire a real
@@ -77,5 +78,12 @@ describe("Dialog aria-describedby wiring (P1#5)", () => {
     // InstallKeyDialog uses VISIBLE description text (not sr-only)
     // because the security note is important sighted-user context too.
     expect(screen.getByText(/password is\s+not saved/i)).toBeInTheDocument();
+  });
+
+  it("ConnectPicker wires a non-empty description", () => {
+    render(
+      <ConnectPicker open onOpenChange={vi.fn()} connections={[]} credentials={[]} onConnect={vi.fn()} />,
+    );
+    expectDescribed(screen.getByRole("dialog"));
   });
 });

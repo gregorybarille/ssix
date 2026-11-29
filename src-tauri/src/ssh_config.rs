@@ -670,6 +670,8 @@ fn expand_include(arg: &str, home: &Path) -> Result<Vec<PathBuf>, String> {
             }
             continue;
         }
+        // Only a folder can hold the parts that follow.
+        let last = components.peek().is_none();
         let mut next = Vec::new();
         for dir in &current {
             let Ok(entries) = fs::read_dir(dir) else {
@@ -680,16 +682,20 @@ fn expand_include(arg: &str, home: &Path) -> Result<Vec<PathBuf>, String> {
                 .map(|e| e.file_name().to_string_lossy().into_owned())
                 .filter(|name| !name.starts_with('.') || part.starts_with('.'))
                 .filter(|name| wildcard_match(&part, name))
+                .filter(|name| last || dir.join(name).is_dir())
                 .collect();
             names.sort();
             next.extend(names.into_iter().map(|name| dir.join(name)));
         }
         if next.len() > MAX_FILES + 1 {
             // Folders cut here would drop their files without a word.
-            if components.peek().is_some() {
+            if !last {
                 return Err("it matches too many folders".to_string());
             }
             // More than the reader will open anyway; it reports the overflow.
+            // It passes over folders without counting them, so they go first:
+            // kept, each would push a file out unread and unreported.
+            next.retain(|path| !path.is_dir());
             next.truncate(MAX_FILES + 1);
         }
         current = next;
@@ -870,7 +876,18 @@ impl<'a> Reader<'a> {
                                     Ok(paths) if paths.is_empty() => self
                                         .notice(&at, format!("Include of {arg} matched no files")),
                                     Ok(paths) => {
+                                        let pattern = arg.contains(['*', '?']);
                                         for path in paths {
+                                            // ssh reads nothing from a folder its
+                                            // pattern happens to match, and says nothing.
+                                            if pattern && path.is_dir() {
+                                                let shown = self.display(&path);
+                                                self.notice(
+                                                    &at,
+                                                    format!("Include skipped: {shown} is a folder"),
+                                                );
+                                                continue;
+                                            }
                                             self.include_file(&path, &at, depth, &mut out);
                                         }
                                     }
@@ -1725,6 +1742,7 @@ mod tests {
         let config = ParsedConfig::read(&main, &home.0).unwrap();
         assert_eq!(aliases(&config), ["yes"]);
         assert_eq!(config.notices.len(), 1);
+        assert!(!config.unapplied, "ssh applies this config in full");
     }
 
     #[test]
@@ -1764,6 +1782,37 @@ mod tests {
                 .notices
                 .iter()
                 .any(|n| n.message.contains("too many folders")),
+            "{:?}",
+            config.notices
+        );
+    }
+
+    #[test]
+    fn files_beside_the_folders_do_not_count_towards_the_limit() {
+        let home = TempHome::new();
+        for i in 0..80 {
+            home.write(&format!(".ssh/key{i:03}"), "");
+        }
+        home.write(".ssh/work/config", "Host work\n");
+        home.write(".ssh/play/config", "Host play\n");
+        let main = home.write(".ssh/config", "Include */config\n");
+        let config = ParsedConfig::read(&main, &home.0).unwrap();
+        assert_eq!(aliases(&config), ["play", "work"]);
+        assert!(config.notices.is_empty(), "{:?}", config.notices);
+    }
+
+    #[test]
+    fn a_folder_among_too_many_files_does_not_hide_the_overflow() {
+        let home = TempHome::new();
+        home.write(".ssh/d/000-folder/inside", "");
+        for i in 0..70 {
+            home.write(&format!(".ssh/d/{i:03}"), "");
+        }
+        let main = home.write(".ssh/config", "Include d/*\nHost web\n");
+        let config = ParsedConfig::read(&main, &home.0).unwrap();
+        assert!(config.unapplied, "files were left unread");
+        assert!(
+            config.notices.iter().any(|n| n.message.contains("at most")),
             "{:?}",
             config.notices
         );

@@ -39,7 +39,10 @@ app". Use it for layout work only; anything that loads or saves data needs
 Releases are built by `.github/workflows/release.yml` and uploaded to the
 repository's GitHub Releases page. A manual run builds the
 tag you name, not the branch it was started from, and fails if that tag does
-not exist. Only the publishing job can write to the repository:
+not exist. It runs the Test workflow's jobs on the tag too (lint, audits,
+generated files, the live SSH tests), since a tag does not start that workflow
+itself, and publishes only when they and the per-platform tests pass. Only the
+publishing job can write to the repository:
 
 | Platform | Runner | Asset |
 |---|---|---|

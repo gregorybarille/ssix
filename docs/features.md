@@ -125,9 +125,13 @@ Every SSH connection — direct, the jump host, the target behind it, a port for
 
 The terminal tab bar is a true WAI-ARIA tablist. With focus on a tab:
 
-- **Arrow Left / Arrow Right** — move focus and selection between tabs
+- **Arrow Left / Arrow Right** — move focus and selection between tabs. The
+  keyboard stays on the tab reached, so the next arrow moves on; **Enter** or
+  **Space** hands it to that tab's terminal. A tab shown with a click or a shortcut hands the
+  keyboard to its terminal at once.
 - **Home / End** — jump to first / last tab
-- **Delete** or **Cmd/Ctrl+W** — close the focused tab
+- **Delete** — close the focused tab. **Cmd/Ctrl+W** closes the active tab from
+  anywhere.
 - The "x" affordance on tabs is mouse-only.
 
 ## Snippets
@@ -599,7 +603,7 @@ Wired surfaces today:
 - **Terminal tabs** — Browse files, which opens the tab's server in the
   [Files view](sftp.md) (one item per server on a split between two), Close
   tab, Close other tabs, Close tabs to the right (the latter two are disabled
-  when they would be no-ops).
+  when they would be no-ops, and ask once for all the tabs that have a session).
 
 For new consumers, prefer the `useContextMenu()` hook:
 

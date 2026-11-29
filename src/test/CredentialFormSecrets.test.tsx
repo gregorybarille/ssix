@@ -8,7 +8,7 @@
  * the fetched values and moves the unsaved-changes baseline to them.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { render, screen, waitFor, fireEvent, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { CredentialForm } from "@/components/CredentialForm";
 import { invoke } from "@/lib/tauri";
@@ -275,6 +275,25 @@ describe("CredentialForm — fetch-on-edit secrets", () => {
       await waitFor(() => expect(onSubmit).toHaveBeenCalled());
       return onSubmit.mock.calls[0][0];
     }
+
+    it("opens clean again after an attempt that failed", async () => {
+      vi.mocked(invoke).mockImplementation(async (command: string) => {
+        if (command === "generate_ssh_key") throw new Error("the file exists");
+        return {};
+      });
+      const user = userEvent.setup();
+      render(<CredentialForm open onOpenChange={vi.fn()} onSubmit={vi.fn()} />);
+      await user.click(screen.getByTestId("credential-form-kind-sshkey"));
+      await user.click(screen.getByTestId("generate-key-open"));
+      await user.click(screen.getByTestId("generate-key-submit"));
+      expect(await screen.findByTestId("generate-key-error")).toHaveTextContent("the file exists");
+      await user.click(
+        within(screen.getByTestId("generate-key-dialog")).getByRole("button", { name: "Cancel" }),
+      );
+      await user.click(screen.getByTestId("generate-key-open"));
+      expect(screen.getByTestId("generate-key-dialog")).toBeInTheDocument();
+      expect(screen.queryByTestId("generate-key-error")).toBeNull();
+    });
 
     it("saves a new credential with the passphrase the key was generated with", async () => {
       expect(await generateAndSave(null, {}, "new-pp")).toMatchObject({

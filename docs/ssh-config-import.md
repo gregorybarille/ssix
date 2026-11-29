@@ -100,7 +100,7 @@ fewer when a very large file makes each one slow to work out, and offers at most
 2000 connections, with at most 64 forwards per host. It lists at most 2000 skipped
 entries and 200 passed-over lines. `Include` cycles stop at the file that would
 repeat. An `Include` whose `*` or `?` matches more than 65 folders on the way to
-its files is not read at all. Each limit is reported once in the panel under **Passed over**.
+its files is not read at all; files beside those folders do not count. Each limit is reported once in the panel under **Passed over**.
 
 ## When part of a config is not applied
 
@@ -116,8 +116,8 @@ cannot tell which hosts they touch, so if a file has any of these:
 
 The rule is deliberately simple. It also applies to a `Match` block that sets
 nothing SSIX reads, which only costs you the extra tick. Two things do not count:
-an `Include` that matches no file, because `ssh` reads nothing from it either, and
-an unreadable option, which skips the hosts it applies to and leaves the others
+an `Include` that matches no file, or whose `*` or `?` matches a folder, because
+`ssh` reads nothing from those either, and an unreadable option, which skips the hosts it applies to and leaves the others
 alone.
 
 ## Hosts with no `User` or `IdentityFile`

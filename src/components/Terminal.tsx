@@ -2,7 +2,7 @@ import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef } from 
 import { Terminal as XTerm } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebglAddon } from "@xterm/addon-webgl";
-import { keyboardIsInItsTab, isPanelOpen, nobodyTypingElsewhere } from "@/lib/focus";
+import { keyboardIsInItsTab, keyboardIsOnTabs, isPanelOpen, nobodyTypingElsewhere } from "@/lib/focus";
 import { detectPlatform } from "@/lib/platform";
 import { invoke } from "@/lib/tauri";
 import { attachOutput } from "@/lib/terminalOutput";
@@ -59,7 +59,9 @@ export interface TerminalPasteDetail {
  */
 function loadWebglRenderer(term: XTerm, lost: RefObject<boolean>) {
   try {
-    const webgl = new WebglAddon();
+    // Keeping the drawing buffer lets a screenshot read the canvas: without it
+    // the buffer is cleared once shown, and the picture has no terminal text.
+    const webgl = new WebglAddon(true);
     webgl.onContextLoss(() => {
       webgl.dispose();
       lost.current = true;
@@ -138,8 +140,9 @@ export function Terminal({ sessionId, isVisible, onDisconnect, settings, connect
       fitToPane();
       // A split tab shows two terminals: the keyboard goes back to the one that
       // had it. A panel beside them keeps it, and so does a login prompt in the
-      // other pane, which took it as the tab came on screen.
-      if (isPanelOpen() || keyboardIsInItsTab(termRef.current)) return;
+      // other pane, which took it as the tab came on screen. So do the tabs
+      // while the arrow keys move through them.
+      if (isPanelOpen() || keyboardIsInItsTab(termRef.current) || keyboardIsOnTabs()) return;
       const active = activeSessionId();
       if (active === null || active === sessionId) term.focus();
     }, 50);
