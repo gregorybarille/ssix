@@ -55,4 +55,37 @@ describe("the install panel of the connection form", () => {
     expect(screen.getByTestId("install-key-host")).toHaveValue("a.example");
     vi.mocked(invoke).mockReset();
   });
+
+  it("is over once it left the screen: picking a key again does not bring it back", async () => {
+    Element.prototype.scrollIntoView = () => {};
+    const { invoke } = await import("@tauri-apps/api/core");
+    let finish: (v: undefined) => void = () => {};
+    vi.mocked(invoke).mockImplementation((cmd) =>
+      cmd === "ssh_install_public_key_by_credential"
+        ? new Promise<undefined>((res) => { finish = res; })
+        : Promise.resolve(undefined),
+    );
+    const pass = { id: "p1", name: "pass", username: "carol", type: "password" } as Credential;
+    const connP = { ...connB, credential_id: "p1" } as Connection;
+    const all = { ...props, credentials: [k1, k2, pass] };
+    const view = render(<ConnectionForm open connection={connA} {...all} />);
+    await act(async () => {});
+    fireEvent.click(screen.getByText("Install on remote"));
+    fireEvent.change(screen.getByTestId("install-key-password"), { target: { value: "pw" } });
+    await act(async () => { fireEvent.click(screen.getByTestId("install-key-submit")); });
+
+    // A password connection has no install: the panel, still installing, goes.
+    view.rerender(<ConnectionForm open connection={connP} {...all} />);
+    await act(async () => {});
+    expect(screen.queryByTestId("install-key-dialog")).toBeNull();
+    await act(async () => { finish(undefined); });
+
+    fireEvent.keyDown(screen.getByTestId("connection-form-credential"), { key: "ArrowDown" });
+    await act(async () => {});
+    const keyTwo = screen.getAllByRole("option").find((o) => o.textContent?.includes("key-two"))!;
+    await act(async () => { fireEvent.click(keyTwo); });
+    expect(screen.getByText("Install on remote")).toBeInTheDocument();
+    expect(screen.queryByTestId("install-key-dialog")).toBeNull();
+    vi.mocked(invoke).mockReset();
+  });
 });

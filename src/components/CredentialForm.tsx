@@ -420,6 +420,8 @@ export function CredentialForm({
               <div className="space-y-2">
                 <Label htmlFor="cred-password">Password</Label>
                 <PasswordInput
+                  // One per credential: a reveal must not carry over to the next one's secret.
+                  key={credential?.id ?? "new"}
                   id="cred-password"
                   placeholder="••••••••"
                   autoComplete="new-password"
@@ -545,6 +547,8 @@ export function CredentialForm({
               <div className="space-y-2">
                 <Label htmlFor="cred-passphrase">Passphrase (optional)</Label>
                 <PasswordInput
+                  // One per credential: a reveal must not carry over to the next one's secret.
+                  key={credential?.id ?? "new"}
                   id="cred-passphrase"
                   placeholder="••••••••"
                   autoComplete="new-password"
