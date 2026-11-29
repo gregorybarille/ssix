@@ -715,6 +715,12 @@ export function ConnectionForm({
   // form must neither remount it mid-install nor show its result as the other's.
   const [installFor, setInstallFor] = useState<Credential | null>(null);
   const [installStale, setInstallStale] = useState(false);
+  // A panel that went with its key or host is over. Kept, it would come back by
+  // itself when a key is picked again, still holding the credential it was
+  // opened for. (One hidden by the auth tab comes back: nothing could change.)
+  useEffect(() => {
+    if (!canInstallKey) setInstallFor(null);
+  }, [canInstallKey]);
 
   const saveCredentialFields = (
     method: "password" | "ssh_key",
