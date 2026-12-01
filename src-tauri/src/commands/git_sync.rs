@@ -694,6 +694,19 @@ fn export_snapshot(
     files: &[(String, String)],
     keep: &[String],
 ) -> Result<(), String> {
+    // A pull can turn the folder into a link, and writing through it would put
+    // the snapshot wherever the remote's last commit pointed. A file that is a
+    // link is only replaced: `atomic_write` renames over it.
+    let is_link = fs::symlink_metadata(repo_path.join(EXPORT_DIR))
+        .map(|meta| meta.file_type().is_symlink())
+        .unwrap_or(false);
+    if is_link {
+        return Err(format!(
+            "{} in the sync repository is a symbolic link, and SSIX does not write through \
+             one. Replace it with a real folder and sync again",
+            EXPORT_DIR
+        ));
+    }
     let mut last_export = read_last_export(repo_path);
     for (path, content) in files.iter().filter(|(path, _)| !keep.contains(path)) {
         // Audit-4 L1: atomic_write so a crash during the export can't leave a
@@ -1123,6 +1136,24 @@ mod tests {
 
     fn export_all(repo: &Path, data: &AppData) {
         export_snapshot(repo, &snapshot_files(data).unwrap(), &[]).unwrap();
+    }
+
+    /// What a commit on the remote can leave behind after a pull.
+    #[cfg(unix)]
+    #[test]
+    fn the_snapshot_is_not_written_through_a_symbolic_link() {
+        let root = std::env::temp_dir().join(format!("ssix-git-link-{}", uuid::Uuid::new_v4()));
+        let (repo, elsewhere) = (root.join("repo"), root.join("elsewhere"));
+        fs::create_dir_all(&repo).unwrap();
+        fs::create_dir_all(&elsewhere).unwrap();
+        let files = snapshot_files(&AppData::default()).unwrap();
+
+        std::os::unix::fs::symlink(&elsewhere, repo.join(EXPORT_DIR)).unwrap();
+        let err = export_snapshot(&repo, &files, &[]).unwrap_err();
+        assert!(err.contains("symbolic link"), "{err}");
+        assert_eq!(fs::read_dir(&elsewhere).unwrap().count(), 0);
+
+        let _ = fs::remove_dir_all(&root);
     }
 
     fn at_risk(fixture: &Fixture, data: &AppData, discarding: bool) -> Vec<String> {

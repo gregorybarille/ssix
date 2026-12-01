@@ -484,7 +484,13 @@ fn run_due(dir: &Path, now: u64) -> Result<Option<BackupInfo>, String> {
         return Ok(None);
     }
     let backups = list_in(dir)?;
-    let newest = backups.iter().find(|b| b.error.is_none());
+    // A backup dated well after `now` (the clock was ahead, or the archive was
+    // copied in) would hold every later one back until its date passes. One
+    // within the interval is another machine's clock, and counts.
+    let ahead = u64::from(settings.backup_interval_hours.max(1)) * 3_600_000;
+    let newest = backups
+        .iter()
+        .find(|b| b.error.is_none() && b.created_at <= now.saturating_add(ahead));
     if !is_due(
         now,
         newest.as_ref().map(|b| b.created_at),
@@ -506,7 +512,7 @@ fn run_due(dir: &Path, now: u64) -> Result<Option<BackupInfo>, String> {
         }
     }
     let info = write_archive(dir, &files, BackupReason::Automatic, now)?;
-    // Being due means `now` is past every backup, so the new one leads.
+    // Being due means `now` is past every backup that counts, so the new one leads.
     let backups = std::iter::once(info.clone()).chain(backups).collect();
     prune(dir, backups, settings.backup_keep as usize)?;
     Ok(Some(info))
@@ -779,6 +785,24 @@ mod tests {
                 assert_eq!(crate::storage::load_data().unwrap().settings.font_size, 30);
                 write_live("data.json", &data_json(15));
             }
+        });
+    }
+
+    #[test]
+    fn a_backup_dated_in_the_future_does_not_stop_automatic_backups() {
+        with_isolated_data_dir(|| {
+            let dir = backups_dir();
+            write_live("data.json", &data_json(15));
+            let hour = 3_600_000;
+            let t0 = 1_793_375_112_345;
+            let files = with_files_locked(read_live_files).unwrap();
+            write_archive(&dir, &files, BackupReason::Manual, t0 + 9_000 * hour).unwrap();
+            write_live("data.json", &data_json(16));
+
+            assert!(run_due(&dir, t0).unwrap().is_some());
+            // And the one just taken is what the next is measured against.
+            assert!(run_due(&dir, t0 + hour).unwrap().is_none());
+            assert!(run_due(&dir, t0 + 25 * hour).unwrap().is_none());
         });
     }
 

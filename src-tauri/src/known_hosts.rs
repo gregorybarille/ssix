@@ -95,7 +95,7 @@ pub fn verify_session(session: &Session, host: &str, port: u16) -> Result<(), St
 /// Make `session` propose the key types recorded for `host:port` first, the way
 /// OpenSSH orders by known_hosts, so an honest server that also holds a key of
 /// a type libssh2 prefers presents the key we can check. Call before the
-/// handshake. Returns the new order, or `None` when it is unchanged.
+/// handshake. Returns the new order, or `None` when no recorded type moved.
 pub fn prefer_recorded_key_types(
     session: &Session,
     host: &str,
@@ -115,16 +115,29 @@ fn prefer_recorded_key_types_in(
         let hosts = load(session, path)?;
         recorded_keys(&hosts, &name_on_record(&hosts, host, port)?)?.keys
     };
-    let supported = session
-        .supported_algs(MethodType::HostKey)
-        .map_err(|e| format!("Listing host key algorithms failed: {}", e))?;
-    let order = host_key_order(&recorded, &supported);
-    if let Some(order) = &order {
+    let supported = checkable(
         session
-            .method_pref(MethodType::HostKey, order)
-            .map_err(|e| format!("Setting host key algorithms failed: {}", e))?;
-    }
+            .supported_algs(MethodType::HostKey)
+            .map_err(|e| format!("Listing host key algorithms failed: {}", e))?,
+    );
+    let order = host_key_order(&recorded, &supported);
+    session
+        .method_pref(
+            MethodType::HostKey,
+            order.as_deref().unwrap_or(&supported.join(",")),
+        )
+        .map_err(|e| format!("Setting host key algorithms failed: {}", e))?;
     Ok(order)
+}
+
+/// The host key types libssh2 can finish a key exchange with. It also proposes
+/// the certificate types, then fails the exchange when a server picks one, so
+/// a server holding a plain key too would be lost for nothing.
+pub(crate) fn checkable(supported: Vec<&str>) -> Vec<&str> {
+    supported
+        .into_iter()
+        .filter(|method| !method.ends_with("-cert-v01@openssh.com"))
+        .collect()
 }
 
 /// `supported` with the algorithms of the `recorded` keys moved to the front.
@@ -189,9 +202,38 @@ fn load(session: &Session, path: &Path) -> Result<ssh2::KnownHosts, String> {
     if path.exists() {
         hosts
             .read_file(path, KnownHostFileKind::OpenSSH)
-            .map_err(|e| format!("{} is unreadable: {}", path.display(), e))?;
+            .map_err(|e| match unreadable_line(session, path) {
+                Some(line) => format!(
+                    "{} is unreadable at line {}: {}. Fix or remove that line",
+                    path.display(),
+                    line,
+                    e
+                ),
+                None => format!("{} is unreadable: {}", path.display(), e),
+            })?;
     }
     Ok(hosts)
+}
+
+/// libssh2 reads a line this many bytes at a time, and takes each piece of a
+/// longer one for a line of its own.
+const READ_AT_ONCE: usize = 4091;
+
+/// The first line libssh2 refuses, counted from 1: one bad line fails the whole
+/// file, and libssh2 does not say which.
+fn unreadable_line(session: &Session, path: &Path) -> Option<usize> {
+    let content = std::fs::read(path).ok()?;
+    let mut scratch = session.known_hosts().ok()?;
+    content
+        .split(|byte| *byte == b'\n')
+        .position(|line| {
+            line.chunks(READ_AT_ONCE).any(|piece| {
+                scratch
+                    .read_str(&String::from_utf8_lossy(piece), KnownHostFileKind::OpenSSH)
+                    .is_err()
+            })
+        })
+        .map(|index| index + 1)
 }
 
 fn persist(hosts: &ssh2::KnownHosts, path: &Path) -> Result<(), String> {
@@ -854,6 +896,51 @@ mod tests {
     }
 
     #[test]
+    fn an_unreadable_file_names_the_line_that_is_wrong() {
+        let path = temp_path("bad-line");
+        check(&path, "a.example", 22, &wire_key("ssh-ed25519", b"x")).unwrap();
+        let good = fs::read_to_string(&path).unwrap();
+        let session = Session::new().unwrap();
+
+        fs::write(
+            &path,
+            format!("# mine\n{good}b.example ssh-ed25519 short\n"),
+        )
+        .unwrap();
+        let err = load(&session, &path).map(|_| ()).unwrap_err();
+        assert!(err.contains("at line 3"), "{err}");
+
+        // The longest line libssh2 reads in one piece is not the one at fault.
+        let long = format!(
+            "{:c<width$}",
+            format!("{} ", good.trim_end()),
+            width = READ_AT_ONCE
+        );
+        fs::write(&path, format!("{long}\nb.example ssh-ed25519 short\n")).unwrap();
+        let err = load(&session, &path).map(|_| ()).unwrap_err();
+        assert!(err.contains("at line 2"), "{err}");
+    }
+
+    /// libssh2 proposes certificate types it cannot finish an exchange with.
+    #[test]
+    fn certificate_host_key_types_are_not_proposed() {
+        let session = Session::new().unwrap();
+        let all = session.supported_algs(MethodType::HostKey).unwrap();
+        assert!(all.contains(&"ssh-ed25519-cert-v01@openssh.com"));
+
+        let kept = checkable(all);
+
+        assert!(kept.contains(&"ssh-ed25519"));
+        assert!(
+            !kept.iter().any(|method| method.contains("-cert-")),
+            "{kept:?}"
+        );
+        // A certificate line added by hand does not bring its type back.
+        let cert = wire_key("ssh-ed25519-cert-v01@openssh.com", b"x");
+        assert_eq!(host_key_order(&[cert], &kept), None);
+    }
+
+    #[test]
     fn preference_reads_only_this_hosts_entries_and_libssh2_accepts_it() {
         let path = temp_path("prefer");
         check(&path, "a.example", 22, &wire_key("ssh-ed25519", b"x")).unwrap();
@@ -862,7 +949,7 @@ mod tests {
             .unwrap()
             .unwrap();
         assert!(order.starts_with("ssh-ed25519,"), "got: {}", order);
-        let supported = session.supported_algs(MethodType::HostKey).unwrap();
+        let supported = checkable(session.supported_algs(MethodType::HostKey).unwrap());
         assert_eq!(order.split(',').count(), supported.len());
         assert_eq!(
             prefer_recorded_key_types_in(&session, "b.example", 22, &path).unwrap(),

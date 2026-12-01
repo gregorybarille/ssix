@@ -514,6 +514,67 @@ describe("SettingsPanel", () => {
   });
 
   /*
+   * With the real store: what a save sent comes back as the new settings while
+   * the panel still counts that save as running.
+   */
+  it("does not send a value changed elsewhere back with the next edit", async () => {
+    const { invoke } = await import("@tauri-apps/api/core");
+    const { useSettingsStore } = await import("@/store/useSettingsStore");
+    vi.mocked(invoke).mockImplementation(async (_command, args) => {
+      await new Promise((done) => setTimeout(done, 20));
+      return (args as { settings: AppSettings }).settings;
+    });
+    useSettingsStore.setState({ settings: defaults });
+    const save = useSettingsStore.getState().saveSettings;
+    function Host() {
+      const settings = useSettingsStore((state) => state.settings);
+      return <SettingsPanel settings={settings} onSave={async (next) => void (await save(next))} />;
+    }
+    const wait = (ms: number) => act(() => new Promise<void>((done) => setTimeout(done, ms)));
+    const autoCopy = () => screen.getByRole("switch", { name: /copy selection to clipboard/i });
+    render(<Host />);
+
+    fireEvent.click(autoCopy());
+    await wait(100);
+    // A sidebar reorder, say, inside the debounce window.
+    await act(async () => void (await save({ ...defaults, theme: "light", sidebar_top: ["scripts"] })));
+    await wait(DEBOUNCE_MS + 100);
+    fireEvent.click(autoCopy());
+    await wait(DEBOUNCE_MS + 100);
+
+    expect(useSettingsStore.getState().settings).toMatchObject({
+      theme: "light",
+      sidebar_top: ["scripts"],
+      auto_copy_selection: false,
+    });
+    vi.mocked(invoke).mockReset();
+  });
+
+  it("keeps what was entered when the store takes back a refused save", async () => {
+    const { invoke } = await import("@tauri-apps/api/core");
+    const { useSettingsStore } = await import("@/store/useSettingsStore");
+    vi.mocked(invoke).mockImplementation(async () => {
+      await new Promise((done) => setTimeout(done, 20));
+      throw "Git remote is invalid";
+    });
+    useSettingsStore.setState({ settings: defaults });
+    const save = useSettingsStore.getState().saveSettings;
+    function Host() {
+      const settings = useSettingsStore((state) => state.settings);
+      return <SettingsPanel settings={settings} onSave={async (next) => void (await save(next))} />;
+    }
+    render(<Host />);
+
+    const autoCopy = screen.getByRole("switch", { name: /copy selection to clipboard/i });
+    fireEvent.click(autoCopy);
+    await act(() => new Promise<void>((done) => setTimeout(done, DEBOUNCE_MS + 100)));
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Git remote is invalid");
+    expect(autoCopy).toHaveAttribute("aria-checked", "true");
+    vi.mocked(invoke).mockReset();
+  });
+
+  /*
    * Folders is a Connections layout: the other two lists have no tree, and
    * `save_settings` refuses the value for them.
    */

@@ -485,6 +485,7 @@ pub(super) fn edit_save(edit_id: &str, force: bool) -> Result<EditSaveOutcome, S
         &sftp,
         &mut hashing,
         &target,
+        &mut super::transfer::SyncAnswers::new(),
         None,
         &mut |_| Ok(()),
     )

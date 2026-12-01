@@ -46,9 +46,31 @@ export function SettingsPanel({ settings, onSave, onPreview }: SettingsPanelProp
   // flight or waiting on the debounce timer: each saved value echoes
   // back through this prop, and taking it while a newer edit is queued
   // would clobber what the user typed.
+  // Meanwhile a change made elsewhere (a sidebar reorder) is still taken, key
+  // by key, where the form shows what the store had: left out, the next edit
+  // would send the old value back as if the user had picked it. Never a key
+  // being saved: the store puts its old value back when a save is refused, and
+  // what the user entered stays on screen beside the error.
+  const seenSettingsRef = React.useRef(settings);
   useEffect(() => {
-    if (isSavingRef.current || pendingSaveRef.current) return;
-    setForm(settings);
+    const seen = seenSettingsRef.current;
+    seenSettingsRef.current = settings;
+    if (!isSavingRef.current && !pendingSaveRef.current) {
+      setForm(settings);
+      return;
+    }
+    setForm((form) => {
+      const changedElsewhere = (Object.keys(settings) as (keyof AppSettings)[]).filter(
+        (key) =>
+          settings[key] !== seen[key] &&
+          form[key] === seen[key] &&
+          !dirtyKeysRef.current.has(key),
+      );
+      if (changedElsewhere.length === 0) return form;
+      const next: Record<string, unknown> = { ...form };
+      for (const key of changedElsewhere) next[key] = settings[key];
+      return next as unknown as AppSettings;
+    });
   }, [settings]);
 
   const [savedVisible, setSavedVisible] = React.useState(false);

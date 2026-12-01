@@ -880,7 +880,15 @@ fn live_sftp_tidying_after_other_failures_keeps_its_limit() {
             existing: None,
         };
         let mut source = (&[1u8; 1024][..]).chain(Unreadable);
-        let result = stage_upload(&session, &sftp, &mut source, &target, None, &mut |_| Ok(()));
+        let result = stage_upload(
+            &session,
+            &sftp,
+            &mut source,
+            &target,
+            &mut super::transfer::SyncAnswers::new(),
+            None,
+            &mut |_| Ok(()),
+        );
         assert!(matches!(result, Err(Stop::Failed(_))), "{:?}", result);
         assert_eq!(session.timeout(), limit);
         assert!(remote_names(id, &dir.path).is_empty());

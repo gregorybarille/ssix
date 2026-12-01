@@ -658,7 +658,7 @@ fn open_session_unless_cancelled(
     let started = Instant::now();
     session
         .handshake()
-        .map_err(|e| format!("SSH handshake with {} failed: {}", endpoint.addr(), e))?;
+        .map_err(|e| handshake_error(&endpoint.addr(), &e))?;
     debug.at(3, || {
         format!("Key exchange took {} ms", started.elapsed().as_millis())
     });
@@ -683,6 +683,20 @@ fn open_session_unless_cancelled(
     stop_if_cancelled(cancelled)?;
     authenticate(&session, endpoint, &debug)?;
     Ok(session)
+}
+
+/// Why the handshake failed. No algorithm in common will not change on a second
+/// try, so it is worded apart from the failures a reconnect retries.
+fn handshake_error(addr: &str, error: &ssh2::Error) -> String {
+    if error.code() == ssh2::ErrorCode::Session(libssh2_sys::LIBSSH2_ERROR_KEX_FAILURE) {
+        return format!(
+            "{} and SSIX could not agree on a key exchange: they share no key exchange method, \
+             cipher, MAC or host key type. A server that offers only certificate host keys is not \
+             supported ({})",
+            addr, error
+        );
+    }
+    format!("SSH handshake with {} failed: {}", addr, error)
 }
 
 /// The connection failed while listing the methods.
@@ -2178,6 +2192,19 @@ mod tests {
 
     #[cfg(unix)]
     mod live_io;
+
+    /// Nothing in common is the same on every try; a cut connection is not.
+    #[test]
+    fn a_handshake_with_no_algorithm_in_common_is_not_retried() {
+        let error = |code| ssh2::Error::new(ssh2::ErrorCode::Session(code), "x");
+
+        let none = handshake_error("h:22", &error(libssh2_sys::LIBSSH2_ERROR_KEX_FAILURE));
+        let cut = handshake_error("h:22", &error(libssh2_sys::LIBSSH2_ERROR_SOCKET_DISCONNECT));
+
+        assert!(none.contains("certificate host keys"), "{none}");
+        assert!(!crate::reconnect::is_retryable_connect_error(&none));
+        assert!(crate::reconnect::is_retryable_connect_error(&cut));
+    }
 
     #[test]
     fn test_ssh_state_new() {

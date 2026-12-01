@@ -32,7 +32,9 @@ A key file path may start with `~/`, which stands for your home folder, as in
 
 Choose **SSH Agent** when creating a credential. It stores a username and
 nothing secret. SSIX offers each key in the agent in turn until the server
-accepts one.
+accepts one. A server counts each refused key as a failed try, so an agent with
+more keys than the server's `MaxAuthTries` can be cut off before the right one;
+the error then says how many were refused.
 
 SSIX finds the agent through `SSH_AUTH_SOCK`, or the OpenSSH agent service and
 Pageant on Windows. An app started from the Dock or a desktop launcher may not

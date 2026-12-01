@@ -142,7 +142,9 @@ fn offer_keys(
     // Whether the server turned a key down, rather than us never getting a key
     // in front of it: an agent that would not sign, say.
     let mut refused = false;
+    let mut turned_down = 0;
     for key in keys {
+        let lost = std::cell::Cell::new(false);
         debug.at(1, || {
             format!(
                 "Offering agent key: {} ({})",
@@ -155,7 +157,10 @@ fn offer_keys(
         } else {
             wait.until_done(stall, || agent.userauth(username, key))
                 .map(|attempt| {
-                    attempt.map_err(|e| CredentialFailure::from_error(&e, e.to_string()))
+                    attempt.map_err(|e| {
+                        lost.set(crate::login_wait::connection_failed(&e));
+                        CredentialFailure::from_error(&e, e.to_string())
+                    })
                 })
         };
         // The next key would meet the same silence, or nobody wants it.
@@ -167,8 +172,22 @@ fn offer_keys(
                 refused = true;
                 last_error = "the server did not finish the login".to_string();
             }
+            // The keys left would be offered to nobody, and counting them as
+            // refused hides that the right one may be among them.
+            Err(failure) if lost.get() && turned_down > 0 => {
+                debug.at(1, || {
+                    format!("Agent key not answered: {}", failure.into_message())
+                });
+                return Err(CredentialFailure::Refused(cut_off_message(
+                    turned_down,
+                    keys.len(),
+                )));
+            }
             Err(failure) => {
-                refused |= matches!(failure, CredentialFailure::Refused(_));
+                if matches!(failure, CredentialFailure::Refused(_)) {
+                    refused = true;
+                    turned_down += 1;
+                }
                 let reason = failure.into_message();
                 debug.at(1, || format!("Agent key not accepted: {}", reason));
                 last_error = reason;
@@ -188,6 +207,17 @@ fn offer_keys(
             last_error
         ))
     })
+}
+
+/// What a login says when the server hung up part-way through the agent's keys.
+fn cut_off_message(turned_down: usize, total: usize) -> String {
+    format!(
+        "the connection closed after the server refused {} of the {} key(s) in the SSH agent, \
+         so the others were never tried. A server does this when it allows fewer login tries \
+         (MaxAuthTries) than the agent holds keys: remove keys from the agent with ssh-add -d, \
+         or use a key credential",
+        turned_down, total
+    )
 }
 
 /// One SSH wire-format string and what follows it.
@@ -1279,6 +1309,7 @@ mod live {
         assert!(matches!(failure, CredentialFailure::Refused(_)));
         let error = failure.into_message();
         assert!(error.contains("Agent auth failed"), "{error}");
+        assert!(error.contains("so the others were never tried"), "{error}");
         assert!(!crate::reconnect::is_retryable_connect_error(&error));
     }
 

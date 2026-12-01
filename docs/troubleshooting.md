@@ -18,12 +18,14 @@ Older builds showed this as `TypeError: ... window.__TAURI_INTERNALS__ is undefi
 - Verify host, port, username, and credential choice.
 - Check whether a jump host connection has credentials for both the jump host and the target.
 - A host that is an alias in `~/.ssh/config` takes only its `HostName` from the file. Set a custom `Port` on the connection, or import the host to take everything. A `HostName` with a token other than `%h` or `%%`, or inside a `Match` block, is not used (see [Aliases when connecting](ssh-config-import.md#aliases-when-connecting)).
+- "… and SSIX could not agree on a key exchange" means the server and SSIX share no key exchange method, cipher, MAC or host key type, so it is not retried. One known case is a server that offers only certificate host keys (`HostKeyAlgorithms` limited to `…-cert-v01@openssh.com`): SSIX checks plain host keys only. A server that holds a certificate and its plain key, the usual setup, connects.
 - Set the connection's verbosity to -v (or -vv) and reconnect: the Logs view shows each step of the connection, like `ssh -v`, so the last line before the error tells you where it failed.
 
 ## Agent Login Fails
 
 - "Could not list the SSH agent's keys" usually means SSIX cannot see the agent. An app started from the Dock or a desktop launcher may not have the `SSH_AUTH_SOCK` your terminal has. Start SSIX from that terminal, or set the variable for your desktop session.
 - "The SSH agent holds no keys" means the agent is running but empty: add a key with `ssh-add`, and check with `ssh-add -l`.
+- "The connection closed after the server refused N of the M key(s) in the SSH agent" usually means the server allows fewer login tries (`MaxAuthTries`, 6 by default) than the agent holds keys, and hung up before SSIX reached the right one. Remove keys from the agent (`ssh-add -d <key>`), or use an SSH key credential for that connection: SSIX cannot yet pick one agent key.
 - With a forwarded agent, an empty `$SSH_AUTH_SOCK` on the server means forwarding did not start. The Logs view says why; the server may have `AllowAgentForwarding no`. See [Authentication](auth.md) before enabling forwarding.
 
 ## Proxy Command Or WSL Connection Fails
@@ -51,6 +53,7 @@ Older builds showed this as `TypeError: ... window.__TAURI_INTERNALS__ is undefi
 - That includes a key of another type, for example an Ed25519 key when an ECDSA key is on record. The message names both types. SSIX asks for the recorded type first, so this means the server did not offer that type at all: it dropped the key, or it is not the same server.
 - Confirm out of band (hosting console, admin) that the server really was reinstalled or re-keyed, then click **Trust new host key**. Check the fingerprint shown first: only a key with that fingerprint is accepted, and it replaces every key recorded for that `host:port`. If the key changes again before the reconnect, nothing is recorded and SSIX shows the new fingerprint with "not the key you chose to trust". If nobody changed the server, do not trust the key: the connection may be intercepted.
 - Recorded keys live in `~/.ssix/known_hosts` (OpenSSH format). `ssh-keygen -R <host> -f ~/.ssix/known_hosts` removes an entry by hand; for a non-default port, or a host name of one or two characters, use `-R '[host]:port'` (`'[pi]:22'`). Hashed lines (`ssh-keygen -H`) are checked too, and their key types are asked for first like any recorded key's. A changed key where a hashed line is recorded cannot be trusted from the app: the error gives the `ssh-keygen -R` command that removes it, quoted for the system's shell.
+- "`known_hosts` is unreadable at line N" stops every connection, because a file SSIX cannot read whole is not one it can check keys against. Fix or delete that line.
 
 ## A Port Forward Does Not Work
 
@@ -86,6 +89,7 @@ Older builds showed this as `TypeError: ... window.__TAURI_INTERNALS__ is undefi
 - If the pull is refused because of local changes, those are your own files outside `.ssix-sync/`: commit or restore them and retry. Sync only touches `.ssix-sync/`, and asks first when that would lose an edit there.
 - If a dialog lists a file you never edited, it is usually the first export after updating: SSIX has no record of what it last wrote yet, so an uncommitted file that differs counts as a hand edit. A conflict in `.ssix-sync/` is listed too. Confirm, or commit the file first. See [Hand Edits In The Folder](git-sync.md#hand-edits-in-the-folder).
 - If Refresh diff says files were not exported because they hold hand edits, it left them alone on purpose. Commit or restore them, or use Export and confirm to overwrite them.
+- "`.ssix-sync` in the sync repository is a symbolic link": SSIX does not write the snapshot through a link, which a pulled commit could point anywhere. Replace it with a real folder and sync again.
 - If push fails, inspect the returned git output in the Git Sync view.
 
 ## Credentials Seem Missing

@@ -252,7 +252,9 @@ you (0600, in a 0700 folder) and never leave the machine.
 - **Back up automatically** (on by default) checks a minute after launch
   and then every ten minutes, and takes a backup once the chosen
   frequency (every hour to every week, default every day) has passed
-  since the newest backup — unless nothing changed since then.
+  since the newest backup — unless nothing changed since then. A backup
+  dated further in the future than that frequency (taken while the clock was
+  ahead) is not counted.
 - **Automatic backups kept** (default 10) prunes the oldest automatic
   backups. Manual and "before restore" backups stay until you delete them.
 - **Back up now** takes a manual backup.
