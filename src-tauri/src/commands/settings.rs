@@ -1,6 +1,6 @@
 use crate::commands::blocking;
 use crate::commands::git_sync::{validate_git_branch, validate_git_remote};
-use crate::models::AppSettings;
+use crate::models::{AppSettings, FONT_SIZES, OPEN_MODES, THEMES};
 use crate::storage::{load_data, with_data_mut};
 
 #[tauri::command]
@@ -39,7 +39,8 @@ fn validate_session_log_dir(dir: Option<&str>) -> Result<(), String> {
 }
 
 /// `stored` with every key that differs between `base` and `settings` taken
-/// from `settings`.
+/// from `settings`. The two sidebar lists go together: one view moved
+/// between them must not end up in both.
 fn merge_changed(
     stored: &AppSettings,
     base: &AppSettings,
@@ -50,14 +51,18 @@ fn merge_changed(
         _ => Err("Settings could not be read".to_string()),
     };
     let (mut merged, base, settings) = (as_map(stored)?, as_map(base)?, as_map(settings)?);
+    let changed = |key: &str| base.get(key) != settings.get(key);
+    let sidebar = ["sidebar_top", "sidebar_bottom"];
+    let sidebar_changed = sidebar.iter().any(|key| changed(key));
     for key in base.keys().chain(settings.keys()) {
-        match (base.get(key), settings.get(key)) {
-            (old, new) if old == new => {}
-            (_, Some(new)) => {
+        let take = changed(key) || (sidebar_changed && sidebar.contains(&key.as_str()));
+        match settings.get(key) {
+            _ if !take => {}
+            Some(new) => {
                 merged.insert(key.clone(), new.clone());
             }
             // A `None` left out of the JSON.
-            (_, None) => {
+            None => {
                 merged.remove(key);
             }
         }
@@ -86,13 +91,13 @@ fn save_settings_sync(
 }
 
 fn check_settings(settings: &AppSettings) -> Result<(), String> {
-    if !(8..=32).contains(&settings.font_size) {
+    if !FONT_SIZES.contains(&settings.font_size) {
         return Err("Font size must be between 8 and 32".to_string());
     }
-    if !["dark", "light"].contains(&settings.theme.as_str()) {
+    if !THEMES.contains(&settings.theme.as_str()) {
         return Err("Theme must be dark or light".to_string());
     }
-    if !["tab", "split_right", "split_down"].contains(&settings.default_open_mode.as_str()) {
+    if !OPEN_MODES.contains(&settings.default_open_mode.as_str()) {
         return Err("Default open mode must be tab, split_right or split_down".to_string());
     }
     settings.check_layouts()?;
@@ -170,6 +175,39 @@ mod tests {
             let cleared = save_settings_sync(seen, Some(saved.clone())).unwrap();
             assert_eq!(cleared.session_log_dir, None);
             assert_eq!(cleared.font_size, AppSettings::default().font_size);
+        });
+    }
+
+    /// Another instance moved a view to the bottom group; this one reorders
+    /// the top group from what it saw. The view is in one group, not both.
+    #[test]
+    fn the_two_sidebar_groups_are_saved_together() {
+        with_isolated_data_dir(|| {
+            let seen = AppSettings {
+                sidebar_top: vec!["logs".into(), "scripts".into()],
+                sidebar_bottom: vec!["git_sync".into()],
+                ..AppSettings::default()
+            };
+            save_settings_sync(seen.clone(), None).unwrap();
+            save_settings_sync(
+                AppSettings {
+                    sidebar_top: vec!["logs".into()],
+                    sidebar_bottom: vec!["git_sync".into(), "scripts".into()],
+                    ..seen.clone()
+                },
+                Some(seen.clone()),
+            )
+            .unwrap();
+            let saved = save_settings_sync(
+                AppSettings {
+                    sidebar_top: vec!["scripts".into(), "logs".into()],
+                    ..seen.clone()
+                },
+                Some(seen),
+            )
+            .unwrap();
+            assert_eq!(saved.sidebar_top, ["scripts", "logs"]);
+            assert_eq!(saved.sidebar_bottom, ["git_sync"]);
         });
     }
 

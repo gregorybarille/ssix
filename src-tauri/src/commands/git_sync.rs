@@ -547,7 +547,7 @@ fn configured_repo_path(settings: &AppSettings) -> Option<PathBuf> {
 /// one place and we can't end up with 6 commands enforcing the new rule
 /// and 1 forgotten.
 fn require_configured_repo() -> Result<(crate::models::AppData, PathBuf), String> {
-    let data = storage::load_data()?;
+    let data = storage::load_current_data()?;
     let repo_path = configured_repo_path(&data.settings)
         .ok_or_else(|| "Configure a git sync repository path in Settings first".to_string())?;
     ensure_repo_exists(&repo_path)?;

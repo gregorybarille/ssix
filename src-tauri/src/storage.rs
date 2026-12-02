@@ -490,6 +490,13 @@ where
 {
     let _guard = lock_data()?;
     let (mut data, stored_version) = load_data_unlocked()?;
+    refuse_newer(stored_version)?;
+    let result = mutator(&mut data)?;
+    save_data_unlocked(&data)?;
+    Ok(result)
+}
+
+fn refuse_newer(stored_version: u32) -> Result<(), String> {
     if stored_version > crate::models::CURRENT_SCHEMA_VERSION {
         return Err(format!(
             "{} was saved by a newer version of SSIX. Update SSIX to change anything: \
@@ -497,9 +504,16 @@ where
             get_data_path().display()
         ));
     }
-    let result = mutator(&mut data)?;
-    save_data_unlocked(&data)?;
-    Ok(result)
+    Ok(())
+}
+
+/// `load_data` for a copy written elsewhere (git sync's export): refused for
+/// a file from a newer build, whose fields and rows this build dropped.
+pub(crate) fn load_current_data() -> Result<AppData, String> {
+    let _guard = DATA_LOCK.lock().map_err(|e| e.to_string())?;
+    let (data, stored_version) = load_data_unlocked()?;
+    refuse_newer(stored_version)?;
+    Ok(data)
 }
 
 #[cfg(test)]
@@ -676,6 +690,10 @@ mod tests {
             assert_eq!(names, ["web"]);
             assert!(data.credentials.is_empty());
             assert!(with_data_mut(|_| Ok(()))
+                .unwrap_err()
+                .contains("newer version of SSIX"));
+            // Nor is it exported (git sync) without the rows it left out.
+            assert!(load_current_data()
                 .unwrap_err()
                 .contains("newer version of SSIX"));
             assert_eq!(fs::read_to_string(get_data_path()).unwrap(), before);
@@ -1301,7 +1319,7 @@ mod tests {
         // Simulate an external edit with a distinct mtime.
         let path = get_data_path();
         let mut edited = load_data().unwrap();
-        edited.settings.font_size = 33;
+        edited.settings.font_size = 30;
         let json = serde_json::to_string_pretty(&edited).unwrap();
         fs::write(&path, json).unwrap();
         let later = SystemTime::now() + std::time::Duration::from_secs(5);
@@ -1313,7 +1331,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             load_data().unwrap().settings.font_size,
-            33,
+            30,
             "mtime change must bust the cache"
         );
 

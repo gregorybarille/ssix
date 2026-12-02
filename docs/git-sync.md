@@ -82,6 +82,7 @@ An edit is only noticed in the working tree: a hand edit that is staged while th
 ## Notes
 
 - The sync repository must already exist and be a valid git checkout.
+- A `data.json` saved by a newer version of SSIX is not exported: this version would leave out what it does not know.
 - The configured remote defaults to `origin`. It is either the name of a remote of that repository or a URL or path; anything else fails when Sync tries to reach it.
 - Branch override is optional; otherwise the current branch is used. The status and Sync use the same branch.
 - Empty commits are not created.

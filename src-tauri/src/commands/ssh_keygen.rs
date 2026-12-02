@@ -88,7 +88,9 @@ fn default_key_path(name_hint: Option<&str>) -> Result<PathBuf, String> {
     };
     let mut candidate = ssh_dir.join(&base);
     let mut counter: u32 = 2;
-    while candidate.exists() || public_key_path(&candidate).exists() {
+    // A link counts even when its target is gone: the create would refuse it.
+    let taken = |path: &Path| path.symlink_metadata().is_ok();
+    while taken(&candidate) || taken(&public_key_path(&candidate)) {
         candidate = ssh_dir.join(format!("{}_{}", base, counter));
         counter += 1;
         if counter > 1000 {

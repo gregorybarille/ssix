@@ -433,6 +433,11 @@ fn default_font_family() -> String {
 fn default_color_scheme() -> String {
     "blue".to_string()
 }
+/// What `save_settings` accepts for the theme, open mode and font size.
+pub const THEMES: [&str; 2] = ["dark", "light"];
+pub const OPEN_MODES: [&str; 3] = ["tab", "split_right", "split_down"];
+pub const FONT_SIZES: std::ops::RangeInclusive<u8> = 8..=32;
+
 fn default_theme() -> String {
     "dark".to_string()
 }
@@ -467,18 +472,30 @@ const SIDEBAR_VIEW_ID_MAX: usize = 64;
 impl AppSettings {
     /// A stored layout this build cannot show (a hand edit, a newer build, or
     /// the folder tree on a list that has none) falls back to the plain list
-    /// instead of leaving a view with nothing to render. Returns whether any changed.
-    pub fn reset_unknown_layouts(&mut self) -> bool {
+    /// instead of leaving a view with nothing to render. A theme, open mode or
+    /// font size `save_settings` would refuse falls back to its default too, so
+    /// it cannot block every later save. Returns whether any changed.
+    pub fn reset_unknown_choices(&mut self) -> bool {
         let mut any = false;
-        let mut reset = |layout: &mut String, known: &[&str]| {
-            if !known.contains(&layout.as_str()) {
-                *layout = default_layout();
+        let mut reset = |value: &mut String, known: &[&str], default: fn() -> String| {
+            if !known.contains(&value.as_str()) {
+                *value = default();
                 any = true;
             }
         };
-        reset(&mut self.connection_layout, &CONNECTION_LAYOUTS);
-        reset(&mut self.credential_layout, &LIST_LAYOUTS);
-        reset(&mut self.tunnel_layout, &LIST_LAYOUTS);
+        reset(
+            &mut self.connection_layout,
+            &CONNECTION_LAYOUTS,
+            default_layout,
+        );
+        reset(&mut self.credential_layout, &LIST_LAYOUTS, default_layout);
+        reset(&mut self.tunnel_layout, &LIST_LAYOUTS, default_layout);
+        reset(&mut self.theme, &THEMES, default_theme);
+        reset(&mut self.default_open_mode, &OPEN_MODES, default_open_mode);
+        if !FONT_SIZES.contains(&self.font_size) {
+            self.font_size = default_font_size();
+            any = true;
+        }
         any
     }
 
@@ -698,7 +715,7 @@ impl AppData {
         let migrated = self.migrate_legacy_kinds();
         let dropped = self.drop_dangling_credential_refs();
         let folders = self.clean_stored_folders();
-        let layouts = self.settings.reset_unknown_layouts();
+        let layouts = self.settings.reset_unknown_choices();
         let sidebar = self.settings.reset_bad_sidebar_order();
 
         // Step 2: future-proofing scaffold. Add branches here as the
@@ -1352,15 +1369,35 @@ mod tests {
     }
 
     #[test]
+    fn a_stored_theme_open_mode_or_font_size_out_of_range_is_reset_on_load() {
+        let mut settings = AppSettings {
+            theme: "solarized".to_string(),
+            default_open_mode: "window".to_string(),
+            font_size: 99,
+            ..AppSettings::default()
+        };
+        assert!(settings.reset_unknown_choices());
+        assert_eq!(
+            (
+                settings.theme.as_str(),
+                settings.default_open_mode.as_str(),
+                settings.font_size
+            ),
+            ("dark", "tab", 14)
+        );
+        assert!(!settings.reset_unknown_choices());
+    }
+
+    #[test]
     fn test_the_folders_layout_survives_a_load_on_the_connection_list_only() {
         let mut settings = AppSettings {
             connection_layout: "folders".to_string(),
             ..AppSettings::default()
         };
-        assert!(!settings.reset_unknown_layouts());
+        assert!(!settings.reset_unknown_choices());
         assert_eq!(settings.connection_layout, "folders");
         settings.tunnel_layout = "folders".to_string();
-        assert!(settings.reset_unknown_layouts());
+        assert!(settings.reset_unknown_choices());
         assert_eq!(settings.connection_layout, "folders");
         assert_eq!(settings.tunnel_layout, "list");
     }
