@@ -60,6 +60,9 @@ pub fn run() {
         if event.id() == QUIT_MENU_ID {
             match app.get_webview_window("main") {
                 Some(window) => {
+                    // A question asked in a minimized window would not be seen.
+                    let _ = window.unminimize();
+                    let _ = window.set_focus();
                     let _ = window.close();
                 }
                 None => app.exit(0),

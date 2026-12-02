@@ -694,14 +694,16 @@ export function ConnectionForm({
     savedCredentialId && !credentials.some((c) => c.id === savedCredentialId)
       ? savedCredentialId
       : undefined;
-  // The host the key goes to, as edited: on a jump connection, its target.
-  const portOf = (key: PortKey, fallback?: number) => parsePort(portInputs[key]).value ?? fallback;
-  const installTarget = mirroredEndpoint(connectionType, {
-    ...form,
-    port: portOf("port", form.port)!,
-    gateway_port: portOf("gateway_port", form.gateway_port),
-    destination_port: portOf("destination_port", form.destination_port),
-  });
+  // The host the key goes to, as edited: on a jump connection, its target only,
+  // never the jump host standing in for a target not typed yet.
+  const portOf = (key: PortKey, fallback: number) => parsePort(portInputs[key]).value ?? fallback;
+  const installTarget =
+    connectionType === "direct"
+      ? { host: form.host, port: portOf("port", form.port) }
+      : {
+          host: form.destination_host ?? "",
+          port: portOf("destination_port", form.destination_port ?? 22),
+        };
   const canInstallKey =
     selectedCredential?.type === "ssh_key" && installTarget.host.trim().length > 0;
   // The credential the install panel was opened for: picking another one in the

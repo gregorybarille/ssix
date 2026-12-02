@@ -93,6 +93,9 @@ describe("the install panel of the connection form", () => {
     await act(async () => {});
     await pick("key-one");
     expect(screen.queryByText("Install on remote")).toBeNull();
+    // The jump host is not the target: the key does not go there.
+    fireEvent.change(screen.getByTestId("connection-form-hop-host"), { target: { value: "bastion" } });
+    expect(screen.queryByText("Install on remote")).toBeNull();
     fireEvent.change(screen.getByTestId("connection-form-target-host"), {
       target: { value: "target.example" },
     });
