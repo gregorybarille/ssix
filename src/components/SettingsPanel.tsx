@@ -152,10 +152,13 @@ export function SettingsPanel({ settings, onSave, onPreview }: SettingsPanelProp
   // Only the keys this edit changed: another key the form holds may be one
   // that was not sent on purpose.
   const queueSave = (next: AppSettings, keys: (keyof AppSettings)[]) => {
-    latestSaveVersionRef.current += 1;
     for (const key of keys) {
       if (next[key] !== storeSettingsRef.current[key]) dirtyKeysRef.current.add(key);
     }
+    // Nothing differs from what is stored (a field left unchanged): no write,
+    // and no "Settings saved!".
+    if (dirtyKeysRef.current.size === 0) return;
+    latestSaveVersionRef.current += 1;
     pendingSaveRef.current = next;
     setSaveError(null);
     scheduleSave();

@@ -11,6 +11,11 @@ interface SettingsState {
    * `saveSettings` failures go to its caller, not here.
    */
   error: string | null;
+  /**
+   * Whether `get_settings` succeeded once. Until then the store holds the
+   * defaults, and a save would write them over what is stored.
+   */
+  loaded: boolean;
   fetchSettings: () => Promise<void>;
   saveSettings: (settings: AppSettings) => Promise<void>;
 }
@@ -39,24 +44,29 @@ const DEFAULT_SETTINGS: AppSettings = {
   sidebar_bottom: [],
 };
 
+export const SETTINGS_NOT_LOADED =
+  "Settings are not saved: they were not loaded, and the defaults shown would replace yours. Retry loading them first.";
+
 // Audit-4 Dup H1: same async-action pattern as the other stores.
 export const useSettingsStore = create<SettingsState>((set, get) => ({
   settings: DEFAULT_SETTINGS,
   isLoading: false,
   error: null,
+  loaded: false,
 
   fetchSettings: () =>
     runAsync(set, async () => {
       const settings = await invoke<AppSettings>("get_settings");
-      set({ settings });
+      set({ settings, loaded: true });
     }).then(() => undefined),
 
   // Optimistic: the store reflects the new value at once, so a preview
   // (theme, font) does not flash back to the old value while the save is
   // in flight; a rejected save restores the previous settings. Either only
   // while the store still holds this call's value: a later save has the say.
-  saveSettings: (settings) =>
-    runAsyncRethrow(set, async () => {
+  saveSettings: (settings) => {
+    if (!get().loaded) return Promise.reject(SETTINGS_NOT_LOADED);
+    return runAsyncRethrow(set, async () => {
       const previous = get().settings;
       set({ settings });
       try {
@@ -66,5 +76,6 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         if (get().settings === settings) set({ settings: previous });
         throw err;
       }
-    }, { recordError: false }),
+    }, { recordError: false });
+  },
 }));

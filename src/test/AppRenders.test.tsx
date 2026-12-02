@@ -34,6 +34,13 @@ describe("App renders", () => {
     expect(sidebar.forwardCount).toBe(2);
   });
 
+  it("says in every view that settings changes are not saved while they failed to load", () => {
+    const { getByTestId } = render(<App />);
+    act(() => useSettingsStore.setState({ error: "data.json is not valid SSIX data" }));
+    expect(getByTestId("settings-load-error")).toHaveTextContent(/not saved until they load/);
+    act(() => useSettingsStore.setState({ error: null }));
+  });
+
   it("copies a selection anywhere in the app when the setting is on", () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
