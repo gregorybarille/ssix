@@ -43,6 +43,9 @@ export function useListboxNavigation({ count, onChoose }: ListboxNavigationOptio
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
+    // Keys that drive an IME composition are not for the list. WebKit sends
+    // the confirming Enter after compositionend, flagged only by keyCode 229.
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     if (e.key === "ArrowDown") {
       move(e, (index) => (index + 1) % count);
     } else if (e.key === "ArrowUp") {

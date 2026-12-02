@@ -55,6 +55,24 @@ describe("ConnectionForm required-field inline errors", () => {
     expect(screen.getByText(/host is required/i)).toBeInTheDocument();
   });
 
+  it("refuses a host the backend would refuse, under the Host field", async () => {
+    const onSubmit = vi.fn();
+    render(
+      <ConnectionForm open onOpenChange={vi.fn()} credentials={credentials} onSubmit={onSubmit} />,
+    );
+    fireEvent.change(screen.getByLabelText(/connection name/i), { target: { value: "x" } });
+    fireEvent.change(screen.getByLabelText(/host \*/i), { target: { value: "#web" } });
+    fireEvent.submit(screen.getByRole("button", { name: /create/i }).closest("form")!);
+    await waitFor(() =>
+      expect(screen.getByLabelText(/host \*/i)).toHaveAttribute("aria-invalid", "true"),
+    );
+    expect(screen.getByText(/^Host must be at most 255 characters/)).toHaveAttribute(
+      "id",
+      "host-error",
+    );
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
   it("clears the inline error as soon as the user types", async () => {
     render(
       <ConnectionForm
@@ -95,6 +113,22 @@ describe("CredentialForm required-field inline errors", () => {
     expect(screen.getByLabelText(/^username/i)).toHaveAttribute("aria-invalid", "true");
     expect(screen.getByText(/credential name is required/i)).toBeInTheDocument();
     expect(screen.getByText(/^username is required/i)).toBeInTheDocument();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("refuses a username starting with -, under the Username field", async () => {
+    const onSubmit = vi.fn();
+    const user = userEvent.setup();
+    render(<CredentialForm open onOpenChange={vi.fn()} onSubmit={onSubmit} />);
+    await user.type(screen.getByLabelText(/credential name/i), "k");
+    await user.type(screen.getByLabelText(/^username/i), "-oProxyCommand");
+    fireEvent.submit(
+      screen.getByRole("button", { name: /create credential|create/i }).closest("form")!,
+    );
+    await waitFor(() =>
+      expect(screen.getByLabelText(/^username/i)).toHaveAttribute("aria-invalid", "true"),
+    );
+    expect(screen.getByText("Username cannot start with -")).toBeInTheDocument();
     expect(onSubmit).not.toHaveBeenCalled();
   });
 

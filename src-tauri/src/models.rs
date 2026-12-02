@@ -36,10 +36,41 @@ pub enum CredentialKind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         passphrase: Option<String>,
     },
-    /// Keys held by the SSH agent (`SSH_AUTH_SOCK`). The credential's
-    /// `username` is its only data; it has no secrets of its own.
-    /// Authenticating with it is not implemented yet (roadmap: auth).
-    Agent {},
+    /// Keys held by the SSH agent (`SSH_AUTH_SOCK`). It has no secrets of its
+    /// own. Every key in the agent is offered unless one is pinned, as `ssh`
+    /// does with `IdentitiesOnly` and an `IdentityFile`.
+    Agent {
+        /// The one agent key to offer, by its `SHA256:` fingerprint
+        /// (`ssh-add -l`). Absent: every key, in the agent's order.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        key_fingerprint: Option<String>,
+        /// That key's comment when it was picked, to name it while the agent
+        /// does not hold it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        key_comment: Option<String>,
+    },
+}
+
+impl CredentialKind {
+    /// An agent credential that offers every key in the agent.
+    pub fn any_agent_key() -> Self {
+        Self::Agent {
+            key_fingerprint: None,
+            key_comment: None,
+        }
+    }
+}
+
+/// A key the SSH agent holds, as `list_agent_keys` reports it.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[cfg_attr(test, derive(TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+pub struct AgentKey {
+    /// `SHA256:<base64>`, as `ssh-add -l` prints it.
+    pub fingerprint: String,
+    /// The algorithm, such as `ssh-ed25519`.
+    pub key_type: String,
+    pub comment: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -433,6 +464,11 @@ fn default_font_family() -> String {
 fn default_color_scheme() -> String {
     "blue".to_string()
 }
+/// What `save_settings` accepts for the theme, open mode and font size.
+pub const THEMES: [&str; 2] = ["dark", "light"];
+pub const OPEN_MODES: [&str; 3] = ["tab", "split_right", "split_down"];
+pub const FONT_SIZES: std::ops::RangeInclusive<u8> = 8..=32;
+
 fn default_theme() -> String {
     "dark".to_string()
 }
@@ -467,18 +503,30 @@ const SIDEBAR_VIEW_ID_MAX: usize = 64;
 impl AppSettings {
     /// A stored layout this build cannot show (a hand edit, a newer build, or
     /// the folder tree on a list that has none) falls back to the plain list
-    /// instead of leaving a view with nothing to render. Returns whether any changed.
-    pub fn reset_unknown_layouts(&mut self) -> bool {
+    /// instead of leaving a view with nothing to render. A theme, open mode or
+    /// font size `save_settings` would refuse falls back to its default too, so
+    /// it cannot block every later save. Returns whether any changed.
+    pub fn reset_unknown_choices(&mut self) -> bool {
         let mut any = false;
-        let mut reset = |layout: &mut String, known: &[&str]| {
-            if !known.contains(&layout.as_str()) {
-                *layout = default_layout();
+        let mut reset = |value: &mut String, known: &[&str], default: fn() -> String| {
+            if !known.contains(&value.as_str()) {
+                *value = default();
                 any = true;
             }
         };
-        reset(&mut self.connection_layout, &CONNECTION_LAYOUTS);
-        reset(&mut self.credential_layout, &LIST_LAYOUTS);
-        reset(&mut self.tunnel_layout, &LIST_LAYOUTS);
+        reset(
+            &mut self.connection_layout,
+            &CONNECTION_LAYOUTS,
+            default_layout,
+        );
+        reset(&mut self.credential_layout, &LIST_LAYOUTS, default_layout);
+        reset(&mut self.tunnel_layout, &LIST_LAYOUTS, default_layout);
+        reset(&mut self.theme, &THEMES, default_theme);
+        reset(&mut self.default_open_mode, &OPEN_MODES, default_open_mode);
+        if !FONT_SIZES.contains(&self.font_size) {
+            self.font_size = default_font_size();
+            any = true;
+        }
         any
     }
 
@@ -698,7 +746,7 @@ impl AppData {
         let migrated = self.migrate_legacy_kinds();
         let dropped = self.drop_dangling_credential_refs();
         let folders = self.clean_stored_folders();
-        let layouts = self.settings.reset_unknown_layouts();
+        let layouts = self.settings.reset_unknown_choices();
         let sidebar = self.settings.reset_bad_sidebar_order();
 
         // Step 2: future-proofing scaffold. Add branches here as the
@@ -1352,15 +1400,35 @@ mod tests {
     }
 
     #[test]
+    fn a_stored_theme_open_mode_or_font_size_out_of_range_is_reset_on_load() {
+        let mut settings = AppSettings {
+            theme: "solarized".to_string(),
+            default_open_mode: "window".to_string(),
+            font_size: 99,
+            ..AppSettings::default()
+        };
+        assert!(settings.reset_unknown_choices());
+        assert_eq!(
+            (
+                settings.theme.as_str(),
+                settings.default_open_mode.as_str(),
+                settings.font_size
+            ),
+            ("dark", "tab", 14)
+        );
+        assert!(!settings.reset_unknown_choices());
+    }
+
+    #[test]
     fn test_the_folders_layout_survives_a_load_on_the_connection_list_only() {
         let mut settings = AppSettings {
             connection_layout: "folders".to_string(),
             ..AppSettings::default()
         };
-        assert!(!settings.reset_unknown_layouts());
+        assert!(!settings.reset_unknown_choices());
         assert_eq!(settings.connection_layout, "folders");
         settings.tunnel_layout = "folders".to_string();
-        assert!(settings.reset_unknown_layouts());
+        assert!(settings.reset_unknown_choices());
         assert_eq!(settings.connection_layout, "folders");
         assert_eq!(settings.tunnel_layout, "list");
     }
@@ -1521,13 +1589,27 @@ mod tests {
 
     #[test]
     fn test_agent_credential_kind_roundtrip() {
-        let kind = CredentialKind::Agent {};
+        let kind = CredentialKind::any_agent_key();
         let json = serde_json::to_string(&kind).unwrap();
         assert_eq!(json, r#"{"type":"agent"}"#);
         assert_eq!(serde_json::from_str::<CredentialKind>(&json).unwrap(), kind);
         let cred: Credential =
             serde_json::from_str(r#"{"id":"a","name":"n","username":"u","type":"agent"}"#).unwrap();
-        assert_eq!(cred.kind, CredentialKind::Agent {});
+        assert_eq!(cred.kind, CredentialKind::any_agent_key());
+
+        let pinned = CredentialKind::Agent {
+            key_fingerprint: Some("SHA256:abc".to_string()),
+            key_comment: Some("laptop".to_string()),
+        };
+        let json = serde_json::to_string(&pinned).unwrap();
+        assert_eq!(
+            json,
+            r#"{"type":"agent","key_fingerprint":"SHA256:abc","key_comment":"laptop"}"#
+        );
+        assert_eq!(
+            serde_json::from_str::<CredentialKind>(&json).unwrap(),
+            pinned
+        );
     }
 
     #[test]

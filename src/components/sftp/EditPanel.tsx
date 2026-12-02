@@ -11,6 +11,7 @@ import {
 } from "../ui/dialog";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { formatModified, formatSize } from "@/lib/sftp";
+import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { useSftpStore, type EditState } from "@/store/useSftpStore";
 
 /** How often to look at the temporary copy for the editor's changes. */
@@ -60,6 +61,10 @@ export function EditPanel() {
     })),
   );
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  // The edit's own server: the view may have moved on to another.
+  const server = useConnectionsStore(
+    (s) => s.connections.find((c) => c.id === edit?.connectionId)?.name ?? "the server",
+  );
 
   const editId = edit?.session.edit_id;
   useEffect(() => {
@@ -83,7 +88,9 @@ export function EditPanel() {
         <DialogContent data-testid="files-edit-panel" data-temp-path={session.temp_path}>
           <DialogHeader>
             <DialogTitle className="break-all">Editing {session.name}</DialogTitle>
-            <DialogDescription className="break-all">{session.remote_path}</DialogDescription>
+            <DialogDescription className="break-all">
+              {session.remote_path} on {server}
+            </DialogDescription>
           </DialogHeader>
           <div className="space-y-2 text-sm">
             <p data-testid="files-edit-status" role="status" aria-live="polite">

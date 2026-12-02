@@ -7,6 +7,55 @@ use std::time::SystemTime;
 
 static DATA_LOCK: Mutex<()> = Mutex::new(());
 
+const LOCK_RETRY: std::time::Duration = std::time::Duration::from_millis(20);
+/// Two seconds in all.
+const LOCK_TRIES: usize = 100;
+
+/// Holds off another instance of the app while this one reads `path`, changes
+/// it and writes it back: an in-process `Mutex` is this process's only. The lock
+/// is on a file beside `path`, which is itself replaced by every save. `None`
+/// where the file cannot be made or locked, or the other instance holds it for
+/// longer than its few milliseconds (stopped, or on a disk that hangs): the
+/// caller then goes ahead as it did before there was a lock. Once a wait has
+/// run out, the next ones try only once until the lock is had again, so a
+/// frozen instance costs each caller nothing more.
+pub(crate) fn lock_across_instances(path: &Path) -> Option<fs::File> {
+    let file = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(path.with_extension("lock"))
+        .ok()?;
+    let tries = if STUCK_LOCKS.contains(path) {
+        1
+    } else {
+        LOCK_TRIES
+    };
+    for attempt in 1..=tries {
+        match file.try_lock() {
+            Ok(()) => {
+                STUCK_LOCKS.remove(path);
+                return Some(file);
+            }
+            Err(fs::TryLockError::WouldBlock) if attempt < tries => std::thread::sleep(LOCK_RETRY),
+            Err(fs::TryLockError::WouldBlock) => {}
+            Err(fs::TryLockError::Error(_)) => return None,
+        }
+    }
+    STUCK_LOCKS.insert(path.to_path_buf());
+    None
+}
+
+/// The files whose lock another instance held past a whole wait.
+static STUCK_LOCKS: std::sync::LazyLock<dashmap::DashSet<PathBuf>> =
+    std::sync::LazyLock::new(dashmap::DashSet::new);
+
+/// `DATA_LOCK`, then the lock another instance takes for `data.json`.
+fn lock_data() -> Result<(std::sync::MutexGuard<'static, ()>, Option<fs::File>), String> {
+    let guard = DATA_LOCK.lock().map_err(|e| e.to_string())?;
+    Ok((guard, lock_across_instances(&get_data_path())))
+}
+
 /// Parsed copy of the last `data.json` read or written, keyed by the path
 /// and the file's mtime so a hand-edited or rotated file is noticed on the
 /// next load. Guarded by `DATA_LOCK` (never accessed without it).
@@ -75,10 +124,24 @@ pub(crate) mod test_support {
 /// without touching the user's real one. The override is checked at
 /// every call (not memoized) so tests can rotate it between specs.
 pub fn data_dir() -> PathBuf {
-    data_dir_override().unwrap_or_else(|| {
-        let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("."));
-        home.join(".ssix")
-    })
+    data_dir_override().unwrap_or_else(fallback_data_dir)
+}
+
+fn home_data_dir() -> PathBuf {
+    let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("."));
+    home.join(".ssix")
+}
+
+/// Unit tests never fall back to the real `~/.ssix`: a test that forgot
+/// `with_isolated_data_dir` writes to a throwaway folder instead.
+#[cfg(not(test))]
+fn fallback_data_dir() -> PathBuf {
+    home_data_dir()
+}
+
+#[cfg(test)]
+fn fallback_data_dir() -> PathBuf {
+    std::env::temp_dir().join(format!("ssix-unit-tests-{}", std::process::id()))
 }
 
 fn data_dir_override() -> Option<PathBuf> {
@@ -148,8 +211,30 @@ fn read_data_file(path: &Path) -> Result<Option<AppData>, String> {
         Err(e) => return Err(format!("{} could not be read: {}", path.display(), e)),
     };
     serde_json::from_str(&content)
+        .or_else(|e| newer_file_without_unknown_rows(&content).ok_or(e))
         .map(Some)
         .map_err(|e| format!("{} is not valid SSIX data: {}", path.display(), e))
+}
+
+/// A file from a newer build may hold a kind of connection or credential this
+/// one lacks. It is read without those rows: `with_data_mut` refuses to save a
+/// newer file, so they are never dropped from disk. `None` for any other file.
+fn newer_file_without_unknown_rows(content: &str) -> Option<AppData> {
+    let mut value: serde_json::Value = serde_json::from_str(content).ok()?;
+    let version = value.get("schema_version")?.as_u64()?;
+    if version <= u64::from(crate::models::CURRENT_SCHEMA_VERSION) {
+        return None;
+    }
+    fn keep_readable<T: serde::de::DeserializeOwned>(rows: Option<&mut serde_json::Value>) {
+        if let Some(rows) = rows.and_then(serde_json::Value::as_array_mut) {
+            rows.retain(|row| T::deserialize(row).is_ok());
+        }
+    }
+    keep_readable::<crate::models::Connection>(value.get_mut("connections"));
+    keep_readable::<crate::models::Credential>(value.get_mut("credentials"));
+    keep_readable::<crate::models::Script>(value.get_mut("scripts"));
+    keep_readable::<crate::models::Snippet>(value.get_mut("snippets"));
+    serde_json::from_value(value).ok()
 }
 
 /// Close the data directory and the files in it to other local users, so a
@@ -254,7 +339,7 @@ fn restrict_file(_path: &Path) -> Result<(), String> {
 /// is no schema bump for it, as the shape does not change and the check is
 /// cheap, so a restored old backup or a hand edit is caught too.
 pub fn persist_migrations() -> Result<bool, String> {
-    let _guard = DATA_LOCK.lock().map_err(|e| e.to_string())?;
+    let _guard = lock_data()?;
     let Some(mut data) = read_data_file(&get_data_path())? else {
         return Ok(false);
     };
@@ -420,6 +505,7 @@ fn save_data_unlocked(data: &AppData) -> Result<(), String> {
 /// by backups, which copy and replace the file as raw bytes.
 pub(crate) fn with_data_file_locked<T>(f: impl FnOnce() -> T) -> T {
     let _guard = DATA_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _instances = lock_across_instances(&get_data_path());
     let result = f();
     *DATA_CACHE.lock().unwrap_or_else(|e| e.into_inner()) = None;
     result
@@ -432,8 +518,15 @@ pub fn with_data_mut<R, F>(mutator: F) -> Result<R, String>
 where
     F: FnOnce(&mut AppData) -> Result<R, String>,
 {
-    let _guard = DATA_LOCK.lock().map_err(|e| e.to_string())?;
+    let _guard = lock_data()?;
     let (mut data, stored_version) = load_data_unlocked()?;
+    refuse_newer(stored_version)?;
+    let result = mutator(&mut data)?;
+    save_data_unlocked(&data)?;
+    Ok(result)
+}
+
+fn refuse_newer(stored_version: u32) -> Result<(), String> {
     if stored_version > crate::models::CURRENT_SCHEMA_VERSION {
         return Err(format!(
             "{} was saved by a newer version of SSIX. Update SSIX to change anything: \
@@ -441,9 +534,16 @@ where
             get_data_path().display()
         ));
     }
-    let result = mutator(&mut data)?;
-    save_data_unlocked(&data)?;
-    Ok(result)
+    Ok(())
+}
+
+/// `load_data` for a copy written elsewhere (git sync's export): refused for
+/// a file from a newer build, whose fields and rows this build dropped.
+pub(crate) fn load_current_data() -> Result<AppData, String> {
+    let _guard = DATA_LOCK.lock().map_err(|e| e.to_string())?;
+    let (data, stored_version) = load_data_unlocked()?;
+    refuse_newer(stored_version)?;
+    Ok(data)
 }
 
 #[cfg(test)]
@@ -522,6 +622,31 @@ mod tests {
         });
     }
 
+    /// Another instance holding the data lock (as during its own save) makes
+    /// a change here wait, so neither drops what the other wrote.
+    #[test]
+    fn a_change_waits_for_another_instance_to_finish_its_save() {
+        test_support::with_isolated_data_dir(|| {
+            let other_instance = lock_across_instances(&get_data_path()).expect("a lock");
+            let (done, finished) = std::sync::mpsc::channel();
+            let change = std::thread::spawn(move || {
+                with_data_mut(|_| Ok(())).unwrap();
+                done.send(()).unwrap();
+            });
+            assert!(
+                finished
+                    .recv_timeout(std::time::Duration::from_millis(200))
+                    .is_err(),
+                "the change did not wait"
+            );
+            drop(other_instance);
+            finished
+                .recv_timeout(std::time::Duration::from_secs(10))
+                .unwrap();
+            change.join().unwrap();
+        });
+    }
+
     /// An unstamped (v0) file is stamped even when nothing else changed.
     #[test]
     fn persist_migrations_stamps_an_unversioned_file() {
@@ -569,6 +694,38 @@ mod tests {
                 assert!(err.contains("newer version of SSIX"), "got: {}", err);
                 load_data().unwrap();
             }
+            assert_eq!(fs::read_to_string(get_data_path()).unwrap(), before);
+        });
+    }
+
+    /// A newer build may add a kind of connection or credential. Its file
+    /// still opens, read-only, with the rows this build can read.
+    #[test]
+    fn a_newer_file_with_a_kind_this_build_lacks_opens_read_only() {
+        test_support::with_isolated_data_dir(|| {
+            let mut stored = serde_json::to_value(with_dangling_reference(
+                crate::models::CURRENT_SCHEMA_VERSION + 1,
+            ))
+            .unwrap();
+            let mut future = stored["connections"][0].clone();
+            future["type"] = serde_json::json!("telnet_from_the_future");
+            future["name"] = serde_json::json!("future");
+            stored["connections"].as_array_mut().unwrap().push(future);
+            stored["credentials"] = serde_json::json!([{ "id": "x", "name": "n", "username": "u", "type": "fido_cloud" }]);
+            let before = stored.to_string();
+            fs::write(get_data_path(), &before).unwrap();
+
+            let data = load_data().unwrap();
+            let names: Vec<&str> = data.connections.iter().map(|c| c.name.as_str()).collect();
+            assert_eq!(names, ["web"]);
+            assert!(data.credentials.is_empty());
+            assert!(with_data_mut(|_| Ok(()))
+                .unwrap_err()
+                .contains("newer version of SSIX"));
+            // Nor is it exported (git sync) without the rows it left out.
+            assert!(load_current_data()
+                .unwrap_err()
+                .contains("newer version of SSIX"));
             assert_eq!(fs::read_to_string(get_data_path()).unwrap(), before);
         });
     }
@@ -1192,7 +1349,7 @@ mod tests {
         // Simulate an external edit with a distinct mtime.
         let path = get_data_path();
         let mut edited = load_data().unwrap();
-        edited.settings.font_size = 33;
+        edited.settings.font_size = 30;
         let json = serde_json::to_string_pretty(&edited).unwrap();
         fs::write(&path, json).unwrap();
         let later = SystemTime::now() + std::time::Duration::from_secs(5);
@@ -1204,7 +1361,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             load_data().unwrap().settings.font_size,
-            33,
+            30,
             "mtime change must bust the cache"
         );
 
@@ -1245,15 +1402,16 @@ mod tests {
     }
 
     #[test]
-    fn data_dir_falls_back_to_home_when_env_unset_or_empty() {
+    fn data_dir_falls_back_when_env_unset_or_empty_never_to_home_in_tests() {
         let _g = TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let prev = std::env::var("SSIX_DATA_DIR").ok();
         std::env::remove_var("SSIX_DATA_DIR");
         let resolved = data_dir();
-        let expected = dirs::home_dir()
-            .unwrap_or_else(|| PathBuf::from("."))
-            .join(".ssix");
+        let expected = fallback_data_dir();
         assert_eq!(resolved, expected);
+        // Under test the fallback is never the real folder.
+        assert_ne!(expected, home_data_dir());
+        assert_eq!(home_data_dir(), dirs::home_dir().unwrap().join(".ssix"));
 
         // Empty string must NOT count as an override either.
         std::env::set_var("SSIX_DATA_DIR", "");

@@ -67,6 +67,7 @@ describe("load-error banners", () => {
     vi.clearAllMocks();
     useConnectionsStore.setState({ connections: [], error: null, isLoading: false });
     useCredentialsStore.setState({ credentials: [], error: null, isLoading: false });
+    useSettingsStore.setState({ loaded: true });
   });
 
   it("Connections view shows no banner when the load succeeded", () => {

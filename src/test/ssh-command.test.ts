@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { describe, it, expect } from "vitest";
 import { buildSshCommand } from "@/lib/ssh-command";
 import type { Connection, Credential, DirectConnection } from "@/types";
@@ -303,4 +304,45 @@ describe("buildSshCommand", () => {
         " -i /home/u/.ssh/id_ed25519 deploy@internal.example",
     );
   });
+
+  // Runs the copied command through /bin/sh as the user's shell, then the
+  // outer ProxyCommand as ssh would (expand %-tokens, hand it to /bin/sh),
+  // and checks the inner ssh receives the proxy command and jump host intact.
+  it.skipIf(process.platform === "win32")(
+    "keeps $, backticks, a trailing backslash and % in the jump host intact through both shells",
+    () => {
+      const proxy = "nc -X connect -x $PROXY `whoami` %h %p \\";
+      const conn: Connection = {
+        id: "c5",
+        name: "jump",
+        host: "",
+        port: 22,
+        type: "jump_shell",
+        gateway_host: "fe80::1%eth0",
+        gateway_port: 22,
+        gateway_credential_id: passCred.id,
+        destination_host: "internal.example",
+        destination_port: 22,
+        credential_id: keyCred.id,
+        proxy_command: proxy,
+      };
+      const argsOf = (line: string) =>
+        execFileSync("/bin/sh", ["-c", `ssh() { printf '%s\\0' "$@"; }; ${line}`], {
+          encoding: "utf8",
+          env: { PATH: process.env.PATH },
+        })
+          .split("\0")
+          .slice(0, -1);
+      const proxyOf = (args: string[]) =>
+        args[args.indexOf("-o") + 1].replace(/^ProxyCommand=/, "");
+
+      const outer = proxyOf(argsOf(buildSshCommand(conn, [passCred, keyCred])));
+      const expanded = outer.replace(/%(.)/g, (_, t: string) =>
+        t === "h" ? "internal.example" : t === "p" ? "22" : t,
+      );
+      const hop = argsOf(expanded);
+      expect(proxyOf(hop)).toBe(proxy.trim());
+      expect(hop[hop.length - 1]).toBe("alice@fe80::1%eth0");
+    },
+  );
 });

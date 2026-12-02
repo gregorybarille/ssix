@@ -47,14 +47,18 @@ code as the [Files view](sftp.md#transfers):
   on the server. Where the server can sync a file to disk, an upload is synced
   before it replaces anything, and a sync that fails (a full or failing disk that
   reports it late) ends the upload with the old file kept. Whether the server can
-  is asked once per remote folder of a copy, on an empty file.
+  is asked once per remote folder of a copy, on an empty file. A server whose answer
+  is too short to read is not asked again on that connection, and its files are not
+  synced: libssh2 would wait for that answer on every later sync.
 - **Uploads need write permission on the target folder**, for the temporary file,
   even when the file itself is writable. Replacing a file also means renaming it, so a
   sticky folder such as `/tmp` refuses to replace another user's file.
 - **Modes are kept.** A new file or folder takes the source's mode, limited by the
   umask on the receiving side, so a `0600` file stays private in both directions. A
   file that already exists keeps its own mode, so a `0600` `.env` stays `0600` when
-  a `0644` copy replaces it. A folder that exists keeps its own too.
+  a `0644` copy replaces it. A folder that exists keeps its own too. Setuid, setgid
+  and sticky bits are never carried onto new content, from the source or from the
+  file it replaces.
 
 ## Stopping a Transfer
 

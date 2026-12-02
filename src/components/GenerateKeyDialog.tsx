@@ -1,6 +1,7 @@
 import { useActionState, useState, useEffect } from "react";
 import { invoke } from "@/lib/tauri";
 import { submitWithoutReset } from "@/lib/formSubmit";
+import { CONTROL } from "@/lib/settingsValidation";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { PasswordInput } from "./ui/password-input";
@@ -42,6 +43,10 @@ export function GenerateKeyDialog({
   const [customPath, setCustomPath] = useState("");
   const [passphrase, setPassphrase] = useState("");
   const [comment, setComment] = useState("");
+  // As `generate_ssh_key` refuses it: a newline would split the public key.
+  const commentError = CONTROL.test(comment)
+    ? "Key comment must not contain control characters"
+    : undefined;
 
   /*
    * React 19 useActionState: the form-level error and the pending
@@ -55,6 +60,8 @@ export function GenerateKeyDialog({
         if (storage === "custom_path" && !customPath.trim()) {
           return "Custom path is required";
         }
+        // Shown under its field.
+        if (commentError) return null;
         const input: Record<string, unknown> = {
           storage,
           name_hint: nameHint || undefined,
@@ -207,7 +214,14 @@ export function GenerateKeyDialog({
               placeholder="me@laptop"
               value={comment}
               onChange={(e) => setComment(e.target.value)}
+              aria-invalid={!!commentError}
+              aria-describedby={commentError ? "key-comment-error" : undefined}
             />
+            {commentError && (
+              <p id="key-comment-error" role="alert" className="text-xs text-destructive">
+                {commentError}
+              </p>
+            )}
           </div>
 
           {error && (

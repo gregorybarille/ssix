@@ -333,6 +333,17 @@ describe("Files view (SFTP)", () => {
     await rowAppears("remote", `${REMOTE_DIR}-new`);
     await rowGoes("remote", `${REMOTE_DIR}-old`);
 
+    // Spaces at a name's ends are part of it, and an unchanged name renames nothing.
+    const spaced = ` ${REMOTE_DIR}-spaced `;
+    await makeFolder("remote", spaced);
+    await pick("remote", spaced);
+    await click(sel.filesRename("remote"));
+    expect(await (await browser.$(sel.filesNameInput)).getValue()).toBe(spaced);
+    await click(sel.filesNameSubmit);
+    await nothingMatches(sel.filesNameInput, "Renaming to the same name stayed open");
+    await rowAppears("remote", spaced);
+    await deleteRow("remote", spaced);
+
     await pick("remote", `${REMOTE_DIR}-new`);
     await click(sel.filesChmod("remote"));
     await fill(sel.filesChmodInput, "750");
@@ -342,6 +353,14 @@ describe("Files view (SFTP)", () => {
       timeout: 15_000,
       timeoutMsg: "The mode never changed",
     });
+  });
+
+  it("shows the folder still listed when a typed one does not open", async () => {
+    const shown = await panePath("remote");
+    await fill(sel.filesPath("remote"), `${shown}/${REMOTE_DIR}-missing`);
+    await browser.keys(["Enter"]);
+    await (await browser.$(sel.filesError("remote"))).waitForExist({ timeout: 30_000 });
+    expect(await (await browser.$(sel.filesPath("remote"))).getValue()).toBe(shown);
   });
 
   it("refuses a mode that is not octal", async () => {
@@ -374,6 +393,8 @@ describe("Files view (SFTP)", () => {
     await click(sel.filesTransfer("local"));
     const cancel = await browser.$(sel.filesOverwriteCancel);
     await cancel.waitForClickable({ timeout: 30_000 });
+    const question = await textContentOf(await browser.$(sel.filesOverwriteDialog));
+    expect(question).toContain("already exists on conn-17-a");
     await cancel.click();
     await cancel.waitForExist({ timeout: 10_000, reverse: true });
     expect((await downloaded("round.bin")).toString()).not.toContain("second version");
@@ -567,6 +588,32 @@ describe("Files view (SFTP)", () => {
     expect((await downloaded("keep.txt")).toString()).toBe("keep\n");
   });
 
+  it("asks about a folder when a folder upload meets a link to one", async () => {
+    const remoteDir = await panePath("remote");
+    await onServer(
+      "script-17-linked",
+      `mkdir -p ${remoteDir}/linked-real && ln -s linked-real ${remoteDir}/linked`,
+    );
+    mkdirSync(join(uploads, "linked"));
+    writeFileSync(join(uploads, "linked", "in.txt"), "in\n");
+    await refreshPane("local");
+    await refreshPane("remote");
+    await rowAppears("remote", "linked");
+
+    await pick("local", "linked");
+    await click(sel.filesTransfer("local"));
+    const confirm = await browser.$(sel.filesOverwriteConfirm);
+    await confirm.waitForClickable({ timeout: 30_000 });
+    const question = await textContentOf(await browser.$(sel.filesOverwriteDialog));
+    expect(question).toContain(`The folder ${remoteDir}/linked already exists`);
+    await confirm.click();
+    await waitForTransfer("linked", "done");
+    await clearTransfers();
+    await openFolder("remote", "linked-real");
+    await rowAppears("remote", "in.txt");
+    await goTo("remote", remoteDir);
+  });
+
   it("deletes a local folder without following a symlink in it", async () => {
     const kept = join(workDir, "kept");
     mkdirSync(kept);
@@ -592,6 +639,7 @@ describe("Files view (SFTP)", () => {
     const panel = await browser.$(sel.filesEditPanel);
     await panel.waitForExist({ timeout: 30_000 });
     tempPath = (await panel.getAttribute("data-temp-path")) ?? "";
+    expect(await textContentOf(panel)).toContain("conf.txt on conn-17-a");
     expect(readFileSync(tempPath, "utf8")).toBe("original\n");
     expect(statSync(tempPath).mode & 0o777).toBe(0o600);
 

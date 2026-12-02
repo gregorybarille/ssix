@@ -59,6 +59,7 @@ import { TagInput } from "./ui/tag-input";
 import { RadioGroup, RadioGroupItem } from "./ui/radio-group";
 import { COLOR_VALUES } from "@/lib/colors";
 import { parseFolderPath } from "@/lib/folders";
+import { hostError } from "@/lib/host";
 import { parsePort } from "@/lib/port";
 import { detectPlatform, WSL_PROXY_COMMAND } from "@/lib/platform";
 import { UploadCloud } from "lucide-react";
@@ -69,7 +70,8 @@ import { useLeaveViewGuard } from "@/hooks/useLeaveViewGuard";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { useDialogsStore } from "@/store/useDialogsStore";
 import { ConfirmDialog } from "./ConfirmDialog";
-import { useOpeningError } from "@/hooks/useOpeningError";
+import { useOpeningCheck, useOpeningError } from "@/hooks/useOpeningError";
+import { connectionTextErrors } from "@/lib/connectionLimits";
 
 type AuthMethod = "password" | "ssh_key" | "credential";
 
@@ -307,6 +309,8 @@ export function ConnectionForm({
     | "credential_id"
     | "folder"
     | "bind_address"
+    | "tags"
+    | "extra_args"
     | `inline_${CredentialFieldKey}`;
   const { fieldErrors, setFieldErrors, clearFieldError } = useFieldErrors<FieldKey>();
 
@@ -460,8 +464,11 @@ export function ConnectionForm({
    */
   type SubmitState = { error: string | null };
   const initialSubmitState: SubmitState = { error: null };
+  const opening = open ? `${connection?.id ?? ""}${isClone ? ":clone" : ""}` : null;
+  const beginSubmit = useOpeningCheck(opening);
   const [submitState, submitAction, isSubmitting] = useActionState<SubmitState>(
     async () => {
+      const stillOpen = beginSubmit();
       try {
         // Validate every port input that is relevant for the active
         // connection type. Empty is allowed for `local_port` only when
@@ -525,21 +532,17 @@ export function ConnectionForm({
         if (!formWithPorts.name.trim()) {
           newFieldErrors.name = "Connection name is required";
         }
-        if (connectionType === "direct" && !formWithPorts.host.trim()) {
-          newFieldErrors.host = "Host is required";
-        }
-        if (isTwoHop) {
-          if (!formWithPorts.gateway_host || !formWithPorts.gateway_host.trim()) {
-            newFieldErrors.gateway_host = `${terms.hopHost} is required`;
-          }
-          if (!formWithPorts.gateway_credential_id) {
-            newFieldErrors.gateway_credential_id = `${terms.hopCredential} is required`;
-          }
-        }
+        const checkHost = (key: FieldKey, label: string, value: string | undefined) => {
+          const error = hostError(label, value ?? "");
+          if (error) newFieldErrors[key] = error;
+        };
+        if (connectionType === "direct") checkHost("host", "Host", formWithPorts.host);
+        if (isTwoHop) checkHost("gateway_host", terms.hopHost, formWithPorts.gateway_host);
         if (hasDestination) {
-          if (!formWithPorts.destination_host || !formWithPorts.destination_host.trim()) {
-            newFieldErrors.destination_host = `${terms.targetHost} is required`;
-          }
+          checkHost("destination_host", terms.targetHost, formWithPorts.destination_host);
+        }
+        if (isTwoHop && !formWithPorts.gateway_credential_id) {
+          newFieldErrors.gateway_credential_id = `${terms.hopCredential} is required`;
         }
         if (needsTargetAuth) {
           Object.assign(newFieldErrors, authFieldErrors(formWithPorts.credential_id));
@@ -552,6 +555,7 @@ export function ConnectionForm({
         if (showsFolder && parsedFolder.error) {
           newFieldErrors.folder = parsedFolder.error;
         }
+        Object.assign(newFieldErrors, connectionTextErrors(formWithPorts));
         if (Object.keys(newFieldErrors).length > 0) {
           setFieldErrors(newFieldErrors);
           throw new Error("Please fix the highlighted fields");
@@ -667,19 +671,16 @@ export function ConnectionForm({
           }
           throw err;
         }
-        onOpenChange(false);
+        if (stillOpen()) onOpenChange(false);
         return { error: null };
       } catch (err) {
-        return { error: errorMessage(err) };
+        return { error: stillOpen() ? errorMessage(err) : null };
       }
     },
     initialSubmitState,
   );
 
-  const visibleError = useOpeningError(
-    open ? `${connection?.id ?? ""}${isClone ? ":clone" : ""}` : null,
-    submitState,
-  );
+  const visibleError = useOpeningError(opening, submitState);
 
   const title = isClone
     ? "Clone Connection"
@@ -694,8 +695,18 @@ export function ConnectionForm({
     savedCredentialId && !credentials.some((c) => c.id === savedCredentialId)
       ? savedCredentialId
       : undefined;
+  // The host the key goes to, as edited: on a jump connection, its target only,
+  // never the jump host standing in for a target not typed yet.
+  const portOf = (key: PortKey, fallback: number) => parsePort(portInputs[key]).value ?? fallback;
+  const installTarget =
+    connectionType === "direct"
+      ? { host: form.host, port: portOf("port", form.port) }
+      : {
+          host: form.destination_host ?? "",
+          port: portOf("destination_port", form.destination_port ?? 22),
+        };
   const canInstallKey =
-    selectedCredential?.type === "ssh_key" && form.host.trim().length > 0;
+    selectedCredential?.type === "ssh_key" && installTarget.host.trim().length > 0;
   // The credential the install panel was opened for: picking another one in the
   // form must neither remount it mid-install nor show its result as the other's.
   const [installFor, setInstallFor] = useState<Credential | null>(null);
@@ -776,8 +787,8 @@ export function ConnectionForm({
               open
               onOpenChange={(open) => !open && setInstallFor(null)}
               credentialId={installFor.id}
-              defaultHost={form.host}
-              defaultPort={parsePort(portInputs.port).value ?? form.port}
+              defaultHost={installTarget.host}
+              defaultPort={installTarget.port}
               defaultUsername={installFor.username}
             />
           )}
@@ -935,7 +946,11 @@ export function ConnectionForm({
               data-testid="connection-form-host"
               {...invalidAria(fieldErrors.host, "host-error")}
             />
-            <FieldError id="host-error" message={fieldErrors.host} />
+            <FieldError
+              id="host-error"
+              message={fieldErrors.host}
+              testId="connection-form-host-error"
+            />
           </div>
           <PortField
             id="port"
@@ -1094,12 +1109,18 @@ export function ConnectionForm({
       <div className="space-y-2">
         <Label htmlFor="tags">Tags</Label>
         <TagInput
+          // A tag still being typed belongs to the item it was typed for.
+          key={opening}
           id="tags"
           value={form.tags ?? []}
-          onChange={(tags) => setForm({ ...form, tags })}
+          onChange={(tags) => {
+            setForm({ ...form, tags });
+            clearFieldError("tags");
+          }}
           placeholder="Press Enter or comma to add a tag"
-          aria-describedby="tags-hint"
+          aria-describedby={fieldErrors.tags ? "tags-error" : "tags-hint"}
         />
+        <FieldError id="tags-error" message={fieldErrors.tags} />
         <p id="tags-hint" className="text-xs text-muted-foreground">
           Used for filtering — matches in the Connections search box.
         </p>
@@ -1159,10 +1180,20 @@ export function ConnectionForm({
         <Label htmlFor="extra_args">Additional SSH Arguments</Label>
         <Input
           id="extra_args"
+          data-testid="connection-form-extra-args"
           placeholder="-C (compression)"
           value={form.extra_args ?? ""}
-          onChange={(e) => setForm({ ...form, extra_args: e.target.value })}
+          onChange={(e) => {
+            setForm({ ...form, extra_args: e.target.value });
+            clearFieldError("extra_args");
+          }}
           aria-describedby="extra_args-hint"
+          {...invalidAria(fieldErrors.extra_args, "extra_args-error")}
+        />
+        <FieldError
+          id="extra_args-error"
+          message={fieldErrors.extra_args}
+          testId="connection-form-extra-args-error"
         />
         <p id="extra_args-hint" className="text-xs text-muted-foreground">
           Pass extra flags to the SSH session (e.g. <code>-C</code> to enable

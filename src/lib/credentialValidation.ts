@@ -5,8 +5,22 @@
  */
 
 import type { CredentialType } from "@/types";
+import { trimLikeRust } from "./host";
 
-export type CredentialFieldKey = "name" | "username" | "password" | "key_path" | "key_inline";
+export type CredentialFieldKey =
+  | "name"
+  | "username"
+  | "password"
+  | "key_path"
+  | "key_inline"
+  | "agent_key";
+
+/**
+ * OpenSSH's `SHA256:<base64>` fingerprint of a key: 32 bytes, unpadded, so
+ * the last character carries two zero bits. The backend's rule
+ * (`known_hosts::is_sha256_fingerprint`).
+ */
+const SHA256_FINGERPRINT = /^SHA256:[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]$/;
 
 export type CredentialFieldErrors = Partial<Record<CredentialFieldKey, string>>;
 
@@ -20,6 +34,8 @@ export interface CredentialDraft {
   keySource?: "path" | "inline";
   privateKeyPath?: string;
   privateKey?: string;
+  /** The one agent key to offer, by fingerprint; empty for any key. */
+  agentKey?: string;
 }
 
 export interface CredentialRules {
@@ -48,10 +64,15 @@ export function credentialFieldErrors(
     }
   }
   if (!draft.username.trim()) errors.username = "Username is required";
+  // As `validate_credential_fields` refuses: a proxy command would take it for an option.
+  else if (trimLikeRust(draft.username).startsWith("-")) errors.username = "Username cannot start with -";
   if (draft.type === "password") {
     if (rules.requirePassword && !draft.password) errors.password = "Password is required";
   } else if (draft.type === "agent") {
-    // The agent holds the key; nothing beyond the username is needed.
+    if (draft.agentKey && !SHA256_FINGERPRINT.test(draft.agentKey)) {
+      errors.agent_key =
+        "The agent key must be given by its SHA256 fingerprint, as ssh-add -l prints it";
+    }
   } else if ((draft.keySource ?? "path") === "path") {
     if (!draft.privateKeyPath?.trim()) errors.key_path = "Private key path is required";
   } else if (!draft.privateKey?.trim() && !rules.keepSecrets) {

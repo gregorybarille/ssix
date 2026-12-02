@@ -11,6 +11,11 @@ interface SettingsState {
    * `saveSettings` failures go to its caller, not here.
    */
   error: string | null;
+  /**
+   * Whether `get_settings` succeeded once. Until then the store holds the
+   * defaults, and a save would write them over what is stored.
+   */
+  loaded: boolean;
   fetchSettings: () => Promise<void>;
   saveSettings: (settings: AppSettings) => Promise<void>;
 }
@@ -39,32 +44,50 @@ const DEFAULT_SETTINGS: AppSettings = {
   sidebar_bottom: [],
 };
 
+export const SETTINGS_NOT_LOADED =
+  "Settings are not saved: they were not loaded, and the defaults shown would replace yours. Retry loading them first.";
+
+/** The save last sent; the next waits for it. */
+let lastSave: Promise<unknown> = Promise.resolve();
+
 // Audit-4 Dup H1: same async-action pattern as the other stores.
 export const useSettingsStore = create<SettingsState>((set, get) => ({
   settings: DEFAULT_SETTINGS,
   isLoading: false,
   error: null,
+  loaded: false,
 
   fetchSettings: () =>
     runAsync(set, async () => {
       const settings = await invoke<AppSettings>("get_settings");
-      set({ settings });
+      set({ settings, loaded: true });
     }).then(() => undefined),
 
   // Optimistic: the store reflects the new value at once, so a preview
   // (theme, font) does not flash back to the old value while the save is
   // in flight; a rejected save restores the previous settings. Either only
   // while the store still holds this call's value: a later save has the say.
-  saveSettings: (settings) =>
-    runAsyncRethrow(set, async () => {
+  // What comes back is what is stored, another instance's changes included.
+  saveSettings: (settings) => {
+    if (!get().loaded) return Promise.reject(SETTINGS_NOT_LOADED);
+    return runAsyncRethrow(set, async () => {
       const previous = get().settings;
       set({ settings });
       try {
-        const saved = await invoke<AppSettings>("save_settings", { settings });
+        // `base`: only the keys changed from it are written, so another
+        // instance's save since then is not reverted.
+        // One save at a time, in order: run out of order, a later save's
+        // reply would bring back what an earlier one changed.
+        const run = lastSave.then(() =>
+          invoke<AppSettings>("save_settings", { settings, base: previous }),
+        );
+        lastSave = run.catch(() => undefined);
+        const saved = await run;
         if (get().settings === settings) set({ settings: saved });
       } catch (err) {
         if (get().settings === settings) set({ settings: previous });
         throw err;
       }
-    }, { recordError: false }),
+    }, { recordError: false });
+  },
 }));

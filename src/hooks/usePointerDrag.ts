@@ -111,6 +111,11 @@ export function usePointerDrag<T>(
       const allowSelection = preventSelection();
 
       const onMove = (e: PointerEvent) => {
+        // No button down: the release was lost (outside the window, say).
+        if ((e.buttons & 1) === 0) {
+          end();
+          return;
+        }
         if (!dragging) {
           if (Math.hypot(e.clientX - startX, e.clientY - startY) < DRAG_THRESHOLD) return;
           if (!ready) {

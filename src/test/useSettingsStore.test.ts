@@ -17,9 +17,43 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
+describe("useSettingsStore before the settings loaded", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useSettingsStore.setState({ loaded: false, error: null });
+  });
+
+  it("saves nothing over the stored settings while get_settings has failed", async () => {
+    vi.mocked(invoke).mockRejectedValueOnce("data.json is not valid SSIX data");
+    await useSettingsStore.getState().fetchSettings();
+    const before = useSettingsStore.getState().settings;
+
+    // A layout toggle or a sidebar reorder saves the whole object.
+    await expect(
+      useSettingsStore.getState().saveSettings({ ...before, connection_layout: "folders" }),
+    ).rejects.toMatch(/not loaded/);
+    expect(invoke).not.toHaveBeenCalledWith("save_settings", expect.anything());
+    expect(useSettingsStore.getState().settings).toBe(before);
+  });
+
+  it("saves again once a retry loaded them", async () => {
+    const stored = { ...useSettingsStore.getState().settings, font_size: 18 };
+    vi.mocked(invoke).mockResolvedValueOnce(stored).mockImplementationOnce(async (_cmd, args) =>
+      (args as { settings: AppSettings }).settings,
+    );
+    await useSettingsStore.getState().fetchSettings();
+    await useSettingsStore.getState().saveSettings({ ...stored, connection_layout: "folders" });
+    expect(invoke).toHaveBeenCalledWith("save_settings", {
+      settings: { ...stored, connection_layout: "folders" },
+      base: stored,
+    });
+  });
+});
+
 describe("useSettingsStore.saveSettings", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    useSettingsStore.setState({ loaded: true });
   });
 
   it("applies the new settings optimistically, then adopts the saved result", async () => {
@@ -45,12 +79,42 @@ describe("useSettingsStore.saveSettings", () => {
 
     const a = saveSettings({ ...before, theme: "light" });
     const b = saveSettings({ ...before, theme: "light", font_size: before.font_size + 1 });
-    second.resolve({ ...before, theme: "light", font_size: before.font_size + 1 });
-    await b;
     first.reject("refused");
     await a.catch(() => {});
+    second.resolve({ ...before, theme: "light", font_size: before.font_size + 1 });
+    await b;
 
     expect(useSettingsStore.getState().settings.font_size).toBe(before.font_size + 1);
+    useSettingsStore.setState({ settings: before });
+  });
+
+  it("sends a save only once the one before it has come back", async () => {
+    const first = deferred<AppSettings>();
+    const before = useSettingsStore.getState().settings;
+    const a = { ...before, theme: "light" as const };
+    const b = { ...a, connection_layout: "folders" as const };
+    vi.mocked(invoke).mockReturnValueOnce(first.promise).mockResolvedValueOnce(b);
+    const { saveSettings } = useSettingsStore.getState();
+
+    const savingA = saveSettings(a);
+    const savingB = saveSettings(b);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(invoke).toHaveBeenCalledTimes(1);
+    first.resolve(a);
+    await Promise.all([savingA, savingB]);
+    expect(invoke).toHaveBeenNthCalledWith(2, "save_settings", { settings: b, base: a });
+    expect(useSettingsStore.getState().settings).toEqual(b);
+    useSettingsStore.setState({ settings: before });
+  });
+
+  it("sends what the change started from, so only changed keys are written", async () => {
+    const before = useSettingsStore.getState().settings;
+    const next = { ...before, theme: "light" as const };
+    vi.mocked(invoke).mockResolvedValueOnce(next);
+
+    await useSettingsStore.getState().saveSettings(next);
+    expect(invoke).toHaveBeenCalledWith("save_settings", { settings: next, base: before });
     useSettingsStore.setState({ settings: before });
   });
 

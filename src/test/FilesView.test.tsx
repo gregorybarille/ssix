@@ -271,6 +271,44 @@ describe("rows", () => {
     );
   });
 
+  it("puts the folder shown back in the path field when a typed one fails", async () => {
+    await show();
+    answer({
+      sftp_list: () => {
+        throw "No such file";
+      },
+    });
+    const field = screen.getByTestId("files-path-local");
+    fireEvent.change(field, { target: { value: "/nope" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    await screen.findByTestId("files-error-local");
+    expect(field).toHaveValue("/work");
+  });
+
+  it("keeps what is being typed when a refresh fails", async () => {
+    await show();
+    const field = screen.getByTestId("files-path-local");
+    fireEvent.change(field, { target: { value: "/half-typed" } });
+    answer({
+      sftp_list: () => {
+        throw "No such file";
+      },
+    });
+    fireEvent.click(screen.getByTestId("files-refresh-local"));
+    await screen.findByTestId("files-error-local");
+    expect(field).toHaveValue("/half-typed");
+  });
+
+  it("goes to a typed path ending in a space as typed, without a pasted leading space", async () => {
+    await show();
+    const field = screen.getByTestId("files-path-local");
+    fireEvent.change(field, { target: { value: "  /work/a " } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    await waitFor(() =>
+      expect(calls("sftp_list")).toContainEqual({ target: { side: "local" }, path: "/work/a " }),
+    );
+  });
+
   it("shows a load failure with a retry", async () => {
     await show();
     answer({
@@ -346,6 +384,59 @@ describe("changing files", () => {
     answer();
     fireEvent.click(screen.getByTestId("files-name-submit"));
     await waitFor(() => expect(screen.queryByTestId("files-name-dialog")).not.toBeInTheDocument());
+  });
+
+  it("creates a folder where the dialog was opened, even after the pane moved on", async () => {
+    await show();
+    fireEvent.click(screen.getByTestId("files-mkdir-remote"));
+    const input = await screen.findByTestId("files-name-input");
+    expect(screen.getByTestId("files-name-dialog")).toHaveTextContent("/home/me");
+    await act(() => useSftpStore.getState().navigate("remote", "/srv"));
+    fireEvent.change(input, { target: { value: "new" } });
+    fireEvent.click(screen.getByTestId("files-name-submit"));
+    await waitFor(() =>
+      expect(calls("sftp_mkdir")).toEqual([
+        { target: { side: "remote", session_id: "s1" }, dir: "/home/me", name: "new" },
+      ]),
+    );
+  });
+
+  it("keeps spaces at the ends of a name, and refuses what the server would", async () => {
+    await show();
+    fireEvent.click(screen.getByTestId("files-mkdir-remote"));
+    const input = await screen.findByTestId("files-name-input");
+    for (const [typed, refusal] of [
+      ["   ", "Name is required"],
+      ["..", "not a valid name"],
+      ["a/b", "cannot contain /"],
+      ["n".repeat(256), "255 bytes or shorter"],
+    ]) {
+      fireEvent.change(input, { target: { value: typed } });
+      fireEvent.click(screen.getByTestId("files-name-submit"));
+      expect(await screen.findByRole("alert")).toHaveTextContent(refusal);
+    }
+    expect(calls("sftp_mkdir")).toEqual([]);
+    fireEvent.change(input, { target: { value: " new " } });
+    fireEvent.click(screen.getByTestId("files-name-submit"));
+    await waitFor(() =>
+      expect(calls("sftp_mkdir")).toEqual([
+        { target: { side: "remote", session_id: "s1" }, dir: "/home/me", name: " new " },
+      ]),
+    );
+  });
+
+  it("does not rename a name submitted unchanged", async () => {
+    answer({
+      sftp_list: ({ path }) => listing(path as string, path === "/work" ? [entry("/work", "a ")] : []),
+    });
+    await show({ connect: false });
+    fireEvent.click(row("local", "a "));
+    fireEvent.click(screen.getByTestId("files-rename-local"));
+    const input = await screen.findByTestId("files-name-input");
+    expect(input).toHaveValue("a ");
+    fireEvent.click(screen.getByTestId("files-name-submit"));
+    await waitFor(() => expect(screen.queryByTestId("files-name-dialog")).not.toBeInTheDocument());
+    expect(calls("sftp_rename")).toEqual([]);
   });
 
   it("renames starting from the current name", async () => {
@@ -588,6 +679,41 @@ describe("transfers", () => {
     );
   });
 
+  it("names the computer that holds what would be replaced", async () => {
+    await uploading();
+    act(() =>
+      onEvent()({ type: "conflict", id: "t1", target: "/home/me/a.txt", target_is_dir: false }),
+    );
+    expect(await screen.findByTestId("files-overwrite-confirm")).toHaveTextContent(
+      "/home/me/a.txt already exists on web",
+    );
+    fireEvent.click(screen.getByTestId("files-overwrite-confirm-cancel"));
+    await waitFor(() =>
+      expect(screen.queryByTestId("files-overwrite-confirm")).not.toBeInTheDocument(),
+    );
+
+    fireEvent.click(row("remote", "site"));
+    fireEvent.click(screen.getByTestId("files-transfer-remote"));
+    await waitFor(() => expect(calls("sftp_start_transfer")).toHaveLength(2));
+    act(() => onEvent()({ type: "conflict", id: "t1", target: "/work/site", target_is_dir: true }));
+    expect(await screen.findByTestId("files-overwrite-confirm")).toHaveTextContent(
+      "The folder /work/site already exists on this computer",
+    );
+  });
+
+  it("waits for an open confirmation before asking about a conflict", async () => {
+    await uploading();
+    fireEvent.click(row("local", "b.txt"));
+    fireEvent.click(screen.getByTestId("files-delete-local"));
+    await screen.findByTestId("files-delete-confirm");
+    act(() =>
+      onEvent()({ type: "conflict", id: "t1", target: "/home/me/a.txt", target_is_dir: false }),
+    );
+    expect(screen.queryByTestId("files-overwrite-confirm")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("files-delete-confirm-cancel"));
+    expect(await screen.findByTestId("files-overwrite-confirm")).toBeInTheDocument();
+  });
+
   it("explains that a folder is merged, and no means nothing is written", async () => {
     await uploading();
     act(() =>
@@ -643,7 +769,7 @@ describe("dragging", () => {
   const drag = (from: HTMLElement, over: Element | null, point = { x: 50, y: 50 }) => {
     fireEvent.pointerDown(from, { button: 0, clientX: 0, clientY: 0 });
     pointerOver(over);
-    fireEvent.pointerMove(window, { clientX: point.x, clientY: point.y });
+    fireEvent.pointerMove(window, { clientX: point.x, clientY: point.y, buttons: 1 });
   };
 
   withPointerCoordinates();
@@ -721,7 +847,7 @@ describe("a drag cancelled with Escape", () => {
     fireEvent.click(row("local", "b.txt"));
     fireEvent.pointerDown(row("local", "a.txt"), { button: 0, clientX: 0, clientY: 0 });
     document.elementFromPoint = vi.fn(() => screen.getByTestId("files-list-remote"));
-    fireEvent.pointerMove(window, { clientX: 50, clientY: 50 });
+    fireEvent.pointerMove(window, { clientX: 50, clientY: 50, buttons: 1 });
     fireEvent.keyDown(document.body, { key: "Escape" });
     expect(screen.queryByTestId("files-drag-chip")).not.toBeInTheDocument();
 
@@ -804,6 +930,19 @@ describe("editing in place", () => {
     expect(calls("sftp_edit_launch")).toEqual([{ editId: "e1" }]);
     fireEvent.click(screen.getByTestId("files-edit-open-editor"));
     await waitFor(() => expect(calls("sftp_edit_launch")).toHaveLength(2));
+  });
+
+  it("names the server the file is on, also once the view shows another", async () => {
+    useConnectionsStore.setState({
+      connections: [
+        ...connections,
+        { id: "c2", name: "db", host: "db", port: 22, type: "direct", credential_id: "k" },
+      ],
+    });
+    const panel = await editing();
+    expect(panel).toHaveTextContent("/home/me/conf.txt on web");
+    await act(() => useSftpStore.getState().connect("c2"));
+    expect(screen.getByTestId("files-edit-panel")).toHaveTextContent("/home/me/conf.txt on web");
   });
 
   it("uploads nothing until asked", async () => {

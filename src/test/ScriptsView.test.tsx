@@ -222,6 +222,27 @@ describe("ScriptsView", () => {
     expect(within(db).getByTestId("script-result-stdout")).toHaveTextContent("partial");
   });
 
+  it("shows another script's run area as waiting, not running, and offers no Cancel there", async () => {
+    const other: Script = { ...script, id: "s2", name: "disk" };
+    respond({
+      get_scripts: () => [script, other],
+      begin_script_run: () => 5,
+      run_script: () => new Promise(() => {}),
+    });
+    renderInPanel(<ScriptsView />);
+    await screen.findByTestId("script-run-area");
+    fireEvent.click(screen.getByTestId("script-hosts-all"));
+    fireEvent.click(screen.getByTestId("script-run"));
+    await waitFor(() => expect(screen.getByTestId("script-cancel")).toBeInTheDocument());
+
+    fireEvent.click(screen.getAllByTestId("script-row-select")[1]);
+    expect(screen.getByRole("heading", { name: "disk" })).toBeInTheDocument();
+    expect(screen.queryByTestId("script-cancel")).not.toBeInTheDocument();
+    expect(screen.getByTestId("script-run")).not.toHaveTextContent("Running...");
+    expect(screen.getByTestId("script-run")).toBeDisabled();
+    expect(screen.getByText("Another script is running.")).toBeInTheDocument();
+  });
+
   it("deletes a script only after confirming", async () => {
     respond({ get_scripts: () => [script], delete_script: () => null });
     renderInPanel(<ScriptsView />);

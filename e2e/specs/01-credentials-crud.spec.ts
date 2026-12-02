@@ -4,12 +4,15 @@
  * Validates that creating, listing, and deleting a password credential
  * persists through the real `add_credential` / `delete_credential`
  * Tauri commands and the on-disk `secrets.json` (under the shared
- * SSIX_DATA_DIR set in wdio.conf.ts onPrepare).
+ * SSIX_DATA_DIR set in wdio.conf.ts onPrepare). A username starting with `-`
+ * is refused under its field.
  */
 import { waitForAppReady } from "../helpers/app.js";
 import {
   navigateTo,
+  click,
   createPasswordCredential,
+  fill,
   openCredentialEditor,
   textContentOf,
 } from "../helpers/flows.js";
@@ -27,6 +30,26 @@ describe("Credentials CRUD", () => {
     const row = await browser.$(`${sel.credentialList} [data-name="test-cred"]`);
     await row.waitForExist({ timeout: 10_000 });
     expect(await row.isExisting()).toBe(true);
+  });
+
+  it("refuses a username starting with -, under the Username field", async () => {
+    await navigateTo("credentials");
+    await click(sel.addCredentialButton);
+    await fill(sel.credentialFormName, "cred-01-dash");
+    await fill(sel.credentialFormUsername, "-oProxyCommand");
+    await click(sel.credentialFormKindPassword);
+    await fill(sel.credentialFormPassword, "x");
+    await click(sel.credentialFormSubmit);
+    const error = await browser.$(sel.credentialFormUsernameError);
+    await error.waitForDisplayed({ timeout: 10_000 });
+    expect(await error.getText()).toBe("Username cannot start with -");
+
+    await fill(sel.credentialFormUsername, "usera");
+    await click(sel.credentialFormSubmit);
+    await (await browser.$(sel.credentialForm)).waitForExist({ reverse: true, timeout: 10_000 });
+    await (await browser.$(sel.credentialRowByName("cred-01-dash"))).waitForExist({
+      timeout: 10_000,
+    });
   });
 
   /**

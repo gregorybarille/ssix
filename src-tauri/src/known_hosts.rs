@@ -32,37 +32,12 @@ pub const MISMATCH_PREFIX: &str = "HOST_KEY_MISMATCH";
 /// newly recorded key.
 static KNOWN_HOSTS_LOCK: Mutex<()> = Mutex::new(());
 
-/// Run `f` while no other thread can read or write the known_hosts file.
+/// Run `f` while no other thread, nor another instance, can read or write the
+/// known_hosts file.
 pub(crate) fn with_known_hosts_locked<T>(f: impl FnOnce() -> T) -> T {
     let _guard = KNOWN_HOSTS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _instances = crate::storage::lock_across_instances(&known_hosts_path());
     f()
-}
-
-const LOCK_RETRY: std::time::Duration = std::time::Duration::from_millis(20);
-/// Two seconds in all.
-const LOCK_TRIES: usize = 100;
-
-/// Holds off another instance of the app while this one reads `path`, adds a key
-/// and writes it back: the lock above is this process's only. The lock is on a
-/// file beside `path`, which is itself replaced by every save. `None` where the
-/// file cannot be made or locked, or the other instance holds it for longer than
-/// its few milliseconds (stopped, or on a disk that hangs): the check then goes
-/// ahead as it did before, since every connection passes through here.
-fn lock_across_instances(path: &Path) -> Option<std::fs::File> {
-    let file = std::fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(path.with_extension("lock"))
-        .ok()?;
-    for _ in 0..LOCK_TRIES {
-        match file.try_lock() {
-            Ok(()) => return Some(file),
-            Err(std::fs::TryLockError::WouldBlock) => std::thread::sleep(LOCK_RETRY),
-            Err(std::fs::TryLockError::Error(_)) => return None,
-        }
-    }
-    None
 }
 
 /// The fingerprint the user agreed to, by known_hosts entry name, until the next
@@ -175,10 +150,13 @@ pub fn fingerprint(session: &Session) -> String {
 
 /// OpenSSH spells non-default ports as `[host]:port`. So is a name of one or
 /// two characters spelt here: libssh2 reads a line back only when its name is
-/// longer, and a key that is not read back is never checked again.
+/// longer, and a key that is not read back is never checked again. Lowercase,
+/// as OpenSSH looks names up and hashes them; lines with capitals in them are
+/// still found, since names are compared without their case.
 fn entry_name(host: &str, port: u16) -> String {
+    let host = host.to_ascii_lowercase();
     if port == 22 && host.len() > 2 {
-        host.to_string()
+        host
     } else {
         format!("[{}]:{}", host, port)
     }
@@ -189,63 +167,105 @@ fn entry_name(host: &str, port: u16) -> String {
 /// (`ssh-keygen -H`) is still found under it.
 fn name_on_record(hosts: &ssh2::KnownHosts, host: &str, port: u16) -> Result<String, String> {
     let name = entry_name(host, port);
-    if name != host && port == 22 && recorded_keys(hosts, host)?.hashed {
-        return Ok(host.to_string());
+    let host = host.to_ascii_lowercase();
+    if name != host && port == 22 && recorded_keys(hosts, &host)?.hashed {
+        return Ok(host);
     }
     Ok(name)
 }
 
-fn load(session: &Session, path: &Path) -> Result<ssh2::KnownHosts, String> {
-    let mut hosts = session
+fn new_hosts(session: &Session) -> Result<ssh2::KnownHosts, String> {
+    session
         .known_hosts()
-        .map_err(|e| format!("known_hosts init failed: {}", e))?;
-    if path.exists() {
-        hosts
-            .read_file(path, KnownHostFileKind::OpenSSH)
-            .map_err(|e| match unreadable_line(session, path) {
-                Some(line) => format!(
-                    "{} is unreadable at line {}: {}. Fix or remove that line",
-                    path.display(),
-                    line,
-                    e
-                ),
-                None => format!("{} is unreadable: {}", path.display(), e),
-            })?;
+        .map_err(|e| format!("known_hosts init failed: {}", e))
+}
+
+/// The file's lines, none if there is no file. A `\r` before the line end goes:
+/// a file edited on Windows has them, and libssh2 would keep it in the key.
+fn file_lines(path: &Path) -> Result<Vec<String>, String> {
+    match std::fs::read(path) {
+        Ok(bytes) => Ok(String::from_utf8_lossy(&bytes)
+            .lines()
+            .map(|line| line.strip_suffix('\r').unwrap_or(line).to_string())
+            .collect()),
+        Err(e) if crate::storage::is_no_file(path, &e) => Ok(Vec::new()),
+        Err(e) => Err(format!("{} is unreadable: {}", path.display(), e)),
+    }
+}
+
+/// libssh2's `read_file` reads a line this many bytes at a time, and takes each
+/// piece of a longer one for a line of its own.
+const READ_AT_ONCE: usize = 4091;
+
+/// Add one line's entries to `hosts`, as `read_file` would.
+fn read_line(hosts: &mut ssh2::KnownHosts, line: &str) -> Result<(), ssh2::Error> {
+    for piece in line.as_bytes().chunks(READ_AT_ONCE) {
+        hosts.read_str(&String::from_utf8_lossy(piece), KnownHostFileKind::OpenSSH)?;
+    }
+    Ok(())
+}
+
+/// Read line by line, so a line libssh2 refuses can be named: one bad line
+/// fails the whole file.
+fn load(session: &Session, path: &Path) -> Result<ssh2::KnownHosts, String> {
+    let mut hosts = new_hosts(session)?;
+    for (index, line) in file_lines(path)?.iter().enumerate() {
+        read_line(&mut hosts, line).map_err(|e| {
+            format!(
+                "{} is unreadable at line {}: {}. Fix or remove that line",
+                path.display(),
+                index + 1,
+                e
+            )
+        })?;
     }
     Ok(hosts)
 }
 
-/// libssh2 reads a line this many bytes at a time, and takes each piece of a
-/// longer one for a line of its own.
-const READ_AT_ONCE: usize = 4091;
-
-/// The first line libssh2 refuses, counted from 1: one bad line fails the whole
-/// file, and libssh2 does not say which.
-fn unreadable_line(session: &Session, path: &Path) -> Option<usize> {
-    let content = std::fs::read(path).ok()?;
-    let mut scratch = session.known_hosts().ok()?;
-    content
-        .split(|byte| *byte == b'\n')
-        .position(|line| {
-            line.chunks(READ_AT_ONCE).any(|piece| {
-                scratch
-                    .read_str(&String::from_utf8_lossy(piece), KnownHostFileKind::OpenSSH)
-                    .is_err()
-            })
-        })
-        .map(|index| index + 1)
-}
-
-fn persist(hosts: &ssh2::KnownHosts, path: &Path) -> Result<(), String> {
-    let mut content = String::new();
-    for host in hosts
-        .hosts()
-        .map_err(|e| format!("known_hosts iteration failed: {}", e))?
-    {
+/// Write `hosts` over `path`. Each entry takes the place of the line it was
+/// read from, new ones go at the end, and the comment and blank lines libssh2
+/// skips stay where they were.
+fn persist(session: &Session, hosts: &ssh2::KnownHosts, path: &Path) -> Result<(), String> {
+    let entries_of = |hosts: &ssh2::KnownHosts| {
+        hosts
+            .hosts()
+            .map_err(|e| format!("known_hosts iteration failed: {}", e))
+    };
+    let mut unwritten = Vec::new();
+    for host in entries_of(hosts)? {
         let line = hosts
             .write_string(&host, KnownHostFileKind::OpenSSH)
             .map_err(|e| format!("known_hosts serialisation failed: {}", e))?;
-        content.push_str(line.trim_end());
+        let name = host.name().map(str::to_string);
+        unwritten.push(Some((
+            name,
+            host.key().to_string(),
+            line.trim_end().to_string(),
+        )));
+    }
+    let mut content = String::new();
+    for line in file_lines(path)? {
+        let mut on_line = new_hosts(session)?;
+        // `load` read every line, so none fails here.
+        let _ = read_line(&mut on_line, &line);
+        let entries = entries_of(&on_line)?;
+        if entries.is_empty() {
+            content.push_str(&line);
+            content.push('\n');
+        }
+        for entry in entries {
+            let slot = unwritten.iter_mut().find(|slot| {
+                matches!(slot, Some((name, key, _))
+                    if name.as_deref() == entry.name() && key == entry.key())
+            });
+            if let Some((_, _, written)) = slot.and_then(Option::take) {
+                content.push_str(&written);
+                content.push('\n');
+            }
+        }
+    }
+    for (_, _, written) in unwritten.into_iter().flatten() {
+        content.push_str(&written);
         content.push('\n');
     }
     crate::storage::atomic_write(path, content.as_bytes(), Some(0o600))
@@ -261,7 +281,7 @@ pub(crate) fn check_and_record(
     path: &Path,
 ) -> Result<(), String> {
     let _guard = KNOWN_HOSTS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let _instances = lock_across_instances(path);
+    let _instances = crate::storage::lock_across_instances(path);
     let trusted = TRUSTED_FINGERPRINTS
         .remove(&entry_name(host, port))
         .map(|(_, fp)| fp);
@@ -317,7 +337,7 @@ pub(crate) fn check_and_record(
     hosts
         .add(&name, key, "", format)
         .map_err(|e| format!("known_hosts add failed: {}", e))?;
-    persist(&hosts, path)?;
+    persist(session, &hosts, path)?;
     // A name the file cannot give back (a comma in it, say) would be a first use
     // every time, with any key accepted: no connection is better than that.
     if !matches!(lookup(&load(session, path)?, &name, key)?, Lookup::Match) {
@@ -357,7 +377,7 @@ struct Recorded {
     hashed: bool,
 }
 
-/// The key blobs of the entries named exactly `name`. libssh2's own check
+/// The key blobs of the entries named `name`, whatever its case. libssh2's own check
 /// would fall back from `[host]:port` to the plain host entry, and trusting a key
 /// replaces exact names only, so it could report a change that never clears.
 /// A hashed line names no host, so its key counts when libssh2, which reads
@@ -384,7 +404,9 @@ fn recorded_keys(hosts: &ssh2::KnownHosts, name: &str) -> Result<Recorded, Strin
     };
     for entry in &entries {
         match entry.name() {
-            Some(entry_name) if entry_name == name => recorded.keys.push(decode(entry)?),
+            Some(entry_name) if entry_name.eq_ignore_ascii_case(name) => {
+                recorded.keys.push(decode(entry)?)
+            }
             None if named_hashed => {
                 let key = decode(entry)?;
                 if matches!(hosts.check(name, &key), ssh2::CheckResult::Match) {
@@ -461,10 +483,7 @@ pub fn trust(host: &str, port: u16, fingerprint: &str) -> Result<(), String> {
     if host.trim().is_empty() || port == 0 {
         return Err(format!("Invalid host to trust: {}:{}", host, port));
     }
-    let hash = fingerprint
-        .strip_prefix("SHA256:")
-        .and_then(|hash| STANDARD_NO_PAD.decode(hash).ok());
-    if hash.is_none_or(|hash| hash.len() != 32) {
+    if !is_sha256_fingerprint(fingerprint) {
         return Err(format!(
             "Not a SHA256 host key fingerprint: {}",
             fingerprint
@@ -474,12 +493,23 @@ pub fn trust(host: &str, port: u16, fingerprint: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Whether `fingerprint` is OpenSSH's `SHA256:<base64>` form of a key hash.
+pub(crate) fn is_sha256_fingerprint(fingerprint: &str) -> bool {
+    fingerprint
+        .strip_prefix("SHA256:")
+        .and_then(|hash| STANDARD_NO_PAD.decode(hash).ok())
+        .is_some_and(|hash| hash.len() == 32)
+}
+
 fn remove_entries(hosts: &ssh2::KnownHosts, name: &str) -> Result<(), String> {
     for entry in hosts
         .hosts()
         .map_err(|e| format!("known_hosts iteration failed: {}", e))?
     {
-        if entry.name() == Some(name) {
+        if entry
+            .name()
+            .is_some_and(|entry| entry.eq_ignore_ascii_case(name))
+        {
             hosts
                 .remove(&entry)
                 .map_err(|e| format!("known_hosts remove failed: {}", e))?;
@@ -581,11 +611,11 @@ mod tests {
     fn a_second_instance_waits_for_the_first_to_finish_its_save() {
         let path = temp_path("instances");
         fs::create_dir_all(path.parent().unwrap()).unwrap();
-        let first = lock_across_instances(&path).expect("a lock");
+        let first = crate::storage::lock_across_instances(&path).expect("a lock");
         let (done, waited) = std::sync::mpsc::channel();
         let other = path.clone();
         let second = std::thread::spawn(move || {
-            let _lock = lock_across_instances(&other).expect("a lock");
+            let _lock = crate::storage::lock_across_instances(&other).expect("a lock");
             done.send(()).unwrap();
         });
         assert!(
@@ -599,6 +629,34 @@ mod tests {
             .recv_timeout(std::time::Duration::from_secs(10))
             .unwrap();
         second.join().unwrap();
+    }
+
+    #[test]
+    fn after_one_wait_runs_out_the_next_ones_do_not_wait_again() {
+        let path = temp_path("frozen");
+        let frozen = crate::storage::lock_across_instances(&path).expect("a lock");
+        assert!(crate::storage::lock_across_instances(&path).is_none());
+        let again = std::time::Instant::now();
+        assert!(crate::storage::lock_across_instances(&path).is_none());
+        assert!(
+            again.elapsed() < std::time::Duration::from_millis(500),
+            "waited {:?} again",
+            again.elapsed()
+        );
+        // Once it is free, it is waited for again.
+        drop(frozen);
+        let lock = crate::storage::lock_across_instances(&path).expect("a lock");
+        let (done, waited) = std::sync::mpsc::channel();
+        let other = path.clone();
+        std::thread::spawn(move || {
+            done.send(crate::storage::lock_across_instances(&other).is_some())
+                .unwrap()
+        });
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        drop(lock);
+        assert!(waited
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .unwrap());
     }
 
     /// `ssh-keygen -H` lines name no host; their keys still count.
@@ -842,7 +900,7 @@ mod tests {
         hosts
             .add(host, &rsa, "", KnownHostKeyFormat::Ed25519)
             .unwrap();
-        persist(&hosts, &path).unwrap();
+        persist(&session, &hosts, &path).unwrap();
         // Both still match: a key only has to equal one recorded key.
         check(&path, host, 2222, &rsa).unwrap();
         check(&path, host, 2222, &ecdsa).unwrap();
@@ -994,6 +1052,74 @@ mod tests {
             assert_eq!(again, key, "{}", only);
             check_and_record(&session, host, port, again, kind.into(), "SHA256:x", &path).unwrap();
         }
+    }
+
+    /// A file edited on Windows has `\r\n` line ends, which libssh2 keeps in the key.
+    #[test]
+    fn a_file_with_crlf_line_ends_is_still_read() {
+        let path = temp_path("crlf");
+        let key = wire_key("ssh-ed25519", b"x");
+        let hashed_key = b"key-one";
+        fs::write(
+            &path,
+            format!(
+                "a.example ssh-ed25519 {}\r\n\
+                 |1|AAECAwQFBgcICQoLDA0ODxAREhM=|nnUK16ANsXd3hL31YfAkGOluSjU= ssh-ed25519 a2V5LW9uZQ==\r\n",
+                base64::engine::general_purpose::STANDARD.encode(&key)
+            ),
+        )
+        .unwrap();
+        check(&path, "a.example", 22, &key).unwrap();
+        check(&path, "a.example", 22, &wire_key("ssh-ed25519", b"y")).unwrap_err();
+        check(&path, "example.com", 22, hashed_key).unwrap();
+        let err = check(&path, "example.com", 22, b"key-two").unwrap_err();
+        assert!(err.contains("ssh-keygen -R "), "{err}");
+    }
+
+    /// libssh2 skips them when reading, and the file is written from what it read.
+    #[test]
+    fn comments_and_blank_lines_survive_a_save() {
+        let path = temp_path("comments");
+        check(&path, "a.example", 22, &wire_key("ssh-ed25519", b"x")).unwrap();
+        let first = fs::read_to_string(&path).unwrap();
+        fs::write(&path, format!("# work servers\n\n{first}  # indented\n")).unwrap();
+
+        check(&path, "b.example", 22, &wire_key("ssh-ed25519", b"y")).unwrap();
+
+        let content = fs::read_to_string(&path).unwrap();
+        assert!(
+            content.starts_with(&format!(
+                "# work servers\n\n{first}  # indented\nb.example "
+            )),
+            "{content}"
+        );
+    }
+
+    /// OpenSSH lowercases the host before looking it up.
+    #[test]
+    fn host_names_are_matched_without_their_case() {
+        let path = temp_path("case");
+        let (one, two) = (wire_key("ssh-ed25519", b"x"), wire_key("ssh-ed25519", b"y"));
+        check(&path, "Alpha.example", 22, &one).unwrap();
+        let err = check(&path, "alpha.example", 22, &two).unwrap_err();
+        assert!(err.starts_with(MISMATCH_PREFIX), "{err}");
+        check(&path, "ALPHA.example", 22, &one).unwrap();
+        // A line written by OpenSSH, or by an earlier version with the case kept.
+        fs::write(
+            &path,
+            format!(
+                "Beta.example ssh-ed25519 {}\n",
+                base64::engine::general_purpose::STANDARD.encode(&one)
+            ),
+        )
+        .unwrap();
+        let err = check(&path, "beta.example", 22, &two).unwrap_err();
+        assert!(err.starts_with(MISMATCH_PREFIX), "{err}");
+        // A hashed line holds the lowercase name, as `ssh-keygen -H` writes it.
+        let path = temp_path("case-hashed");
+        fs::write(&path, "|1|AAECAwQFBgcICQoLDA0ODxAREhM=|nnUK16ANsXd3hL31YfAkGOluSjU= ssh-ed25519 a2V5LW9uZQ==\n").unwrap();
+        let err = check(&path, "Example.COM", 22, b"key-two").unwrap_err();
+        assert!(err.contains("ssh-keygen -R "), "{err}");
     }
 
     #[test]

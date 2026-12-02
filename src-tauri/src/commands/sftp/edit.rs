@@ -31,7 +31,7 @@ use std::fs;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 #[cfg(test)]
@@ -44,8 +44,9 @@ const CALL_TIMEOUT_MS: u32 = 60_000;
 /// A leftover copy older than this is a crash's: other running instances of
 /// the app can hold younger ones in use.
 const STALE_AFTER: Duration = Duration::from_secs(24 * 60 * 60);
-/// How long an editor launcher gets to report that it found no editor.
-const LAUNCH_WAIT: Duration = Duration::from_secs(2);
+/// How long an editor launcher gets to report that it found no editor:
+/// longer than the 2 s vim waits, with no terminal, before it gives up.
+const LAUNCH_WAIT: Duration = Duration::from_secs(3);
 
 /// An open edit, as the panel shows it.
 #[derive(Debug, Clone, Serialize)]
@@ -106,9 +107,17 @@ struct EditRecord {
     /// unchanged copy is not hashed again on every poll.
     seen: Option<CopyStamp>,
     copy_differs: bool,
+    /// Held while a save puts its upload in place, and by closing: a closed
+    /// edit uploads nothing, and closing waits for a placing under way.
+    placing: Arc<Mutex<()>>,
 }
 
 static EDITS: LazyLock<DashMap<String, EditRecord>> = LazyLock::new(DashMap::new);
+
+/// Runs once, just before a save puts its upload in place, for a live test.
+#[cfg(test)]
+pub(super) static BEFORE_COMMIT: std::sync::Mutex<Option<Box<dyn FnOnce() + Send>>> =
+    std::sync::Mutex::new(None);
 
 fn edit_root() -> PathBuf {
     data_dir().join("edit-cache")
@@ -252,6 +261,7 @@ pub(super) fn edit_open(connection_id: &str, remote_path: &str) -> Result<EditSe
             remote_digest: digest,
             seen: None,
             copy_differs: false,
+            placing: Arc::default(),
         },
     );
     Ok(EditSession {
@@ -345,8 +355,11 @@ pub(super) fn edit_status(edit_id: &str) -> Result<EditStatus, String> {
     }
     let differs = local_digest(&rec.copy)? != rec.remote_digest;
     if let Some(mut entry) = EDITS.get_mut(edit_id) {
-        entry.seen = Some(stamp);
-        entry.copy_differs = differs;
+        // A save that landed meanwhile made this verdict stale.
+        if entry.remote_digest == rec.remote_digest {
+            entry.seen = Some(stamp);
+            entry.copy_differs = differs;
+        }
     }
     Ok(EditStatus {
         modified: differs,
@@ -360,56 +373,91 @@ pub(super) fn edit_status(edit_id: &str) -> Result<EditStatus, String> {
 pub async fn sftp_edit_launch(edit_id: String) -> Result<(), String> {
     blocking(move || {
         let rec = record(&edit_id)?;
-        launch_editor(editor_command(&rec.copy), &rec.copy)
+        launch_editor(editor_commands(&rec.copy), &rec.copy)
     })
     .await
 }
 
-fn editor_command(path: &Path) -> Command {
+/// The editors to try, in order.
+fn editor_commands(path: &Path) -> Vec<Command> {
     #[cfg(target_os = "macos")]
     {
         // `-t`: the default text editor, whatever the file's type.
         let mut command = Command::new("open");
         command.arg("-t").arg(path);
-        command
+        vec![command]
     }
     #[cfg(target_os = "windows")]
     {
         let mut command = Command::new("notepad.exe");
         command.arg(path);
-        command
+        vec![command]
     }
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
-        // The copy is not executable (0600), so desktop launchers will not
-        // run it even for a type they would normally execute.
-        let mut command = Command::new("xdg-open");
-        command.arg(path);
-        command
+        let var = |name| std::env::var(name).ok();
+        linux_editors(var("VISUAL"), var("EDITOR"), path)
     }
 }
 
-fn launch_editor(mut command: Command, copy: &Path) -> Result<(), String> {
-    let manual = |why: String| {
-        format!(
-            "Could not open an editor ({}). Open the copy yourself: {}",
-            why,
-            copy.display()
-        )
-    };
+/// The editor the user set, `$VISUAL` then `$EDITOR`, run through `sh` as git
+/// does so a value with arguments works. With no terminal and no `TERM`, one
+/// that needs a terminal fails (vim after 2 s) and the next is tried. Last `xdg-open`, which
+/// picks by file type; the copy is not executable (0600), so desktop
+/// launchers will not run it even for a type they would normally execute.
+#[cfg_attr(any(target_os = "macos", target_os = "windows"), allow(dead_code))]
+fn linux_editors(visual: Option<String>, editor: Option<String>, path: &Path) -> Vec<Command> {
+    let mut commands: Vec<Command> = [visual, editor]
+        .into_iter()
+        .flatten()
+        .filter(|value| !value.trim().is_empty())
+        .map(|value| {
+            let mut command = Command::new("sh");
+            command
+                .arg("-c")
+                .arg(format!("{} \"$@\"", value))
+                .arg("sh")
+                .arg(path)
+                .env_remove("TERM");
+            command
+        })
+        .collect();
+    let mut xdg = Command::new("xdg-open");
+    xdg.arg(path);
+    commands.push(xdg);
+    commands
+}
+
+/// Start the first of `commands` that works.
+fn launch_editor(commands: Vec<Command>, copy: &Path) -> Result<(), String> {
+    let mut why = "no editor to try".to_string();
+    for command in commands {
+        match launch_one(command) {
+            Ok(()) => return Ok(()),
+            Err(e) => why = e,
+        }
+    }
+    Err(format!(
+        "Could not open an editor ({}). Open the copy yourself: {}",
+        why,
+        copy.display()
+    ))
+}
+
+fn launch_one(mut command: Command) -> Result<(), String> {
     let mut child = command
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|e| manual(e.to_string()))?;
+        .map_err(|e| e.to_string())?;
     let deadline = Instant::now() + LAUNCH_WAIT;
     while Instant::now() < deadline {
         match child.try_wait() {
             Ok(Some(status)) if status.success() => return Ok(()),
-            Ok(Some(status)) => return Err(manual(status.to_string())),
+            Ok(Some(status)) => return Err(status.to_string()),
             Ok(None) => thread::sleep(Duration::from_millis(50)),
-            Err(e) => return Err(manual(e.to_string())),
+            Err(e) => return Err(e.to_string()),
         }
     }
     // Still running, so it is the editor itself. Something must reap it.
@@ -510,6 +558,16 @@ pub(super) fn edit_save(edit_id: &str, force: bool) -> Result<EditSaveOutcome, S
             return Ok(changed_outcome(latest.as_ref()));
         }
     }
+    #[cfg(test)]
+    if let Some(hook) = BEFORE_COMMIT.lock().unwrap().take() {
+        hook();
+    }
+    // Discard may have closed the edit while it uploaded.
+    let _placing = rec.placing.lock().unwrap_or_else(|e| e.into_inner());
+    if !EDITS.contains_key(edit_id) {
+        discard_upload(&sftp, &staged);
+        return Err("The edit was closed, so nothing was uploaded".to_string());
+    }
     commit_upload(&session, &sftp, &staged, &target).map_err(Stop::into_message)?;
 
     let saved = sftp
@@ -536,9 +594,12 @@ pub async fn sftp_edit_close(edit_id: String) -> Result<(), String> {
 }
 
 pub(super) fn edit_close(edit_id: &str) -> Result<(), String> {
-    let Some((_, rec)) = EDITS.remove(edit_id) else {
+    let Ok(rec) = record(edit_id) else {
         return Ok(());
     };
+    let placing = rec.placing.lock().unwrap_or_else(|e| e.into_inner());
+    EDITS.remove(edit_id);
+    drop(placing);
     remove_folder(&rec.folder)
 }
 
@@ -629,6 +690,7 @@ mod tests {
                 remote_digest: digest,
                 seen: None,
                 copy_differs: false,
+                placing: Arc::default(),
             },
         );
         edit_id
@@ -688,6 +750,38 @@ mod tests {
 
             fs::remove_file(&copy).unwrap();
             assert!(edit_status(&id).unwrap().missing);
+            edit_close(&id).unwrap();
+        });
+    }
+
+    /// A save that commits while a poll hashes the copy: the poll's verdict,
+    /// worked out against the old digest, must not stay.
+    #[cfg(unix)]
+    #[test]
+    fn a_poll_that_raced_a_save_keeps_nothing() {
+        with_isolated_data_dir(|| {
+            let id = open_record("old\n");
+            let copy = record(&id).unwrap().copy;
+            fs::remove_file(&copy).unwrap();
+            // A pipe for a copy, so the poll waits while the save lands.
+            assert!(Command::new("mkfifo")
+                .arg(&copy)
+                .status()
+                .unwrap()
+                .success());
+            let poll = {
+                let id = id.clone();
+                thread::spawn(move || edit_status(&id))
+            };
+            let mut writer = fs::OpenOptions::new().write(true).open(&copy).unwrap();
+            if let Some(mut entry) = EDITS.get_mut(&id) {
+                entry.remote_digest = Sha256::digest(b"new\n").into();
+                entry.seen = None;
+            }
+            writer.write_all(b"new\n").unwrap();
+            drop(writer);
+            poll.join().unwrap().unwrap();
+            assert_eq!(record(&id).unwrap().seen, None, "the stale verdict stayed");
             edit_close(&id).unwrap();
         });
     }
@@ -786,16 +880,74 @@ mod tests {
     #[test]
     fn a_missing_editor_says_where_the_copy_is() {
         let copy = Path::new("/tmp/copy.txt");
-        let err = launch_editor(Command::new("/no/such/editor"), copy).unwrap_err();
+        let err = launch_editor(vec![Command::new("/no/such/editor")], copy).unwrap_err();
         assert!(err.contains("/tmp/copy.txt"), "{}", err);
     }
 
     #[cfg(unix)]
     #[test]
     fn an_editor_launcher_that_fails_is_reported() {
-        let err = launch_editor(Command::new("false"), Path::new("/tmp/copy.txt")).unwrap_err();
+        let copy = Path::new("/tmp/copy.txt");
+        let err = launch_editor(vec![Command::new("false")], copy).unwrap_err();
         assert!(err.contains("Could not open an editor"), "{}", err);
-        assert!(launch_editor(Command::new("true"), Path::new("/tmp/copy.txt")).is_ok());
+        assert!(launch_editor(vec![Command::new("true")], copy).is_ok());
+    }
+
+    /// On Linux the copy opens as text in the editor the user set, not by its
+    /// type, which could start a browser for `.html` or Java for `.jar`.
+    #[test]
+    fn linux_tries_visual_then_editor_then_xdg_open() {
+        let path = Path::new("/c/page.html");
+        let lines = |commands: Vec<Command>| -> Vec<String> {
+            commands
+                .iter()
+                .map(|c| {
+                    let args: Vec<_> = c.get_args().map(|a| a.to_string_lossy()).collect();
+                    format!("{} {}", c.get_program().to_string_lossy(), args.join(" | "))
+                })
+                .collect()
+        };
+        let both = linux_editors(Some("code --wait".into()), Some("vim".into()), path);
+        assert_eq!(
+            lines(both),
+            [
+                "sh -c | code --wait \"$@\" | sh | /c/page.html",
+                "sh -c | vim \"$@\" | sh | /c/page.html",
+                "xdg-open /c/page.html",
+            ]
+        );
+        let unset = linux_editors(None, Some(" ".into()), path);
+        assert_eq!(lines(unset), ["xdg-open /c/page.html"]);
+        // Without TERM, a terminal editor such as nano gives up at once.
+        let set = linux_editors(Some("nano".into()), None, path);
+        assert!(set[0]
+            .get_envs()
+            .any(|(name, value)| name == "TERM" && value.is_none()));
+    }
+
+    /// Vim with no terminal waits 2 s after its warning, then fails: that
+    /// is not an editor running, so the next is tried.
+    #[cfg(unix)]
+    #[test]
+    fn an_editor_that_gives_up_after_vims_pause_gives_way() {
+        let marker = std::env::temp_dir().join(format!("ssix-editor-{}", uuid::Uuid::new_v4()));
+        let commands = linux_editors(
+            Some("sh -c 'sleep 2.2; exit 1'".into()),
+            Some("touch".into()),
+            &marker,
+        );
+        assert!(launch_editor(commands, &marker).is_ok());
+        assert!(marker.exists(), "the next editor never ran");
+        fs::remove_file(&marker).unwrap();
+    }
+
+    /// An editor that cannot start, a terminal one with no terminal say,
+    /// gives way to the next.
+    #[cfg(unix)]
+    #[test]
+    fn the_next_editor_is_tried_when_one_fails() {
+        let commands = linux_editors(Some("false".into()), Some("true".into()), Path::new("/x"));
+        assert!(launch_editor(commands, Path::new("/x")).is_ok());
     }
 
     #[test]

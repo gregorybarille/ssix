@@ -18,12 +18,64 @@ mod ssh;
 mod ssh_config;
 mod ssh_debug;
 mod storage;
+mod window_close;
 
 use ssh::SshState;
 
+/// The id of the macOS app menu's Quit, which asks the window to close.
+#[cfg(target_os = "macos")]
+const QUIT_MENU_ID: &str = "ssix-quit";
+
+/// The default macOS menu, but with a Quit (Cmd+Q) that asks the main window
+/// to close, as its close button does, instead of ending the app at once. The
+/// frontend hears every close request and asks first when an edit is not
+/// uploaded, a transfer runs or a shell is open (`CloseWindowGuard.tsx`).
+#[cfg(target_os = "macos")]
+fn macos_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+    use tauri::menu::{Menu, MenuItem, MenuItemKind};
+    let menu = Menu::default(app)?;
+    if let Some(MenuItemKind::Submenu(app_menu)) = menu.items()?.into_iter().next() {
+        // Tauri's default app menu ends with its predefined Quit.
+        let items = app_menu.items()?;
+        if let Some(MenuItemKind::Predefined(_)) = items.last() {
+            app_menu.remove_at(items.len() - 1)?;
+        }
+        let label = format!("Quit {}", app.package_info().name);
+        app_menu.append(&MenuItem::with_id(
+            app,
+            QUIT_MENU_ID,
+            label,
+            true,
+            Some("CmdOrCtrl+Q"),
+        )?)?;
+    }
+    Ok(menu)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(macos_menu).on_menu_event(|app, event| {
+        use tauri::Manager;
+        if event.id() == QUIT_MENU_ID {
+            match app.get_webview_window("main") {
+                Some(window) => {
+                    // A question asked in a minimized window would not be seen.
+                    let _ = window.unminimize();
+                    let _ = window.set_focus();
+                    let _ = window.close();
+                }
+                None => app.exit(0),
+            }
+        }
+    });
+    builder
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { .. } = event {
+                window_close::requested(window);
+            }
+        })
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(SshState::new())
@@ -47,8 +99,10 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            window_close::window_close_heard,
             commands::credentials::get_credentials,
             commands::credentials::get_credential_secrets,
+            commands::credentials::list_agent_keys,
             commands::credentials::add_credential,
             commands::credentials::update_credential,
             commands::credentials::delete_credential,

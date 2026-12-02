@@ -115,7 +115,8 @@ watches its socket:
   counted by itself. It may only be a destination the server is still trying to
   reach, since sshd answers an open only once its own connection attempt ends.
   New opens wait instead, and the request goes out at once, which a stream of
-  opens would otherwise hold up. If the server answers, the opens go on and
+  opens would otherwise hold up. That includes an open that was already queued
+  behind the one that timed out: it waits for the request too. If the server answers, the opens go on and
   nothing is counted. If not, it counts as a missed request, and the requests
   follow one another as above.
 

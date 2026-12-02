@@ -366,15 +366,34 @@ pub(super) fn read_remote_dir(
     dir: &str,
 ) -> Result<Vec<(PathBuf, FileStat)>, ssh2::Error> {
     let mut handle = sftp.opendir(Path::new(dir))?;
+    collect_entries(|| handle.readdir())
+}
+
+/// The entries `next` reads until the folder's end. libssh2 answers an entry
+/// with an empty name, or an empty batch, the way it answers the end, so the
+/// end counts only when asking once more brings nothing either: one more round
+/// trip per folder, so that a broken server cannot cut a listing short.
+fn collect_entries(
+    mut next: impl FnMut() -> Result<(PathBuf, FileStat), ssh2::Error>,
+) -> Result<Vec<(PathBuf, FileStat)>, ssh2::Error> {
     let mut entries = Vec::new();
+    let mut maybe_end = false;
     loop {
-        match handle.readdir() {
+        match next() {
             Ok((name, stat)) => {
+                maybe_end = false;
                 if name != Path::new(".") && name != Path::new("..") {
                     entries.push((name, stat));
                 }
             }
-            Err(e) if e.code() == ErrorCode::Session(LIBSSH2_ERROR_FILE) => return Ok(entries),
+            Err(e) if e.code() == ErrorCode::Session(LIBSSH2_ERROR_FILE) => {
+                if maybe_end {
+                    return Ok(entries);
+                }
+                maybe_end = true;
+            }
+            // Refusing to be asked past the end is an end too; a lost link is not.
+            Err(e) if maybe_end && !super::transport_failed(&e) => return Ok(entries),
             Err(e) => return Err(e),
         }
     }
@@ -865,6 +884,40 @@ pub(crate) use tests::{save_forward, TempDir};
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// libssh2 answers an entry with an empty name, or an empty batch, as it
+    /// answers the folder's end. A broken server sending one must not cut the
+    /// listing, a folder download or a delete walk short.
+    #[test]
+    fn an_empty_name_from_the_server_does_not_end_the_listing() {
+        let end = || ssh2::Error::new(ErrorCode::Session(LIBSSH2_ERROR_FILE), "no more files");
+        let stat = FileStat {
+            size: None,
+            uid: None,
+            gid: None,
+            perm: None,
+            atime: None,
+            mtime: None,
+        };
+        let entry = |name: &str| Ok((PathBuf::from(name), stat.clone()));
+        let mut replies =
+            vec![entry("a"), Err(end()), entry("b"), Err(end()), Err(end())].into_iter();
+        let names: Vec<_> = collect_entries(|| replies.next().unwrap())
+            .unwrap()
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect();
+        assert_eq!(names, [PathBuf::from("a"), PathBuf::from("b")]);
+        assert!(replies.next().is_none(), "the end is asked twice");
+
+        // A server that refuses to be asked past its end still lists.
+        let refused = || ssh2::Error::new(ErrorCode::SFTP(4), "failure");
+        let mut replies = vec![entry("a"), Err(end()), Err(refused())].into_iter();
+        assert_eq!(
+            collect_entries(|| replies.next().unwrap()).unwrap().len(),
+            1
+        );
+    }
 
     /// Save a forward of this kind and return its id.
     pub(crate) fn save_forward(kind: crate::models::ConnectionKind) -> String {

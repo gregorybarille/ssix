@@ -23,10 +23,10 @@ Each shell-capable connection can also define:
 
 - `login_command`
 - `remote_path`, the folder a shell starts in (`~` and `~/...` are the login folder) before `login_command` runs
-- tags
+- tags, at most 64 of 64 characters each
 - color accent
 - verbosity level (see [Diagnostics](#diagnostics))
-- extra SSH arguments
+- extra SSH arguments, at most 1024 characters
 - a proxy command (see below)
 - SSH agent forwarding (see [Authentication](auth.md), which also covers agent login, keyboard-interactive prompts and FIDO2 keys)
 
@@ -40,10 +40,12 @@ command instead of a TCP connection, like `ProxyCommand` in
 `%h`, `%p` and `%r` expand to the hop's host (after any
 [`~/.ssh/config` alias](ssh-config-import.md#aliases-when-connecting)), port
 and user, and `%%` to `%`; other tokens are refused when the connection is saved. A host or
-user containing anything but letters, digits and `. - _ : @` is refused
-rather than pasted into the command. Lines the command prints on stderr
+user containing anything but letters, digits and `. - _ : @`, or starting
+with `-`, is refused rather than pasted into the command. Lines the command prints on stderr
 appear in the Logs view (source `proxy`), and the command and whatever it
-started are stopped when the session closes. On macOS the command's `PATH`
+started are stopped when the session closes. On macOS and Linux the reading of
+stderr stops then too, even if something the command started (an `ssh` with
+`ControlPersist`, say) keeps the pipe open. On macOS the command's `PATH`
 ends with `/opt/homebrew/bin` and `/usr/local/bin`, which an app started
 from Finder would otherwise not have.
 
@@ -70,6 +72,8 @@ Supported credential modes:
 - password
 - SSH key path
 - inline SSH private key
+- SSH agent: every key in the agent, or one key picked under **Use one key**
+  (see [Authentication](auth.md#ssh-agent))
 
 The connection form can create inline credentials and optionally save them as named credentials.
 An inline credential that is not saved under a name belongs to its connection: deleting the connection deletes it too, with its secrets.
@@ -116,7 +120,8 @@ changes, because the unsaved-changes baseline follows the fetched values.
 
 Every SSH connection — direct, the jump host, the target behind it, a port forward's SSH server, SCP and the public-key installer — verifies the server's host key before a password or key is sent.
 
-- The first time a `host:port` is seen its key is recorded in `~/.ssix/known_hosts` (OpenSSH format, so `ssh-keygen -F`/`-R` work on it). A host name of one or two characters is recorded as `[name]:22`. A host name the file cannot hold (one with a comma, for example) is refused instead of being trusted anew on every connection.
+- The first time a `host:port` is seen its key is recorded in `~/.ssix/known_hosts` (OpenSSH format, so `ssh-keygen -F`/`-R` work on it). A host name of one or two characters is recorded as `[name]:22`. Host names are recorded in lowercase and looked up without their case, as OpenSSH does, so `Web` and `web` are one host. A host the file cannot hold, or that a proxy command would take for an option, is refused when the connection is saved (see "Connection host names" below).
+- A hand-edited file keeps its comment and blank lines across the saves SSIX makes, and may have Windows line ends. Lines marked `@revoked` or `@cert-authority`, and wildcard (`*.example.com`) or negated (`!host`) patterns, are kept as they are but not honoured: such a line neither revokes a key nor matches any host.
 - SSIX asks the server for the key types it has on record first, as OpenSSH does, so a server holding several keys presents the one that can be checked.
 - If the key later differs the connection is refused, also when it is a key of a type not on record for that `host:port`: a fresh key of another type is what an attacker would present. The failure view names the host, shows the new SHA256 fingerprint and offers **Trust new host key**, which reconnects and accepts a key with that fingerprint and no other: that key replaces every key recorded for that `host:port`. If the server presents another key by then, nothing is recorded and the failure view shows the new fingerprint. Use it only when you know the server was reinstalled or re-keyed.
 - Connections time out after 10 s (TCP) / 15 s (SSH setup) instead of hanging on a dead host.
@@ -215,7 +220,9 @@ once.
   gets its own card as it finishes: success when it exits 0, otherwise
   the exit code, the signal that killed it, or the connection error, plus
   how long it took, its standard output and its standard error.
-- **Cancel** (shown while a run is going) stops every host that has not
+- One script runs at a time: while it runs, another script's **Run** is
+  off and says **Another script is running.**
+- **Cancel** (shown on the running script while it runs) stops every host that has not
   finished: the script and everything it started get SIGTERM (on Windows
   they are ended together, see below), and the
   card shows **cancelled** with the output printed so far. Hosts that had
@@ -297,12 +304,20 @@ half-written backup in the list.
 
 - generate keypairs
 - choose storage mode for generated keys. A custom path must be absolute (`~` is
-  not expanded), and generating is refused if that file or `<path>.pub` exists. A
-  folder SSIX has to create gets mode 700; one that exists keeps its mode
+  not expanded), and generating is refused if that file or `<path>.pub` exists, a
+  link included, even one whose target is gone. A
+  folder SSIX has to create gets mode 700; one that exists keeps its mode. Each
+  file is created exclusively and written in place, never through a temp file, so
+  a crash leaves no hidden copy of the private key; if the `.pub` cannot be
+  written, the private key is removed again. A comment with a control character
+  is refused, since a newline would split the public key
 - a passphrase set while generating fills in the credential's Passphrase field,
   so saving the credential is enough to log in with the encrypted key;
   generating a key with none clears the field
-- install public key on remote hosts
+- install public key on remote hosts. From the connection form, **Install
+  on remote** fills in the host being edited (on a jump host connection, its
+  target) and follows the form until an install starts; the panel then stays
+  on the host it installs on
 - **Browse for an existing private key** via the native file picker:
   the SSH Key tab in the credential form has a folder icon next to the
   Private Key Path input that opens the OS file dialog (powered by
@@ -430,6 +445,13 @@ SSIX shows an in-app confirmation before any destructive action:
 - deleting a script
 - closing a live terminal pane
 - closing a tab whose panes still hold a live SSH session
+- closing the window (its close button, Alt+F4, Cmd+W, or Cmd+Q on macOS)
+  while an edit is not uploaded, a transfer runs or a shell is open. The
+  question names what would be lost; with none of these the window closes at
+  once. On macOS the app menu's Quit asks the window to close instead of
+  ending the app directly, so Cmd+Q goes through the same question. If the
+  app's page is frozen and does not answer, closing again a second or more
+  later closes the window anyway
 
 A confirmation appears in the middle of the window and dims the app behind it,
 which waits for the answer, including an open side panel. Escape, **Cancel** or
@@ -507,6 +529,20 @@ each one next to its input:
 - CredentialForm: **Credential Name**, **Username**, and either
   **Private Key Path** or **Private Key Contents** when the SSH Key
   tab is active.
+
+#### Connection host names
+
+Every host a connection saves (**Host**, the jump host or SSH server, and
+the target) must be a host name as OpenSSH takes it: at most 255
+characters, no spaces, commas, quotes or shell characters (`` '`"$\;&<>|(){} ``),
+and not starting with `-` or `#`. A comma or a leading `#` could not be
+recorded in `known_hosts`, and a leading `-` would read as an option to a
+proxy command. A **Username** cannot start with `-` either, for the same
+reason. The form shows the error under the field (`hostError` in
+`src/lib/host.ts`, `credentialFieldErrors`), and `add_connection`,
+`update_connection`, `clone_connection`, `add_credential` and
+`update_credential` refuse the same values. A proxy command refuses such a
+host or username at connect too, for connections saved by older builds.
 
 The offending input gets `aria-invalid="true"` and an
 `aria-describedby` link to a sibling `role="alert"` message; typing

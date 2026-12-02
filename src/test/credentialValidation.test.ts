@@ -15,6 +15,18 @@ describe("credentialFieldErrors", () => {
     });
   });
 
+  it("refuses a username starting with -, as the backend does", () => {
+    expect(credentialFieldErrors({ name: "c", username: " -l", type: "agent" })).toEqual({
+      username: "Username cannot start with -",
+    });
+    expect(credentialFieldErrors({ name: "c", username: "a-b", type: "agent" })).toEqual({});
+    // Rust's trim, not JS's: U+0085 is a space to it, U+FEFF is not.
+    expect(credentialFieldErrors({ name: "c", username: "\u0085-l", type: "agent" })).toEqual({
+      username: "Username cannot start with -",
+    });
+    expect(credentialFieldErrors({ name: "c", username: "﻿-l", type: "agent" })).toEqual({});
+  });
+
   it("skips the name for an unnamed (private) credential", () => {
     expect(credentialFieldErrors({ name: null, username: "root", type: "password" })).toEqual({});
   });
@@ -26,6 +38,28 @@ describe("credentialFieldErrors", () => {
         { takenNames: ["prod"] },
       ),
     ).toEqual({ name: "A credential named 'prod' already exists" });
+  });
+
+  it("takes an agent credential with any key, or one key by its SHA256 fingerprint", () => {
+    const agent = (agentKey?: string) =>
+      credentialFieldErrors({ name: "a", username: "root", type: "agent", agentKey });
+    expect(agent()).toEqual({});
+    expect(agent("")).toEqual({});
+    // `ssh-keygen -lf` output; the backend decodes the same 32 bytes.
+    expect(agent("SHA256:z/fSv0Z0RZS+Lccbc6ZoOWwt/fbj1VFJGSBKQbo4icE")).toEqual({});
+    const error = {
+      agent_key: "The agent key must be given by its SHA256 fingerprint, as ssh-add -l prints it",
+    };
+    for (const bad of [
+      "laptop",
+      "SHA256:",
+      "SHA256:abc",
+      "MD5:z/fSv0Z0RZS+Lccbc6ZoOWwt/fbj1VFJGSBKQbo4icE",
+      // The last character's two spare bits are not zero, which base64 decoding refuses.
+      "SHA256:z/fSv0Z0RZS+Lccbc6ZoOWwt/fbj1VFJGSBKQbo4icF",
+    ]) {
+      expect(agent(bad), bad).toEqual(error);
+    }
   });
 
   it("only requires a password when asked to", () => {

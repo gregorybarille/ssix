@@ -172,6 +172,40 @@ describe("SSH agent", () => {
     await runInShell("server-a:~$", "echo ssix-14-agent-$((6*7))", "ssix-14-agent-42");
   });
 
+  it("logs in with one key picked from the agent", async () => {
+    const keyName = `${AGENT_KEY_COMMENT} (ssh-ed25519)`;
+    await navigateTo("credentials");
+    await click(sel.addCredentialButton);
+    await fill(sel.credentialFormName, "cred-14-agent-one-key");
+    await fill(sel.credentialFormUsername, TARGETS.a.user);
+    await click(sel.credentialFormKindAgent);
+    await click(sel.credentialFormAgentKeyRefresh);
+    await pickOption(sel.credentialFormAgentKey, keyName);
+    const fingerprint = await browser.$(sel.credentialFormAgentKeyFingerprint);
+    await fingerprint.waitForDisplayed({ timeout: 10_000 });
+    expect(await textContentOf(fingerprint)).toMatch(/^SHA256:/);
+    await click(sel.credentialFormSubmit);
+    await (await browser.$(sel.credentialForm)).waitForExist({ reverse: true, timeout: 10_000 });
+
+    await openCredentialEditor("cred-14-agent-one-key");
+    const choice = await browser.$(sel.credentialFormAgentKey);
+    await browser.waitUntil(async () => (await textContentOf(choice)).includes(keyName), {
+      timeout: 10_000,
+      timeoutMsg: "The saved key was not chosen when the credential reopened",
+    });
+    await click(sel.credentialFormCancel);
+    await (await browser.$(sel.credentialForm)).waitForExist({ reverse: true, timeout: 10_000 });
+
+    await createDirectConnection({
+      name: "conn-14-agent-one-key",
+      host: TARGETS.a.host,
+      port: TARGETS.a.sshPort,
+      credentialName: "cred-14-agent-one-key",
+    });
+    await connectToConnection("conn-14-agent-one-key");
+    await runInShell("server-a:~$", "echo ssix-14-one-key-$((6*7))", "ssix-14-one-key-42");
+  });
+
   it("does not forward the agent unless the connection asks", async () => {
     await connectToConnection("conn-14-agent");
     await runInShell("server-a:~$", "echo sock=[$SSH_AUTH_SOCK]", "sock=[]");

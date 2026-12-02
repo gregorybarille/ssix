@@ -330,6 +330,8 @@ fn run_worker() {
 struct TransferSession {
     connection_id: String,
     sftp: Sftp,
+    /// Kept with the channel they describe, for the transfers it serves next.
+    answers: SyncAnswers,
     /// Keeps the session open for `sftp`; dropped after it.
     ssh: ConnectedSession,
 }
@@ -350,6 +352,7 @@ fn open_session(input: &TransferInput, cancel: &AtomicBool) -> Result<TransferSe
     Ok(TransferSession {
         connection_id: input.connection_id.clone(),
         sftp,
+        answers: SyncAnswers::new(),
         ssh,
     })
 }
@@ -441,7 +444,7 @@ fn copy_on_a_session(
         return (Err(stop), previous);
     }
     let reusable = previous.filter(|session| session.connection_id == input.connection_id);
-    let session = match reusable {
+    let mut session = match reusable {
         Some(session) => session,
         None => match open_session(input, run.cancel) {
             Ok(session) => session,
@@ -449,7 +452,13 @@ fn copy_on_a_session(
         },
     };
     let outcome = match input.direction {
-        TransferDirection::Upload => run_upload(&session.ssh.session, &session.sftp, input, run),
+        TransferDirection::Upload => run_upload(
+            &session.ssh.session,
+            &session.sftp,
+            &mut session.answers,
+            input,
+            run,
+        ),
         TransferDirection::Download => {
             run_download(&session.ssh.session, &session.sftp, input, run)
         }
@@ -848,7 +857,7 @@ fn walk_remote(
 fn carry_out<'a, P>(
     run: &mut Run<'a>,
     plan: &Plan,
-    ensure_dir: impl Fn(&str, Option<u32>) -> Result<(P, bool), String>,
+    ensure_dir: impl Fn(&str, Option<u32>) -> Result<(P, bool), Stop>,
     mut copy_file: impl FnMut(&mut Run<'a>, &str, Option<u32>) -> Result<bool, Stop>,
     seal: impl Fn(&P, u32) -> Result<(), String>,
 ) -> Result<(), Stop> {
@@ -884,6 +893,7 @@ fn carry_out<'a, P>(
 fn run_upload(
     session: &Session,
     sftp: &Sftp,
+    answers: &mut SyncAnswers,
     input: &TransferInput,
     run: &mut Run<'_>,
 ) -> Result<String, Stop> {
@@ -898,34 +908,52 @@ fn run_upload(
         .map_err(|e| call_error("Could not read", &target, &e))?
     {
         if !input.overwrite {
+            // A link to a folder takes a folder's files in, as the folder would.
+            let target_is_dir = existing.is_dir()
+                || (existing.file_type().is_symlink()
+                    && missing_or(sftp.stat(Path::new(&target)))
+                        .map_err(|e| call_error("Could not follow", &target, &e))?
+                        .is_some_and(|stat| stat.is_dir()));
             return Err(Stop::Conflict {
                 target,
-                target_is_dir: existing.is_dir(),
+                target_is_dir,
             });
         }
     }
     let plan = plan_local(source, run.cancel)?;
 
-    upload_plan(session, sftp, source, &plan, &target, run)?;
+    let replace = input.overwrite;
+    upload_plan(session, sftp, answers, source, &plan, &target, run, replace)?;
     Ok(target)
 }
 
+/// `replace` false means `target` was free when asked: what takes the name
+/// meanwhile, another upload to it say, is asked about rather than replaced.
+#[allow(clippy::too_many_arguments)]
 fn upload_plan(
     session: &Session,
     sftp: &Sftp,
+    answers: &mut SyncAnswers,
     source: &Path,
     plan: &Plan,
     target: &str,
     run: &mut Run<'_>,
+    replace: bool,
 ) -> Result<(), Stop> {
     let mut clashes = CaseClashes::new(plan);
-    let mut answers = SyncAnswers::new();
+    let taken = |target_is_dir| Stop::Conflict {
+        target: target.to_string(),
+        target_is_dir,
+    };
     carry_out(
         run,
         plan,
         |rel, mode| {
             let path = remote_under(target, rel);
             let created = ensure_remote_dir(sftp, &path, mode)?;
+            if rel.is_empty() && !created && !replace {
+                return Err(taken(true));
+            }
             Ok((path, created))
         },
         |run, rel, mode| {
@@ -934,6 +962,10 @@ fn upload_plan(
                 .map_err(|e| format!("Could not read {}: {}", local.display(), e))?;
             let path = remote_under(target, rel);
             let destination = RemoteTarget::resolve(sftp, &path)?;
+            let place_new = rel.is_empty() && !replace;
+            if place_new && destination.existing.is_some() {
+                return Err(taken(false));
+            }
             if let Some(first) = clashes.written_as(rel, destination.existing.is_some()) {
                 if !listed_exactly(sftp, target, rel)? {
                     run.skipped += 1;
@@ -948,11 +980,16 @@ fn upload_plan(
                 sftp,
                 &mut file,
                 &destination,
-                &mut answers,
+                answers,
                 mode,
                 &mut |n| run.on_chunk(n),
             )?;
-            commit_upload(session, sftp, &staged, &destination)?;
+            if place_new {
+                let calls = SessionCalls { session, sftp };
+                with_finish_limit(session, || place_new_file(&calls, &staged, &path))?;
+            } else {
+                commit_upload(session, sftp, &staged, &destination)?;
+            }
             clashes.record(rel);
             Ok(true)
         },
@@ -1074,7 +1111,8 @@ pub(crate) fn upload_unattended(
 ) -> (Copied, Result<(), Stop>) {
     unattended(cancel, |run| {
         let plan = plan_local(source, run.cancel)?;
-        upload_plan(session, sftp, source, &plan, target, run)
+        let answers = &mut SyncAnswers::new();
+        upload_plan(session, sftp, answers, source, &plan, target, run, true)
     })
 }
 
@@ -1177,10 +1215,22 @@ fn can_sync(probe: Result<(), ssh2::Error>) -> Result<bool, ssh2::Error> {
     }
 }
 
-/// What `can_sync` found, by remote folder. Files of one folder are on one
-/// file system, so a folder's files after the first are not asked again; another
-/// folder may be another mount with another answer.
-pub(super) type SyncAnswers = HashMap<String, bool>;
+/// What `can_sync` found on one SFTP channel, by remote folder. Files of one
+/// folder are on one file system, so a folder's files after the first are not
+/// asked again; another folder may be another mount with another answer.
+#[derive(Default)]
+pub(super) struct SyncAnswers {
+    by_folder: HashMap<String, bool>,
+    /// A reply too short to read leaves libssh2 waiting for it, so a second
+    /// sync on the channel would wait out the call limit and fail.
+    unreadable_reply: bool,
+}
+
+impl SyncAnswers {
+    pub(super) fn new() -> Self {
+        Self::default()
+    }
+}
 
 /// The answer for `dir`, asking with `probe` only the first time. A probe that
 /// lost the connection leaves nothing behind.
@@ -1189,11 +1239,20 @@ fn sync_answer(
     dir: &str,
     probe: impl FnOnce() -> Result<(), ssh2::Error>,
 ) -> Result<bool, ssh2::Error> {
-    if let Some(known) = answers.get(dir) {
+    if answers.unreadable_reply {
+        return Ok(false);
+    }
+    if let Some(known) = answers.by_folder.get(dir) {
         return Ok(*known);
     }
-    let syncs = can_sync(probe())?;
-    answers.insert(dir.to_string(), syncs);
+    let reply = probe();
+    // A failure with status "ok": libssh2's word for a reply too short to read.
+    if matches!(&reply, Err(e) if e.code() == ssh2::ErrorCode::SFTP(0)) {
+        answers.unreadable_reply = true;
+        return Ok(false);
+    }
+    let syncs = can_sync(reply)?;
+    answers.by_folder.insert(dir.to_string(), syncs);
     Ok(syncs)
 }
 
@@ -1278,6 +1337,30 @@ fn place_staged(calls: &dyn ReplaceCalls, staged: &str, target: &str) -> Result<
     }
 }
 
+/// Put `staged` at `target`, a name that was free when the upload began,
+/// without replacing what took it since: OpenSSH refuses to rename onto an
+/// existing file, and then this asks. A server whose rename replaces cannot
+/// be stopped this way.
+fn place_new_file(calls: &dyn ReplaceCalls, staged: &str, target: &str) -> Result<(), Stop> {
+    let Err(e) = calls.rename(staged, target) else {
+        return Ok(());
+    };
+    // A rename that timed out may have landed, and a stat now could read its late reply.
+    if super::transport_failed(&e) {
+        let _ = calls.unlink(staged);
+        return Err(Stop::Failed(call_error("Could not write", target, &e)));
+    }
+    let found = calls.existing(target);
+    let _ = calls.unlink(staged);
+    match found {
+        Ok(Some(target_is_dir)) => Err(Stop::Conflict {
+            target: target.to_string(),
+            target_is_dir,
+        }),
+        _ => Err(Stop::Failed(call_error("Could not write", target, &e))),
+    }
+}
+
 /// Removes a staged file that will not be committed.
 pub(super) fn discard_upload(sftp: &Sftp, staged: &str) {
     let _ = sftp.unlink(Path::new(staged));
@@ -1295,22 +1378,42 @@ fn keep_attributes(sftp: &Sftp, staged: &str, target: &RemoteTarget) -> Result<(
         atime: None,
         mtime: None,
     };
-    // Owner first, since changing it clears setuid. Only root may give a
-    // file away, so failing here is normal for a shared file.
+    // A refusal is normal; a lost connection is not, and ends the upload.
+    let refused = |e: ssh2::Error| {
+        if super::transport_failed(&e) {
+            Err(call_error("Could not keep the owner of", &target.path, &e))
+        } else {
+            Ok(())
+        }
+    };
+    // Owner first, since changing it can clear mode bits. Only root may give
+    // a file away, so failing here is normal for a shared file: SFTP sets
+    // owner and group together, so the group alone is tried with our own uid.
     if existing.uid.is_some() && existing.gid.is_some() {
         if let Err(e) = sftp.setstat(
             Path::new(staged),
             attributes(existing.uid, existing.gid, None),
         ) {
-            if super::transport_failed(&e) {
-                return Err(call_error("Could not keep the owner of", &target.path, &e));
+            refused(e)?;
+            // Refused too: the upload goes on without the group, as it did before.
+            match sftp.lstat(Path::new(staged)) {
+                Ok(ours) if ours.uid.is_some() && ours.gid != existing.gid => {
+                    if let Err(e) =
+                        sftp.setstat(Path::new(staged), attributes(ours.uid, existing.gid, None))
+                    {
+                        refused(e)?;
+                    }
+                }
+                Ok(_) => {}
+                Err(e) => refused(e)?,
             }
         }
     }
     if let Some(perm) = existing.perm {
+        // Not setuid, setgid or sticky: new content does not inherit those.
         sftp.setstat(
             Path::new(staged),
-            attributes(None, None, Some(super::permission_bits(perm))),
+            attributes(None, None, Some(perm & 0o777)),
         )
         .map_err(|e| call_error("Could not keep the permissions of", &target.path, &e))?;
     }
@@ -1704,7 +1807,15 @@ where
     let mut guard = RemoveUnlessKept::new(&staged);
 
     if let Ok(existing) = fs::metadata(target) {
-        fs::set_permissions(&staged, existing.permissions()).map_err(|e| {
+        #[cfg_attr(not(unix), allow(unused_mut))]
+        let mut kept = existing.permissions();
+        // Not setuid, setgid or sticky: new content does not inherit those.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            kept.set_mode(kept.mode() & 0o777);
+        }
+        fs::set_permissions(&staged, kept).map_err(|e| {
             format!(
                 "Could not keep the permissions of {}: {}",
                 target.display(),
@@ -1930,6 +2041,14 @@ mod tests {
         write_partial(&fresh, Some(0o100600), |_| Ok(())).unwrap();
         let mode = fs::metadata(&fresh).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o600);
+
+        // New content must not inherit the right to run as the file's owner.
+        let tool = tmp.0.join("tool");
+        fs::write(&tool, "old").unwrap();
+        fs::set_permissions(&tool, fs::Permissions::from_mode(0o4755)).unwrap();
+        write_partial(&tool, None, |_| Ok(())).unwrap();
+        let mode = fs::metadata(&tool).unwrap().permissions().mode();
+        assert_eq!(mode & 0o7777, 0o755);
     }
 
     #[cfg(unix)]
@@ -1960,6 +2079,8 @@ mod tests {
         renames: Cell<usize>,
         /// How a removal fails, when it does.
         unlink_error: Option<ssh2::ErrorCode>,
+        /// A rename that lands, then times out before its reply.
+        rename_times_out: bool,
     }
 
     impl ScriptedServer {
@@ -1970,6 +2091,7 @@ mod tests {
                 refused_renames: refused_renames.to_vec(),
                 renames: Cell::new(0),
                 unlink_error: None,
+                rename_times_out: false,
             }
         }
 
@@ -1990,6 +2112,9 @@ mod tests {
                 return Err(refused);
             }
             files.insert(to.to_string());
+            if self.rename_times_out {
+                return Err(ssh2::Error::new(ssh2::ErrorCode::Session(-9), "timed out"));
+            }
             Ok(())
         }
 
@@ -2066,6 +2191,25 @@ mod tests {
         assert_eq!(asked, 4);
     }
 
+    /// A reply too short to read leaves libssh2 waiting for it: another sync on
+    /// the channel would wait out the call limit, so none is asked for again.
+    #[test]
+    fn a_sync_reply_too_short_to_read_is_never_asked_for_again() {
+        let mut answers = SyncAnswers::new();
+        let short = ssh2::Error::new(ssh2::ErrorCode::SFTP(0), "too short");
+        assert!(matches!(
+            sync_answer(&mut answers, "/a", || Err(short)),
+            Ok(false)
+        ));
+        let mut asked = false;
+        let answer = sync_answer(&mut answers, "/b", || {
+            asked = true;
+            Ok(())
+        });
+        assert!(matches!(answer, Ok(false)));
+        assert!(!asked, "the channel was asked again");
+    }
+
     #[test]
     fn an_old_copy_the_server_refuses_to_remove_is_no_failure() {
         let mut server = ScriptedServer::new(&[STAGED, TARGET], &[]);
@@ -2093,6 +2237,41 @@ mod tests {
         let err = place_staged(&server, STAGED, TARGET).unwrap_err();
         assert!(err.contains("is now a folder"), "{}", err);
         assert_eq!(server.files(), [TARGET]);
+    }
+
+    #[test]
+    fn a_name_taken_since_the_upload_asked_is_not_replaced() {
+        let server = ScriptedServer::new(&[STAGED, TARGET], &[]);
+        let stop = place_new_file(&server, STAGED, TARGET).unwrap_err();
+        assert_eq!(
+            stop,
+            Stop::Conflict {
+                target: TARGET.to_string(),
+                target_is_dir: false
+            }
+        );
+        assert_eq!(
+            server.files(),
+            [TARGET],
+            "the new copy goes, the other stays"
+        );
+
+        let server = ScriptedServer::new(&[STAGED], &[]);
+        place_new_file(&server, STAGED, TARGET).unwrap();
+        assert_eq!(server.files(), [TARGET]);
+    }
+
+    #[test]
+    fn a_new_file_whose_rename_timed_out_fails_rather_than_asking() {
+        // What is found then may be this very upload, and a stat could read the late reply.
+        let mut server = ScriptedServer::new(&[STAGED], &[]);
+        server.rename_times_out = true;
+        let stop = place_new_file(&server, STAGED, TARGET).unwrap_err();
+        assert!(
+            matches!(&stop, Stop::Failed(e) if e.contains("connection")),
+            "{:?}",
+            stop
+        );
     }
 
     #[test]

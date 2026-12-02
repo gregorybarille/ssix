@@ -11,6 +11,7 @@ import { PanelSlot, PanelSlotProvider } from "./components/ui/panel-slot";
 import { ConnectPicker } from "./components/ConnectPicker";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { ScreenshotToast } from "./components/ScreenshotToast";
+import { CloseWindowGuard } from "./components/CloseWindowGuard";
 import { ViewFallback } from "./components/ViewFallback";
 import { useConnectionsStore } from "./store/useConnectionsStore";
 import { useCredentialsStore } from "./store/useCredentialsStore";
@@ -415,6 +416,15 @@ function App() {
             )}
             {!terminalsShowing && (
               <>
+                {/* In every view: until settings load, no change to them is saved. */}
+                {settingsLoadError && (
+                  <ErrorBanner
+                    className="mx-6 mt-4 shrink-0"
+                    message={`Could not load settings, showing defaults. Changes to settings are not saved until they load: ${settingsLoadError}`}
+                    onRetry={() => void fetchSettings()}
+                    testId="settings-load-error"
+                  />
+                )}
                 {view === "connections" && (
                   <ConnectionsView
                     connections={connections}
@@ -470,15 +480,6 @@ function App() {
                 {view === "settings" && (
                   <Suspense fallback={<ViewFallback label="Loading settings…" />}>
                     <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
-                      {settingsLoadError && (
-                        <div className="px-6 pt-6">
-                          <ErrorBanner
-                            message={`Could not load settings, showing defaults: ${settingsLoadError}`}
-                            onRetry={() => void fetchSettings()}
-                            testId="settings-load-error"
-                          />
-                        </div>
-                      )}
                       <SettingsPanel
                         settings={settings}
                         onSave={async (next) => {
@@ -530,6 +531,7 @@ function App() {
         )}
 
         <ScreenshotToast />
+        <CloseWindowGuard />
 
         <ConfirmDialog
           open={!!dialogs.confirmDeleteConn}

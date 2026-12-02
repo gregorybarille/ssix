@@ -88,7 +88,9 @@ fn default_key_path(name_hint: Option<&str>) -> Result<PathBuf, String> {
     };
     let mut candidate = ssh_dir.join(&base);
     let mut counter: u32 = 2;
-    while candidate.exists() || public_key_path(&candidate).exists() {
+    // A link counts even when its target is gone: the create would refuse it.
+    let taken = |path: &Path| path.symlink_metadata().is_ok();
+    while taken(&candidate) || taken(&public_key_path(&candidate)) {
         candidate = ssh_dir.join(format!("{}_{}", base, counter));
         counter += 1;
         if counter > 1000 {
@@ -118,22 +120,58 @@ fn write_key_files(path: &Path, private_pem: &str, public_line: &str) -> Result<
             let _ = std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o700));
         }
     }
-    // Audit-3 P2#13: route the key file writes through
-    // `crate::storage::atomic_write` so a crash mid-write cannot
-    // strand a half-written private key on disk (which would later
-    // be silently re-used by ssh2 and reject every connection).
-    // `atomic_write` applies the requested Unix mode to the temp
-    // BEFORE the payload is written, so the temp itself is never
-    // world-readable — even if the process crashes between
-    // `create_new` and the rename.
-    let private_bytes = private_pem.as_bytes().to_vec();
-    crate::storage::atomic_write(path, &private_bytes, Some(0o600))
-        .map_err(|e| format!("write private key: {}", e))?;
+    // Each half is created exclusively, never `exists()` then a rename, so a
+    // file or link already there is refused, even one made a moment ago. The
+    // key goes straight into its own 0600 file: no temp copy of it is left
+    // behind by a crash (nothing cleans up temp files outside the data
+    // folder), and there is no older file a partial write could replace.
+    create_new_file(path, private_pem.as_bytes(), 0o600)?;
     let pub_path = public_key_path(path);
-    let public_bytes = public_line.as_bytes().to_vec();
-    crate::storage::atomic_write(&pub_path, &public_bytes, Some(0o644))
-        .map_err(|e| format!("write public key: {}", e))?;
+    if let Err(e) = create_new_file(&pub_path, public_line.as_bytes(), 0o644) {
+        // Half a pair is no use, and the private half is a secret.
+        let _ = std::fs::remove_file(path);
+        return Err(e);
+    }
+    #[cfg(unix)]
+    if let Some(dir) = path.parent().and_then(|p| std::fs::File::open(p).ok()) {
+        let _ = dir.sync_all();
+    }
     Ok(())
+}
+
+/// Create `path`, which must not exist, holding `content` with `mode`. A
+/// failure after the create removes the file.
+fn create_new_file(path: &Path, content: &[u8], mode: u32) -> Result<(), String> {
+    use std::io::Write;
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(mode);
+    }
+    #[cfg(not(unix))]
+    let _ = mode;
+    let mut file = options.open(path).map_err(|e| match e.kind() {
+        std::io::ErrorKind::AlreadyExists => {
+            format!("Refusing to overwrite existing file at {}", path.display())
+        }
+        _ => format!("create {}: {}", path.display(), e),
+    })?;
+    let written = (|| {
+        // The umask only takes bits away: 0644 stays 0644 under a 077 umask.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            file.set_permissions(std::fs::Permissions::from_mode(mode))?;
+        }
+        file.write_all(content)?;
+        file.sync_all()
+    })();
+    written.map_err(|e| {
+        let _ = std::fs::remove_file(path);
+        format!("write {}: {}", path.display(), e)
+    })
 }
 
 #[tauri::command]
@@ -145,6 +183,14 @@ pub(crate) fn generate_ssh_key_sync(input: GenerateSshKeyInput) -> Result<Genera
     let mut private = PrivateKey::random(&mut OsRng, ssh_key::Algorithm::Ed25519)
         .map_err(|e| format!("Key generation failed: {}", e))?;
 
+    // A newline would make the public key two lines.
+    if input
+        .comment
+        .as_deref()
+        .is_some_and(|c| c.chars().any(char::is_control))
+    {
+        return Err("Key comment must not contain control characters".to_string());
+    }
     let comment = input.comment.unwrap_or_else(|| {
         let host = hostname().unwrap_or_else(|| "ssix".to_string());
         format!("ssix@{}", host)
@@ -186,14 +232,6 @@ pub(crate) fn generate_ssh_key_sync(input: GenerateSshKeyInput) -> Result<Genera
             // app's working directory.
             if !p.is_absolute() {
                 return Err(RELATIVE_PATH_ERROR.to_string());
-            }
-            for existing in [p.clone(), public_key_path(&p)] {
-                if existing.exists() {
-                    return Err(format!(
-                        "Refusing to overwrite existing file at {}",
-                        existing.display()
-                    ));
-                }
             }
             write_key_files(&p, &private_pem, &public_line)?;
             Some(p.to_string_lossy().to_string())
@@ -391,7 +429,7 @@ fn derive_public_key_for_credential(credential_id: &str) -> Result<String, Strin
         CredentialKind::Password { .. } => {
             Err("This credential is a password, not an SSH key".to_string())
         }
-        CredentialKind::Agent {} => {
+        CredentialKind::Agent { .. } => {
             Err("This credential uses the SSH agent; its public key is not stored here".to_string())
         }
         CredentialKind::SshKey {
@@ -719,6 +757,51 @@ mod tests {
                 expanded.display()
             );
         });
+    }
+
+    #[test]
+    fn a_comment_with_a_control_character_is_refused() {
+        for comment in ["me\nssh-rsa AAAA other", "tab\there", "nul\0"] {
+            let err = generate_ssh_key_sync(GenerateSshKeyInput {
+                storage: KeyStorage::Inline,
+                name_hint: None,
+                passphrase: None,
+                comment: Some(comment.into()),
+            })
+            .unwrap_err();
+            assert!(err.contains("control characters"), "{err}");
+        }
+    }
+
+    /// A link counts as a file there, even one whose target is gone: the check
+    /// and the write are one exclusive create, never `exists()` then a rename.
+    /// When the public half cannot be created, the private one is not left.
+    #[cfg(unix)]
+    #[test]
+    fn an_existing_link_is_never_written_over_and_no_half_pair_is_left() {
+        let dir = temp_dir();
+        for (link, other) in [("id_a", "id_a.pub"), ("id_b.pub", "id_b")] {
+            std::os::unix::fs::symlink(dir.join("gone"), dir.join(link)).unwrap();
+            let private = dir.join(link.trim_end_matches(".pub"));
+            let err = generate_at(&private).unwrap_err();
+            assert!(err.contains("Refusing to overwrite"), "{err}");
+            assert!(std::fs::symlink_metadata(dir.join(link))
+                .unwrap()
+                .file_type()
+                .is_symlink());
+            assert!(
+                std::fs::symlink_metadata(dir.join(other)).is_err(),
+                "{other} left"
+            );
+        }
+        // Nothing else, a temp copy of the key included, is left in the folder.
+        let mut names: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        assert_eq!(names, ["id_a", "id_b.pub"]);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -73,7 +73,8 @@ export interface EditState {
 
 /** The dialog or confirmation the view shows, opened from a pane. */
 export type FileDialog =
-  | { kind: "mkdir"; side: PaneSide }
+  /** `dir`: the folder shown when it opened, where the new one goes. */
+  | { kind: "mkdir"; side: PaneSide; dir: string }
   | { kind: "rename"; side: PaneSide; entry: FileEntry }
   | { kind: "chmod"; side: PaneSide; entry: FileEntry }
   | { kind: "delete"; side: PaneSide; entries: FileEntry[] };
@@ -108,7 +109,7 @@ interface SftpState {
   refresh: (side: PaneSide) => Promise<void>;
   select: (side: PaneSide, path: string, mode: SelectMode) => void;
   setDialog: (dialog: FileDialog | null) => void;
-  mkdir: (side: PaneSide, name: string) => Promise<void>;
+  mkdir: (side: PaneSide, dir: string, name: string) => Promise<void>;
   rename: (side: PaneSide, entry: FileEntry, newName: string) => Promise<void>;
   chmod: (side: PaneSide, entry: FileEntry, mode: number) => Promise<void>;
   remove: (side: PaneSide, entries: FileEntry[]) => Promise<void>;
@@ -486,10 +487,8 @@ export const useSftpStore = create<SftpState>((set, get) => {
       set({ dialog });
     },
 
-    mkdir: (side, name) =>
-      mutate(side, () =>
-        invoke("sftp_mkdir", { target: paneTarget(side), dir: get()[side].path, name }),
-      ),
+    mkdir: (side, dir, name) =>
+      mutate(side, () => invoke("sftp_mkdir", { target: paneTarget(side), dir, name })),
 
     rename: (side, entry, newName) =>
       mutate(side, () =>

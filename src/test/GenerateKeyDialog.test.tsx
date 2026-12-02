@@ -48,6 +48,20 @@ describe("GenerateKeyDialog", () => {
     expect(radios[1]).toHaveAttribute("aria-checked", "true");
   });
 
+  it("shows a comment with a control character under its field and generates nothing", async () => {
+    render(<GenerateKeyDialog open onOpenChange={vi.fn()} onGenerated={vi.fn()} />);
+    const comment = screen.getByLabelText(/comment/i);
+    fireEvent.change(comment, { target: { value: "me\tlaptop" } });
+    expect(screen.getByText("Key comment must not contain control characters")).toHaveAttribute(
+      "id",
+      "key-comment-error",
+    );
+    expect(comment).toHaveAttribute("aria-invalid", "true");
+    fireEvent.click(screen.getByTestId("generate-key-submit"));
+    await waitFor(() => expect(screen.getByTestId("generate-key-submit")).not.toBeDisabled());
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
   it("does not expose any visible native radio inputs", () => {
     render(
       <GenerateKeyDialog

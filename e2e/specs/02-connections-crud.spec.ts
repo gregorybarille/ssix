@@ -11,8 +11,10 @@
  *   - a refused clone deletes the inline credential its form created;
  *   - deleting a connection with an inline credential asks once, not twice;
  *   - a credential that connections use cannot be deleted;
- *   - spaces around a host are not saved;
- *   - after a save, the next connection edited still asks before discarding.
+ *   - spaces around a host are not saved, and a host known_hosts could not
+ *     record is refused under its field;
+ *   - after a save, the next connection edited still asks before discarding;
+ *   - extra SSH arguments over the limit are refused under their field.
  */
 import { waitForAppReady } from "../helpers/app.js";
 import { TARGETS } from "../helpers/docker.js";
@@ -112,6 +114,25 @@ describe("Connections CRUD", () => {
     await (await browser.$(sel.connectionForm)).waitForExist({ reverse: true, timeout: 10_000 });
   });
 
+  it("refuses a host known_hosts could not record, under the Host field", async () => {
+    await navigateTo("connections");
+    await click(sel.addConnectionButton);
+    await fill(sel.connectionFormName, "conn-bad-host");
+    await pickOption(sel.connectionFormType, sel.connectionFormKindDirect);
+    await fill(sel.connectionFormHost, "#web");
+    await clickDialogFooterButton(sel.connectionFormSubmit);
+    const hostError = await browser.$(sel.connectionFormHostError);
+    await hostError.waitForDisplayed({ timeout: 10_000 });
+    expect(await hostError.getText()).toContain("not start with - or #");
+    expect(await (await browser.$(sel.connectionFormHost)).getAttribute("aria-invalid")).toBe(
+      "true",
+    );
+    await clickDialogFooterButton(sel.connectionFormCancel);
+    await (await browser.$(sel.connectionDiscard)).waitForExist({ timeout: 5_000 });
+    await click(sel.connectionDiscardConfirm);
+    await (await browser.$(sel.connectionForm)).waitForExist({ reverse: true, timeout: 10_000 });
+  });
+
   it("still asks before discarding edits in the next connection after a save", async () => {
     await openConnectionEditor("conn-padded-host");
     await saveConnectionForm();
@@ -122,6 +143,19 @@ describe("Connections CRUD", () => {
     await click(sel.connectionDiscardConfirm);
     await (await browser.$(sel.connectionForm)).waitForExist({ reverse: true, timeout: 10_000 });
     await (await browser.$(sel.connectionRowByName("conn-a"))).waitForExist({ timeout: 10_000 });
+  });
+
+  it("refuses extra SSH arguments over the limit under their field", async () => {
+    await openConnectionEditor("conn-a");
+    await fill(sel.connectionFormExtraArgs, "a".repeat(1025));
+    await click(sel.connectionFormSubmit);
+    const error = await browser.$(sel.connectionFormExtraArgsError);
+    await error.waitForExist({ timeout: 10_000 });
+    expect(await textContentOf(error)).toContain("1024 characters or fewer");
+    await clickDialogFooterButton(sel.connectionFormCancel);
+    await (await browser.$(sel.connectionDiscard)).waitForExist({ timeout: 5_000 });
+    await click(sel.connectionDiscardConfirm);
+    await (await browser.$(sel.connectionForm)).waitForExist({ reverse: true, timeout: 10_000 });
   });
 
   it("opens the connection form in the side panel, beside the list", async () => {

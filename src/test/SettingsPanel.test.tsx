@@ -75,6 +75,25 @@ describe("SettingsPanel", () => {
     );
   });
 
+  it("writes nothing when a text field is left on what is stored", async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    render(<SettingsPanel settings={defaults} onSave={onSave} />);
+    for (const label of [/repository path/i, /remote name/i, /branch override/i, /session log folder/i]) {
+      const field = screen.getByLabelText(label);
+      fireEvent.focus(field);
+      fireEvent.blur(field);
+    }
+    // Text that stands for the stored value: an emptied remote is "origin",
+    // blanks in the log folder are no folder.
+    fireEvent.change(screen.getByLabelText(/remote name/i), { target: { value: "" } });
+    fireEvent.blur(screen.getByLabelText(/remote name/i));
+    fireEvent.change(screen.getByLabelText(/session log folder/i), { target: { value: "  " } });
+    fireEvent.blur(screen.getByLabelText(/session log folder/i));
+    await act(() => new Promise((resolve) => setTimeout(resolve, DEBOUNCE_MS + 100)));
+    expect(onSave).not.toHaveBeenCalled();
+    expect(screen.getByTestId("settings-saved-status")).not.toHaveTextContent("Settings saved!");
+  });
+
   it("auto-saves changes and announces Settings saved! via a polite live region", async () => {
     const onSave = vi.fn().mockResolvedValue(undefined);
     render(<SettingsPanel settings={defaults} onSave={onSave} />);
@@ -558,7 +577,7 @@ describe("SettingsPanel", () => {
     vi.mocked(invoke).mockImplementation(async (_command, args) =>
       saveSettings((args as { settings: AppSettings }).settings),
     );
-    useSettingsStore.setState({ settings: defaults });
+    useSettingsStore.setState({ settings: defaults, loaded: true });
     const save = useSettingsStore.getState().saveSettings;
     function Host() {
       const settings = useSettingsStore((state) => state.settings);

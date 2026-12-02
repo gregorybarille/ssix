@@ -1,6 +1,6 @@
 use crate::commands::blocking;
 use crate::keychain;
-use crate::models::{Credential, CredentialKind, CredentialSecrets};
+use crate::models::{AgentKey, Credential, CredentialKind, CredentialSecrets};
 use crate::storage::{load_data, with_data_mut};
 use serde::Deserialize;
 
@@ -55,7 +55,7 @@ fn merge_previous_secrets(kind: CredentialKind, previous: &CredentialSecrets) ->
             }
         }
         // The agent holds the keys; there is nothing stored to merge.
-        CredentialKind::Agent {} => CredentialKind::Agent {},
+        agent @ CredentialKind::Agent { .. } => agent,
     }
 }
 
@@ -112,7 +112,26 @@ fn split_secrets(kind: &CredentialKind) -> Result<(CredentialKind, CredentialSec
                 },
             ))
         }
-        CredentialKind::Agent {} => Ok((CredentialKind::Agent {}, CredentialSecrets::default())),
+        CredentialKind::Agent {
+            key_fingerprint,
+            key_comment,
+        } => {
+            let fingerprint = key_fingerprint.as_deref().filter(|f| !f.is_empty());
+            if fingerprint.is_some_and(|f| !crate::known_hosts::is_sha256_fingerprint(f)) {
+                return Err(
+                    "The agent key must be given by its SHA256 fingerprint, as ssh-add -l prints it"
+                        .to_string(),
+                );
+            }
+            Ok((
+                CredentialKind::Agent {
+                    key_fingerprint: fingerprint.map(str::to_string),
+                    // Only names the pinned key.
+                    key_comment: fingerprint.and(key_comment.clone()),
+                },
+                CredentialSecrets::default(),
+            ))
+        }
     }
 }
 
@@ -129,16 +148,15 @@ pub(crate) fn validate_credential_fields(
     is_private: bool,
 ) -> Result<(), String> {
     if !is_private {
-        let trimmed = name.trim();
-        if trimmed.is_empty() {
-            return Err("Credential name is required".to_string());
-        }
-        if trimmed.chars().count() > 128 {
-            return Err("Credential name must be 128 characters or fewer".to_string());
-        }
+        crate::commands::check_name("Credential", name)?;
     }
     if username.trim().is_empty() {
         return Err("Username is required".to_string());
+    }
+    // A proxy command would take it for an option; OpenSSH refuses it too.
+    // The forms make the same check (`src/lib/credentialValidation.ts`).
+    if username.trim_start().starts_with('-') {
+        return Err("Username cannot start with -".to_string());
     }
     if username.chars().count() > 256 {
         return Err("Username must be 256 characters or fewer".to_string());
@@ -166,7 +184,8 @@ pub(crate) fn redact_secrets(cred: &mut Credential) {
             private_key: None,
             passphrase: None,
         },
-        CredentialKind::Agent {} => CredentialKind::Agent {},
+        // Which agent key to offer is not a secret.
+        agent @ CredentialKind::Agent { .. } => agent.clone(),
     };
 }
 
@@ -204,6 +223,13 @@ fn get_credential_secrets_sync(id: &str) -> Result<CredentialSecrets, String> {
     keychain::snapshot_for_credential(id)
 }
 
+/// The keys the SSH agent holds, for the credential form to pin one. Nothing
+/// is signed.
+#[tauri::command]
+pub async fn list_agent_keys() -> Result<Vec<AgentKey>, String> {
+    blocking(crate::agent::list_keys).await
+}
+
 #[tauri::command]
 pub async fn add_credential(input: AddCredentialInput) -> Result<Credential, String> {
     blocking(move || add_credential_sync(input)).await
@@ -213,6 +239,13 @@ fn add_credential_sync(mut input: AddCredentialInput) -> Result<Credential, Stri
     input.name = input.name.trim().to_string();
     input.username = input.username.trim().to_string();
     validate_credential_fields(&input.name, &input.username, input.is_private)?;
+    // As the connection form's inline Password tab, the only maker of private
+    // credentials, checks (`requirePassword`); a saved one may have none.
+    if input.is_private
+        && matches!(&input.kind, CredentialKind::Password { password } if password.is_empty())
+    {
+        return Err("Password is required".to_string());
+    }
     let (kind_for_json, secrets) = split_secrets(&input.kind)?;
     // The id doubles as the keychain key, so it is generated up front and
     // the keychain entry is rolled back if the data file cannot be saved.
@@ -373,6 +406,90 @@ mod tests {
         }
     }
 
+    const FINGERPRINT: &str = "SHA256:z/fSv0Z0RZS+Lccbc6ZoOWwt/fbj1VFJGSBKQbo4icE";
+
+    fn pinned_agent_kind(fingerprint: &str) -> CredentialKind {
+        CredentialKind::Agent {
+            key_fingerprint: Some(fingerprint.to_string()),
+            key_comment: Some("laptop".to_string()),
+        }
+    }
+
+    #[test]
+    fn an_agent_credential_keeps_its_pinned_key_through_save_list_and_edit() {
+        with_isolated_data_dir(|| {
+            let added = add("agent", pinned_agent_kind(FINGERPRINT));
+            assert_eq!(added.kind, pinned_agent_kind(FINGERPRINT));
+            assert_eq!(
+                super::get_credentials().unwrap()[0].kind,
+                pinned_agent_kind(FINGERPRINT)
+            );
+
+            // The form's usual save: nothing secret changed.
+            let kept = super::update_credential_sync(UpdateCredentialInput {
+                id: added.id.clone(),
+                name: "agent".into(),
+                username: "user".into(),
+                kind: pinned_agent_kind(FINGERPRINT),
+                keep_secrets: true,
+            })
+            .unwrap();
+            assert_eq!(kept.kind, pinned_agent_kind(FINGERPRINT));
+
+            let any = super::update_credential_sync(UpdateCredentialInput {
+                id: added.id,
+                name: "agent".into(),
+                username: "user".into(),
+                kind: CredentialKind::any_agent_key(),
+                keep_secrets: true,
+            })
+            .unwrap();
+            assert_eq!(any.kind, CredentialKind::any_agent_key());
+        });
+    }
+
+    #[test]
+    fn an_agent_key_is_pinned_by_its_sha256_fingerprint_only() {
+        for bad in [
+            "laptop",
+            "SHA256:",
+            "SHA256:abc",
+            "MD5:z/fSv0Z0RZS+Lccbc6ZoOWwt/fbj1VFJGSBKQbo4icE",
+            // Spare bits set in the last character, as the form also refuses.
+            "SHA256:z/fSv0Z0RZS+Lccbc6ZoOWwt/fbj1VFJGSBKQbo4icF",
+        ] {
+            let err = super::split_secrets(&pinned_agent_kind(bad)).unwrap_err();
+            assert!(err.contains("SHA256 fingerprint"), "{bad}: {err}");
+        }
+        assert!(super::split_secrets(&pinned_agent_kind(FINGERPRINT)).is_ok());
+        // An empty fingerprint means any key; a comment alone names nothing.
+        let (kind, secrets) = super::split_secrets(&pinned_agent_kind("")).unwrap();
+        assert_eq!(kind, CredentialKind::any_agent_key());
+        assert_eq!(secrets, CredentialSecrets::default());
+    }
+
+    /// A private credential comes from the connection form's inline Password
+    /// tab, which exists to collect one; a saved credential may have none.
+    #[test]
+    fn a_private_password_credential_needs_a_password() {
+        with_isolated_data_dir(|| {
+            let input = |is_private| AddCredentialInput {
+                name: "c".to_string(),
+                username: "user".to_string(),
+                kind: CredentialKind::Password {
+                    password: String::new(),
+                },
+                is_private,
+            };
+            assert_eq!(
+                super::add_credential_sync(input(true)).unwrap_err(),
+                "Password is required"
+            );
+            assert!(crate::storage::load_data().unwrap().credentials.is_empty());
+            super::add_credential_sync(input(false)).unwrap();
+        });
+    }
+
     #[test]
     fn delete_refuses_a_credential_a_connection_uses() {
         with_isolated_data_dir(|| {
@@ -411,6 +528,18 @@ mod tests {
             let ids: Vec<&str> = data.credentials.iter().map(|c| c.id.as_str()).collect();
             assert_eq!(ids, vec![dest.id.as_str(), gateway.id.as_str()]);
         });
+    }
+
+    /// `%r` in a proxy command would read it as an option.
+    #[test]
+    fn a_username_starting_with_a_dash_is_refused() {
+        for bad in ["-oProxyCommand=x", " -l"] {
+            assert_eq!(
+                super::validate_credential_fields("c", bad, false).unwrap_err(),
+                "Username cannot start with -"
+            );
+        }
+        super::validate_credential_fields("c", "a-b", false).unwrap();
     }
 
     #[test]

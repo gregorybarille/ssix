@@ -61,6 +61,7 @@ export const sel = {
   connectionForm: '[data-testid="connection-form"]',
   connectionFormName: '[data-testid="connection-form-name"]',
   connectionFormHost: '[data-testid="connection-form-host"]',
+  connectionFormHostError: '[data-testid="connection-form-host-error"]',
   connectionFormPort: '[data-testid="connection-form-port"]',
   connectionFormCredential: '[data-testid="connection-form-credential"]',
   connectionFormCredentialError: '[data-testid="connection-form-credential-error"]',
@@ -93,6 +94,8 @@ export const sel = {
   connectionFormProxyCommand: '[data-testid="connection-form-proxy-command"]',
   // Only rendered on Windows.
   connectionFormProxyWsl: '[data-testid="connection-form-proxy-wsl"]',
+  connectionFormExtraArgs: '[data-testid="connection-form-extra-args"]',
+  connectionFormExtraArgsError: '[data-testid="connection-form-extra-args-error"]',
   connectionFormSubmit: '[data-testid="connection-form-submit"]',
   connectionFormCancel: '[data-testid="connection-form-cancel"]',
 
@@ -104,6 +107,7 @@ export const sel = {
   credentialForm: '[data-testid="credential-form"]',
   credentialFormName: '[data-testid="credential-form-name"]',
   credentialFormUsername: '[data-testid="credential-form-username"]',
+  credentialFormUsernameError: '[data-testid="credential-form-username-error"]',
   credentialFormKindPassword: '[data-testid="credential-form-kind-password"]',
   credentialFormKindSshKey: '[data-testid="credential-form-kind-sshkey"]',
   credentialFormPassword: '[data-testid="credential-form-password"]',
@@ -294,6 +298,14 @@ export const sel = {
   // roadmap:auth
   credentialFormKindAgent: '[data-testid="credential-form-kind-agent"]',
   credentialFormAgentHint: '[data-testid="credential-form-agent-hint"]',
+  /** The "Use one key" select; its options carry `data-name` = "<comment> (<type>)". */
+  credentialFormAgentKey: '[data-testid="credential-form-agent-key"]',
+  credentialFormAgentKeyRefresh: '[data-testid="credential-form-agent-key-refresh"]',
+  credentialFormAgentKeyFingerprint: '[data-testid="credential-form-agent-key-fingerprint"]',
+  credentialFormAgentKeyChoice: '[data-testid="credential-form-agent-key-choice"]',
+  credentialFormAgentKeyError: '[data-testid="credential-form-agent-key-error"]',
+  credentialFormAgentKeyListError: '[data-testid="credential-form-agent-key-list-error"]',
+  credentialFormAgentKeyEmpty: '[data-testid="credential-form-agent-key-empty"]',
   connectionFormAgentForwarding: '[data-testid="connection-form-agent-forwarding"]',
   // Scoped under a connection row (see connectionRowByName).
   connectionRowEditButton: '[data-testid^="edit-connection-"]',
@@ -333,6 +345,10 @@ export const sel = {
   confirmClosePane: '[data-testid="confirm-close-pane"]',
   confirmClosePaneConfirm: '[data-testid="confirm-close-pane-confirm"]',
   confirmClosePaneCancel: '[data-testid="confirm-close-pane-cancel"]',
+  // The title bar's close button (Windows / Linux) and what it asks.
+  windowClose: '[data-testid="window-close"]',
+  confirmCloseWindow: '[data-testid="confirm-close-window"]',
+  confirmCloseWindowCancel: '[data-testid="confirm-close-window-cancel"]',
   // roadmap:forwards
   connectionFormKindRemoteForward: 'Remote forward (-R)',
   connectionFormKindDynamicForward: 'Dynamic forward (-D)',
@@ -369,8 +385,10 @@ export const sel = {
   filesDeleteConfirm: '[data-testid="files-delete-confirm-confirm"]',
   filesDeleteCancel: '[data-testid="files-delete-confirm-cancel"]',
   filesDeleteError: '[data-testid="files-delete-confirm-error"]',
+  filesOverwriteDialog: '[data-testid="files-overwrite-confirm"]',
   filesOverwriteConfirm: '[data-testid="files-overwrite-confirm-confirm"]',
   filesOverwriteCancel: '[data-testid="files-overwrite-confirm-cancel"]',
+  filesError: (side: "local" | "remote") => `[data-testid="files-error-${side}"]`,
   filesTransferRow: (name: string, status?: string) =>
     `[data-testid="files-transfer"][data-name="${name}"]${status ? `[data-status="${status}"]` : ""}`,
   filesTransferCancel: '[data-testid="files-transfer-cancel"]',

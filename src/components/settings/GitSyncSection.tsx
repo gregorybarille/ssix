@@ -21,7 +21,7 @@ export function GitSyncSection({
         id="settings-git-sync-desc"
         className="text-xs text-muted-foreground"
       >
-        Sync a sanitized copy of your SSIX config to a git checkout. Secrets remain excluded.
+        Sync a sanitized copy of your SSIX config to a git checkout. Passwords and keys are left out; proxy commands, login commands, extra arguments, scripts and snippets are exported as written.
       </p>
 
       <div className="space-y-2">
