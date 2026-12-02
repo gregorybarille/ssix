@@ -3,6 +3,7 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { useDialogsStore } from "@/store/useDialogsStore";
 import { useSftpStore } from "@/store/useSftpStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
+import { invoke } from "@/lib/tauri";
 
 /** What closing the window now would lose, one phrase each; empty when nothing. */
 export function windowCloseRisks(): string[] {
@@ -31,7 +32,9 @@ const sentence = (risks: string[]) =>
 /**
  * Closing the window (its close button, Alt+F4, Cmd+Q on macOS: see `lib.rs`)
  * asks first when it would lose something; otherwise it closes at once. With a
- * close-requested listener here, Tauri keeps the window until this answers.
+ * close-requested listener here, Tauri keeps the window until this answers; a
+ * second close while a request went unheard for a second closes it anyway, so
+ * a frozen page cannot keep the app open (`window_close.rs`).
  */
 export function CloseWindowGuard() {
   const [risks, setRisks] = useState<string[] | null>(null);
@@ -52,6 +55,9 @@ export function CloseWindowGuard() {
             setRisks(found);
           } catch {
             // A window that cannot be closed is worse: let it close.
+          } finally {
+            // Heard: a page that is alive keeps the say (see `window_close.rs`).
+            void invoke("window_close_heard").catch(() => {});
           }
         });
         if (cancelled) off();

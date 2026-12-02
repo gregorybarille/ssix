@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { CloseWindowGuard } from "@/components/CloseWindowGuard";
 import { useDialogsStore } from "@/store/useDialogsStore";
 import { useSftpStore, type EditState } from "@/store/useSftpStore";
@@ -87,5 +87,12 @@ describe("closing the window", () => {
     const text = screen.getByTestId("confirm-close-window").textContent;
     expect(text).toContain("an edit not uploaded and a running transfer");
     expect(text).not.toContain("shell");
+  });
+
+  it("tells the app it heard each close request, so only a frozen page is closed without it", async () => {
+    const { invoke } = await import("@tauri-apps/api/core");
+    render(<CloseWindowGuard />);
+    await requestClose();
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("window_close_heard", undefined));
   });
 });

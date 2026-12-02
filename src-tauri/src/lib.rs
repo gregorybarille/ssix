@@ -18,6 +18,7 @@ mod ssh;
 mod ssh_config;
 mod ssh_debug;
 mod storage;
+mod window_close;
 
 use ssh::SshState;
 
@@ -70,6 +71,11 @@ pub fn run() {
         }
     });
     builder
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { .. } = event {
+                window_close::requested(window);
+            }
+        })
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(SshState::new())
@@ -93,6 +99,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            window_close::window_close_heard,
             commands::credentials::get_credentials,
             commands::credentials::get_credential_secrets,
             commands::credentials::list_agent_keys,

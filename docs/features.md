@@ -449,7 +449,9 @@ SSIX shows an in-app confirmation before any destructive action:
   while an edit is not uploaded, a transfer runs or a shell is open. The
   question names what would be lost; with none of these the window closes at
   once. On macOS the app menu's Quit asks the window to close instead of
-  ending the app directly, so Cmd+Q goes through the same question
+  ending the app directly, so Cmd+Q goes through the same question. If the
+  app's page is frozen and does not answer, closing again a second or more
+  later closes the window anyway
 
 A confirmation appears in the middle of the window and dims the app behind it,
 which waits for the answer, including an open side panel. Escape, **Cancel** or
