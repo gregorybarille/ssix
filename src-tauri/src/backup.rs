@@ -649,6 +649,32 @@ mod tests {
         });
     }
 
+    /// Another instance holds the lock across instances while it records a key.
+    #[test]
+    fn a_backup_waits_for_another_instance_writing_known_hosts() {
+        with_isolated_data_dir(|| {
+            write_live("data.json", &data_json(15));
+            let other =
+                crate::known_hosts::lock_across_instances(&crate::known_hosts::known_hosts_path())
+                    .expect("a lock");
+            let (done, finished) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                done.send(create(BackupReason::Manual).map(|_| ())).unwrap()
+            });
+            assert!(
+                finished
+                    .recv_timeout(std::time::Duration::from_millis(300))
+                    .is_err(),
+                "the backup did not wait"
+            );
+            drop(other);
+            finished
+                .recv_timeout(std::time::Duration::from_secs(10))
+                .unwrap()
+                .unwrap();
+        });
+    }
+
     #[test]
     fn backup_then_restore_brings_every_file_back() {
         with_isolated_data_dir(|| {
