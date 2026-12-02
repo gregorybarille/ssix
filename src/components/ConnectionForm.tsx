@@ -59,6 +59,7 @@ import { TagInput } from "./ui/tag-input";
 import { RadioGroup, RadioGroupItem } from "./ui/radio-group";
 import { COLOR_VALUES } from "@/lib/colors";
 import { parseFolderPath } from "@/lib/folders";
+import { hostError } from "@/lib/host";
 import { parsePort } from "@/lib/port";
 import { detectPlatform, WSL_PROXY_COMMAND } from "@/lib/platform";
 import { UploadCloud } from "lucide-react";
@@ -525,21 +526,17 @@ export function ConnectionForm({
         if (!formWithPorts.name.trim()) {
           newFieldErrors.name = "Connection name is required";
         }
-        if (connectionType === "direct" && !formWithPorts.host.trim()) {
-          newFieldErrors.host = "Host is required";
-        }
-        if (isTwoHop) {
-          if (!formWithPorts.gateway_host || !formWithPorts.gateway_host.trim()) {
-            newFieldErrors.gateway_host = `${terms.hopHost} is required`;
-          }
-          if (!formWithPorts.gateway_credential_id) {
-            newFieldErrors.gateway_credential_id = `${terms.hopCredential} is required`;
-          }
-        }
+        const checkHost = (key: FieldKey, label: string, value: string | undefined) => {
+          const error = hostError(label, value ?? "");
+          if (error) newFieldErrors[key] = error;
+        };
+        if (connectionType === "direct") checkHost("host", "Host", formWithPorts.host);
+        if (isTwoHop) checkHost("gateway_host", terms.hopHost, formWithPorts.gateway_host);
         if (hasDestination) {
-          if (!formWithPorts.destination_host || !formWithPorts.destination_host.trim()) {
-            newFieldErrors.destination_host = `${terms.targetHost} is required`;
-          }
+          checkHost("destination_host", terms.targetHost, formWithPorts.destination_host);
+        }
+        if (isTwoHop && !formWithPorts.gateway_credential_id) {
+          newFieldErrors.gateway_credential_id = `${terms.hopCredential} is required`;
         }
         if (needsTargetAuth) {
           Object.assign(newFieldErrors, authFieldErrors(formWithPorts.credential_id));
@@ -935,7 +932,11 @@ export function ConnectionForm({
               data-testid="connection-form-host"
               {...invalidAria(fieldErrors.host, "host-error")}
             />
-            <FieldError id="host-error" message={fieldErrors.host} />
+            <FieldError
+              id="host-error"
+              message={fieldErrors.host}
+              testId="connection-form-host-error"
+            />
           </div>
           <PortField
             id="port"

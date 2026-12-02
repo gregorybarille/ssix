@@ -140,6 +140,11 @@ pub(crate) fn validate_credential_fields(
     if username.trim().is_empty() {
         return Err("Username is required".to_string());
     }
+    // A proxy command would take it for an option; OpenSSH refuses it too.
+    // The forms make the same check (`src/lib/credentialValidation.ts`).
+    if username.trim_start().starts_with('-') {
+        return Err("Username cannot start with -".to_string());
+    }
     if username.chars().count() > 256 {
         return Err("Username must be 256 characters or fewer".to_string());
     }
@@ -411,6 +416,18 @@ mod tests {
             let ids: Vec<&str> = data.credentials.iter().map(|c| c.id.as_str()).collect();
             assert_eq!(ids, vec![dest.id.as_str(), gateway.id.as_str()]);
         });
+    }
+
+    /// `%r` in a proxy command would read it as an option.
+    #[test]
+    fn a_username_starting_with_a_dash_is_refused() {
+        for bad in ["-oProxyCommand=x", " -l"] {
+            assert_eq!(
+                super::validate_credential_fields("c", bad, false).unwrap_err(),
+                "Username cannot start with -"
+            );
+        }
+        super::validate_credential_fields("c", "a-b", false).unwrap();
     }
 
     #[test]

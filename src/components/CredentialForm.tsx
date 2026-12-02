@@ -369,7 +369,12 @@ export function CredentialForm({
               aria-describedby={fieldErrors.username ? "cred-username-error" : undefined}
             />
             {fieldErrors.username && (
-              <p id="cred-username-error" role="alert" className="text-xs text-destructive">
+              <p
+                id="cred-username-error"
+                role="alert"
+                className="text-xs text-destructive"
+                data-testid="credential-form-username-error"
+              >
                 {fieldErrors.username}
               </p>
             )}

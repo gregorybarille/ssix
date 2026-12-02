@@ -15,6 +15,18 @@ describe("credentialFieldErrors", () => {
     });
   });
 
+  it("refuses a username starting with -, as the backend does", () => {
+    expect(credentialFieldErrors({ name: "c", username: " -l", type: "agent" })).toEqual({
+      username: "Username cannot start with -",
+    });
+    expect(credentialFieldErrors({ name: "c", username: "a-b", type: "agent" })).toEqual({});
+    // Rust's trim, not JS's: U+0085 is a space to it, U+FEFF is not.
+    expect(credentialFieldErrors({ name: "c", username: "\u0085-l", type: "agent" })).toEqual({
+      username: "Username cannot start with -",
+    });
+    expect(credentialFieldErrors({ name: "c", username: "﻿-l", type: "agent" })).toEqual({});
+  });
+
   it("skips the name for an unnamed (private) credential", () => {
     expect(credentialFieldErrors({ name: null, username: "root", type: "password" })).toEqual({});
   });

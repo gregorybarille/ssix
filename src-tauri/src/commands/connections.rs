@@ -168,9 +168,7 @@ fn validate_connection_fields(name: &str, host: &str, port: u16) -> Result<(), S
             "Connection name must be {MAX_NAME_CHARS} characters or fewer"
         ));
     }
-    if host.trim().is_empty() {
-        return Err("Host is required".to_string());
-    }
+    check_host("Host", host)?;
     if port == 0 {
         return Err("Port must be between 1 and 65535".to_string());
     }
@@ -187,15 +185,27 @@ fn validate_option_text(label: &str, value: Option<&str>, max: usize) -> Result<
     Ok(())
 }
 
+/// A host as OpenSSH takes it (`ssh_config::valid_host`), which also keeps it
+/// from reading as an option to a proxy command, and without a leading `#`,
+/// which known_hosts would read as a comment. The connection form makes the
+/// same check (`hostError` in `src/lib/host.ts`).
+fn check_host(label: &str, value: &str) -> Result<(), String> {
+    if value.trim().is_empty() {
+        return Err(format!("{label} is required"));
+    }
+    if !crate::ssh_config::valid_host(value) || value.starts_with('#') {
+        return Err(format!(
+            "{label} must be at most 255 characters, without spaces, commas, quotes \
+             or shell characters, and not start with - or #"
+        ));
+    }
+    Ok(())
+}
+
 /// The hosts and ports a kind adds to the top-level ones, which
 /// `validate_connection_fields` already checks.
 fn validate_connection_kind(kind: &ConnectionKind) -> Result<(), String> {
-    fn host(label: &str, value: &str) -> Result<(), String> {
-        if value.trim().is_empty() {
-            return Err(format!("{label} is required"));
-        }
-        Ok(())
-    }
+    let host = check_host;
     fn port(label: &str, value: u16) -> Result<(), String> {
         if value == 0 {
             return Err(format!("{label} must be between 1 and 65535"));
@@ -643,6 +653,38 @@ mod tests {
             gateway_credential_id: gateway_credential_id.to_string(),
             bind_address: None,
             local_port: 1080,
+        }
+    }
+
+    /// A host known_hosts cannot record (a comma, a leading `#`) or one a proxy
+    /// command would take for an option (a leading `-`) is refused on save.
+    #[test]
+    fn a_host_that_could_not_be_recorded_or_read_as_an_option_is_refused() {
+        for bad in [
+            "a,b",
+            "#web",
+            "-oProxyCommand=x",
+            "a b",
+            "$(id)",
+            &"h".repeat(256),
+        ] {
+            let err = validate_connection_fields("web", bad, 22).unwrap_err();
+            assert!(err.starts_with("Host must be at most 255"), "{bad}: {err}");
+            let mut kind = remote_forward("cred");
+            if let ConnectionKind::RemoteForward { gateway_host, .. } = &mut kind {
+                *gateway_host = bad.to_string();
+            }
+            let err = validate_connection_kind(&kind).unwrap_err();
+            assert!(err.starts_with("SSH server host must be"), "{bad}: {err}");
+        }
+        for good in [
+            "web-01.example",
+            "10.0.0.1",
+            "fe80::1%en0",
+            "user@host",
+            "a#b",
+        ] {
+            validate_connection_fields("web", good, 22).unwrap();
         }
     }
 

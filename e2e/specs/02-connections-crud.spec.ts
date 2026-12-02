@@ -11,7 +11,8 @@
  *   - a refused clone deletes the inline credential its form created;
  *   - deleting a connection with an inline credential asks once, not twice;
  *   - a credential that connections use cannot be deleted;
- *   - spaces around a host are not saved;
+ *   - spaces around a host are not saved, and a host known_hosts could not
+ *     record is refused under its field;
  *   - after a save, the next connection edited still asks before discarding.
  */
 import { waitForAppReady } from "../helpers/app.js";
@@ -109,6 +110,25 @@ describe("Connections CRUD", () => {
     await openConnectionEditor("conn-padded-host");
     expect(await (await browser.$(sel.connectionFormHost)).getValue()).toBe(TARGETS.a.host);
     await clickDialogFooterButton(sel.connectionFormCancel);
+    await (await browser.$(sel.connectionForm)).waitForExist({ reverse: true, timeout: 10_000 });
+  });
+
+  it("refuses a host known_hosts could not record, under the Host field", async () => {
+    await navigateTo("connections");
+    await click(sel.addConnectionButton);
+    await fill(sel.connectionFormName, "conn-bad-host");
+    await pickOption(sel.connectionFormType, sel.connectionFormKindDirect);
+    await fill(sel.connectionFormHost, "#web");
+    await clickDialogFooterButton(sel.connectionFormSubmit);
+    const hostError = await browser.$(sel.connectionFormHostError);
+    await hostError.waitForDisplayed({ timeout: 10_000 });
+    expect(await hostError.getText()).toContain("not start with - or #");
+    expect(await (await browser.$(sel.connectionFormHost)).getAttribute("aria-invalid")).toBe(
+      "true",
+    );
+    await clickDialogFooterButton(sel.connectionFormCancel);
+    await (await browser.$(sel.connectionDiscard)).waitForExist({ timeout: 5_000 });
+    await click(sel.connectionDiscardConfirm);
     await (await browser.$(sel.connectionForm)).waitForExist({ reverse: true, timeout: 10_000 });
   });
 
