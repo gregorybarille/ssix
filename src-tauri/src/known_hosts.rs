@@ -461,10 +461,7 @@ pub fn trust(host: &str, port: u16, fingerprint: &str) -> Result<(), String> {
     if host.trim().is_empty() || port == 0 {
         return Err(format!("Invalid host to trust: {}:{}", host, port));
     }
-    let hash = fingerprint
-        .strip_prefix("SHA256:")
-        .and_then(|hash| STANDARD_NO_PAD.decode(hash).ok());
-    if hash.is_none_or(|hash| hash.len() != 32) {
+    if !is_sha256_fingerprint(fingerprint) {
         return Err(format!(
             "Not a SHA256 host key fingerprint: {}",
             fingerprint
@@ -472,6 +469,14 @@ pub fn trust(host: &str, port: u16, fingerprint: &str) -> Result<(), String> {
     }
     TRUSTED_FINGERPRINTS.insert(entry_name(host, port), fingerprint.to_string());
     Ok(())
+}
+
+/// Whether `fingerprint` is OpenSSH's `SHA256:<base64>` form of a key hash.
+pub(crate) fn is_sha256_fingerprint(fingerprint: &str) -> bool {
+    fingerprint
+        .strip_prefix("SHA256:")
+        .and_then(|hash| STANDARD_NO_PAD.decode(hash).ok())
+        .is_some_and(|hash| hash.len() == 32)
 }
 
 fn remove_entries(hosts: &ssh2::KnownHosts, name: &str) -> Result<(), String> {

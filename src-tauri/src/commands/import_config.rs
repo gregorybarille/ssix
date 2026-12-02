@@ -297,19 +297,23 @@ impl CredentialSpec {
                 private_key: None,
                 passphrase: None,
             },
-            None => CredentialKind::Agent {},
+            None => CredentialKind::any_agent_key(),
         }
     }
 
     /// What a stored credential says, in the terms a config can say it. `None`
-    /// for a password or an inline key, which a config never describes.
+    /// for a password, an inline key or one pinned agent key, which a config
+    /// never describes here.
     fn of_stored(credential: &Credential) -> Option<Self> {
         let key_path = match &credential.kind {
             CredentialKind::SshKey {
                 private_key_path: Some(path),
                 ..
             } => Some(path.clone()),
-            CredentialKind::Agent {} => None,
+            CredentialKind::Agent {
+                key_fingerprint: None,
+                ..
+            } => None,
             _ => return None,
         };
         Some(Self {
@@ -1785,7 +1789,7 @@ mod tests {
 
             f.apply_all(&preview);
             let credential = credential_of(stored("web").credential_id.as_deref().unwrap());
-            assert_eq!(credential.kind, CredentialKind::Agent {});
+            assert_eq!(credential.kind, CredentialKind::any_agent_key());
             assert_eq!(credential.username, "deploy");
         });
     }
@@ -3085,7 +3089,7 @@ mod tests {
                         id: Uuid::new_v4().to_string(),
                         name: name.to_string(),
                         username: "someone-else".to_string(),
-                        kind: CredentialKind::Agent {},
+                        kind: CredentialKind::any_agent_key(),
                         is_private: false,
                     });
                 }
@@ -3190,7 +3194,7 @@ mod tests {
                     id: Uuid::new_v4().to_string(),
                     name: "deploy@id_web".to_string(),
                     username: "someone-else".to_string(),
-                    kind: CredentialKind::Agent {},
+                    kind: CredentialKind::any_agent_key(),
                     is_private: false,
                 });
                 Ok(())

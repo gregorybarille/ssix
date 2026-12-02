@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { Credential, CredentialSecrets, UpdateCredentialPayload } from "@/types";
+import { AgentKey, Credential, CredentialSecrets, UpdateCredentialPayload } from "@/types";
 import { invoke } from "@/lib/tauri";
 import { runAsync, runAsyncRethrow } from "@/lib/asyncAction";
 
@@ -18,6 +18,8 @@ interface CredentialsState {
    * credentials only, so secrets never outlive the form.
    */
   fetchCredentialSecrets: (id: string) => Promise<CredentialSecrets>;
+  /** The keys the SSH agent holds, for the form to pin one. Nothing is signed. */
+  listAgentKeys: () => Promise<AgentKey[]>;
   addCredential: (input: Omit<Credential, "id">) => Promise<Credential>;
   /** Creates a private (inline) credential without adding it to the visible store state. */
   addInlineCredential: (input: Omit<Credential, "id">) => Promise<Credential>;
@@ -41,6 +43,8 @@ export const useCredentialsStore = create<CredentialsState>((set) => ({
     }).then(() => undefined),
 
   fetchCredentialSecrets: (id) => invoke<CredentialSecrets>("get_credential_secrets", { id }),
+
+  listAgentKeys: () => invoke<AgentKey[]>("list_agent_keys"),
 
   addCredential: (input) =>
     runAsyncRethrow(set, async () => {

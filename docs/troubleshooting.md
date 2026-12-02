@@ -25,7 +25,8 @@ Older builds showed this as `TypeError: ... window.__TAURI_INTERNALS__ is undefi
 
 - "Could not list the SSH agent's keys" usually means SSIX cannot see the agent. An app started from the Dock or a desktop launcher may not have the `SSH_AUTH_SOCK` your terminal has. Start SSIX from that terminal, or set the variable for your desktop session.
 - "The SSH agent holds no keys" means the agent is running but empty: add a key with `ssh-add`, and check with `ssh-add -l`.
-- "The connection closed after the server refused N of the M key(s) in the SSH agent" usually means the server allows fewer login tries (`MaxAuthTries`, 6 by default) than the agent holds keys, and hung up before SSIX reached the right one. Remove keys from the agent (`ssh-add -d <key>`), or use an SSH key credential for that connection: SSIX cannot yet pick one agent key.
+- "The connection closed after the server refused N of the M key(s) in the SSH agent" usually means the server allows fewer login tries (`MaxAuthTries`, 6 by default) than the agent holds keys, and hung up before SSIX reached the right one. Pick the right key under **Use one key** in the agent credential, so only that key is offered ([Authentication](auth.md#ssh-agent)), remove keys from the agent (`ssh-add -d <key>`), or use an SSH key credential for that connection.
+- "The SSH agent does not hold the key this credential uses" means the credential is pinned to one agent key and the agent lacks it: `ssh-add` that key, or choose another key (or any key) in the credential.
 - With a forwarded agent, an empty `$SSH_AUTH_SOCK` on the server means forwarding did not start. The Logs view says why; the server may have `AllowAgentForwarding no`. See [Authentication](auth.md) before enabling forwarding.
 
 ## Proxy Command Or WSL Connection Fails

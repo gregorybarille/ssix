@@ -50,7 +50,11 @@ pub(crate) fn resolve_credential(
                 ));
             }
         },
-        CredentialKind::Agent {} => AuthMethod::Agent,
+        CredentialKind::Agent {
+            key_fingerprint, ..
+        } => AuthMethod::Agent {
+            key_fingerprint: key_fingerprint.clone(),
+        },
     };
     Ok((username, auth))
 }
@@ -534,6 +538,29 @@ mod tests {
             let home = dirs::home_dir().unwrap();
             assert_eq!(key_path("~/x"), home.join("x").to_string_lossy());
             assert_eq!(key_path("/keys/id_ed25519"), "/keys/id_ed25519");
+        });
+    }
+
+    #[test]
+    fn an_agent_credential_passes_on_its_pinned_key() {
+        crate::storage::test_support::with_isolated_data_dir(|| {
+            let pinned = |key_fingerprint: Option<&str>| {
+                let cred = Credential::new(
+                    "agent".to_string(),
+                    "me".to_string(),
+                    CredentialKind::Agent {
+                        key_fingerprint: key_fingerprint.map(str::to_string),
+                        key_comment: None,
+                    },
+                );
+                let id = cred.id.clone();
+                match resolve_credential(&[cred], &id).unwrap().1 {
+                    AuthMethod::Agent { key_fingerprint } => key_fingerprint,
+                    _ => panic!("not the agent"),
+                }
+            };
+            assert_eq!(pinned(Some("SHA256:x")).as_deref(), Some("SHA256:x"));
+            assert_eq!(pinned(None), None);
         });
     }
 

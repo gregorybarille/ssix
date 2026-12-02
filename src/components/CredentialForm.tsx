@@ -1,6 +1,7 @@
 import { useActionState, useState, useEffect, useRef } from "react";
 import { Credential, CredentialSecrets, CredentialType, UpdateCredentialPayload } from "@/types";
 import { CREDENTIAL_KIND_TABS } from "./credential-form/kinds";
+import { AgentKeyChoice } from "./credential-form/AgentKeyChoice";
 import { useCredentialsStore } from "@/store/useCredentialsStore";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
@@ -46,6 +47,9 @@ type CredentialFormState = {
   privateKeyPath: string;
   privateKey: string;
   passphrase: string;
+  /** Agent: the pinned key's fingerprint, "" for any key. */
+  agentKey: string;
+  agentKeyComment: string;
 };
 
 /**
@@ -73,6 +77,8 @@ function initialCredentialState(
       privateKeyPath: "",
       privateKey: "",
       passphrase: "",
+      agentKey: "",
+      agentKeyComment: "",
     };
   }
   return {
@@ -89,6 +95,8 @@ function initialCredentialState(
     privateKeyPath: credential.private_key_path ?? "",
     privateKey: secrets?.private_key ?? "",
     passphrase: secrets?.passphrase ?? "",
+    agentKey: credential.key_fingerprint ?? "",
+    agentKeyComment: credential.key_comment ?? "",
   };
 }
 
@@ -106,6 +114,7 @@ function serializeCredentialState(s: CredentialFormState): string {
     s.privateKeyPath,
     s.privateKey,
     s.passphrase,
+    s.agentKey,
   ]);
 }
 
@@ -123,6 +132,8 @@ export function CredentialForm({
   const [privateKeyPath, setPrivateKeyPath] = useState("");
   const [privateKey, setPrivateKey] = useState("");
   const [passphrase, setPassphrase] = useState("");
+  const [agentKey, setAgentKey] = useState("");
+  const [agentKeyComment, setAgentKeyComment] = useState("");
   const [generatedPublicKey, setGeneratedPublicKey] = useState<string | null>(null);
   const [generateOpen, setGenerateOpen] = useState(false);
   const fetchCredentialSecrets = useCredentialsStore((s) => s.fetchCredentialSecrets);
@@ -154,6 +165,8 @@ export function CredentialForm({
     setPrivateKey(init.privateKey);
     setKeySource(init.keySource);
     setPassphrase(init.passphrase);
+    setAgentKey(init.agentKey);
+    setAgentKeyComment(init.agentKeyComment);
     setGeneratedPublicKey(null);
     setFieldErrors({});
     setSecretsError(null);
@@ -202,6 +215,8 @@ export function CredentialForm({
     privateKeyPath,
     privateKey,
     passphrase,
+    agentKey,
+    agentKeyComment,
   });
   const dirty =
     open && currentSnapshot !== baselineRef.current && baselineRef.current !== "";
@@ -260,7 +275,7 @@ export function CredentialForm({
       // Required-field preflight: collect all problems at once so the
       // user sees every issue inline instead of one-at-a-time.
       const newFieldErrors = credentialFieldErrors(
-        { name, username, type: credType, keySource, privateKeyPath, privateKey },
+        { name, username, type: credType, keySource, privateKeyPath, privateKey, agentKey },
         { keepSecrets },
       );
       if (Object.keys(newFieldErrors).length > 0) {
@@ -277,7 +292,9 @@ export function CredentialForm({
           kindFields = { password: keepSecrets ? "" : password };
         } else if (credType === "agent") {
           // An agent credential stores no secret: the key lives in the agent.
-          kindFields = {};
+          kindFields = agentKey
+            ? { key_fingerprint: agentKey, key_comment: agentKeyComment || undefined }
+            : {};
         } else if (keySource === "path") {
           kindFields = {
             private_key_path: privateKeyPath,
@@ -570,13 +587,23 @@ export function CredentialForm({
                 </div>
               )}
             </TabsContent>
-            <TabsContent value="agent" className="mt-4">
+            <TabsContent value="agent" className="space-y-4 mt-4">
               <p className="text-xs text-muted-foreground" data-testid="credential-form-agent-hint">
                 Logs in with the keys in your running SSH agent, trying each until the server
                 accepts one. Nothing secret is stored here. SSIX finds the agent through{" "}
                 <code>SSH_AUTH_SOCK</code>, or the OpenSSH agent service and Pageant on Windows.
                 A security key (FIDO2) held by the agent works too, except on Windows.
               </p>
+              <AgentKeyChoice
+                fingerprint={agentKey}
+                comment={agentKeyComment}
+                error={fieldErrors.agent_key}
+                onChange={(fingerprint, comment) => {
+                  setAgentKey(fingerprint);
+                  setAgentKeyComment(comment);
+                  clearFieldError("agent_key");
+                }}
+              />
             </TabsContent>
           </Tabs>
 

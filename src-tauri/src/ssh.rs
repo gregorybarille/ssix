@@ -89,8 +89,11 @@ pub enum AuthMethod {
         private_key: String,
         passphrase: Option<String>,
     },
-    /// Keys held by the SSH agent, FIDO2 keys included (see `crate::agent`).
-    Agent,
+    /// Keys held by the SSH agent, FIDO2 keys included (see `crate::agent`):
+    /// only the one with this `SHA256:` fingerprint when set, else every one.
+    Agent {
+        key_fingerprint: Option<String>,
+    },
 }
 
 /// Where to connect and as whom.
@@ -798,7 +801,10 @@ fn credential_label(auth: &AuthMethod) -> String {
         AuthMethod::Password(_) => "the saved password".to_string(),
         AuthMethod::Key { path, .. } => format!("the key {}", path),
         AuthMethod::KeyMemory { .. } => "the stored key".to_string(),
-        AuthMethod::Agent => "the keys in the SSH agent".to_string(),
+        AuthMethod::Agent {
+            key_fingerprint: Some(fingerprint),
+        } => format!("the agent key {}", fingerprint),
+        AuthMethod::Agent { .. } => "the keys in the SSH agent".to_string(),
     }
 }
 
@@ -906,7 +912,7 @@ pub(crate) fn authenticate(
         AuthMethod::Password(_) => ("password", "password".to_string()),
         AuthMethod::Key { path, .. } => ("publickey", format!("publickey ({})", path)),
         AuthMethod::KeyMemory { .. } => ("publickey", "publickey (stored key)".to_string()),
-        AuthMethod::Agent => ("publickey", "publickey (agent)".to_string()),
+        AuthMethod::Agent { .. } => ("publickey", "publickey (agent)".to_string()),
     };
     let started = Instant::now();
     // Why the credential left the login unfinished, and whether the server
@@ -980,7 +986,9 @@ fn authenticate_with_credential(
         } => session
             .userauth_pubkey_memory(username, None, private_key, passphrase.as_deref())
             .map_err(key_failure),
-        AuthMethod::Agent => crate::agent::authenticate(session, username, debug),
+        AuthMethod::Agent { key_fingerprint } => {
+            crate::agent::authenticate(session, username, key_fingerprint.as_deref(), debug)
+        }
     }
 }
 
@@ -2885,7 +2893,9 @@ mod tests {
     fn every_credential_kind() -> Vec<Endpoint> {
         let mut endpoints = credentials_for_a_lost_login();
         let mut agent = endpoints[0].clone();
-        agent.auth = AuthMethod::Agent;
+        agent.auth = AuthMethod::Agent {
+            key_fingerprint: None,
+        };
         endpoints.push(agent);
         endpoints
     }

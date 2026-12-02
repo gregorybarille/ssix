@@ -41,6 +41,22 @@ publickey,keyboard-interactive`) then asks in the terminal pane; any other step
 ends the login with an error that names it, as a saved password never answers a
 second step.
 
+**Use one key** (optional) pins the credential to one key, as `ssh` does with
+`IdentitiesOnly` and an `IdentityFile`. The list shows the keys the agent holds
+(their comment and type, and the chosen key's `SHA256:` fingerprint, as
+`ssh-add -l` prints it; for a certificate the fingerprint is that of the whole
+certificate, which `ssh-add -l` does not show); **Refresh** reads it again after
+an `ssh-add`. Reading the list signs nothing. The default, **Any key in the agent**, offers every key
+as above. With one key chosen:
+
+- Only that key is offered, so the agent's other keys never use up the server's
+  `MaxAuthTries`.
+- The credential stores the key's fingerprint, plus its comment to name it, and
+  nothing secret.
+- If the agent does not hold that key at login, the login fails with an error
+  saying so. SSIX does not fall back to the other keys. In the form, a chosen key
+  the agent does not hold is marked **(not in the agent)** and stays chosen.
+
 SSIX finds the agent through `SSH_AUTH_SOCK`, or the OpenSSH agent service and
 Pageant on Windows. An app started from the Dock or a desktop launcher may not
 have `SSH_AUTH_SOCK` set even though your terminal does; see
