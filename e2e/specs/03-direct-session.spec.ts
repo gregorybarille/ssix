@@ -6,6 +6,7 @@
  * connection at verbosity -vv must write `ssh -vv` style lines to the
  * Logs view, a third reaches server-a only through its proxy command, and a
  * fourth starts in `~` and still runs its login command.
+ * Closing the window with that shell open must ask first, and Cancel keep it.
  * Then the same session under load: a paste bigger than the server holds, and
  * output faster than the terminal can take.
  *
@@ -97,6 +98,16 @@ describe("Direct SSH session", () => {
 
     await typeIntoTerminal("whoami\n");
     await waitForTerminalContains(TARGETS.a.user, 10_000);
+
+    // Closing the window with a shell open asks first; Cancel keeps it all.
+    await click(sel.windowClose);
+    const ask = await browser.$(sel.confirmCloseWindow);
+    await ask.waitForExist({ timeout: 5_000 });
+    expect(await textContentOf(ask)).toContain("an open shell");
+    await click(sel.confirmCloseWindowCancel);
+    await ask.waitForExist({ reverse: true, timeout: 5_000 });
+    await typeIntoTerminal("echo still-here\n");
+    await waitForTerminalContains("still-here", 10_000);
   });
 
   it("logs ssh -vv style debug lines at verbosity 2", async () => {

@@ -9,6 +9,7 @@
  * A second test cancels a script mid-run: the card must come back
  * cancelled with the output printed so far, and the script's `sleep` must
  * be gone from the server (the cancel sends SIGTERM, not just a hang-up).
+ * While it runs, another script's area must offer no Cancel and no Run.
  *
  * A third test saves a Windows script. The servers are Linux, so it can
  * only check that the editor swaps in PowerShell and that the run starts
@@ -136,6 +137,13 @@ describe("Scripts", () => {
     await resultCard("conn-12-a", "running");
     // Let the script start: a run cancelled before it starts never runs.
     await browser.pause(1_500);
+    // Another script's area waits: its Run is off and it has no Cancel.
+    const select = async (name: string) =>
+      (await (await browser.$(sel.scriptRowByName(name))).$(sel.scriptRowSelect)).click();
+    await select("script-12");
+    await (await browser.$(sel.scriptCancel)).waitForExist({ reverse: true, timeout: 5_000 });
+    expect(await (await browser.$(sel.scriptRun)).isEnabled()).toBe(false);
+    await select("script-12-slow");
     await click(sel.scriptCancel);
 
     const card = await resultCard("conn-12-a", "cancelled");

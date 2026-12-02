@@ -17,9 +17,42 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
+describe("useSettingsStore before the settings loaded", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useSettingsStore.setState({ loaded: false, error: null });
+  });
+
+  it("saves nothing over the stored settings while get_settings has failed", async () => {
+    vi.mocked(invoke).mockRejectedValueOnce("data.json is not valid SSIX data");
+    await useSettingsStore.getState().fetchSettings();
+    const before = useSettingsStore.getState().settings;
+
+    // A layout toggle or a sidebar reorder saves the whole object.
+    await expect(
+      useSettingsStore.getState().saveSettings({ ...before, connection_layout: "folders" }),
+    ).rejects.toMatch(/not loaded/);
+    expect(invoke).not.toHaveBeenCalledWith("save_settings", expect.anything());
+    expect(useSettingsStore.getState().settings).toBe(before);
+  });
+
+  it("saves again once a retry loaded them", async () => {
+    const stored = { ...useSettingsStore.getState().settings, font_size: 18 };
+    vi.mocked(invoke).mockResolvedValueOnce(stored).mockImplementationOnce(async (_cmd, args) =>
+      (args as { settings: AppSettings }).settings,
+    );
+    await useSettingsStore.getState().fetchSettings();
+    await useSettingsStore.getState().saveSettings({ ...stored, connection_layout: "folders" });
+    expect(invoke).toHaveBeenCalledWith("save_settings", {
+      settings: { ...stored, connection_layout: "folders" },
+    });
+  });
+});
+
 describe("useSettingsStore.saveSettings", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    useSettingsStore.setState({ loaded: true });
   });
 
   it("applies the new settings optimistically, then adopts the saved result", async () => {

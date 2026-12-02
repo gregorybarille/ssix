@@ -153,6 +153,7 @@ export function TitleBar({ onSettings, settingsActive }: TitleBarProps) {
             onClick={() => windowAction("close")}
             className="h-full w-11 flex items-center justify-center text-muted-foreground hover:bg-red-500/80 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
             aria-label="Close window"
+            data-testid="window-close"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>

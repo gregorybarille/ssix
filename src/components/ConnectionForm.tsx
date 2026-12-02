@@ -69,7 +69,7 @@ import { useLeaveViewGuard } from "@/hooks/useLeaveViewGuard";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { useDialogsStore } from "@/store/useDialogsStore";
 import { ConfirmDialog } from "./ConfirmDialog";
-import { useOpeningError } from "@/hooks/useOpeningError";
+import { useOpeningCheck, useOpeningError } from "@/hooks/useOpeningError";
 import { connectionTextErrors } from "@/lib/connectionLimits";
 
 type AuthMethod = "password" | "ssh_key" | "credential";
@@ -463,8 +463,11 @@ export function ConnectionForm({
    */
   type SubmitState = { error: string | null };
   const initialSubmitState: SubmitState = { error: null };
+  const opening = open ? `${connection?.id ?? ""}${isClone ? ":clone" : ""}` : null;
+  const beginSubmit = useOpeningCheck(opening);
   const [submitState, submitAction, isSubmitting] = useActionState<SubmitState>(
     async () => {
+      const stillOpen = beginSubmit();
       try {
         // Validate every port input that is relevant for the active
         // connection type. Empty is allowed for `local_port` only when
@@ -671,19 +674,16 @@ export function ConnectionForm({
           }
           throw err;
         }
-        onOpenChange(false);
+        if (stillOpen()) onOpenChange(false);
         return { error: null };
       } catch (err) {
-        return { error: errorMessage(err) };
+        return { error: stillOpen() ? errorMessage(err) : null };
       }
     },
     initialSubmitState,
   );
 
-  const visibleError = useOpeningError(
-    open ? `${connection?.id ?? ""}${isClone ? ":clone" : ""}` : null,
-    submitState,
-  );
+  const visibleError = useOpeningError(opening, submitState);
 
   const title = isClone
     ? "Clone Connection"
@@ -698,8 +698,18 @@ export function ConnectionForm({
     savedCredentialId && !credentials.some((c) => c.id === savedCredentialId)
       ? savedCredentialId
       : undefined;
+  // The host the key goes to, as edited: on a jump connection, its target only,
+  // never the jump host standing in for a target not typed yet.
+  const portOf = (key: PortKey, fallback: number) => parsePort(portInputs[key]).value ?? fallback;
+  const installTarget =
+    connectionType === "direct"
+      ? { host: form.host, port: portOf("port", form.port) }
+      : {
+          host: form.destination_host ?? "",
+          port: portOf("destination_port", form.destination_port ?? 22),
+        };
   const canInstallKey =
-    selectedCredential?.type === "ssh_key" && form.host.trim().length > 0;
+    selectedCredential?.type === "ssh_key" && installTarget.host.trim().length > 0;
   // The credential the install panel was opened for: picking another one in the
   // form must neither remount it mid-install nor show its result as the other's.
   const [installFor, setInstallFor] = useState<Credential | null>(null);
@@ -780,8 +790,8 @@ export function ConnectionForm({
               open
               onOpenChange={(open) => !open && setInstallFor(null)}
               credentialId={installFor.id}
-              defaultHost={form.host}
-              defaultPort={parsePort(portInputs.port).value ?? form.port}
+              defaultHost={installTarget.host}
+              defaultPort={installTarget.port}
               defaultUsername={installFor.username}
             />
           )}
@@ -1098,6 +1108,8 @@ export function ConnectionForm({
       <div className="space-y-2">
         <Label htmlFor="tags">Tags</Label>
         <TagInput
+          // A tag still being typed belongs to the item it was typed for.
+          key={opening}
           id="tags"
           value={form.tags ?? []}
           onChange={(tags) => {

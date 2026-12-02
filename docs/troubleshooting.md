@@ -11,7 +11,7 @@ Older builds showed this as `TypeError: ... window.__TAURI_INTERNALS__ is undefi
 
 - The backend could not read `data.json` (`~/.ssix/`, or `SSIX_DATA_DIR` when set). The banner names the file and the parse error.
 - `data.json` is written atomically, so a corrupt file usually means a manual edit or a bad merge in a synced repository. Fix or restore the file, then click **Retry** in each view.
-- Settings show their defaults while their load error is displayed. Fix the file and retry before changing settings.
+- Settings show their defaults while their load error is displayed, in every view. Until a retry loads them, no change to settings is saved (a layout toggle, a sidebar reorder, the Settings view), so the defaults never replace your stored settings. Fix the file and click **Retry**.
 
 ## Connection Fails Immediately
 

@@ -146,7 +146,8 @@ export function ScriptsView() {
               script={selected}
               hosts={hosts}
               steps={run?.scriptId === selected.id ? run.steps : null}
-              running={running}
+              running={running && run?.scriptId === selected.id}
+              otherRunning={running && run?.scriptId !== selected.id}
               cancelling={cancelling}
               onRun={(steps) => void runScript(selected.id, steps)}
               onCancel={() => void cancelRun()}
@@ -182,7 +183,10 @@ interface ScriptRunAreaProps {
   hosts: Connection[];
   /** This script's latest run, if it has one. */
   steps: ScriptRunStep[] | null;
+  /** This script is running. */
   running: boolean;
+  /** Another script is running; one runs at a time. */
+  otherRunning: boolean;
   cancelling: boolean;
   onRun: (steps: ScriptRunStep[]) => void;
   onCancel: () => void;
@@ -193,6 +197,7 @@ function ScriptRunArea({
   hosts,
   steps,
   running,
+  otherRunning,
   cancelling,
   onRun,
   onCancel,
@@ -271,7 +276,7 @@ function ScriptRunArea({
       <div className="flex items-center gap-2">
         <Button
           onClick={() => onRun(plan)}
-          disabled={running || plan.length === 0}
+          disabled={running || otherRunning || plan.length === 0}
           aria-busy={running}
           data-testid="script-run"
         >
@@ -291,6 +296,9 @@ function ScriptRunArea({
             <Square className="h-4 w-4 mr-1" aria-hidden="true" />
             {cancelling ? "Cancelling..." : "Cancel"}
           </Button>
+        )}
+        {otherRunning && (
+          <p className="text-sm text-muted-foreground">Another script is running.</p>
         )}
       </div>
 

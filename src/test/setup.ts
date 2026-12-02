@@ -54,6 +54,8 @@ const __windowMocks = {
   minimize: vi.fn(async () => {}),
   close: vi.fn(async () => {}),
   onResized: vi.fn(async (_cb: (...args: unknown[]) => void) => () => {}),
+  onCloseRequested: vi.fn(async (_cb: (...args: unknown[]) => unknown) => () => {}),
+  destroy: vi.fn(async () => {}),
 };
 (globalThis as unknown as { __windowMocks: typeof __windowMocks }).__windowMocks =
   __windowMocks;

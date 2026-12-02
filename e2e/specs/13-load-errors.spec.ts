@@ -3,7 +3,7 @@
  *
  * Corrupts `data.json`, reloads the app, and expects the Connections,
  * Credentials, Scripts and Settings views to show a load-error banner
- * naming the file. Restoring the file and clicking Retry brings the data back.
+ * naming the file; the settings one shows in every view. Restoring the file and clicking Retry brings the data back.
  *
  * Runs last: while the file is corrupt every backend read fails.
  */
@@ -43,6 +43,10 @@ describe("Load errors", () => {
     const message = await textContentOf(connections);
     expect(message).toContain("Could not load connections");
     expect(message).toContain("data.json is not valid SSIX data");
+    // Settings failed too, and say so in every view: nothing is saved until they load.
+    expect(await textContentOf(await browser.$(sel.settingsLoadError))).toContain(
+      "not saved until they load",
+    );
 
     await navigateTo("credentials");
     await (await browser.$(sel.credentialsLoadError)).waitForExist({ timeout: 10_000 });

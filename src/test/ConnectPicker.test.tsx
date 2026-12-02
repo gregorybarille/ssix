@@ -145,6 +145,16 @@ describe("ConnectPicker (command palette)", () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
+  it("Enter that confirms an IME composition chooses nothing", () => {
+    open();
+    const input = screen.getByRole("combobox", { name: /search connections/i });
+    fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+    // WebKit fires the confirming keydown after compositionend, with keyCode 229.
+    fireEvent.keyDown(input, { key: "Enter", keyCode: 229 });
+    expect(onConnect).not.toHaveBeenCalled();
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
   it("clicking a row connects to that row", () => {
     open();
     fireEvent.click(screen.getByText("prod-api"));

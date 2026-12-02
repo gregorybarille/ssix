@@ -202,3 +202,16 @@ describe("a first connection", () => {
     expect(useTerminalsStore.getState().tabs).toHaveLength(0);
   });
 });
+
+describe("two connects to one connection at once", () => {
+  it("give each pane its own placeholder, even in the same millisecond", () => {
+    const now = vi.spyOn(Date, "now").mockReturnValue(1_700_000_000_000);
+    invokeMock.mockImplementation(() => new Promise(() => {}));
+    void useTerminalsStore.getState().connect(conn);
+    void useTerminalsStore.getState().connect(conn);
+    const ids = useTerminalsStore.getState().tabs.flatMap((t) => t.panes.map((p) => p.sessionId));
+    now.mockRestore();
+    expect(ids).toHaveLength(2);
+    expect(new Set(ids).size).toBe(2);
+  });
+});

@@ -148,8 +148,12 @@ export function InstallKeyDialog({
   };
 
   // The form beside this panel stays live: a host corrected there is followed
-  // here, without touching the password already typed.
+  // here, without touching the password already typed. Not during an install:
+  // the panel stays on the host it installs on, and its result shows there.
+  const submittingRef = React.useRef(isSubmitting);
+  submittingRef.current = isSubmitting;
   useEffect(() => {
+    if (submittingRef.current) return;
     setHost(defaultHost ?? "");
     setPort(String(defaultPort ?? 22));
     setUsername(defaultUsername ?? "");

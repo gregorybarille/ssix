@@ -217,7 +217,9 @@ once.
   gets its own card as it finishes: success when it exits 0, otherwise
   the exit code, the signal that killed it, or the connection error, plus
   how long it took, its standard output and its standard error.
-- **Cancel** (shown while a run is going) stops every host that has not
+- One script runs at a time: while it runs, another script's **Run** is
+  off and says **Another script is running.**
+- **Cancel** (shown on the running script while it runs) stops every host that has not
   finished: the script and everything it started get SIGTERM (on Windows
   they are ended together, see below), and the
   card shows **cancelled** with the output printed so far. Hosts that had
@@ -309,7 +311,10 @@ half-written backup in the list.
 - a passphrase set while generating fills in the credential's Passphrase field,
   so saving the credential is enough to log in with the encrypted key;
   generating a key with none clears the field
-- install public key on remote hosts
+- install public key on remote hosts. From the connection form, **Install
+  on remote** fills in the host being edited (on a jump host connection, its
+  target) and follows the form until an install starts; the panel then stays
+  on the host it installs on
 - **Browse for an existing private key** via the native file picker:
   the SSH Key tab in the credential form has a folder icon next to the
   Private Key Path input that opens the OS file dialog (powered by
@@ -437,6 +442,11 @@ SSIX shows an in-app confirmation before any destructive action:
 - deleting a script
 - closing a live terminal pane
 - closing a tab whose panes still hold a live SSH session
+- closing the window (its close button, Alt+F4, Cmd+W, or Cmd+Q on macOS)
+  while an edit is not uploaded, a transfer runs or a shell is open. The
+  question names what would be lost; with none of these the window closes at
+  once. On macOS the app menu's Quit asks the window to close instead of
+  ending the app directly, so Cmd+Q goes through the same question
 
 A confirmation appears in the middle of the window and dims the app behind it,
 which waits for the answer, including an open side panel. Escape, **Cancel** or
