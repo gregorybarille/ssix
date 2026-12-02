@@ -21,7 +21,9 @@ beforeEach(() => {
   windowMocks.destroy.mockClear();
 });
 
-afterEach(() => {
+afterEach(async () => {
+  const { invoke } = await import("@tauri-apps/api/core");
+  vi.mocked(invoke).mockReset();
   useTerminalsStore.setState({ tabs: [], activeTabId: null });
   useSftpStore.setState({ edit: null, transfers: [] });
   useDialogsStore.setState({ scpBusy: false });
@@ -77,7 +79,9 @@ describe("closing the window", () => {
     });
     // Saved in the editor since the last poll: the guard polls before it decides.
     const { invoke } = await import("@tauri-apps/api/core");
-    vi.mocked(invoke).mockResolvedValueOnce({ modified: true, missing: false });
+    vi.mocked(invoke).mockImplementation(async (cmd: string) =>
+      cmd === "window_close_heard" ? undefined : { modified: true, missing: false },
+    );
     useSftpStore.setState({
       edit: { session: { edit_id: "e1" }, modified: false, missing: false, saving: false } as EditState,
     });

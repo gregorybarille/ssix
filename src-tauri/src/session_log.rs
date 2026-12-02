@@ -11,7 +11,9 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{sync_channel, SyncSender, TrySendError};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc::{channel, Sender};
+use std::sync::Arc;
 use std::thread;
 
 use crate::logs::now_ms;
@@ -195,15 +197,25 @@ impl<W: Write> SessionLog<W> {
     }
 }
 
-/// Writes a log may have waiting. A folder that stops answering (a network
-/// mount) then stops the log after [`STALL`], not the terminal for good, and
-/// holds this much at most:
-/// output comes in pieces of up to 256 KB, so 8 MB a session.
-const QUEUE_LEN: usize = 32;
+/// Bytes a log may have waiting. Counted in bytes, not writes: a keystroke's
+/// echo is a write of a few bytes, so a short stall of the folder (a synced
+/// folder, a busy disk) is taken up whole. A folder that stops answering, or
+/// keeps falling behind, stops the log once this much waits, and never holds
+/// up the terminal.
+const QUEUE_BYTES: usize = 8 << 20;
 
 pub enum LogEntry {
     Output(Vec<u8>),
     Note(String),
+}
+
+impl LogEntry {
+    fn len(&self) -> usize {
+        match self {
+            LogEntry::Output(bytes) => bytes.len(),
+            LogEntry::Note(text) => text.len(),
+        }
+    }
 }
 
 /// What the log's own thread has to say.
@@ -215,7 +227,9 @@ pub enum LogEvent {
 /// A session log created and written on a thread of its own, so a log folder
 /// that hangs never holds up the shell's output.
 pub struct LogWriter {
-    queue: SyncSender<LogEntry>,
+    queue: Sender<LogEntry>,
+    /// Bytes sent and not yet written.
+    waiting: Arc<AtomicUsize>,
 }
 
 impl LogWriter {
@@ -228,7 +242,9 @@ impl LogWriter {
         open: impl FnOnce() -> Result<SessionLog<W>, String> + Send + 'static,
         report: impl Fn(LogEvent) + Send + 'static,
     ) -> Self {
-        let (queue, entries) = sync_channel(QUEUE_LEN);
+        let (queue, entries) = channel::<LogEntry>();
+        let waiting = Arc::new(AtomicUsize::new(0));
+        let written_out = waiting.clone();
         thread::spawn(move || {
             let mut log = match open() {
                 Ok(log) => log,
@@ -236,46 +252,35 @@ impl LogWriter {
             };
             report(LogEvent::Opened(log.path().to_path_buf()));
             for entry in entries {
+                let len = entry.len();
                 let written = match entry {
                     LogEntry::Output(bytes) => log.append(&bytes),
                     LogEntry::Note(text) => log.note(&text),
                 };
+                written_out.fetch_sub(len, Ordering::Relaxed);
                 if let Err(e) = written {
                     let reason = format!("writing {} failed: {}", log.path().display(), e);
                     return report(LogEvent::Stopped(reason));
                 }
             }
         });
-        Self { queue }
+        Self { queue, waiting }
     }
 
-    /// Queue `entry`. A full queue is waited on for up to [`STALL`], as the
-    /// terminal waited on a slow disk before; only a folder that takes nothing
-    /// for that long stops the log. `Err` once the log has stopped, with the
+    /// Queue `entry` without waiting. `Err` once the log has stopped, with the
     /// reason when nobody has given it yet.
-    pub fn send(&self, mut entry: LogEntry) -> Result<(), Option<String>> {
-        let deadline = std::time::Instant::now() + STALL;
-        loop {
-            match self.queue.try_send(entry) {
-                Ok(()) => return Ok(()),
-                Err(TrySendError::Full(back)) if std::time::Instant::now() < deadline => {
-                    entry = back;
-                    thread::sleep(std::time::Duration::from_millis(5));
-                }
-                Err(TrySendError::Full(_)) => {
-                    return Err(Some(
-                        "the log folder is not keeping up, so logging stopped".to_string(),
-                    ))
-                }
-                // The log's thread has said why.
-                Err(TrySendError::Disconnected(_)) => return Err(None),
-            }
+    pub fn send(&self, entry: LogEntry) -> Result<(), Option<String>> {
+        let len = entry.len();
+        if self.waiting.load(Ordering::Relaxed) + len > QUEUE_BYTES {
+            return Err(Some(
+                "the log folder is not keeping up, so logging stopped".to_string(),
+            ));
         }
+        self.waiting.fetch_add(len, Ordering::Relaxed);
+        // Gone: the log's thread has said why.
+        self.queue.send(entry).map_err(|_| None)
     }
 }
-
-/// How long a full log queue holds up the terminal before the log stops.
-const STALL: std::time::Duration = std::time::Duration::from_secs(2);
 
 #[cfg(test)]
 mod tests {
@@ -441,15 +446,50 @@ mod tests {
             },
             |_| {},
         );
-        for _ in 0..QUEUE_LEN * 4 {
+        for _ in 0..128 {
             writer.send(LogEntry::Output(b"x".to_vec())).unwrap();
         }
         drop(writer);
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        while written.lock().unwrap().len() < QUEUE_LEN * 4 {
+        while written.lock().unwrap().len() < 128 {
             assert!(std::time::Instant::now() < deadline, "the log lost output");
             thread::sleep(std::time::Duration::from_millis(10));
         }
+    }
+
+    /// A folder that takes every write, slowly (a share over a slow link).
+    struct Slow;
+
+    impl Write for Slow {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            thread::sleep(std::time::Duration::from_millis(30));
+            Ok(buf.len())
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_slow_log_folder_never_slows_the_terminal() {
+        let writer = LogWriter::start_with(
+            || {
+                Ok(SessionLog {
+                    file: Slow,
+                    path: PathBuf::from("slow.log"),
+                })
+            },
+            |_| {},
+        );
+        let started = std::time::Instant::now();
+        for _ in 0..100 {
+            writer.send(LogEntry::Output(b"typed".to_vec())).unwrap();
+        }
+        assert!(
+            started.elapsed() < std::time::Duration::from_millis(500),
+            "the terminal waited {:?} for the log",
+            started.elapsed()
+        );
     }
 
     #[test]
@@ -477,7 +517,7 @@ mod tests {
         let (done, finished) = channel();
         thread::spawn(move || {
             let stopped =
-                (0..QUEUE_LEN * 2).find_map(|_| writer.send(LogEntry::Output(b"x".to_vec())).err());
+                (0..64).find_map(|_| writer.send(LogEntry::Output(vec![b'x'; 256 << 10])).err());
             done.send((stopped, writer)).unwrap();
         });
         let (stopped, writer) = finished

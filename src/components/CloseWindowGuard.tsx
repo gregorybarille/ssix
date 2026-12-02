@@ -46,6 +46,8 @@ export function CloseWindowGuard() {
       try {
         const { getCurrentWindow } = await import("@tauri-apps/api/window");
         const off = await getCurrentWindow().onCloseRequested(async (event) => {
+          // Heard, first thing: a page that is alive keeps the say (`window_close.rs`).
+          void invoke("window_close_heard").catch(() => {});
           try {
             // The editor may have saved since the last poll, two seconds ago.
             await useSftpStore.getState().pollEdit();
@@ -55,9 +57,6 @@ export function CloseWindowGuard() {
             setRisks(found);
           } catch {
             // A window that cannot be closed is worse: let it close.
-          } finally {
-            // Heard: a page that is alive keeps the say (see `window_close.rs`).
-            void invoke("window_close_heard").catch(() => {});
           }
         });
         if (cancelled) off();
