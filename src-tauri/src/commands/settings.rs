@@ -161,7 +161,8 @@ mod tests {
             let saved = save_settings_sync(
                 AppSettings {
                     font_size: 16,
-                    session_log_dir: Some("/var/tmp/logs".into()),
+                    // Absolute on every system, as the folder must be.
+                    session_log_dir: Some(std::env::temp_dir().join("logs").display().to_string()),
                     ..seen.clone()
                 },
                 Some(seen.clone()),

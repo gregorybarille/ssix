@@ -1475,12 +1475,10 @@ mod live {
         keys.push(known.clone());
         let agent = start_agent(keys);
         with_password_session(|session| authorize(session, &known));
-
-        let session = unauthenticated_session();
-        let error = authenticate_via(&session, &username(), None, &debug(), Some(&agent.socket))
-            .unwrap_err()
-            .into_message();
-        assert!(error.contains("so the others were never tried"), "{error}");
+        // Unpinned, this agent is cut off before the known key, as
+        // `live_agent_login_cut_off_by_too_many_refused_keys_is_not_retried`
+        // shows. Not repeated here: each cut-off counts toward sshd's
+        // `PerSourcePenalties`, which would turn the next tests away.
 
         let pinned = fingerprint(&known.blob());
         let session = unauthenticated_session();
