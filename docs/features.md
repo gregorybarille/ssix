@@ -23,10 +23,10 @@ Each shell-capable connection can also define:
 
 - `login_command`
 - `remote_path`, the folder a shell starts in (`~` and `~/...` are the login folder) before `login_command` runs
-- tags
+- tags, at most 64 of 64 characters each
 - color accent
 - verbosity level (see [Diagnostics](#diagnostics))
-- extra SSH arguments
+- extra SSH arguments, at most 1024 characters
 - a proxy command (see below)
 - SSH agent forwarding (see [Authentication](auth.md), which also covers agent login, keyboard-interactive prompts and FIDO2 keys)
 
@@ -297,8 +297,13 @@ half-written backup in the list.
 
 - generate keypairs
 - choose storage mode for generated keys. A custom path must be absolute (`~` is
-  not expanded), and generating is refused if that file or `<path>.pub` exists. A
-  folder SSIX has to create gets mode 700; one that exists keeps its mode
+  not expanded), and generating is refused if that file or `<path>.pub` exists, a
+  link included, even one whose target is gone. A
+  folder SSIX has to create gets mode 700; one that exists keeps its mode. Each
+  file is created exclusively and written in place, never through a temp file, so
+  a crash leaves no hidden copy of the private key; if the `.pub` cannot be
+  written, the private key is removed again. A comment with a control character
+  is refused, since a newline would split the public key
 - a passphrase set while generating fills in the credential's Passphrase field,
   so saving the credential is enough to log in with the encrypted key;
   generating a key with none clears the field

@@ -70,6 +70,7 @@ import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { useDialogsStore } from "@/store/useDialogsStore";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { useOpeningError } from "@/hooks/useOpeningError";
+import { connectionTextErrors } from "@/lib/connectionLimits";
 
 type AuthMethod = "password" | "ssh_key" | "credential";
 
@@ -307,6 +308,8 @@ export function ConnectionForm({
     | "credential_id"
     | "folder"
     | "bind_address"
+    | "tags"
+    | "extra_args"
     | `inline_${CredentialFieldKey}`;
   const { fieldErrors, setFieldErrors, clearFieldError } = useFieldErrors<FieldKey>();
 
@@ -552,6 +555,7 @@ export function ConnectionForm({
         if (showsFolder && parsedFolder.error) {
           newFieldErrors.folder = parsedFolder.error;
         }
+        Object.assign(newFieldErrors, connectionTextErrors(formWithPorts));
         if (Object.keys(newFieldErrors).length > 0) {
           setFieldErrors(newFieldErrors);
           throw new Error("Please fix the highlighted fields");
@@ -1096,10 +1100,14 @@ export function ConnectionForm({
         <TagInput
           id="tags"
           value={form.tags ?? []}
-          onChange={(tags) => setForm({ ...form, tags })}
+          onChange={(tags) => {
+            setForm({ ...form, tags });
+            clearFieldError("tags");
+          }}
           placeholder="Press Enter or comma to add a tag"
-          aria-describedby="tags-hint"
+          aria-describedby={fieldErrors.tags ? "tags-error" : "tags-hint"}
         />
+        <FieldError id="tags-error" message={fieldErrors.tags} />
         <p id="tags-hint" className="text-xs text-muted-foreground">
           Used for filtering — matches in the Connections search box.
         </p>
@@ -1161,9 +1169,14 @@ export function ConnectionForm({
           id="extra_args"
           placeholder="-C (compression)"
           value={form.extra_args ?? ""}
-          onChange={(e) => setForm({ ...form, extra_args: e.target.value })}
+          onChange={(e) => {
+            setForm({ ...form, extra_args: e.target.value });
+            clearFieldError("extra_args");
+          }}
           aria-describedby="extra_args-hint"
+          {...invalidAria(fieldErrors.extra_args, "extra_args-error")}
         />
+        <FieldError id="extra_args-error" message={fieldErrors.extra_args} />
         <p id="extra_args-hint" className="text-xs text-muted-foreground">
           Pass extra flags to the SSH session (e.g. <code>-C</code> to enable
           compression). Unknown flags are ignored.

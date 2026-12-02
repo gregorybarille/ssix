@@ -7,6 +7,39 @@ use std::time::SystemTime;
 
 static DATA_LOCK: Mutex<()> = Mutex::new(());
 
+const LOCK_RETRY: std::time::Duration = std::time::Duration::from_millis(20);
+/// Two seconds in all.
+const LOCK_TRIES: usize = 100;
+
+/// Holds off another instance of the app while this one reads `path`, changes
+/// it and writes it back: an in-process `Mutex` is this process's only. The lock
+/// is on a file beside `path`, which is itself replaced by every save. `None`
+/// where the file cannot be made or locked, or the other instance holds it for
+/// longer than its few milliseconds (stopped, or on a disk that hangs): the
+/// caller then goes ahead as it did before there was a lock.
+pub(crate) fn lock_across_instances(path: &Path) -> Option<fs::File> {
+    let file = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(path.with_extension("lock"))
+        .ok()?;
+    for _ in 0..LOCK_TRIES {
+        match file.try_lock() {
+            Ok(()) => return Some(file),
+            Err(fs::TryLockError::WouldBlock) => std::thread::sleep(LOCK_RETRY),
+            Err(fs::TryLockError::Error(_)) => return None,
+        }
+    }
+    None
+}
+
+/// `DATA_LOCK`, then the lock another instance takes for `data.json`.
+fn lock_data() -> Result<(std::sync::MutexGuard<'static, ()>, Option<fs::File>), String> {
+    let guard = DATA_LOCK.lock().map_err(|e| e.to_string())?;
+    Ok((guard, lock_across_instances(&get_data_path())))
+}
+
 /// Parsed copy of the last `data.json` read or written, keyed by the path
 /// and the file's mtime so a hand-edited or rotated file is noticed on the
 /// next load. Guarded by `DATA_LOCK` (never accessed without it).
@@ -254,7 +287,7 @@ fn restrict_file(_path: &Path) -> Result<(), String> {
 /// is no schema bump for it, as the shape does not change and the check is
 /// cheap, so a restored old backup or a hand edit is caught too.
 pub fn persist_migrations() -> Result<bool, String> {
-    let _guard = DATA_LOCK.lock().map_err(|e| e.to_string())?;
+    let _guard = lock_data()?;
     let Some(mut data) = read_data_file(&get_data_path())? else {
         return Ok(false);
     };
@@ -420,6 +453,7 @@ fn save_data_unlocked(data: &AppData) -> Result<(), String> {
 /// by backups, which copy and replace the file as raw bytes.
 pub(crate) fn with_data_file_locked<T>(f: impl FnOnce() -> T) -> T {
     let _guard = DATA_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _instances = lock_across_instances(&get_data_path());
     let result = f();
     *DATA_CACHE.lock().unwrap_or_else(|e| e.into_inner()) = None;
     result
@@ -432,7 +466,7 @@ pub fn with_data_mut<R, F>(mutator: F) -> Result<R, String>
 where
     F: FnOnce(&mut AppData) -> Result<R, String>,
 {
-    let _guard = DATA_LOCK.lock().map_err(|e| e.to_string())?;
+    let _guard = lock_data()?;
     let (mut data, stored_version) = load_data_unlocked()?;
     if stored_version > crate::models::CURRENT_SCHEMA_VERSION {
         return Err(format!(
@@ -519,6 +553,31 @@ mod tests {
             assert!(persist_migrations().unwrap());
             assert!(!fs::read_to_string(get_data_path()).unwrap().contains(".."));
             assert!(!persist_migrations().unwrap());
+        });
+    }
+
+    /// Another instance holding the data lock (as during its own save) makes
+    /// a change here wait, so neither drops what the other wrote.
+    #[test]
+    fn a_change_waits_for_another_instance_to_finish_its_save() {
+        test_support::with_isolated_data_dir(|| {
+            let other_instance = lock_across_instances(&get_data_path()).expect("a lock");
+            let (done, finished) = std::sync::mpsc::channel();
+            let change = std::thread::spawn(move || {
+                with_data_mut(|_| Ok(())).unwrap();
+                done.send(()).unwrap();
+            });
+            assert!(
+                finished
+                    .recv_timeout(std::time::Duration::from_millis(200))
+                    .is_err(),
+                "the change did not wait"
+            );
+            drop(other_instance);
+            finished
+                .recv_timeout(std::time::Duration::from_secs(10))
+                .unwrap();
+            change.join().unwrap();
         });
     }
 

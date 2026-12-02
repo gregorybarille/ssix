@@ -7,7 +7,7 @@ import { detectPlatform } from "@/lib/platform";
 // setting and refused with it.
 
 // Rust's `char::is_control`: the C0 and C1 control characters.
-const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
+export const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 
 function absolute(path: string): boolean {
   return detectPlatform() === "windows" ? /^([A-Za-z]:[\\/]|\\\\)/.test(path) : path.startsWith("/");

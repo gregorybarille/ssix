@@ -187,6 +187,25 @@ fn validate_option_text(label: &str, value: Option<&str>, max: usize) -> Result<
     Ok(())
 }
 
+/// The most tags a connection holds, and the longest tag, in characters.
+const MAX_TAGS: usize = 64;
+const MAX_TAG_CHARS: usize = 64;
+
+/// Limits on the free-text fields with no other rule, mirrored by
+/// `connectionTextErrors` in `src/lib/connectionLimits.ts`.
+fn validate_look_and_args(f: &ConnectionFields) -> Result<(), String> {
+    validate_option_text("Color", f.color.as_deref(), 32)?;
+    validate_option_text("Additional SSH arguments", f.extra_args.as_deref(), 1024)?;
+    let tags = normalize_tags(f.tags.clone());
+    if tags.len() > MAX_TAGS {
+        return Err(format!("A connection can have at most {MAX_TAGS} tags"));
+    }
+    for tag in &tags {
+        validate_option_text("A tag", Some(tag), MAX_TAG_CHARS)?;
+    }
+    Ok(())
+}
+
 /// The hosts and ports a kind adds to the top-level ones, which
 /// `validate_connection_fields` already checks.
 fn validate_connection_kind(kind: &ConnectionKind) -> Result<(), String> {
@@ -375,6 +394,7 @@ pub(crate) fn check_connection(
     validate_connection_fields(&f.name, &f.host, f.port)?;
     validate_connection_kind(&f.kind)?;
     f.advanced.validate()?;
+    validate_look_and_args(f)?;
     f.proxy_command = normalize_optional_text(f.proxy_command.take());
     if let Some(command) = &f.proxy_command {
         crate::proxy::validate(command)?;
@@ -732,6 +752,37 @@ mod tests {
             },
         ] {
             assert!(invalid.validate().is_err(), "{invalid:?}");
+        }
+    }
+
+    #[test]
+    fn color_extra_args_and_tags_have_length_limits() {
+        let ok = |f: &ConnectionFields| validate_look_and_args(f);
+        let mut f = direct_fields(None);
+        f.color = Some("blue".into());
+        f.extra_args = Some("-C ".repeat(300));
+        // Counted after trimming and merging duplicates.
+        f.tags = (0..64)
+            .map(|i| format!("t{i}"))
+            .chain(["T0".into(), " ".into()])
+            .collect();
+        f.tags.push("x".repeat(64));
+        f.tags.remove(63);
+        assert_eq!(ok(&f), Ok(()));
+
+        for change in [
+            (|f: &mut ConnectionFields| f.color = Some("c".repeat(33)))
+                as fn(&mut ConnectionFields),
+            |f| f.extra_args = Some("a".repeat(1025)),
+            |f| f.extra_args = Some("-C\n-v".into()),
+            |f| f.tags.push("one too many".into()),
+            |f| f.tags = vec!["y".repeat(65)],
+            |f| f.tags = vec!["a\u{7}b".into()],
+        ] {
+            let mut bad = direct_fields(None);
+            bad.tags = f.tags.clone();
+            change(&mut bad);
+            assert!(ok(&bad).is_err(), "{bad:?}");
         }
     }
 

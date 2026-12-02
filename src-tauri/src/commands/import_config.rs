@@ -216,8 +216,13 @@ impl ImportEnv {
 
     /// This environment for importing the file at `path`.
     fn for_file(&self, path: &Path) -> Self {
+        // A symlink or a `..` still names the file connecting reads.
+        let same = match (path.canonicalize(), self.live_config.canonicalize()) {
+            (Ok(a), Ok(b)) => a == b,
+            _ => path == self.live_config,
+        };
         Self {
-            store_alias: path == self.live_config,
+            store_alias: same,
             ..self.clone()
         }
     }
@@ -2671,6 +2676,41 @@ mod tests {
             f.import("Host web\n  User u\nHost *\n  HostName %h.corp.example.com\n");
             assert_eq!(stored("web").host, "web");
             assert_eq!(connects_to(&f, "web"), "web.corp.example.com");
+        });
+    }
+
+    #[test]
+    fn the_live_config_named_another_way_is_still_the_live_config() {
+        with_isolated_data_dir(|| {
+            let f = Fixture::live();
+            f.write_config("Host web\n  User u\nHost *\n  HostName %h.corp.example.com\n");
+            let mut paths = vec![f.home.0.join(".ssh/../.ssh/config")];
+            #[cfg(unix)]
+            {
+                let link = f.home.0.join("linked-config");
+                std::os::unix::fs::symlink(&f.env.live_config, &link).unwrap();
+                paths.push(link);
+            }
+            for path in paths {
+                let path = path.to_string_lossy().into_owned();
+                let preview = preview_sync(Some(&path), &f.env).unwrap();
+                let keys = vec![item(&preview, "web").key.clone()];
+                apply_sync(
+                    &ImportApplyInput {
+                        path: Some(path.clone()),
+                        keys,
+                    },
+                    &f.env,
+                )
+                .unwrap();
+                assert_eq!(stored("web").host, "web", "{path}");
+                with_data_mut(|data| {
+                    data.connections.clear();
+                    data.credentials.clear();
+                    Ok(())
+                })
+                .unwrap();
+            }
         });
     }
 

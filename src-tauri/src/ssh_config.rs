@@ -667,6 +667,8 @@ fn expand_include(arg: &str, home: &Path) -> Result<Vec<PathBuf>, String> {
         expand_tilde(arg, home).ok_or_else(|| "~user paths are not supported".to_string())?;
     // Joining an absolute path replaces what is before it.
     let anchored = home.join(".ssh").join(expanded);
+    // `conf.d/*/` matches folders only, as in glob(3); the components drop the `/`.
+    let folders_only = arg.ends_with('/');
 
     let mut current = vec![PathBuf::new()];
     let mut components = anchored.components().peekable();
@@ -679,7 +681,7 @@ fn expand_include(arg: &str, home: &Path) -> Result<Vec<PathBuf>, String> {
             continue;
         }
         // Only a folder can hold the parts that follow.
-        let last = components.peek().is_none();
+        let last = components.peek().is_none() && !folders_only;
         let mut next = Vec::new();
         for dir in &current {
             let Ok(entries) = fs::read_dir(dir) else {
@@ -1778,6 +1780,17 @@ mod tests {
         let config = ParsedConfig::read(&main, &home.0).unwrap();
         assert_eq!(aliases(&config), ["yes"]);
         assert_eq!(config.notices.len(), 1);
+        assert!(!config.unapplied, "ssh applies this config in full");
+    }
+
+    #[test]
+    fn a_glob_ending_in_a_slash_matches_folders_only_and_reads_nothing() {
+        let home = TempHome::new();
+        home.write(".ssh/conf.d/sub/file", "Host no\n");
+        home.write(".ssh/conf.d/file", "Host neither\n");
+        let main = home.write(".ssh/config", "Include conf.d/*/\nHost web\n");
+        let config = ParsedConfig::read(&main, &home.0).unwrap();
+        assert_eq!(aliases(&config), ["web"]);
         assert!(!config.unapplied, "ssh applies this config in full");
     }
 

@@ -25,7 +25,7 @@ markers are never taken as a password or passphrase.
 A password or token inside a URL remote is also left out of what the Git Sync view
 shows: the remote in the status, the steps of a sync, and git's error messages.
 
-Scripts and snippets are exported exactly as written, so keep secrets out of them.
+A connection's proxy command, login command and extra SSH arguments, and scripts and snippets, are exported exactly as written, so keep secrets out of them. SSIX cannot tell a token in `sshpass -p …` from any other text, and leaving these fields out would change where a snapshot copied back connects.
 
 For a full local copy that includes the secrets, use [Local Backups](features.md#local-backups) instead.
 

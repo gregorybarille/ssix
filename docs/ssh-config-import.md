@@ -32,7 +32,7 @@ target, because `ssh -L` does not read it for those either.
 
 ## What is read
 
-An import of `~/.ssh/config` stores each host, jump host and forward's SSH server
+An import of `~/.ssh/config`, or of a path that leads to it through a symlink or `..`, stores each host, jump host and forward's SSH server
 by its alias. Connecting looks the alias up in that file, so `HostName` applies
 once, as with `ssh`. Storing the expanded name would apply it twice: with `Host *`
 and `HostName %h.corp.example.com`, `web` would go to
