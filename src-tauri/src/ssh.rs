@@ -306,9 +306,10 @@ pub(crate) fn control_channel() -> Result<(SessionHandle, ControlRx), String> {
     ))
 }
 
-/// Readiness waiting. On Unix a worker blocks in `poll(2)` on the SSH socket
-/// and a wake pipe; the command layer writes a byte to the pipe when it
-/// queues input. Windows falls back to a short sleep.
+/// Readiness waiting. A worker blocks in `poll(2)` (`WSAPoll` on Windows) on
+/// the SSH socket and a wake pipe; the command layer writes a byte to the pipe
+/// when it queues input. On Windows the pipe is a loopback UDP socket, since
+/// `WSAPoll` takes only sockets.
 #[cfg(unix)]
 pub(crate) mod wake {
     use std::io::{self, Read, Write};
@@ -418,36 +419,159 @@ pub(crate) mod wake {
 #[cfg(windows)]
 pub(crate) mod wake {
     use std::io;
+    use std::net::UdpSocket;
     use std::os::windows::io::{AsRawSocket, RawSocket};
     use std::time::Duration;
 
     pub type Fd = RawSocket;
 
-    pub struct Waker;
-    pub struct WakeReceiver;
+    /// One loopback UDP socket connected to itself: a datagram sent on it makes
+    /// it readable, as a byte in the pipe does on Unix. `None` when it could not
+    /// be made: a wait that holds it is then cut to 5 ms, as all waits were
+    /// before, so a session still starts where loopback UDP is refused.
+    pub struct Waker(pub(super) Option<UdpSocket>);
+    pub struct WakeReceiver(pub(super) Option<UdpSocket>);
+
+    /// `INVALID_SOCKET` in `winsock2.h`: what a missing wake socket stands as.
+    const NO_SOCKET: Fd = !0;
+    /// How often a wait without a wake socket looks again.
+    const NO_WAKE_STEP: Duration = Duration::from_millis(5);
+
+    fn udp_pair() -> io::Result<(UdpSocket, UdpSocket)> {
+        let socket = UdpSocket::bind("127.0.0.1:0")?;
+        socket.connect(socket.local_addr()?)?;
+        socket.set_nonblocking(true)?;
+        Ok((socket.try_clone()?, socket))
+    }
 
     pub fn pair() -> io::Result<(Waker, WakeReceiver)> {
-        Ok((Waker, WakeReceiver))
+        Ok(match udp_pair() {
+            Ok((send, receive)) => (Waker(Some(send)), WakeReceiver(Some(receive))),
+            Err(_) => (Waker(None), WakeReceiver(None)),
+        })
     }
 
     impl Waker {
-        pub fn wake(&self) {}
+        pub fn wake(&self) {
+            // A full buffer already guarantees a wake-up; ignore WouldBlock.
+            if let Some(socket) = &self.0 {
+                let _ = socket.send(&[1u8]);
+            }
+        }
+    }
+
+    /// On Unix the closed pipe reads as readable, so a worker whose handles are
+    /// all gone wakes and finds its queue disconnected. Same here.
+    impl Drop for Waker {
+        fn drop(&mut self) {
+            self.wake();
+        }
     }
 
     impl WakeReceiver {
         pub fn fd(&self) -> Fd {
-            0
+            self.0
+                .as_ref()
+                .map_or(NO_SOCKET, |socket| socket.as_raw_socket())
         }
-        pub fn drain(&self) {}
+
+        pub fn drain(&self) {
+            let mut buf = [0u8; 64];
+            if let Some(socket) = &self.0 {
+                while socket.recv(&mut buf).is_ok() {}
+            }
+        }
     }
 
     pub fn fd_of<T: AsRawSocket>(t: &T) -> Fd {
         t.as_raw_socket()
     }
 
-    /// No readiness notification on Windows yet: poll at a short interval.
-    pub fn wait_ready(_readable: &[Fd], _writable: &[Fd], timeout: Duration) {
-        std::thread::sleep(timeout.min(Duration::from_millis(5)));
+    #[repr(C)]
+    struct WsaPollFd {
+        fd: usize,
+        events: i16,
+        revents: i16,
+    }
+    /// From `winsock2.h`. `WSAPoll` refuses `POLLPRI`, and reports the last
+    /// three whether asked or not.
+    const POLLRDNORM: i16 = 0x0100;
+    const POLLWRNORM: i16 = 0x0010;
+    const POLLERR: i16 = 0x0001;
+    const POLLHUP: i16 = 0x0002;
+    const POLLNVAL: i16 = 0x0004;
+    #[link(name = "ws2_32")]
+    extern "system" {
+        fn WSAPoll(fds: *mut WsaPollFd, count: u32, timeout: i32) -> i32;
+    }
+
+    /// `WSAPoll` on the sockets: whether one is ready, `None` when it failed.
+    ///
+    /// A hang-up alone does not make a socket that is only waited on for
+    /// writing ready. Winsock reports one when the peer has only stopped
+    /// sending, which `poll(2)` does not for `POLLOUT`, and a loop with that
+    /// socket's sending blocked would wake at once on every turn.
+    fn poll(readable: &[Fd], writable: &[Fd], timeout: Duration) -> Option<bool> {
+        let with = |events| {
+            move |&fd: &Fd| WsaPollFd {
+                fd: fd as usize,
+                events,
+                revents: 0,
+            }
+        };
+        let mut polls: Vec<_> = readable
+            .iter()
+            .map(with(POLLRDNORM))
+            .chain(writable.iter().map(with(POLLWRNORM)))
+            .collect();
+        let ms = timeout.as_millis().min(i32::MAX as u128) as i32;
+        // SAFETY: `polls` is a valid, initialised array that outlives the
+        // call, and the count matches its length.
+        if unsafe { WSAPoll(polls.as_mut_ptr(), polls.len() as u32, ms) } < 0 {
+            return None;
+        }
+        Some(polls.iter().any(|p| {
+            let counts = p.events | POLLERR | POLLNVAL;
+            let counts = if p.events == POLLRDNORM {
+                counts | POLLHUP
+            } else {
+                counts
+            };
+            p.revents & counts != 0
+        }))
+    }
+
+    /// Block until one of `readable` can be read, one of `writable` can be
+    /// written, or `timeout` elapses.
+    pub fn wait_ready(readable: &[Fd], writable: &[Fd], timeout: Duration) {
+        let started = std::time::Instant::now();
+        let no_wake = readable.contains(&NO_SOCKET);
+        let readable: Vec<Fd> = readable
+            .iter()
+            .copied()
+            .filter(|&fd| fd != NO_SOCKET)
+            .collect();
+        let timeout = if no_wake {
+            timeout.min(NO_WAKE_STEP)
+        } else {
+            timeout
+        };
+        if readable.is_empty() && writable.is_empty() {
+            // `WSAPoll` refuses an empty list; `poll(2)` sleeps.
+            std::thread::sleep(timeout);
+            return;
+        }
+        match poll(&readable, writable, timeout) {
+            Some(true) => {}
+            // Woken by a hang-up that does not count: sleep out what is left,
+            // at most 5 ms, as every wait did before.
+            Some(false) => {
+                std::thread::sleep(timeout.saturating_sub(started.elapsed()).min(NO_WAKE_STEP))
+            }
+            // It fails at once (a socket closed under the wait, say): a short
+            // sleep keeps a loop that calls it again from spinning.
+            None => std::thread::sleep(timeout.min(NO_WAKE_STEP)),
+        }
     }
 
     pub fn wait_readable(fds: &[Fd], timeout: Duration) {
@@ -473,25 +597,7 @@ pub(crate) mod wake {
 
     /// Whether a send on `fd` can go out now (or would fail), without waiting.
     pub fn is_writable(fd: Fd) -> bool {
-        #[repr(C)]
-        struct WsaPollFd {
-            fd: usize,
-            events: i16,
-            revents: i16,
-        }
-        const POLLWRNORM: i16 = 0x0010;
-        #[link(name = "ws2_32")]
-        extern "system" {
-            fn WSAPoll(fds: *mut WsaPollFd, count: u32, timeout: i32) -> i32;
-        }
-        let mut poll = WsaPollFd {
-            fd: fd as usize,
-            events: POLLWRNORM,
-            revents: 0,
-        };
-        // SAFETY: `poll` is a valid one-element array that outlives the call,
-        // and a timeout of 0 returns at once.
-        unsafe { WSAPoll(&mut poll, 1, 0) > 0 }
+        poll(&[], &[fd], Duration::ZERO) == Some(true)
     }
 
     /// End the connection behind `fd` both ways, keeping the socket open for
@@ -2300,17 +2406,19 @@ mod tests {
     }
 
     /// A queued message must wake a worker parked in `wait_readable`
-    /// immediately rather than after the full timeout.
-    #[cfg(unix)]
+    /// immediately rather than after the full timeout, and with nothing queued
+    /// the worker sleeps the whole timeout (on every system: Windows used to
+    /// wake every 5 ms).
     #[test]
     fn wake_pipe_interrupts_wait_readable() {
         let (handle, control) = control_channel().unwrap();
         let fds = [control.wake.fd()];
 
-        // Nothing queued: the wait runs to its (short) timeout.
+        // Nothing queued: the wait runs to its timeout. The margin is for
+        // Windows, whose waits can end a timer tick (15.6 ms) early.
         let start = Instant::now();
-        wake::wait_readable(&fds, Duration::from_millis(30));
-        assert!(start.elapsed() >= Duration::from_millis(25));
+        wake::wait_readable(&fds, Duration::from_millis(100));
+        assert!(start.elapsed() >= Duration::from_millis(50));
 
         // Queue from another thread after a delay; the wait must return early.
         // The handle is returned from the thread so it stays alive: dropping
@@ -2331,8 +2439,8 @@ mod tests {
         control.wake.drain();
         // Drained pipe: a wait with no pending wake times out again.
         let start = Instant::now();
-        wake::wait_readable(&fds, Duration::from_millis(30));
-        assert!(start.elapsed() >= Duration::from_millis(25));
+        wake::wait_readable(&fds, Duration::from_millis(100));
+        assert!(start.elapsed() >= Duration::from_millis(50));
     }
 
     /// Write all of `data` to a non-blocking writer, giving up after 10 s
@@ -2372,8 +2480,111 @@ mod tests {
         assert_eq!(control.unacked_output.load(Ordering::SeqCst), 70);
         handle.ack_output(u64::MAX);
         assert_eq!(control.unacked_output.load(Ordering::SeqCst), 0);
-        #[cfg(unix)]
         assert!(wake::is_readable(control.wake.fd()));
+    }
+
+    /// A worker whose handles are all gone wakes at once and finds its queue
+    /// disconnected, instead of sleeping out its wait.
+    #[test]
+    fn dropping_every_handle_wakes_the_worker() {
+        let (handle, control) = control_channel().unwrap();
+        let dropper = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(20));
+            drop(handle);
+        });
+        let start = Instant::now();
+        wake::wait_readable(&[control.wake.fd()], Duration::from_secs(5));
+        assert!(
+            start.elapsed() < Duration::from_secs(2),
+            "the drop did not wake it"
+        );
+        dropper.join().unwrap();
+        assert!(matches!(
+            control.rx.try_recv(),
+            Err(TryRecvError::Disconnected)
+        ));
+    }
+
+    /// What every session loop relies on: a quiet socket keeps the wait to its
+    /// timeout, one with something to read ends it, and so does room to write.
+    #[test]
+    fn a_wait_ends_when_a_socket_is_ready_and_not_before() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let (server, _) = listener.accept().unwrap();
+        server.set_nonblocking(true).unwrap();
+        let fd = wake::fd_of(&server);
+        let lasts = |wait: &dyn Fn()| {
+            let start = Instant::now();
+            wait();
+            start.elapsed()
+        };
+
+        let quiet = lasts(&|| wake::wait_readable(&[fd], Duration::from_millis(100)));
+        assert!(quiet >= Duration::from_millis(50), "woke after {quiet:?}");
+        assert!(!wake::is_readable(fd));
+        // Nothing to wait on is a plain sleep, as `poll(2)` makes it.
+        let none = lasts(&|| wake::wait_ready(&[], &[], Duration::from_millis(100)));
+        assert!(none >= Duration::from_millis(50), "woke after {none:?}");
+
+        client.write_all(b"x").unwrap();
+        let ready = lasts(&|| wake::wait_readable(&[fd], Duration::from_secs(5)));
+        assert!(ready < Duration::from_secs(2), "waited {ready:?}");
+        assert!(wake::is_readable(fd));
+
+        let room = lasts(&|| wake::wait_writable(fd, Duration::from_secs(5)));
+        assert!(room < Duration::from_secs(2), "waited {room:?}");
+        assert!(wake::is_writable(fd));
+    }
+
+    /// A socket whose sending is blocked and whose peer has stopped sending
+    /// (a client that half-closed and stopped reading) is waited on for
+    /// writing only. That must not wake the wait at once on every turn:
+    /// Winsock reports the peer's end as a hang-up, `poll(2)` does not.
+    #[test]
+    fn a_full_socket_whose_peer_stopped_sending_is_not_a_spin() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let (mut server, _) = listener.accept().unwrap();
+        server.set_nonblocking(true).unwrap();
+        let chunk = [0u8; 64 * 1024];
+        while server.write(&chunk).is_ok() {}
+        client.shutdown(std::net::Shutdown::Write).unwrap();
+        thread::sleep(Duration::from_millis(50));
+        // Loopback moves what was sent into the peer's buffer as it goes:
+        // fill again until nothing more fits, and stays so.
+        let fd = wake::fd_of(&server);
+        loop {
+            while server.write(&chunk).is_ok() {}
+            thread::sleep(Duration::from_millis(50));
+            if !wake::is_writable(fd) {
+                break;
+            }
+        }
+        // As a session loop does: whatever room a wake brings is used.
+        let start = Instant::now();
+        let mut turns = 0;
+        while start.elapsed() < Duration::from_millis(300) {
+            wake::wait_writable(fd, Duration::from_millis(100));
+            while server.write(&chunk).is_ok() {}
+            turns += 1;
+        }
+        // A wait of its full length is 3 turns; the 5 ms floor of old is 60.
+        assert!(turns <= 100, "{turns} turns in 300 ms");
+        drop(client);
+    }
+
+    /// Where loopback UDP is refused there is no wake socket. Sessions still
+    /// start, and their waits are cut to 5 ms, as they all were before.
+    #[cfg(windows)]
+    #[test]
+    fn without_a_wake_socket_a_wait_is_short() {
+        let (waker, receiver) = (wake::Waker(None), wake::WakeReceiver(None));
+        waker.wake();
+        receiver.drain();
+        let start = Instant::now();
+        wake::wait_readable(&[receiver.fd()], Duration::from_secs(5));
+        assert!(start.elapsed() < Duration::from_secs(1));
     }
 
     /// A writer that takes `step` bytes every other call and refuses the rest.
