@@ -2300,8 +2300,9 @@ mod tests {
     }
 
     /// A queued message must wake a worker parked in `wait_readable`
-    /// immediately rather than after the full timeout.
-    #[cfg(unix)]
+    /// immediately rather than after the full timeout, and with nothing queued
+    /// the worker sleeps the whole timeout (on every system: Windows used to
+    /// wake every 5 ms).
     #[test]
     fn wake_pipe_interrupts_wait_readable() {
         let (handle, control) = control_channel().unwrap();
@@ -2372,8 +2373,61 @@ mod tests {
         assert_eq!(control.unacked_output.load(Ordering::SeqCst), 70);
         handle.ack_output(u64::MAX);
         assert_eq!(control.unacked_output.load(Ordering::SeqCst), 0);
-        #[cfg(unix)]
         assert!(wake::is_readable(control.wake.fd()));
+    }
+
+    /// A worker whose handles are all gone wakes at once and finds its queue
+    /// disconnected, instead of sleeping out its wait.
+    #[test]
+    fn dropping_every_handle_wakes_the_worker() {
+        let (handle, control) = control_channel().unwrap();
+        let dropper = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(20));
+            drop(handle);
+        });
+        let start = Instant::now();
+        wake::wait_readable(&[control.wake.fd()], Duration::from_secs(5));
+        assert!(
+            start.elapsed() < Duration::from_secs(2),
+            "the drop did not wake it"
+        );
+        dropper.join().unwrap();
+        assert!(matches!(
+            control.rx.try_recv(),
+            Err(TryRecvError::Disconnected)
+        ));
+    }
+
+    /// What every session loop relies on: a quiet socket keeps the wait to its
+    /// timeout, one with something to read ends it, and so does room to write.
+    #[test]
+    fn a_wait_ends_when_a_socket_is_ready_and_not_before() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let (server, _) = listener.accept().unwrap();
+        server.set_nonblocking(true).unwrap();
+        let fd = wake::fd_of(&server);
+        let lasts = |wait: &dyn Fn()| {
+            let start = Instant::now();
+            wait();
+            start.elapsed()
+        };
+
+        let quiet = lasts(&|| wake::wait_readable(&[fd], Duration::from_millis(60)));
+        assert!(quiet >= Duration::from_millis(50), "woke after {quiet:?}");
+        assert!(!wake::is_readable(fd));
+        // Nothing to wait on is a plain sleep, as `poll(2)` makes it.
+        let none = lasts(&|| wake::wait_ready(&[], &[], Duration::from_millis(60)));
+        assert!(none >= Duration::from_millis(50), "woke after {none:?}");
+
+        client.write_all(b"x").unwrap();
+        let ready = lasts(&|| wake::wait_readable(&[fd], Duration::from_secs(5)));
+        assert!(ready < Duration::from_secs(2), "waited {ready:?}");
+        assert!(wake::is_readable(fd));
+
+        let room = lasts(&|| wake::wait_writable(fd, Duration::from_secs(5)));
+        assert!(room < Duration::from_secs(2), "waited {room:?}");
+        assert!(wake::is_writable(fd));
     }
 
     /// A writer that takes `step` bytes every other call and refuses the rest.
