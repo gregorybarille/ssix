@@ -10,21 +10,26 @@ are not offered.
 ## What you can do
 
 Each pane lists one folder. Type a path and press Enter, go to the parent folder,
-or open a folder by double-clicking it or pressing Enter on it.
+or open a folder by double-clicking it or pressing Enter on it. A typed folder that
+does not open leaves the field showing the folder still listed, which is where new
+folders and drops go.
 
 | Action | How | Notes |
 |---|---|---|
 | Select | Click, Ctrl/Cmd-click, Shift-click, or Space on the focused row | |
 | Upload, download | The pane's button, the row's menu (right-click or Shift+F10), or drag rows onto the other pane | Drop on a folder row to copy into it. Escape cancels a drag |
 | Upload from the desktop | Drop files on the server's pane | |
-| New folder, rename | Pane toolbar or row menu | |
+| New folder, rename | Pane toolbar or row menu | A name is taken as typed, spaces at its ends included; a blank one is refused. A new folder goes in the folder the dialog names, the one shown when it opened. A name left unchanged renames nothing |
 | Permissions | Pane toolbar or row menu | Three or four octal digits, with a preview. Not available on symlinks, or on systems with no permission bits |
 | Delete | Pane toolbar or row menu | Always asks first |
 | Edit | The server pane's **Edit** button or the row menu | See [Edit in place](#edit-in-place) |
 
 Folder operations work on both panes. A listing shows at most 10,000 entries and
 says so when there are more. A name that cannot be represented safely (not valid
-UTF-8, for example) is left out of the listing, and the pane counts how many.
+UTF-8, for example) is left out of the listing, and the pane counts how many. An
+empty name, which only a broken server sends, is left out without being counted, and
+does not end the listing early: libssh2 reports it as the end of the folder, so the
+end is checked once more, one extra round trip per folder.
 
 The view keeps its session and transfers when you switch to another view.
 
@@ -64,8 +69,15 @@ new ones finish; failed and cancelled ones stay until you dismiss or clear them.
   folder once the download is complete, so a power cut leaves either the old file
   or the whole new one.
 - **Replacing asks first.** When the target exists, the transfer stops before
-  writing anything and asks. For a folder, files with the same name are replaced
-  and the others stay.
+  writing anything and asks, naming the computer it is on. For a folder, files with
+  the same name are replaced and the others stay; a link to a folder counts as a
+  folder, and its files go into the folder it points to. The question waits for
+  any other dialog to close. An upload whose name something took while it ran,
+  another upload to the same name say, asks then rather than replacing it (on
+  OpenSSH, whose rename refuses an existing name).
+- **A replaced file keeps its permission bits, without setuid, setgid or sticky**,
+  so new content never runs as the old file's owner. Its owner is kept where the
+  server allows it (as root); otherwise its group is, if you belong to it.
 - **Replacing a file on the server takes two renames.** OpenSSH refuses to rename
   onto an existing file, and `ssh2` does not expose its `posix-rename` extension,
   so the old file moves aside, the new one takes its name, and the old one is
@@ -119,8 +131,8 @@ the target folder.
 ## Edit in place
 
 **Edit** downloads a copy, opens it in your text editor and shows a panel with the
-copy's path. Saving in the editor only changes the copy: nothing reaches the server
-until you press **Upload changes**.
+copy's path and the connection it came from. Saving in the editor only changes the
+copy: nothing reaches the server until you press **Upload changes**.
 
 - If the server's file changed since the copy was made, or was deleted, the upload
   stops and asks. **Keep editing** leaves everything as it is; **Overwrite** replaces
@@ -128,16 +140,23 @@ until you press **Upload changes**.
 - If you save in the editor while the upload runs, the upload stops before it
   replaces anything and says to upload again: what was sent could be part old,
   part new.
+- **Discard** while an upload runs stops it before it replaces anything. One
+  already putting the file in place finishes first.
 - The copy takes the name you picked, also through a symlink, so a link's target
   name cannot choose the program that opens it. Uploads go to the real file.
 - The copy lives in `<data dir>/edit-cache/<id>/`, readable only by you (`0700` on
   the folder, `0600` on the file). Closing the panel removes it, and first looks at
   the copy again and asks if it holds changes that were not uploaded, or if it cannot
   tell. Quitting the app removes open copies.
-- The editor is the default text editor on macOS (`open -t`), Notepad on Windows, and
-  on other systems whatever `xdg-open` picks for the file's type. The copy is not
-  executable, so opening a script does not run it. If nothing can be started, the
-  panel says so and you can open the path yourself.
+- The editor is the default text editor on macOS (`open -t`) and Notepad on Windows.
+  On Linux it is `$VISUAL`, else `$EDITOR`, run through `sh` so a value with
+  arguments (`code --wait`) works, as git does. The app has no terminal, so one that
+  needs a terminal fails and the next is tried: it starts without `TERM`, and gets 3
+  seconds to fail, past the 2 seconds `vim` waits before giving up. Last comes
+  whatever `xdg-open` picks for the file's type, which for `.html` or `.jar` can be a
+  browser or a runtime. A desktop launcher may not pass your shell's variables to the
+  app. The copy is not executable, so opening a script does not run it. If nothing can
+  be started, the panel says so and you can open the path yourself.
 - Files up to 32 MiB can be edited this way, counted as the bytes arrive as well as
   from the size the server reports. Opening and uploading show no progress and cannot
   be cancelled.

@@ -2,6 +2,7 @@ import { useShallow } from "zustand/react/shallow";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { SingleFieldDialog } from "../ui/single-field-dialog";
 import { formatModeOctal, formatModeSymbolic, parseMode } from "@/lib/sftp";
+import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { useSftpStore, type PaneSide } from "@/store/useSftpStore";
 import type { FileEntry } from "@/types";
 
@@ -13,10 +14,21 @@ function deleteTitle(entries: FileEntry[]): string {
   return entries.length === 1 ? `Delete ${entries[0].name}?` : `Delete ${entries.length} items?`;
 }
 
-/** The name typed into a dialog; the backend checks the rest of what makes it safe. */
-function requireName(text: string): string {
-  const name = text.trim();
-  if (!name) throw new Error("Name is required");
+/**
+ * The name typed into a dialog, as typed: spaces at its ends are part of it.
+ * The same checks as the backend's `validate_name`, plus no blank name.
+ */
+function requireName(name: string): string {
+  if (!name.trim()) throw new Error("Name is required");
+  if (name === "." || name === "..") throw new Error(`"${name}" is not a valid name`);
+  if (new TextEncoder().encode(name).length > 255) {
+    throw new Error("A name must be 255 bytes or shorter");
+  }
+  // Rust's `char::is_control`: U+0000-001F and U+007F-009F.
+  const control = (n: number) => n < 0x20 || (n >= 0x7f && n <= 0x9f);
+  if ([...name].some((c) => c === "/" || control(c.codePointAt(0) ?? 0))) {
+    throw new Error("A name cannot contain / or control characters");
+  }
   return name;
 }
 
@@ -41,7 +53,13 @@ export function FileDialogs() {
   );
   // One question at a time: answering this one brings up the next.
   const conflicted = useSftpStore((s) => s.transfers.find((t) => t.status === "conflict"));
+  const connections = useConnectionsStore((s) => s.connections);
   const close = () => setDialog(null);
+  // Where what would be replaced is: the transfer's own server, not the one shown now.
+  const conflictPlace =
+    conflicted?.input.direction === "download"
+      ? "this computer"
+      : (connections.find((c) => c.id === conflicted?.input.connection_id)?.name ?? "the server");
 
   return (
     <>
@@ -49,10 +67,10 @@ export function FileDialogs() {
         <SingleFieldDialog
           idPrefix="files-name"
           title="New folder"
-          description={`Create a folder in the folder shown for ${whereLabel(dialog.side)}.`}
+          description={`Create a folder in ${dialog.dir} on ${whereLabel(dialog.side)}.`}
           label="Name"
           submitLabel="Create"
-          onSubmit={(text) => mkdir(dialog.side, requireName(text))}
+          onSubmit={(text) => mkdir(dialog.side, dialog.dir, requireName(text))}
           onClose={close}
         />
       )}
@@ -65,7 +83,12 @@ export function FileDialogs() {
           label="Name"
           submitLabel="Rename"
           initial={dialog.entry.name}
-          onSubmit={(text) => rename(dialog.side, dialog.entry, requireName(text))}
+          onSubmit={async (text) => {
+            // Unchanged: nothing to do, and a rename onto itself could fail.
+            if (requireName(text) !== dialog.entry.name) {
+              await rename(dialog.side, dialog.entry, text);
+            }
+          }}
           onClose={close}
         />
       )}
@@ -96,7 +119,8 @@ export function FileDialogs() {
           testId="files-delete-confirm"
         />
       )}
-      {conflicted?.conflict && (
+      {/* Never over another dialog: a click meant for it could land on Replace. */}
+      {conflicted?.conflict && !dialog && (
         <ConfirmDialog
           key={conflicted.id}
           open
@@ -106,8 +130,8 @@ export function FileDialogs() {
           title={`Replace ${conflicted.name}?`}
           description={
             conflicted.conflict.targetIsDir
-              ? `The folder ${conflicted.conflict.target} already exists. Files with the same name are replaced; the others stay.`
-              : `${conflicted.conflict.target} already exists and is replaced by this copy.`
+              ? `The folder ${conflicted.conflict.target} already exists on ${conflictPlace}. Files with the same name are replaced; the others stay.`
+              : `${conflicted.conflict.target} already exists on ${conflictPlace} and is replaced by this copy.`
           }
           confirmLabel="Replace"
           variant="destructive"
