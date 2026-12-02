@@ -225,7 +225,7 @@ describe("Sidebar long press and drag", () => {
     fireEvent.pointerDown(screen.getByTestId(testId), { button: 0, clientX: 30, clientY });
   const hold = () => act(() => vi.advanceTimersByTime(HOLD));
   const moveTo = (clientY: number, clientX = 30) =>
-    fireEvent.pointerMove(window, { clientX, clientY });
+    fireEvent.pointerMove(window, { clientX, clientY, buttons: 1 });
   const release = (clientY: number, clientX = 30) =>
     fireEvent.pointerUp(window, { clientX, clientY });
   const chip = () => screen.queryByTestId("sidebar-drag-chip");

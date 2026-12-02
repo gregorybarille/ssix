@@ -546,7 +546,7 @@ describe("dragging", () => {
   const dragOnto = (from: HTMLElement, over: Element | null) => {
     fireEvent.pointerDown(from, { button: 0, clientX: 0, clientY: 0 });
     document.elementFromPoint = vi.fn(() => over);
-    fireEvent.pointerMove(window, { clientX: 50, clientY: 50 });
+    fireEvent.pointerMove(window, { clientX: 50, clientY: 50, buttons: 1 });
   };
   const drop = () => fireEvent.pointerUp(window, { clientX: 50, clientY: 50 });
 
@@ -616,6 +616,18 @@ describe("dragging", () => {
     show();
     dragOnto(connectionRow("top")!, document.body);
     expect(screen.getByTestId("folder-drag-chip")).toBeInTheDocument();
+    drop();
+    await act(async () => {});
+    expect(invokeMock).not.toHaveBeenCalled();
+  });
+
+  it("ends a drag whose release was lost, so the next click drops nothing", async () => {
+    show();
+    dragOnto(connectionRow("loose")!, folderRow("production"));
+    // The release happened outside the window: the next move has no button down.
+    fireEvent.pointerMove(window, { clientX: 60, clientY: 60, buttons: 0 });
+    expect(screen.queryByTestId("folder-drag-chip")).not.toBeInTheDocument();
+    fireEvent.pointerDown(document.body, { button: 0, clientX: 50, clientY: 50 });
     drop();
     await act(async () => {});
     expect(invokeMock).not.toHaveBeenCalled();

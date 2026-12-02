@@ -215,7 +215,9 @@ once.
   gets its own card as it finishes: success when it exits 0, otherwise
   the exit code, the signal that killed it, or the connection error, plus
   how long it took, its standard output and its standard error.
-- **Cancel** (shown while a run is going) stops every host that has not
+- One script runs at a time: while it runs, another script's **Run** is
+  off and says **Another script is running.**
+- **Cancel** (shown on the running script while it runs) stops every host that has not
   finished: the script and everything it started get SIGTERM (on Windows
   they are ended together, see below), and the
   card shows **cancelled** with the output printed so far. Hosts that had

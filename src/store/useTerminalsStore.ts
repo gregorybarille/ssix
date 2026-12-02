@@ -78,6 +78,8 @@ interface TerminalsState {
 }
 
 export const useTerminalsStore = create<TerminalsState>((set, get) => {
+  // Unique per placeholder pane; a timestamp repeats within one millisecond.
+  let placeholderSeq = 0;
   const addSessionToNewTab = (session: TerminalSession): string => {
     const tabId = `tab-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     set((state) => ({
@@ -156,7 +158,7 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
       // A retry from a pane closed since would open a session with no pane.
       if (replaceSessionId && !findPane(replaceSessionId)) return;
       const placeholderId =
-        replaceSessionId ?? `failed-${conn.id}-${Date.now()}`;
+        replaceSessionId ?? `failed-${conn.id}-${++placeholderSeq}`;
       const placeholder: TerminalSession = {
         sessionId: placeholderId,
         connectionName: conn.name,

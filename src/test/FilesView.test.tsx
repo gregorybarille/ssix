@@ -643,7 +643,7 @@ describe("dragging", () => {
   const drag = (from: HTMLElement, over: Element | null, point = { x: 50, y: 50 }) => {
     fireEvent.pointerDown(from, { button: 0, clientX: 0, clientY: 0 });
     pointerOver(over);
-    fireEvent.pointerMove(window, { clientX: point.x, clientY: point.y });
+    fireEvent.pointerMove(window, { clientX: point.x, clientY: point.y, buttons: 1 });
   };
 
   withPointerCoordinates();
@@ -721,7 +721,7 @@ describe("a drag cancelled with Escape", () => {
     fireEvent.click(row("local", "b.txt"));
     fireEvent.pointerDown(row("local", "a.txt"), { button: 0, clientX: 0, clientY: 0 });
     document.elementFromPoint = vi.fn(() => screen.getByTestId("files-list-remote"));
-    fireEvent.pointerMove(window, { clientX: 50, clientY: 50 });
+    fireEvent.pointerMove(window, { clientX: 50, clientY: 50, buttons: 1 });
     fireEvent.keyDown(document.body, { key: "Escape" });
     expect(screen.queryByTestId("files-drag-chip")).not.toBeInTheDocument();
 

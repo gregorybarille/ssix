@@ -85,11 +85,14 @@ export function buildSshCommand(
     const gwPort = connection.gateway_port;
     if (proxy) {
       // The outer ssh expands %h/%p first, so the inner command's own
-      // tokens are escaped as %%.
-      const inner = proxy.replace(/%/g, "%%").replace(/"/g, '\\"');
+      // tokens (and a % in the jump host) are escaped as %%. The shell
+      // running the outer proxy reads the inner one inside double quotes,
+      // where \ $ ` and " must be escaped.
+      const pct = (s: string) => s.replace(/%/g, "%%");
+      const inner = pct(proxy).replace(/[\\$`"]/g, "\\$&");
       const hop = [`ssh -o "ProxyCommand=${inner}" -W %h:%p`];
       if (gwPort !== 22) hop.push(`-p ${gwPort}`);
-      hop.push(userAt(gwCred?.username, connection.gateway_host));
+      hop.push(pct(userAt(gwCred?.username, connection.gateway_host)));
       push("-o", q(`ProxyCommand=${hop.join(" ")}`));
     } else {
       const jumpHost = hostPort(connection.gateway_host, gwPort === 22 ? undefined : gwPort);
