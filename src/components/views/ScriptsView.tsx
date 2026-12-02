@@ -160,6 +160,7 @@ export function ScriptsView() {
         <ScriptForm
           key={editing.key}
           script={editing.item}
+          takenNames={scripts.filter((s) => s.id !== editing.item?.id).map((s) => s.name)}
           onSubmit={submit}
           onClose={closeEditor}
           onGuardChange={setFormGuard}

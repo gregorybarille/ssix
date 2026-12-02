@@ -225,6 +225,14 @@ pub struct Connection {
     /// the SSH server of a local forward.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub proxy_command: Option<String>,
+    /// The name the connection's SSH server is recorded under in known_hosts,
+    /// in place of its host and port, like OpenSSH's `HostKeyAlias`: two
+    /// machines that share an address behind different jump hosts would
+    /// otherwise share one record, each a "changed key" to the other. The
+    /// server is the host of a direct connection, the target of a jump
+    /// connection and the SSH server of a forward.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host_key_alias: Option<String>,
     /// Command to run after the shell session opens, e.g. `sudo su - deploy`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub login_command: Option<String>,
@@ -285,6 +293,7 @@ impl Connection {
             verbosity: 0,
             extra_args: None,
             proxy_command: None,
+            host_key_alias: None,
             login_command: None,
             remote_path: None,
             tags: Vec::new(),

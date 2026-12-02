@@ -92,6 +92,9 @@ vi.mock("@xterm/xterm", () => ({
     onData() {
       return { dispose() {} };
     }
+    onBinary() {
+      return { dispose() {} };
+    }
     onSelectionChange() {
       return { dispose() {} };
     }

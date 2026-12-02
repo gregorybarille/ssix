@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { CloseWindowGuard } from "@/components/CloseWindowGuard";
 import { useDialogsStore } from "@/store/useDialogsStore";
+import { usePortForwardsStore } from "@/store/usePortForwardsStore";
+import { useScriptsStore } from "@/store/useScriptsStore";
 import { useSftpStore, type EditState } from "@/store/useSftpStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import type { Connection } from "@/types";
@@ -27,6 +29,8 @@ afterEach(async () => {
   useTerminalsStore.setState({ tabs: [], activeTabId: null });
   useSftpStore.setState({ edit: null, transfers: [] });
   useDialogsStore.setState({ scpBusy: false });
+  usePortForwardsStore.setState({ sessions: [] });
+  useScriptsStore.setState({ running: false });
 });
 
 const conn = { id: "c1", name: "web", host: "web", port: 22, type: "direct", credential_id: "k" } as Connection;
@@ -91,6 +95,33 @@ describe("closing the window", () => {
     const text = screen.getByTestId("confirm-close-window").textContent;
     expect(text).toContain("an edit not uploaded and a running transfer");
     expect(text).not.toContain("shell");
+  });
+
+  it("asks for running port forwards and a running script, not for a forward that failed", async () => {
+    const forward = (sessionId: string, more: object = {}) => ({
+      sessionId,
+      connectionName: "db-tunnel",
+      connection: { ...conn, type: "port_forward" },
+      ...more,
+    });
+    usePortForwardsStore.setState({
+      sessions: [forward("f1"), forward("f2", { retrying: true }), forward("f3", { error: "refused" })],
+    } as never);
+    useScriptsStore.setState({ running: true });
+    render(<CloseWindowGuard />);
+    expect(await requestClose()).toBe(true);
+    expect(screen.getByTestId("confirm-close-window")).toHaveTextContent(
+      "SSIX still has 2 running port forwards and a running script, lost if the window closes now.",
+    );
+  });
+
+  it("closes at once when the only forward failed and the last script run is over", async () => {
+    usePortForwardsStore.setState({
+      sessions: [{ sessionId: "f", connectionName: "db-tunnel", connection: conn, error: "refused" }],
+    } as never);
+    useScriptsStore.setState({ running: false });
+    render(<CloseWindowGuard />);
+    expect(await requestClose()).toBe(false);
   });
 
   it("tells the app it heard each close request, so only a frozen page is closed without it", async () => {

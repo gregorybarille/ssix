@@ -28,6 +28,7 @@ Each shell-capable connection can also define:
 - verbosity level (see [Diagnostics](#diagnostics))
 - extra SSH arguments, at most 1024 characters
 - a proxy command (see below)
+- a host key alias (see [Host-key verification](#host-key-verification) below)
 - SSH agent forwarding (see [Authentication](auth.md), which also covers agent login, keyboard-interactive prompts and FIDO2 keys)
 
 ### Proxy command and WSL
@@ -124,6 +125,8 @@ Every SSH connection — direct, the jump host, the target behind it, a port for
 - A hand-edited file keeps its comment and blank lines across the saves SSIX makes, and may have Windows line ends. Lines marked `@revoked` or `@cert-authority`, and wildcard (`*.example.com`) or negated (`!host`) patterns, are kept as they are but not honoured: such a line neither revokes a key nor matches any host.
 - SSIX asks the server for the key types it has on record first, as OpenSSH does, so a server holding several keys presents the one that can be checked.
 - If the key later differs the connection is refused, also when it is a key of a type not on record for that `host:port`: a fresh key of another type is what an attacker would present. The failure view names the host, shows the new SHA256 fingerprint and offers **Trust new host key**, which reconnects and accepts a key with that fingerprint and no other: that key replaces every key recorded for that `host:port`. If the server presents another key by then, nothing is recorded and the failure view shows the new fingerprint. Use it only when you know the server was reinstalled or re-keyed.
+- A connection's **Host Key Alias** (Advanced) is the name its own server's key is recorded and checked under, in place of `host:port`, like `HostKeyAlias` in OpenSSH: `prod-db` is recorded as `prod-db`. It is for machines that share an address, such as `10.0.0.5` behind two different jump hosts, or one address that several machines take in turn; without it the second machine is refused as a changed key. It applies to the connection's own server (the target of a jump connection, the SSH server of a port forward), not to its jump host, and to shells, Files, SCP and scripts; Install key does not use it. It is checked like a host name, and the copied `ssh` command carries it as `-o HostKeyAlias=…`. The ssh-config import does not read `HostKeyAlias`.
+- A port forward refused for a changed key shows the same fingerprint and **Trust new host key** in its row's details, which trusts that key and starts the forward again. SCP, a script run and Install key show the refusal as text: trust the key from a shell or a forward on that host first.
 - Connections time out after 10 s (TCP) / 15 s (SSH setup) instead of hanging on a dead host.
 
 ### Terminal tab keyboard shortcuts
@@ -446,7 +449,8 @@ SSIX shows an in-app confirmation before any destructive action:
 - closing a live terminal pane
 - closing a tab whose panes still hold a live SSH session
 - closing the window (its close button, Alt+F4, Cmd+W, or Cmd+Q on macOS)
-  while an edit is not uploaded, a transfer runs or a shell is open. The
+  while an edit is not uploaded, a transfer runs, a shell is open, a port
+  forward runs or is starting, or a script is running. The
   question names what would be lost; with none of these the window closes at
   once. On macOS the app menu's Quit asks the window to close instead of
   ending the app directly, so Cmd+Q goes through the same question. If the

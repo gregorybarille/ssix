@@ -25,6 +25,7 @@ const mocks = vi.hoisted(() => ({
   events: [] as string[],
   term: null as null | {
     onDataListener: (data: string) => void;
+    onBinaryListener: (data: string) => void;
     onSelectionListener: () => void;
     selection: string;
     focused: number;
@@ -53,6 +54,7 @@ vi.mock("@xterm/xterm", () => ({
     options = {};
     textarea = document.createElement("textarea");
     onDataListener: (data: string) => void = () => {};
+    onBinaryListener: (data: string) => void = () => {};
     onSelectionListener: () => void = () => {};
     selection = "";
     focused = 0;
@@ -83,6 +85,10 @@ vi.mock("@xterm/xterm", () => ({
     }
     onData(listener: (data: string) => void) {
       this.onDataListener = listener;
+      return { dispose() {} };
+    }
+    onBinary(listener: (data: string) => void) {
+      this.onBinaryListener = listener;
       return { dispose() {} };
     }
     onSelectionChange(listener: () => void) {
@@ -389,6 +395,19 @@ describe("Terminal extension hooks", () => {
     mount();
     mocks.term?.onDataListener("ls");
     expect(mocks.invoke).not.toHaveBeenCalledWith("ssh_write", expect.anything());
+  });
+
+  // A click at column 150 in a program that asked for the mouse without SGR
+  // reports: xterm sends it through onBinary only (see xtermMouseReport.test.ts).
+  it("sends a classic mouse report as bytes, past every onData extension", () => {
+    const onData = vi.fn((_ctx: TerminalExtensionContext, data: string) => data);
+    add({ id: "watch", onData });
+    mount();
+    mocks.term?.onBinaryListener("\x1b[M \xb6$");
+    expect(mocks.invoke.mock.calls.filter(([cmd]) => cmd === "ssh_write")).toEqual([
+      ["ssh_write", { sessionId: "s1", data: "\x1b[M \xb6$", binary: true }],
+    ]);
+    expect(onData).not.toHaveBeenCalled();
   });
 
   it("runs onOutput with each chunk, after handing it to xterm", () => {

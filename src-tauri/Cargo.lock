@@ -3662,8 +3662,6 @@ dependencies = [
 [[package]]
 name = "ssh2"
 version = "0.9.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c95eb3c09e378543395a3fa9796f897861862466ee331d59140ade4ea0dcfdfc"
 dependencies = [
  "bitflags 2.13.2",
  "libc",

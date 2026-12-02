@@ -152,6 +152,11 @@ interface ConnectionBase {
   color_scheme?: string;
   /** `/`-separated folder path (`prod/eu`); absent means the root (roadmap: folders). */
   folder?: string;
+  /**
+   * The name the connection's SSH server is recorded under in known_hosts, in
+   * place of its host and port, like OpenSSH's `HostKeyAlias`.
+   */
+  host_key_alias?: string;
 }
 
 /**
@@ -171,6 +176,7 @@ export type ConnectionAdvanced = Pick<
   | "font_size"
   | "color_scheme"
   | "folder"
+  | "host_key_alias"
 >;
 
 export interface DirectConnection extends ConnectionBase {

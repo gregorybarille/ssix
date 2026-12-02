@@ -865,6 +865,7 @@ pub(crate) mod live {
                     username: var("SSIX_LIVE_USER"),
                     auth: AuthMethod::Password(var("SSIX_LIVE_PASSWORD")),
                     proxy_command: None,
+                    host_key_alias: None,
                 },
                 platform,
             }

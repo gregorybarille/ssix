@@ -58,6 +58,8 @@ pub struct ConnectionAdvanced {
     pub color_scheme: Option<String>,
     #[serde(default)]
     pub folder: Option<String>,
+    #[serde(default)]
+    pub host_key_alias: Option<String>,
 }
 
 /// The terminal palettes a connection can pick, as the ids of
@@ -101,6 +103,12 @@ impl ConnectionAdvanced {
         }
         validate_option_text("Font family", self.font_family.as_deref(), 128)?;
         validate_color_scheme(self.color_scheme.as_deref())?;
+        // A name in known_hosts, so what a host may be; blank is no alias.
+        if let Some(alias) = self.host_key_alias.as_deref().map(str::trim) {
+            if !alias.is_empty() {
+                check_host("Host key alias", alias)?;
+            }
+        }
         crate::folder_path::parse(self.folder.as_deref().unwrap_or_default()).map(|_| ())
     }
 
@@ -115,6 +123,7 @@ impl ConnectionAdvanced {
         connection.font_family = normalize_optional_text(self.font_family);
         connection.font_size = self.font_size;
         connection.color_scheme = normalize_optional_text(self.color_scheme);
+        connection.host_key_alias = normalize_optional_text(self.host_key_alias);
         connection.folder = self
             .folder
             .as_deref()
@@ -994,8 +1003,10 @@ mod tests {
                 font_size: Some(16),
                 color_scheme: Some("".into()),
                 folder: Some("prod/eu/".into()),
+                host_key_alias: Some(" prod-db ".into()),
             };
             let conn = add_connection_sync(AddConnectionInput { fields }).unwrap();
+            assert_eq!(conn.host_key_alias.as_deref(), Some("prod-db"));
             assert!(conn.agent_forwarding);
             assert_eq!(conn.keepalive_interval, Some(10));
             assert_eq!(conn.auto_reconnect, Some(false));
@@ -1014,7 +1025,24 @@ mod tests {
             assert!(!updated.agent_forwarding);
             assert_eq!(updated.keepalive_interval, None);
             assert_eq!(updated.folder, None);
+            assert_eq!(updated.host_key_alias, None);
         });
+    }
+
+    /// A host key alias is a name in known_hosts: what a host may be, or blank.
+    #[test]
+    fn a_host_key_alias_is_checked_like_a_host() {
+        let with = |alias: &str| ConnectionAdvanced {
+            host_key_alias: Some(alias.to_string()),
+            ..ConnectionAdvanced::default()
+        };
+        for ok in ["", "   ", "prod-db", "db.prod.example", "10.0.1.10"] {
+            with(ok).validate().unwrap();
+        }
+        for bad in ["prod db", "a,b", "-oProxyCommand=x", "#prod", "a\"b", "a;b"] {
+            let err = with(bad).validate().unwrap_err();
+            assert!(err.starts_with("Host key alias must be"), "{bad}: {err}");
+        }
     }
 
     #[test]

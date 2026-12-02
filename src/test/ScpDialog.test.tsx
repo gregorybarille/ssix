@@ -9,6 +9,12 @@ vi.mock("@/lib/tauri", () => ({
   invoke: vi.fn(),
 }));
 
+// The paths below are full paths on Linux and macOS. jsdom's user agent names
+// the machine the tests run on, so say which system the dialog is on.
+beforeEach(() => {
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (X11; Linux x86_64)");
+});
+
 describe("ScpDialog", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -94,6 +100,27 @@ describe("ScpDialog", () => {
       "aria-invalid",
       "true",
     );
+  });
+
+  it("refuses a local path that is not a full path, under the field, without a copy", async () => {
+    render(
+      <ScpDialog
+        open
+        onOpenChange={vi.fn()}
+        connection={{ id: "c1", name: "prod", host: "host", port: 22, type: "direct" }}
+      />,
+    );
+    const local = screen.getByLabelText(/local path/i);
+    fireEvent.change(local, { target: { value: "notes.txt" } });
+    fireEvent.click(screen.getByRole("button", { name: /^upload$/i }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("notes.txt is not a full path");
+    expect(local).toHaveAttribute("aria-invalid", "true");
+    expect(invoke).not.toHaveBeenCalled();
+
+    vi.mocked(invoke).mockResolvedValue({ local_path: "/h/notes.txt", remote_path: "/r", bytes: 1, entries: 1 });
+    fireEvent.change(local, { target: { value: "~/notes.txt" } });
+    fireEvent.click(screen.getByRole("button", { name: /^upload$/i }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("scp_upload", expect.any(Object)));
   });
 
   it("requires a remote path on download", async () => {

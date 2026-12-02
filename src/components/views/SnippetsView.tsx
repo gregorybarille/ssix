@@ -122,6 +122,7 @@ export function SnippetsView() {
         <SnippetForm
           key={editing.key}
           snippet={editing.item}
+          takenNames={snippets.filter((s) => s.id !== editing.item?.id).map((s) => s.name)}
           onSubmit={submit}
           onClose={closeEditor}
           onGuardChange={setFormGuard}

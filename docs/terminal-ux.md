@@ -152,7 +152,10 @@ new tab starts off.
 
 - Mouse reports, focus changes and answers to a program's queries (cursor
   position, device attributes, colours). These describe one pane, and would land
-  on the other's prompt as garbage.
+  on the other's prompt as garbage. Reports in the classic encoding (a program that
+  did not ask for SGR mouse mode) are raw bytes, not text: xterm.js gives them apart
+  (`onBinary`), and they go to the session byte for byte (`ssh_write` with
+  `binary`), past every extension.
 - `F3` with a modifier, whose sequence cannot be told apart from a cursor position
   report.
 - Anything sent to a session without typing it: a snippet from the palette goes

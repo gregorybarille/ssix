@@ -14,11 +14,21 @@ every commit since the release before it.
   refuses the login before the right key. Keys that share a comment show the
   end of their fingerprint. (#114)
 - **Closing the window asks first** when an edited file is not uploaded, a
-  transfer is running or a shell is open. This covers the title bar, Alt+F4
-  and Cmd+Q. If the window is frozen, a second close shuts it anyway. (#114)
+  transfer is running, a shell is open, a port forward runs or a script is
+  running. This covers the title bar, Alt+F4 and Cmd+Q. If the window is
+  frozen, a second close shuts it anyway. (#114, #116)
 - **Forms check every rule the backend applies** (host, username, tags, extra
-  SSH arguments, key comment, file names) before saving, with the error under
-  the field. (#113, #114)
+  SSH arguments, key comment, file names; a name's length and whether it is
+  taken, a script's interpreter and size, a snippet's size, a proxy command's
+  `%` tokens, a full local path for SCP) before saving, with the error under
+  the field. (#113, #114, #116)
+- **Host key alias.** A connection can record and check its host key under a
+  name of its own, like `HostKeyAlias` in OpenSSH. Use it for two machines
+  that share an address, such as `10.0.0.5` behind two different jump hosts,
+  which were otherwise refused as a changed host key. (#116)
+- **Trust a new host key from a port forward's row.** A forward whose SSH
+  server changed its host key shows the fingerprint and a "Trust new host
+  key" button, where before it showed a raw error with nothing to click. (#116)
 
 ### Security
 
@@ -40,6 +50,9 @@ every commit since the release before it.
   its password, on another host. (#106–#109)
 - Git Sync refuses to export through a symlinked `.ssix-sync` folder, and
   never imports the "[redacted]" marker as a secret. (#111, #113)
+- On Linux without `$VISUAL` or `$EDITOR`, Edit opens the desktop's text
+  editor for every file. It used to hand the copy to `xdg-open`, which runs a
+  `.jar` with Java or a `.bat` with Wine where those are set up. (#116)
 
 ### Fixed
 
@@ -59,6 +72,8 @@ every commit since the release before it.
 - A forward keeps running after one client fails to connect. A flood of
   clients or a slow SOCKS handshake can no longer stall it. (#103, #105)
 - Quitting ends running proxy commands. (#105)
+- Mouse clicks reach programs that use the classic mouse protocol (older
+  `mc`, `vim` with `ttymouse=xterm`). They were dropped. (#116)
 - A slow session-log folder no longer slows the terminal. If the log falls
   8 MB behind, logging stops for that session. (#114)
 - A shell that arrives after you cancelled the reconnect is closed. Closing a
@@ -76,8 +91,11 @@ every commit since the release before it.
 - An upload asks before replacing a file that appeared while it ran.
   Replaced files lose setuid, setgid and sticky bits, and keep their group
   when the owner cannot be kept. (#114)
-- On Linux, edit in place opens `$VISUAL`, then `$EDITOR`, then `xdg-open`.
-  Names keep their spaces, in the Files view and in SCP. (#114)
+- On Linux, edit in place opens `$VISUAL`, then `$EDITOR`, then the
+  desktop's text editor. Names keep their spaces, in the Files view and in
+  SCP. (#114, #116)
+- On Windows, a folder holding a name that is not UTF-8 no longer closes the
+  app when listed. The name is left out and counted, as on macOS and Linux. (#116)
 
 **Settings, storage and backups**
 
@@ -86,6 +104,11 @@ every commit since the release before it.
   saved when the panel closes. (#111, #113, #114)
 - A backup dated in the future no longer blocks new ones or pushes them out
   of the kept count. (#111, #113)
+- Two open copies of the app that save a credential at the same moment no
+  longer lose one of the two passwords. (#116)
+- Git Sync no longer waits forever on a remote that does not answer or a git
+  that asks for a password: a git command is stopped after ten minutes, and
+  git cannot ask at a terminal. (#116)
 
 **Interface**
 

@@ -73,6 +73,7 @@ export const sel = {
   connectionFormSaveCredentialName: '[data-testid="connection-form-save-credential-name"]',
   // Form-level error shown when a save is refused.
   connectionFormError: '[data-testid="connection-form-error"]',
+  connectionFormNameError: "#name-error",
   // The Type dropdown, and the names of its options for `pickOption`.
   connectionFormType: '[data-testid="connection-form-type"]',
   connectionFormKindDirect: 'Direct',
@@ -92,6 +93,9 @@ export const sel = {
   connectionFormBindWarning: '[data-testid="connection-form-bind-warning"]',
   connectionFormVerbosity: '[data-testid="connection-form-verbosity"]',
   connectionFormProxyCommand: '[data-testid="connection-form-proxy-command"]',
+  connectionFormProxyCommandError: '[data-testid="connection-form-proxy-command-error"]',
+  connectionFormHostKeyAlias: '[data-testid="connection-form-host-key-alias"]',
+  connectionFormHostKeyAliasError: '[data-testid="connection-form-host-key-alias-error"]',
   // Only rendered on Windows.
   connectionFormProxyWsl: '[data-testid="connection-form-proxy-wsl"]',
   connectionFormExtraArgs: '[data-testid="connection-form-extra-args"]',
@@ -148,6 +152,7 @@ export const sel = {
   scpStop: '[data-testid="scp-stop"]',
   scpStatus: '[data-testid="scp-status"]',
   scpError: '[data-testid="scp-error"]',
+  scpLocalPathError: "#scp-local-path-error",
 
   // Port forwards
   // "Start" a forward = clicking Connect on its forward connection
@@ -157,6 +162,8 @@ export const sel = {
   forwardStartButton: (id: string) => `[data-testid="connect-button-${id}"]`,
   forwardStopButton: (id: string) => `[data-testid="forward-stop-${id}"]`,
   forwardStatus: (id: string) => `[data-testid="forward-status-${id}"]`,
+  // Within a forward's row, in its details, when its SSH server's key changed.
+  forwardTrustHostKey: '[data-testid^="forward-trust-host-key-"]',
 
   // Git sync
   gitSyncRepoPath: '[data-testid="git-sync-repo-path"]',
@@ -412,6 +419,7 @@ export const sel = {
   snippetFormGitSyncNotice: '[data-testid="snippet-form-git-sync-notice"]',
   snippetFormSubmit: '[data-testid="snippet-form-submit"]',
   snippetFormError: '[data-testid="snippet-form-error"]',
+  snippetFormNameError: "#snippet-name-error",
   snippetRowByName: (name: string) => `[data-testid="snippet-row"][data-name="${name}"]`,
   // Scoped under a snippet row.
   snippetRowEdit: '[data-testid="snippet-row-edit"]',

@@ -6,12 +6,15 @@ import { Textarea } from "./ui/textarea";
 import { EditorNameField, EditorPanel } from "./EditorPanel";
 import { useEditorFormGuard, useEditorSubmit } from "@/hooks/useEditorPanel";
 import { useFieldErrors } from "@/hooks/useFieldErrors";
+import { nameError, sizeError } from "@/lib/formRules";
 import { snippetVariables } from "@/lib/snippets";
 import type { FormSwitchGuard } from "@/store/useDialogsStore";
 
 interface SnippetFormProps {
   /** The snippet to edit, or null for a new one. */
   snippet: Snippet | null;
+  /** The names of the other saved snippets, which this one cannot take. */
+  takenNames: readonly string[];
   onSubmit: (input: SnippetInput) => Promise<Snippet>;
   onClose: () => void;
   /** Called with the form's guard while it is open, so the view can ask before replacing it. */
@@ -25,7 +28,13 @@ type FieldKey = "name" | "command";
  * once per editing session (keyed by snippet), so its state starts fresh every
  * time it opens.
  */
-export function SnippetForm({ snippet, onSubmit, onClose, onGuardChange }: SnippetFormProps) {
+export function SnippetForm({
+  snippet,
+  takenNames,
+  onSubmit,
+  onClose,
+  onGuardChange,
+}: SnippetFormProps) {
   const [name, setName] = useState(snippet?.name ?? "");
   const [command, setCommand] = useState(snippet?.command ?? "");
   const [tags, setTags] = useState<string[]>(snippet?.tags ?? []);
@@ -35,10 +44,15 @@ export function SnippetForm({ snippet, onSubmit, onClose, onGuardChange }: Snipp
   const variables = snippetVariables(command);
 
   const [{ error }, submitAction, isSubmitting] = useEditorSubmit<FieldKey>({
+    // What `check_snippet` refuses, each under its field.
     validate: () => {
       const errors: Partial<Record<FieldKey, string>> = {};
-      if (!name.trim()) errors.name = "Name is required";
-      if (!command.trim()) errors.command = "Command is required";
+      const nameProblem = name.trim() ? nameError("Snippet", name, takenNames) : "Name is required";
+      if (nameProblem) errors.name = nameProblem;
+      const commandProblem = command.trim()
+        ? sizeError("Command", command, 64)
+        : "Command is required";
+      if (commandProblem) errors.command = commandProblem;
       return errors;
     },
     setFieldErrors,

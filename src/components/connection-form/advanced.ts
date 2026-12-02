@@ -36,6 +36,7 @@ const ADVANCED_KEYS = Object.keys({
   font_size: true,
   color_scheme: true,
   folder: true,
+  host_key_alias: true,
 } satisfies Record<keyof ConnectionAdvanced, true>) as (keyof ConnectionAdvanced)[];
 
 /** A new connection's options: everything unset means "use the setting". */

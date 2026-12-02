@@ -4,6 +4,10 @@ import userEvent from "@testing-library/user-event";
 import { PortForwardsView, ForwardSession } from "@/components/PortForwardsView";
 import { usePortForwardsStore } from "@/store/usePortForwardsStore";
 import { Connection, Credential } from "@/types";
+import { invoke } from "@/lib/tauri";
+
+vi.mock("@/lib/tauri", () => ({ invoke: vi.fn() }));
+const invokeMock = vi.mocked(invoke);
 
 const portForwardConn: Connection = {
   id: "pf-1",
@@ -171,6 +175,65 @@ describe("PortForwardsView", () => {
     expect(screen.getByTestId("forward-status-pf-1")).toHaveAccessibleName(
       "api-tunnel: Error connecting",
     );
+  });
+
+  describe("when the SSH server's host key has changed", () => {
+    const refused: ForwardSession = {
+      sessionId: "failed",
+      connectionName: "api-tunnel",
+      connection: portForwardConn,
+      error:
+        "HOST_KEY_MISMATCH host=gateway.dev port=22 fingerprint=SHA256:new\nThe key gateway.dev:22 sent is not the one on record.",
+    };
+    const expand = async (user: ReturnType<typeof userEvent.setup>) => {
+      const row = screen.getByTestId("forward-row-pf-1");
+      await user.click(within(row).getAllByRole("button")[0]);
+      return row;
+    };
+
+    beforeEach(() => {
+      invokeMock.mockReset();
+      usePortForwardsStore.setState({ sessions: [refused] });
+    });
+
+    it("trusts the new key and starts the forward again", async () => {
+      const user = userEvent.setup();
+      const onConnect = vi.fn();
+      invokeMock.mockResolvedValue(undefined);
+      render(<PortForwardsView {...defaultProps} onConnect={onConnect} />);
+      const row = await expand(user);
+      expect(row).not.toHaveTextContent("HOST_KEY_MISMATCH");
+      expect(row).toHaveTextContent("The key gateway.dev:22 sent is not the one on record.");
+      expect(within(row).getByText("SHA256:new")).toBeInTheDocument();
+
+      await user.click(within(row).getByRole("button", { name: "Trust new host key" }));
+      expect(invokeMock).toHaveBeenCalledWith("ssh_trust_host_key", {
+        host: "gateway.dev",
+        port: 22,
+        fingerprint: "SHA256:new",
+      });
+      expect(onConnect).toHaveBeenCalledWith(portForwardConn);
+    });
+
+    it("leaves the forward stopped and says why when the key cannot be trusted", async () => {
+      const user = userEvent.setup();
+      const onConnect = vi.fn();
+      invokeMock.mockRejectedValue("known_hosts is read-only");
+      render(<PortForwardsView {...defaultProps} onConnect={onConnect} />);
+      const row = await expand(user);
+      await user.click(within(row).getByRole("button", { name: "Trust new host key" }));
+      expect(await within(row).findByText("known_hosts is read-only")).toBeInTheDocument();
+      expect(onConnect).not.toHaveBeenCalled();
+    });
+
+    it("offers no such thing for any other error", async () => {
+      const user = userEvent.setup();
+      usePortForwardsStore.setState({ sessions: [{ ...refused, error: "Connection refused" }] });
+      render(<PortForwardsView {...defaultProps} />);
+      const row = await expand(user);
+      expect(row).toHaveTextContent("Connection refused");
+      expect(within(row).queryByRole("button", { name: "Trust new host key" })).toBeNull();
+    });
   });
 
   it("expands details beneath the row and allows multiple rows to stay expanded", async () => {

@@ -52,8 +52,9 @@ therefore changes where an imported connection goes, as it does for `ssh`.
 | `LocalForward`, `RemoteForward`, `DynamicForward` | One forward connection each |
 | `Include` | Relative paths from `~/.ssh`, `~`, `*` and `?`, up to 16 levels deep. Files a pattern matches are read in the order of their whole path, as `ssh` does (`prod-eu/config` before `prod/config`). A `%` token or `${VAR}` is not expanded, so the file is not read (see below) |
 
-Every other directive is ignored, including `ForwardAgent` and
-`ClearAllForwardings`.
+Every other directive is ignored, including `ForwardAgent`,
+`ClearAllForwardings` and `HostKeyAlias` (set a connection's Host Key Alias by
+hand after the import).
 
 OpenSSH's rules apply as written. The first value of an option wins, reading
 top to bottom, so `Host *` defaults fill in only what is still unset, and a

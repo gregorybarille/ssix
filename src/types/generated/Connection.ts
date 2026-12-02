@@ -21,6 +21,15 @@ extra_args?: string | null,
  */
 proxy_command?: string | null, 
 /**
+ * The name the connection's SSH server is recorded under in known_hosts,
+ * in place of its host and port, like OpenSSH's `HostKeyAlias`: two
+ * machines that share an address behind different jump hosts would
+ * otherwise share one record, each a "changed key" to the other. The
+ * server is the host of a direct connection, the target of a jump
+ * connection and the SSH server of a forward.
+ */
+host_key_alias?: string | null, 
+/**
  * Command to run after the shell session opens, e.g. `sudo su - deploy`.
  */
 login_command?: string | null, 

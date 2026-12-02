@@ -28,11 +28,18 @@ import {
   connectToConnection,
   createPasswordCredential,
   createDirectConnection,
+  fill,
   navigateTo,
   waitForFailedTerminalError,
   waitForTerminalContains,
 } from "../helpers/flows.js";
-import { BOGUS_KEYS, bogusKey, knownHostsName, plantBogusHostKeys } from "../helpers/known-hosts.js";
+import {
+  BOGUS_KEYS,
+  bogusKey,
+  knownHostsName,
+  plantBogusHostKeys,
+  removeBogusHostKeys,
+} from "../helpers/known-hosts.js";
 import { sel } from "../helpers/selectors.js";
 
 describe("Host-key verification", () => {
@@ -142,6 +149,39 @@ describe("Host-key verification", () => {
 
     await trustAndExpectOnlyTheRealKey(knownHosts, [planted]);
   });
+
+  it("records and checks a server under the connection's host key alias, not its address", async () => {
+    const knownHosts = knownHostsFile();
+    // What is on record for the address belongs to another machine: with no
+    // alias this connection is refused, as the tests above show.
+    plantBogusHostKeys(knownHosts, TARGETS.a.host, TARGETS.a.sshPort);
+
+    await navigateTo("connections");
+    await createDirectConnection({
+      name: "conn-10-alias",
+      host: TARGETS.a.host,
+      port: TARGETS.a.sshPort,
+      credentialName: "cred-10-a",
+      beforeSave: async () => {
+        const alias = await browser.$(sel.connectionFormHostKeyAlias);
+        await alias.scrollIntoView({ block: "center" });
+        // Refused like a host name, under the field, before anything is saved.
+        await fill(sel.connectionFormHostKeyAlias, "alias 10");
+        await click(sel.connectionFormSubmit);
+        await (await browser.$(sel.connectionFormHostKeyAliasError)).waitForExist({ timeout: 5_000 });
+        await fill(sel.connectionFormHostKeyAlias, "alias-10");
+      },
+    });
+    await connectToConnection("conn-10-alias");
+    await waitForTerminalContains("server-a:~$", 30_000);
+
+    const after = readFileSync(knownHosts, "utf8");
+    expect(after.split("\n").filter((l) => l.startsWith("alias-10 "))).toHaveLength(1);
+    for (const key of BOGUS_KEYS) expect(after).toContain(key);
+  });
+
+  // Every spec shares the file: later ones must not find server-a refused.
+  after(() => removeBogusHostKeys(knownHostsFile()));
 
   it("accepts only the fingerprint shown: a key swapped before the reconnect is refused", async () => {
     const knownHosts = knownHostsFile();

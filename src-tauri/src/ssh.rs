@@ -106,11 +106,32 @@ pub struct Endpoint {
     /// OpenSSH-style `ProxyCommand` used instead of a TCP connection; set
     /// on the first hop only (see `crate::proxy`).
     pub proxy_command: Option<String>,
+    /// The connection's `host_key_alias`, on its own SSH server only.
+    pub host_key_alias: Option<String>,
 }
 
 impl Endpoint {
     pub fn addr(&self) -> String {
         format!("{}:{}", self.host, self.port)
+    }
+
+    /// This endpoint with its host key recorded under `alias`, when there is one.
+    pub fn recorded_as(mut self, alias: Option<&str>) -> Self {
+        self.host_key_alias = alias
+            .map(str::trim)
+            .filter(|a| !a.is_empty())
+            .map(str::to_string);
+        self
+    }
+
+    /// The host and port known_hosts holds this server's key under. An alias
+    /// stands for the whole address, as OpenSSH's `HostKeyAlias` does, so it is
+    /// looked up as a name on the default port.
+    pub(crate) fn known_host(&self) -> (&str, u16) {
+        match &self.host_key_alias {
+            Some(alias) => (alias, 22),
+            None => (&self.host, self.port),
+        }
     }
 
     /// This endpoint reached through `proxy_command`, when there is one.
@@ -648,8 +669,9 @@ fn open_session_unless_cancelled(
         session.set_compress(true);
     }
 
+    let (known_host, known_port) = endpoint.known_host();
     let host_key_order =
-        crate::known_hosts::prefer_recorded_key_types(&session, &endpoint.host, endpoint.port)?;
+        crate::known_hosts::prefer_recorded_key_types(&session, known_host, known_port)?;
     debug.proposal(&session);
     if let Some(order) = host_key_order {
         debug.at(3, || {
@@ -675,7 +697,7 @@ fn open_session_unless_cancelled(
         None => "Server presented no host key.".to_string(),
     });
 
-    crate::known_hosts::verify_session(&session, &endpoint.host, endpoint.port)?;
+    crate::known_hosts::verify_session(&session, known_host, known_port)?;
     debug.at(1, || {
         format!(
             "Host key verified against {}",
@@ -2658,6 +2680,58 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_host_key_is_looked_up_under_the_alias_when_there_is_one() {
+        let endpoint = Endpoint {
+            host: "10.0.1.10".into(),
+            port: 2222,
+            username: "u".into(),
+            auth: AuthMethod::Password("p".into()),
+            proxy_command: None,
+            host_key_alias: None,
+        };
+        assert_eq!(endpoint.known_host(), ("10.0.1.10", 2222));
+        assert_eq!(
+            endpoint.clone().recorded_as(Some(" prod-db ")).known_host(),
+            ("prod-db", 22)
+        );
+        for none in [None, Some(""), Some("  ")] {
+            assert_eq!(
+                endpoint.clone().recorded_as(none).known_host(),
+                ("10.0.1.10", 2222)
+            );
+        }
+        // The address it connects to is the host's all the same.
+        assert_eq!(
+            endpoint.recorded_as(Some("prod-db")).addr(),
+            "10.0.1.10:2222"
+        );
+    }
+
+    /// A real handshake records the key under the alias, and not under the address.
+    #[test]
+    #[ignore]
+    fn live_a_host_key_alias_is_the_name_on_record() {
+        let target = crate::remote_script::live::Target::from_env();
+        crate::storage::test_support::with_isolated_data_dir(|| {
+            let aliased = target.endpoint.clone().recorded_as(Some("alias-of-a"));
+            drop(open_authenticated_session(&aliased, 0, None).unwrap());
+            let record = |path| std::fs::read_to_string(path).unwrap();
+            let names = |text: &str| -> Vec<String> {
+                text.lines()
+                    .filter_map(|line| line.split(' ').next().map(str::to_string))
+                    .collect()
+            };
+            let path = crate::known_hosts::known_hosts_path();
+            assert_eq!(names(&record(&path)), ["alias-of-a"]);
+            // Checked under it the second time, and the address is its own record.
+            drop(open_authenticated_session(&aliased, 0, None).unwrap());
+            assert_eq!(names(&record(&path)), ["alias-of-a"]);
+            drop(open_authenticated_session(&target.endpoint, 0, None).unwrap());
+            assert_eq!(names(&record(&path)).len(), 2);
+        });
+    }
+
     /// The first attempts of a reconnect meet these real failures, so their
     /// wording has to stay on `reconnect`'s allow-list.
     #[test]
@@ -2669,6 +2743,7 @@ mod tests {
             username: "u".into(),
             auth: AuthMethod::Password("p".into()),
             proxy_command: None,
+            host_key_alias: None,
         };
         let closed = {
             let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -3277,6 +3352,7 @@ mod tests {
             username: "u".into(),
             auth: AuthMethod::Password("p".into()),
             proxy_command: None,
+            host_key_alias: None,
         };
         assert_eq!(ep.addr(), "example.com:2222");
     }

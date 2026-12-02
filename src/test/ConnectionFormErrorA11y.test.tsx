@@ -25,7 +25,7 @@ describe("ConnectionForm error a11y", () => {
     fireEvent.change(screen.getByLabelText(/name/i), {
       target: { value: "prod" },
     });
-    fireEvent.change(screen.getByLabelText(/host/i), {
+    fireEvent.change(screen.getByLabelText("Host *"), {
       target: { value: "1.2.3.4" },
     });
     chooseSelectValue(screen.getByRole("combobox", { name: "Credential" }), "c1");
@@ -46,7 +46,7 @@ describe("ConnectionForm error a11y", () => {
     const props = { onOpenChange: vi.fn(), credentials, onSubmit: vi.fn().mockRejectedValue(new Error("Backend exploded")) };
     const fillAndCreate = () => {
       fireEvent.change(screen.getByLabelText(/name/i), { target: { value: "prod" } });
-      fireEvent.change(screen.getByLabelText(/host/i), { target: { value: "1.2.3.4" } });
+      fireEvent.change(screen.getByLabelText("Host *"), { target: { value: "1.2.3.4" } });
       chooseSelectValue(screen.getByRole("combobox", { name: "Credential" }), "c1");
       fireEvent.click(screen.getByRole("button", { name: /create/i }));
     };
