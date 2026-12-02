@@ -26,7 +26,7 @@ import { pickFile } from "@/lib/dialog";
 import { credentialFieldErrors, type CredentialFieldKey } from "@/lib/credentialValidation";
 import { submitWithoutReset } from "@/lib/formSubmit";
 import { FolderOpen } from "lucide-react";
-import { useOpeningError } from "@/hooks/useOpeningError";
+import { useOpeningCheck, useOpeningError } from "@/hooks/useOpeningError";
 
 interface CredentialFormProps {
   open: boolean;
@@ -251,6 +251,8 @@ export function CredentialForm({
    */
   type SubmitState = { error: string | null };
   const initialSubmitState: SubmitState = { error: null };
+  const opening = open ? (credential?.id ?? "") : null;
+  const beginSubmit = useOpeningCheck(opening);
   const [submitState, submitAction, isSubmitting] = useActionState<SubmitState>(
     async () => {
       // The submit button is disabled while the saved secrets load; this
@@ -268,6 +270,7 @@ export function CredentialForm({
         return { error: "Please fix the highlighted fields" };
       }
 
+      const stillOpen = beginSubmit();
       try {
         // With keepSecrets the backend ignores the secret fields, so only
         // the non-secret shape is sent (the password key must exist for
@@ -300,16 +303,16 @@ export function CredentialForm({
         } else {
           await onSubmit(data);
         }
-        onOpenChange(false);
+        if (stillOpen()) onOpenChange(false);
         return { error: null };
       } catch (err) {
-        return { error: String(err) };
+        return { error: stillOpen() ? String(err) : null };
       }
     },
     initialSubmitState,
   );
 
-  const visibleError = useOpeningError(open ? (credential?.id ?? "") : null, submitState);
+  const visibleError = useOpeningError(opening, submitState);
 
   const title = credential ? "Edit Credential" : "New Credential";
   const description = credential

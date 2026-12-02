@@ -30,7 +30,7 @@ describe("useSettingsStore before the settings loaded", () => {
 
     // A layout toggle or a sidebar reorder saves the whole object.
     await expect(
-      useSettingsStore.getState().saveSettings({ ...before, connection_layout: "grid" }),
+      useSettingsStore.getState().saveSettings({ ...before, connection_layout: "folders" }),
     ).rejects.toMatch(/not loaded/);
     expect(invoke).not.toHaveBeenCalledWith("save_settings", expect.anything());
     expect(useSettingsStore.getState().settings).toBe(before);
@@ -42,9 +42,9 @@ describe("useSettingsStore before the settings loaded", () => {
       (args as { settings: AppSettings }).settings,
     );
     await useSettingsStore.getState().fetchSettings();
-    await useSettingsStore.getState().saveSettings({ ...stored, connection_layout: "grid" });
+    await useSettingsStore.getState().saveSettings({ ...stored, connection_layout: "folders" });
     expect(invoke).toHaveBeenCalledWith("save_settings", {
-      settings: { ...stored, connection_layout: "grid" },
+      settings: { ...stored, connection_layout: "folders" },
     });
   });
 });

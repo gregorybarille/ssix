@@ -304,7 +304,10 @@ half-written backup in the list.
 - a passphrase set while generating fills in the credential's Passphrase field,
   so saving the credential is enough to log in with the encrypted key;
   generating a key with none clears the field
-- install public key on remote hosts
+- install public key on remote hosts. From the connection form, **Install
+  on remote** fills in the host being edited (on a jump host connection, its
+  target) and follows the form until an install starts; the panel then stays
+  on the host it installs on
 - **Browse for an existing private key** via the native file picker:
   the SSH Key tab in the credential form has a folder icon next to the
   Private Key Path input that opens the OS file dialog (powered by
