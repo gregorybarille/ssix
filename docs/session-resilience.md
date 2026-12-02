@@ -162,9 +162,10 @@ With logging on, what a session prints goes to a new file:
   `-`, `_` and `.` becomes `_`. A name Windows keeps for a device (`CON`, `PRN`,
   `AUX`, `NUL`, `COM1`-`COM9`, `LPT1`-`LPT9`, in any case, with or without an
   extension) gets a leading `_`, on every system, so a log never opens a device.
-- The log is written on a thread of its own, so a slow or hung log folder (a
-  network share, say) never holds up the terminal. If it falls about 8 MB
-  behind, logging stops for that session.
+- The log is written on a thread of its own. A slow log folder (a network
+  share, say) holds up the terminal for a moment when the log falls behind, as
+  a slow disk always did; a folder that takes nothing for 2 seconds stops
+  logging for that session instead of freezing the terminal.
 - If a log cannot be created or written, the session carries on without it and
   says so in the terminal and the Logs view.
 

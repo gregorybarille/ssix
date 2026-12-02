@@ -15,8 +15,10 @@ Lesser notes left by the audit rounds of 2026-11-29 and 2026-12-01. The backlog 
 Small notes left by the fixes of 2026-12-02:
 
 - When a hung log write later fails, the terminal can show two warnings; a failed log open is reported from the log thread, so its warning can land inside shell output; log entries still queued when the app quits are lost.
-- A session's log stops once it falls about 8 MB behind its output (a slow but working network share under very fast output), where before the terminal slowed down instead.
 - A `known_hosts` line another process added between load and save, and that libssh2 refuses, is kept on save and then blocks connections with "unreadable at line N" (only when the cross-instance lock could not be had). Bytes that are not UTF-8 in `known_hosts` become U+FFFD on save.
+- On Linux, Edit tries `$VISUAL` then `$EDITOR` before `xdg-open`. A terminal editor that, with no terminal, neither exits nor opens a window within 3 s counts as opened, so nothing shows; vim gives up after about 2 s (each try adds that wait). `sftp/edit.rs` `LAUNCH_WAIT`.
+- A folder listing reads on past the end until it sees two ends in a row; a server that rewinds a folder after its end would list forever. None known does. `sftp/browse.rs` `collect_entries`.
+- A credential pinned to one agent key loses the pin if an older build saves the data file (it drops fields it does not know); the schema version was not raised for it.
 - Listing the agent's keys gives up after 5 s, but an agent that never answers keeps that thread blocked until it does or the app quits (`agent.rs` `list_keys_within`).
 
 ## Storage, import, sync and backups

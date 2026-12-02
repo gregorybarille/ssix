@@ -47,6 +47,9 @@ const DEFAULT_SETTINGS: AppSettings = {
 export const SETTINGS_NOT_LOADED =
   "Settings are not saved: they were not loaded, and the defaults shown would replace yours. Retry loading them first.";
 
+/** The save last sent; the next waits for it. */
+let lastSave: Promise<unknown> = Promise.resolve();
+
 // Audit-4 Dup H1: same async-action pattern as the other stores.
 export const useSettingsStore = create<SettingsState>((set, get) => ({
   settings: DEFAULT_SETTINGS,
@@ -73,7 +76,13 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       try {
         // `base`: only the keys changed from it are written, so another
         // instance's save since then is not reverted.
-        const saved = await invoke<AppSettings>("save_settings", { settings, base: previous });
+        // One save at a time, in order: run out of order, a later save's
+        // reply would bring back what an earlier one changed.
+        const run = lastSave.then(() =>
+          invoke<AppSettings>("save_settings", { settings, base: previous }),
+        );
+        lastSave = run.catch(() => undefined);
+        const saved = await run;
         if (get().settings === settings) set({ settings: saved });
       } catch (err) {
         if (get().settings === settings) set({ settings: previous });

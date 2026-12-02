@@ -79,12 +79,32 @@ describe("useSettingsStore.saveSettings", () => {
 
     const a = saveSettings({ ...before, theme: "light" });
     const b = saveSettings({ ...before, theme: "light", font_size: before.font_size + 1 });
-    second.resolve({ ...before, theme: "light", font_size: before.font_size + 1 });
-    await b;
     first.reject("refused");
     await a.catch(() => {});
+    second.resolve({ ...before, theme: "light", font_size: before.font_size + 1 });
+    await b;
 
     expect(useSettingsStore.getState().settings.font_size).toBe(before.font_size + 1);
+    useSettingsStore.setState({ settings: before });
+  });
+
+  it("sends a save only once the one before it has come back", async () => {
+    const first = deferred<AppSettings>();
+    const before = useSettingsStore.getState().settings;
+    const a = { ...before, theme: "light" as const };
+    const b = { ...a, connection_layout: "folders" as const };
+    vi.mocked(invoke).mockReturnValueOnce(first.promise).mockResolvedValueOnce(b);
+    const { saveSettings } = useSettingsStore.getState();
+
+    const savingA = saveSettings(a);
+    const savingB = saveSettings(b);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(invoke).toHaveBeenCalledTimes(1);
+    first.resolve(a);
+    await Promise.all([savingA, savingB]);
+    expect(invoke).toHaveBeenNthCalledWith(2, "save_settings", { settings: b, base: a });
+    expect(useSettingsStore.getState().settings).toEqual(b);
     useSettingsStore.setState({ settings: before });
   });
 

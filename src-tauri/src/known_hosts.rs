@@ -154,9 +154,12 @@ pub fn fingerprint(session: &Session) -> String {
 /// as OpenSSH looks names up and hashes them; lines with capitals in them are
 /// still found, since names are compared without their case.
 fn entry_name(host: &str, port: u16) -> String {
-    let host = host.to_ascii_lowercase();
+    spell(&host.to_ascii_lowercase(), port)
+}
+
+fn spell(host: &str, port: u16) -> String {
     if port == 22 && host.len() > 2 {
-        host
+        host.to_string()
     } else {
         format!("[{}]:{}", host, port)
     }
@@ -165,13 +168,25 @@ fn entry_name(host: &str, port: u16) -> String {
 /// The name to look `host:port` up by. A hashed line holds the plain name
 /// whatever its length, and libssh2 reads it, so a short name recorded that way
 /// (`ssh-keygen -H`) is still found under it.
+/// A hashed line also keeps the case its name was hashed with: older builds
+/// recorded names as typed, so that spelling is tried too.
 fn name_on_record(hosts: &ssh2::KnownHosts, host: &str, port: u16) -> Result<String, String> {
-    let name = entry_name(host, port);
-    let host = host.to_ascii_lowercase();
-    if name != host && port == 22 && recorded_keys(hosts, &host)?.hashed {
-        return Ok(host);
+    let lower = host.to_ascii_lowercase();
+    let mut spellings = vec![lower.as_str()];
+    if host != lower {
+        spellings.push(host);
     }
-    Ok(name)
+    for (i, host) in spellings.into_iter().enumerate() {
+        let name = spell(host, port);
+        // Plain lines are matched without case, so the lowercase name finds them.
+        if i > 0 && recorded_keys(hosts, &name)?.hashed {
+            return Ok(name);
+        }
+        if name != host && port == 22 && recorded_keys(hosts, host)?.hashed {
+            return Ok(host.to_string());
+        }
+    }
+    Ok(entry_name(&lower, port))
 }
 
 fn new_hosts(session: &Session) -> Result<ssh2::KnownHosts, String> {
@@ -684,6 +699,19 @@ mod tests {
         assert_eq!(fs::read_to_string(&path).unwrap().lines().count(), 3);
         // Saving that kept the hashed lines working.
         check(&path, "example.com", 22, b"key-one").unwrap();
+    }
+
+    /// A line `ssh-keygen -H` hashed from a name an older build recorded with
+    /// its capitals is still found when the host is typed that way.
+    #[test]
+    fn a_hashed_line_of_a_name_with_capitals_is_still_checked_against_it() {
+        let path = temp_path("hashed-case");
+        let line = "|1|AAECAwQFBgcICQoLDA0ODxAREhM=|eBIoIrBahCc1xPK/t87gkzYauoE= ssh-ed25519 a2V5LW9uZQ==\n";
+        fs::write(&path, line).unwrap();
+        check(&path, "Server.Example", 22, b"key-one").unwrap();
+        let err = check(&path, "Server.Example", 22, b"key-two").unwrap_err();
+        assert!(err.contains("ssh-keygen -R "), "{err}");
+        assert_eq!(fs::read_to_string(&path).unwrap(), line, "nothing recorded");
     }
 
     /// A server asked for a hashed line's key type first presents the key

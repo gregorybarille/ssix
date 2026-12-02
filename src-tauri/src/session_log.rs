@@ -196,7 +196,8 @@ impl<W: Write> SessionLog<W> {
 }
 
 /// Writes a log may have waiting. A folder that stops answering (a network
-/// mount) then stops the log, not the terminal, and holds this much at most:
+/// mount) then stops the log after [`STALL`], not the terminal for good, and
+/// holds this much at most:
 /// output comes in pieces of up to 256 KB, so 8 MB a session.
 const QUEUE_LEN: usize = 32;
 
@@ -248,18 +249,33 @@ impl LogWriter {
         Self { queue }
     }
 
-    /// Queue `entry` without waiting. `Err` once the log has stopped, with the
+    /// Queue `entry`. A full queue is waited on for up to [`STALL`], as the
+    /// terminal waited on a slow disk before; only a folder that takes nothing
+    /// for that long stops the log. `Err` once the log has stopped, with the
     /// reason when nobody has given it yet.
-    pub fn send(&self, entry: LogEntry) -> Result<(), Option<String>> {
-        self.queue.try_send(entry).map_err(|e| match e {
-            TrySendError::Full(_) => {
-                Some("the log folder is not keeping up, so logging stopped".to_string())
+    pub fn send(&self, mut entry: LogEntry) -> Result<(), Option<String>> {
+        let deadline = std::time::Instant::now() + STALL;
+        loop {
+            match self.queue.try_send(entry) {
+                Ok(()) => return Ok(()),
+                Err(TrySendError::Full(back)) if std::time::Instant::now() < deadline => {
+                    entry = back;
+                    thread::sleep(std::time::Duration::from_millis(5));
+                }
+                Err(TrySendError::Full(_)) => {
+                    return Err(Some(
+                        "the log folder is not keeping up, so logging stopped".to_string(),
+                    ))
+                }
+                // The log's thread has said why.
+                Err(TrySendError::Disconnected(_)) => return Err(None),
             }
-            // The log's thread has said why.
-            TrySendError::Disconnected(_) => None,
-        })
+        }
     }
 }
+
+/// How long a full log queue holds up the terminal before the log stops.
+const STALL: std::time::Duration = std::time::Duration::from_secs(2);
 
 #[cfg(test)]
 mod tests {
@@ -392,6 +408,47 @@ mod tests {
 
         fn flush(&mut self) -> io::Result<()> {
             Ok(())
+        }
+    }
+
+    /// A writer that stalls once, as a synced folder or a busy disk does.
+    struct SlowOnce(std::sync::Arc<std::sync::Mutex<Vec<u8>>>, bool);
+
+    impl Write for SlowOnce {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            if !self.1 {
+                self.1 = true;
+                thread::sleep(std::time::Duration::from_millis(300));
+            }
+            self.0.lock().unwrap().extend_from_slice(buf);
+            Ok(buf.len())
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_short_stall_of_the_log_folder_loses_nothing() {
+        let written = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let into = written.clone();
+        let writer = LogWriter::start_with(
+            move || {
+                Ok(SessionLog {
+                    file: SlowOnce(into, false),
+                    path: PathBuf::from("slow.log"),
+                })
+            },
+            |_| {},
+        );
+        for _ in 0..QUEUE_LEN * 4 {
+            writer.send(LogEntry::Output(b"x".to_vec())).unwrap();
+        }
+        drop(writer);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while written.lock().unwrap().len() < QUEUE_LEN * 4 {
+            assert!(std::time::Instant::now() < deadline, "the log lost output");
+            thread::sleep(std::time::Duration::from_millis(10));
         }
     }
 

@@ -1395,15 +1395,17 @@ fn keep_attributes(sftp: &Sftp, staged: &str, target: &RemoteTarget) -> Result<(
             attributes(existing.uid, existing.gid, None),
         ) {
             refused(e)?;
-            let ours = sftp
-                .lstat(Path::new(staged))
-                .map_err(|e| call_error("Could not read", staged, &e))?;
-            if ours.uid.is_some() && ours.gid != existing.gid {
-                if let Err(e) =
-                    sftp.setstat(Path::new(staged), attributes(ours.uid, existing.gid, None))
-                {
-                    refused(e)?;
+            // Refused too: the upload goes on without the group, as it did before.
+            match sftp.lstat(Path::new(staged)) {
+                Ok(ours) if ours.uid.is_some() && ours.gid != existing.gid => {
+                    if let Err(e) =
+                        sftp.setstat(Path::new(staged), attributes(ours.uid, existing.gid, None))
+                    {
+                        refused(e)?;
+                    }
                 }
+                Ok(_) => {}
+                Err(e) => refused(e)?,
             }
         }
     }
