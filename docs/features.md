@@ -321,9 +321,12 @@ swatches produces a single `save_settings` call carrying the final
 state. The pending save is flushed immediately when the panel is
 closed, when the window loses focus or is hidden, and on page unload,
 so the persisted state always equals what the panel shows. A green
-"Settings saved!" confirmation appears once the write lands; backend
-validation errors (for example an invalid Git remote or branch name)
-are shown inline for the final state of the burst.
+"Settings saved!" confirmation appears once the write lands. A text
+field saves when it is left or the panel closes. A value the backend
+would refuse (a relative session log folder, a Git remote or branch git
+would read as an option) stays in its field with the reason under it and
+is not sent, so the other settings keep saving; any other refusal is
+shown below the panel for the final state of the burst.
 
 - theme (light / dark; switching previews immediately and auto-saves on
   change; terminal panes follow it too, swapping between the Tokyo Night
@@ -675,7 +678,7 @@ macOS and `Ctrl` everywhere else.
 | `Mod+N`        | Open the New Connection form. Works from any view; the form is mounted at the App root so the user is returned to the same view they were on after closing it. |
 | `Mod+,`        | Open Settings                                            |
 | `Mod+W`        | Close the active terminal tab (with confirm if live)     |
-| `Mod+1`…`Mod+9`| Switch to terminal tab N                                 |
+| `Mod+1`…`Mod+9`| Switch to terminal tab N (the digit row, on any layout)   |
 | `Mod+Shift+S`  | Paste a snippet into the active terminal ([Snippets](snippets.md)) |
 | `Mod+Shift+P`  | Save a screenshot of the window to the desktop           |
 | `Cmd+F` on macOS, `Ctrl+Shift+F` elsewhere | Find in the visible terminal: see [Terminal UX](terminal-ux.md#find) |

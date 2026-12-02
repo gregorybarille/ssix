@@ -513,6 +513,22 @@ describe("Session resilience", () => {
       timeout: 10_000,
       timeoutMsg: "A relative log folder was not refused",
     });
+    expect(await (await browser.$(sel.settingsSessionLogDir)).getValue()).toBe("relative/logs");
+
+    // The refused folder is not sent along, so the next setting still saves.
+    const savedStatus = await browser.$(sel.settingsSavedStatus);
+    const savedAgain = async (on: boolean) => {
+      await setSwitch(sel.settingsSessionLogEnabled, on);
+      await browser.waitUntil(async () => /settings saved/i.test(await savedStatus.getText()), {
+        timeout: 10_000,
+        timeoutMsg: "A setting did not save beside a refused log folder",
+      });
+      await browser.waitUntil(async () => !/settings saved/i.test(await savedStatus.getText()), {
+        timeout: 10_000,
+      });
+    };
+    await savedAgain(true);
+    await savedAgain(false);
 
     await setLogFolder("");
     await browser.waitUntil(async () => !(await anAlertSays("must be an absolute path")), {

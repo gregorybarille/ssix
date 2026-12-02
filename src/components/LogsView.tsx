@@ -41,9 +41,11 @@ function levelGlyph(level: string) {
   }
 }
 
+/** HH:MM:SS.mmm in local time, as the computer's clock shows it. */
 function fmtTs(ts: number) {
   const d = new Date(ts);
-  return d.toISOString().substring(11, 23);
+  const pad = (n: number, width = 2) => String(n).padStart(width, "0");
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${pad(d.getMilliseconds(), 3)}`;
 }
 
 // An entry keeps its key while the list moves under it: with the index in the

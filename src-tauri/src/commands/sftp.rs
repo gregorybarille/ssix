@@ -38,9 +38,10 @@ const TEMP_PREFIX: &str = ".ssix-part-";
 
 const NAME_MAX_BYTES: usize = 255;
 
-// `LIBSSH2_FX_*`: ssh2 reports these as `ErrorCode::SFTP` but does not name them.
-const FX_NO_SUCH_FILE: i32 = 2;
-const FX_NO_SUCH_PATH: i32 = 10;
+// ssh2 reports these as `ErrorCode::SFTP` but does not name them.
+use libssh2_sys::{
+    LIBSSH2_FX_NO_SUCH_FILE as FX_NO_SUCH_FILE, LIBSSH2_FX_NO_SUCH_PATH as FX_NO_SUCH_PATH,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(TS))]

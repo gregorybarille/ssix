@@ -127,7 +127,7 @@ describe("SessionSection", () => {
   function renderSection(overrides: Partial<AppSettings> = {}) {
     const props = {
       applySettings: vi.fn(),
-      updateLocalSettings: vi.fn(),
+      errors: {},
       commitTextSettings: vi.fn(),
     };
     render(<SessionSection form={{ ...form, ...overrides }} {...props} />);
@@ -176,10 +176,12 @@ describe("SessionSection", () => {
     const dir = screen.getByTestId("settings-session-log-dir");
     expect(dir).toHaveValue("/logs");
 
-    fireEvent.blur(dir, { target: { value: "  /var/logs  " } });
+    fireEvent.change(dir, { target: { value: "  /var/logs  " } });
+    fireEvent.blur(dir);
     expect(commitTextSettings).toHaveBeenLastCalledWith({ session_log_dir: "/var/logs" });
 
-    fireEvent.blur(dir, { target: { value: "   " } });
+    fireEvent.change(dir, { target: { value: "   " } });
+    fireEvent.blur(dir);
     expect(commitTextSettings).toHaveBeenLastCalledWith({ session_log_dir: undefined });
   });
 });

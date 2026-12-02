@@ -28,7 +28,7 @@ import {
 import { Button } from "../ui/button";
 import { ErrorBanner } from "../ui/error-banner";
 import { Input } from "../ui/input";
-import { ContextMenu, useContextMenu, type ContextMenuItem } from "../ContextMenu";
+import { ContextMenu, isContextMenuKey, useContextMenu, type ContextMenuItem } from "../ContextMenu";
 import { DragChip } from "../ui/drag-chip";
 import { useFileDrag } from "./useFileDrag";
 import { useLatestCallback } from "@/hooks/useLatestCallback";
@@ -332,7 +332,7 @@ export function FilePane({ side, title, placeholder }: FilePaneProps) {
   });
   const onRowKeyDown = useLatestCallback(
     (event: KeyboardEvent<HTMLDivElement>, entry: FileEntry) => {
-      if ((event.shiftKey && event.key === "F10") || event.key === "ContextMenu") {
+      if (isContextMenuKey(event)) {
         event.preventDefault();
         event.stopPropagation();
         openMenuFor(entry);

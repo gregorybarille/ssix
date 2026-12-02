@@ -219,6 +219,18 @@ describe("shortcut table", () => {
     useTerminalsStore.setState({ selectTabByIndex: original });
   });
 
+  it("selects a tab from the digit key on a layout where it types something else", () => {
+    const selectTabByIndex = vi.fn();
+    const original = useTerminalsStore.getState().selectTabByIndex;
+    useTerminalsStore.setState({ selectTabByIndex });
+    renderHook(() => useGlobalShortcuts(TABLE_SHORTCUTS));
+    // AZERTY: the 1 and 9 keys type "&" and "ç" without Shift.
+    dispatch({ key: "&", code: "Digit1", [MOD]: true });
+    dispatch({ key: "ç", code: "Digit9", [MOD]: true });
+    expect(selectTabByIndex.mock.calls).toEqual([[0], [8]]);
+    useTerminalsStore.setState({ selectTabByIndex: original });
+  });
+
   it("lets a map passed to the hook override a table row", () => {
     const override = vi.fn();
     renderHook(() => useGlobalShortcuts({ ...TABLE_SHORTCUTS, "mod+k": override }));

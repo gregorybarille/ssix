@@ -14,8 +14,8 @@ import { useTerminalSearchStore } from "@/store/useTerminalSearchStore";
  *   "mod+k", "mod+shift+n", "mod+1"
  *
  * where `mod` is Cmd on macOS and Ctrl elsewhere. Modifiers are ordered
- * `mod`, `shift`, `alt`. The key is the lowercase value of `event.key`
- * (digits as themselves, letters as their lowercase form).
+ * `mod`, `shift`, `alt`. The key is the lowercase value of `event.key`,
+ * except on the digit row, which gives its digit whatever the layout types.
  *
  * Handlers receive the original event so they can `preventDefault()`.
  *
@@ -128,7 +128,8 @@ export function normalizeEvent(e: KeyboardEvent): string | null {
   const parts = ["mod"];
   if (e.shiftKey) parts.push("shift");
   if (e.altKey) parts.push("alt");
-  parts.push(e.key.toLowerCase());
+  // The digit row by position: on AZERTY its keys type "&", "é"… without Shift.
+  parts.push(/^Digit[0-9]$/.test(e.code) ? e.code.slice(5) : e.key.toLowerCase());
   return parts.join("+");
 }
 

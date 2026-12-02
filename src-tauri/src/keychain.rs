@@ -156,6 +156,9 @@ pub fn replace_for_credential(
     })
 }
 
+/// What the Git Sync export writes in place of a password or passphrase.
+pub(crate) const REDACTED: &str = "[redacted]";
+
 /// What a `data.json` row holds in place of its placeholders.
 fn inline_secrets(kind: &CredentialKind) -> CredentialSecrets {
     match kind {
@@ -198,7 +201,8 @@ pub(crate) fn move_inline_secrets(credentials: &mut [Credential]) -> Result<bool
     with_secrets_mut(|s| {
         for (id, inline) in &found {
             for (key, value) in entries_of(id, inline) {
-                if let Some(secret) = value.filter(|v| !v.is_empty()) {
+                // The marker leaves the row like a secret, and goes nowhere.
+                if let Some(secret) = value.filter(|v| !v.is_empty() && v != REDACTED) {
                     let stored = s.entry(key).or_default();
                     if stored.is_empty() {
                         *stored = secret;
@@ -379,6 +383,35 @@ mod tests {
 
     fn store(id: &str, secrets: CredentialSecrets) {
         replace_for_credential(id, &secrets).unwrap();
+    }
+
+    /// A Git Sync snapshot used as `data.json` holds the export's marker, not
+    /// a secret: the row loses it, and nothing is stored in its place.
+    #[test]
+    fn the_snapshot_marker_is_never_moved_in_as_a_secret() {
+        with_isolated_data_dir(|| {
+            let mut creds = vec![
+                make_password_cred("pw", REDACTED),
+                make_ssh_key_cred("key", Some(REDACTED)),
+            ];
+
+            assert!(move_inline_secrets(&mut creds).unwrap());
+
+            assert!(load_secrets().unwrap().is_empty());
+            for cred in &mut creds {
+                enrich_credential(cred).unwrap();
+            }
+            assert!(
+                matches!(&creds[0].kind, CredentialKind::Password { password } if password.is_empty())
+            );
+            assert!(matches!(
+                &creds[1].kind,
+                CredentialKind::SshKey {
+                    passphrase: None,
+                    ..
+                }
+            ));
+        });
     }
 
     #[test]

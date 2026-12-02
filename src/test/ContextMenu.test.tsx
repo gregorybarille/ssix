@@ -2,6 +2,8 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, it, expect, vi, beforeEach } from "vitest";
 import { ContextMenu, useContextMenu } from "@/components/ContextMenu";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { renderInPanel } from "./panel";
 
 const baseItems = [
   { label: "Connect", onClick: vi.fn() },
@@ -13,6 +15,29 @@ const baseItems = [
 describe("ContextMenu (generic primitive)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it("closes on Escape and leaves the side panel open", async () => {
+    const onOpenChange = vi.fn();
+    const onClose = vi.fn();
+    renderInPanel(
+      <>
+        <Dialog open onOpenChange={onOpenChange}>
+          <DialogContent>
+            <DialogTitle>Beside the list</DialogTitle>
+            <DialogDescription>A form with unsaved changes, perhaps.</DialogDescription>
+          </DialogContent>
+        </Dialog>
+        <ContextMenu position={{ x: 0, y: 0 }} items={baseItems} onClose={onClose} />
+      </>,
+    );
+    const item = screen.getByRole("menuitem", { name: "Connect" });
+    await waitFor(() => expect(item).toHaveFocus());
+
+    fireEvent.keyDown(item, { key: "Escape" });
+
+    expect(onClose).toHaveBeenCalled();
+    expect(onOpenChange).not.toHaveBeenCalled();
   });
 
   describe("near the corner of the window", () => {

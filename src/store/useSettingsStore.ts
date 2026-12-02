@@ -53,16 +53,17 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
 
   // Optimistic: the store reflects the new value at once, so a preview
   // (theme, font) does not flash back to the old value while the save is
-  // in flight; a rejected save restores the previous settings.
+  // in flight; a rejected save restores the previous settings. Either only
+  // while the store still holds this call's value: a later save has the say.
   saveSettings: (settings) =>
     runAsyncRethrow(set, async () => {
       const previous = get().settings;
       set({ settings });
       try {
         const saved = await invoke<AppSettings>("save_settings", { settings });
-        set({ settings: saved });
+        if (get().settings === settings) set({ settings: saved });
       } catch (err) {
-        set({ settings: previous });
+        if (get().settings === settings) set({ settings: previous });
         throw err;
       }
     }, { recordError: false }),

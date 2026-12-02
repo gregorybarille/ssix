@@ -324,6 +324,11 @@ describe("ScpDialog Stop", () => {
     expect(screen.getByText("Close", { selector: "button" })).toBeDisabled();
   });
 
+  it("keeps its mode while running, so the outcome is shown", async () => {
+    await startUpload();
+    expect(screen.getByTestId("scp-mode-download")).toBeDisabled();
+  });
+
   it("starts the next transfer with the button ready again", async () => {
     fireEvent.click(await startUpload());
     await waitFor(() => expect(screen.getByTestId("scp-stop")).toBeDisabled());

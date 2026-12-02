@@ -26,7 +26,8 @@ Only `HostName` is taken. Port, user, key and proxy stay as set on the connectio
 because those fields always hold a value and SSIX cannot tell a default from a
 choice. To take them from the file too, import the host. `Match` blocks are not
 evaluated. A `HostName` with a token other than `%h` or `%%`, or one `ssh` would
-refuse, is ignored. The file is never read for a forward's remote host or local
+refuse, stops the connection with an error naming it, as `ssh` does: dialling the
+alias instead could reach another machine. The file is never read for a forward's remote host or local
 target, because `ssh -L` does not read it for those either.
 
 ## What is read
@@ -189,7 +190,8 @@ A local or SOCKS forward keeps the IP address its config binds to, and `*` becom
 `0.0.0.0` as it means for `ssh`. When other machines could reach the result, the
 row says so and starts unticked. SSIX takes IP addresses only, so a name other than `localhost` is dropped
 with a note and the forward listens on `127.0.0.1`. So does an empty address
-(`:8080`), which `ssh` would open to every network. A remote forward listens
+(`:8080`), which `ssh` would open to every network: the row says so, and stays
+on loopback, the safer of the two. A remote forward listens
 wherever the server chooses, and a row whose config named an address says so.
 
 A jump host connection copies the jump host's address and credential, so it does

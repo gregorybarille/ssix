@@ -1,11 +1,12 @@
-import { Input } from "../ui/input";
+import { FieldError, invalidAria } from "../ConnectionFormFields";
 import { Label } from "../ui/label";
+import { CommitInput } from "../ui/number-input";
 import type { SettingsSectionProps } from "./section";
 
 /** The git checkout and remote the Git Sync view exports to. */
 export function GitSyncSection({
   form,
-  updateLocalSettings,
+  errors,
   commitTextSettings,
 }: SettingsSectionProps) {
   return (
@@ -25,19 +26,10 @@ export function GitSyncSection({
 
       <div className="space-y-2">
         <Label htmlFor="git-sync-repo-path">Repository path</Label>
-        <Input
+        <CommitInput
           id="git-sync-repo-path"
           value={form.git_sync_repo_path ?? ""}
-          onChange={(e) =>
-            updateLocalSettings({
-              git_sync_repo_path: e.target.value || undefined,
-            })
-          }
-          onBlur={(e) =>
-            commitTextSettings({
-              git_sync_repo_path: e.target.value || undefined,
-            })
-          }
+          onCommit={(text) => commitTextSettings({ git_sync_repo_path: text || undefined })}
           placeholder="/Users/me/config-repo"
           data-testid="settings-git-sync-repo-path"
         />
@@ -45,40 +37,26 @@ export function GitSyncSection({
 
       <div className="space-y-2">
         <Label htmlFor="git-sync-remote">Remote name</Label>
-        <Input
+        <CommitInput
           id="git-sync-remote"
           value={form.git_sync_remote}
-          onChange={(e) =>
-            updateLocalSettings({
-              git_sync_remote: e.target.value,
-            })
-          }
-          onBlur={(e) =>
-            commitTextSettings({
-              git_sync_remote: e.target.value || "origin",
-            })
-          }
+          onCommit={(text) => commitTextSettings({ git_sync_remote: text || "origin" })}
           placeholder="origin"
+          {...invalidAria(errors.git_sync_remote, "git-sync-remote-error")}
         />
+        <FieldError id="git-sync-remote-error" message={errors.git_sync_remote} />
       </div>
 
       <div className="space-y-2">
         <Label htmlFor="git-sync-branch">Branch override</Label>
-        <Input
+        <CommitInput
           id="git-sync-branch"
           value={form.git_sync_branch ?? ""}
-          onChange={(e) =>
-            updateLocalSettings({
-              git_sync_branch: e.target.value || undefined,
-            })
-          }
-          onBlur={(e) =>
-            commitTextSettings({
-              git_sync_branch: e.target.value || undefined,
-            })
-          }
+          onCommit={(text) => commitTextSettings({ git_sync_branch: text || undefined })}
           placeholder="main"
+          {...invalidAria(errors.git_sync_branch, "git-sync-branch-error")}
         />
+        <FieldError id="git-sync-branch-error" message={errors.git_sync_branch} />
       </div>
     </div>
   );

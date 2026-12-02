@@ -55,10 +55,9 @@ const OUTPUT_COALESCE_MAX: usize = 256 * 1024;
 /// is given above 50 MB; the frontend's own buffer adds up to 4 MB on top of this.
 /// Kept small because all of it still scrolls past after a Ctrl+C.
 const OUTPUT_PAUSE_BYTES: u64 = 1024 * 1024;
-/// libssh2's "call again later" code, surfaced by ssh2 as `ErrorCode::Session`.
-const LIBSSH2_ERROR_EAGAIN: i32 = -37;
-/// libssh2's answer to waiting for a channel to close before the server's EOF.
-const LIBSSH2_ERROR_INVAL: i32 = -34;
+// "Call again later", and the answer to waiting for a channel to close
+// before the server's EOF; ssh2 surfaces both as `ErrorCode::Session`.
+use libssh2_sys::{LIBSSH2_ERROR_EAGAIN, LIBSSH2_ERROR_INVAL};
 /// Unanswered keepalive intervals before a session counts as dead, as with
 /// OpenSSH's default `ServerAliveCountMax`.
 const KEEPALIVE_MAX_MISSED: u32 = 3;
@@ -731,7 +730,7 @@ fn list_auth_methods(
     }
 }
 
-fn offers_method(methods: &str, method: &str) -> bool {
+pub(crate) fn offers_method(methods: &str, method: &str) -> bool {
     methods.split(',').any(|offered| offered.trim() == method)
 }
 

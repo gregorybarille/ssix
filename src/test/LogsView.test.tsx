@@ -39,6 +39,21 @@ describe("LogsView", () => {
     });
   });
 
+  it("shows each entry's time in the local time zone", async () => {
+    const zone = process.env.TZ;
+    process.env.TZ = "Asia/Kolkata"; // UTC+05:30, never on UTC
+    try {
+      vi.mocked(invoke).mockResolvedValueOnce([
+        { ts: Date.UTC(2026, 0, 1, 10, 0, 0, 7), level: "info", source: "ssh", message: "At ten UTC" },
+      ]);
+      render(<LogsView />);
+      await waitFor(() => expect(screen.getByText("At ten UTC")).toBeInTheDocument());
+      expect(screen.getByText("15:30:00.007")).toBeInTheDocument();
+    } finally {
+      process.env.TZ = zone;
+    }
+  });
+
   it("shows empty state message when there are no backend entries", async () => {
     vi.mocked(invoke).mockResolvedValueOnce([]);
     render(<LogsView />);

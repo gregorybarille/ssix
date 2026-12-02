@@ -36,6 +36,24 @@ describe("useSettingsStore.saveSettings", () => {
     expect(useSettingsStore.getState().settings.font_size).toBe(16);
   });
 
+  it("a refused save does not take back a later one", async () => {
+    const first = deferred<AppSettings>();
+    const second = deferred<AppSettings>();
+    vi.mocked(invoke).mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    const before = useSettingsStore.getState().settings;
+    const { saveSettings } = useSettingsStore.getState();
+
+    const a = saveSettings({ ...before, theme: "light" });
+    const b = saveSettings({ ...before, theme: "light", font_size: before.font_size + 1 });
+    second.resolve({ ...before, theme: "light", font_size: before.font_size + 1 });
+    await b;
+    first.reject("refused");
+    await a.catch(() => {});
+
+    expect(useSettingsStore.getState().settings.font_size).toBe(before.font_size + 1);
+    useSettingsStore.setState({ settings: before });
+  });
+
   it("restores the previous settings when the backend rejects the save", async () => {
     vi.mocked(invoke).mockRejectedValueOnce(new Error("Git remote must not start with '-'."));
     const before = useSettingsStore.getState().settings;

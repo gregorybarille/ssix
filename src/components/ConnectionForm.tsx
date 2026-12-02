@@ -69,6 +69,7 @@ import { useLeaveViewGuard } from "@/hooks/useLeaveViewGuard";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { useDialogsStore } from "@/store/useDialogsStore";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { useOpeningError } from "@/hooks/useOpeningError";
 
 type AuthMethod = "password" | "ssh_key" | "credential";
 
@@ -459,7 +460,7 @@ export function ConnectionForm({
    */
   type SubmitState = { error: string | null };
   const initialSubmitState: SubmitState = { error: null };
-  const [{ error }, submitAction, isSubmitting] = useActionState<SubmitState>(
+  const [submitState, submitAction, isSubmitting] = useActionState<SubmitState>(
     async () => {
       try {
         // Validate every port input that is relevant for the active
@@ -675,21 +676,10 @@ export function ConnectionForm({
     initialSubmitState,
   );
 
-  // Mask the action's persistent `error` after the dialog closes/reopens.
-  // useActionState exposes no setter, so we track an epoch toggled by the
-  // open prop and only show the error if it was produced inside the
-  // current open-cycle.
-  const [errorEpoch, setErrorEpoch] = useState(0);
-  const [errorEpochSeen, setErrorEpochSeen] = useState(0);
-  useEffect(() => {
-    if (open) {
-      setErrorEpoch((e) => e + 1);
-    }
-  }, [open]);
-  useEffect(() => {
-    if (error) setErrorEpochSeen(errorEpoch);
-  }, [error, errorEpoch]);
-  const visibleError = error && errorEpochSeen === errorEpoch ? error : null;
+  const visibleError = useOpeningError(
+    open ? `${connection?.id ?? ""}${isClone ? ":clone" : ""}` : null,
+    submitState,
+  );
 
   const title = isClone
     ? "Clone Connection"

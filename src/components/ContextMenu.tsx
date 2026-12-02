@@ -43,11 +43,10 @@ const SEP = (item: ContextMenuItem): item is { separator: true } =>
  * - Roving focus: ArrowDown / ArrowUp move between enabled items, with
  *   Home / End jumping to ends. Disabled items and separators are skipped.
  * - Enter / Space activates the focused item.
- * - Escape, click-outside, or any window blur closes the menu.
- * - Focus is trapped inside the popover until close, then implicitly returned
- *   to whatever was focused before (callers don't need to manage this — the
- *   menu never steals focus from a typing surface; it only focuses its own
- *   first enabled item).
+ * - Escape, click-outside, or any window blur closes the menu; Escape goes
+ *   no further, so a side panel beside it stays open.
+ * - Opening focuses the first enabled item; closing returns focus to whatever
+ *   had it before (callers don't need to manage this). Focus is not trapped.
  * - The menu position is clamped inside the viewport so it never opens off-
  *   screen at the right or bottom edge.
  *
@@ -120,17 +119,19 @@ export function ContextMenu({
     return () => document.removeEventListener("mousedown", handler);
   }, [onClose]);
 
-  // Close on Escape (handled at document level so it works even if the menu
-  // hasn't received focus yet for any reason).
+  // Close on Escape, even before the menu has focus. On the window while it is
+  // on its way down, and stopped there: Radix hears it on the document, and
+  // would close a side panel open beside the menu as well.
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        e.stopPropagation();
         e.preventDefault();
         onClose();
       }
     };
-    document.addEventListener("keydown", handler);
-    return () => document.removeEventListener("keydown", handler);
+    window.addEventListener("keydown", handler, true);
+    return () => window.removeEventListener("keydown", handler, true);
   }, [onClose]);
 
   // Close when the window loses focus (e.g. user alt-tabs away).

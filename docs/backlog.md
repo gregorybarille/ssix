@@ -65,7 +65,7 @@ Lesser notes left by the four audit rounds of 2026-11-29 (PRs #107, #108, #109).
 
 47. Install panel on a jump connection prefills the stored mirrored host, not the target being edited, and is never offered on a new jump connection. `ConnectionForm.tsx:707-708`, `:789`.
 48. Editing the form's host while an install runs makes the panel show the new host, and the success line then appears beside it. `InstallKeyDialog.tsx:152-158`.
-49. In `ConnectionForm` and `CredentialForm`, a save that finishes after another item was opened closes that item's form, and a refused save's error stays visible on the next item.
+49. In `ConnectionForm` and `CredentialForm`, a save that finishes after another item was opened closes that item's form.
 50. An uncommitted tag in `TagInput` survives an item switch that causes no blur, and is added to the next connection.
 51. Focus then blur on a Settings text field with no change still writes settings and shows "Settings saved!".
 52. While script X runs, script Y's area shows "Running..." and a Cancel button that cancels X. `views/ScriptsView.tsx:149-152`, `:283`.
@@ -74,6 +74,25 @@ Lesser notes left by the four audit rounds of 2026-11-29 (PRs #107, #108, #109).
 55. The placeholder pane id uses `Date.now()`; two connects to one connection in the same millisecond would share it. No UI path does this. `useTerminalsStore.ts:158-159`.
 56. Copied `ssh` command for a jump host with a proxy command is wrong when the user's proxy command contains `$`, a backtick or a trailing backslash. `lib/ssh-command.ts:86-93`. Reproduced in `/bin/sh`.
 57. Same lines: a `%` in the jump host (IPv6 zone id) is not doubled inside the nested `ProxyCommand`.
+
+## Left by the audit of 2026-12-01
+
+Not reproduced on real code, or not worth the change; line numbers of commit `274bff5`.
+
+58. Closing the window asks nothing, while closing a tab or an edit panel does: an edit saved in the editor but not uploaded is lost with its local copy, and every shell closes. A close-requested listener with a `<ConfirmDialog>` would ask; Cmd+Q on macOS needs the Rust side too. `TitleBar.tsx:69-86`, `lib.rs:133-139`.
+59. An upload over a file owned by someone else sets owner and group in one call, which fails as a whole, so `www-data:www-data 0660` may become `you:you 0660`. Retrying with the group only would keep it. Needs a second account on a server to reproduce. `transfer.rs:1286-1318`.
+60. After one tunnel open times out, opens already queued each wait their own 15 s before the probe is asked, so with 20 queued a forward stays green for minutes instead of the 75 s in `docs/forwards.md`. Shown in a scaled model only. `forwards.rs:679-737`.
+61. A drag whose pointer release is lost drops on the next click. Reproduced with synthetic events only. `usePointerDrag.ts:113-137`.
+62. Stopping a script frees the channel right after the stop command is sent; on a Windows server the stop may not finish. `remote_script.rs:499-508`.
+63. The release job publishes the release before uploading its files, so a failed upload leaves an incomplete public release until rerun. `release.yml:279-287`.
+64. `InstallKeyDialog` and `ScpDialog` each keep their own guard against an old result after reopening; the two forms share `useOpeningError` since this audit.
+65. Small copies: `refuse_forward` in `commands/sftp.rs` and `commands/scp.rs` (different messages), the name check in `commands/mod.rs`, `connections.rs` and `credentials.rs`, remote folder creation in `scp.rs:612` and `transfer.rs:1097`.
+
+Found by the second audit of 2026-12-01, all in older code:
+
+67. The import compares a stored key path with the config's expanded `IdentityFile` without expanding `~` in the stored one, so `~/.ssh/id_ed25519` never matches and a duplicate credential is planned. `import_config.rs:306-319`.
+68. The edit status poll writes back a verdict computed on the digest it read, even if `edit_save` committed a new one meanwhile. Millisecond window. `sftp/edit.rs:362-369`.
+69. `directory_creation_sequence` trims spaces from each path part, so a folder upload to `/srv/my dir /x` creates `/srv/my dir`. `scp.rs:650-651`.
 
 ## Open question
 

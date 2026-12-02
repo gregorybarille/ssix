@@ -1,5 +1,5 @@
-import { useEffect, useState, type ComponentProps } from "react";
-import { useLatestCallback } from "@/hooks/useLatestCallback";
+import { useState, type ComponentProps } from "react";
+import { useDraft } from "@/hooks/useDraft";
 import { Input } from "./input";
 
 interface NumberInputProps
@@ -18,25 +18,26 @@ interface NumberInputProps
  * A text without a number gives way to `value` again.
  */
 export function NumberInput({ value, parse, onCommit, ...props }: NumberInputProps) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const commit = useLatestCallback(() => {
-    if (draft === null) return;
-    const parsed = parse(draft);
+  const { draft, onChange, onBlur } = useDraft((text) => {
+    const parsed = parse(text);
     if (parsed !== undefined && parsed !== value) onCommit(parsed);
   });
-  useEffect(() => commit, [commit]);
-  return (
-    <Input
-      {...props}
-      type="number"
-      value={draft ?? value}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={() => {
-        commit();
-        setDraft(null);
-      }}
-    />
-  );
+  return <Input {...props} type="number" value={draft ?? value} onChange={onChange} onBlur={onBlur} />;
+}
+
+interface CommitInputProps
+  extends Omit<ComponentProps<typeof Input>, "value" | "onChange" | "onBlur"> {
+  value: string;
+  /** Called with the text when the field is left, or taken off screen, changed. */
+  onCommit: (text: string) => void;
+}
+
+/** A text field that saves when it is done being edited, as NumberInput does. */
+export function CommitInput({ value, onCommit, ...props }: CommitInputProps) {
+  const { draft, onChange, onBlur } = useDraft((text) => {
+    if (text !== value) onCommit(text);
+  });
+  return <Input {...props} value={draft ?? value} onChange={onChange} onBlur={onBlur} />;
 }
 
 interface OptionalNumberInputProps
