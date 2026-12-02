@@ -296,7 +296,7 @@ describe("changing files", () => {
 
   it("refreshes the pane after a change", async () => {
     invokeMock.mockClear();
-    await useSftpStore.getState().mkdir("remote", "new");
+    await useSftpStore.getState().mkdir("remote", "/home/me", "new");
     expect(calls("sftp_mkdir")).toEqual([{ target: { side: "remote", session_id: "s1" }, dir: "/home/me", name: "new" }]);
     expect(calls("sftp_list")).toHaveLength(1);
   });
@@ -312,7 +312,7 @@ describe("changing files", () => {
   describe("on the server's pane with no session", () => {
     const entry = file("/home/me/f");
     const refusals: [string, string, () => Promise<void>][] = [
-      ["mkdir", "sftp_mkdir", () => useSftpStore.getState().mkdir("remote", "new")],
+      ["mkdir", "sftp_mkdir", () => useSftpStore.getState().mkdir("remote", "/home/me", "new")],
       ["rename", "sftp_rename", () => useSftpStore.getState().rename("remote", entry, "g")],
       ["chmod", "sftp_chmod", () => useSftpStore.getState().chmod("remote", entry, 0o600)],
       ["delete", "sftp_delete", () => useSftpStore.getState().remove("remote", [entry])],
@@ -370,10 +370,10 @@ describe("changing files", () => {
         throw "Permission denied";
       },
     });
-    useSftpStore.getState().setDialog({ kind: "mkdir", side: "remote" });
-    await expect(useSftpStore.getState().mkdir("remote", "x")).rejects.toThrow("Permission denied");
+    useSftpStore.getState().setDialog({ kind: "mkdir", side: "remote", dir: "/home/me" });
+    await expect(useSftpStore.getState().mkdir("remote", "/home/me", "x")).rejects.toThrow("Permission denied");
     const state = useSftpStore.getState();
-    expect(state.dialog).toEqual({ kind: "mkdir", side: "remote" });
+    expect(state.dialog).toEqual({ kind: "mkdir", side: "remote", dir: "/home/me" });
     expect(state.changeError).toBeNull();
   });
 
@@ -422,7 +422,7 @@ describe("changing files", () => {
 describe("dialogs and connections", () => {
   const entry = file("/home/me/f");
   const dialogs: FileDialog[] = [
-    { kind: "mkdir", side: "remote" },
+    { kind: "mkdir", side: "remote", dir: "/home/me" },
     { kind: "rename", side: "remote", entry },
     { kind: "chmod", side: "remote", entry },
     { kind: "delete", side: "remote", entries: [entry] },

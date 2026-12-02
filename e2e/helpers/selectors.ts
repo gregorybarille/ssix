@@ -369,8 +369,10 @@ export const sel = {
   filesDeleteConfirm: '[data-testid="files-delete-confirm-confirm"]',
   filesDeleteCancel: '[data-testid="files-delete-confirm-cancel"]',
   filesDeleteError: '[data-testid="files-delete-confirm-error"]',
+  filesOverwriteDialog: '[data-testid="files-overwrite-confirm"]',
   filesOverwriteConfirm: '[data-testid="files-overwrite-confirm-confirm"]',
   filesOverwriteCancel: '[data-testid="files-overwrite-confirm-cancel"]',
+  filesError: (side: "local" | "remote") => `[data-testid="files-error-${side}"]`,
   filesTransferRow: (name: string, status?: string) =>
     `[data-testid="files-transfer"][data-name="${name}"]${status ? `[data-status="${status}"]` : ""}`,
   filesTransferCancel: '[data-testid="files-transfer-cancel"]',

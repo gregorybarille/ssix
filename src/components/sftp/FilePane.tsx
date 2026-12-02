@@ -2,6 +2,7 @@ import {
   memo,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type KeyboardEvent,
   type MouseEvent,
@@ -155,14 +156,27 @@ interface PathFieldProps {
   side: PaneSide;
   title: string;
   path: string;
+  /** Why the last folder did not load: the field then shows the folder still listed. */
+  error: string | null;
   disabled: boolean;
   onGo: (path: string) => void;
 }
 
 /** The folder typed into a pane. Its draft lives here, so typing leaves the rows alone. */
-function PathField({ side, title, path, disabled, onGo }: PathFieldProps) {
+function PathField({ side, title, path, error, disabled, onGo }: PathFieldProps) {
   const [draft, setDraft] = useState(path);
-  useEffect(() => setDraft(path), [path]);
+  // Whether the last listing was the path typed here: only its failure resets the draft.
+  const typed = useRef(false);
+  useEffect(() => {
+    typed.current = false;
+    setDraft(path);
+  }, [path]);
+  useEffect(() => {
+    if (error && typed.current) {
+      typed.current = false;
+      setDraft(path);
+    }
+  }, [error, path]);
   return (
     <Input
       value={draft}
@@ -171,7 +185,11 @@ function PathField({ side, title, path, disabled, onGo }: PathFieldProps) {
       aria-label={`Folder on ${title}`}
       onChange={(e) => setDraft(e.target.value)}
       onKeyDown={(e) => {
-        if (e.key === "Enter" && draft.trim()) onGo(draft.trim());
+        // As typed: a folder's name can start or end with a space.
+        if (e.key === "Enter" && draft.trim()) {
+          typed.current = true;
+          onGo(draft);
+        }
       }}
       data-testid={`files-path-${side}`}
     />
@@ -369,6 +387,7 @@ export function FilePane({ side, title, placeholder }: FilePaneProps) {
           side={side}
           title={title}
           path={path}
+          error={error}
           disabled={!usable}
           onGo={(typed) => void navigate(side, typed)}
         />
@@ -411,7 +430,7 @@ export function FilePane({ side, title, placeholder }: FilePaneProps) {
           icon={FolderPlus}
           testId={`files-mkdir-${side}`}
           disabled={!usable || !path}
-          onClick={() => setDialog({ kind: "mkdir", side })}
+          onClick={() => setDialog({ kind: "mkdir", side, dir: path })}
         />
         <ToolButton
           label="Rename"

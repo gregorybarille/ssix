@@ -13,10 +13,12 @@ use super::browse::{
     pass_over_a_timeout, sftp_chmod, sftp_connect_sync, sftp_delete, sftp_disconnect, sftp_list,
     sftp_mkdir, sftp_rename, PaneTarget, TempDir,
 };
-use super::edit::{edit_close, edit_open, edit_save, edit_status, open_sftp, EditSaveOutcome};
+use super::edit::{
+    edit_close, edit_open, edit_save, edit_status, open_sftp, EditSaveOutcome, BEFORE_COMMIT,
+};
 use super::transfer::{
-    limit_tidying, sftp_cancel_transfer, stage_upload, start_transfer, Emit, RemoteTarget, Stop,
-    TransferDirection, TransferEvent, TransferInput, LOGINS, MAX_ACTIVE,
+    commit_upload, limit_tidying, sftp_cancel_transfer, stage_upload, start_transfer, Emit,
+    RemoteTarget, Stop, TransferDirection, TransferEvent, TransferInput, LOGINS, MAX_ACTIVE,
 };
 use super::FileKind;
 use crate::commands::ssh::{connect_session, find_connection};
@@ -949,4 +951,195 @@ fn base64_blob() -> impl Fn(&str) -> String {
         blob.extend_from_slice(&[0x42; 32]);
         STANDARD.encode(blob)
     }
+}
+
+/// Upload `source` with `overwrite` off, calling `meanwhile` at its first
+/// progress report that `starts` accepts, and return how it ended.
+fn upload_meanwhile(
+    connection_id: &str,
+    source: &Path,
+    target_dir: &str,
+    starts: fn(u64) -> bool,
+    meanwhile: impl Fn() + Send + Sync + 'static,
+) -> (TransferEvent, bool) {
+    let called = Arc::new(AtomicBool::new(false));
+    let seen = called.clone();
+    let event = transfer_with(
+        TransferInput {
+            connection_id: connection_id.to_string(),
+            direction: TransferDirection::Upload,
+            source: source.to_str().unwrap().to_string(),
+            target_dir: target_dir.to_string(),
+            overwrite: false,
+        },
+        move |_, bytes| {
+            if starts(bytes) && !seen.swap(true, Ordering::SeqCst) {
+                meanwhile();
+            }
+        },
+    );
+    (event, called.load(Ordering::SeqCst))
+}
+
+/// Two uploads to one name both find it free when they start; the one that
+/// finishes second must ask rather than replace the first.
+#[test]
+#[ignore]
+fn live_sftp_an_upload_whose_name_was_taken_meanwhile_asks() {
+    with_connection(|id| {
+        let dir = RemoteDir::new(id);
+        let local = TempDir::new("live-race");
+        let source = local.0.join("f.bin");
+        // Big enough for a progress report before the copy ends.
+        fs::write(&source, vec![7u8; 48 * 1024 * 1024]).unwrap();
+        let (conn, target) = (id.to_string(), dir.child("f.bin"));
+        let (event, called) = upload_meanwhile(
+            id,
+            &source,
+            &dir.path,
+            |b| b > 0,
+            move || {
+                sh(&conn, &format!("printf first > {}", target));
+            },
+        );
+        assert!(called, "the copy ended before its first report");
+        match event {
+            TransferEvent::Conflict { target_is_dir, .. } => assert!(!target_is_dir),
+            other => panic!("expected a conflict, got {:?}", other),
+        }
+        assert_eq!(sh(id, &format!("cat {}", dir.child("f.bin"))), "first");
+        assert_eq!(remote_names(id, &dir.path), ["f.bin"], "no temporary left");
+
+        // A folder made meanwhile asks too, rather than taking the files in.
+        let tree = local.0.join("tree");
+        fs::create_dir(&tree).unwrap();
+        fs::write(tree.join("a"), b"a").unwrap();
+        let (conn, target) = (id.to_string(), dir.child("tree"));
+        let (event, _) = upload_meanwhile(
+            id,
+            &tree,
+            &dir.path,
+            |_| true,
+            move || {
+                sh(&conn, &format!("mkdir {}", target));
+            },
+        );
+        match event {
+            TransferEvent::Conflict { target_is_dir, .. } => assert!(target_is_dir),
+            other => panic!("expected a conflict, got {:?}", other),
+        }
+        assert_eq!(sh(id, &format!("ls -A {}", dir.child("tree"))), "");
+    });
+}
+
+/// A link to a folder takes a folder upload's files in, so the question must
+/// say so rather than offer to replace it.
+#[test]
+#[ignore]
+fn live_sftp_a_folder_upload_onto_a_link_to_a_folder_asks_about_a_folder() {
+    with_connection(|id| {
+        let dir = RemoteDir::new(id);
+        sh(
+            id,
+            &format!(
+                "mkdir {real} && ln -s real {link}",
+                real = dir.child("real"),
+                link = dir.child("site")
+            ),
+        );
+        let local = TempDir::new("live-linked");
+        let source = local.0.join("site");
+        fs::create_dir(&source).unwrap();
+        fs::write(source.join("a.txt"), "a").unwrap();
+        match upload(id, &source, &dir.path, false) {
+            TransferEvent::Conflict { target_is_dir, .. } => assert!(target_is_dir),
+            other => panic!("expected a conflict, got {:?}", other),
+        }
+        assert_done(upload(id, &source, &dir.path, true));
+        assert_eq!(sh(id, &format!("cat {}/a.txt", dir.child("real"))), "a");
+        sh(id, &format!("test -L {}", dir.child("site")));
+    });
+}
+
+/// New content must not inherit the right to run as the replaced file's owner.
+#[test]
+#[ignore]
+fn live_sftp_a_replaced_file_keeps_its_mode_without_setuid() {
+    with_connection(|id| {
+        let dir = RemoteDir::new(id);
+        sh(
+            id,
+            &format!("printf old > {f} && chmod 4755 {f}", f = dir.child("tool")),
+        );
+        let local = TempDir::new("live-setuid");
+        let source = local.0.join("tool");
+        fs::write(&source, b"new").unwrap();
+        assert_done(upload(id, &source, &dir.path, true));
+        let (_session, sftp) = open_sftp(id).unwrap();
+        let stat = sftp.stat(Path::new(&dir.child("tool"))).unwrap();
+        assert_eq!(stat.perm.unwrap() & 0o7777, 0o755);
+    });
+}
+
+/// Only root may give a file away, but a group the uploader belongs to can
+/// still be kept: `www-data:www-data 0660` must stay in group `www-data`.
+#[test]
+#[ignore]
+fn live_sftp_a_replaced_file_keeps_its_group_when_its_owner_cannot_be_kept() {
+    with_connection(|id| {
+        let primary = sh(id, "id -g").trim().to_string();
+        let groups = sh(id, "id -G");
+        let Some(other) = groups.split_whitespace().find(|g| *g != primary) else {
+            return; // One group only: nothing to show.
+        };
+        if sh(id, "id -u").trim() == "0" {
+            return; // Root may give a file to anyone.
+        }
+        let gid: u32 = other.parse().unwrap();
+        let dir = RemoteDir::new(id);
+        let (session, sftp) = open_sftp(id).unwrap();
+        let target = RemoteTarget {
+            path: dir.child("f"),
+            existing: Some(ssh2::FileStat {
+                size: None,
+                uid: Some(0),
+                gid: Some(gid),
+                perm: Some(0o100660),
+                atime: None,
+                mtime: None,
+            }),
+        };
+        let staged = stage_upload(
+            &session,
+            &sftp,
+            &mut &b"new"[..],
+            &target,
+            &mut super::transfer::SyncAnswers::new(),
+            None,
+            &mut |_| Ok(()),
+        )
+        .unwrap();
+        commit_upload(&session, &sftp, &staged, &target).unwrap();
+        let stat = sftp.stat(Path::new(&dir.child("f"))).unwrap();
+        assert_eq!(stat.gid, Some(gid));
+        assert_eq!(stat.perm.unwrap() & 0o7777, 0o660);
+    });
+}
+
+/// Discard on an edit whose upload still runs: nothing may reach the server.
+#[test]
+#[ignore]
+fn live_sftp_an_edit_closed_before_its_upload_is_placed_uploads_nothing() {
+    with_connection(|id| {
+        let dir = RemoteDir::new(id);
+        sh(id, &format!("printf old > {}", dir.child("f")));
+        let edit = edit_open(id, &dir.child("f")).unwrap();
+        fs::write(&edit.temp_path, "new").unwrap();
+        let edit_id = edit.edit_id.clone();
+        *BEFORE_COMMIT.lock().unwrap() = Some(Box::new(move || edit_close(&edit_id).unwrap()));
+        let saved = edit_save(&edit.edit_id, false);
+        assert!(saved.is_err(), "{:?}", saved);
+        assert_eq!(sh(id, &format!("cat {}", dir.child("f"))), "old");
+        assert_eq!(remote_names(id, &dir.path), ["f"], "no temporary left");
+    });
 }

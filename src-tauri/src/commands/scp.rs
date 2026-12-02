@@ -647,8 +647,8 @@ fn directory_creation_sequence(remote_path: &str, home_dir: &str) -> Vec<String>
     };
 
     let mut out = Vec::new();
+    // Parts keep their spaces: `my dir ` is not `my dir`.
     for part in trimmed.trim_start_matches('/').split('/') {
-        let part = part.trim();
         if part.is_empty() || part == "." {
             continue;
         }
@@ -912,6 +912,12 @@ mod scp_tests {
     fn test_directory_creation_sequence_for_absolute_path_starts_at_root() {
         let dirs = directory_creation_sequence("/srv/releases", "/home/dev");
         assert_eq!(dirs, vec!["/srv", "/srv/releases"]);
+    }
+
+    #[test]
+    fn directory_creation_sequence_keeps_spaces_inside_a_path() {
+        let dirs = directory_creation_sequence("/srv/my dir /x", "/home/dev");
+        assert_eq!(dirs, vec!["/srv", "/srv/my dir ", "/srv/my dir /x"]);
     }
 
     #[test]
