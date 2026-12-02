@@ -11,6 +11,8 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::{sync_channel, SyncSender, TrySendError};
+use std::thread;
 
 use crate::logs::now_ms;
 
@@ -80,9 +82,22 @@ fn safe_file_stem(connection_name: &str) -> String {
     let trimmed = cleaned.trim_matches(['.', '_', '-']);
     if trimmed.is_empty() {
         "session".to_string()
+    } else if is_windows_device(trimmed) {
+        format!("_{trimmed}")
     } else {
         trimmed.to_string()
     }
+}
+
+/// Whether Windows would open a device for a file named `stem`: older versions
+/// take `NUL.prod` for `NUL` too. Checked on every platform, as a log folder can
+/// be synced to a Windows machine.
+fn is_windows_device(stem: &str) -> bool {
+    let base = stem.split('.').next().unwrap_or(stem).to_ascii_uppercase();
+    matches!(base.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || (base.len() == 4
+            && (base.starts_with("COM") || base.starts_with("LPT"))
+            && matches!(base.as_bytes()[3], b'1'..=b'9'))
 }
 
 /// Create `dir` and its missing parents, readable only by this user.
@@ -128,8 +143,8 @@ fn create_private_file(path: &Path) -> io::Result<File> {
 }
 
 /// An open session log.
-pub struct SessionLog {
-    file: File,
+pub struct SessionLog<W = File> {
+    file: W,
     path: PathBuf,
 }
 
@@ -157,7 +172,9 @@ impl SessionLog {
         let file = create_private_file(&path).map_err(|e| fail("create", &path, e))?;
         Ok(Self { file, path })
     }
+}
 
+impl<W: Write> SessionLog<W> {
     pub fn path(&self) -> &Path {
         &self.path
     }
@@ -175,6 +192,72 @@ impl SessionLog {
             text
         );
         self.file.write_all(line.as_bytes())
+    }
+}
+
+/// Writes a log may have waiting. A folder that stops answering (a network
+/// mount) then stops the log, not the terminal, and holds this much at most:
+/// output comes in pieces of up to 256 KB, so 8 MB a session.
+const QUEUE_LEN: usize = 32;
+
+pub enum LogEntry {
+    Output(Vec<u8>),
+    Note(String),
+}
+
+/// What the log's own thread has to say.
+pub enum LogEvent {
+    Opened(PathBuf),
+    Stopped(String),
+}
+
+/// A session log created and written on a thread of its own, so a log folder
+/// that hangs never holds up the shell's output.
+pub struct LogWriter {
+    queue: SyncSender<LogEntry>,
+}
+
+impl LogWriter {
+    /// `report` hears, on the log's thread, where the log went or why it stopped.
+    pub fn start(plan: SessionLogPlan, report: impl Fn(LogEvent) + Send + 'static) -> Self {
+        Self::start_with(move || SessionLog::create(&plan), report)
+    }
+
+    fn start_with<W: Write>(
+        open: impl FnOnce() -> Result<SessionLog<W>, String> + Send + 'static,
+        report: impl Fn(LogEvent) + Send + 'static,
+    ) -> Self {
+        let (queue, entries) = sync_channel(QUEUE_LEN);
+        thread::spawn(move || {
+            let mut log = match open() {
+                Ok(log) => log,
+                Err(e) => return report(LogEvent::Stopped(e)),
+            };
+            report(LogEvent::Opened(log.path().to_path_buf()));
+            for entry in entries {
+                let written = match entry {
+                    LogEntry::Output(bytes) => log.append(&bytes),
+                    LogEntry::Note(text) => log.note(&text),
+                };
+                if let Err(e) = written {
+                    let reason = format!("writing {} failed: {}", log.path().display(), e);
+                    return report(LogEvent::Stopped(reason));
+                }
+            }
+        });
+        Self { queue }
+    }
+
+    /// Queue `entry` without waiting. `Err` once the log has stopped, with the
+    /// reason when nobody has given it yet.
+    pub fn send(&self, entry: LogEntry) -> Result<(), Option<String>> {
+        self.queue.try_send(entry).map_err(|e| match e {
+            TrySendError::Full(_) => {
+                Some("the log folder is not keeping up, so logging stopped".to_string())
+            }
+            // The log's thread has said why.
+            TrySendError::Disconnected(_) => None,
+        })
     }
 }
 
@@ -253,6 +336,26 @@ mod tests {
     }
 
     #[test]
+    fn a_name_windows_takes_for_a_device_is_changed() {
+        for (name, stem) in [
+            ("NUL.prod", "_NUL.prod"),
+            ("con.x", "_con.x"),
+            ("Aux", "_Aux"),
+            ("prn", "_prn"),
+            ("COM1", "_COM1"),
+            ("lpt9.db", "_lpt9.db"),
+            ("..nul..", "_nul"),
+            ("COM0", "COM0"),
+            ("COM10", "COM10"),
+            ("console", "console"),
+            ("nul_x", "nul_x"),
+            ("my.nul", "my.nul"),
+        ] {
+            assert_eq!(safe_file_stem(name), stem, "{name:?}");
+        }
+    }
+
+    #[test]
     fn logs_stay_inside_the_default_folder_under_the_data_dir() {
         with_isolated_data_dir(|| {
             let log = SessionLog::create(&plan("../../outside")).unwrap();
@@ -276,6 +379,65 @@ mod tests {
             assert!(text.starts_with("first second\r\n[SSIX "), "{text}");
             assert!(text.ends_with("] Reconnected\r\nthird"), "{text}");
         });
+    }
+
+    /// A write that does not come back, as on a network mount that hangs.
+    struct Hung(std::sync::mpsc::Receiver<()>);
+
+    impl Write for Hung {
+        fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+            let _ = self.0.recv();
+            Err(io::Error::other("the mount went away"))
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_log_folder_that_hangs_holds_up_nothing() {
+        use std::sync::mpsc::channel;
+        use std::time::Duration;
+        let (release, hung) = channel();
+        let (heard, events) = channel();
+        let writer = LogWriter::start_with(
+            move || {
+                Ok(SessionLog {
+                    file: Hung(hung),
+                    path: PathBuf::from("hung.log"),
+                })
+            },
+            move |event| {
+                let _ = heard.send(match event {
+                    LogEvent::Opened(_) => None,
+                    LogEvent::Stopped(reason) => Some(reason),
+                });
+            },
+        );
+        assert_eq!(events.recv().unwrap(), None, "opened");
+
+        let (done, finished) = channel();
+        thread::spawn(move || {
+            let stopped =
+                (0..QUEUE_LEN * 2).find_map(|_| writer.send(LogEntry::Output(b"x".to_vec())).err());
+            done.send((stopped, writer)).unwrap();
+        });
+        let (stopped, writer) = finished
+            .recv_timeout(Duration::from_secs(5))
+            .expect("the output waited for the log");
+        let reason = stopped.flatten().expect("a reason for the terminal");
+        assert!(reason.contains("not keeping up"), "{reason}");
+
+        // The write fails at last: the log's thread says so, and nobody else does.
+        drop(release);
+        let reason = events.recv().unwrap().unwrap();
+        assert!(reason.contains("writing hung.log failed"), "{reason}");
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while writer.send(LogEntry::Note("x".into())) != Err(None) {
+            assert!(std::time::Instant::now() < deadline);
+            thread::sleep(Duration::from_millis(10));
+        }
     }
 
     #[test]

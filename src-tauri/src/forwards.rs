@@ -362,6 +362,20 @@ impl Hub {
         }
     }
 
+    /// Take `opens` for an open once no probe is wanted. An open that timed out
+    /// asks for one while the opens queued behind it already wait for the lock,
+    /// so each looks again once it has it: otherwise each would wait out its own
+    /// timeout before the probe could run.
+    fn lock_for_open<'a>(&self, opens: &'a Mutex<()>) -> std::sync::MutexGuard<'a, ()> {
+        loop {
+            self.wait_for_probe();
+            let open = opens.lock().unwrap_or_else(|e| e.into_inner());
+            if !self.probe_first.load(Ordering::SeqCst) {
+                return open;
+            }
+        }
+    }
+
     fn reading_session(&self) -> SessionReader<'_> {
         self.session_readers.fetch_add(1, Ordering::SeqCst);
         SessionReader(&self.session_readers)
@@ -675,8 +689,7 @@ impl SshUplink {
         destination_port: u16,
         peer: SocketAddr,
     ) -> Result<Channel, ssh2::Error> {
-        hub.wait_for_probe();
-        let _open = self.opens.lock().unwrap_or_else(|e| e.into_inner());
+        let _open = hub.lock_for_open(&self.opens);
         let _reading = hub.reading_session();
         let deadline = Instant::now() + OPEN_DEADLINE;
         let fds = [wake::fd_of(&self.socket)];
@@ -1986,6 +1999,31 @@ mod tests {
         assert!(!waited.is_finished());
         hub.probe_first.store(false, Ordering::SeqCst);
         waited.join().unwrap();
+    }
+
+    /// Opens queued behind one that timed out let the probe go first.
+    #[test]
+    fn an_open_queued_behind_one_that_timed_out_waits_for_the_probe() {
+        let hub = Arc::new(Hub::new(Box::new(Arc::new(Recorder::default())), 0));
+        let opens = Arc::new(Mutex::new(()));
+        let first = opens.lock().unwrap();
+        let queued = {
+            let (hub, opens) = (Arc::clone(&hub), Arc::clone(&opens));
+            thread::spawn(move || drop(hub.lock_for_open(&opens)))
+        };
+        thread::sleep(Duration::from_millis(50));
+        // The first open times out: it asks for the probe and lets go.
+        hub.probe_first.store(true, Ordering::SeqCst);
+        drop(first);
+        thread::sleep(Duration::from_millis(100));
+        assert!(
+            !queued.is_finished(),
+            "the queued open went before the probe"
+        );
+        // The probe takes the lock without waiting.
+        assert!(opens.try_lock().is_ok());
+        hub.probe_first.store(false, Ordering::SeqCst);
+        queued.join().unwrap();
     }
 
     #[test]

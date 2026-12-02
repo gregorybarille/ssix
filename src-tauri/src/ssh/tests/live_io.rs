@@ -394,6 +394,33 @@ fn live_closing_a_session_does_not_wait_for_a_stuck_paste() {
     });
 }
 
+/// Closing the pane while the socket is full: a close left half sent would keep
+/// libssh2 from ever freeing the session (about 80 KB each), and it used to be
+/// waited for 2 s first. The socket is shut instead, at once.
+#[test]
+#[ignore]
+fn live_closing_a_session_on_a_full_socket_ends_it_at_once() {
+    let target = Target::from_env();
+    with_isolated_data_dir(|| {
+        let relay = Relay::start(&target.endpoint);
+        let shell = LiveShell::start(shell_through(&relay, &target, 0));
+        shell.wait_for_prompt();
+        fill_session_socket(&relay, shell.fd);
+        let start = Instant::now();
+        shell.handle.send(SessionMsg::Disconnect).unwrap();
+        assert!(matches!(
+            shell.ended.recv_timeout(CLOSE_TIMEOUT * 2),
+            Ok(ShellEnd::Closed)
+        ));
+        assert!(
+            start.elapsed() < CLOSE_TIMEOUT / 2,
+            "waited {:?} for a close that could not go out",
+            start.elapsed()
+        );
+        relay.set_mode(RELAY_CUT);
+    });
+}
+
 /// Fill the session's socket behind libssh2's back, with bytes the relay is told
 /// to drop so that the encrypted stream it carries stays intact. Returns how many
 /// to give [`Relay::discard_up`].
@@ -787,10 +814,33 @@ fn live_a_flood_pauses_at_the_limit_stays_controllable_and_resumes() {
 #[test]
 #[ignore]
 fn live_a_shell_that_ends_during_a_pause_waits_idle_and_closes_with_its_last_output() {
+    shell_ends_during_a_pause(false);
+}
+
+/// A server that hangs up once the shell has ended, without waiting for the
+/// client's close: keepalives and reads then fail while the terminal catches
+/// up, and that is no lost connection to reconnect.
+#[test]
+#[ignore]
+fn live_a_shell_that_ends_during_a_pause_on_a_server_that_hangs_up_closes_too() {
+    shell_ends_during_a_pause(true);
+}
+
+fn shell_ends_during_a_pause(hang_up: bool) {
     let target = Target::from_env();
     with_isolated_data_dir(|| {
-        let shell = LiveShell::open(&target, 0);
+        let shell = LiveShell::open(&target, if hang_up { 2 } else { 0 });
         shell.wait_for_prompt();
+        // The server process of this session, which sshd waits in for the close.
+        shell.send(b"echo sshd$((0))=$PPID\n");
+        shell.wait_for("sshd0=", Duration::from_secs(10));
+        let server: u32 = {
+            let tail = shell.printed.tail.lock().unwrap();
+            let text = String::from_utf8_lossy(&tail);
+            let after = &text[text.rfind("sshd0=").unwrap() + 6..];
+            let digits: String = after.chars().take_while(char::is_ascii_digit).collect();
+            digits.parse().unwrap()
+        };
         shell.keeps_up.store(false, Ordering::SeqCst);
         // Past the limit by less than the SSH window, so the end of the output,
         // the EOF and the close all get here while reading is paused.
@@ -808,13 +858,19 @@ fn live_a_shell_that_ends_during_a_pause_waits_idle_and_closes_with_its_last_out
         }
         thread::sleep(Duration::from_secs(2));
         let held = shell.total();
+        if hang_up {
+            remote_output(&target, &format!("kill -9 {server}"));
+        }
 
         assert_idle("a shell that ended during a pause", Duration::from_secs(5));
         assert_eq!(shell.total(), held, "output went on while paused");
-        assert!(
-            shell.ended.try_recv().is_err(),
-            "ended before its output was shown"
-        );
+        match shell.ended.try_recv() {
+            Ok(ShellEnd::Dropped(reason)) => {
+                panic!("dropped before its output was shown: {reason}")
+            }
+            Ok(ShellEnd::Closed) => panic!("closed before its output was shown"),
+            Err(_) => {}
+        }
 
         shell.keeps_up.store(true, Ordering::SeqCst);
         shell.handle.ack_output(u64::MAX);
@@ -822,6 +878,10 @@ fn live_a_shell_that_ends_during_a_pause_waits_idle_and_closes_with_its_last_out
             Ok(ShellEnd::Closed) => {}
             Ok(ShellEnd::Dropped(reason)) => panic!("counted as a lost connection: {reason}"),
             Err(_) => panic!("never closed; {} bytes printed", shell.total()),
+        }
+        if hang_up {
+            // libssh2 gives out nothing more once its socket has failed.
+            return;
         }
         assert!(
             shell.total() > bytes,

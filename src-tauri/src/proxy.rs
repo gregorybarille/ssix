@@ -25,9 +25,11 @@ pub(crate) const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// Characters a host or user name may contain to be put in a command line
 /// as-is. Anything else (spaces, quotes, `;`, `$`…) is refused rather than
-/// quoted, so a name can never change what the command does.
+/// quoted, so a name can never change what the command does. A leading `-`
+/// would make it an option to the program, so OpenSSH refuses that too.
 fn is_shell_safe(value: &str) -> bool {
     !value.is_empty()
+        && !value.starts_with('-')
         && value
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | ':' | '@'))
@@ -236,6 +238,8 @@ fn pump(mut child: Child, far: TcpStream, addr: String) {
 
     // Child stderr → Logs view, where "connection refused" and the like
     // explain an otherwise bare handshake failure.
+    #[cfg(unix)]
+    let (stderr, stop_log) = until_stopped(stderr);
     thread::spawn(move || {
         for_each_line(BufReader::new(stderr), |line| {
             crate::logs::log_local("warn", "proxy", format!("[{}] {}", addr, line));
@@ -261,7 +265,48 @@ fn pump(mut child: Child, far: TcpStream, addr: String) {
         drop(stdin);
         let _ = from_socket.shutdown(Shutdown::Both);
         stop(child);
+        #[cfg(unix)]
+        if let Some(stop_log) = stop_log {
+            stop_log.wake();
+        }
     });
+}
+
+/// `stderr`, read until the returned waker is woken, once the session is over:
+/// a process the command left behind (a background `ssh` master, say) can
+/// hold the pipe open for much longer, and the reading thread with it. Plain
+/// `stderr` when there is no wake pipe to be had.
+#[cfg(unix)]
+fn until_stopped<R>(stderr: R) -> (Box<dyn Read + Send>, Option<crate::ssh::wake::Waker>)
+where
+    R: Read + std::os::fd::AsRawFd + Send + 'static,
+{
+    match crate::ssh::wake::pair() {
+        Ok((waker, stop)) => (Box::new(UntilStopped { pipe: stderr, stop }), Some(waker)),
+        Err(_) => (Box::new(stderr), None),
+    }
+}
+
+#[cfg(unix)]
+struct UntilStopped<R> {
+    pipe: R,
+    stop: crate::ssh::wake::WakeReceiver,
+}
+
+#[cfg(unix)]
+impl<R: Read + std::os::fd::AsRawFd> Read for UntilStopped<R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        use crate::ssh::wake;
+        let fds = [wake::fd_of(&self.pipe), self.stop.fd()];
+        // What the pipe holds goes first: a failed command's last words.
+        while !wake::is_readable(fds[0]) {
+            if wake::is_readable(fds[1]) {
+                return Ok(0);
+            }
+            wake::wait_readable(&fds, std::time::Duration::from_secs(60));
+        }
+        self.pipe.read(buf)
+    }
 }
 
 /// Calls `log` with each non-blank line of `reader`, trimmed. A line that is
@@ -288,6 +333,26 @@ mod tests {
             lines.push(line.to_string())
         });
         assert_eq!(lines, ["ok", "\u{fffd}\0bad", "last"]);
+    }
+
+    /// The write end stays open, as with a process the command left behind.
+    #[cfg(unix)]
+    #[test]
+    fn reading_stderr_ends_with_the_session_though_the_pipe_stays_open() {
+        let (reader, mut writer) = std::io::pipe().unwrap();
+        let (stderr, stop) = until_stopped(reader);
+        let (done, ended) = std::sync::mpsc::channel();
+        thread::spawn(move || {
+            let mut lines = Vec::new();
+            for_each_line(BufReader::new(stderr), |line| lines.push(line.to_string()));
+            done.send(lines).unwrap();
+        });
+        writer.write_all(b"last words\n").unwrap();
+        stop.expect("a wake pipe").wake();
+        let lines = ended
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("the reading outlived the session");
+        assert_eq!(lines, ["last words"]);
     }
 
     #[test]
@@ -335,6 +400,9 @@ mod tests {
         // Brackets are shell globs; a bare IPv6 literal is fine.
         assert!(expand("nc %h %p", "[::1]", 22, "u").is_err());
         assert!(expand("nc %h %p", "::1", 22, "u").is_ok());
+        assert!(expand("nc %h %p", "-V", 22, "u").is_err());
+        assert!(expand("ssh %r@%h", "box", 22, "-oForwardAgent:yes").is_err());
+        assert!(expand("nc %h %p", "a-b", 22, "u-v").is_ok());
     }
 
     #[test]

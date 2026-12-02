@@ -32,7 +32,7 @@ use ssh2::Session;
 
 use crate::commands::ssh_keygen::shell_single_quote;
 use crate::reconnect::{reconnect_delay, AttemptCount, OpenAttempt, ReconnectPolicy, Recovery};
-use crate::session_log::{SessionLog, SessionLogPlan};
+use crate::session_log::{LogEntry, LogEvent, LogWriter, SessionLogPlan};
 use crate::ssh_debug::{host_key_type_name, SshDebug};
 use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::{AppHandle, Manager};
@@ -138,6 +138,7 @@ pub struct ShellOptions {
 }
 
 /// Everything a worker needs to talk back to the app.
+#[derive(Clone)]
 pub struct SessionContext {
     pub app: AppHandle,
     pub session_id: String,
@@ -1169,10 +1170,7 @@ fn spawn_shell_worker(
         ctx.send_output(banner.as_bytes());
         let mut io = ShellIo {
             out: AppOutput {
-                log: resilience
-                    .log
-                    .as_ref()
-                    .and_then(|plan| open_log(&ctx, plan)),
+                log: resilience.log.as_ref().map(|plan| open_log(&ctx, plan)),
                 ctx,
             },
             control,
@@ -1245,25 +1243,16 @@ fn log_recovery(ctx: &SessionContext, source: &str, event: &OutputEvent) {
 
 /// Open the session's log. A session never fails because of its log: the
 /// reason shows in the terminal and the Logs view, and the shell goes on.
-fn open_log(ctx: &SessionContext, plan: &SessionLogPlan) -> Option<SessionLog> {
-    match SessionLog::create(plan) {
-        Ok(log) => {
-            ctx.log(
-                "info",
-                "session_log",
-                format!(
-                    "session {}: logging to {}",
-                    ctx.session_id,
-                    log.path().display()
-                ),
-            );
-            Some(log)
-        }
-        Err(e) => {
-            warn_log_stopped(ctx, &e);
-            None
-        }
-    }
+fn open_log(ctx: &SessionContext, plan: &SessionLogPlan) -> LogWriter {
+    let ctx = ctx.clone();
+    LogWriter::start(plan.clone(), move |event| match event {
+        LogEvent::Opened(path) => ctx.log(
+            "info",
+            "session_log",
+            format!("session {}: logging to {}", ctx.session_id, path.display()),
+        ),
+        LogEvent::Stopped(reason) => warn_log_stopped(&ctx, &reason),
+    })
 }
 
 fn warn_log_stopped(ctx: &SessionContext, reason: &str) {
@@ -1306,7 +1295,7 @@ impl<O: ShellOutput> ShellIo<O> {
 /// The terminal and the session log.
 struct AppOutput {
     ctx: SessionContext,
-    log: Option<SessionLog>,
+    log: Option<LogWriter>,
 }
 
 impl ShellOutput for AppOutput {
@@ -1315,7 +1304,7 @@ impl ShellOutput for AppOutput {
             return;
         }
         self.ctx.send_output(bytes);
-        self.write_log(|log| log.append(bytes));
+        self.write_log(LogEntry::Output(bytes.to_vec()));
     }
 
     fn warn(&self, message: String) {
@@ -1328,12 +1317,13 @@ impl ShellOutput for AppOutput {
 }
 
 impl AppOutput {
-    fn write_log(&mut self, write: impl FnOnce(&mut SessionLog) -> io::Result<()>) {
-        let Some(log) = self.log.as_mut() else { return };
-        if let Err(e) = write(log) {
-            let reason = format!("writing {} failed: {}", log.path().display(), e);
+    fn write_log(&mut self, entry: LogEntry) {
+        let Some(log) = self.log.as_ref() else { return };
+        if let Err(stopped) = log.send(entry) {
             self.log = None;
-            warn_log_stopped(&self.ctx, &reason);
+            if let Some(reason) = stopped {
+                warn_log_stopped(&self.ctx, &reason);
+            }
         }
     }
 
@@ -1346,7 +1336,7 @@ impl AppOutput {
                 self.ctx.session_id, reason
             ),
         );
-        self.write_log(|log| log.note(&format!("Connection lost: {reason}")));
+        self.write_log(LogEntry::Note(format!("Connection lost: {reason}")));
         self.ctx.send_output(TERMINAL_RESTORE);
         self.ctx.emit_error(reason.to_string());
     }
@@ -1357,7 +1347,7 @@ impl AppOutput {
             source,
             format!("session {}: reconnected", self.ctx.session_id),
         );
-        self.write_log(|log| log.note("Reconnected"));
+        self.write_log(LogEntry::Note("Reconnected".to_string()));
         self.ctx
             .send_output(b"\r\n\x1b[2m[SSIX] Reconnected.\x1b[0m\r\n");
         self.ctx.send_event(OutputEvent::Reconnected);
@@ -1388,6 +1378,17 @@ pub(crate) fn close_channel(channel: &mut ssh2::Channel) -> bool {
     };
     retry(&mut || channel.close());
     retry(&mut || channel.wait_close())
+}
+
+/// Close a shell's channel just before its session goes. On a full socket the
+/// close would be left half sent, and libssh2 then never frees the session,
+/// shut socket or not, since every later packet waits for it. So the socket is
+/// shut first, as for a shell the watchdog drops, and the frees finish.
+fn close_shell(channel: &mut ssh2::Channel, fd: wake::Fd) {
+    if !wake::is_writable(fd) {
+        wake::shutdown(fd);
+    }
+    close_channel(channel);
 }
 
 /// Bytes read from one side that the other has not taken yet. Offered once per
@@ -1612,7 +1613,7 @@ fn run_io_loop<O: ShellOutput>(shell: OpenShell, io: &mut ShellIo<O>) -> ShellEn
                     resize.wanted = io.pty_size;
                 }
                 Ok(SessionMsg::Disconnect) | Err(TryRecvError::Disconnected) => {
-                    close_channel(&mut channel);
+                    close_shell(&mut channel, fds[0]);
                     return ShellEnd::Closed;
                 }
                 Ok(SessionMsg::Reconnect | SessionMsg::CancelReconnect) => {}
@@ -1640,14 +1641,17 @@ fn run_io_loop<O: ShellOutput>(shell: OpenShell, io: &mut ShellIo<O>) -> ShellEn
         // libssh2 reports a lost connection as a failed read, so a read of 0
         // always comes from the server's own EOF or close.
         if eof || channel.eof() {
-            close_channel(&mut channel);
+            close_shell(&mut channel, fds[0]);
             return ShellEnd::Closed;
         }
 
         // Before giving up on the connection, end it: while the socket still
         // counts as connected, the frees wait for a server reply and give up
-        // without freeing, as `SshUplink::close` explains for forwards.
-        if watchdog.enabled() {
+        // without freeing, as `SshUplink::close` explains for forwards. Once
+        // the server has sent EOF while paused, all the output is in and only
+        // the terminal is awaited: a server may hang up meanwhile, and that is
+        // no lost connection.
+        if watchdog.enabled() && !(paused && server_sent_eof(&mut channel)) {
             if let Err(e) = send_due_keepalive(&session, fds[0]) {
                 wake::shutdown(fds[0]);
                 return ShellEnd::Dropped(format!("SSH keepalive failed: {}", e));

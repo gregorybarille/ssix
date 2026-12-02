@@ -16,7 +16,9 @@ const LOCK_TRIES: usize = 100;
 /// is on a file beside `path`, which is itself replaced by every save. `None`
 /// where the file cannot be made or locked, or the other instance holds it for
 /// longer than its few milliseconds (stopped, or on a disk that hangs): the
-/// caller then goes ahead as it did before there was a lock.
+/// caller then goes ahead as it did before there was a lock. Once a wait has
+/// run out, the next ones try only once until the lock is had again, so a
+/// frozen instance costs each caller nothing more.
 pub(crate) fn lock_across_instances(path: &Path) -> Option<fs::File> {
     let file = fs::OpenOptions::new()
         .create(true)
@@ -24,15 +26,29 @@ pub(crate) fn lock_across_instances(path: &Path) -> Option<fs::File> {
         .write(true)
         .open(path.with_extension("lock"))
         .ok()?;
-    for _ in 0..LOCK_TRIES {
+    let tries = if STUCK_LOCKS.contains(path) {
+        1
+    } else {
+        LOCK_TRIES
+    };
+    for attempt in 1..=tries {
         match file.try_lock() {
-            Ok(()) => return Some(file),
-            Err(fs::TryLockError::WouldBlock) => std::thread::sleep(LOCK_RETRY),
+            Ok(()) => {
+                STUCK_LOCKS.remove(path);
+                return Some(file);
+            }
+            Err(fs::TryLockError::WouldBlock) if attempt < tries => std::thread::sleep(LOCK_RETRY),
+            Err(fs::TryLockError::WouldBlock) => {}
             Err(fs::TryLockError::Error(_)) => return None,
         }
     }
+    STUCK_LOCKS.insert(path.to_path_buf());
     None
 }
+
+/// The files whose lock another instance held past a whole wait.
+static STUCK_LOCKS: std::sync::LazyLock<dashmap::DashSet<PathBuf>> =
+    std::sync::LazyLock::new(dashmap::DashSet::new);
 
 /// `DATA_LOCK`, then the lock another instance takes for `data.json`.
 fn lock_data() -> Result<(std::sync::MutexGuard<'static, ()>, Option<fs::File>), String> {

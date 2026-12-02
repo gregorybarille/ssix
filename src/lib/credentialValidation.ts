@@ -5,6 +5,7 @@
  */
 
 import type { CredentialType } from "@/types";
+import { trimLikeRust } from "./host";
 
 export type CredentialFieldKey =
   | "name"
@@ -63,6 +64,8 @@ export function credentialFieldErrors(
     }
   }
   if (!draft.username.trim()) errors.username = "Username is required";
+  // As `validate_credential_fields` refuses: a proxy command would take it for an option.
+  else if (trimLikeRust(draft.username).startsWith("-")) errors.username = "Username cannot start with -";
   if (draft.type === "password") {
     if (rules.requirePassword && !draft.password) errors.password = "Password is required";
   } else if (draft.type === "agent") {

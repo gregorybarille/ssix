@@ -40,10 +40,12 @@ command instead of a TCP connection, like `ProxyCommand` in
 `%h`, `%p` and `%r` expand to the hop's host (after any
 [`~/.ssh/config` alias](ssh-config-import.md#aliases-when-connecting)), port
 and user, and `%%` to `%`; other tokens are refused when the connection is saved. A host or
-user containing anything but letters, digits and `. - _ : @` is refused
-rather than pasted into the command. Lines the command prints on stderr
+user containing anything but letters, digits and `. - _ : @`, or starting
+with `-`, is refused rather than pasted into the command. Lines the command prints on stderr
 appear in the Logs view (source `proxy`), and the command and whatever it
-started are stopped when the session closes. On macOS the command's `PATH`
+started are stopped when the session closes. On macOS and Linux the reading of
+stderr stops then too, even if something the command started (an `ssh` with
+`ControlPersist`, say) keeps the pipe open. On macOS the command's `PATH`
 ends with `/opt/homebrew/bin` and `/usr/local/bin`, which an app started
 from Finder would otherwise not have.
 
@@ -118,7 +120,8 @@ changes, because the unsaved-changes baseline follows the fetched values.
 
 Every SSH connection — direct, the jump host, the target behind it, a port forward's SSH server, SCP and the public-key installer — verifies the server's host key before a password or key is sent.
 
-- The first time a `host:port` is seen its key is recorded in `~/.ssix/known_hosts` (OpenSSH format, so `ssh-keygen -F`/`-R` work on it). A host name of one or two characters is recorded as `[name]:22`. A host name the file cannot hold (one with a comma, for example) is refused instead of being trusted anew on every connection.
+- The first time a `host:port` is seen its key is recorded in `~/.ssix/known_hosts` (OpenSSH format, so `ssh-keygen -F`/`-R` work on it). A host name of one or two characters is recorded as `[name]:22`. Host names are recorded in lowercase and looked up without their case, as OpenSSH does, so `Web` and `web` are one host. A host the file cannot hold, or that a proxy command would take for an option, is refused when the connection is saved (see "Connection host names" below).
+- A hand-edited file keeps its comment and blank lines across the saves SSIX makes, and may have Windows line ends. Lines marked `@revoked` or `@cert-authority`, and wildcard (`*.example.com`) or negated (`!host`) patterns, are kept as they are but not honoured: such a line neither revokes a key nor matches any host.
 - SSIX asks the server for the key types it has on record first, as OpenSSH does, so a server holding several keys presents the one that can be checked.
 - If the key later differs the connection is refused, also when it is a key of a type not on record for that `host:port`: a fresh key of another type is what an attacker would present. The failure view names the host, shows the new SHA256 fingerprint and offers **Trust new host key**, which reconnects and accepts a key with that fingerprint and no other: that key replaces every key recorded for that `host:port`. If the server presents another key by then, nothing is recorded and the failure view shows the new fingerprint. Use it only when you know the server was reinstalled or re-keyed.
 - Connections time out after 10 s (TCP) / 15 s (SSH setup) instead of hanging on a dead host.
@@ -524,6 +527,20 @@ each one next to its input:
 - CredentialForm: **Credential Name**, **Username**, and either
   **Private Key Path** or **Private Key Contents** when the SSH Key
   tab is active.
+
+#### Connection host names
+
+Every host a connection saves (**Host**, the jump host or SSH server, and
+the target) must be a host name as OpenSSH takes it: at most 255
+characters, no spaces, commas, quotes or shell characters (`` '`"$\;&<>|(){} ``),
+and not starting with `-` or `#`. A comma or a leading `#` could not be
+recorded in `known_hosts`, and a leading `-` would read as an option to a
+proxy command. A **Username** cannot start with `-` either, for the same
+reason. The form shows the error under the field (`hostError` in
+`src/lib/host.ts`, `credentialFieldErrors`), and `add_connection`,
+`update_connection`, `clone_connection`, `add_credential` and
+`update_credential` refuse the same values. A proxy command refuses such a
+host or username at connect too, for connections saved by older builds.
 
 The offending input gets `aria-invalid="true"` and an
 `aria-describedby` link to a sibling `role="alert"` message; typing
