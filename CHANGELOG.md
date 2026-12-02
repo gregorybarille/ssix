@@ -1,0 +1,168 @@
+# Changelog
+
+What changed for people using SSIX, newest first. Each release page on
+[GitHub Releases](https://github.com/gregorybarille/ssix/releases) also lists
+every commit since the release before it.
+
+## [Unreleased]
+
+### Added
+
+- **Use one key from the SSH agent.** An SSH Agent credential can pin one of
+  the agent's keys ("Use one key"), like `IdentitiesOnly` in OpenSSH. Only
+  that key is offered, so a server with a low `MaxAuthTries` no longer
+  refuses the login before the right key. Keys that share a comment show the
+  end of their fingerprint. (#114)
+- **Closing the window asks first** when an edited file is not uploaded, a
+  transfer is running or a shell is open. This covers the title bar, Alt+F4
+  and Cmd+Q. If the window is frozen, a second close shuts it anyway. (#114)
+- **Forms check every rule the backend applies** (host, username, tags, extra
+  SSH arguments, key comment, file names) before saving, with the error under
+  the field. (#113, #114)
+
+### Security
+
+- Host keys were never checked for hosts with a one- or two-character name
+  (such as `pi`); any key was accepted. They are now recorded as `[pi]:22`
+  and checked, and every newly recorded key is read back. (#109)
+- Hashed `known_hosts` lines are checked, and a changed key in one is
+  refused. (#103, #104)
+- `known_hosts` stays readable and intact across saves and across several
+  open copies of the app. A broken line is named in the error. (#106, #111, #114)
+- Edit in place names its local copy after the path you picked, not a
+  symlink's target. (#103)
+- Temporary files are created with their final permissions. Key generation
+  no longer hands back a private key it wrote to disk. (#105)
+- Windows key logins no longer go through a temporary key file. (#103)
+- A password you revealed no longer shows as plain text when you open the
+  next credential. (#108)
+- The Install Key panel could install the previous connection's key, or use
+  its password, on another host. (#106–#109)
+- Git Sync refuses to export through a symlinked `.ssix-sync` folder, and
+  never imports the "[redacted]" marker as a secret. (#111, #113)
+
+### Fixed
+
+**SSH and connections**
+
+- Agent logins stop offering keys once one is accepted as one step of a
+  multi-step login. When the server cuts the login off after too many
+  refused keys, the error says so. Listing the agent's keys gives up after
+  5 s. (#111, #113, #114)
+- Certificate host key types that cannot be checked are no longer proposed.
+  "No algorithm in common" gets its own message. (#111)
+- An unusable `HostName` in `~/.ssh/config` stops the connection with an
+  error, as `ssh` does, instead of connecting to the alias. (#113)
+- `Include` with wildcard folders reads files in the same order as `ssh`. (#107)
+- A `remote_path` of `~` or `~/dir` is expanded, so `login_command` runs
+  after it. (#103)
+- A forward keeps running after one client fails to connect. A flood of
+  clients or a slow SOCKS handshake can no longer stall it. (#103, #105)
+- Quitting ends running proxy commands. (#105)
+- A slow session-log folder no longer slows the terminal. If the log falls
+  8 MB behind, logging stops for that session. (#114)
+- A shell that arrives after you cancelled the reconnect is closed. Closing a
+  pane asks only while it is really reconnecting. (#105)
+
+**Files and transfers**
+
+- An upload whose final sync to disk fails now fails, and the old file is
+  kept. (#109)
+- Folder uploads to servers that ignore case no longer skip or overwrite the
+  wrong files. (#103, #104, #105)
+- Folders with many symlinks list quickly. A slow lookup no longer blocks
+  the connection. (#103, #104, #105)
+- Bulk downloads give `-2`, `-3` names to hosts whose files would clash. (#105)
+- An upload asks before replacing a file that appeared while it ran.
+  Replaced files lose setuid, setgid and sticky bits, and keep their group
+  when the owner cannot be kept. (#114)
+- On Linux, edit in place opens `$VISUAL`, then `$EDITOR`, then `xdg-open`.
+  Names keep their spaces, in the Files view and in SCP. (#114)
+
+**Settings, storage and backups**
+
+- Settings saves go one at a time and never undo each other. A value the
+  backend would refuse stays in its field with the reason. Text you typed is
+  saved when the panel closes. (#111, #113, #114)
+- A backup dated in the future no longer blocks new ones or pushes them out
+  of the kept count. (#111, #113)
+
+**Interface**
+
+- Cmd/Ctrl+1–9 work on AZERTY keyboards. (#113)
+- Cmd+W on a tab no longer runs twice. Arrow keys on a terminal tab stay on
+  the tabs. (#106)
+- Escape in a context menu no longer closes the side panel too. (#113)
+- The Logs view shows local time. (#113)
+- Forms ask before discarding edits again after an earlier save. (#103)
+- A New folder, Rename or Move dialog cannot be cancelled while its action
+  runs. (#113)
+
+### Changed
+
+- An unusable `HostName` under `Host *` now stops every connection, as with
+  `ssh`. (#113)
+- A release is held back until the tests, `npm audit`, `cargo audit` and the
+  live SSH tests pass on its tag. (#106, #114)
+
+## [1.0.6] - 2026-11-23
+
+- Arch Linux: each release has a `PKGBUILD` that installs its `.deb`. (#100, #102)
+- Security updates for `cookie`, `libz-sys` and `url`. (#101)
+
+## [1.0.5] - 2026-11-12
+
+- A shell that reconnects after you pressed Cancel or closed its pane is
+  closed instead of left running. (#98)
+
+## [1.0.4] - 2026-11-12
+
+- **SSH:** the install-key script runs through `sh` whatever the login shell
+  is. A `~/` key path is expanded at login. A forwarded channel the far end
+  closed is closed too. (#92)
+- **Transfers:** downloads skip files that differ only by case. An edit copy
+  that changed while it was sent is refused. Progress updates are lighter,
+  and the transfer list keeps the last 200. (#93)
+- **Git Sync:** git status is read the same way whatever your git config is.
+  A token in the remote URL stays off the screen. (#94)
+- **Import from `~/.ssh/config`:** hosts are stored by alias.
+  `ProxyJump none` and Unix socket forwards are read as `ssh` reads them. (#94)
+- **Interface:** Connect all opens every host at once. Cmd/Ctrl+K opens in a
+  new tab. IPv6 hosts are bracketed in a copied SSH command. (#96)
+
+## [1.0.3] - 2026-11-04
+
+- Connect to a host alias from `~/.ssh/config`. (#89)
+- A running port forward shows a stop icon. (#89)
+
+## [1.0.2] - 2026-11-04
+
+- Faster SFTP over slow links, and Ctrl+C works during heavy output. (#88)
+- The connection list and menus stay responsive with many connections. (#83)
+- The Settings page fills the window. (#87)
+
+## [1.0.1] - 2026-11-04
+
+The first release after the betas. Linux packages now upgrade in place,
+including over an installed beta.
+
+- Trusting a new host key accepts only the fingerprint you saw. (#77)
+- Saves are refused over a newer data file. (#77)
+- Git Sync asks before it discards snapshot changes or loses a hand edit.
+  (#77, #78)
+- SCP dialogs can stop a running transfer, and stay on it until it
+  ends. (#77, #78)
+- Key generation no longer touches other keys or existing folders. (#77)
+
+## 1.0.0 betas (2026-04-29 to 2026-11-04)
+
+Pre-releases `v1.0.0-beta.4` to `v1.0.0-beta.18`. See
+[GitHub Releases](https://github.com/gregorybarille/ssix/releases).
+
+[Unreleased]: https://github.com/gregorybarille/ssix/compare/v1.0.6...main
+[1.0.6]: https://github.com/gregorybarille/ssix/releases/tag/v1.0.6
+[1.0.5]: https://github.com/gregorybarille/ssix/releases/tag/v1.0.5
+[1.0.4]: https://github.com/gregorybarille/ssix/releases/tag/v1.0.4
+[1.0.3]: https://github.com/gregorybarille/ssix/releases/tag/v1.0.3
+[1.0.2]: https://github.com/gregorybarille/ssix/releases/tag/v1.0.2
+[1.0.1]: https://github.com/gregorybarille/ssix/releases/tag/v1.0.1
