@@ -129,13 +129,7 @@ pub(crate) fn validate_credential_fields(
     is_private: bool,
 ) -> Result<(), String> {
     if !is_private {
-        let trimmed = name.trim();
-        if trimmed.is_empty() {
-            return Err("Credential name is required".to_string());
-        }
-        if trimmed.chars().count() > 128 {
-            return Err("Credential name must be 128 characters or fewer".to_string());
-        }
+        crate::commands::check_name("Credential", name)?;
     }
     if username.trim().is_empty() {
         return Err("Username is required".to_string());
@@ -213,6 +207,13 @@ fn add_credential_sync(mut input: AddCredentialInput) -> Result<Credential, Stri
     input.name = input.name.trim().to_string();
     input.username = input.username.trim().to_string();
     validate_credential_fields(&input.name, &input.username, input.is_private)?;
+    // As the connection form's inline Password tab, the only maker of private
+    // credentials, checks (`requirePassword`); a saved one may have none.
+    if input.is_private
+        && matches!(&input.kind, CredentialKind::Password { password } if password.is_empty())
+    {
+        return Err("Password is required".to_string());
+    }
     let (kind_for_json, secrets) = split_secrets(&input.kind)?;
     // The id doubles as the keychain key, so it is generated up front and
     // the keychain entry is rolled back if the data file cannot be saved.
@@ -371,6 +372,28 @@ mod tests {
         CredentialKind::Password {
             password: "pw".to_string(),
         }
+    }
+
+    /// A private credential comes from the connection form's inline Password
+    /// tab, which exists to collect one; a saved credential may have none.
+    #[test]
+    fn a_private_password_credential_needs_a_password() {
+        with_isolated_data_dir(|| {
+            let input = |is_private| AddCredentialInput {
+                name: "c".to_string(),
+                username: "user".to_string(),
+                kind: CredentialKind::Password {
+                    password: String::new(),
+                },
+                is_private,
+            };
+            assert_eq!(
+                super::add_credential_sync(input(true)).unwrap_err(),
+                "Password is required"
+            );
+            assert!(crate::storage::load_data().unwrap().credentials.is_empty());
+            super::add_credential_sync(input(false)).unwrap();
+        });
     }
 
     #[test]

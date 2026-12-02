@@ -182,7 +182,11 @@ pub(crate) fn generate_ssh_key_sync(input: GenerateSshKeyInput) -> Result<Genera
         .map_err(|e| format!("Key generation failed: {}", e))?;
 
     // A newline would make the public key two lines.
-    if input.comment.as_deref().is_some_and(|c| c.chars().any(char::is_control)) {
+    if input
+        .comment
+        .as_deref()
+        .is_some_and(|c| c.chars().any(char::is_control))
+    {
         return Err("Key comment must not contain control characters".to_string());
     }
     let comment = input.comment.unwrap_or_else(|| {
@@ -783,7 +787,10 @@ mod tests {
                 .unwrap()
                 .file_type()
                 .is_symlink());
-            assert!(std::fs::symlink_metadata(dir.join(other)).is_err(), "{other} left");
+            assert!(
+                std::fs::symlink_metadata(dir.join(other)).is_err(),
+                "{other} left"
+            );
         }
         // Nothing else, a temp copy of the key included, is left in the folder.
         let mut names: Vec<_> = std::fs::read_dir(&dir)

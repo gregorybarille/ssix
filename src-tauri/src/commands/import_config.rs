@@ -307,13 +307,17 @@ impl CredentialSpec {
     }
 
     /// What a stored credential says, in the terms a config can say it. `None`
-    /// for a password or an inline key, which a config never describes.
-    fn of_stored(credential: &Credential) -> Option<Self> {
+    /// for a password or an inline key, which a config never describes. A key
+    /// path typed with `~` is read from `home`, as connecting reads it.
+    fn of_stored(credential: &Credential, home: &Path) -> Option<Self> {
         let key_path = match &credential.kind {
             CredentialKind::SshKey {
                 private_key_path: Some(path),
                 ..
-            } => Some(path.clone()),
+            } => Some(
+                expand_tilde(path, home)
+                    .map_or_else(|| path.clone(), |p| p.to_string_lossy().into_owned()),
+            ),
             CredentialKind::Agent {} => None,
             _ => return None,
         };
@@ -337,14 +341,14 @@ struct CredentialBook {
 }
 
 impl CredentialBook {
-    fn of(credentials: &[Credential]) -> Self {
+    fn of(credentials: &[Credential], home: &Path) -> Self {
         let mut book = Self::default();
         for credential in credentials {
             book.taken.insert(credential.name.clone());
             if credential.is_private {
                 continue;
             }
-            if let Some(spec) = CredentialSpec::of_stored(credential) {
+            if let Some(spec) = CredentialSpec::of_stored(credential, home) {
                 book.shareable
                     .entry(spec)
                     .or_insert_with(|| (credential.id.clone(), credential.name.clone()));
@@ -789,12 +793,12 @@ fn signature(
     })
 }
 
-fn connection_signature(connection: &Connection, credentials: &[Credential]) -> Json {
+fn connection_signature(connection: &Connection, credentials: &[Credential], home: &Path) -> Json {
     let identity = |id: &str| {
         let Some(credential) = credentials.iter().find(|c| c.id == id) else {
             return Json::Null;
         };
-        match CredentialSpec::of_stored(credential) {
+        match CredentialSpec::of_stored(credential, home) {
             Some(spec) => json!(spec),
             None => json!({ "username": credential.username, "by_hand": true }),
         }
@@ -1166,10 +1170,10 @@ struct KnownConnections {
 }
 
 impl KnownConnections {
-    fn of(data: &AppData) -> Self {
+    fn of(data: &AppData, home: &Path) -> Self {
         let mut known = Self::default();
         for connection in &data.connections {
-            let destination = connection_signature(connection, &data.credentials).to_string();
+            let destination = connection_signature(connection, &data.credentials, home).to_string();
             known.add(connection.name.trim(), destination, true);
         }
         known
@@ -1400,8 +1404,8 @@ impl Plan {
 /// depends on which rows the user will tick, and every check runs on a copy.
 fn build_plan(config: &ParsedConfig, data: &AppData, env: &ImportEnv) -> Plan {
     let mut scratch = data.clone();
-    let book = CredentialBook::of(&data.credentials);
-    let mut known = KnownConnections::of(data);
+    let book = CredentialBook::of(&data.credentials, &env.home);
+    let mut known = KnownConnections::of(data, &env.home);
     let mut plan = Plan::default();
     let mut hosts = 0;
     for entry in config.host_entries() {
@@ -1468,10 +1472,11 @@ fn preview_sync(path: Option<&str>, env: &ImportEnv) -> Result<ImportPreview, St
 fn store_items<'a>(
     data: &mut AppData,
     items: impl Iterator<Item = &'a PlanItem>,
+    home: &Path,
 ) -> Result<ImportResult, String> {
     // Names come from what is really stored, in the order of the rows
     // ticked: a row left unticked reserves nothing.
-    let mut book = CredentialBook::of(&data.credentials);
+    let mut book = CredentialBook::of(&data.credentials, home);
     let mut result = ImportResult::default();
     for item in items {
         let credentials_before = data.credentials.len();
@@ -1512,6 +1517,7 @@ fn apply_sync(input: &ImportApplyInput, env: &ImportEnv) -> Result<ImportResult,
             plan.items
                 .iter()
                 .filter(|item| selected.contains(item.key.as_str())),
+            &env.home,
         )
     })
 }
@@ -2842,7 +2848,7 @@ mod tests {
             assert_eq!(result.credentials, ["git@id_work", "git@id_personal"]);
             let key_of = |name: &str| {
                 let id = stored(name).credential_id.unwrap();
-                CredentialSpec::of_stored(&credential_of(&id))
+                CredentialSpec::of_stored(&credential_of(&id), &f.home.0)
                     .unwrap()
                     .key_path
             };
@@ -2900,6 +2906,38 @@ mod tests {
             assert!(work.reason.contains("'mine'"), "{}", work.reason);
             // The same server under the other key is an account SSIX lacks.
             assert_eq!(names(&preview), ["github-personal"]);
+        });
+    }
+
+    /// A key path typed with `~` names the file the config's `IdentityFile`
+    /// names, as connecting reads it.
+    #[test]
+    fn a_stored_key_path_with_a_tilde_matches_the_expanded_identity_file() {
+        in_data_dir(|f| {
+            f.import(BASIC);
+            with_data_mut(|data| {
+                for credential in &mut data.credentials {
+                    credential.kind = CredentialKind::SshKey {
+                        private_key_path: Some("~/.ssh/id_web".to_string()),
+                        private_key: None,
+                        passphrase: None,
+                    };
+                }
+                Ok(())
+            })
+            .unwrap();
+
+            let again = f.preview(BASIC);
+            assert_eq!(
+                skip(&again, "web").category,
+                ImportSkipCategory::AlreadyImported
+            );
+            // Another host with the same key shares the stored credential.
+            let result = f.import(
+                "Host api\n  HostName 10.0.0.2\n  User deploy\n  IdentityFile ~/.ssh/id_web\n",
+            );
+            assert_eq!(result.connections, ["api"]);
+            assert!(result.credentials.is_empty(), "{:?}", result.credentials);
         });
     }
 
@@ -3334,7 +3372,8 @@ mod tests {
             // No config gets this far now: the same row twice clashes on the second.
             let row = &plan.items[0];
             let error =
-                with_data_mut(|data| store_items(data, [row, row].into_iter())).unwrap_err();
+                with_data_mut(|data| store_items(data, [row, row].into_iter(), &f.env.home))
+                    .unwrap_err();
             assert!(error.contains("already exists"), "{error}");
             assert!(!crate::storage::get_data_path().exists());
         });

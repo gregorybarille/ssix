@@ -1167,6 +1167,7 @@ export function ConnectionForm({
         <Label htmlFor="extra_args">Additional SSH Arguments</Label>
         <Input
           id="extra_args"
+          data-testid="connection-form-extra-args"
           placeholder="-C (compression)"
           value={form.extra_args ?? ""}
           onChange={(e) => {
@@ -1176,7 +1177,11 @@ export function ConnectionForm({
           aria-describedby="extra_args-hint"
           {...invalidAria(fieldErrors.extra_args, "extra_args-error")}
         />
-        <FieldError id="extra_args-error" message={fieldErrors.extra_args} />
+        <FieldError
+          id="extra_args-error"
+          message={fieldErrors.extra_args}
+          testId="connection-form-extra-args-error"
+        />
         <p id="extra_args-hint" className="text-xs text-muted-foreground">
           Pass extra flags to the SSH session (e.g. <code>-C</code> to enable
           compression). Unknown flags are ignored.

@@ -38,7 +38,7 @@ pub enum CredentialKind {
     },
     /// Keys held by the SSH agent (`SSH_AUTH_SOCK`). The credential's
     /// `username` is its only data; it has no secrets of its own.
-    /// Authenticating with it is not implemented yet (roadmap: auth).
+    /// Signing in tries the agent's keys in turn (see `docs/auth.md`).
     Agent {},
 }
 

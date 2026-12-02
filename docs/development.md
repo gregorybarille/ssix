@@ -61,7 +61,9 @@ uploads the assets only after every job succeeds.
 
 The workflow publishes against the actual Git tag (for example
 `v1.0.1`) using `gh release --verify-tag`, so the assets appear on the
-tagged release page. The release notes are written by
+tagged release page. The release is created as a draft and published only
+after every file is uploaded, so a failed upload leaves a draft, not an
+incomplete public release; rerunning the job finishes it. The release notes are written by
 `scripts/release-notes.mjs` (`node scripts/release-notes.mjs <tag>` prints
 them locally):
 

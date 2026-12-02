@@ -12,7 +12,8 @@
  *   - deleting a connection with an inline credential asks once, not twice;
  *   - a credential that connections use cannot be deleted;
  *   - spaces around a host are not saved;
- *   - after a save, the next connection edited still asks before discarding.
+ *   - after a save, the next connection edited still asks before discarding;
+ *   - extra SSH arguments over the limit are refused under their field.
  */
 import { waitForAppReady } from "../helpers/app.js";
 import { TARGETS } from "../helpers/docker.js";
@@ -122,6 +123,19 @@ describe("Connections CRUD", () => {
     await click(sel.connectionDiscardConfirm);
     await (await browser.$(sel.connectionForm)).waitForExist({ reverse: true, timeout: 10_000 });
     await (await browser.$(sel.connectionRowByName("conn-a"))).waitForExist({ timeout: 10_000 });
+  });
+
+  it("refuses extra SSH arguments over the limit under their field", async () => {
+    await openConnectionEditor("conn-a");
+    await fill(sel.connectionFormExtraArgs, "a".repeat(1025));
+    await click(sel.connectionFormSubmit);
+    const error = await browser.$(sel.connectionFormExtraArgsError);
+    await error.waitForExist({ timeout: 10_000 });
+    expect(await textContentOf(error)).toContain("1024 characters or fewer");
+    await clickDialogFooterButton(sel.connectionFormCancel);
+    await (await browser.$(sel.connectionDiscard)).waitForExist({ timeout: 5_000 });
+    await click(sel.connectionDiscardConfirm);
+    await (await browser.$(sel.connectionForm)).waitForExist({ reverse: true, timeout: 10_000 });
   });
 
   it("opens the connection form in the side panel, beside the list", async () => {

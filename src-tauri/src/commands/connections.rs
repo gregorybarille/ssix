@@ -150,8 +150,7 @@ pub fn get_connections() -> Result<Vec<Connection>, String> {
     Ok(data.connections)
 }
 
-/// The longest connection name, in characters.
-pub(crate) const MAX_NAME_CHARS: usize = 128;
+pub(crate) use crate::commands::MAX_NAME_CHARS;
 
 /// Audit-4 H6: validate user-provided connection fields BEFORE we mutate
 /// state. Without this, the frontend was the only line of defence — a
@@ -159,15 +158,7 @@ pub(crate) const MAX_NAME_CHARS: usize = 128;
 /// blank names, blank hosts, or port 0, then silently fail at SSH-connect
 /// time with a confusing error.
 fn validate_connection_fields(name: &str, host: &str, port: u16) -> Result<(), String> {
-    let trimmed_name = name.trim();
-    if trimmed_name.is_empty() {
-        return Err("Connection name is required".to_string());
-    }
-    if trimmed_name.chars().count() > MAX_NAME_CHARS {
-        return Err(format!(
-            "Connection name must be {MAX_NAME_CHARS} characters or fewer"
-        ));
-    }
+    crate::commands::check_name("Connection", name)?;
     if host.trim().is_empty() {
         return Err("Host is required".to_string());
     }
@@ -425,7 +416,7 @@ pub(crate) fn insert_new_connection(data: &mut AppData, f: ConnectionFields) -> 
 }
 
 /// Copy checked fields onto `c`, the same way for a new connection and an
-/// updated one. Leaves the id and the folder alone.
+/// updated one. Leaves the id alone; the folder comes with `advanced`.
 fn apply_fields(f: ConnectionFields, c: &mut Connection) {
     c.name = f.name;
     c.host = f.host;
@@ -452,8 +443,8 @@ fn update_connection_sync(input: UpdateConnectionInput) -> Result<Connection, St
     // Secrets go only once the save succeeded: deleting them inside the
     // transaction would leave a failed save pointing at a credential with
     // no password, hidden from the user.
-    if let Some(old_id) = orphaned_private {
-        crate::keychain::delete_all_for_credential(&old_id);
+    for old_id in &orphaned_private {
+        crate::keychain::delete_all_for_credential(old_id);
     }
     Ok(updated)
 }
@@ -464,10 +455,9 @@ fn update_connection_sync(input: UpdateConnectionInput) -> Result<Connection, St
 fn apply_update(
     data: &mut AppData,
     input: UpdateConnectionInput,
-) -> Result<(Connection, Option<String>), String> {
+) -> Result<(Connection, Vec<String>), String> {
     let id = input.id;
     let mut f = input.fields;
-    let mut orphaned_private: Option<String> = None;
     check_connection(data, &mut f, Some(&id))?;
     let idx = data
         .connections
@@ -475,21 +465,19 @@ fn apply_update(
         .position(|c| c.id == id)
         .ok_or_else(|| "Connection not found".to_string())?;
 
-    // Capture the old credential_id before overwriting so we can clean up
-    // an orphaned private credential if the auth method changes.
-    let old_cred_id = data.connections[idx].credential_id.clone();
-    let new_cred_id = f.credential_id.clone();
+    // Every credential the connection used, the jump host's included: one
+    // left private and unused is deleted so it does not become an invisible
+    // orphan.
+    let old_ids: Vec<String> = data.connections[idx]
+        .credential_ids()
+        .map(str::to_string)
+        .collect();
     apply_fields(f, &mut data.connections[idx]);
     let updated = data.connections[idx].clone();
-
-    // If the credential changed and the old one was private, check whether it
-    // is still referenced by another connection. If not, delete it so it
-    // doesn't become an invisible orphan.
-    if let Some(ref old_id) = old_cred_id {
-        if new_cred_id.as_deref() != Some(old_id.as_str()) {
-            orphaned_private = take_orphaned_private(data, old_id);
-        }
-    }
+    let orphaned_private = old_ids
+        .iter()
+        .filter_map(|old_id| take_orphaned_private(data, old_id))
+        .collect();
     Ok((updated, orphaned_private))
 }
 
@@ -1377,6 +1365,41 @@ mod tests {
         });
     }
 
+    /// The frontend never makes a private jump host credential, but one in
+    /// the data is cleaned up like a target's.
+    #[test]
+    fn test_update_deletes_a_replaced_private_gateway_credential() {
+        with_isolated_data_dir(|| {
+            let private = private_credential("inline-gateway");
+            let saved = password_credential("saved");
+            store_credential(&saved);
+            let mut fields = direct_fields(Some(saved.id.clone()));
+            fields.kind = jump_kind(&private.id);
+            let conn = add_connection_sync(AddConnectionInput { fields }).unwrap();
+
+            let mut fields = direct_fields(Some(saved.id.clone()));
+            fields.kind = jump_kind(&saved.id);
+            update_connection_sync(UpdateConnectionInput {
+                id: conn.id,
+                fields,
+            })
+            .unwrap();
+            let left: Vec<String> = load_data()
+                .unwrap()
+                .credentials
+                .into_iter()
+                .map(|c| c.id)
+                .collect();
+            assert_eq!(left, [saved.id]);
+            assert_eq!(
+                crate::keychain::snapshot_for_credential(&private.id)
+                    .unwrap()
+                    .password,
+                None
+            );
+        });
+    }
+
     #[test]
     fn test_update_deletes_a_replaced_private_credential_only_after_the_save() {
         with_isolated_data_dir(|| {
@@ -1400,7 +1423,7 @@ mod tests {
                 },
             )
             .unwrap();
-            assert_eq!(orphaned.as_deref(), Some(private.id.as_str()));
+            assert_eq!(orphaned, std::slice::from_ref(&private.id));
             assert!(!data.credentials.iter().any(|c| c.id == private.id));
             assert!(std::fs::read_to_string(&secrets)
                 .unwrap()

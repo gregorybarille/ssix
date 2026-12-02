@@ -273,15 +273,18 @@ jobs:
       - name: Write release notes
         run: node scripts/release-notes.mjs "$RELEASE_TAG" > release-notes.md
 
+      # Created as a draft and published only once every file is uploaded, so
+      # a failed upload never leaves an incomplete public release. A rerun
+      # finds the draft (or the published release), uploads again and publishes.
       - name: Publish tagged release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: >-
-          gh release view "$RELEASE_TAG" >/dev/null 2>&1
-          || gh release create "$RELEASE_TAG"
-          --verify-tag
-          --title "SSIX $RELEASE_TAG"
-          --notes-file release-notes.md
-          && gh release upload "$RELEASE_TAG" release-assets/ssix.exe release-assets/*.dmg
-          release-assets/deb/*.deb release-assets/rpm/*.rpm release-assets/appimage/*.AppImage
-          release-assets/PKGBUILD --clobber
+        run: |
+          if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" --draft --verify-tag \
+              --title "SSIX $RELEASE_TAG" --notes-file release-notes.md
+          fi
+          gh release upload "$RELEASE_TAG" release-assets/ssix.exe release-assets/*.dmg \
+            release-assets/deb/*.deb release-assets/rpm/*.rpm release-assets/appimage/*.AppImage \
+            release-assets/PKGBUILD --clobber
+          gh release edit "$RELEASE_TAG" --draft=false

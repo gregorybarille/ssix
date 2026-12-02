@@ -93,6 +93,8 @@ export const sel = {
   connectionFormProxyCommand: '[data-testid="connection-form-proxy-command"]',
   // Only rendered on Windows.
   connectionFormProxyWsl: '[data-testid="connection-form-proxy-wsl"]',
+  connectionFormExtraArgs: '[data-testid="connection-form-extra-args"]',
+  connectionFormExtraArgsError: '[data-testid="connection-form-extra-args-error"]',
   connectionFormSubmit: '[data-testid="connection-form-submit"]',
   connectionFormCancel: '[data-testid="connection-form-cancel"]',
 

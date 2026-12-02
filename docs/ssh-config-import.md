@@ -143,7 +143,8 @@ file. A key with a passphrase therefore fails to connect until you edit the
 credential and add the passphrase.
 
 A credential is shared when one with the same username and the same path (or,
-for the agent, the same username) already exists. Private credentials, which
+for the agent, the same username) already exists. A stored path typed with `~`
+counts as the path it expands to, as it does when connecting. Private credentials, which
 belong to one connection, are never shared. New ones are named `user@keyfile` or
 `user (agent)`. Only the credentials that the rows you ticked use are created.
 

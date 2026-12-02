@@ -181,8 +181,30 @@ fn read_data_file(path: &Path) -> Result<Option<AppData>, String> {
         Err(e) => return Err(format!("{} could not be read: {}", path.display(), e)),
     };
     serde_json::from_str(&content)
+        .or_else(|e| newer_file_without_unknown_rows(&content).ok_or(e))
         .map(Some)
         .map_err(|e| format!("{} is not valid SSIX data: {}", path.display(), e))
+}
+
+/// A file from a newer build may hold a kind of connection or credential this
+/// one lacks. It is read without those rows: `with_data_mut` refuses to save a
+/// newer file, so they are never dropped from disk. `None` for any other file.
+fn newer_file_without_unknown_rows(content: &str) -> Option<AppData> {
+    let mut value: serde_json::Value = serde_json::from_str(content).ok()?;
+    let version = value.get("schema_version")?.as_u64()?;
+    if version <= u64::from(crate::models::CURRENT_SCHEMA_VERSION) {
+        return None;
+    }
+    fn keep_readable<T: serde::de::DeserializeOwned>(rows: Option<&mut serde_json::Value>) {
+        if let Some(rows) = rows.and_then(serde_json::Value::as_array_mut) {
+            rows.retain(|row| T::deserialize(row).is_ok());
+        }
+    }
+    keep_readable::<crate::models::Connection>(value.get_mut("connections"));
+    keep_readable::<crate::models::Credential>(value.get_mut("credentials"));
+    keep_readable::<crate::models::Script>(value.get_mut("scripts"));
+    keep_readable::<crate::models::Snippet>(value.get_mut("snippets"));
+    serde_json::from_value(value).ok()
 }
 
 /// Close the data directory and the files in it to other local users, so a
@@ -628,6 +650,34 @@ mod tests {
                 assert!(err.contains("newer version of SSIX"), "got: {}", err);
                 load_data().unwrap();
             }
+            assert_eq!(fs::read_to_string(get_data_path()).unwrap(), before);
+        });
+    }
+
+    /// A newer build may add a kind of connection or credential. Its file
+    /// still opens, read-only, with the rows this build can read.
+    #[test]
+    fn a_newer_file_with_a_kind_this_build_lacks_opens_read_only() {
+        test_support::with_isolated_data_dir(|| {
+            let mut stored = serde_json::to_value(with_dangling_reference(
+                crate::models::CURRENT_SCHEMA_VERSION + 1,
+            ))
+            .unwrap();
+            let mut future = stored["connections"][0].clone();
+            future["type"] = serde_json::json!("telnet_from_the_future");
+            future["name"] = serde_json::json!("future");
+            stored["connections"].as_array_mut().unwrap().push(future);
+            stored["credentials"] = serde_json::json!([{ "id": "x", "name": "n", "username": "u", "type": "fido_cloud" }]);
+            let before = stored.to_string();
+            fs::write(get_data_path(), &before).unwrap();
+
+            let data = load_data().unwrap();
+            let names: Vec<&str> = data.connections.iter().map(|c| c.name.as_str()).collect();
+            assert_eq!(names, ["web"]);
+            assert!(data.credentials.is_empty());
+            assert!(with_data_mut(|_| Ok(()))
+                .unwrap_err()
+                .contains("newer version of SSIX"));
             assert_eq!(fs::read_to_string(get_data_path()).unwrap(), before);
         });
     }
