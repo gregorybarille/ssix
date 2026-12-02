@@ -72,6 +72,8 @@ every commit since the release before it.
 - A forward keeps running after one client fails to connect. A flood of
   clients or a slow SOCKS handshake can no longer stall it. (#103, #105)
 - Quitting ends running proxy commands. (#105)
+- On Windows, an idle session, forward or tunnel sleeps until something
+  arrives, as on macOS and Linux, instead of waking 200 times a second. (#117)
 - Mouse clicks reach programs that use the classic mouse protocol (older
   `mc`, `vim` with `ttymouse=xterm`). They were dropped. (#116)
 - A slow session-log folder no longer slows the terminal. If the log falls
