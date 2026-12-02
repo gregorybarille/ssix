@@ -83,7 +83,26 @@ fn authenticate_via(
 /// The keys the agent holds, in its order. Nothing is signed, and no server
 /// is involved: libssh2 only needs a session object to talk to the agent.
 pub(crate) fn list_keys() -> Result<Vec<AgentKey>, String> {
-    list_keys_via(None)
+    list_keys_within(None, LIST_TIMEOUT)
+}
+
+/// How long listing may take: an agent that takes the connection and never
+/// answers would otherwise leave the form's Refresh waiting for good.
+const LIST_TIMEOUT: Duration = Duration::from_secs(5);
+
+fn list_keys_within(socket: Option<&Path>, limit: Duration) -> Result<Vec<AgentKey>, String> {
+    let socket = socket.map(Path::to_path_buf);
+    let (tx, rx) = std::sync::mpsc::channel();
+    // shortcut: a hung agent keeps this thread blocked until it answers or the app quits.
+    std::thread::spawn(move || {
+        let _ = tx.send(list_keys_via(socket.as_deref()));
+    });
+    rx.recv_timeout(limit).unwrap_or_else(|_| {
+        Err(format!(
+            "the SSH agent did not answer within {} s",
+            limit.as_secs()
+        ))
+    })
 }
 
 fn list_keys_via(socket: Option<&Path>) -> Result<Vec<AgentKey>, String> {
@@ -1378,6 +1397,20 @@ mod live {
     #[ignore = "needs a Unix SSH server (SSIX_LIVE_SSH)"]
     fn live_agent_login_reports_a_missing_agent() {
         let session = unauthenticated_session();
+        // An agent that takes the connection and never answers.
+        let dir =
+            std::env::temp_dir().join(format!("ssix-{}", &uuid::Uuid::new_v4().to_string()[..8]));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mute = dir.join("a.sock");
+        let listener = UnixListener::bind(&mute).unwrap();
+        let held = thread::spawn(move || listener.accept());
+        let started = std::time::Instant::now();
+        let error = list_keys_within(Some(&mute), Duration::from_millis(300)).unwrap_err();
+        assert!(error.contains("did not answer"), "{error}");
+        assert!(started.elapsed() < Duration::from_secs(3));
+        drop(held);
+        let _ = std::fs::remove_dir_all(&dir);
+
         let missing = std::env::temp_dir().join("ssix-no-such-agent.sock");
         let failure =
             authenticate_via(&session, &username(), None, &debug(), Some(&missing)).unwrap_err();
@@ -1548,6 +1581,20 @@ mod live {
             list_keys_via(Some(&start_agent(vec![]).socket)).unwrap(),
             vec![]
         );
+        // An agent that takes the connection and never answers.
+        let dir =
+            std::env::temp_dir().join(format!("ssix-{}", &uuid::Uuid::new_v4().to_string()[..8]));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mute = dir.join("a.sock");
+        let listener = UnixListener::bind(&mute).unwrap();
+        let held = thread::spawn(move || listener.accept());
+        let started = std::time::Instant::now();
+        let error = list_keys_within(Some(&mute), Duration::from_millis(300)).unwrap_err();
+        assert!(error.contains("did not answer"), "{error}");
+        assert!(started.elapsed() < Duration::from_secs(3));
+        drop(held);
+        let _ = std::fs::remove_dir_all(&dir);
+
         let missing = std::env::temp_dir().join("ssix-no-such-agent.sock");
         let error = list_keys_via(Some(&missing)).unwrap_err();
         assert!(error.contains("Could not reach an SSH agent"), "{error}");
@@ -1793,6 +1840,20 @@ mod live {
     #[test]
     #[ignore = "needs a Unix SSH server (SSIX_LIVE_SSH)"]
     fn live_forwarded_agent_handles_a_missing_local_agent() {
+        // An agent that takes the connection and never answers.
+        let dir =
+            std::env::temp_dir().join(format!("ssix-{}", &uuid::Uuid::new_v4().to_string()[..8]));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mute = dir.join("a.sock");
+        let listener = UnixListener::bind(&mute).unwrap();
+        let held = thread::spawn(move || listener.accept());
+        let started = std::time::Instant::now();
+        let error = list_keys_within(Some(&mute), Duration::from_millis(300)).unwrap_err();
+        assert!(error.contains("did not answer"), "{error}");
+        assert!(started.elapsed() < Duration::from_secs(3));
+        drop(held);
+        let _ = std::fs::remove_dir_all(&dir);
+
         let missing = std::env::temp_dir().join("ssix-no-such-agent.sock");
         let output = run_with_forwarding(&missing, "ssh-add -L; echo exit=$?");
         // The client gets an error, not a hang: the channel closes at once.
