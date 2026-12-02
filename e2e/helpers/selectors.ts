@@ -333,6 +333,10 @@ export const sel = {
   confirmClosePane: '[data-testid="confirm-close-pane"]',
   confirmClosePaneConfirm: '[data-testid="confirm-close-pane-confirm"]',
   confirmClosePaneCancel: '[data-testid="confirm-close-pane-cancel"]',
+  // The title bar's close button (Windows / Linux) and what it asks.
+  windowClose: '[data-testid="window-close"]',
+  confirmCloseWindow: '[data-testid="confirm-close-window"]',
+  confirmCloseWindowCancel: '[data-testid="confirm-close-window-cancel"]',
   // roadmap:forwards
   connectionFormKindRemoteForward: 'Remote forward (-R)',
   connectionFormKindDynamicForward: 'Dynamic forward (-D)',

@@ -11,6 +11,7 @@ import { PanelSlot, PanelSlotProvider } from "./components/ui/panel-slot";
 import { ConnectPicker } from "./components/ConnectPicker";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { ScreenshotToast } from "./components/ScreenshotToast";
+import { CloseWindowGuard } from "./components/CloseWindowGuard";
 import { ViewFallback } from "./components/ViewFallback";
 import { useConnectionsStore } from "./store/useConnectionsStore";
 import { useCredentialsStore } from "./store/useCredentialsStore";
@@ -530,6 +531,7 @@ function App() {
         )}
 
         <ScreenshotToast />
+        <CloseWindowGuard />
 
         <ConfirmDialog
           open={!!dialogs.confirmDeleteConn}

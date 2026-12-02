@@ -41,6 +41,16 @@ describe("App renders", () => {
     act(() => useSettingsStore.setState({ error: null }));
   });
 
+  it("hears the window's close requests, so closing can ask first", async () => {
+    const { onCloseRequested } = (globalThis as unknown as {
+      __windowMocks: { onCloseRequested: ReturnType<typeof vi.fn> };
+    }).__windowMocks;
+    onCloseRequested.mockClear();
+    render(<App />);
+    await act(async () => {});
+    expect(onCloseRequested).toHaveBeenCalledTimes(1);
+  });
+
   it("copies a selection anywhere in the app when the setting is on", () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
