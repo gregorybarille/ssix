@@ -19,6 +19,8 @@ Files are written under:
 - raw secret storage from `~/.ssix/secrets.json`
 
 Passphrases are represented as redacted markers when present, not as the original values.
+A snapshot copied back over `~/.ssix/data.json` leaves those secrets empty: the
+markers are never taken as a password or passphrase.
 
 A password or token inside a URL remote is also left out of what the Git Sync view
 shows: the remote in the status, the steps of a sync, and git's error messages.

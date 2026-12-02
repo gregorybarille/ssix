@@ -1,7 +1,7 @@
 import { parseKeepaliveSeconds, parseReconnectAttempts } from "@/lib/reconnect";
-import { Input } from "../ui/input";
+import { FieldError, invalidAria } from "../ConnectionFormFields";
 import { Label } from "../ui/label";
-import { NumberInput } from "../ui/number-input";
+import { CommitInput, NumberInput } from "../ui/number-input";
 import { Separator } from "../ui/separator";
 import { Switch } from "../ui/switch";
 import type { SettingsSectionProps } from "./section";
@@ -13,8 +13,8 @@ import type { SettingsSectionProps } from "./section";
  */
 export function SessionSection({
   form,
+  errors,
   applySettings,
-  updateLocalSettings,
   commitTextSettings,
 }: SettingsSectionProps) {
   return (
@@ -106,17 +106,20 @@ export function SessionSection({
 
         <div className="space-y-2">
           <Label htmlFor="session-log-dir">Session log folder</Label>
-          <Input
+          <CommitInput
             id="session-log-dir"
             value={form.session_log_dir ?? ""}
             placeholder="session-logs in the SSIX data folder"
-            onChange={(e) => updateLocalSettings({ session_log_dir: e.target.value })}
-            onBlur={(e) =>
-              commitTextSettings({ session_log_dir: e.target.value.trim() || undefined })
+            onCommit={(text) => commitTextSettings({ session_log_dir: text.trim() || undefined })}
+            {...invalidAria(errors.session_log_dir, "session-log-dir-error")}
+            aria-describedby={
+              errors.session_log_dir
+                ? "session-log-dir-error session-log-dir-description"
+                : "session-log-dir-description"
             }
-            aria-describedby="session-log-dir-description"
             data-testid="settings-session-log-dir"
           />
+          <FieldError id="session-log-dir-error" message={errors.session_log_dir} />
           <p id="session-log-dir-description" className="text-xs text-muted-foreground-soft">
             An absolute path. Leave empty for the default.
           </p>

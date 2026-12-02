@@ -717,7 +717,11 @@ fn export_snapshot(
     }
     // Losing the record costs one extra question at worst, never the export.
     if let Err(e) = write_last_export(repo_path, &last_export) {
-        eprintln!("git sync: could not record the export: {e}");
+        crate::logs::log_local(
+            "warn",
+            "git-sync",
+            format!("Could not record the export: {e}"),
+        );
     }
     Ok(())
 }
@@ -746,7 +750,7 @@ fn sanitize_app_data(data: &AppData) -> Result<AppData, String> {
         match &cred.kind {
             CredentialKind::Password { .. } => {
                 cred.kind = CredentialKind::Password {
-                    password: String::from("[redacted]"),
+                    password: keychain::REDACTED.to_string(),
                 };
             }
             CredentialKind::SshKey {
@@ -759,7 +763,7 @@ fn sanitize_app_data(data: &AppData) -> Result<AppData, String> {
                     private_key: None,
                     passphrase: keychain::snapshot_for_credential(&cred.id)?
                         .passphrase
-                        .map(|_| String::from("[redacted]")),
+                        .map(|_| keychain::REDACTED.to_string()),
                 };
             }
             // Nothing secret: the keys live in the agent.

@@ -96,7 +96,9 @@ export function SingleFieldDialog({
   };
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    // Not while the submit runs: it calls `onClose` when it ends, which would
+    // then close whatever dialog was opened since.
+    <Dialog open onOpenChange={(open) => !open && !isSubmitting && onClose()}>
       <DialogContent data-testid={`${idPrefix}-dialog`} onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
@@ -131,7 +133,7 @@ export function SingleFieldDialog({
             )}
           </div>
           <DialogFooter className="gap-2">
-            <Button type="button" variant="outline" onClick={onClose}>
+            <Button type="button" variant="outline" onClick={onClose} disabled={isSubmitting}>
               Cancel
             </Button>
             <Button type="submit" disabled={isSubmitting} data-testid={`${idPrefix}-submit`}>

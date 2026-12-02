@@ -34,7 +34,12 @@ Choose **SSH Agent** when creating a credential. It stores a username and
 nothing secret. SSIX offers each key in the agent in turn until the server
 accepts one. A server counts each refused key as a failed try, so an agent with
 more keys than the server's `MaxAuthTries` can be cut off before the right one;
-the error then says how many were refused.
+the error then says how many were refused. When the server takes a key as the
+first step of several, SSIX stops offering keys, unless the next step is another
+key. A keyboard-interactive step (`AuthenticationMethods
+publickey,keyboard-interactive`) then asks in the terminal pane; any other step
+ends the login with an error that names it, as a saved password never answers a
+second step.
 
 SSIX finds the agent through `SSH_AUTH_SOCK`, or the OpenSSH agent service and
 Pageant on Windows. An app started from the Dock or a desktop launcher may not

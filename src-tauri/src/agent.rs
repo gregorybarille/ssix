@@ -166,6 +166,34 @@ fn offer_keys(
         // The next key would meet the same silence, or nobody wants it.
         let attempt =
             attempt.map_err(|stopped| CredentialFailure::Local(stopped.message().to_string()))?;
+        // The server took this key and then said no: one step of several
+        // (`AuthenticationMethods publickey,keyboard-interactive`), or a
+        // signature it refused. Only the methods left tell them apart. When
+        // they no longer include public keys, each key more would only use up
+        // one of the server's tries before the next step.
+        // A refusal, from either path, is the last libssh2 error of this session.
+        let accepted = matches!(attempt, Err(CredentialFailure::Refused(_)))
+            && ssh2::Error::last_session_error(session).is_some_and(|e| accepted_then_refused(&e));
+        if accepted {
+            let left = wait
+                .until_done(stall, || {
+                    crate::libssh2_ext::userauth_list(session, username)
+                })
+                .map_err(|stopped| CredentialFailure::Local(stopped.message().to_string()))?
+                .ok();
+            if session.authenticated() {
+                return Ok(());
+            }
+            if let Some(next) = left.filter(|m| !crate::ssh::offers_method(m, "publickey")) {
+                debug.at(1, || format!("Authentications that can continue: {}", next));
+                return Err(CredentialFailure::Refused(format!(
+                    "the server accepted the agent key {} as one step of the login and asks \
+                     next for: {}",
+                    key.comment(),
+                    next
+                )));
+            }
+        }
         match attempt {
             Ok(()) if session.authenticated() => return Ok(()),
             Ok(()) => {
@@ -207,6 +235,13 @@ fn offer_keys(
             last_error
         ))
     })
+}
+
+/// Whether the server refused a key's signature after it had accepted the key
+/// itself, which is also how libssh2 reports a first factor of several.
+fn accepted_then_refused(error: &ssh2::Error) -> bool {
+    error.code() == ssh2::ErrorCode::Session(libssh2_sys::LIBSSH2_ERROR_PUBLICKEY_UNVERIFIED)
+        && error.message().starts_with("Invalid signature")
 }
 
 /// What a login says when the server hung up part-way through the agent's keys.
@@ -894,6 +929,27 @@ mod tests {
         let mut out = (value.len() as u32).to_be_bytes().to_vec();
         out.extend_from_slice(value);
         out
+    }
+
+    /// libssh2 words a step of several like a refused signature, and a lost
+    /// connection with the same code.
+    #[test]
+    fn a_key_accepted_then_refused_is_told_from_the_others() {
+        let error = |code, message| ssh2::Error::new(ssh2::ErrorCode::Session(code), message);
+        let unverified = libssh2_sys::LIBSSH2_ERROR_PUBLICKEY_UNVERIFIED;
+
+        assert!(accepted_then_refused(&error(
+            unverified,
+            "Invalid signature for supplied public key, or bad username/public key combination"
+        )));
+        assert!(!accepted_then_refused(&error(
+            unverified,
+            "Waiting for publickey USERAUTH response"
+        )));
+        assert!(!accepted_then_refused(&error(
+            libssh2_sys::LIBSSH2_ERROR_AUTHENTICATION_FAILED,
+            "Username/PublicKey combination invalid"
+        )));
     }
 
     #[test]

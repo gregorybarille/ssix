@@ -960,6 +960,12 @@ fn forward_connection(
     let mut notes = server.notes.clone();
     let mut bind_address = None;
     let mut open_bind = false;
+    if listen.host.is_none() && listen_arg.starts_with(':') && flavor != ForwardFlavor::Remote {
+        notes.push(
+            "The empty bind address is dropped: ssh would listen on every network, this listens on 127.0.0.1"
+                .to_string(),
+        );
+    }
     if let Some(bind) = &listen.host {
         match (flavor, local_bind_address(bind)) {
             (ForwardFlavor::Remote, _) => notes.push(format!(
@@ -2255,7 +2261,7 @@ mod tests {
     fn a_local_bind_address_is_kept_and_an_open_one_is_noted() {
         in_data_dir(|f| {
             let preview = f.preview(
-                "Host web\n  User u\n  IdentityFile ~/.ssh/id\n  LocalForward 127.0.0.1:1 db:1\n  LocalForward *:2 db:2\n  LocalForward [::1]:3 db:3\n  LocalForward 192.168.1.5:4 db:4\n  LocalForward gateway.lan:5 db:5\n  DynamicForward 0.0.0.0:6\n",
+                "Host web\n  User u\n  IdentityFile ~/.ssh/id\n  LocalForward 127.0.0.1:1 db:1\n  LocalForward *:2 db:2\n  LocalForward [::1]:3 db:3\n  LocalForward 192.168.1.5:4 db:4\n  LocalForward gateway.lan:5 db:5\n  DynamicForward 0.0.0.0:6\n  LocalForward :7 db:7\n",
             );
             let summary = |name: &str| item(&preview, name).target.clone();
             assert!(summary("web (-L 1)").starts_with("127.0.0.1:1 "));
@@ -2264,6 +2270,12 @@ mod tests {
             assert!(summary("web (-L 4)").starts_with("192.168.1.5:4 "));
             assert!(summary("web (-L 5)").starts_with("127.0.0.1:5 "));
             assert!(summary("web (-D 6)").starts_with("0.0.0.0:6 (SOCKS)"));
+            // Every network for ssh; kept on loopback, and said.
+            assert!(summary("web (-L 7)").starts_with("127.0.0.1:7 "));
+            assert!(item(&preview, "web (-L 7)")
+                .notes
+                .iter()
+                .any(|n| n.contains("empty bind address")));
             let no_password = |name: &str| {
                 item(&preview, name)
                     .notes
@@ -2649,6 +2661,7 @@ mod tests {
         ParsedConfig::read(&f.env.live_config, &f.home.0)
             .unwrap()
             .host_name(&stored(name).host)
+            .unwrap()
     }
 
     #[test]

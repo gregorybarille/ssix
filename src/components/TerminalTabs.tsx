@@ -36,6 +36,7 @@ import {
 } from "./ui/dropdown-menu";
 import {
   ContextMenu,
+  isContextMenuKey,
   useContextMenu,
   type ContextMenuItem,
 } from "./ContextMenu";
@@ -308,7 +309,7 @@ export function TerminalTabs({
       // and then the one that became active.
       e.preventDefault();
       onCloseTab(tabs[index].id);
-    } else if (((e.shiftKey && e.key === "F10") || e.key === "ContextMenu") && tabs[index]) {
+    } else if (isContextMenuKey(e) && tabs[index]) {
       // Keyboard alternative for the right-click context menu
       // (WCAG 2.1.1 — every mouse-only path must have a keyboard
       // equivalent). Anchor the menu to the bottom-left of the focused

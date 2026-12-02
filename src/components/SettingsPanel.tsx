@@ -4,6 +4,7 @@ import { Separator } from "./ui/separator";
 import { Check } from "lucide-react";
 import { useDebouncedCallback } from "@/hooks/useDebouncedCallback";
 import { errorMessage } from "@/lib/errors";
+import { settingErrors } from "@/lib/settingsValidation";
 import { AboutSection } from "./settings/AboutSection";
 import { AppearanceSection } from "./settings/AppearanceSection";
 import { BackupsSection } from "./settings/BackupsSection";
@@ -30,6 +31,11 @@ export function SettingsPanel({ settings, onSave, onPreview }: SettingsPanelProp
   const [form, setForm] = React.useState(settings);
   const [savedAt, setSavedAt] = React.useState(0);
   const [saveError, setSaveError] = React.useState<string | null>(null);
+  // A value the backend would refuse stays on screen with its reason, and is
+  // never sent: sent, it would go out again with every later setting.
+  const [fieldErrors, setFieldErrors] = React.useState<SettingsSectionProps["errors"]>({});
+  const fieldErrorsRef = React.useRef(fieldErrors);
+  fieldErrorsRef.current = fieldErrors;
   const latestSaveVersionRef = React.useRef(0);
   const pendingSaveRef = React.useRef<AppSettings | null>(null);
   const isSavingRef = React.useRef(false);
@@ -56,7 +62,12 @@ export function SettingsPanel({ settings, onSave, onPreview }: SettingsPanelProp
     const seen = seenSettingsRef.current;
     seenSettingsRef.current = settings;
     if (!isSavingRef.current && !pendingSaveRef.current) {
-      setForm(settings);
+      // A refused value stays beside its error until it is typed again.
+      setForm((form) => {
+        const next: Record<string, unknown> = { ...settings };
+        for (const key of Object.keys(fieldErrorsRef.current)) next[key] = form[key as keyof AppSettings];
+        return next as unknown as AppSettings;
+      });
       return;
     }
     setForm((form) => {
@@ -114,10 +125,9 @@ export function SettingsPanel({ settings, onSave, onPreview }: SettingsPanelProp
   }, [processSaveQueue]);
 
   // Debounced start. pendingSaveRef always holds the full, latest form
-  // state, so whichever edit ends the burst is what gets persisted —
-  // including a git remote/branch that fails backend validation, whose
-  // error then surfaces for that final state. Unmount (closing the
-  // panel) flushes synchronously so the last value is never lost.
+  // state, so whichever edit ends the burst is what gets persisted, and a
+  // refusal surfaces for that final state. Unmount (closing the panel)
+  // flushes synchronously so the last value is never lost.
   const scheduleSave = useDebouncedCallback(startSave, SETTINGS_SAVE_DEBOUNCE_MS, {
     onUnmount: "flush",
   });
@@ -139,9 +149,11 @@ export function SettingsPanel({ settings, onSave, onPreview }: SettingsPanelProp
     };
   }, [scheduleSave]);
 
-  const queueSave = (next: AppSettings) => {
+  // Only the keys this edit changed: another key the form holds may be one
+  // that was not sent on purpose.
+  const queueSave = (next: AppSettings, keys: (keyof AppSettings)[]) => {
     latestSaveVersionRef.current += 1;
-    for (const key of Object.keys(next) as (keyof AppSettings)[]) {
+    for (const key of keys) {
       if (next[key] !== storeSettingsRef.current[key]) dirtyKeysRef.current.add(key);
     }
     pendingSaveRef.current = next;
@@ -153,19 +165,27 @@ export function SettingsPanel({ settings, onSave, onPreview }: SettingsPanelProp
   // only the keys it changes; `form` here is the state of the current render.
   const section: SettingsSectionProps = {
     form,
+    errors: fieldErrors,
     applySettings: (partial) => {
       const next = { ...form, ...partial };
       setForm(next);
       onPreview?.(next);
-      queueSave(next);
-    },
-    updateLocalSettings: (partial) => {
-      setForm({ ...form, ...partial });
+      queueSave(next, Object.keys(partial) as (keyof AppSettings)[]);
     },
     commitTextSettings: (partial) => {
       const next = { ...form, ...partial };
       setForm(next);
-      queueSave(next);
+      const errors = settingErrors(partial);
+      const keys = Object.keys(partial) as (keyof AppSettings)[];
+      setFieldErrors((shown) => {
+        const left = { ...shown };
+        for (const key of keys) delete left[key];
+        return { ...left, ...errors };
+      });
+      // An earlier value of a refused key may still be waiting to be sent.
+      for (const key of keys) if (errors[key]) dirtyKeysRef.current.delete(key);
+      const valid = keys.filter((key) => !errors[key]);
+      if (valid.length > 0) queueSave(next, valid);
     },
   };
 

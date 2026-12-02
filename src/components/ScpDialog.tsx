@@ -153,7 +153,7 @@ export function ScpDialog({ open, onOpenChange, connection }: ScpDialogProps) {
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={submitWithoutReset(scpAction)} className="space-y-4" noValidate>
-          <ScpModeTabs mode={mode} onChange={setMode} testIdPrefix="scp-mode" />
+          <ScpModeTabs mode={mode} onChange={setMode} testIdPrefix="scp-mode" disabled={isSubmitting} />
 
           <ScpPathField
             id="scp-local-path"

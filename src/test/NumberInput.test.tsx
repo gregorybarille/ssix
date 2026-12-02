@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { NumberInput } from "@/components/ui/number-input";
+import { CommitInput, NumberInput } from "@/components/ui/number-input";
 
 function parseOneToTwenty(text: string): number | undefined {
   const n = Number.parseInt(text, 10);
@@ -88,5 +88,17 @@ describe("NumberInput", () => {
       <NumberInput data-testid="field" value={7} parse={parseOneToTwenty} onCommit={vi.fn()} />,
     );
     expect(screen.getByTestId("field")).toHaveValue(7);
+  });
+});
+
+describe("CommitInput", () => {
+  // WebDriver's clearValue, for one, empties a field without an input event.
+  it("commits what the field shows when it is left", () => {
+    const onCommit = vi.fn();
+    render(<CommitInput aria-label="Folder" value="relative" onCommit={onCommit} />);
+    const field = screen.getByLabelText("Folder") as HTMLInputElement;
+    field.value = "";
+    fireEvent.blur(field);
+    expect(onCommit).toHaveBeenCalledWith("");
   });
 });

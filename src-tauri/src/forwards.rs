@@ -48,12 +48,11 @@ use crate::ssh_debug::SshDebug;
 
 mod socks5;
 
-/// libssh2's code for a `CHANNEL_OPEN_FAILURE`, the server's own refusal.
-const LIBSSH2_ERROR_CHANNEL_FAILURE: i32 = -21;
-/// libssh2's code for "no reply within the read timeout".
-const LIBSSH2_ERROR_TIMEOUT: i32 = -9;
-/// libssh2's code for a `REQUEST_FAILURE`, the server's own refusal of a request.
-const LIBSSH2_ERROR_REQUEST_DENIED: i32 = -32;
+// The server's own refusal of a channel (`CHANNEL_OPEN_FAILURE`) or of a
+// request (`REQUEST_FAILURE`), and no reply within the read timeout.
+use libssh2_sys::{
+    LIBSSH2_ERROR_CHANNEL_FAILURE, LIBSSH2_ERROR_REQUEST_DENIED, LIBSSH2_ERROR_TIMEOUT,
+};
 
 /// The address a remote forward asks the server to listen on. `ssh -R` sends
 /// the same when it is given none: loopback only, unless the server's

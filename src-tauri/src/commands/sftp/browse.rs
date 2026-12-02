@@ -36,8 +36,8 @@ const LINK_LOOKUP_LIMIT: usize = 100;
 const LINK_LOOKUP_BUDGET: Duration = Duration::from_secs(5);
 /// How long one SFTP call may take on a browsing session.
 const CALL_TIMEOUT_MS: u32 = 30_000;
-/// `LIBSSH2_ERROR_FILE`: ssh2's "no more entries" from `File::readdir`.
-const LIBSSH2_ERROR_FILE: i32 = -16;
+// ssh2's "no more entries" from `File::readdir`.
+use libssh2_sys::LIBSSH2_ERROR_FILE;
 
 /// What a remote pane needs to start.
 #[derive(Debug, Clone, Serialize)]

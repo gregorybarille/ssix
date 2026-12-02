@@ -13,7 +13,7 @@ on:
         type: string
         default: ""
 
-# Jobs only read the repository; the audit job adds what it needs.
+# Jobs only read the repository.
 permissions:
   contents: read
 

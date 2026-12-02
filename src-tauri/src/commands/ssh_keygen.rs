@@ -234,14 +234,6 @@ fn hostname() -> Option<String> {
         .find_map(|name| std::env::var(name).ok())
 }
 
-// Audit-4 Phase 4: removed `InstallPublicKeyInput` and the
-// `ssh_install_public_key` command. They accepted a raw password in the
-// IPC payload, were never invoked from the frontend (which uses
-// `ssh_install_public_key_by_credential`), and were a footgun because
-// the password would be visible in any IPC log. The internal
-// `install_public_key_with_password` helper is still used by the
-// by-credential variant.
-
 /// Single-quote-escape a string for a POSIX shell: `'` becomes `'\''`.
 pub fn shell_single_quote(s: &str) -> String {
     let escaped = s.replace('\'', "'\\''");
@@ -299,11 +291,8 @@ fn install_command(public_key: &str) -> String {
     )
 }
 
-// Audit-4 Phase 4: this is the internal helper used by
-// ssh_install_public_key_by_credential. It is NOT exposed as a Tauri
-// command — the previous bare `ssh_install_public_key` command took a
-// raw password in the IPC payload and was never invoked from the
-// frontend, so it has been removed.
+// Behind `ssh_install_public_key_by_credential`, which derives the public key
+// from the stored credential so the frontend never handles it.
 fn install_public_key_with_password(
     host: &str,
     port: u16,
@@ -316,7 +305,7 @@ fn install_public_key_with_password(
     }
 
     let target = Endpoint {
-        host: crate::ssh_config::host_name_of(host),
+        host: crate::ssh_config::host_name_of(host)?,
         port,
         username: username.to_string(),
         auth: AuthMethod::Password(password.to_string()),

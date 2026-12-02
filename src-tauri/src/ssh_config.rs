@@ -331,14 +331,22 @@ impl ParsedConfig {
     }
 
     /// The address `ssh <alias>` connects to: the `HostName` that applies to
-    /// `alias`, or `alias` itself. One `ssh` would refuse is left out too, so
-    /// a name from the file can never reach a proxy command unchecked.
-    pub(crate) fn host_name(&self, alias: &str) -> String {
-        self.resolve(alias)
-            .host_name
-            .and_then(|value| expand_host_name(value.single().ok()?, alias).ok())
-            .filter(|host| valid_host(host))
-            .unwrap_or_else(|| alias.to_string())
+    /// `alias`, or `alias` itself. One `ssh` would refuse is an error, as it is
+    /// for `ssh`: dialling the alias instead could reach another machine
+    /// through a DNS search domain, and a bad name must never reach a proxy
+    /// command.
+    pub(crate) fn host_name(&self, alias: &str) -> Result<String, String> {
+        let Some(value) = self.resolve(alias).host_name else {
+            return Ok(alias.to_string());
+        };
+        let refused =
+            |why: &str| format!("~/.ssh/config gives '{alias}' a HostName ssh would refuse: {why}");
+        let raw = value.single().map_err(|why| refused(&why))?;
+        let host = expand_host_name(raw, alias).map_err(|why| refused(&why))?;
+        if !valid_host(&host) {
+            return Err(refused(&format!("'{host}' is not a host name")));
+        }
+        Ok(host)
     }
 
     /// The work every `resolve` so far has done: statements visited and
@@ -594,12 +602,12 @@ pub fn expand_host_name(raw: &str, alias: &str) -> Result<String, String> {
 
 /// What a connection's host means when connecting: an alias in
 /// `~/.ssh/config` becomes its `HostName`. No readable file changes nothing.
-pub fn host_name_of(alias: &str) -> String {
+pub fn host_name_of(alias: &str) -> Result<String, String> {
     let Some(home) = dirs::home_dir() else {
-        return alias.to_string();
+        return Ok(alias.to_string());
     };
     ParsedConfig::read(&home.join(".ssh").join("config"), &home)
-        .map_or_else(|_| alias.to_string(), |config| config.host_name(alias))
+        .map_or_else(|_| Ok(alias.to_string()), |config| config.host_name(alias))
 }
 
 /// Copy `text`, putting `value`'s answer in place of each `%x` token. `%%` is a
@@ -1121,14 +1129,31 @@ mod tests {
             "Host dev-front1\n  Hostname my-real-host.domain.com\n\
              Host dev-*\n  HostName %h.domain.com\n\
              Host bad\n  HostName \"a;touch b\"\n\
+             Host two\n  HostName 10.0.0.5 extra\n\
+             Host token\n  HostName %n.corp\n\
+             Host open\n  HostName \"foo\n\
              Host no-name\n  User someone\n",
         );
-        assert_eq!(config.host_name("dev-front1"), "my-real-host.domain.com");
-        assert_eq!(config.host_name("dev-2"), "dev-2.domain.com");
-        assert_eq!(config.host_name("no-name"), "no-name");
-        assert_eq!(config.host_name("elsewhere.com"), "elsewhere.com");
-        // Never reaches a proxy command's %h; the name then simply fails to resolve.
-        assert_eq!(config.host_name("bad"), "bad");
+        let ok = |alias: &str| config.host_name(alias).unwrap();
+        assert_eq!(ok("dev-front1"), "my-real-host.domain.com");
+        assert_eq!(ok("dev-2"), "dev-2.domain.com");
+        assert_eq!(ok("no-name"), "no-name");
+        assert_eq!(ok("elsewhere.com"), "elsewhere.com");
+        // Refused as `ssh` refuses it: dialling the alias instead could reach
+        // another machine through a DNS search domain.
+        for alias in ["bad", "two", "token", "open"] {
+            let error = config.host_name(alias).unwrap_err();
+            assert!(error.contains(&format!("'{alias}'")), "{error}");
+        }
+        // Each in its own words.
+        assert!(config
+            .host_name("two")
+            .unwrap_err()
+            .contains("more than one value"));
+        assert!(!config
+            .host_name("open")
+            .unwrap_err()
+            .contains("more than one"));
     }
 
     fn aliases(config: &ParsedConfig) -> Vec<String> {

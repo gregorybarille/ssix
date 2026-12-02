@@ -246,11 +246,26 @@ describe("SettingsPanel", () => {
       render(<SettingsPanel settings={defaults} onSave={onSave} />);
 
       const remote = screen.getByLabelText(/remote name/i);
-      fireEvent.change(remote, { target: { value: "--bad" } });
+      fireEvent.change(remote, { target: { value: "upstream" } });
       fireEvent.blur(remote);
 
       await tick(DEBOUNCE_MS);
       expect(screen.getByRole("alert")).toHaveTextContent("Git remote is invalid");
+    });
+
+    it("keeps a remote the backend would refuse off the save, with its reason", async () => {
+      const onSave = vi.fn().mockResolvedValue(undefined);
+      render(<SettingsPanel settings={defaults} onSave={onSave} />);
+
+      const remote = screen.getByLabelText(/remote name/i);
+      fireEvent.change(remote, { target: { value: "--bad" } });
+      fireEvent.blur(remote);
+      await tick(DEBOUNCE_MS);
+
+      expect(onSave).not.toHaveBeenCalled();
+      expect(remote).toHaveValue("--bad");
+      expect(remote).toHaveAttribute("aria-invalid", "true");
+      expect(screen.getByRole("alert")).toHaveTextContent("Git remote must not start with '-'.");
     });
 
     it("reports a validation error for the final state even when an earlier edit was superseded", async () => {
@@ -258,19 +273,42 @@ describe("SettingsPanel", () => {
       render(<SettingsPanel settings={defaults} onSave={onSave} />);
 
       const remote = screen.getByLabelText(/remote name/i);
-      fireEvent.change(remote, { target: { value: "--bad" } });
+      fireEvent.change(remote, { target: { value: "upstream" } });
       fireEvent.blur(remote);
       // A later edit inside the window must not swallow the failure:
-      // the coalesced save still carries the bad remote.
+      // the coalesced save still carries the remote the backend refuses.
       fireEvent.click(screen.getByRole("radio", { name: /light/i }));
 
       await tick(DEBOUNCE_MS);
       expect(onSave).toHaveBeenCalledTimes(1);
       expect(onSave).toHaveBeenCalledWith(
-        expect.objectContaining({ git_sync_remote: "--bad", theme: "light" }),
+        expect.objectContaining({ git_sync_remote: "upstream", theme: "light" }),
       );
       expect(screen.getByRole("alert")).toHaveTextContent("Git remote is invalid");
       expect(screen.getByRole("status")).not.toHaveTextContent(/settings saved/i);
+    });
+
+    it("never sends a refused remote, even over an earlier one still being saved", async () => {
+      let finishFirst: (() => void) | undefined;
+      const onSave = vi
+        .fn()
+        .mockImplementationOnce(() => new Promise<void>((done) => (finishFirst = done)))
+        .mockResolvedValue(undefined);
+      render(<SettingsPanel settings={defaults} onSave={onSave} />);
+      const remote = screen.getByLabelText(/remote name/i);
+
+      fireEvent.change(remote, { target: { value: "upstream" } });
+      fireEvent.blur(remote);
+      await tick(DEBOUNCE_MS);
+      fireEvent.change(remote, { target: { value: "--bad" } });
+      fireEvent.blur(remote);
+      fireEvent.click(screen.getByRole("radio", { name: /light/i }));
+      await act(async () => finishFirst?.());
+      await tick(DEBOUNCE_MS);
+
+      const sent = onSave.mock.calls.map(([settings]) => settings.git_sync_remote);
+      expect(sent).not.toContain("--bad");
+      expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ theme: "light" }));
     });
 
     it("ignores stale save completions when a newer save fails", async () => {
@@ -513,23 +551,31 @@ describe("SettingsPanel", () => {
     });
   });
 
-  /*
-   * With the real store: what a save sent comes back as the new settings while
-   * the panel still counts that save as running.
-   */
-  it("does not send a value changed elsewhere back with the next edit", async () => {
+  /** The real store, over a fake `save_settings`, and a panel bound to it. */
+  async function withRealStore(saveSettings: (settings: AppSettings) => Promise<AppSettings>) {
     const { invoke } = await import("@tauri-apps/api/core");
     const { useSettingsStore } = await import("@/store/useSettingsStore");
-    vi.mocked(invoke).mockImplementation(async (_command, args) => {
-      await new Promise((done) => setTimeout(done, 20));
-      return (args as { settings: AppSettings }).settings;
-    });
+    vi.mocked(invoke).mockImplementation(async (_command, args) =>
+      saveSettings((args as { settings: AppSettings }).settings),
+    );
     useSettingsStore.setState({ settings: defaults });
     const save = useSettingsStore.getState().saveSettings;
     function Host() {
       const settings = useSettingsStore((state) => state.settings);
       return <SettingsPanel settings={settings} onSave={async (next) => void (await save(next))} />;
     }
+    return { invoke, save, stored: () => useSettingsStore.getState().settings, Host };
+  }
+
+  /*
+   * With the real store: what a save sent comes back as the new settings while
+   * the panel still counts that save as running.
+   */
+  it("does not send a value changed elsewhere back with the next edit", async () => {
+    const { invoke, save, stored, Host } = await withRealStore(async (settings) => {
+      await new Promise((done) => setTimeout(done, 20));
+      return settings;
+    });
     const wait = (ms: number) => act(() => new Promise<void>((done) => setTimeout(done, ms)));
     const autoCopy = () => screen.getByRole("switch", { name: /copy selection to clipboard/i });
     render(<Host />);
@@ -542,7 +588,7 @@ describe("SettingsPanel", () => {
     fireEvent.click(autoCopy());
     await wait(DEBOUNCE_MS + 100);
 
-    expect(useSettingsStore.getState().settings).toMatchObject({
+    expect(stored()).toMatchObject({
       theme: "light",
       sidebar_top: ["scripts"],
       auto_copy_selection: false,
@@ -551,18 +597,10 @@ describe("SettingsPanel", () => {
   });
 
   it("keeps what was entered when the store takes back a refused save", async () => {
-    const { invoke } = await import("@tauri-apps/api/core");
-    const { useSettingsStore } = await import("@/store/useSettingsStore");
-    vi.mocked(invoke).mockImplementation(async () => {
+    const { invoke, Host } = await withRealStore(async () => {
       await new Promise((done) => setTimeout(done, 20));
       throw "Git remote is invalid";
     });
-    useSettingsStore.setState({ settings: defaults });
-    const save = useSettingsStore.getState().saveSettings;
-    function Host() {
-      const settings = useSettingsStore((state) => state.settings);
-      return <SettingsPanel settings={settings} onSave={async (next) => void (await save(next))} />;
-    }
     render(<Host />);
 
     const autoCopy = screen.getByRole("switch", { name: /copy selection to clipboard/i });
@@ -572,6 +610,57 @@ describe("SettingsPanel", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Git remote is invalid");
     expect(autoCopy).toHaveAttribute("aria-checked", "true");
     vi.mocked(invoke).mockReset();
+  });
+
+  /** The real store, and a backend that refuses a relative log folder as Rust does. */
+  async function withStoreRefusingRelativeFolders() {
+    // jsdom's user agent names "darwin", which reads as Windows.
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Macintosh");
+    const store = await withRealStore(async (settings) => {
+      if (settings.session_log_dir && !settings.session_log_dir.startsWith("/")) {
+        throw "The session log folder must be an absolute path";
+      }
+      return settings;
+    });
+    const wait = () => act(() => new Promise<void>((done) => setTimeout(done, DEBOUNCE_MS + 100)));
+    return { ...store, wait };
+  }
+
+  it("a refused log folder does not hold back the next setting", async () => {
+    const { invoke, stored, Host, wait } = await withStoreRefusingRelativeFolders();
+    render(<Host />);
+    const folder = screen.getByTestId("settings-session-log-dir");
+
+    fireEvent.change(folder, { target: { value: "logs" } });
+    fireEvent.blur(folder);
+    await wait();
+    expect(screen.getByText("The session log folder must be an absolute path")).toBeInTheDocument();
+    expect(folder).toHaveValue("logs");
+
+    fireEvent.click(screen.getByRole("switch", { name: /copy selection to clipboard/i }));
+    await wait();
+
+    expect(folder).toHaveValue("logs");
+    expect(folder).toHaveAttribute("aria-invalid", "true");
+    expect(stored().auto_copy_selection).toBe(true);
+    expect(stored().session_log_dir).toBeUndefined();
+    vi.mocked(invoke).mockReset();
+    vi.restoreAllMocks();
+  });
+
+  it("saves a typed log folder when the panel goes away without a blur", async () => {
+    const { invoke, stored, Host, wait } = await withStoreRefusingRelativeFolders();
+    const { unmount } = render(<Host />);
+
+    fireEvent.change(screen.getByTestId("settings-session-log-dir"), {
+      target: { value: "/var/log/ssix" },
+    });
+    unmount();
+    await wait();
+
+    expect(stored().session_log_dir).toBe("/var/log/ssix");
+    vi.mocked(invoke).mockReset();
+    vi.restoreAllMocks();
   });
 
   /*

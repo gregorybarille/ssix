@@ -26,6 +26,7 @@ import { pickFile } from "@/lib/dialog";
 import { credentialFieldErrors, type CredentialFieldKey } from "@/lib/credentialValidation";
 import { submitWithoutReset } from "@/lib/formSubmit";
 import { FolderOpen } from "lucide-react";
+import { useOpeningError } from "@/hooks/useOpeningError";
 
 interface CredentialFormProps {
   open: boolean;
@@ -250,7 +251,7 @@ export function CredentialForm({
    */
   type SubmitState = { error: string | null };
   const initialSubmitState: SubmitState = { error: null };
-  const [{ error }, submitAction, isSubmitting] = useActionState<SubmitState>(
+  const [submitState, submitAction, isSubmitting] = useActionState<SubmitState>(
     async () => {
       // The submit button is disabled while the saved secrets load; this
       // guards the implicit (Enter key) submission path as well.
@@ -308,21 +309,7 @@ export function CredentialForm({
     initialSubmitState,
   );
 
-  // Mask the action's persistent `error` after the dialog closes/reopens.
-  // useActionState exposes no setter, so we track an epoch toggled by the
-  // open prop and only show the error if it was produced inside the
-  // current open-cycle.
-  const [errorEpoch, setErrorEpoch] = useState(0);
-  const [errorEpochSeen, setErrorEpochSeen] = useState(0);
-  useEffect(() => {
-    if (open) {
-      setErrorEpoch((e) => e + 1);
-    }
-  }, [open]);
-  useEffect(() => {
-    if (error) setErrorEpochSeen(errorEpoch);
-  }, [error, errorEpoch]);
-  const visibleError = error && errorEpochSeen === errorEpoch ? error : null;
+  const visibleError = useOpeningError(open ? (credential?.id ?? "") : null, submitState);
 
   const title = credential ? "Edit Credential" : "New Credential";
   const description = credential
