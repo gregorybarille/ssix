@@ -108,10 +108,24 @@ pub(crate) mod test_support {
 /// without touching the user's real one. The override is checked at
 /// every call (not memoized) so tests can rotate it between specs.
 pub fn data_dir() -> PathBuf {
-    data_dir_override().unwrap_or_else(|| {
-        let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("."));
-        home.join(".ssix")
-    })
+    data_dir_override().unwrap_or_else(fallback_data_dir)
+}
+
+fn home_data_dir() -> PathBuf {
+    let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("."));
+    home.join(".ssix")
+}
+
+/// Unit tests never fall back to the real `~/.ssix`: a test that forgot
+/// `with_isolated_data_dir` writes to a throwaway folder instead.
+#[cfg(not(test))]
+fn fallback_data_dir() -> PathBuf {
+    home_data_dir()
+}
+
+#[cfg(test)]
+fn fallback_data_dir() -> PathBuf {
+    std::env::temp_dir().join(format!("ssix-unit-tests-{}", std::process::id()))
 }
 
 fn data_dir_override() -> Option<PathBuf> {
@@ -1372,15 +1386,16 @@ mod tests {
     }
 
     #[test]
-    fn data_dir_falls_back_to_home_when_env_unset_or_empty() {
+    fn data_dir_falls_back_when_env_unset_or_empty_never_to_home_in_tests() {
         let _g = TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let prev = std::env::var("SSIX_DATA_DIR").ok();
         std::env::remove_var("SSIX_DATA_DIR");
         let resolved = data_dir();
-        let expected = dirs::home_dir()
-            .unwrap_or_else(|| PathBuf::from("."))
-            .join(".ssix");
+        let expected = fallback_data_dir();
         assert_eq!(resolved, expected);
+        // Under test the fallback is never the real folder.
+        assert_ne!(expected, home_data_dir());
+        assert_eq!(home_data_dir(), dirs::home_dir().unwrap().join(".ssix"));
 
         // Empty string must NOT count as an override either.
         std::env::set_var("SSIX_DATA_DIR", "");

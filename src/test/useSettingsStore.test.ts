@@ -45,6 +45,7 @@ describe("useSettingsStore before the settings loaded", () => {
     await useSettingsStore.getState().saveSettings({ ...stored, connection_layout: "folders" });
     expect(invoke).toHaveBeenCalledWith("save_settings", {
       settings: { ...stored, connection_layout: "folders" },
+      base: stored,
     });
   });
 });
