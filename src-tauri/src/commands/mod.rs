@@ -29,28 +29,35 @@ where
         .map_err(|e| format!("Background task failed: {}", e))?
 }
 
-/// Longest name a saved script or snippet may have.
-const ITEM_NAME_MAX_CHARS: usize = 128;
+/// Longest name a connection, credential, script or snippet may have.
+pub(crate) const MAX_NAME_CHARS: usize = 128;
 
-/// The trimmed name of a saved item, or why it cannot be used: it is required,
-/// limited in length and unique among `existing` (`(id, name)` pairs), which
-/// may hold the item itself (`own_id`). `kind` starts the messages ("Script").
+/// `name` trimmed, or why it cannot be one: it is required and limited in
+/// length. `kind` starts the messages ("Connection").
+pub(crate) fn check_name<'a>(kind: &str, name: &'a str) -> Result<&'a str, String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(format!("{} name is required", kind));
+    }
+    if name.chars().count() > MAX_NAME_CHARS {
+        return Err(format!(
+            "{} name must be {} characters or fewer",
+            kind, MAX_NAME_CHARS
+        ));
+    }
+    Ok(name)
+}
+
+/// The trimmed name of a saved item, or why it cannot be used: [`check_name`],
+/// and unique among `existing` (`(id, name)` pairs), which may hold the item
+/// itself (`own_id`). `kind` starts the messages ("Script").
 pub(crate) fn check_item_name<'a>(
     kind: &str,
     name: &str,
     mut existing: impl Iterator<Item = (&'a str, &'a str)>,
     own_id: Option<&str>,
 ) -> Result<String, String> {
-    let name = name.trim();
-    if name.is_empty() {
-        return Err(format!("{} name is required", kind));
-    }
-    if name.chars().count() > ITEM_NAME_MAX_CHARS {
-        return Err(format!(
-            "{} name must be {} characters or fewer",
-            kind, ITEM_NAME_MAX_CHARS
-        ));
-    }
+    let name = check_name(kind, name)?;
     if existing.any(|(id, other)| other == name && Some(id) != own_id) {
         return Err(format!(
             "A {} named \"{}\" already exists",

@@ -13,6 +13,10 @@ use std::sync::{LazyLock, OnceLock};
 use tauri::{AppHandle, Emitter};
 
 pub const MAX_ENTRIES: usize = 1000;
+/// Longest message kept, in characters: a server's banner or a command's
+/// output must not make 1000 entries hold gigabytes.
+const MAX_MESSAGE_CHARS: usize = 8192;
+const CUT_MARK: &str = " … (cut)";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct LogEntry {
@@ -47,14 +51,22 @@ pub(crate) fn now_ms() -> u64 {
 ///
 /// Safe to call from any thread, including SSH worker threads.
 pub fn log(app: &AppHandle, level: &str, source: &str, message: impl Into<String>) {
-    let entry = LogEntry {
+    let entry = new_entry(level, source, message.into());
+    push(entry.clone());
+    let _ = app.emit("app-log", entry);
+}
+
+fn new_entry(level: &str, source: &str, mut message: String) -> LogEntry {
+    if let Some((cut, _)) = message.char_indices().nth(MAX_MESSAGE_CHARS) {
+        message.truncate(cut);
+        message.push_str(CUT_MARK);
+    }
+    LogEntry {
         ts: now_ms(),
         level: level.to_string(),
         source: source.to_string(),
-        message: message.into(),
-    };
-    push(entry.clone());
-    let _ = app.emit("app-log", entry);
+        message,
+    }
 }
 
 /// Variant for code paths that don't have an `AppHandle` (helpers below
@@ -63,12 +75,7 @@ pub fn log(app: &AppHandle, level: &str, source: &str, message: impl Into<String
 pub fn log_local(level: &str, source: &str, message: impl Into<String>) {
     match APP.get() {
         Some(app) => log(app, level, source, message),
-        None => push(LogEntry {
-            ts: now_ms(),
-            level: level.to_string(),
-            source: source.to_string(),
-            message: message.into(),
-        }),
+        None => push(new_entry(level, source, message.into())),
     }
 }
 
@@ -145,6 +152,28 @@ mod tests {
             buf.back().unwrap().message,
             format!("msg-{}", MAX_ENTRIES + 49)
         );
+    }
+
+    #[test]
+    fn a_long_message_is_cut_to_the_limit() {
+        let _turn = SHARED.lock().unwrap_or_else(|e| e.into_inner());
+        log_local(
+            "warn",
+            "test-long-message",
+            "é".repeat(MAX_MESSAGE_CHARS * 4),
+        );
+        let message = &own_entries("test-long-message")[0].message;
+        assert!(
+            message.ends_with(CUT_MARK),
+            "{}",
+            &message[message.len() - 40..]
+        );
+        assert_eq!(
+            message.chars().count(),
+            MAX_MESSAGE_CHARS + CUT_MARK.chars().count()
+        );
+        log_local("info", "test-long-message", "short");
+        assert_eq!(own_entries("test-long-message")[1].message, "short");
     }
 
     #[test]

@@ -54,6 +54,16 @@ describe("useSettingsStore.saveSettings", () => {
     useSettingsStore.setState({ settings: before });
   });
 
+  it("sends what the change started from, so only changed keys are written", async () => {
+    const before = useSettingsStore.getState().settings;
+    const next = { ...before, theme: "light" as const };
+    vi.mocked(invoke).mockResolvedValueOnce(next);
+
+    await useSettingsStore.getState().saveSettings(next);
+    expect(invoke).toHaveBeenCalledWith("save_settings", { settings: next, base: before });
+    useSettingsStore.setState({ settings: before });
+  });
+
   it("restores the previous settings when the backend rejects the save", async () => {
     vi.mocked(invoke).mockRejectedValueOnce(new Error("Git remote must not start with '-'."));
     const before = useSettingsStore.getState().settings;

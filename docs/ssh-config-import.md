@@ -32,7 +32,7 @@ target, because `ssh -L` does not read it for those either.
 
 ## What is read
 
-An import of `~/.ssh/config` stores each host, jump host and forward's SSH server
+An import of `~/.ssh/config`, or of a path that leads to it through a symlink or `..`, stores each host, jump host and forward's SSH server
 by its alias. Connecting looks the alias up in that file, so `HostName` applies
 once, as with `ssh`. Storing the expanded name would apply it twice: with `Host *`
 and `HostName %h.corp.example.com`, `web` would go to
@@ -143,7 +143,8 @@ file. A key with a passphrase therefore fails to connect until you edit the
 credential and add the passphrase.
 
 A credential is shared when one with the same username and the same path (or,
-for the agent, the same username) already exists. Private credentials, which
+for the agent, the same username) already exists. A stored path typed with `~`
+counts as the path it expands to, as it does when connecting. Private credentials, which
 belong to one connection, are never shared, nor is an agent credential pinned to
 one key: a config host without `IdentityFile` offers every agent key. New ones are named `user@keyfile` or
 `user (agent)`. Only the credentials that the rows you ticked use are created.
