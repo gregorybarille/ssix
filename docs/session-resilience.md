@@ -79,6 +79,11 @@ Everything else goes on during the pause: keepalives, typing, resizing. Ctrl+C
 reaches the program at once. What the program had already printed still has to
 scroll past, about 1 MB at most.
 
+If the shell ends during a pause, the session closes, even when the server hangs
+up before the keepalive gets its answer: an ended shell is not a lost network, so
+it is not reconnected. When the server hangs up that fast, the output still
+waiting to be read is lost with the connection.
+
 A terminal off screen goes on processing what it is sent, so a program printing in
 a hidden tab is not held up by that. If the whole window is hidden and the system
 slows it down, the program slows with it, and a session whose terminal has not
@@ -154,7 +159,12 @@ With logging on, what a session prints goes to a new file:
   permissions, and its files are still 0600. On Windows, logs inherit the
   folder's access rules, and those of the default folder keep them to your user.
 - A connection name can never leave the folder: anything but letters, digits,
-  `-`, `_` and `.` becomes `_`.
+  `-`, `_` and `.` becomes `_`. A name Windows keeps for a device (`CON`, `PRN`,
+  `AUX`, `NUL`, `COM1`-`COM9`, `LPT1`-`LPT9`, in any case, with or without an
+  extension) gets a leading `_`, on every system, so a log never opens a device.
+- The log is written on a thread of its own, so a slow or hung log folder (a
+  network share, say) never holds up the terminal. If it falls about 8 MB
+  behind, logging stops for that session.
 - If a log cannot be created or written, the session carries on without it and
   says so in the terminal and the Logs view.
 

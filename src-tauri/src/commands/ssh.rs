@@ -291,19 +291,35 @@ pub async fn ssh_connect(
     connection_id: String,
     on_output: Channel<InvokeResponseBody>,
 ) -> Result<String, String> {
-    let (data, conn) = find_connection(&connection_id)?;
     let session_id = uuid::Uuid::new_v4().to_string();
-    let opts = shell_options(&conn, &data.settings);
-    let resilience = shell_resilience(&conn, &data.settings, &session_id, on_output.clone());
-    let ctx = SessionContext {
-        app,
-        session_id: session_id.clone(),
-        output: on_output,
-    };
-
+    let id = session_id.clone();
     // The session registers itself (via `SessionContext::register`) before
-    // its worker thread starts, so nothing is inserted here.
-    blocking(move || match &conn.kind {
+    // its worker thread starts, so nothing is inserted here. Reading
+    // `data.json` blocks too, so it is in there as well.
+    blocking(move || {
+        let (data, conn) = find_connection(&connection_id)?;
+        let opts = shell_options(&conn, &data.settings);
+        let resilience = shell_resilience(&conn, &data.settings, &id, on_output.clone());
+        let ctx = SessionContext {
+            app,
+            session_id: id,
+            output: on_output,
+        };
+        start_session(data, conn, opts, resilience, ctx)
+    })
+    .await?;
+    Ok(session_id)
+}
+
+/// Start what `conn` is: a shell, or one of the forwards.
+fn start_session(
+    data: crate::models::AppData,
+    conn: Connection,
+    opts: ShellOptions,
+    resilience: ShellResilience,
+    ctx: SessionContext,
+) -> Result<crate::ssh::SessionHandle, String> {
+    match &conn.kind {
         ConnectionKind::Direct => {
             start_shell_session(None, direct_target(&data, &conn)?, opts, ctx, resilience)
         }
@@ -385,9 +401,7 @@ pub async fn ssh_connect(
             "Legacy tunnel connection encountered after migration. Please re-save this connection."
                 .to_string(),
         ),
-    })
-    .await?;
-    Ok(session_id)
+    }
 }
 
 #[tauri::command]
