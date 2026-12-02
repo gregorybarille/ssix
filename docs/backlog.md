@@ -19,6 +19,8 @@ Small notes left by the fixes of 2026-12-02:
 - On Linux, Edit tries `$VISUAL` then `$EDITOR` before `xdg-open`. A terminal editor that, with no terminal, neither exits nor opens a window within 3 s counts as opened, so nothing shows; vim gives up after about 2 s (each try adds that wait). `sftp/edit.rs` `LAUNCH_WAIT`.
 - A folder listing reads on past the end until it sees two ends in a row; a server that rewinds a folder after its end would list forever. None known does. `sftp/browse.rs` `collect_entries`.
 - A credential pinned to one agent key loses the pin if an older build saves the data file (it drops fields it does not know); the schema version was not raised for it.
+- While settings failed to load (the banner shows), a sidebar reorder snaps back but its screen-reader message still says the view moved, and the layout toggles do nothing; the refusal goes only to the Logs view. `Sidebar.tsx`, `App.tsx`.
+- Install key on a jump connection connects straight to the target, not through the jump host, so it only works when the target is reachable directly. New jump connections now offer it too. `ConnectionForm.tsx` `installTarget`.
 - Listing the agent's keys gives up after 5 s, but an agent that never answers keeps that thread blocked until it does or the app quits (`agent.rs` `list_keys_within`).
 
 ## Storage, import, sync and backups

@@ -299,10 +299,10 @@ describe("rows", () => {
     expect(field).toHaveValue("/half-typed");
   });
 
-  it("goes to a typed path with spaces at its ends as typed", async () => {
+  it("goes to a typed path ending in a space as typed, without a pasted leading space", async () => {
     await show();
     const field = screen.getByTestId("files-path-local");
-    fireEvent.change(field, { target: { value: "/work/a " } });
+    fireEvent.change(field, { target: { value: "  /work/a " } });
     fireEvent.keyDown(field, { key: "Enter" });
     await waitFor(() =>
       expect(calls("sftp_list")).toContainEqual({ target: { side: "local" }, path: "/work/a " }),

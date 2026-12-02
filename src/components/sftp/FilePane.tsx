@@ -185,10 +185,11 @@ function PathField({ side, title, path, error, disabled, onGo }: PathFieldProps)
       aria-label={`Folder on ${title}`}
       onChange={(e) => setDraft(e.target.value)}
       onKeyDown={(e) => {
-        // As typed: a folder's name can start or end with a space.
+        // A folder's name can end with a space, so only the start is trimmed:
+        // no full path begins with one, and a pasted path often does.
         if (e.key === "Enter" && draft.trim()) {
           typed.current = true;
-          onGo(draft);
+          onGo(draft.trimStart());
         }
       }}
       data-testid={`files-path-${side}`}

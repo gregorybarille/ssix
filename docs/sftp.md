@@ -9,7 +9,8 @@ are not offered.
 
 ## What you can do
 
-Each pane lists one folder. Type a path and press Enter, go to the parent folder,
+Each pane lists one folder. Type a path and press Enter (spaces before it are
+dropped, one at its end is kept, since a folder's name can end with one), go to the parent folder,
 or open a folder by double-clicking it or pressing Enter on it. A typed folder that
 does not open leaves the field showing the folder still listed, which is where new
 folders and drops go.
