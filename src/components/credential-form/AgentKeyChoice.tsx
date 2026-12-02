@@ -54,9 +54,17 @@ export function AgentKeyChoice({
 
   useEffect(refresh, [refresh]);
 
+  // Keys that would read the same are told apart by the end of their fingerprint.
+  const labels = (keys ?? []).map(keyLabel);
   const choices: Choice[] = [
     { value: ANY_KEY, label: "Any key in the agent" },
-    ...(keys ?? []).map((key) => ({ value: key.fingerprint, label: keyLabel(key) })),
+    ...(keys ?? []).map((key, i) => ({
+      value: key.fingerprint,
+      label:
+        labels.indexOf(labels[i]) === labels.lastIndexOf(labels[i])
+          ? labels[i]
+          : `${labels[i]} …${key.fingerprint.slice(-8)}`,
+    })),
   ];
   // A saved key the agent does not hold (now) stays chosen, and says so.
   const held = keys?.find((key) => key.fingerprint === fingerprint);

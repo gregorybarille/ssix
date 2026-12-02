@@ -68,6 +68,16 @@ describe("CredentialForm's SSH agent tab", () => {
     answerInvoke();
   });
 
+  it("tells apart two keys with the same comment and type", async () => {
+    agentKeys = () => Promise.resolve([WORK_KEY, { ...HOME_KEY, comment: "work" }]);
+    const { onSubmit, user } = await startNewCredential();
+    await user.click(tab());
+    await pickKey(user, "work (ssh-ed25519) …q6j1ia2w");
+    await user.click(screen.getByTestId("credential-form-submit"));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(JSON.stringify(onSubmit.mock.calls[0])).toContain(HOME_KEY.fingerprint);
+  });
+
   it("offers any key by default and pins the key picked from the agent", async () => {
     const { onSubmit, user } = await startNewCredential();
     await user.click(tab());
