@@ -1,6 +1,7 @@
 # SSIX Copilot Instructions
 
 > **Docs index** — keep all docs in sync with code; never leave documentation stale.
+> - `CHANGELOG.md` — user-visible changes; add a line under "Unreleased" with each one
 > - `docs/architecture.md` — system diagrams and data-flow
 > - `docs/auth.md` — SSH agent login and forwarding, keyboard-interactive prompts, FIDO2 keys
 > - `docs/backlog.md` — lesser audit notes not fixed yet; reproduce before changing code

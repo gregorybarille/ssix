@@ -80,6 +80,10 @@ would notice. Edit the notes on the release page afterwards if a release
 needs a summary on top. The workflow creates the release only if it does
 not exist yet, so a re-run never overwrites edited notes.
 
+`CHANGELOG.md` is the summary by hand. Before tagging, rename its
+"Unreleased" heading to the version and date, add a new empty "Unreleased"
+above it, and update the compare links at the bottom.
+
 The repository stays at `1.0.0` in `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`. Each release build sets both from its tag (`scripts/release-version.mjs`), so a package can upgrade the one before it without an uninstall.
 
 Tags are plain numbers, `vMAJOR.MINOR.PATCH`, and each one has to be higher than the last. The script refuses anything else: `rpm` does not accept a `-` in a version, and the `+` it does accept sorts above the final number, so `1.0.2+rc.1` would never upgrade to `1.0.2`. The old betas all installed as `1.0.0`, so a package numbered `1.0.0` would not upgrade them either.
