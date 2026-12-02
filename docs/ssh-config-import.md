@@ -144,7 +144,8 @@ credential and add the passphrase.
 
 A credential is shared when one with the same username and the same path (or,
 for the agent, the same username) already exists. Private credentials, which
-belong to one connection, are never shared. New ones are named `user@keyfile` or
+belong to one connection, are never shared, nor is an agent credential pinned to
+one key: a config host without `IdentityFile` offers every agent key. New ones are named `user@keyfile` or
 `user (agent)`. Only the credentials that the rows you ticked use are created.
 
 A number is added if the name is taken. Numbers follow the rows you ticked, in

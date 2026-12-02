@@ -2,7 +2,9 @@
 //!
 //! **Logging in.** Each key the agent holds is offered in turn, as `ssh` does,
 //! through `crate::login_wait`: a signature can take as long as a touch, which
-//! must not read as a server that stopped answering.
+//! must not read as a server that stopped answering. A credential can pin one
+//! key by its fingerprint, as `IdentitiesOnly` does: then only that key is
+//! offered, and a login without it in the agent fails rather than offer others.
 //!
 //! **FIDO2 (`sk-*`) keys.** The agent does the signing, so there is no key
 //! handling here, but libssh2's own agent path cannot carry the result. An
@@ -52,26 +54,109 @@ use std::time::Duration;
 use ssh2::{Agent, PublicKey, Session};
 
 use crate::login_wait::{Interrupted, LoginWait, REQUEST_STALL, STALLED};
+use crate::models::AgentKey;
 use crate::ssh::CredentialFailure;
 use crate::ssh_debug::SshDebug;
 
-/// Log in with the first key in the agent that the server accepts.
+/// Log in with the first key in the agent that the server accepts, or with
+/// only the key whose fingerprint is `pinned`.
 pub(crate) fn authenticate(
     session: &Session,
     username: &str,
+    pinned: Option<&str>,
     debug: &SshDebug,
 ) -> Result<(), CredentialFailure> {
-    authenticate_via(session, username, debug, None)
+    authenticate_via(session, username, pinned, debug, None)
 }
 
 /// As [`authenticate`], with `socket` in place of `SSH_AUTH_SOCK` when given.
 fn authenticate_via(
     session: &Session,
     username: &str,
+    pinned: Option<&str>,
     debug: &SshDebug,
     socket: Option<&Path>,
 ) -> Result<(), CredentialFailure> {
-    log_in(session, username, debug, socket, REQUEST_STALL).map_err(agent_failure)
+    log_in(session, username, pinned, debug, socket, REQUEST_STALL).map_err(agent_failure)
+}
+
+/// The keys the agent holds, in its order. Nothing is signed, and no server
+/// is involved: libssh2 only needs a session object to talk to the agent.
+pub(crate) fn list_keys() -> Result<Vec<AgentKey>, String> {
+    list_keys_via(None)
+}
+
+fn list_keys_via(socket: Option<&Path>) -> Result<Vec<AgentKey>, String> {
+    let session = Session::new().map_err(|e| format!("Could not set up SSH: {}", e))?;
+    let (mut agent, keys) = connect(&session, socket)?;
+    let _ = agent.disconnect();
+    Ok(keys
+        .iter()
+        .map(|key| AgentKey {
+            fingerprint: fingerprint(key.blob()),
+            key_type: key_type(key.blob()).unwrap_or("unknown").to_string(),
+            comment: key.comment().to_string(),
+        })
+        .collect())
+}
+
+/// A public key blob's fingerprint, as `ssh-add -l` prints it.
+fn fingerprint(blob: &[u8]) -> String {
+    use base64::Engine;
+    use sha2::Digest;
+    format!(
+        "SHA256:{}",
+        base64::engine::general_purpose::STANDARD_NO_PAD.encode(sha2::Sha256::digest(blob))
+    )
+}
+
+/// Connect to the agent and read its keys.
+fn connect(session: &Session, socket: Option<&Path>) -> Result<(Agent, Vec<PublicKey>), String> {
+    let mut agent = session
+        .agent()
+        .map_err(|e| format!("Could not set up the SSH agent client: {}", e))?;
+    if let Some(socket) = socket {
+        agent
+            .set_identity_path(socket)
+            .map_err(|e| format!("Bad SSH agent path: {}", e))?;
+    }
+    agent.connect().map_err(|e| {
+        format!(
+            "Could not reach an SSH agent: {}. Check that one is running and that \
+             SSH_AUTH_SOCK is set where SSIX was started",
+            e
+        )
+    })?;
+    agent
+        .list_identities()
+        .map_err(|e| format!("Could not list the SSH agent's keys: {}", e))?;
+    let keys = agent
+        .identities()
+        .map_err(|e| format!("Could not read the SSH agent's keys: {}", e))?;
+    Ok((agent, keys))
+}
+
+/// The keys a login offers: all of them, or only the pinned one.
+fn keys_to_offer(keys: Vec<PublicKey>, pinned: Option<&str>) -> Result<Vec<PublicKey>, String> {
+    if keys.is_empty() {
+        return Err("The SSH agent holds no keys. Add one with ssh-add".to_string());
+    }
+    let Some(pinned) = pinned else {
+        return Ok(keys);
+    };
+    // Never the others: with them the login could end as a user the
+    // credential did not choose, or be cut off by MaxAuthTries again.
+    match keys
+        .into_iter()
+        .find(|key| fingerprint(key.blob()) == pinned)
+    {
+        Some(key) => Ok(vec![key]),
+        None => Err(format!(
+            "the SSH agent does not hold the key this credential uses ({}). Add it with \
+             ssh-add, or choose another key in the credential",
+            pinned
+        )),
+    }
 }
 
 /// What a failure says. All but one say "auth", which is how they read as a login
@@ -90,40 +175,15 @@ fn agent_failure(failure: CredentialFailure) -> CredentialFailure {
 fn log_in(
     session: &Session,
     username: &str,
+    pinned: Option<&str>,
     debug: &SshDebug,
     socket: Option<&Path>,
     stall: Duration,
 ) -> Result<(), CredentialFailure> {
-    let keys_at_hand = || -> Result<(Agent, Vec<PublicKey>), String> {
-        let mut agent = session
-            .agent()
-            .map_err(|e| format!("Could not set up the SSH agent client: {}", e))?;
-        if let Some(socket) = socket {
-            agent
-                .set_identity_path(socket)
-                .map_err(|e| format!("Bad SSH agent path: {}", e))?;
-        }
-        agent.connect().map_err(|e| {
-            format!(
-                "Could not reach an SSH agent: {}. Check that one is running and that \
-                 SSH_AUTH_SOCK is set where SSIX was started",
-                e
-            )
-        })?;
-        agent
-            .list_identities()
-            .map_err(|e| format!("Could not list the SSH agent's keys: {}", e))?;
-        let keys = agent
-            .identities()
-            .map_err(|e| format!("Could not read the SSH agent's keys: {}", e))?;
-        if keys.is_empty() {
-            return Err("The SSH agent holds no keys. Add one with ssh-add".to_string());
-        }
-        Ok((agent, keys))
-    };
-    let (mut agent, keys) = keys_at_hand().map_err(CredentialFailure::Local)?;
-
-    let result = offer_keys(session, &agent, &keys, username, debug, socket, stall);
+    let (mut agent, keys) = connect(session, socket).map_err(CredentialFailure::Local)?;
+    let result = keys_to_offer(keys, pinned)
+        .map_err(CredentialFailure::Local)
+        .and_then(|keys| offer_keys(session, &agent, &keys, username, debug, socket, stall));
     let _ = agent.disconnect();
     result
 }
@@ -249,8 +309,8 @@ fn cut_off_message(turned_down: usize, total: usize) -> String {
     format!(
         "the connection closed after the server refused {} of the {} key(s) in the SSH agent, \
          so the others were never tried. A server does this when it allows fewer login tries \
-         (MaxAuthTries) than the agent holds keys: remove keys from the agent with ssh-add -d, \
-         or use a key credential",
+         (MaxAuthTries) than the agent holds keys: choose the right key under \"Use one key\" \
+         in the credential, remove keys from the agent with ssh-add -d, or use a key credential",
         turned_down, total
     )
 }
@@ -1271,7 +1331,7 @@ mod live {
         with_password_session(|session| authorize(session, &key));
 
         let session = unauthenticated_session();
-        authenticate_via(&session, &username(), &debug(), Some(&agent.socket)).unwrap();
+        authenticate_via(&session, &username(), None, &debug(), Some(&agent.socket)).unwrap();
         assert!(session.authenticated());
         assert_eq!(session.timeout(), crate::ssh::SESSION_TIMEOUT_MS);
     }
@@ -1285,7 +1345,7 @@ mod live {
         with_password_session(|session| authorize(session, &known));
 
         let session = unauthenticated_session();
-        authenticate_via(&session, &username(), &debug(), Some(&agent.socket)).unwrap();
+        authenticate_via(&session, &username(), None, &debug(), Some(&agent.socket)).unwrap();
         assert!(session.authenticated());
     }
 
@@ -1294,8 +1354,8 @@ mod live {
     fn live_agent_login_reports_an_empty_agent_and_refused_keys() {
         let agent = start_agent(vec![]);
         let session = unauthenticated_session();
-        let failure =
-            authenticate_via(&session, &username(), &debug(), Some(&agent.socket)).unwrap_err();
+        let failure = authenticate_via(&session, &username(), None, &debug(), Some(&agent.socket))
+            .unwrap_err();
         assert!(matches!(failure, CredentialFailure::Local(_)));
         let error = failure.into_message();
         assert!(error.contains("Agent auth failed"), "{error}");
@@ -1305,8 +1365,8 @@ mod live {
         let refused = TestKey::new(random_seed(), false, "ssix-live-refused");
         let agent = start_agent(vec![refused]);
         let session = unauthenticated_session();
-        let failure =
-            authenticate_via(&session, &username(), &debug(), Some(&agent.socket)).unwrap_err();
+        let failure = authenticate_via(&session, &username(), None, &debug(), Some(&agent.socket))
+            .unwrap_err();
         assert!(matches!(failure, CredentialFailure::Refused(_)));
         let error = failure.into_message();
         assert!(error.contains("Agent auth failed"), "{error}");
@@ -1320,7 +1380,7 @@ mod live {
         let session = unauthenticated_session();
         let missing = std::env::temp_dir().join("ssix-no-such-agent.sock");
         let failure =
-            authenticate_via(&session, &username(), &debug(), Some(&missing)).unwrap_err();
+            authenticate_via(&session, &username(), None, &debug(), Some(&missing)).unwrap_err();
         assert!(matches!(failure, CredentialFailure::Local(_)));
         let error = failure.into_message();
         assert!(error.contains("Agent auth failed"), "{error}");
@@ -1340,8 +1400,8 @@ mod live {
         proxy.freeze();
         proxy.cut_after(Duration::from_millis(300));
 
-        let failure =
-            authenticate_via(&session, &username(), &debug(), Some(&agent.socket)).unwrap_err();
+        let failure = authenticate_via(&session, &username(), None, &debug(), Some(&agent.socket))
+            .unwrap_err();
 
         let error = failure.into_message();
         assert!(error.contains("Agent auth failed"), "{error}");
@@ -1359,14 +1419,138 @@ mod live {
         let agent = start_agent(keys);
         let session = unauthenticated_session();
 
-        let failure =
-            authenticate_via(&session, &username(), &debug(), Some(&agent.socket)).unwrap_err();
+        let failure = authenticate_via(&session, &username(), None, &debug(), Some(&agent.socket))
+            .unwrap_err();
 
         assert!(matches!(failure, CredentialFailure::Refused(_)));
         let error = failure.into_message();
         assert!(error.contains("Agent auth failed"), "{error}");
         assert!(error.contains("so the others were never tried"), "{error}");
         assert!(!crate::reconnect::is_retryable_connect_error(&error));
+    }
+
+    /// The same agent with one key pinned: only it is offered, so the
+    /// server's limit on tries is never reached.
+    #[test]
+    #[ignore = "needs a Unix SSH server (SSIX_LIVE_SSH)"]
+    fn live_agent_login_with_a_pinned_key_offers_only_that_key() {
+        const MORE_THAN_SSHD_ALLOWS: usize = 8;
+        let known = TestKey::new(random_seed(), false, "ssix-live-pinned");
+        let mut keys: Vec<TestKey> = (0..MORE_THAN_SSHD_ALLOWS)
+            .map(|_| TestKey::new(random_seed(), false, "ssix-live-not-pinned"))
+            .collect();
+        keys.push(known.clone());
+        let agent = start_agent(keys);
+        with_password_session(|session| authorize(session, &known));
+
+        let session = unauthenticated_session();
+        let error = authenticate_via(&session, &username(), None, &debug(), Some(&agent.socket))
+            .unwrap_err()
+            .into_message();
+        assert!(error.contains("so the others were never tried"), "{error}");
+
+        let pinned = fingerprint(&known.blob());
+        let session = unauthenticated_session();
+        authenticate_via(
+            &session,
+            &username(),
+            Some(&pinned),
+            &debug(),
+            Some(&agent.socket),
+        )
+        .unwrap();
+        assert!(session.authenticated());
+    }
+
+    /// Several keys ahead of the pinned one in the agent: only the pinned one
+    /// is handed to `offer_keys`.
+    #[test]
+    fn a_pinned_key_is_the_only_one_offered() {
+        let others: Vec<TestKey> = (0..3)
+            .map(|_| TestKey::new(random_seed(), false, "ssix-other"))
+            .collect();
+        let pinned = TestKey::new(random_seed(), false, "ssix-pinned");
+        let mut keys = others.clone();
+        keys.push(pinned.clone());
+        let agent = start_agent(keys);
+        let session = Session::new().unwrap();
+
+        let (_agent, held) = connect(&session, Some(&agent.socket)).unwrap();
+        assert_eq!(held.len(), 4);
+        let offered = keys_to_offer(held, Some(&fingerprint(&pinned.blob()))).unwrap();
+        let blobs: Vec<Vec<u8>> = offered.iter().map(|key| key.blob().to_vec()).collect();
+        assert_eq!(blobs, vec![pinned.blob()]);
+
+        let (_agent, held) = connect(&session, Some(&agent.socket)).unwrap();
+        assert_eq!(keys_to_offer(held, None).unwrap().len(), 4);
+    }
+
+    /// A pinned key the agent does not hold fails the login, and the others
+    /// are not offered in its place.
+    #[test]
+    fn a_pinned_key_missing_from_the_agent_fails_without_offering_others() {
+        let agent = start_agent(vec![TestKey::new(random_seed(), false, "ssix-other")]);
+        let absent = fingerprint(&TestKey::new(random_seed(), false, "absent").blob());
+        let session = Session::new().unwrap();
+
+        let (_agent, held) = connect(&session, Some(&agent.socket)).unwrap();
+        let error = keys_to_offer(held, Some(&absent)).err().unwrap();
+        assert!(
+            error.contains("does not hold the key this credential uses"),
+            "{error}"
+        );
+        assert!(error.contains(&absent), "{error}");
+
+        // Before any server is asked, and said as a login failure.
+        let failure = log_in(
+            &session,
+            "nobody",
+            Some(&absent),
+            &debug(),
+            Some(&agent.socket),
+            REQUEST_STALL,
+        )
+        .unwrap_err();
+        assert!(matches!(failure, CredentialFailure::Local(_)));
+        let error = agent_failure(failure).into_message();
+        assert!(error.starts_with("Agent auth failed: "), "{error}");
+        assert!(!crate::reconnect::is_retryable_connect_error(&error));
+    }
+
+    #[test]
+    fn lists_the_agent_keys_without_a_server() {
+        let plain = TestKey::new([7; 32], false, "laptop key");
+        let security = TestKey::new(random_seed(), true, "yubikey");
+        let agent = start_agent(vec![plain, security.clone()]);
+
+        let keys = list_keys_via(Some(&agent.socket)).unwrap();
+        assert_eq!(
+            keys,
+            vec![
+                AgentKey {
+                    // `ssh-keygen -lf` on this key's public line.
+                    fingerprint: "SHA256:z/fSv0Z0RZS+Lccbc6ZoOWwt/fbj1VFJGSBKQbo4icE".to_string(),
+                    key_type: "ssh-ed25519".to_string(),
+                    comment: "laptop key".to_string(),
+                },
+                AgentKey {
+                    fingerprint: fingerprint(&security.blob()),
+                    key_type: "sk-ssh-ed25519@openssh.com".to_string(),
+                    comment: "yubikey".to_string(),
+                },
+            ]
+        );
+        assert!(crate::known_hosts::is_sha256_fingerprint(
+            &keys[1].fingerprint
+        ));
+
+        assert_eq!(
+            list_keys_via(Some(&start_agent(vec![]).socket)).unwrap(),
+            vec![]
+        );
+        let missing = std::env::temp_dir().join("ssix-no-such-agent.sock");
+        let error = list_keys_via(Some(&missing)).unwrap_err();
+        assert!(error.contains("Could not reach an SSH agent"), "{error}");
     }
 
     /// A network that stops is not a refused key. With one key after another
@@ -1383,9 +1567,16 @@ mod live {
 
         let started = Instant::now();
         let stall = Duration::from_secs(1);
-        let failure = log_in(&session, &username(), &debug(), Some(&agent.socket), stall)
-            .map_err(agent_failure)
-            .unwrap_err();
+        let failure = log_in(
+            &session,
+            &username(),
+            None,
+            &debug(),
+            Some(&agent.socket),
+            stall,
+        )
+        .map_err(agent_failure)
+        .unwrap_err();
 
         assert!(matches!(failure, CredentialFailure::Local(_)));
         let error = failure.into_message();
@@ -1506,7 +1697,15 @@ mod live {
             with_password_session(|session| authorize(session, &key));
             let session = unauthenticated_session();
             let stall = Duration::from_millis(500);
-            log_in(&session, &username(), &debug(), Some(&agent.socket), stall).unwrap();
+            log_in(
+                &session,
+                &username(),
+                None,
+                &debug(),
+                Some(&agent.socket),
+                stall,
+            )
+            .unwrap();
             assert!(session.authenticated());
         }
     }
@@ -1519,7 +1718,7 @@ mod live {
         with_password_session(|session| authorize(session, &key));
 
         let session = unauthenticated_session();
-        authenticate_via(&session, &username(), &debug(), Some(&agent.socket)).unwrap();
+        authenticate_via(&session, &username(), None, &debug(), Some(&agent.socket)).unwrap();
         assert!(session.authenticated());
     }
 

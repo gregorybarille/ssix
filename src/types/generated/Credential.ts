@@ -5,4 +5,14 @@ export type Credential = { id: string, name: string, username: string,
  * When true the credential was auto-created for inline auth and is not
  * shown in the credentials list. Treated as false when absent (legacy data).
  */
-is_private: boolean, } & ({ "type": "password", password: string, } | { "type": "ssh_key", private_key_path?: string | null, private_key?: string | null, passphrase?: string | null, } | { "type": "agent", });
+is_private: boolean, } & ({ "type": "password", password: string, } | { "type": "ssh_key", private_key_path?: string | null, private_key?: string | null, passphrase?: string | null, } | { "type": "agent", 
+/**
+ * The one agent key to offer, by its `SHA256:` fingerprint
+ * (`ssh-add -l`). Absent: every key, in the agent's order.
+ */
+key_fingerprint?: string | null, 
+/**
+ * That key's comment when it was picked, to name it while the agent
+ * does not hold it.
+ */
+key_comment?: string | null, });

@@ -294,6 +294,14 @@ export const sel = {
   // roadmap:auth
   credentialFormKindAgent: '[data-testid="credential-form-kind-agent"]',
   credentialFormAgentHint: '[data-testid="credential-form-agent-hint"]',
+  /** The "Use one key" select; its options carry `data-name` = "<comment> (<type>)". */
+  credentialFormAgentKey: '[data-testid="credential-form-agent-key"]',
+  credentialFormAgentKeyRefresh: '[data-testid="credential-form-agent-key-refresh"]',
+  credentialFormAgentKeyFingerprint: '[data-testid="credential-form-agent-key-fingerprint"]',
+  credentialFormAgentKeyChoice: '[data-testid="credential-form-agent-key-choice"]',
+  credentialFormAgentKeyError: '[data-testid="credential-form-agent-key-error"]',
+  credentialFormAgentKeyListError: '[data-testid="credential-form-agent-key-list-error"]',
+  credentialFormAgentKeyEmpty: '[data-testid="credential-form-agent-key-empty"]',
   connectionFormAgentForwarding: '[data-testid="connection-form-agent-forwarding"]',
   // Scoped under a connection row (see connectionRowByName).
   connectionRowEditButton: '[data-testid^="edit-connection-"]',

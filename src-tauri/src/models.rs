@@ -36,10 +36,41 @@ pub enum CredentialKind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         passphrase: Option<String>,
     },
-    /// Keys held by the SSH agent (`SSH_AUTH_SOCK`). The credential's
-    /// `username` is its only data; it has no secrets of its own.
-    /// Authenticating with it is not implemented yet (roadmap: auth).
-    Agent {},
+    /// Keys held by the SSH agent (`SSH_AUTH_SOCK`). It has no secrets of its
+    /// own. Every key in the agent is offered unless one is pinned, as `ssh`
+    /// does with `IdentitiesOnly` and an `IdentityFile`.
+    Agent {
+        /// The one agent key to offer, by its `SHA256:` fingerprint
+        /// (`ssh-add -l`). Absent: every key, in the agent's order.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        key_fingerprint: Option<String>,
+        /// That key's comment when it was picked, to name it while the agent
+        /// does not hold it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        key_comment: Option<String>,
+    },
+}
+
+impl CredentialKind {
+    /// An agent credential that offers every key in the agent.
+    pub fn any_agent_key() -> Self {
+        Self::Agent {
+            key_fingerprint: None,
+            key_comment: None,
+        }
+    }
+}
+
+/// A key the SSH agent holds, as `list_agent_keys` reports it.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[cfg_attr(test, derive(TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+pub struct AgentKey {
+    /// `SHA256:<base64>`, as `ssh-add -l` prints it.
+    pub fingerprint: String,
+    /// The algorithm, such as `ssh-ed25519`.
+    pub key_type: String,
+    pub comment: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1521,13 +1552,27 @@ mod tests {
 
     #[test]
     fn test_agent_credential_kind_roundtrip() {
-        let kind = CredentialKind::Agent {};
+        let kind = CredentialKind::any_agent_key();
         let json = serde_json::to_string(&kind).unwrap();
         assert_eq!(json, r#"{"type":"agent"}"#);
         assert_eq!(serde_json::from_str::<CredentialKind>(&json).unwrap(), kind);
         let cred: Credential =
             serde_json::from_str(r#"{"id":"a","name":"n","username":"u","type":"agent"}"#).unwrap();
-        assert_eq!(cred.kind, CredentialKind::Agent {});
+        assert_eq!(cred.kind, CredentialKind::any_agent_key());
+
+        let pinned = CredentialKind::Agent {
+            key_fingerprint: Some("SHA256:abc".to_string()),
+            key_comment: Some("laptop".to_string()),
+        };
+        let json = serde_json::to_string(&pinned).unwrap();
+        assert_eq!(
+            json,
+            r#"{"type":"agent","key_fingerprint":"SHA256:abc","key_comment":"laptop"}"#
+        );
+        assert_eq!(
+            serde_json::from_str::<CredentialKind>(&json).unwrap(),
+            pinned
+        );
     }
 
     #[test]

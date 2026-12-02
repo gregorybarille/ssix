@@ -767,7 +767,7 @@ fn sanitize_app_data(data: &AppData) -> Result<AppData, String> {
                 };
             }
             // Nothing secret: the keys live in the agent.
-            CredentialKind::Agent {} => {}
+            CredentialKind::Agent { .. } => {}
         }
     }
     Ok(sanitized)

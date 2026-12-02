@@ -70,6 +70,8 @@ Supported credential modes:
 - password
 - SSH key path
 - inline SSH private key
+- SSH agent: every key in the agent, or one key picked under **Use one key**
+  (see [Authentication](auth.md#ssh-agent))
 
 The connection form can create inline credentials and optionally save them as named credentials.
 An inline credential that is not saved under a name belongs to its connection: deleting the connection deletes it too, with its secrets.

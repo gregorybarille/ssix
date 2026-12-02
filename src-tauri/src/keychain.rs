@@ -175,7 +175,7 @@ fn inline_secrets(kind: &CredentialKind) -> CredentialSecrets {
             passphrase: passphrase.clone(),
             private_key: private_key.clone(),
         },
-        CredentialKind::Agent {} => CredentialSecrets::default(),
+        CredentialKind::Agent { .. } => CredentialSecrets::default(),
     }
 }
 

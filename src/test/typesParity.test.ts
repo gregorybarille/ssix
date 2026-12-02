@@ -27,6 +27,7 @@
  */
 
 import { describe, it, expect } from "vitest";
+import type { AgentKey as GenAgentKey } from "@/types/generated/AgentKey";
 import type { AppData as GenAppData } from "@/types/generated/AppData";
 import type { AppSettings as GenAppSettings } from "@/types/generated/AppSettings";
 import type { Connection as GenConnection } from "@/types/generated/Connection";
@@ -41,6 +42,7 @@ import type { Script as GenScript } from "@/types/generated/Script";
 import type { ScriptResult as GenScriptResult } from "@/types/generated/ScriptResult";
 import type { Snippet as GenSnippet } from "@/types/generated/Snippet";
 import type {
+  AgentKey as HandAgentKey,
   AppSettings as HandAppSettings,
   Connection as HandConnection,
   Credential as HandCredential,
@@ -193,6 +195,8 @@ const handAgentCredential: HandCredential = {
   name: "n",
   username: "u",
   type: "agent",
+  key_fingerprint: "SHA256:x",
+  key_comment: "c",
 };
 
 const handCredential: HandCredential = {
@@ -308,9 +312,21 @@ describe("Phase 6a — ts-rs parity (Rust models <-> TS index.ts)", () => {
     const genFields = fieldSet(genCredential);
     const missing = [...genFields].filter((f) => !handAllFields.has(f));
     expect(missing, `Hand-written Credential is missing: ${missing.join(", ")}`).toEqual([]);
-    // The agent kind carries no fields of its own beyond the discriminator.
-    const agent: GenCredential = { ...genCredential, type: "agent" } as GenCredential;
+    // The agent kind's own fields, every one set so tsc sees a new one.
+    const agent: GenCredential = {
+      id: "id",
+      name: "n",
+      username: "u",
+      is_private: false,
+      type: "agent",
+      key_fingerprint: "SHA256:x",
+      key_comment: "c",
+    };
     expect(agent.type).toBe(handAgentCredential.type);
+    const missingAgent = [...fieldSet(agent)].filter(
+      (f) => !new Set([...Object.keys(handAgentCredential), "is_private"]).has(f),
+    );
+    expect(missingAgent, `Hand-written agent Credential is missing: ${missingAgent.join(", ")}`).toEqual([]);
   });
 
   it("CredentialSecrets: every generated field exists on the hand-written interface", () => {
@@ -318,6 +334,12 @@ describe("Phase 6a — ts-rs parity (Rust models <-> TS index.ts)", () => {
     const handFields = fieldSet(handCredentialSecrets);
     const missing = [...genFields].filter((f) => !handFields.has(f));
     expect(missing, `Hand-written CredentialSecrets is missing: ${missing.join(", ")}`).toEqual([]);
+  });
+
+  it("AgentKey: generated and hand-written fields match", () => {
+    const gen: GenAgentKey = { fingerprint: "SHA256:x", key_type: "ssh-ed25519", comment: "c" };
+    const hand: HandAgentKey = { fingerprint: "SHA256:x", key_type: "ssh-ed25519", comment: "c" };
+    expect([...fieldSet(hand)]).toEqual([...fieldSet(gen)]);
   });
 
   it("AppSettings: every generated field exists on the hand-written interface", () => {

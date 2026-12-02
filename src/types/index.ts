@@ -6,10 +6,18 @@ export type CredentialKind =
       private_key?: string;
       passphrase?: string;
     }
-  /** Keys held by the SSH agent; the username is the only data (roadmap: auth). */
-  | { type: "agent" };
+  /** Keys held by the SSH agent: every one, or only the one pinned by fingerprint. */
+  | { type: "agent"; key_fingerprint?: string; key_comment?: string };
 
 export type CredentialType = CredentialKind["type"];
+
+/** A key the SSH agent holds, as `list_agent_keys` reports it. */
+export interface AgentKey {
+  /** `SHA256:<base64>`, as `ssh-add -l` prints it. */
+  fingerprint: string;
+  key_type: string;
+  comment: string;
+}
 
 export interface Credential {
   id: string;
@@ -22,6 +30,10 @@ export interface Credential {
   /** Inline private key contents (OpenSSH PEM). Mutually exclusive with `private_key_path`. */
   private_key?: string;
   passphrase?: string;
+  /** Agent only: the one key to offer, by its SHA256 fingerprint. Absent: any key. */
+  key_fingerprint?: string;
+  /** Agent only: the pinned key's comment, to name it while the agent lacks it. */
+  key_comment?: string;
   /** When true: auto-created for inline auth, not shown in the credentials list. */
   is_private?: boolean;
 }
