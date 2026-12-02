@@ -309,6 +309,20 @@ mod tests {
         }
     }
 
+    /// ssh2 turns every name a server sends into a path with this. On Windows
+    /// it used to panic on one that is not UTF-8, which ends a release build
+    /// (`vendor/ssh2/README.md`); a listing leaves such a name out instead.
+    #[test]
+    fn a_server_name_that_is_not_utf8_is_a_path_without_a_string() {
+        let name = ssh2::server_path(b"caf\xe9.txt");
+        assert_eq!(name.to_str(), None);
+        assert!(path_string(name).is_err());
+        assert_eq!(
+            ssh2::server_path("caf\u{e9} \u{1f600}.txt".as_bytes()),
+            Path::new("caf\u{e9} \u{1f600}.txt")
+        );
+    }
+
     #[test]
     fn temp_names_are_unique_and_hidden() {
         let (a, b) = (temp_name(), temp_name());

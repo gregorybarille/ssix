@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { AlertCircle, RefreshCw, Pencil, ShieldAlert } from "lucide-react";
 import { Button } from "./ui/button";
 import { Connection } from "@/types";
-import { invoke } from "@/lib/tauri";
+import { useTrustHostKey } from "@/hooks/useTrustHostKey";
 import { parseHostKeyMismatch } from "@/lib/hostKey";
 import { secondsUntilRetry, type ReconnectState } from "@/lib/reconnect";
 
@@ -48,28 +48,14 @@ export function FailedTerminal({
   onClose,
 }: FailedTerminalProps) {
   const mismatch = parseHostKeyMismatch(error);
-  const [trusting, setTrusting] = useState(false);
-  const [trustError, setTrustError] = useState<string | null>(null);
+  // The button below only shows with a connection to retry.
+  const {
+    trusting,
+    trustError,
+    trust: trustNewHostKey,
+  } = useTrustHostKey(connection ? mismatch : null, () => connection && onRetry(connection));
   const waiting = reconnect?.phase === "waiting" ? reconnect : undefined;
   const secondsLeft = useRetryCountdown(waiting?.retryAt);
-
-  const trustNewHostKey = async () => {
-    if (!mismatch || !connection) return;
-    setTrusting(true);
-    setTrustError(null);
-    try {
-      await invoke("ssh_trust_host_key", {
-        host: mismatch.host,
-        port: mismatch.port,
-        fingerprint: mismatch.fingerprint,
-      });
-      onRetry(connection);
-    } catch (err) {
-      setTrustError(String(err));
-    } finally {
-      setTrusting(false);
-    }
-  };
 
   return (
     <div

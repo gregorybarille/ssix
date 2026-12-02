@@ -8,6 +8,7 @@ import { RadioGroup, RadioGroupItem } from "./ui/radio-group";
 import { EditorNameField, EditorPanel } from "./EditorPanel";
 import { useEditorFormGuard, useEditorSubmit } from "@/hooks/useEditorPanel";
 import { useFieldErrors } from "@/hooks/useFieldErrors";
+import { interpreterError, nameError, sizeError } from "@/lib/formRules";
 import {
   defaultInterpreter,
   INTERPRETER_PRESETS,
@@ -20,20 +21,28 @@ import type { FormSwitchGuard } from "@/store/useDialogsStore";
 interface ScriptFormProps {
   /** The script to edit, or null for a new one. */
   script: Script | null;
+  /** The names of the other saved scripts, which this one cannot take. */
+  takenNames: readonly string[];
   onSubmit: (input: ScriptInput) => Promise<Script>;
   onClose: () => void;
   /** Called with the form's guard while it is open, so the view can ask before replacing it. */
   onGuardChange: (guard: FormSwitchGuard | null) => void;
 }
 
-type FieldKey = "name" | "body";
+type FieldKey = "name" | "interpreter" | "body";
 
 /**
  * The script editor, in the side panel beside the scripts list. The view
  * mounts it once per editing session (keyed by script), so its state
  * starts fresh every time it opens.
  */
-export function ScriptForm({ script, onSubmit, onClose, onGuardChange }: ScriptFormProps) {
+export function ScriptForm({
+  script,
+  takenNames,
+  onSubmit,
+  onClose,
+  onGuardChange,
+}: ScriptFormProps) {
   const [name, setName] = useState(script?.name ?? "");
   const [platform, setPlatform] = useState<ScriptPlatform>(script?.platform ?? "posix");
   const [interpreter, setInterpreter] = useState(script?.interpreter ?? defaultInterpreter("posix"));
@@ -42,11 +51,21 @@ export function ScriptForm({ script, onSubmit, onClose, onGuardChange }: ScriptF
   const firstFieldRef = useRef<HTMLInputElement | null>(null);
   const guard = useEditorFormGuard([name, platform, interpreter, body], onClose, onGuardChange);
 
+  const changeInterpreter = (value: string) => {
+    setInterpreter(value);
+    clearFieldError("interpreter");
+  };
+
   const [{ error }, submitAction, isSubmitting] = useEditorSubmit<FieldKey>({
+    // What `check_script` refuses, each under its field.
     validate: () => {
       const errors: Partial<Record<FieldKey, string>> = {};
-      if (!name.trim()) errors.name = "Name is required";
-      if (!body.trim()) errors.body = "The script is empty";
+      const nameProblem = name.trim() ? nameError("Script", name, takenNames) : "Name is required";
+      if (nameProblem) errors.name = nameProblem;
+      const interpreterProblem = interpreterError(platform, interpreter);
+      if (interpreterProblem) errors.interpreter = interpreterProblem;
+      const bodyProblem = body.trim() ? sizeError("Script", body, 256) : "The script is empty";
+      if (bodyProblem) errors.body = bodyProblem;
       return errors;
     },
     setFieldErrors,
@@ -86,7 +105,7 @@ export function ScriptForm({ script, onSubmit, onClose, onGuardChange }: ScriptF
           onValueChange={(v) => {
             const next = v as ScriptPlatform;
             setPlatform(next);
-            setInterpreter((current) => interpreterForPlatform(next, current));
+            changeInterpreter(interpreterForPlatform(next, interpreter));
           }}
           className="flex flex-wrap gap-2"
         >
@@ -115,10 +134,18 @@ export function ScriptForm({ script, onSubmit, onClose, onGuardChange }: ScriptF
           className="font-mono"
           placeholder={defaultInterpreter(platform)}
           value={interpreter}
-          onChange={(e) => setInterpreter(e.target.value)}
+          onChange={(e) => changeInterpreter(e.target.value)}
           data-testid="script-form-interpreter"
-          aria-describedby="script-interpreter-hint"
+          aria-invalid={fieldErrors.interpreter ? true : undefined}
+          aria-describedby={`${
+            fieldErrors.interpreter ? "script-interpreter-error " : ""
+          }script-interpreter-hint`}
         />
+        {fieldErrors.interpreter && (
+          <p id="script-interpreter-error" role="alert" className="text-xs text-destructive">
+            {fieldErrors.interpreter}
+          </p>
+        )}
         <div className="flex flex-wrap items-center gap-1.5">
           {INTERPRETER_PRESETS[platform].map((preset) => (
             <Button
@@ -128,7 +155,7 @@ export function ScriptForm({ script, onSubmit, onClose, onGuardChange }: ScriptF
               variant={interpreter === preset ? "secondary" : "outline"}
               className="h-6 px-2 font-mono text-xs"
               aria-pressed={interpreter === preset}
-              onClick={() => setInterpreter(preset)}
+              onClick={() => changeInterpreter(preset)}
             >
               {preset}
             </Button>

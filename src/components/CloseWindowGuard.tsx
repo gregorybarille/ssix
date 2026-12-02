@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { useDialogsStore } from "@/store/useDialogsStore";
+import { runningForwardCount, usePortForwardsStore } from "@/store/usePortForwardsStore";
+import { useScriptsStore } from "@/store/useScriptsStore";
 import { useSftpStore } from "@/store/useSftpStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { invoke } from "@/lib/tauri";
@@ -23,6 +25,12 @@ export function windowCloseRisks(): string[] {
     .tabs.flatMap((t) => t.panes)
     .filter((p) => !p.error && !p.ended && !(p.retrying && !p.reconnect)).length;
   if (shells > 0) risks.push(shells === 1 ? "an open shell" : `${shells} open shells`);
+  // Stopping one forward asks, since it drops its clients: so does stopping them all.
+  const forwards = runningForwardCount(usePortForwardsStore.getState().sessions);
+  if (forwards > 0) {
+    risks.push(forwards === 1 ? "a running port forward" : `${forwards} running port forwards`);
+  }
+  if (useScriptsStore.getState().running) risks.push("a running script");
   return risks;
 }
 

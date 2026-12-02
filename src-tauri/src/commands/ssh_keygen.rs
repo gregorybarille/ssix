@@ -348,6 +348,7 @@ fn install_public_key_with_password(
         username: username.to_string(),
         auth: AuthMethod::Password(password.to_string()),
         proxy_command: None,
+        host_key_alias: None,
     };
     let session = open_authenticated_session(&target, 0, None)?;
 

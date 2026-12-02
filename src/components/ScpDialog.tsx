@@ -10,6 +10,7 @@ import {
   ScpStopButton,
 } from "./ScpFields";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog";
+import { localPathError as localPathRuleError } from "@/lib/formRules";
 import { submitWithoutReset } from "@/lib/formSubmit";
 import { useHoldScpTarget } from "@/store/useDialogsStore";
 
@@ -59,7 +60,9 @@ export function ScpDialog({ open, onOpenChange, connection }: ScpDialogProps) {
       // fields are blank. The local-state-driven errors above
       // (`localPathError` / `remotePathError`) handle the visible
       // alert; we just refuse to fire the IPC.
-      if (!localPath.trim()) return { error: null, result: null, mode, opening };
+      if (!localPath.trim() || localPathRuleError(localPath)) {
+        return { error: null, result: null, mode, opening };
+      }
       if (mode === "download" && !remotePath.trim())
         return { error: null, result: null, mode, opening };
       try {
@@ -129,8 +132,12 @@ export function ScpDialog({ open, onOpenChange, connection }: ScpDialogProps) {
     setSubmitted(false);
   }, [mode]);
 
-  const localPathError =
-    submitted && !localPath.trim() ? "Local path is required" : null;
+  // The second is `full_local_path`'s refusal, shown before the copy is asked for.
+  const localPathError = !submitted
+    ? null
+    : !localPath.trim()
+      ? "Local path is required"
+      : (localPathRuleError(localPath) ?? null);
   const remotePathError =
     submitted && mode === "download" && !remotePath.trim()
       ? "Remote path is required for downloads"

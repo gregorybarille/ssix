@@ -13,6 +13,12 @@ const row = (id: string) => screen.getByTestId(`bulk-scp-row-${id}`);
 
 const copied: ScpResult = { local_path: "/l", remote_path: "/r/l", bytes: 5, entries: 1 };
 
+// The paths below are full paths on Linux and macOS. jsdom's user agent names
+// the machine the tests run on, so say which system the dialog is on.
+beforeEach(() => {
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (X11; Linux x86_64)");
+});
+
 describe("BulkScpDialog Stop", () => {
   let finishCopy: Record<string, (result: ScpResult) => void>;
 
@@ -38,6 +44,15 @@ describe("BulkScpDialog Stop", () => {
     fireEvent.click(screen.getByTestId("bulk-scp-start"));
     await waitFor(() => expect(finishCopy[hosts[0].id]).toBeDefined());
   }
+
+  it("refuses a local path that is not a full path before any host is tried", async () => {
+    render(<BulkScpDialog open onOpenChange={vi.fn()} connections={[host("a")]} groupLabel="prod" />);
+    fireEvent.change(screen.getByTestId("bulk-scp-local-path"), { target: { value: "l.txt" } });
+    fireEvent.change(screen.getByTestId("bulk-scp-remote-path"), { target: { value: "/r" } });
+    fireEvent.click(screen.getByTestId("bulk-scp-start"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("l.txt is not a full path");
+    expect(invoke).not.toHaveBeenCalled();
+  });
 
   it("stops the current host, skips the rest and keeps what is done", async () => {
     await start([host("a"), host("b"), host("c")]);

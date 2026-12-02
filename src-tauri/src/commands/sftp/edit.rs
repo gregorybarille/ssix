@@ -400,31 +400,61 @@ fn editor_commands(path: &Path) -> Vec<Command> {
     }
 }
 
+/// Opens `$1` in the desktop's editor for plain text, whatever the file's type:
+/// what `open -t` does on macOS. Never plain `xdg-open`, which picks the
+/// program by type and so hands a `.jar` to Java or a `.bat` to Wine, and those
+/// run a file without its executable bit. The editor is named by `xdg-mime` and
+/// started by `gtk-launch`, or by `gio launch` on its desktop file. Where it
+/// cannot be named or started, the desktop chooses only where its choice is a
+/// text editor: for a file it takes for plain text, or one of a type it opens
+/// with that same editor.
+#[cfg_attr(any(target_os = "macos", target_os = "windows"), allow(dead_code))]
+const DESKTOP_TEXT_EDITOR: &str = r#"
+app=$(xdg-mime query default text/plain 2>/dev/null)
+if [ -n "$app" ]; then
+  if command -v gtk-launch >/dev/null 2>&1; then
+    gtk-launch "$app" "$1" && exit 0
+  fi
+  if command -v gio >/dev/null 2>&1; then
+    old_ifs=$IFS
+    IFS=:
+    for dir in ${XDG_DATA_HOME:-$HOME/.local/share} ${XDG_DATA_DIRS:-/usr/local/share:/usr/share}; do
+      if [ -f "$dir/applications/$app" ]; then
+        IFS=$old_ifs
+        gio launch "$dir/applications/$app" "$1" && exit 0
+      fi
+    done
+    IFS=$old_ifs
+  fi
+fi
+type=$(xdg-mime query filetype "$1" 2>/dev/null)
+[ "$type" = text/plain ] && exec xdg-open "$1"
+[ -n "$app" ] && [ "$(xdg-mime query default "$type" 2>/dev/null)" = "$app" ] && exec xdg-open "$1"
+exit 1
+"#;
+
 /// The editor the user set, `$VISUAL` then `$EDITOR`, run through `sh` as git
 /// does so a value with arguments works. With no terminal and no `TERM`, one
-/// that needs a terminal fails (vim after 2 s) and the next is tried. Last `xdg-open`, which
-/// picks by file type; the copy is not executable (0600), so desktop
-/// launchers will not run it even for a type they would normally execute.
+/// that needs a terminal fails (vim after 2 s) and the next is tried. Last the
+/// desktop's text editor (`DESKTOP_TEXT_EDITOR`).
 #[cfg_attr(any(target_os = "macos", target_os = "windows"), allow(dead_code))]
 fn linux_editors(visual: Option<String>, editor: Option<String>, path: &Path) -> Vec<Command> {
+    let through_sh = |script: String| {
+        let mut command = Command::new("sh");
+        command.arg("-c").arg(script).arg("sh").arg(path);
+        command
+    };
     let mut commands: Vec<Command> = [visual, editor]
         .into_iter()
         .flatten()
         .filter(|value| !value.trim().is_empty())
         .map(|value| {
-            let mut command = Command::new("sh");
-            command
-                .arg("-c")
-                .arg(format!("{} \"$@\"", value))
-                .arg("sh")
-                .arg(path)
-                .env_remove("TERM");
+            let mut command = through_sh(format!("{} \"$@\"", value));
+            command.env_remove("TERM");
             command
         })
         .collect();
-    let mut xdg = Command::new("xdg-open");
-    xdg.arg(path);
-    commands.push(xdg);
+    commands.push(through_sh(DESKTOP_TEXT_EDITOR.to_string()));
     commands
 }
 
@@ -893,10 +923,11 @@ mod tests {
         assert!(launch_editor(vec![Command::new("true")], copy).is_ok());
     }
 
-    /// On Linux the copy opens as text in the editor the user set, not by its
-    /// type, which could start a browser for `.html` or Java for `.jar`.
+    /// On Linux the copy opens as text, in the editor the user set or else the
+    /// desktop's, never by its type: that could start a browser for `.html`,
+    /// Java for `.jar` or Wine for `.bat`, and the last two run the file.
     #[test]
-    fn linux_tries_visual_then_editor_then_xdg_open() {
+    fn linux_tries_visual_then_editor_then_the_desktops_text_editor() {
         let path = Path::new("/c/page.html");
         let lines = |commands: Vec<Command>| -> Vec<String> {
             commands
@@ -913,11 +944,27 @@ mod tests {
             [
                 "sh -c | code --wait \"$@\" | sh | /c/page.html",
                 "sh -c | vim \"$@\" | sh | /c/page.html",
-                "xdg-open /c/page.html",
+                &format!("sh -c | {DESKTOP_TEXT_EDITOR} | sh | /c/page.html"),
             ]
         );
         let unset = linux_editors(None, Some(" ".into()), path);
-        assert_eq!(lines(unset), ["xdg-open /c/page.html"]);
+        assert_eq!(
+            lines(unset),
+            [format!("sh -c | {DESKTOP_TEXT_EDITOR} | sh | /c/page.html")]
+        );
+        // The desktop picks the program only for what it takes for plain text,
+        // or opens with the text editor.
+        let by_type: Vec<_> = DESKTOP_TEXT_EDITOR
+            .lines()
+            .filter(|line| line.contains("xdg-open"))
+            .collect();
+        assert_eq!(
+            by_type,
+            [
+                r#"[ "$type" = text/plain ] && exec xdg-open "$1""#,
+                r#"[ -n "$app" ] && [ "$(xdg-mime query default "$type" 2>/dev/null)" = "$app" ] && exec xdg-open "$1""#,
+            ]
+        );
         // Without TERM, a terminal editor such as nano gives up at once.
         let set = linux_editors(Some("nano".into()), None, path);
         assert!(set[0]

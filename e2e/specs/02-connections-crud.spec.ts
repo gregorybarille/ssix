@@ -16,7 +16,11 @@
  *   - after a save, the next connection edited still asks before discarding;
  *   - extra SSH arguments over the limit are refused under their field.
  */
+import { randomUUID } from "node:crypto";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { waitForAppReady } from "../helpers/app.js";
+import { currentTestDataDir } from "../helpers/data-dir.js";
 import { TARGETS } from "../helpers/docker.js";
 import {
   navigateTo,
@@ -48,6 +52,22 @@ async function fillInlineCredentialToSave(credentialName: string): Promise<void>
   await fill(sel.connectionFormInlinePassword, TARGETS.a.password);
   await click(sel.connectionFormSaveCredential);
   await fill(sel.connectionFormSaveCredentialName, credentialName);
+}
+
+/**
+ * Save a connection named `name` in `data.json` without the app knowing, as a
+ * second SSIX would. The form checks a name against the list it shows, so this
+ * is a name only the backend can refuse; the returned function removes it again.
+ */
+function takeNameBehindTheApp(name: string): () => void {
+  const file = join(currentTestDataDir() ?? "", "data.json");
+  const edit = (change: (connections: { id: string; name: string }[]) => typeof connections) => {
+    const data = JSON.parse(readFileSync(file, "utf8"));
+    data.connections = change(data.connections);
+    writeFileSync(file, JSON.stringify(data, null, 2));
+  };
+  edit((all) => [...all, { ...all.find((c) => c.name === "conn-a")!, id: randomUUID(), name }]);
+  return () => edit((all) => all.filter((c) => c.name !== name));
 }
 
 /**
@@ -250,15 +270,31 @@ describe("Connections CRUD", () => {
   it("deletes the credential it made when the connection save is refused", async () => {
     await navigateTo("connections");
     await click(sel.addConnectionButton);
-    // "conn-a" is taken, so the backend refuses this connection after the
-    // form has already created its inline credential.
     await fill(sel.connectionFormName, "conn-a");
     await pickOption(sel.connectionFormType, sel.connectionFormKindDirect);
     await fill(sel.connectionFormHost, TARGETS.a.host);
     await fill(sel.connectionFormPort, String(TARGETS.a.sshPort));
     await fillInlineCredentialToSave("cred-02-inline");
+    // A name in the list is refused under the field, before any credential is made.
     await clickDialogFooterButton(sel.connectionFormSubmit);
-    await saveUnderFreeNameAndExpectOneCredential("conn-a", "conn-a-inline", "cred-02-inline");
+    const nameError = await browser.$(sel.connectionFormNameError);
+    await nameError.waitForExist({ timeout: 10_000 });
+    expect(await textContentOf(nameError)).toContain("connection named 'conn-a'");
+
+    // A name taken behind the app is refused by the backend, after the form
+    // has already created its inline credential.
+    const giveBack = takeNameBehindTheApp("conn-02-hidden");
+    try {
+      await fill(sel.connectionFormName, "conn-02-hidden");
+      await clickDialogFooterButton(sel.connectionFormSubmit);
+      await saveUnderFreeNameAndExpectOneCredential(
+        "conn-02-hidden",
+        "conn-a-inline",
+        "cred-02-inline",
+      );
+    } finally {
+      giveBack();
+    }
   });
 
   it("saves every field of the clone form", async () => {
@@ -279,16 +315,21 @@ describe("Connections CRUD", () => {
 
   it("deletes the credential a refused clone made", async () => {
     await openCloneForm("conn-a");
-    // "conn-a-other" is taken, so the clone is refused after the form has
-    // created its inline credential.
-    await fill(sel.connectionFormName, "conn-a-other");
-    await fillInlineCredentialToSave("cred-02-clone");
-    await clickDialogFooterButton(sel.connectionFormSubmit);
-    await saveUnderFreeNameAndExpectOneCredential(
-      "conn-a-other",
-      "conn-a-clone-inline",
-      "cred-02-clone",
-    );
+    // Taken behind the app, so the clone is refused by the backend after the
+    // form has created its inline credential.
+    const giveBack = takeNameBehindTheApp("conn-02-hidden-clone");
+    try {
+      await fill(sel.connectionFormName, "conn-02-hidden-clone");
+      await fillInlineCredentialToSave("cred-02-clone");
+      await clickDialogFooterButton(sel.connectionFormSubmit);
+      await saveUnderFreeNameAndExpectOneCredential(
+        "conn-02-hidden-clone",
+        "conn-a-clone-inline",
+        "cred-02-clone",
+      );
+    } finally {
+      giveBack();
+    }
   });
 
   it("deletes a connection with an inline credential after one confirmation", async () => {

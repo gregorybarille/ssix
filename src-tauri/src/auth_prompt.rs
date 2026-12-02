@@ -930,6 +930,7 @@ mod live {
             username: target.username.clone(),
             auth,
             proxy_command: None,
+            host_key_alias: None,
         };
         let mut result = None;
         with_isolated_data_dir(|| {
@@ -1016,6 +1017,7 @@ mod live {
             username: target.username.clone(),
             auth,
             proxy_command: None,
+            host_key_alias: None,
         }
     }
 
@@ -1141,6 +1143,7 @@ mod live {
             username: std::env::var("SSIX_LIVE_USER").expect("SSIX_LIVE_USER"),
             auth: AuthMethod::Password("not-the-password".into()),
             proxy_command: None,
+            host_key_alias: None,
         })
         .err()
         .expect("refused");

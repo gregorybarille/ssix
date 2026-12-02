@@ -25,7 +25,8 @@ import { isForwardConnection } from "@/lib/sshTerms";
  * cannot give a proxy, so the jump is spelled out as a nested
  * `ProxyCommand=ssh -W %h:%p …` instead.
  *
- * Agent forwarding adds `-A`, for every kind of connection.
+ * Agent forwarding adds `-A`, and a host key alias `-o HostKeyAlias=…`, for
+ * every kind of connection.
  *
  * Default port `22` is suppressed for readability. Identity files are
  * included only when the credential stores a filesystem path; inline keys
@@ -56,6 +57,10 @@ export function buildSshCommand(
     user ? `${q(user)}@${q(host)}` : q(host);
 
   if (connection.agent_forwarding) push("-A");
+
+  // On the command line it names the last host, the one SSIX records it for.
+  const alias = connection.host_key_alias?.trim();
+  if (alias) push("-o", q(`HostKeyAlias=${alias}`));
 
   const proxy = connection.proxy_command?.trim() || undefined;
   if (proxy && connection.type !== "jump_shell") push("-o", q(`ProxyCommand=${proxy}`));

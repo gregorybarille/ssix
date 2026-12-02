@@ -65,9 +65,21 @@ fn save_secrets(secrets: &HashMap<String, String>) -> Result<(), String> {
     crate::storage::atomic_write(&path, content.as_bytes(), Some(0o600))
 }
 
-/// Run `f` while no other thread can read or write the secrets file.
+/// `SECRETS_LOCK`, then the lock another instance of the app takes for the
+/// secrets file, as `data.json` and `known_hosts` have: every change reads the
+/// whole file and writes it back, so two instances interleaving would each drop
+/// the other's entry. Taken after the data lock where both are held.
+fn lock_secrets_for_change() -> (std::sync::MutexGuard<'static, ()>, Option<fs::File>) {
+    let guard = SECRETS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    (
+        guard,
+        crate::storage::lock_across_instances(&secrets_path()),
+    )
+}
+
+/// Run `f` while no other thread, nor another instance, can change the secrets file.
 pub(crate) fn with_secrets_file_locked<T>(f: impl FnOnce() -> T) -> T {
-    let _guard = SECRETS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _lock = lock_secrets_for_change();
     f()
 }
 
@@ -89,7 +101,7 @@ fn with_secrets<T>(f: impl FnOnce(&HashMap<String, String>) -> T) -> Result<T, S
 /// `~/.ssix/secrets.json` with `{ just_one_entry }`, deleting every other
 /// credential's secret silently.
 fn with_secrets_mut(f: impl FnOnce(&mut HashMap<String, String>)) -> Result<(), String> {
-    let _guard = SECRETS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _lock = lock_secrets_for_change();
     let mut secrets = load_secrets().map_err(|e| {
         format!(
             "Refusing to write secrets: prior load failed ({}). The secrets file may be corrupted; \
@@ -237,7 +249,7 @@ pub fn delete_all_for_credential(credential_id: &str) {
 /// write the file only if one went. Call with the data file locked, so no
 /// save is between storing a new credential's secrets and its row.
 pub(crate) fn drop_orphan_secrets(credentials: &[Credential]) -> Result<(), String> {
-    let _guard = SECRETS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _lock = lock_secrets_for_change();
     let mut secrets = load_secrets()?;
     let before = secrets.len();
     secrets.retain(|key, _| {
@@ -307,6 +319,41 @@ mod tests {
         crate::storage::test_support::with_isolated_data_dir(|| {
             let dir = std::path::PathBuf::from(std::env::var("SSIX_DATA_DIR").unwrap());
             assert_eq!(secrets_path(), dir.join("secrets.json"));
+        });
+    }
+
+    /// Another instance holding the secrets lock is in the middle of its own
+    /// read, change and write. A write here made from what the file held before
+    /// would drop the entry that instance is adding.
+    #[test]
+    fn a_change_waits_for_another_instance_and_keeps_what_it_wrote() {
+        let password = |value: &str| CredentialSecrets {
+            password: Some(value.to_string()),
+            ..CredentialSecrets::default()
+        };
+        with_isolated_data_dir(|| {
+            let other_instance =
+                crate::storage::lock_across_instances(&secrets_path()).expect("a lock");
+            let (done, finished) = std::sync::mpsc::channel();
+            let change = std::thread::spawn(move || {
+                replace_for_credential("mine", &password("a")).unwrap();
+                done.send(()).unwrap();
+            });
+            assert!(
+                finished
+                    .recv_timeout(std::time::Duration::from_millis(200))
+                    .is_err(),
+                "the change did not wait"
+            );
+            // What the other instance saves before it lets go of the lock.
+            save_secrets(&HashMap::from([("theirs".to_string(), "b".to_string())])).unwrap();
+            drop(other_instance);
+            finished
+                .recv_timeout(std::time::Duration::from_secs(10))
+                .unwrap();
+            change.join().unwrap();
+            assert_eq!(snapshot_for_credential("theirs").unwrap(), password("b"));
+            assert_eq!(snapshot_for_credential("mine").unwrap(), password("a"));
         });
     }
 

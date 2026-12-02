@@ -27,7 +27,8 @@ folders and drops go.
 
 Folder operations work on both panes. A listing shows at most 10,000 entries and
 says so when there are more. A name that cannot be represented safely (not valid
-UTF-8, for example) is left out of the listing, and the pane counts how many. An
+UTF-8, for example) is left out of the listing, and the pane counts how many, on
+every system (on Windows this needs the patched `ssh2` in `src-tauri/vendor/ssh2`). An
 empty name, which only a broken server sends, is left out without being counted, and
 does not end the listing early: libssh2 reports it as the end of the folder, so the
 end is checked once more, one extra round trip per folder.
@@ -153,11 +154,16 @@ copy: nothing reaches the server until you press **Upload changes**.
   On Linux it is `$VISUAL`, else `$EDITOR`, run through `sh` so a value with
   arguments (`code --wait`) works, as git does. The app has no terminal, so one that
   needs a terminal fails and the next is tried: it starts without `TERM`, and gets 3
-  seconds to fail, past the 2 seconds `vim` waits before giving up. Last comes
-  whatever `xdg-open` picks for the file's type, which for `.html` or `.jar` can be a
-  browser or a runtime. A desktop launcher may not pass your shell's variables to the
-  app. The copy is not executable, so opening a script does not run it. If nothing can
-  be started, the panel says so and you can open the path yourself.
+  seconds to fail, past the 2 seconds `vim` waits before giving up. Last comes the
+  desktop's text editor, the default application for `text/plain` (`xdg-mime query
+  default text/plain`), started with `gtk-launch` or `gio launch`, for every file
+  whatever its type: an `.html` opens as text, not in a browser. The file is never
+  handed to `xdg-open` by its own type, which would run a `.jar` with Java or a `.bat`
+  with Wine where those are set up; `xdg-open` is used only when neither launcher
+  works, and then only for a file that is plain text to the desktop or of a type it
+  opens with that same text editor. A desktop launcher may not pass
+  your shell's variables to the app. The copy is not executable. If nothing can be
+  started, the panel says so and you can open the path yourself.
 - Files up to 32 MiB can be edited this way, counted as the bytes arrive as well as
   from the size the server reports. Opening and uploading show no progress and cannot
   be cancelled.

@@ -21,6 +21,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { homedir, networkInterfaces } from "node:os";
 import { join } from "node:path";
 import { waitForAppReady } from "../helpers/app.js";
+import { currentTestDataDir } from "../helpers/data-dir.js";
 import { TARGETS, waitForServers } from "../helpers/docker.js";
 import {
   click,
@@ -38,6 +39,7 @@ import {
   waitForTerminalContains,
 } from "../helpers/flows.js";
 import { clickStart, rowOf, startForward, stopForward, waitForRow, waitForStatus } from "../helpers/forwards.js";
+import { BOGUS_KEYS, plantBogusHostKeys, removeBogusHostKeys } from "../helpers/known-hosts.js";
 import { sel } from "../helpers/selectors.js";
 
 const CREDENTIAL = "cred-16-a";
@@ -54,6 +56,7 @@ const SLOW_CLIENT_PORT = 23668;
 /** On server-a, not on this machine. */
 const FLOOD_PORT = 23669;
 const CROWDED_PORT = 23670;
+const REKEYED_SOCKS_PORT = 23671;
 
 const CMD_CONNECT = 1;
 const CMD_BIND = 2;
@@ -663,6 +666,46 @@ describe("Remote and dynamic forwards", () => {
     for (const client of crowd) client.socket.destroy();
     await stopForward("forward-16-socks");
     await stopForward("forward-16-crowded");
+  });
+
+  it("offers to trust a changed host key in the row, and asks before the window closes on a running forward", async () => {
+    const knownHosts = join(currentTestDataDir() ?? "", "known_hosts");
+    plantBogusHostKeys(knownHosts, TARGETS.a.host, TARGETS.a.sshPort);
+    try {
+      await createForward({
+        name: "forward-16-rekeyed",
+        kind: sel.connectionFormKindDynamicForward,
+        portField: sel.connectionFormSocksPort,
+        port: REKEYED_SOCKS_PORT,
+      });
+      await clickStart("forward-16-rekeyed");
+      await waitForStatus("forward-16-rekeyed", "error");
+
+      const row = await rowOf("forward-16-rekeyed");
+      await (await row.$("button[aria-expanded]")).click();
+      const trust = await row.$(sel.forwardTrustHostKey);
+      await trust.waitForClickable({ timeout: 10_000 });
+      expect(await textContentOf(row)).toContain("SHA256:");
+      expect(await textContentOf(row)).not.toContain("HOST_KEY_MISMATCH");
+      for (const key of BOGUS_KEYS) expect(readFileSync(knownHosts, "utf8")).toContain(key);
+      await trust.click();
+
+      await waitForStatus("forward-16-rekeyed", "connected");
+      expect(await canConnect("127.0.0.1", REKEYED_SOCKS_PORT)).toBe(true);
+      for (const key of BOGUS_KEYS) expect(readFileSync(knownHosts, "utf8")).not.toContain(key);
+
+      // Whatever else is open, the question names the forward.
+      await click(sel.windowClose);
+      const ask = await browser.$(sel.confirmCloseWindow);
+      await ask.waitForExist({ timeout: 5_000 });
+      expect(await textContentOf(ask)).toContain("running port forward");
+      await click(sel.confirmCloseWindowCancel);
+      await ask.waitForExist({ reverse: true, timeout: 5_000 });
+      expect(await canConnect("127.0.0.1", REKEYED_SOCKS_PORT)).toBe(true);
+      await stopForward("forward-16-rekeyed");
+    } finally {
+      removeBogusHostKeys(knownHosts);
+    }
   });
 
   it("stops a running forward that is deleted", async () => {

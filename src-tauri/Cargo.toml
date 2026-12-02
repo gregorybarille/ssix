@@ -46,6 +46,11 @@ ed25519-dalek = "2"
 
 
 
+# ssh2 with its Windows panic on a file name that is not UTF-8 taken out: see
+# vendor/ssh2/README.md.
+[patch.crates-io]
+ssh2 = { path = "vendor/ssh2" }
+
 [profile.release]
 panic = "abort"
 codegen-units = 1

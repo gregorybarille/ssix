@@ -73,6 +73,7 @@ pub(crate) fn resolve_endpoint(
         username,
         auth,
         proxy_command: None,
+        host_key_alias: None,
     })
 }
 
@@ -100,7 +101,8 @@ fn direct_target(data: &AppData, conn: &Connection) -> Result<Endpoint, String> 
         .ok_or("No credential configured for this connection")?;
     Ok(
         resolve_endpoint(&data.credentials, &conn.host, conn.port, cred_id)?
-            .through(conn.proxy_command.as_deref()),
+            .through(conn.proxy_command.as_deref())
+            .recorded_as(conn.host_key_alias.as_deref()),
     )
 }
 
@@ -146,7 +148,8 @@ fn jump_endpoints(data: &AppData, conn: &Connection) -> Result<(Endpoint, Endpoi
         destination_host,
         *destination_port,
         dest_cred_id,
-    )?;
+    )?
+    .recorded_as(conn.host_key_alias.as_deref());
     Ok((gateway, destination))
 }
 
@@ -326,7 +329,8 @@ pub async fn ssh_connect(
                 gateway_host,
                 *gateway_port,
                 gateway_credential_id,
-            )?;
+            )?
+            .recorded_as(conn.host_key_alias.as_deref());
             start_port_forward(
                 gateway,
                 listen_addr(bind_address.as_deref(), *local_port)?,
@@ -354,7 +358,8 @@ pub async fn ssh_connect(
                 gateway_host,
                 *gateway_port,
                 gateway_credential_id,
-            )?;
+            )?
+            .recorded_as(conn.host_key_alias.as_deref());
             crate::forwards::start_remote_forward(
                 gateway,
                 *remote_port,
@@ -377,7 +382,8 @@ pub async fn ssh_connect(
                 gateway_host,
                 *gateway_port,
                 gateway_credential_id,
-            )?;
+            )?
+            .recorded_as(conn.host_key_alias.as_deref());
             crate::forwards::start_dynamic_forward(
                 gateway,
                 listen_addr(bind_address.as_deref(), *local_port)?,
@@ -394,14 +400,29 @@ pub async fn ssh_connect(
     Ok(session_id)
 }
 
+/// The bytes `ssh_write` sends. Input is text, except a mouse report in the
+/// classic encoding: a coordinate past column 95 is a byte above 127, which is
+/// not UTF-8, so xterm hands the report over as one char per byte (`binary`).
+fn input_bytes(data: String, binary: bool) -> Result<Vec<u8>, String> {
+    if !binary {
+        return Ok(data.into_bytes());
+    }
+    data.chars()
+        .map(|c| u8::try_from(c).map_err(|_| "Binary input must be one byte per character"))
+        .collect::<Result<_, _>>()
+        .map_err(str::to_string)
+}
+
 #[tauri::command]
 pub fn ssh_write(
     state: tauri::State<'_, SshState>,
     session_id: String,
     data: String,
+    binary: Option<bool>,
 ) -> Result<(), String> {
+    let bytes = input_bytes(data, binary.unwrap_or(false))?;
     let handle = state.sessions.get(&session_id).ok_or("Session not found")?;
-    handle.send(SessionMsg::Write(data.into_bytes()))
+    handle.send(SessionMsg::Write(bytes))
 }
 
 /// The terminal has taken `bytes` of a session's output. See `OUTPUT_PAUSE_BYTES`.
@@ -475,6 +496,21 @@ mod tests {
             None,
             ConnectionKind::Direct,
         )
+    }
+
+    #[test]
+    fn typed_input_is_sent_as_utf8_and_a_mouse_report_byte_for_byte() {
+        assert_eq!(
+            input_bytes("\u{e9}\r".to_string(), false).unwrap(),
+            [0xc3, 0xa9, b'\r']
+        );
+        // A click at column 150: 150 + 32 = 182, one byte and not UTF-8's two.
+        assert_eq!(
+            input_bytes("\u{1b}[M \u{b6}$".to_string(), true).unwrap(),
+            [0x1b, b'[', b'M', b' ', 0xb6, b'$']
+        );
+        assert_eq!(input_bytes("\u{ff}".to_string(), true).unwrap(), [0xff]);
+        assert!(input_bytes("\u{100}".to_string(), true).is_err());
     }
 
     #[test]

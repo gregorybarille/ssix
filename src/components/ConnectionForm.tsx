@@ -59,7 +59,8 @@ import { TagInput } from "./ui/tag-input";
 import { RadioGroup, RadioGroupItem } from "./ui/radio-group";
 import { COLOR_VALUES } from "@/lib/colors";
 import { parseFolderPath } from "@/lib/folders";
-import { hostError } from "@/lib/host";
+import { hostError, trimLikeRust } from "@/lib/host";
+import { nameError, proxyCommandError } from "@/lib/formRules";
 import { parsePort } from "@/lib/port";
 import { detectPlatform, WSL_PROXY_COMMAND } from "@/lib/platform";
 import { UploadCloud } from "lucide-react";
@@ -311,6 +312,8 @@ export function ConnectionForm({
     | "bind_address"
     | "tags"
     | "extra_args"
+    | "proxy_command"
+    | "host_key_alias"
     | `inline_${CredentialFieldKey}`;
   const { fieldErrors, setFieldErrors, clearFieldError } = useFieldErrors<FieldKey>();
 
@@ -531,7 +534,18 @@ export function ConnectionForm({
         const newFieldErrors: Partial<Record<FieldKey, string>> = {};
         if (!formWithPorts.name.trim()) {
           newFieldErrors.name = "Connection name is required";
+        } else {
+          // A clone is a new connection, so the one it copies holds its name too.
+          const ownId = isClone ? undefined : connection?.id;
+          const taken = useConnectionsStore
+            .getState()
+            .connections.filter((c) => c.id !== ownId)
+            .map((c) => c.name);
+          const nameProblem = nameError("Connection", formWithPorts.name, taken);
+          if (nameProblem) newFieldErrors.name = nameProblem;
         }
+        const proxyProblem = proxyCommandError(formWithPorts.proxy_command ?? "");
+        if (proxyProblem) newFieldErrors.proxy_command = proxyProblem;
         const checkHost = (key: FieldKey, label: string, value: string | undefined) => {
           const error = hostError(label, value ?? "");
           if (error) newFieldErrors[key] = error;
@@ -556,6 +570,10 @@ export function ConnectionForm({
           newFieldErrors.folder = parsedFolder.error;
         }
         Object.assign(newFieldErrors, connectionTextErrors(formWithPorts));
+        // A name in known_hosts, so what a host may be; blank is no alias.
+        const hostKeyAlias = trimLikeRust(advanced.host_key_alias ?? "");
+        const aliasError = hostKeyAlias ? hostError("Host key alias", hostKeyAlias) : null;
+        if (aliasError) newFieldErrors.host_key_alias = aliasError;
         if (Object.keys(newFieldErrors).length > 0) {
           setFieldErrors(newFieldErrors);
           throw new Error("Please fix the highlighted fields");
@@ -604,6 +622,7 @@ export function ConnectionForm({
           tags: formWithPorts.tags ?? [],
           color: formWithPorts.color,
           ...advancedPayload(advanced),
+          host_key_alias: hostKeyAlias || undefined,
           // A hidden field cannot show why it is refused: text left in it
           // before the kind became a forward gives way to the saved folder.
           folder: parsedFolder.error ? loadedFolderRef.current : (parsedFolder.path ?? undefined),
@@ -1210,7 +1229,10 @@ export function ConnectionForm({
               variant="outline"
               size="sm"
               data-testid="connection-form-proxy-wsl"
-              onClick={() => setForm({ ...form, proxy_command: WSL_PROXY_COMMAND })}
+              onClick={() => {
+                setForm({ ...form, proxy_command: WSL_PROXY_COMMAND });
+                clearFieldError("proxy_command");
+              }}
             >
               Through WSL
             </Button>
@@ -1221,8 +1243,17 @@ export function ConnectionForm({
           data-testid="connection-form-proxy-command"
           placeholder="nc %h %p"
           value={form.proxy_command ?? ""}
-          onChange={(e) => setForm({ ...form, proxy_command: e.target.value })}
+          onChange={(e) => {
+            setForm({ ...form, proxy_command: e.target.value });
+            clearFieldError("proxy_command");
+          }}
           aria-describedby="proxy_command-hint"
+          {...invalidAria(fieldErrors.proxy_command, "proxy_command-error")}
+        />
+        <FieldError
+          id="proxy_command-error"
+          message={fieldErrors.proxy_command}
+          testId="connection-form-proxy-command-error"
         />
         <p id="proxy_command-hint" className="text-xs text-muted-foreground">
           Like <code>ProxyCommand</code> in <code>ssh_config</code>: SSIX runs this
@@ -1237,6 +1268,34 @@ export function ConnectionForm({
               distribution (it needs <code>nc</code> there).
             </>
           )}
+        </p>
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor="host_key_alias">Host Key Alias</Label>
+        <Input
+          id="host_key_alias"
+          data-testid="connection-form-host-key-alias"
+          placeholder="prod-db"
+          value={advanced.host_key_alias ?? ""}
+          onChange={(e) => {
+            updateAdvanced({ host_key_alias: e.target.value || undefined });
+            clearFieldError("host_key_alias");
+          }}
+          aria-describedby="host_key_alias-hint"
+          {...invalidAria(fieldErrors.host_key_alias, "host_key_alias-error")}
+        />
+        <FieldError
+          id="host_key_alias-error"
+          message={fieldErrors.host_key_alias}
+          testId="connection-form-host-key-alias-error"
+        />
+        <p id="host_key_alias-hint" className="text-xs text-muted-foreground">
+          Like <code>HostKeyAlias</code> in <code>ssh_config</code>: the name the{" "}
+          {isForwardType(connectionType) ? "SSH server" : isTwoHop ? "target" : "host"}&apos;s key
+          is recorded under, in place of its address. Give each server its own when two of them
+          share an address, for example behind different jump hosts, so one is not taken for the
+          other with a changed key. Empty uses the address.
         </p>
       </div>
 

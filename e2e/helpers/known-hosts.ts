@@ -5,7 +5,7 @@
  * of every algorithm it may negotiate is planted: whichever it presents, the
  * stored key of that type differs.
  */
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 
 /** Algorithms an OpenSSH server may present; libssh2 picks one of them. */
 const ALGORITHMS = ["ssh-ed25519", "ssh-rsa", "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521"];
@@ -28,6 +28,17 @@ export const BOGUS_KEYS = ALGORITHMS.map(bogusKey);
 /** OpenSSH known_hosts spelling of a host: plain for port 22, `[host]:port` otherwise. */
 export function knownHostsName(host: string, port: number): string {
   return port === 22 ? host : `[${host}]:${port}`;
+}
+
+/**
+ * Take the stale entries out again. Every spec shares the file, and a test that
+ * stops between planting and trusting would have every later connection refused.
+ */
+export function removeBogusHostKeys(knownHostsPath: string): void {
+  const kept = readFileSync(knownHostsPath, "utf8")
+    .split("\n")
+    .filter((line) => !BOGUS_KEYS.some((key) => line.includes(key)));
+  writeFileSync(knownHostsPath, kept.join("\n"));
 }
 
 /** Replace the file with stale entries for this host, one per algorithm. */

@@ -427,6 +427,7 @@ mod tests {
             username: "me".into(),
             auth: crate::ssh::AuthMethod::Password(String::new()),
             proxy_command: None,
+            host_key_alias: None,
         }
     }
 

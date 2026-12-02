@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ConnectionForm } from "@/components/ConnectionForm";
 import { connectionTextErrors } from "@/lib/connectionLimits";
+import { useConnectionsStore } from "@/store/useConnectionsStore";
 import type { Connection, Credential } from "@/types";
 
 const cred: Credential = { id: "c1", name: "root", username: "root", type: "password", password: "" };
@@ -15,10 +16,17 @@ const saved: Connection = {
   credential_id: cred.id,
 };
 
-function renderForm(connection: Connection) {
+function renderForm(connection: Connection, isClone = false) {
   const onSubmit = vi.fn().mockResolvedValue(undefined);
   render(
-    <ConnectionForm open onOpenChange={vi.fn()} connection={connection} credentials={[cred]} onSubmit={onSubmit} />,
+    <ConnectionForm
+      open
+      onOpenChange={vi.fn()}
+      connection={connection}
+      credentials={[cred]}
+      onSubmit={onSubmit}
+      isClone={isClone}
+    />,
   );
   return onSubmit;
 }
@@ -50,6 +58,87 @@ describe("ConnectionForm's text limits", () => {
 
     fireEvent.change(screen.getByLabelText("Additional SSH Arguments"), { target: { value: "-C" } });
     expect(screen.queryByText(/Additional SSH arguments must be/)).toBeNull();
+  });
+
+  it("checks a host key alias like a host, under its field, and saves it trimmed", async () => {
+    const onSubmit = renderForm({ ...saved, host_key_alias: "prod db" });
+    const alias = screen.getByLabelText("Host Key Alias");
+    expect(alias).toHaveValue("prod db");
+    fireEvent.click(screen.getByTestId("connection-form-submit"));
+    expect(await screen.findByText(/Host key alias must be at most 255/)).toHaveAttribute(
+      "id",
+      "host_key_alias-error",
+    );
+    expect(alias).toHaveAttribute("aria-invalid", "true");
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    fireEvent.change(alias, { target: { value: " prod-db " } });
+    expect(screen.queryByText(/Host key alias must be/)).toBeNull();
+    fireEvent.click(screen.getByTestId("connection-form-submit"));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ host_key_alias: "prod-db" });
+  });
+
+  it("does not take an alias typed and then emptied for an unsaved change", async () => {
+    renderForm(saved);
+    const alias = screen.getByLabelText("Host Key Alias");
+    fireEvent.change(alias, { target: { value: "x" } });
+    fireEvent.change(alias, { target: { value: "" } });
+    fireEvent.click(screen.getByTestId("connection-form-cancel"));
+    expect(screen.queryByText("Discard unsaved changes?")).toBeNull();
+
+    fireEvent.change(alias, { target: { value: "x" } });
+    fireEvent.click(screen.getByTestId("connection-form-cancel"));
+    expect(await screen.findByText("Discard unsaved changes?")).toBeInTheDocument();
+  });
+
+  it("saves no alias when the field is empty", async () => {
+    const onSubmit = renderForm({ ...saved, host_key_alias: "prod-db" });
+    fireEvent.change(screen.getByLabelText("Host Key Alias"), { target: { value: "  " } });
+    fireEvent.click(screen.getByTestId("connection-form-submit"));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(onSubmit.mock.calls[0][0].host_key_alias).toBeUndefined();
+  });
+
+  it("refuses another connection's name, a name too long and an unknown proxy token", async () => {
+    const db: Connection = { ...saved, id: "db", name: "db" };
+    useConnectionsStore.setState({ connections: [saved, db] });
+    const onSubmit = renderForm({ ...saved, proxy_command: "nc %h %x" });
+    const name = screen.getByTestId("connection-form-name");
+    fireEvent.change(name, { target: { value: " db " } });
+    fireEvent.click(screen.getByTestId("connection-form-submit"));
+    expect(await screen.findByText("A connection named 'db' already exists")).toBeInTheDocument();
+    expect(name).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByTestId("connection-form-proxy-command-error")).toHaveTextContent(
+      "Unknown token %x in proxy command (use %h, %p, %r or %%)",
+    );
+    expect(screen.getByLabelText(/proxy command/i)).toHaveAttribute("aria-invalid", "true");
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    fireEvent.change(name, { target: { value: "n".repeat(129) } });
+    fireEvent.change(screen.getByLabelText(/proxy command/i), { target: { value: "nc %h %p" } });
+    expect(screen.queryByTestId("connection-form-proxy-command-error")).toBeNull();
+    fireEvent.click(screen.getByTestId("connection-form-submit"));
+    expect(
+      await screen.findByText("Connection name must be 128 characters or fewer"),
+    ).toBeInTheDocument();
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    // Its own name is not taken.
+    fireEvent.change(name, { target: { value: "web" } });
+    fireEvent.click(screen.getByTestId("connection-form-submit"));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    useConnectionsStore.setState({ connections: [] });
+  });
+
+  it("refuses a clone that keeps the name of the connection it copies", async () => {
+    useConnectionsStore.setState({ connections: [saved] });
+    const onSubmit = renderForm(saved, true);
+    fireEvent.change(screen.getByTestId("connection-form-name"), { target: { value: "web" } });
+    fireEvent.click(screen.getByTestId("connection-form-submit"));
+    expect(await screen.findByText("A connection named 'web' already exists")).toBeInTheDocument();
+    expect(onSubmit).not.toHaveBeenCalled();
+    useConnectionsStore.setState({ connections: [] });
   });
 
   it("saves values within the limits", async () => {

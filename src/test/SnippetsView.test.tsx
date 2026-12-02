@@ -162,20 +162,39 @@ describe("SnippetsView", () => {
       expect(mockInvoke.mock.calls.some(([cmd]) => cmd === "add_snippet")).toBe(false);
     });
 
+    it("shows what the backend would refuse under its field and calls nothing", async () => {
+      await renderView([disk]);
+      respond({ add_snippet: () => { throw new Error("must not be called"); } });
+      fireEvent.click(screen.getByTestId("add-snippet-button"));
+      await screen.findByTestId("snippet-form");
+      fill("snippet-form-name", " disk ");
+      fill("snippet-form-command", "x".repeat(64 * 1024 + 1));
+      fireEvent.submit(screen.getByTestId("snippet-form"));
+      expect(await screen.findByText('A snippet named "disk" already exists')).toHaveAttribute(
+        "id",
+        "snippet-name-error",
+      );
+      expect(screen.getByText("Command must be 64 KiB or smaller")).toHaveAttribute(
+        "id",
+        "snippet-command-error",
+      );
+      expect(mockInvoke.mock.calls.some(([cmd]) => cmd === "add_snippet")).toBe(false);
+    });
+
     it("keeps the form open with the backend's reason, and the fields", async () => {
       await renderView([disk]);
       respond({
         add_snippet: () => {
-          throw 'A snippet named "disk" already exists';
+          throw "Failed to write data";
         },
       });
       fireEvent.click(screen.getByTestId("add-snippet-button"));
       await screen.findByTestId("snippet-form");
-      fill("snippet-form-name", "disk");
+      fill("snippet-form-name", "disk2");
       fill("snippet-form-command", "df");
       fireEvent.submit(screen.getByTestId("snippet-form"));
-      expect(await screen.findByTestId("snippet-form-error")).toHaveTextContent("already exists");
-      expect(screen.getByTestId("snippet-form-name")).toHaveValue("disk");
+      expect(await screen.findByTestId("snippet-form-error")).toHaveTextContent("Failed to write");
+      expect(screen.getByTestId("snippet-form-name")).toHaveValue("disk2");
       expect(useSnippetsStore.getState().error).toBeNull();
     });
 

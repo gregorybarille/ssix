@@ -120,11 +120,12 @@ describe("SCP upload + download", () => {
 
     expect(readFileSync(tildeDownload).equals(PAYLOAD)).toBe(true);
 
-    // A relative local path would land in the folder the app runs in.
+    // A relative local path would land in the folder the app runs in: refused
+    // under the field, before a copy is asked for.
     await (await browser.$(sel.scpLocalPath)).setValue("relative.bin");
     await (await browser.$(sel.scpRemotePath)).setValue(`/tmp/${REMOTE_NAME}`);
     await (await browser.$(sel.scpDownloadButton)).click();
-    const refused = await browser.$(sel.scpError);
+    const refused = await browser.$(sel.scpLocalPathError);
     await refused.waitForExist({ timeout: 10_000 });
     expect(await refused.getText()).toContain("relative.bin is not a full path");
   });

@@ -26,6 +26,7 @@ import {
   type BulkScpStep,
 } from "@/lib/bulk-actions";
 import { StatusIcon } from "./ui/status-icon";
+import { localPathError as localPathRuleError } from "@/lib/formRules";
 import { useHoldScpTarget } from "@/store/useDialogsStore";
 
 interface BulkScpDialogProps {
@@ -95,18 +96,20 @@ export function BulkScpDialog({
     setRunning(false);
   }, [open, connections]);
 
-  const localPathError =
-    submitted && !localPath.trim()
+  // The last is the refusal every host's copy would come back with.
+  const localPathError = !submitted
+    ? null
+    : !localPath.trim()
       ? mode === "upload"
         ? "Local source path is required"
         : "Local destination directory is required"
-      : null;
+      : (localPathRuleError(localPath) ?? null);
   const remotePathError =
     submitted && !remotePath.trim() ? "Remote path is required" : null;
 
   const handleStart = async () => {
     setSubmitted(true);
-    if (!localPath.trim()) return;
+    if (!localPath.trim() || localPathRuleError(localPath)) return;
     if (!remotePath.trim()) return;
 
     const planned =

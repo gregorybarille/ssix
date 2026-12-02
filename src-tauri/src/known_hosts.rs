@@ -330,7 +330,9 @@ pub(crate) fn check_and_record(
              {} This happens when a server is reinstalled or re-keyed, but it can also \
              mean the connection is being intercepted. New key: {}. If you expect this \
              change, trust the new key and reconnect: it replaces the keys recorded for \
-             this host.",
+             this host. If this is the connection's own server and another machine at \
+             the same address, as behind a different jump host, give the connection a \
+             host key alias instead.",
             MISMATCH_PREFIX, host, port, fingerprint, refusal, fingerprint
         ));
     }
@@ -593,6 +595,26 @@ mod tests {
         let path = temp_path("unreadable-name");
         let err = check(&path, "a,b", 22, b"key-one").unwrap_err();
         assert!(err.contains("cannot be recorded"), "got: {err}");
+    }
+
+    /// Two machines that share an address, each behind its own jump host, share
+    /// the record under that address: each is a changed key to the other, and
+    /// trusting one refuses the other. Under a name each (a connection's host
+    /// key alias, see `Endpoint::known_host`) both are recorded and checked.
+    #[test]
+    fn two_machines_at_one_address_are_told_apart_by_a_name_each() {
+        let path = temp_path("shared-address");
+        check(&path, "10.0.1.10", 22, b"prod-key").unwrap();
+        let err = check(&path, "10.0.1.10", 22, b"staging-key").unwrap_err();
+        assert!(err.starts_with(MISMATCH_PREFIX), "{err}");
+
+        check(&path, "prod-db", 22, b"prod-key").unwrap();
+        check(&path, "staging-db", 22, b"staging-key").unwrap();
+        check(&path, "prod-db", 22, b"prod-key").unwrap();
+        check(&path, "staging-db", 22, b"staging-key").unwrap();
+        // Each name still notices its own machine changing.
+        let err = check(&path, "staging-db", 22, b"prod-key").unwrap_err();
+        assert!(err.contains("host=staging-db port=22"), "{err}");
     }
 
     #[test]

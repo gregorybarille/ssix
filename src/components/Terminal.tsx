@@ -252,17 +252,23 @@ export function Terminal({ sessionId, isVisible, onDisconnect, settings, connect
     };
 
     let writeFailed = false;
-    const dataDisposable = term.onData((input) => {
-      const data = runTerminalData(extensionContext, input);
-      if (data === null) return;
-      invoke("ssh_write", { sessionId, data }).catch((err) => {
+    const send = (data: string, binary?: true) => {
+      invoke("ssh_write", { sessionId, data, binary }).catch((err) => {
         if (!writeFailed) {
           writeFailed = true;
           const msg = typeof err === "string" ? err : String(err ?? "session lost");
           term.write(`\r\n\x1b[31mInput dropped — SSH session lost: ${msg}\x1b[0m\r\n`);
         }
       });
+    };
+    const dataDisposable = term.onData((input) => {
+      const data = runTerminalData(extensionContext, input);
+      if (data !== null) send(data);
     });
+    // xterm sends a mouse report in the classic encoding (a program that asked
+    // for the mouse but not for SGR reports) here and not through `onData`:
+    // one char per byte. It describes this pane only, so no extension sees it.
+    const binaryDisposable = term.onBinary((report) => send(report, true));
 
     // Before the output is attached below: buffered output replays at once.
     const disposeExtensions = runTerminalCreate(extensionContext);
@@ -308,6 +314,7 @@ export function Terminal({ sessionId, isVisible, onDisconnect, settings, connect
 
     return () => {
       dataDisposable.dispose();
+      binaryDisposable.dispose();
       disposeExtensions();
       window.removeEventListener("ssix:terminal-paste", pasteHandler);
       detachOutput();

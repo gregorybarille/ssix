@@ -204,13 +204,14 @@ describe("Snippets", () => {
     expect(saved?.tags).toEqual(["logs-18"]);
     expect(saved?.id).toMatch(/^[0-9a-f-]{36}$/);
 
-    // The same name again is refused, and the form stays open to say so.
+    // The same name again is refused under the field, before anything is sent,
+    // and the form stays open to say so.
     await click(sel.addSnippetButton);
     await form.waitForExist({ timeout: 10_000 });
     await fill(sel.snippetFormName, "snip-18-crud");
     await fill(sel.snippetFormCommand, "uptime");
     await clickDialogFooterButton(sel.snippetFormSubmit);
-    const error = await browser.$(sel.snippetFormError);
+    const error = await browser.$(sel.snippetFormNameError);
     await error.waitForExist({ timeout: 10_000 });
     expect(await textContentOf(error)).toContain("already exists");
 

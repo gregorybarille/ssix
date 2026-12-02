@@ -87,7 +87,7 @@ describe("ConnectionForm's folder", () => {
 
   it("takes an existing folder from the list", async () => {
     const user = userEvent.setup();
-    const { onSubmit } = renderForm({ ...saved, id: "unfiled", folder: undefined });
+    const { onSubmit } = renderForm({ ...saved, id: "unfiled", name: "unfiled", folder: undefined });
     await user.click(folderField());
     await user.type(folderField(), "tun");
     await user.click(screen.getByRole("option", { name: "prod/tunnels" }));

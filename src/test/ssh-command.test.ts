@@ -234,6 +234,15 @@ describe("buildSshCommand", () => {
     expect(cmd).toBe("ssh -o 'ProxyCommand=wsl.exe -e nc %h %p' alice@example.com");
   });
 
+  it("passes a host key alias with -o HostKeyAlias, and none when it is blank", () => {
+    expect(buildSshCommand(directConn({ host_key_alias: "prod-db" }), [passCred])).toBe(
+      "ssh -o 'HostKeyAlias=prod-db' alice@example.com",
+    );
+    expect(buildSshCommand(directConn({ host_key_alias: "  " }), [passCred])).toBe(
+      "ssh alice@example.com",
+    );
+  });
+
   describe("agent forwarding", () => {
     it("adds -A to a direct connection", () => {
       expect(buildSshCommand(directConn({ agent_forwarding: true }), [passCred])).toBe(

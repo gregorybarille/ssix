@@ -150,6 +150,52 @@ describe("ScriptsView", () => {
     expect(mockInvoke).not.toHaveBeenCalledWith("add_script", expect.anything());
   });
 
+  it("shows what the backend would refuse under its field and saves nothing", async () => {
+    respond({ get_scripts: () => [script] });
+    renderInPanel(<ScriptsView />);
+    fireEvent.click(await screen.findByTestId("add-script-button"));
+    const interpreter = await screen.findByTestId("script-form-interpreter");
+    fireEvent.change(screen.getByTestId("script-form-name"), { target: { value: " uptime " } });
+    fireEvent.click(screen.getByTestId("script-form-platform-windows"));
+    fireEvent.change(interpreter, { target: { value: "C:\\Program Files\\pwsh.exe" } });
+    fireEvent.change(screen.getByTestId("script-form-body"), {
+      target: { value: "x".repeat(256 * 1024 + 1) },
+    });
+    fireEvent.submit(screen.getByTestId("script-form"));
+
+    expect(await screen.findByText('A script named "uptime" already exists')).toHaveAttribute(
+      "id",
+      "script-name-error",
+    );
+    expect(
+      screen.getByText("PowerShell must be a program name or a path without spaces"),
+    ).toHaveAttribute("id", "script-interpreter-error");
+    expect(interpreter).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByText("Script must be 256 KiB or smaller")).toHaveAttribute(
+      "id",
+      "script-body-error",
+    );
+    expect(mockInvoke).not.toHaveBeenCalledWith("add_script", expect.anything());
+
+    // A preset is a way to fix it: the error goes with the value it was about.
+    fireEvent.click(screen.getByRole("button", { name: "pwsh" }));
+    expect(screen.queryByText(/PowerShell must be/)).toBeNull();
+  });
+
+  it("lets a script keep its own name", async () => {
+    respond({
+      get_scripts: () => [script],
+      update_script: (args) => ({ id: args!.id, ...(args!.input as object) }),
+    });
+    renderInPanel(<ScriptsView />);
+    fireEvent.click(await screen.findByTestId("script-row-edit"));
+    fireEvent.change(await screen.findByTestId("script-form-body"), { target: { value: "w" } });
+    fireEvent.submit(screen.getByTestId("script-form"));
+    await waitFor(() =>
+      expect(mockInvoke).toHaveBeenCalledWith("update_script", expect.objectContaining({ id: "s1" })),
+    );
+  });
+
   it("runs on every picked host at once and shows each host's outcome", async () => {
     const pending: Record<string, { resolve: (r: ScriptResult) => void; reject: (e: unknown) => void }> = {};
     respond({

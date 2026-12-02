@@ -54,6 +54,8 @@ The primary `Sync` action performs these steps:
 
 The sync flow stops on the first failing git step and surfaces the git output.
 
+SSIX has no terminal for git to ask in. Git is run with `GIT_TERMINAL_PROMPT=0` and no input, so a remote that needs a password fails with git's own message instead of waiting; use a credential helper, or an SSH key in the agent. Git and the `ssh` it starts also run without the terminal SSIX may have been started from, so an SSH key passphrase or a host key question fails at once there too. Any git command still running after ten minutes (a remote that stopped answering) is stopped, with the programs it started, and the step fails saying so.
+
 Exporting comes after the pull because a pull is refused when it would overwrite a changed snapshot, and exporting first would hit that on every retry.
 
 Sync and Commit commit `.ssix-sync/` and nothing else. Anything else you have staged stays staged and is not pushed by Sync's commit.

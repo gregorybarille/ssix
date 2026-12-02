@@ -6,8 +6,10 @@ use crate::storage;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
 #[cfg(test)]
 use ts_rs::TS;
 
@@ -802,7 +804,21 @@ struct GitOutput {
     stderr: String,
 }
 
+/// How long one git command may run. A fetch or push of a snapshot takes a few
+/// seconds; git itself has no limit, so a server that stops answering would hold
+/// Sync until the app quits. Long enough for a first fetch of a large repository
+/// on a slow link, or a slow hook: a command stopped while it works has to start over.
+const GIT_DEADLINE: Duration = Duration::from_secs(600);
+
+/// How long git gets to remove its lock files once it is told to stop.
+#[cfg(unix)]
+const GIT_STOP_GRACE: Duration = Duration::from_millis(500);
+
 fn git(repo_path: &Path, args: &[&str]) -> Result<GitOutput, String> {
+    git_within(repo_path, args, GIT_DEADLINE)
+}
+
+fn git_within(repo_path: &Path, args: &[&str], deadline: Duration) -> Result<GitOutput, String> {
     // For messages: an argument can be a remote URL holding a token.
     let command = || {
         args.iter()
@@ -811,22 +827,114 @@ fn git(repo_path: &Path, args: &[&str]) -> Result<GitOutput, String> {
             .join(" ")
     };
     let mut cmd = Command::new("git");
-    cmd.args(args).current_dir(repo_path);
+    cmd.args(args)
+        .current_dir(repo_path)
+        // Nobody is at a terminal to type a user name: fail with git's message.
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        // A session of its own. It is a group too, so stopping git also stops
+        // the ssh or helper it started; and it has no terminal, so when the app
+        // was started from one, ssh fails as it does from the desktop instead of
+        // stopping at a prompt there (a background group may not read a terminal).
+        // SAFETY: between fork and exec only async-signal-safe calls may run,
+        // and `setsid` is one.
+        unsafe {
+            cmd.pre_exec(|| match libc::setsid() {
+                -1 => Err(std::io::Error::last_os_error()),
+                _ => Ok(()),
+            });
+        }
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(crate::proxy::CREATE_NO_WINDOW);
     }
-    let output = cmd
-        .output()
+    let mut child = cmd
+        .spawn()
         .map_err(|e| format!("Failed to run git {}: {}", command(), e))?;
-    let stdout = String::from_utf8_lossy(&output.stdout).to_string();
-    let stderr = String::from_utf8_lossy(&output.stderr).to_string();
-    if output.status.success() {
+    // Read while it runs: git blocks on a pipe nobody empties.
+    let stdout = read_in_background(child.stdout.take());
+    let stderr = read_in_background(child.stderr.take());
+
+    let until = Instant::now() + deadline;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if Instant::now() < until => std::thread::sleep(Duration::from_millis(5)),
+            Ok(None) => {
+                stop_git(&mut child);
+                // The readers are left to end by themselves: something git
+                // started may still hold the pipes.
+                return Err(format!(
+                    "git {} did not finish within {} seconds and was stopped. The remote may \
+                     not be answering, or git may be waiting for a password or passphrase \
+                     that SSIX cannot ask for.",
+                    command(),
+                    deadline.as_secs()
+                ));
+            }
+            Err(e) => {
+                stop_git(&mut child);
+                return Err(format!("Failed to run git {}: {}", command(), e));
+            }
+        }
+    };
+    let text = |reader: std::thread::JoinHandle<Vec<u8>>| {
+        String::from_utf8_lossy(&reader.join().unwrap_or_default()).to_string()
+    };
+    let (stdout, stderr) = (text(stdout), text(stderr));
+    if status.success() {
         Ok(GitOutput { stdout, stderr })
     } else {
         Err(format!("git {} failed: {}", command(), stderr.trim()))
     }
+}
+
+fn read_in_background(
+    pipe: Option<impl Read + Send + 'static>,
+) -> std::thread::JoinHandle<Vec<u8>> {
+    std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        if let Some(mut pipe) = pipe {
+            let _ = pipe.read_to_end(&mut bytes);
+        }
+        bytes
+    })
+}
+
+/// End a git that ran out of time, with the ssh or helper it started.
+fn stop_git(child: &mut Child) {
+    #[cfg(unix)]
+    {
+        let group = -(child.id() as libc::pid_t);
+        // SAFETY: `kill` only sends a signal. The group is the child's own
+        // (`setsid`), and the child is not reaped before the last
+        // signal, so its id cannot have gone to another process.
+        unsafe {
+            // SIGTERM first: git removes its lock files on it, and a lock left
+            // behind would fail every later command in the repository.
+            libc::kill(group, libc::SIGTERM);
+            std::thread::sleep(GIT_STOP_GRACE);
+            libc::kill(group, libc::SIGKILL);
+        }
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // `Child::kill` ends git alone; this ends what it started too.
+        let _ = Command::new("taskkill")
+            .args(["/T", "/F", "/PID", &child.id().to_string()])
+            .creation_flags(crate::proxy::CREATE_NO_WINDOW)
+            .output();
+    }
+    let _ = child.kill();
+    let _ = child.wait();
 }
 
 fn parse_status_path(line: &str) -> Option<String> {
@@ -1145,6 +1253,75 @@ mod tests {
         let target = dir.join(path);
         fs::create_dir_all(target.parent().unwrap()).unwrap();
         fs::write(target, content).unwrap();
+    }
+
+    /// A server that takes the connection and never answers, as a stalled
+    /// network looks to git: without a deadline `git()` never came back.
+    #[test]
+    fn a_git_command_that_never_ends_is_stopped_at_its_deadline() {
+        let Some(fixture) = Fixture::new(false) else {
+            return;
+        };
+        let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!(
+            "git://127.0.0.1:{}/x.git",
+            silent.local_addr().unwrap().port()
+        );
+        let started = Instant::now();
+        let err = git_within(&fixture.repo, &["ls-remote", &url], Duration::from_secs(1))
+            .err()
+            .expect("it cannot have an answer");
+        assert!(err.contains("did not finish within 1 seconds"), "{err}");
+        assert!(
+            started.elapsed() < Duration::from_secs(20),
+            "{:?}",
+            started.elapsed()
+        );
+        // Stopped, not left behind: the repository takes the next command.
+        assert_eq!(
+            run(&fixture.repo, &["rev-parse", "--is-inside-work-tree"]).trim(),
+            "true"
+        );
+    }
+
+    #[test]
+    fn git_is_told_not_to_ask_at_a_terminal() {
+        let Some(fixture) = Fixture::new(false) else {
+            return;
+        };
+        let seen = run(
+            &fixture.repo,
+            &["-c", "alias.prompt=!echo $GIT_TERMINAL_PROMPT", "prompt"],
+        );
+        assert_eq!(seen.trim(), "0");
+    }
+
+    /// Started from a terminal, as `npm run tauri dev` is, git could reach that
+    /// terminal, and a read from it in a group of its own stops the process
+    /// there until the deadline. Shows only when the tests have a terminal.
+    #[cfg(unix)]
+    #[test]
+    fn git_has_no_terminal_to_wait_at() {
+        let Some(fixture) = Fixture::new(false) else {
+            return;
+        };
+        let asked = ["-c", "alias.ask=!head -c1 </dev/tty", "ask"];
+        let err = git_within(&fixture.repo, &asked, Duration::from_secs(3))
+            .err()
+            .expect("there is no terminal to read");
+        assert!(!err.contains("did not finish"), "{err}");
+    }
+
+    /// More than a pipe holds: git must not block writing it while we wait.
+    #[test]
+    fn a_long_output_is_read_whole() {
+        let Some(fixture) = Fixture::new(false) else {
+            return;
+        };
+        write(&fixture.repo, "big.txt", &"line\n".repeat(100_000));
+        run(&fixture.repo, &["add", "--", "big.txt"]);
+        let diff = run(&fixture.repo, &["diff", "--cached"]);
+        assert_eq!(diff.matches("+line").count(), 100_000);
     }
 
     fn configure_identity(dir: &Path) {
