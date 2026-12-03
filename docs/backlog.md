@@ -42,7 +42,3 @@ Notes left by the audit fixes of 2026-12-03:
 ## Storage, import, sync and backups
 
 41. `update_credential`: a crash between the secrets write and the `data.json` write leaves new secrets under the old row. Not reproduced: it needs a crash failpoint. A fix would write old and new secrets together first, save `data.json`, then drop the old ones.
-
-## Open question
-
-In the install panel opened from the connection form, changing the form's Host keeps the one-time password already typed and follows the new host (`InstallKeyDialog.tsx`, asserted by `src/test/InstallKeyDialog.test.tsx`). While an install runs, the panel now keeps the host it started with; after that install fails, a retry still goes to that host until the form's Host is edited again. Kept as is unless decided otherwise.
