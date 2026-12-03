@@ -32,12 +32,13 @@ cd src-tauri && cargo test
 `-DLIBSSH2_*_ENABLE` defines for every cargo run in the repo, `npm run tauri`
 included. libssh2 1.11.2 (libssh2-sys 0.3.4) compiles out ssh-rsa, the SHA-1
 key exchanges, hmac-sha1, hmac-md5 and the old ciphers unless they are defined;
-the defines keep exactly what libssh2-sys 0.3.3 offered, so servers that need
-them still connect. `cc` adds these variables to any `CFLAGS` you set, and a
+the defines turn back on ssh-rsa, the SHA-1 key exchanges, hmac-sha1 and
+hmac-ripemd160, so older servers that need them still connect (current OpenSSH
+no longer offers them by default). arcfour, 3des, blowfish, cast128 and hmac-md5 stay off. `cc` adds these variables to any `CFLAGS` you set, and a
 change to them rebuilds libssh2-sys. A cargo run from outside the repo, or a
 `HOST_CFLAGS`/`TARGET_CFLAGS` already in the environment (cargo does not
 override it), loses them: the test
-`algorithms_offered_before_libssh2_1_11_2_still_are` then fails.
+`ssh_algorithms_are_the_chosen_set` then fails.
 
 `npm run dev` serves the frontend alone at `http://localhost:1420`. Opened in a
 browser it has no backend: `src/lib/runtime.ts` detects the missing Tauri

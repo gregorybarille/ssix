@@ -1,14 +1,15 @@
 # Read by every cargo run from the repo or below it (src-tauri, `npm run tauri ...`).
 #
 # libssh2 1.11.2 (libssh2-sys 0.3.4) compiles out the SHA-1, MD5 and old-cipher algorithms
-# unless these are defined. They turn back on exactly what libssh2-sys 0.3.3 offered, so no
-# server that worked before stops working (ssh-rsa, the SHA-1 key exchanges, hmac-sha1, ...).
-# DSA stays off: 0.3.3 had it off too. `algorithms_offered_before_libssh2_1_11_2_still_are`
-# in src-tauri/src/known_hosts.rs fails if they stop reaching the build.
+# unless these are defined. They turn back on ssh-rsa, the SHA-1 key exchanges, hmac-sha1
+# and hmac-ripemd160 for older servers that still need them (current OpenSSH no longer
+# offers them by default). Left off: arcfour, 3des, blowfish, cast128 and hmac-md5 (weak),
+# and DSA (off before too).
+# `ssh_algorithms_are_the_chosen_set` in src-tauri/src/known_hosts.rs fails if the set drifts.
 #
 # cc adds HOST_CFLAGS (native build) or TARGET_CFLAGS (cross build) to CFLAGS rather than
 # replacing it, so a CFLAGS from makepkg or the shell still applies. The -D names are
 # libssh2's own, so the other C crates that read these ignore them.
 [env]
-HOST_CFLAGS = "-DLIBSSH2_RSA_SHA1_ENABLE -DLIBSSH2_KEX_SHA1_ENABLE -DLIBSSH2_HMAC_SHA1_ENABLE -DLIBSSH2_MD5_ENABLE -DLIBSSH2_HMAC_RIPEMD_ENABLE -DLIBSSH2_3DES_ENABLE -DLIBSSH2_BLOWFISH_ENABLE -DLIBSSH2_CAST_ENABLE -DLIBSSH2_RC4_ENABLE"
-TARGET_CFLAGS = "-DLIBSSH2_RSA_SHA1_ENABLE -DLIBSSH2_KEX_SHA1_ENABLE -DLIBSSH2_HMAC_SHA1_ENABLE -DLIBSSH2_MD5_ENABLE -DLIBSSH2_HMAC_RIPEMD_ENABLE -DLIBSSH2_3DES_ENABLE -DLIBSSH2_BLOWFISH_ENABLE -DLIBSSH2_CAST_ENABLE -DLIBSSH2_RC4_ENABLE"
+HOST_CFLAGS = "-DLIBSSH2_RSA_SHA1_ENABLE -DLIBSSH2_KEX_SHA1_ENABLE -DLIBSSH2_HMAC_SHA1_ENABLE -DLIBSSH2_HMAC_RIPEMD_ENABLE"
+TARGET_CFLAGS = "-DLIBSSH2_RSA_SHA1_ENABLE -DLIBSSH2_KEX_SHA1_ENABLE -DLIBSSH2_HMAC_SHA1_ENABLE -DLIBSSH2_HMAC_RIPEMD_ENABLE"
