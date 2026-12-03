@@ -86,6 +86,10 @@ every commit since the release before it.
   rename that would push a connection past the depth or length limit.
 - The import list and the folder tree redraw only the rows that change, so
   ticking a host among thousands stays quick.
+- Install key, opened from the connection form: when an install fails after
+  the form's host was changed, a retry goes to the form's host, with the
+  password emptied so the one typed for the failed server is not sent to the
+  new one. The panel's fields are locked while an install runs.
 - The Logs view no longer drops a line logged while it opens. Tab closes a
   right-click menu, so the next Escape is not swallowed. Backups of 1 GB or
   more show their size in GB.

@@ -335,6 +335,87 @@ describe("InstallKeyDialog", () => {
     expect(password).toHaveValue("p");
   });
 
+  it("after an install fails, a retry goes where the form now points, with the password typed again", async () => {
+    let fail: (reason: string) => void = () => {};
+    vi.mocked(invoke).mockImplementationOnce(
+      () => new Promise((_res, rej) => { fail = rej; }),
+    );
+    const props = { open: true, onOpenChange: vi.fn(), credentialId: "cred-1", defaultUsername: "root" };
+    const view = render(<InstallKeyDialog {...props} defaultHost="server-a" />);
+    const password = screen.getByLabelText(/One-time Password/i);
+    fireEvent.change(password, { target: { value: "for-a" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Install$/i }));
+    await screen.findByRole("button", { name: /Installing/i });
+
+    // Changed in the form while the install runs: the panel stays on server-a,
+    // and its own fields cannot be edited meanwhile.
+    view.rerender(<InstallKeyDialog {...props} defaultHost="server-b" />);
+    expect(screen.getByLabelText(/^Host/i)).toHaveValue("server-a");
+    expect(screen.getByLabelText(/^Host/i)).toBeDisabled();
+    expect(password).toBeDisabled();
+
+    fail("auth failed");
+    await screen.findByText(/auth failed/);
+    expect(screen.getByLabelText(/^Host/i)).toHaveValue("server-b");
+    expect(password).toHaveValue("");
+    expect(screen.getByTestId("install-key-target-notice")).toHaveTextContent(
+      "The form now points at root@server-b:22. Type the password for it again.",
+    );
+
+    vi.mocked(invoke).mockResolvedValueOnce(undefined);
+    fireEvent.change(password, { target: { value: "for-b" } });
+    expect(screen.queryByTestId("install-key-target-notice")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Install$/i }));
+    await waitFor(() =>
+      expect(vi.mocked(invoke)).toHaveBeenLastCalledWith(
+        "ssh_install_public_key_by_credential",
+        expect.objectContaining({ input: expect.objectContaining({ host: "server-b", password: "for-b" }) }),
+      ),
+    );
+  });
+
+  it("does not take a space added to the form's host during an install for another server", async () => {
+    let fail: (reason: string) => void = () => {};
+    vi.mocked(invoke).mockImplementationOnce(() => new Promise((_res, rej) => { fail = rej; }));
+    const props = { open: true, onOpenChange: vi.fn(), credentialId: "cred-1", defaultUsername: "root" };
+    const view = render(<InstallKeyDialog {...props} defaultHost="server-a" />);
+    const password = screen.getByLabelText(/One-time Password/i);
+    fireEvent.change(password, { target: { value: "p" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Install$/i }));
+    await screen.findByRole("button", { name: /Installing/i });
+    view.rerender(<InstallKeyDialog {...props} defaultHost="server-a " />);
+    fail("auth failed");
+    await screen.findByText(/auth failed/);
+    expect(password).toHaveValue("p");
+    expect(screen.queryByTestId("install-key-target-notice")).toBeNull();
+  });
+
+  it("after a failed install with the form unchanged, keeps the password for a retry", async () => {
+    vi.mocked(invoke).mockRejectedValueOnce("auth failed");
+    render(<InstallKeyDialog open onOpenChange={vi.fn()} credentialId="cred-1" defaultHost="server-a" defaultUsername="root" />);
+    const password = screen.getByLabelText(/One-time Password/i);
+    fireEvent.change(password, { target: { value: "p" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Install$/i }));
+    await screen.findByText(/auth failed/);
+    expect(password).toHaveValue("p");
+    expect(screen.queryByTestId("install-key-target-notice")).toBeNull();
+  });
+
+  it("after a successful install, stays on the server it installed on", async () => {
+    let done: (v: undefined) => void = () => {};
+    vi.mocked(invoke).mockImplementationOnce(() => new Promise<undefined>((res) => { done = res; }));
+    const props = { open: true, onOpenChange: vi.fn(), credentialId: "cred-1", defaultUsername: "root" };
+    const view = render(<InstallKeyDialog {...props} defaultHost="server-a" />);
+    fireEvent.change(screen.getByLabelText(/One-time Password/i), { target: { value: "p" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Install$/i }));
+    await screen.findByRole("button", { name: /Installing/i });
+    view.rerender(<InstallKeyDialog {...props} defaultHost="server-b" />);
+    done(undefined);
+    await screen.findByText("Public key installed successfully.");
+    expect(screen.getByLabelText(/^Host/i)).toHaveValue("server-a");
+    expect(screen.queryByTestId("install-key-target-notice")).toBeNull();
+  });
+
   /*
    * Audit-3 follow-up P2#6: required text fields advertise
    * required-state to AT via aria-required, not just a visual

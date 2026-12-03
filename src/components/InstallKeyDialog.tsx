@@ -134,17 +134,27 @@ export function InstallKeyDialog({
     setDismissedEpoch(successEpoch);
   };
 
+  // Says why the password field was emptied (see below); gone at the next edit.
+  const [targetNotice, setTargetNotice] = useState<string | null>(null);
+
   const editHost = (v: string) => {
     clearSuccess();
+    setTargetNotice(null);
     setHost(v);
   };
   const editPort = (v: string) => {
     clearSuccess();
+    setTargetNotice(null);
     setPort(v);
   };
   const editUsername = (v: string) => {
     clearSuccess();
+    setTargetNotice(null);
     setUsername(v);
+  };
+  const editPassword = (v: string) => {
+    setTargetNotice(null);
+    setPassword(v);
   };
 
   // The form beside this panel stays live: a host corrected there is followed
@@ -152,16 +162,46 @@ export function InstallKeyDialog({
   // the panel stays on the host it installs on, and its result shows there.
   const submittingRef = React.useRef(isSubmitting);
   submittingRef.current = isSubmitting;
+  // The form changed during an install: followed once that install has failed.
+  const formChangedRef = React.useRef(false);
   useEffect(() => {
-    if (submittingRef.current) return;
+    if (submittingRef.current) {
+      formChangedRef.current = true;
+      return;
+    }
     setHost(defaultHost ?? "");
     setPort(String(defaultPort ?? 22));
     setUsername(defaultUsername ?? "");
+    setTargetNotice(null);
     // As for an edit made here: another target is no longer "installed".
     setDismissedEpoch(successEpochRef.current);
   }, [defaultHost, defaultPort, defaultUsername]);
 
+  // A retry after a failed install goes where the form now points. The
+  // password was typed for the server that just failed, so it is not carried
+  // to the one the form moved to meanwhile: it is emptied and the panel says
+  // why. After a success
+  // the panel stays on the server it installed on.
   useEffect(() => {
+    if (isSubmitting || !formChangedRef.current) return;
+    formChangedRef.current = false;
+    if (!error) return;
+    const nextHost = (defaultHost ?? "").trim();
+    const nextPort = String(defaultPort ?? 22);
+    const nextUser = defaultUsername ?? "";
+    if (nextHost === host.trim() && nextPort === port && nextUser === username.trim()) return;
+    setHost(nextHost);
+    setPort(nextPort);
+    setUsername(nextUser);
+    setPassword("");
+    setTargetNotice(
+      `The form now points at ${nextUser ? `${nextUser}@` : ""}${nextHost}:${nextPort}. Type the password for it again.`,
+    );
+    // Runs on the end of an install only; the rest is read as it is then.
+  }, [isSubmitting]);
+
+  useEffect(() => {
+    setTargetNotice(null);
     if (open) {
       setPassword("");
       // Dismiss any stale success from a previous session so the dialog
@@ -214,6 +254,7 @@ export function InstallKeyDialog({
                 aria-required="true"
                 aria-invalid={!!error && !host.trim()}
                 onChange={(e) => editHost(e.target.value)}
+                disabled={isSubmitting}
                 data-testid="install-key-host"
               />
             </div>
@@ -227,6 +268,7 @@ export function InstallKeyDialog({
                 aria-invalid={!!portError}
                 aria-describedby={portError ? "install-port-error" : undefined}
                 onChange={(e) => editPort(e.target.value)}
+                disabled={isSubmitting}
                 data-testid="install-key-port"
                 className={cn(portError && "border-destructive")}
               />
@@ -250,6 +292,7 @@ export function InstallKeyDialog({
               aria-required="true"
               aria-invalid={!!error && !username.trim()}
               onChange={(e) => editUsername(e.target.value)}
+              disabled={isSubmitting}
               data-testid="install-key-username"
             />
           </div>
@@ -261,11 +304,17 @@ export function InstallKeyDialog({
               value={password}
               aria-required="true"
               aria-invalid={!!error && !password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={(e) => editPassword(e.target.value)}
+              disabled={isSubmitting}
               data-testid="install-key-password"
             />
           </div>
 
+          {targetNotice && (
+            <p role="status" className="text-sm" data-testid="install-key-target-notice">
+              {targetNotice}
+            </p>
+          )}
           {error && (
             <p
               role="alert"

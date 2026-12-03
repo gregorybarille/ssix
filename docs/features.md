@@ -320,7 +320,10 @@ half-written backup in the list.
 - install public key on remote hosts. From the connection form, **Install
   on remote** fills in the host being edited (on a jump host connection, its
   target) and follows the form until an install starts; the panel then stays
-  on the host it installs on
+  on the host it installs on. If that install fails and the form was changed
+  meanwhile, the panel moves to the form's host and empties the password, so
+  the one typed for the failed server is not sent to the new one; it says so.
+  The panel's fields are locked while an install runs
 - **Browse for an existing private key** via the native file picker:
   the SSH Key tab in the credential form has a folder icon next to the
   Private Key Path input that opens the OS file dialog (powered by
