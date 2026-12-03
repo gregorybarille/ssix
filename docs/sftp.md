@@ -112,7 +112,10 @@ new ones finish; failed and cancelled ones stay until you dismiss or clear them.
 - **A name the other side cannot use is skipped with a note** naming it, control
   characters shown escaped: a `/` or control character for the server, and on
   Windows also `\ : * ? " < > |`, a trailing dot or space, or a reserved name
-  such as `CON`.
+  such as `CON`. A finished transfer shows the first 20 notes and counts the
+  rest ("N more skipped").
+- **What is skipped leaves the totals**, so progress reaches the end: a skipped
+  file, or a skipped folder with everything in it.
 - **Folders keep their permissions**, as files do and as `scp -r` does, so a `0700`
   folder stays private on the other side. A read-only source folder stays writable
   until its contents are in, and if the transfer stops first it keeps its owner's

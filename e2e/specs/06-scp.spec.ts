@@ -155,8 +155,7 @@ describe("SCP upload + download", () => {
     await waitForScpStatusOrFail("download", check);
     expect(readFileSync(check, "utf8")).toBe("old on the server\n");
 
-    // The whole file goes up, then comes back and stops, over a local file. It
-    // stays in the fixture's /tmp until the containers go: SCP cannot delete it.
+    // The whole file goes up, then comes back and stops, over a local file.
     const bigName = `stop-big-${REMOTE_NAME}`;
     const bigSource = join(workDir, bigName);
     writeFileSync(bigSource, "");
@@ -178,6 +177,15 @@ describe("SCP upload + download", () => {
 
     expect(readFileSync(kept, "utf8")).toBe("old here\n");
     expect(readdirSync(dropDir)).toEqual(["kept.bin"]);
+
+    // SCP cannot delete, but it can overwrite: leave an empty file instead of
+    // 1 GiB in a fixture that lives on between local runs.
+    truncateSync(bigSource, 0);
+    await (await browser.$(sel.scpModeUpload)).click();
+    await (await browser.$(sel.scpLocalPath)).setValue(bigSource);
+    await (await browser.$(sel.scpRemotePath)).setValue("/tmp/");
+    await (await browser.$(sel.scpUploadButton)).click();
+    await waitForScpStatusOrFail("upload", bigSource);
   });
 });
 

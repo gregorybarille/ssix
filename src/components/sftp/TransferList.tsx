@@ -30,12 +30,13 @@ function statusText(transfer: Transfer): string {
     case "done": {
       const copied = `${plural(transfer.filesDone, "file")}, ${formatSize(transfer.bytesDone)}`;
       // Notes explain their own skips; the rest are links and special files.
-      const unexplained = transfer.skipped - transfer.notes.length;
+      const unexplained = transfer.skipped - transfer.notes.length - transfer.notesDropped;
       return [
         unexplained > 0
           ? `${copied}, ${unexplained} skipped (symbolic links and special files)`
           : copied,
         ...transfer.notes,
+        ...(transfer.notesDropped > 0 ? [`${transfer.notesDropped} more skipped`] : []),
       ].join(". ");
     }
   }

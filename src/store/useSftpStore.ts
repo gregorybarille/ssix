@@ -53,6 +53,7 @@ export interface Transfer {
   filesTotal: number;
   skipped: number;
   notes: string[];
+  notesDropped: number;
   error: string | null;
   conflict: { target: string; targetIsDir: boolean } | null;
 }
@@ -292,6 +293,7 @@ export const useSftpStore = create<SftpState>((set, get) => {
           filesDone: event.files,
           skipped: event.skipped,
           notes: event.notes,
+          notesDropped: event.notes_dropped,
         });
         pruneDone();
         break;
@@ -319,6 +321,7 @@ export const useSftpStore = create<SftpState>((set, get) => {
       filesTotal: 0,
       skipped: 0,
       notes: [],
+      notesDropped: 0,
       error: null,
       conflict: null,
     };

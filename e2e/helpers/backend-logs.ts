@@ -13,10 +13,11 @@
  * to surface backend-side errors when a spec fails.
  *
  * Format mirrors `LogEntry` in `src-tauri/src/logs.rs` (kept in sync
- * via `ts-rs`); duplicating the shape here avoids importing frontend
+ * by hand: it is not exported through `ts-rs`); duplicating the shape here avoids importing frontend
  * types into the e2e tree.
  */
 export interface BackendLogEntry {
+  seq: number;
   ts: number;
   level: string;
   source: string;

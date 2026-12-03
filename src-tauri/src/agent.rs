@@ -1031,6 +1031,27 @@ mod tests {
         )));
     }
 
+    /// libssh2 1.11.0 read an agent that hung up as an empty read and tried
+    /// again forever, one core spinning for the rest of the run.
+    #[test]
+    fn an_agent_that_hangs_up_unanswered_is_an_error() {
+        use std::io::Read;
+        let dir =
+            std::env::temp_dir().join(format!("ssix-{}", &uuid::Uuid::new_v4().to_string()[..8]));
+        std::fs::create_dir_all(&dir).unwrap();
+        let socket = dir.join("a.sock");
+        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+        let agent = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let _ = stream.read(&mut [0; 64]);
+        });
+        let result = list_keys_within(Some(&socket), Duration::from_secs(5));
+        agent.join().unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        let error = result.unwrap_err();
+        assert!(error.contains("Could not list"), "{error}");
+    }
+
     #[test]
     fn recognises_security_keys_by_their_algorithm() {
         assert!(is_security_key(&string(b"sk-ssh-ed25519@openssh.com")));

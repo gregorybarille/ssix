@@ -182,12 +182,20 @@ fn new_hosts(session: &Session) -> Result<ssh2::KnownHosts, String> {
 
 /// The file's lines, none if there is no file. A `\r` before the line end goes:
 /// a file edited on Windows has them, and libssh2 would keep it in the key.
-fn file_lines(path: &Path) -> Result<Vec<String>, String> {
+/// Bytes, so a line written back as it was keeps an encoding other than UTF-8.
+fn file_lines(path: &Path) -> Result<Vec<Vec<u8>>, String> {
     match std::fs::read(path) {
-        Ok(bytes) => Ok(String::from_utf8_lossy(&bytes)
-            .lines()
-            .map(|line| line.strip_suffix('\r').unwrap_or(line).to_string())
-            .collect()),
+        Ok(bytes) => {
+            let mut lines: Vec<Vec<u8>> = bytes
+                .split(|&b| b == b'\n')
+                .map(|line| line.strip_suffix(b"\r").unwrap_or(line).to_vec())
+                .collect();
+            // What follows the last line end is not a line.
+            if lines.last().is_some_and(Vec::is_empty) {
+                lines.pop();
+            }
+            Ok(lines)
+        }
         Err(e) if crate::storage::is_no_file(path, &e) => Ok(Vec::new()),
         Err(e) => Err(format!("{} is unreadable: {}", path.display(), e)),
     }
@@ -198,8 +206,8 @@ fn file_lines(path: &Path) -> Result<Vec<String>, String> {
 const READ_AT_ONCE: usize = 4091;
 
 /// Add one line's entries to `hosts`, as `read_file` would.
-fn read_line(hosts: &mut ssh2::KnownHosts, line: &str) -> Result<(), ssh2::Error> {
-    for piece in line.as_bytes().chunks(READ_AT_ONCE) {
+fn read_line(hosts: &mut ssh2::KnownHosts, line: &[u8]) -> Result<(), ssh2::Error> {
+    for piece in line.chunks(READ_AT_ONCE) {
         hosts.read_str(&String::from_utf8_lossy(piece), KnownHostFileKind::OpenSSH)?;
     }
     Ok(())
@@ -243,15 +251,15 @@ fn persist(session: &Session, hosts: &ssh2::KnownHosts, path: &Path) -> Result<(
             line.trim_end().to_string(),
         )));
     }
-    let mut content = String::new();
+    let mut content = Vec::new();
     for line in file_lines(path)? {
         let mut on_line = new_hosts(session)?;
         // `load` read every line, so none fails here.
         let _ = read_line(&mut on_line, &line);
         let entries = entries_of(&on_line)?;
         if entries.is_empty() {
-            content.push_str(&line);
-            content.push('\n');
+            content.extend_from_slice(&line);
+            content.push(b'\n');
         }
         for entry in entries {
             let slot = unwritten.iter_mut().find(|slot| {
@@ -259,16 +267,16 @@ fn persist(session: &Session, hosts: &ssh2::KnownHosts, path: &Path) -> Result<(
                     if name.as_deref() == entry.name() && key == entry.key())
             });
             if let Some((_, _, written)) = slot.and_then(Option::take) {
-                content.push_str(&written);
-                content.push('\n');
+                content.extend_from_slice(written.as_bytes());
+                content.push(b'\n');
             }
         }
     }
     for (_, _, written) in unwritten.into_iter().flatten() {
-        content.push_str(&written);
-        content.push('\n');
+        content.extend_from_slice(written.as_bytes());
+        content.push(b'\n');
     }
-    crate::storage::atomic_write(path, content.as_bytes(), Some(0o600))
+    crate::storage::atomic_write(path, &content, Some(0o600))
 }
 
 pub(crate) fn check_and_record(
@@ -561,6 +569,21 @@ mod tests {
     /// A well-formed fingerprint, different for each `seed`.
     fn fingerprint_of(seed: u8) -> String {
         format!("SHA256:{}", STANDARD_NO_PAD.encode([seed; 32]))
+    }
+
+    /// A comment in another encoding than UTF-8 keeps its bytes on save.
+    #[test]
+    fn bytes_that_are_not_utf8_are_kept_on_save() {
+        let path = temp_path("latin1");
+        let comment = b"# caf\xe9 r\xe9seau\n".to_vec();
+        fs::write(&path, &comment).unwrap();
+        check(&path, "example.com", 22, b"key-one").unwrap();
+        let saved = fs::read(&path).unwrap();
+        assert!(
+            saved.starts_with(&comment),
+            "{:?}",
+            String::from_utf8_lossy(&saved)
+        );
     }
 
     #[test]
@@ -1017,6 +1040,54 @@ mod tests {
         // A certificate line added by hand does not bring its type back.
         let cert = wire_key("ssh-ed25519-cert-v01@openssh.com", b"x");
         assert_eq!(host_key_order(&[cert], &kept), None);
+    }
+
+    /// libssh2 1.11.2 compiles these out unless .cargo/config.toml defines them back on;
+    /// libssh2-sys 0.3.3 offered every one, and older servers still need them.
+    #[test]
+    fn algorithms_offered_before_libssh2_1_11_2_still_are() {
+        let session = Session::new().unwrap();
+        let expected: [(MethodType, &[&str]); 4] = [
+            (
+                MethodType::Kex,
+                &[
+                    "diffie-hellman-group14-sha1",
+                    "diffie-hellman-group1-sha1",
+                    "diffie-hellman-group-exchange-sha1",
+                ],
+            ),
+            (
+                MethodType::HostKey,
+                &["ssh-rsa", "ssh-rsa-cert-v01@openssh.com"],
+            ),
+            (
+                MethodType::CryptCs,
+                &[
+                    "blowfish-cbc",
+                    "arcfour128",
+                    "arcfour",
+                    "cast128-cbc",
+                    "3des-cbc",
+                ],
+            ),
+            (
+                MethodType::MacCs,
+                &[
+                    "hmac-sha1",
+                    "hmac-sha1-etm@openssh.com",
+                    "hmac-sha1-96",
+                    "hmac-md5",
+                    "hmac-md5-96",
+                    "hmac-ripemd160",
+                    "hmac-ripemd160@openssh.com",
+                ],
+            ),
+        ];
+        for (kind, names) in expected {
+            let offered = session.supported_algs(kind).unwrap();
+            let missing: Vec<_> = names.iter().filter(|n| !offered.contains(n)).collect();
+            assert!(missing.is_empty(), "missing {missing:?} from {offered:?}");
+        }
     }
 
     #[test]

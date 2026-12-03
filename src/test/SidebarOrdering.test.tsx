@@ -182,6 +182,67 @@ describe("Sidebar order menu", () => {
     await waitFor(() => expect(save).toHaveBeenCalledOnce());
     expect(shown("top")).toEqual(TOP);
   });
+
+  it("says a move was refused while settings failed to load, and reports it", async () => {
+    const refused = vi.fn();
+    useSettingsStore.setState({ saveSettings: initialSave, loaded: false });
+    render(<Sidebar active="connections" onNavigate={vi.fn()} onSettingsSaved={refused} />);
+    openMenu("nav-files");
+    await userEvent.click(item("Move up"));
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent(/^Files not moved: Settings are not saved/),
+    );
+    expect(shown("top")).toEqual(TOP);
+    expect(refused).toHaveBeenCalledWith(
+      expect.objectContaining({ message: expect.stringMatching(/^Could not save the sidebar order: /) }),
+    );
+  });
+
+  it("speaks only for the latest move when an earlier save fails after it started", async () => {
+    const answers: Array<{ resolve: () => void; reject: (e: Error) => void }> = [];
+    save.mockImplementation(
+      () => new Promise<void>((resolve, reject) => answers.push({ resolve, reject })),
+    );
+    const saved = vi.fn();
+    render(<Sidebar active="connections" onNavigate={vi.fn()} onSettingsSaved={saved} />);
+    openMenu("nav-files");
+    await userEvent.click(item("Move up"));
+    openMenu("nav-scripts");
+    await userEvent.click(item("Move up"));
+    await waitFor(() => expect(answers).toHaveLength(2));
+    await act(async () => answers[0].reject(new Error("disk full")));
+    await act(async () => answers[1].resolve());
+    expect(screen.getByRole("status")).toHaveTextContent(/^Scripts moved to place 4/);
+    expect(saved).toHaveBeenCalledExactlyOnceWith(null);
+  });
+
+  it("retries a refused move with the order it asked for", async () => {
+    const saved = vi.fn();
+    save.mockRejectedValueOnce(new Error("disk full"));
+    render(<Sidebar active="connections" onNavigate={vi.fn()} onSettingsSaved={saved} />);
+    openMenu("nav-files");
+    await userEvent.click(item("Move up"));
+    await waitFor(() => expect(saved).toHaveBeenCalledOnce());
+    expect(shown("top")).toEqual(TOP);
+    act(() => saved.mock.calls[0][0].retry());
+    await waitFor(() => expect(shown("top").slice(0, 2)).toEqual(["nav-files", "nav-connections"]));
+    expect(saved).toHaveBeenLastCalledWith(null);
+  });
+
+  it("retries only the refused move, on the order as it is now", async () => {
+    const saved = vi.fn();
+    save.mockRejectedValueOnce(new Error("disk full"));
+    render(<Sidebar active="connections" onNavigate={vi.fn()} onSettingsSaved={saved} />);
+    openMenu("nav-files");
+    await userEvent.click(item("Move up"));
+    await waitFor(() => expect(saved).toHaveBeenCalledOnce());
+    // Meanwhile Scripts went first (a restore, another window).
+    storeOrder(["scripts", "connections", "files", "snippets", "forwards"], []);
+    act(() => saved.mock.calls[0][0].retry());
+    await waitFor(() =>
+      expect(shown("top")).toEqual(["nav-files", "nav-scripts", "nav-connections", "nav-snippets", "nav-forwards"]),
+    );
+  });
 });
 
 describe("Sidebar long press and drag", () => {

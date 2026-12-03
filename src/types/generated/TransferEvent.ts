@@ -7,6 +7,11 @@ export type TransferEvent = { "type": "progress", id: string, bytes_done: number
  */
 skipped: number, 
 /**
- * One line for each skipped entry that needs explaining.
+ * One line for each skipped entry that needs explaining, up to
+ * [`MAX_NOTES`].
  */
-notes: Array<string>, target: string, } | { "type": "cancelled", id: string, } | { "type": "conflict", id: string, target: string, target_is_dir: boolean, } | { "type": "failed", id: string, error: string, };
+notes: Array<string>, 
+/**
+ * Skipped entries past [`MAX_NOTES`] whose line was left out.
+ */
+notes_dropped: number, target: string, } | { "type": "cancelled", id: string, } | { "type": "conflict", id: string, target: string, target_is_dir: boolean, } | { "type": "failed", id: string, error: string, };

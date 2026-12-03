@@ -1,7 +1,7 @@
 import { ErrorBanner } from "./components/ui/error-banner";
 import { errorMessage } from "@/lib/errors";
 import React, { Suspense, useEffect, lazy } from "react";
-import { Sidebar } from "./components/Sidebar";
+import { Sidebar, type SettingsSaveFailure } from "./components/Sidebar";
 import { TitleBar } from "./components/TitleBar";
 import { TerminalTabs } from "./components/TerminalTabs";
 import { PortForwardsView } from "./components/PortForwardsView";
@@ -344,18 +344,34 @@ function App() {
 
   /* ----------------------------- Layout helpers ----------------------------- */
 
+  // A refused save of a layout or of the sidebar order: the view stays as it was.
+  type SaveKind = "layout" | "sidebar";
+  const [settingsSaveError, setSettingsSaveError] = React.useState<
+    (SettingsSaveFailure & { kind: SaveKind }) | null
+  >(null);
+  /** A failure replaces the banner; a success clears it only if it is about the same kind of save. */
+  const settleSave = (kind: SaveKind) => (failure: SettingsSaveFailure | null) =>
+    setSettingsSaveError((shown) =>
+      failure ? { ...failure, kind } : shown?.kind === kind ? null : shown,
+    );
+  // Settings (re)loaded, at start or by a backup restore: a retry would write an old save over them.
+  const settingsLoads = useSettingsStore((s) => s.loads);
+  useEffect(() => setSettingsSaveError(null), [settingsLoads]);
   const updateLayout = <K extends "connection_layout" | "credential_layout" | "tunnel_layout">(
     key: K,
     value: AppSettings[K],
   ) => {
-    void saveSettings({ ...settings, [key]: value }).catch((error) => {
-      appLog.error(
-        "settings",
-        `Failed to save layout settings: ${
-          errorMessage(error)
-        }`,
-      );
-    });
+    // The store's settings, not this render's: a retry must not undo a change made since.
+    saveSettings({ ...useSettingsStore.getState().settings, [key]: value }).then(
+      () => settleSave("layout")(null),
+      (error) => {
+        appLog.error("settings", `Failed to save layout settings: ${errorMessage(error)}`);
+        settleSave("layout")({
+          message: `Could not save the layout: ${errorMessage(error)}`,
+          retry: () => updateLayout(key, value),
+        });
+      },
+    );
   };
 
   const terminalsShowing = view === "terminals";
@@ -394,6 +410,7 @@ function App() {
             terminalCount={totalShellSessions}
             forwardCount={forwardCount}
             gitPending={gitPending}
+            onSettingsSaved={settleSave("sidebar")}
           />
 
           <main className="flex-1 flex flex-col overflow-hidden min-w-0 min-h-0">
@@ -425,6 +442,15 @@ function App() {
                     message={`Could not load settings, showing defaults. Changes to settings are not saved until they load: ${settingsLoadError}`}
                     onRetry={() => void fetchSettings()}
                     testId="settings-load-error"
+                  />
+                )}
+                {/* Until settings load, the banner above already says why nothing is saved. */}
+                {settingsSaveError && !settingsLoadError && (
+                  <ErrorBanner
+                    className="mx-6 mt-4 shrink-0"
+                    message={settingsSaveError.message}
+                    onRetry={settingsSaveError.retry}
+                    testId="settings-save-error"
                   />
                 )}
                 {view === "connections" && (
@@ -487,6 +513,7 @@ function App() {
                         onSave={async (next) => {
                           await saveSettings(next);
                           setPreviewSettings(null);
+                          setSettingsSaveError(null);
                         }}
                         onPreview={setPreviewSettings}
                       />

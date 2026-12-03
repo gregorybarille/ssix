@@ -28,6 +28,17 @@ npm test
 cd src-tauri && cargo test
 ```
 
+`.cargo/config.toml` at the repo root sets `HOST_CFLAGS` and `TARGET_CFLAGS` to
+`-DLIBSSH2_*_ENABLE` defines for every cargo run in the repo, `npm run tauri`
+included. libssh2 1.11.2 (libssh2-sys 0.3.4) compiles out ssh-rsa, the SHA-1
+key exchanges, hmac-sha1, hmac-md5 and the old ciphers unless they are defined;
+the defines keep exactly what libssh2-sys 0.3.3 offered, so servers that need
+them still connect. `cc` adds these variables to any `CFLAGS` you set, and a
+change to them rebuilds libssh2-sys. A cargo run from outside the repo, or a
+`HOST_CFLAGS`/`TARGET_CFLAGS` already in the environment (cargo does not
+override it), loses them: the test
+`algorithms_offered_before_libssh2_1_11_2_still_are` then fails.
+
 `npm run dev` serves the frontend alone at `http://localhost:1420`. Opened in a
 browser it has no backend: `src/lib/runtime.ts` detects the missing Tauri
 bridge and every backend call fails with "SSIX is running outside its desktop
