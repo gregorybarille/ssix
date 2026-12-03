@@ -43,7 +43,7 @@ describe("Form mounting structure", () => {
     const handlerStart = app.indexOf('"mod+n":');
     expect(handlerStart).toBeGreaterThan(-1);
     const handlerBody = app.slice(handlerStart, handlerStart + 400);
-    expect(handlerBody).toMatch(/setView\(["']connections["']\)/);
-    expect(handlerBody).toMatch(/setConnFormOpen\(true\)|openNewConnection\(\)/);
+    // The form opens in setView's callback: not at all on "Keep editing" (AppShortcuts.test.tsx).
+    expect(handlerBody).toMatch(/setView\(["']connections["'],\s*dialogs\.openNewConnection\)/);
   });
 });

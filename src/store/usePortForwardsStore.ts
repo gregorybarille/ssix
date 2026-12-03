@@ -132,6 +132,9 @@ interface PortForwardsState {
   stopForwardsOf: (connectionId: string) => Promise<void>;
 }
 
+// Unique per placeholder; a timestamp repeats within one millisecond.
+let placeholderSeq = 0;
+
 export const usePortForwardsStore = create<PortForwardsState>((set, get) => ({
   sessions: [],
 
@@ -151,7 +154,7 @@ export const usePortForwardsStore = create<PortForwardsState>((set, get) => ({
       return;
     }
     const attempt = trackAttempt(conn.id);
-    const placeholderId = `forward-${conn.id}-${Date.now()}`;
+    const placeholderId = `forward-${conn.id}-${++placeholderSeq}`;
     set((state) => ({
       sessions: [
         // Only a forward that ended can be left here; this attempt replaces it.

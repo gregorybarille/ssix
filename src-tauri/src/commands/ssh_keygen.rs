@@ -1061,15 +1061,25 @@ mod tests {
     }
 
     /// Needs the docker fixtures: server-d is only reachable through server-b
-    /// (`docker/docker-compose.yml`). The key is removed again afterwards.
+    /// (`docker/docker-compose.yml`), named by `SSIX_LIVE_JUMP_SSH`. CI only
+    /// starts one server for the live tests, so without it the test does nothing:
+    ///
+    /// ```text
+    /// SSIX_LIVE_JUMP_SSH=127.0.0.1:2202 cargo test live_an_install -- --ignored
+    /// ```
+    ///
+    /// The key is removed again afterwards.
     #[test]
-    #[ignore]
+    #[ignore = "needs server-b and server-d (SSIX_LIVE_JUMP_SSH)"]
     fn live_an_install_reaches_a_target_only_its_jump_host_can_reach() {
-        let jump_port: u16 = std::env::var("SSIX_PORT_PREFIX")
-            .map(|p| format!("{p}2"))
-            .unwrap_or_else(|_| "2202".into())
-            .parse()
-            .unwrap();
+        let Ok(jump_addr) = std::env::var("SSIX_LIVE_JUMP_SSH") else {
+            println!("skipped: SSIX_LIVE_JUMP_SSH does not name server-b");
+            return;
+        };
+        let (jump_host, jump_port) = jump_addr
+            .rsplit_once(':')
+            .expect("SSIX_LIVE_JUMP_SSH is host:port");
+        let jump_port: u16 = jump_port.parse().expect("SSIX_LIVE_JUMP_SSH port");
         crate::storage::test_support::with_isolated_data_dir(|| {
             let key = generate_ssh_key_sync(GenerateSshKeyInput {
                 storage: KeyStorage::Inline,
@@ -1079,7 +1089,7 @@ mod tests {
             })
             .unwrap();
             let jump = || InstallJumpHost {
-                host: "127.0.0.1".into(),
+                host: jump_host.into(),
                 port: jump_port,
                 credential_id: saved_password_credential("userb", "passb"),
             };

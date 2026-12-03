@@ -244,11 +244,28 @@ fn write_archive(
     let stamp = timestamp(created_at);
     let mut name = format!("{}{}.zip", PREFIX, stamp);
     let mut n = 2;
-    while dir.join(&name).exists() {
-        name = format!("{}{}-{}.zip", PREFIX, stamp, n);
-        n += 1;
+    // Claimed with `create_new`, not checked with `exists`: the rename below
+    // replaces, so a backup in the same millisecond (another instance, or the
+    // scheduler and the button) would otherwise overwrite this one.
+    loop {
+        match fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(dir.join(&name))
+        {
+            Ok(_) => break,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                name = format!("{}{}-{}.zip", PREFIX, stamp, n);
+                n += 1;
+            }
+            Err(e) => return Err(format!("Could not create {}: {}", name, e)),
+        }
     }
-    crate::storage::atomic_write(&dir.join(&name), &bytes, Some(0o600))?;
+    let path = dir.join(&name);
+    if let Err(e) = crate::storage::atomic_write(&path, &bytes, Some(0o600)) {
+        let _ = fs::remove_file(&path);
+        return Err(e);
+    }
     Ok(info_from(name, bytes.len() as u64, &manifest))
 }
 
@@ -466,7 +483,13 @@ fn prune(dir: &Path, backups: Vec<BackupInfo>, keep: usize) -> Result<Vec<String
         .map(|b| b.name)
         .collect();
     for name in &removed {
-        fs::remove_file(dir.join(name)).map_err(|e| format!("Could not delete {}: {}", name, e))?;
+        match fs::remove_file(dir.join(name)) {
+            // Another instance pruning the same folder got there first.
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                return Err(format!("Could not delete {}: {}", name, e))
+            }
+            _ => {}
+        }
     }
     Ok(removed)
 }
@@ -902,6 +925,58 @@ mod tests {
             assert_eq!(left.len(), 3);
             assert!(left.iter().any(|b| b.name == manual.name));
             assert_eq!(left[0].created_at, 2_003);
+        });
+    }
+
+    /// Two instances pruning one folder: the archive the other already
+    /// deleted is gone, which is what pruning wanted, and the rest still go.
+    #[test]
+    fn pruning_an_archive_another_instance_removed_carries_on() {
+        with_isolated_data_dir(|| {
+            let dir = backups_dir();
+            let files = vec![("data.json".to_string(), data_json(14).into_bytes())];
+            for i in 0..4 {
+                write_archive(&dir, &files, BackupReason::Automatic, 2_000 + i).unwrap();
+            }
+            let listing = list_in(&dir).unwrap();
+            fs::remove_file(dir.join(&listing[2].name)).unwrap();
+            assert_eq!(prune(&dir, listing, 1).unwrap().len(), 3);
+            let left = list_in(&dir).unwrap();
+            assert_eq!(left.len(), 1);
+            assert_eq!(left[0].created_at, 2_003);
+        });
+    }
+
+    /// Backups taken in the same millisecond (the scheduler and the button,
+    /// or two instances) each keep their own archive.
+    #[test]
+    fn backups_in_the_same_millisecond_do_not_overwrite_each_other() {
+        with_isolated_data_dir(|| {
+            let dir = backups_dir();
+            let writers = 8;
+            let start = std::sync::Barrier::new(writers);
+            let names: HashSet<String> = std::thread::scope(|scope| {
+                let handles: Vec<_> = (0..writers)
+                    .map(|i| {
+                        let (dir, start) = (&dir, &start);
+                        scope.spawn(move || {
+                            let files = vec![(
+                                "data.json".to_string(),
+                                data_json(10 + i as u8).into_bytes(),
+                            )];
+                            start.wait();
+                            write_archive(dir, &files, BackupReason::Manual, 5_000)
+                                .unwrap()
+                                .name
+                        })
+                    })
+                    .collect();
+                handles.into_iter().map(|h| h.join().unwrap()).collect()
+            });
+            assert_eq!(names.len(), writers);
+            let listed = list_in(&dir).unwrap();
+            assert_eq!(listed.len(), writers);
+            assert!(listed.iter().all(|b| b.error.is_none()), "{listed:?}");
         });
     }
 

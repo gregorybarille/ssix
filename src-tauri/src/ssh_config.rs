@@ -11,9 +11,10 @@
 //! - `ProxyJump` and `ProxyCommand` share one slot: whichever comes first
 //!   wins, and `none` counts as a value, except that a `ProxyCommand` still
 //!   replaces `ProxyJump none`.
-//! - `Include` reads relative paths from `~/.ssh`, expands `~` and globs, and
-//!   a `Host` or `Match` inside an included file does not leak out of it. An
-//!   `Include` inside a block that does not apply reads nothing that applies.
+//! - `Include` reads relative paths from `~/.ssh`, expands `~`, `${VAR}`,
+//!   `%d` and globs, and a `Host` or `Match` inside an included file does not
+//!   leak out of it. An `Include` inside a block that does not apply reads
+//!   nothing that applies, and one left unread there changes nothing.
 //!
 //! The file is untrusted text and nothing here panics on it. A line that
 //! cannot be read becomes a [`Notice`], and when it holds an option the host
@@ -27,11 +28,15 @@
 //! which: a `Match` may be the line that sends a host through its bastion. So
 //! it sets [`ParsedConfig::unapplied`], which the import has to act on. An
 //! `Include` that matches no file does not: `ssh` reads nothing from it either.
+//! One that could not be read also sets [`ResolvedHost::include_unread`] for
+//! every host its block may apply to (a `Match` block may apply to any), so
+//! that connecting does not dial an alias the unread file may have renamed.
 
 use std::borrow::Cow;
 use std::cell::Cell;
 use std::cmp::Ordering;
 use std::collections::HashSet;
+use std::ffi::OsString;
 use std::fmt;
 use std::fs;
 use std::io::Read;
@@ -188,6 +193,19 @@ enum Statement {
     /// One included file. It starts in the including block's state, and
     /// that state comes back once it ends.
     Included(Vec<Statement>),
+    /// An `Include` that could not be read, where it stood.
+    Unread(Notice),
+}
+
+/// Whether the block being walked applies to the target.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Block {
+    Applies,
+    DoesNot,
+    /// A `Match` or unreadable `Host` line, or a block in a file one of
+    /// those includes: not evaluated, so its options are not applied, but
+    /// what it leaves unread may still concern the target.
+    Unknown,
 }
 
 /// How a host reaches its first hop.
@@ -215,6 +233,9 @@ pub struct ResolvedHost {
     pub named: bool,
     /// The first forward past `MAX_FORWARDS_PER_HOST`, if any.
     pub forwards_left_out: Option<Source>,
+    /// The first `Include` left unread in a block that may apply to this
+    /// host, see `ParsedConfig::host_name`.
+    pub include_unread: Option<Notice>,
 }
 
 impl ResolvedHost {
@@ -321,12 +342,12 @@ impl ParsedConfig {
     /// The options OpenSSH would apply to `ssh <target>`.
     pub fn resolve(&self, target: &str) -> ResolvedHost {
         let mut out = ResolvedHost::default();
-        let mut active = true;
+        let mut block = Block::Applies;
         let mut steps = 0;
         walk(
             &self.statements,
-            &mut active,
-            false,
+            &mut block,
+            Block::Applies,
             target,
             &mut out,
             &mut steps,
@@ -339,9 +360,19 @@ impl ParsedConfig {
     /// `alias`, or `alias` itself. One `ssh` would refuse is an error, as it is
     /// for `ssh`: dialling the alias instead could reach another machine
     /// through a DNS search domain, and a bad name must never reach a proxy
-    /// command.
+    /// command. For the same reason, with an `Include` left unread that may
+    /// apply to `alias` and no `HostName` found, the answer is unknown and an
+    /// error, unless `alias` is an IP address, which no search domain can turn
+    /// into another machine.
     pub(crate) fn host_name(&self, alias: &str) -> Result<String, String> {
-        let Some(value) = self.resolve(alias).host_name else {
+        let resolved = self.resolve(alias);
+        let Some(value) = resolved.host_name else {
+            if let Some(unread) = resolved.include_unread.filter(|_| !is_ip_literal(alias)) {
+                return Err(format!(
+                    "SSIX cannot tell where '{alias}' leads: {}: {}",
+                    unread.source, unread.message
+                ));
+            }
             return Ok(alias.to_string());
         };
         let refused =
@@ -386,7 +417,7 @@ impl ParsedConfig {
                         }
                     }
                     Statement::Included(children) => collect(children, seen, entries),
-                    Statement::Opaque | Statement::Directive(..) => {}
+                    Statement::Opaque | Statement::Directive(..) | Statement::Unread(_) => {}
                 }
             }
         }
@@ -397,12 +428,13 @@ impl ParsedConfig {
 }
 
 /// Apply `statements` for `target`, as `read_config_file_depth` does.
-/// `never_match` is OpenSSH's `SSHCONF_NEVERMATCH`: the file was included
-/// from a block that does not apply, so nothing in it can.
+/// `included_from` is the state of the block that included the file: one
+/// that does not apply is OpenSSH's `SSHCONF_NEVERMATCH`, nothing in the file
+/// can, and one not evaluated leaves every block in the file not evaluated.
 fn walk(
     statements: &[Statement],
-    active: &mut bool,
-    never_match: bool,
+    block: &mut Block,
+    included_from: Block,
     target: &str,
     out: &mut ResolvedHost,
     steps: &mut usize,
@@ -411,21 +443,36 @@ fn walk(
         *steps += 1;
         match statement {
             Statement::Host(patterns, _) => {
-                *active = !never_match && block_applies(patterns, target, steps);
-                if *active && patterns.iter().any(|p| !p.negated && p.text == target) {
+                *block = match included_from {
+                    Block::Applies if block_applies(patterns, target, steps) => Block::Applies,
+                    Block::Applies => Block::DoesNot,
+                    other => other,
+                };
+                if *block == Block::Applies
+                    && patterns.iter().any(|p| !p.negated && p.text == target)
+                {
                     out.named = true;
                 }
             }
-            Statement::Opaque => *active = false,
+            Statement::Opaque => {
+                if included_from != Block::DoesNot {
+                    *block = Block::Unknown;
+                }
+            }
             Statement::Directive(keyword, value) => {
-                if *active {
+                if *block == Block::Applies {
                     out.apply(*keyword, value);
                 }
             }
             Statement::Included(children) => {
-                let outer = *active;
-                walk(children, active, never_match || !outer, target, out, steps);
-                *active = outer;
+                let outer = *block;
+                walk(children, block, outer, target, out, steps);
+                *block = outer;
+            }
+            Statement::Unread(notice) => {
+                if *block != Block::DoesNot && out.include_unread.is_none() {
+                    out.include_unread = Some(notice.clone());
+                }
             }
         }
     }
@@ -611,8 +658,26 @@ pub fn host_name_of(alias: &str) -> Result<String, String> {
     let Some(home) = dirs::home_dir() else {
         return Ok(alias.to_string());
     };
-    ParsedConfig::read(&home.join(".ssh").join("config"), &home)
+    host_name_in(&home.join(".ssh").join("config"), &home, alias)
+}
+
+/// `host_name_of` with the file named. One that cannot be read changes
+/// nothing, as for `ssh`, which passes over a file it cannot open. One over
+/// the import's 1 MiB is passed over too, where `ssh` would read it.
+// shortcut: an oversized top-level config dials the alias; read it in full here if anyone has one.
+fn host_name_in(path: &Path, home: &Path, alias: &str) -> Result<String, String> {
+    ParsedConfig::read(path, home)
         .map_or_else(|_| Ok(alias.to_string()), |config| config.host_name(alias))
+}
+
+/// `10.0.0.5`, `::1`, `[::1]` or `fe80::1%en0`: dialled as it is, it
+/// reaches that address.
+fn is_ip_literal(host: &str) -> bool {
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    match host.split_once('%') {
+        Some((addr, zone)) => !zone.is_empty() && addr.parse::<std::net::Ipv6Addr>().is_ok(),
+        None => host.parse::<std::net::IpAddr>().is_ok(),
+    }
 }
 
 /// Copy `text`, putting `value`'s answer in place of each `%x` token. `%%` is a
@@ -658,18 +723,63 @@ pub fn expand_home(path: &str) -> String {
         .map_or_else(|| path.to_string(), |p| p.to_string_lossy().into_owned())
 }
 
+/// Why an `Include` path was not read. `Unset` names a variable that is not
+/// set: `ssh` warns, reads nothing from that path and goes on, so it hides
+/// nothing. `Unread` may hide options from the hosts its block applies to.
+#[derive(Debug)]
+enum Skipped {
+    Unset(String),
+    Unread(String),
+}
+
+/// `arg` of an `Include` line with `${VAR}` and `%d` (the home folder) put in
+/// place, in one pass as `ssh` does, with `lookup` reading the environment.
+/// The other tokens name the host being connected to, which a file read once
+/// for every host cannot know.
+fn expand_include_vars(
+    arg: &str,
+    home: &Path,
+    lookup: impl Fn(&str) -> Option<OsString>,
+) -> Result<String, Skipped> {
+    let token = |t: Option<char>| match t {
+        Some('d') => Ok(home.to_string_lossy().into_owned()),
+        Some(c) => Err(format!("the token %{c} is not supported")),
+        None => Err("it ends in a lone %".to_string()),
+    };
+    let mut out = String::new();
+    let mut rest = arg;
+    while let Some((literal, var)) = rest.split_once("${") {
+        out += &expand_tokens(literal, &token).map_err(Skipped::Unread)?;
+        let (name, after) = var
+            .split_once('}')
+            .ok_or_else(|| Skipped::Unread("a ${ is not closed".to_string()))?;
+        let value =
+            lookup(name).ok_or_else(|| Skipped::Unset(format!("${{{name}}} is not set")))?;
+        out += &value
+            .into_string()
+            .map_err(|_| Skipped::Unread(format!("${{{name}}} is not valid text")))?;
+        rest = after;
+    }
+    out += &expand_tokens(rest, &token).map_err(Skipped::Unread)?;
+    Ok(out)
+}
+
 /// The file names `arg` of an `Include` line stands for, in glob(3) order.
 /// `*` and `?` work in any path component and skip dotfiles unless the
 /// component starts with a dot; character classes are refused, not guessed.
-fn expand_include(arg: &str, home: &Path) -> Result<Vec<PathBuf>, String> {
+/// A `[` that a variable or the home folder brings in is matched as it is.
+fn expand_include(
+    arg: &str,
+    home: &Path,
+    lookup: impl Fn(&str) -> Option<OsString>,
+) -> Result<Vec<PathBuf>, Skipped> {
+    let unread = |why: &str| Skipped::Unread(why.to_string());
     if arg.contains(['[', ']']) {
-        return Err("character classes are not supported".to_string());
+        return Err(unread("character classes are not supported"));
     }
-    if uses_expansion(arg) {
-        return Err("tokens and environment variables are not supported".to_string());
-    }
+    let arg = &expand_include_vars(arg, home, lookup)?;
     let expanded =
-        expand_tilde(arg, home).ok_or_else(|| "~user paths are not supported".to_string())?;
+        expand_tilde(arg, home).ok_or_else(|| unread("~user paths are not supported"))?;
     // Joining an absolute path replaces what is before it.
     let anchored = home.join(".ssh").join(expanded);
     // `conf.d/*/` matches folders only, as in glob(3); the components drop the `/`.
@@ -705,7 +815,7 @@ fn expand_include(arg: &str, home: &Path) -> Result<Vec<PathBuf>, String> {
         if next.len() > MAX_FILES + 1 {
             // Folders cut here would drop their files without a word.
             if !last {
-                return Err("it matches too many folders".to_string());
+                return Err(unread("it matches too many folders"));
             }
             // More than the reader will open anyway; it reports the overflow.
             // It passes over folders without counting them, so they go first:
@@ -789,6 +899,16 @@ impl<'a> Reader<'a> {
         self.notice(at, message);
     }
 
+    /// An `Include` that could not be read: `left_out`, and connecting a
+    /// host its block may apply to refuses to guess past it.
+    fn include_left_out(&mut self, at: &Source, message: String, out: &mut Vec<Statement>) {
+        out.push(Statement::Unread(Notice {
+            source: at.clone(),
+            message: message.clone(),
+        }));
+        self.left_out(at, message);
+    }
+
     /// Read a regular file within the import's limits. The checks come
     /// before the open: an `Include` naming a FIFO must not hang the import
     /// and one naming `/dev/zero` must not fill the memory.
@@ -826,22 +946,28 @@ impl<'a> Reader<'a> {
         let real = canonical(path);
         if self.stack.contains(&real) {
             let shown = self.display(path);
-            self.left_out(
+            self.include_left_out(
                 at,
                 format!("Include of {shown} skipped: it would include itself"),
+                out,
             );
             return;
         }
         if depth >= MAX_INCLUDE_DEPTH {
             let shown = self.display(path);
-            self.left_out(
+            self.include_left_out(
                 at,
                 format!("Include of {shown} skipped: more than {MAX_INCLUDE_DEPTH} levels deep"),
+                out,
             );
             return;
         }
         match self.read_bytes(path) {
-            Err(why) => self.left_out(at, format!("Include skipped: {why}")),
+            // ssh reads nothing from a folder and `/dev/null` as empty, so they hide nothing.
+            Err(why) if fs::metadata(path).is_ok_and(|m| !m.is_file()) => {
+                self.left_out(at, format!("Include skipped: {why}"))
+            }
+            Err(why) => self.include_left_out(at, format!("Include skipped: {why}"), out),
             Ok(bytes) => {
                 self.stack.push(real);
                 let file = self.display(path);
@@ -881,24 +1007,27 @@ impl<'a> Reader<'a> {
                 }
                 "include" => {
                     match line.args {
-                        Err(why) => self.left_out(&at, format!("Include line ignored: {why}")),
+                        Err(why) => self.include_left_out(
+                            &at,
+                            format!("Include line ignored: {why}"),
+                            &mut out,
+                        ),
                         Ok(args) => {
+                            let seen_before = self.include_args_seen;
                             for arg in args {
                                 self.include_args_seen += 1;
                                 if self.include_args_seen > MAX_INCLUDE_ARGS {
-                                    if self.include_args_seen == MAX_INCLUDE_ARGS + 1 {
-                                        self.left_out(
-                                            &at,
-                                            format!(
-                                                "Include paths after the first {MAX_INCLUDE_ARGS} were not read"
-                                            ),
-                                        );
-                                    }
                                     continue;
                                 }
-                                match expand_include(&arg, self.home) {
-                                    Err(why) => self
+                                match expand_include(&arg, self.home, |name| std::env::var_os(name))
+                                {
+                                    Err(Skipped::Unset(why)) => self
                                         .left_out(&at, format!("Include of {arg} skipped: {why}")),
+                                    Err(Skipped::Unread(why)) => self.include_left_out(
+                                        &at,
+                                        format!("Include of {arg} skipped: {why}"),
+                                        &mut out,
+                                    ),
                                     Ok(paths) if paths.is_empty() => self
                                         .notice(&at, format!("Include of {arg} matched no files")),
                                     Ok(paths) => {
@@ -917,6 +1046,20 @@ impl<'a> Reader<'a> {
                                             self.include_file(&path, &at, depth, &mut out);
                                         }
                                     }
+                                }
+                            }
+                            if self.include_args_seen > MAX_INCLUDE_ARGS.max(seen_before) {
+                                // Every cut line leaves a marker; the first also a notice.
+                                let why = format!(
+                                    "Include paths after the first {MAX_INCLUDE_ARGS} were not read"
+                                );
+                                if seen_before <= MAX_INCLUDE_ARGS {
+                                    self.include_left_out(&at, why, &mut out);
+                                } else {
+                                    out.push(Statement::Unread(Notice {
+                                        source: at.clone(),
+                                        message: why,
+                                    }));
                                 }
                             }
                         }
@@ -1454,8 +1597,9 @@ mod tests {
             ("Include \"a\n", true),
             ("Include [ab]\n", true),
             ("Include ~bob/config\n", true),
-            ("Include ${HOME}/work/ssh.conf\n", true),
-            ("Include %d/work/ssh.conf\n", true),
+            ("Include ${SSIX_TEST_NEVER_SET}/work/ssh.conf\n", true),
+            ("Include %h/ssh.conf\n", true),
+            ("Include %d/work/ssh.conf\n", false),
             ("Include ~/.ssh\n", true),
             ("Include inner\n", true),
         ] {
@@ -1903,6 +2047,201 @@ mod tests {
         let config = ParsedConfig::parse_text(&lines, &home.0);
         let limit = |n: &&Notice| n.message.contains("Include paths after the first");
         assert_eq!(config.notices.iter().filter(limit).count(), 1);
+
+        // Every cut path may hold a host's `HostName`, not only the first.
+        let lines = "Include nothing-here/*\n".repeat(MAX_INCLUDE_ARGS);
+        let text = format!("{lines}Host other\n  Include empty\nHost web\n  Include empty\n");
+        let config = ParsedConfig::parse_text(&text, &home.0);
+        assert!(config.host_name("web").is_err());
+        assert_eq!(config.host_name("db").unwrap(), "db");
+    }
+
+    /// `ssh -G` reads `Include ${VAR}/work` and `Include %d/...`, so a host
+    /// named only there goes to its `HostName`, not to the alias.
+    #[test]
+    fn include_expands_environment_variables_and_the_home_token() {
+        let home = TempHome::new();
+        home.write("work/ssh.conf", "Host work-db\n  HostName 10.9.8.7\n");
+        home.write("other/ssh.conf", "Host other-db\n  HostName 10.9.8.8\n");
+        let folder = home.0.join("work").into_os_string();
+        let lookup = |name: &str| (name == "WORK").then(|| folder.clone());
+        let found = expand_include("${WORK}/ssh.conf", &home.0, lookup).unwrap();
+        assert_eq!(found, [home.0.join("work/ssh.conf")]);
+        let main = home.write(".ssh/config", "Include %d/other/ssh.conf\n");
+        let config = ParsedConfig::read(&main, &home.0).unwrap();
+        assert_eq!(config.host_name("other-db").unwrap(), "10.9.8.8");
+        assert!(config.notices.is_empty(), "{:?}", config.notices);
+    }
+
+    #[test]
+    fn include_vars_follow_ssh() {
+        let home = Path::new("/h");
+        let expand =
+            |arg: &str| expand_include_vars(arg, home, |name| (name == "V").then(|| "v%d".into()));
+        // A variable's value is not expanded again, and a bare `$` is literal.
+        assert_eq!(expand("${V}/%d/$x/%%").ok().unwrap(), "v%d//h/$x/%");
+        for (arg, why, unset) in [
+            ("${NOT_SET}/x", "${NOT_SET} is not set", true),
+            ("${V", "not closed", false),
+            ("%h/x", "%h is not supported", false),
+            ("x%", "lone %", false),
+        ] {
+            match expand(arg) {
+                Err(Skipped::Unset(got)) if unset => assert!(got.contains(why), "{arg}: {got}"),
+                Err(Skipped::Unread(got)) if !unset => assert!(got.contains(why), "{arg}: {got}"),
+                _ => panic!("{arg}"),
+            }
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_variable_that_is_not_text_is_named_as_such() {
+        use std::os::unix::ffi::OsStrExt;
+        let bytes = || Some(std::ffi::OsStr::from_bytes(b"\xff").to_os_string());
+        match expand_include_vars("${B}/x", Path::new("/h"), |_| bytes()) {
+            Err(Skipped::Unread(err)) => assert!(err.contains("not valid text"), "{err}"),
+            _ => panic!("not refused"),
+        }
+    }
+
+    /// A `[` in the home folder or a variable is part of the name, not a
+    /// character class; one written in the `Include` line is refused.
+    #[test]
+    fn a_bracket_from_an_expansion_is_matched_as_it_is() {
+        let temp = TempHome::new();
+        let home = temp.0.join("a[b]");
+        temp.write("a[b]/.ssh/work.conf", "Host db\n  HostName 10.9.8.7\n");
+        let main = temp.write(
+            "a[b]/.ssh/config",
+            "Include ~/.ssh/work.conf %d/.ssh/w*.conf\n",
+        );
+        let config = ParsedConfig::read(&main, &home).unwrap();
+        assert_eq!(config.host_name("db").unwrap(), "10.9.8.7");
+        assert!(config.notices.is_empty(), "{:?}", config.notices);
+        let lookup = |_: &str| Some(home.clone().into_os_string());
+        assert_eq!(
+            expand_include("${H}/.ssh/w?rk.conf", &home, lookup)
+                .ok()
+                .unwrap()
+                .len(),
+            1
+        );
+        assert!(matches!(
+            expand_include("~/.ssh/[w]ork.conf", &home, lookup),
+            Err(Skipped::Unread(_))
+        ));
+    }
+
+    /// An unread `Include` only stops the hosts its block may apply to: `ssh`
+    /// never reads one inside a `Host` block that does not match.
+    #[test]
+    fn an_unread_include_stops_only_the_hosts_its_block_may_apply_to() {
+        let home = TempHome::new();
+        let unread = "  Include %h.conf\n";
+        for (text, blocked) in [
+            (format!("Host work-*\n{unread}"), false),
+            (format!("Host *.example.com !home.*\n{unread}"), false),
+            (format!("Host home.*\n{unread}"), true),
+            (format!("Host *\n{unread}"), true),
+            (format!("Host web\n  User u\n{}", &unread[2..]), false),
+            (format!("{}Host web\n", &unread[2..]), true),
+            (format!("Match host work-*\n{unread}"), true),
+            (format!("Host \"unclosed\n{unread}"), true),
+        ] {
+            let main = home.write(".ssh/config", &text);
+            let config = ParsedConfig::read(&main, &home.0).unwrap();
+            let got = config.host_name("home.example.com");
+            assert_eq!(got.is_err(), blocked, "{text}: {got:?}");
+        }
+        // The same, one file down: a block in a file a `Match` includes is
+        // not evaluated, and one in a file a dead block includes is dead.
+        home.write(".ssh/inner", &format!("Host home.*\n{unread}"));
+        for (text, blocked) in [
+            ("Match all\n  Include inner\n", true),
+            ("Host work-*\n  Include inner\n", false),
+            ("Include inner\n", true),
+        ] {
+            let main = home.write(".ssh/config", text);
+            let config = ParsedConfig::read(&main, &home.0).unwrap();
+            let got = config.host_name("home.example.com");
+            assert_eq!(got.is_err(), blocked, "{text}: {got:?}");
+        }
+    }
+
+    /// `ssh` reads nothing from a folder named by an `Include` and goes on.
+    #[test]
+    fn a_literal_include_of_a_folder_does_not_stop_a_connection() {
+        let home = TempHome::new();
+        fs::create_dir_all(home.0.join(".ssh/conf.d")).unwrap();
+        let main = home.write(".ssh/config", "Include conf.d\n");
+        let config = ParsedConfig::read(&main, &home.0).unwrap();
+        assert!(config.unapplied, "the import still holds rows back");
+        assert_eq!(config.host_name("db").unwrap(), "db");
+    }
+
+    /// An unread `Include` may hold the host's `HostName`: dialling the alias
+    /// could reach another machine, so connecting refuses. A `HostName` found
+    /// elsewhere, a missing file, an unset variable, `/dev/null` (all of which
+    /// `ssh` passes over too) and a `Match` still connect as before.
+    #[test]
+    fn an_unread_include_stops_a_connection_that_found_no_host_name() {
+        let home = TempHome::new();
+        for text in [
+            "Include %h/work\n",
+            "Include a[bc]\n",
+            "Include ~other/x\n",
+            "Include config\n",
+        ] {
+            let main = home.write(
+                ".ssh/config",
+                &format!("{text}Host web\n  HostName 10.0.0.1\n"),
+            );
+            let config = ParsedConfig::read(&main, &home.0).unwrap();
+            let err = config.host_name("work-db").unwrap_err();
+            assert!(
+                err.contains("work-db") && err.contains("Include"),
+                "{text}: {err}"
+            );
+            assert_eq!(config.host_name("web").unwrap(), "10.0.0.1", "{text}");
+            // An address reaches that address whatever the file says.
+            assert_eq!(
+                config.host_name("192.0.2.4").unwrap(),
+                "192.0.2.4",
+                "{text}"
+            );
+            assert_eq!(config.host_name("::1").unwrap(), "::1", "{text}");
+            assert_eq!(
+                config.host_name("fe80::1%en0").unwrap(),
+                "fe80::1%en0",
+                "{text}"
+            );
+            assert!(config.host_name("10.0.0.1%en0").is_err(), "{text}");
+        }
+        for text in [
+            "Include nope\n",
+            "Match all\n  User u\n",
+            "Include ${SSIX_TEST_NEVER_SET}/work\n",
+            "Include /dev/null\n",
+        ] {
+            let main = home.write(".ssh/config", text);
+            let config = ParsedConfig::read(&main, &home.0).unwrap();
+            assert_eq!(config.host_name("work-db").unwrap(), "work-db", "{text}");
+        }
+    }
+
+    /// `ssh` passes over a `~/.ssh/config` it cannot open, so connecting
+    /// does too, and dials the alias as before.
+    #[test]
+    fn connecting_passes_over_a_config_it_cannot_read() {
+        let home = TempHome::new();
+        let path = home.0.join(".ssh/config");
+        assert_eq!(host_name_in(&path, &home.0, "db").unwrap(), "db");
+        fs::create_dir_all(&path).unwrap();
+        assert_eq!(host_name_in(&path, &home.0, "db").unwrap(), "db");
+        fs::remove_dir(&path).unwrap();
+        home.write(".ssh/config", "Host db\n  HostName 10.0.0.9\n");
+        assert_eq!(host_name_in(&path, &home.0, "db").unwrap(), "10.0.0.9");
     }
 
     #[test]

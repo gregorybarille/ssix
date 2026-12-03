@@ -78,10 +78,12 @@ interface TerminalsState {
 }
 
 export const useTerminalsStore = create<TerminalsState>((set, get) => {
-  // Unique per placeholder pane; a timestamp repeats within one millisecond.
+  // Unique per placeholder pane and per tab; a timestamp repeats within one
+  // millisecond, and Connect all opens many tabs in one.
   let placeholderSeq = 0;
+  let tabSeq = 0;
   const addSessionToNewTab = (session: TerminalSession): string => {
-    const tabId = `tab-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const tabId = `tab-${++tabSeq}`;
     set((state) => ({
       tabs: [...state.tabs, { id: tabId, mode: "single", panes: [session] }],
       activeTabId: tabId,
@@ -363,8 +365,11 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
     selectTabByIndex: (index) => {
       const tab = get().tabs[index];
       if (!tab) return;
-      useViewStore.getState().setView("terminals");
-      set({ activeTabId: tab.id });
+      // Only once the view changed: "Keep editing" leaves the tab as it was.
+      // A tab closed while "Discard changes?" was open is not selected.
+      useViewStore.getState().setView("terminals", () => {
+        if (get().tabs.some((t) => t.id === tab.id)) set({ activeTabId: tab.id });
+      });
     },
   };
 });

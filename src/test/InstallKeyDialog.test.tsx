@@ -495,6 +495,185 @@ describe("InstallKeyDialog", () => {
     // Host was provided so it should NOT be marked invalid.
     expect(host).toHaveAttribute("aria-invalid", "false");
   });
+
+  it("refuses a host the backend would refuse, under the Host field, without calling it", async () => {
+    render(<InstallKeyDialog open onOpenChange={() => {}} credentialId="c" defaultHost="h" defaultUsername="u" />);
+    const host = screen.getByLabelText(/^Host/i);
+    fireEvent.change(host, { target: { value: "-oProxyCommand=x" } });
+    fireEvent.change(screen.getByLabelText(/One-time Password/i), { target: { value: "x" } });
+    fireEvent.click(screen.getByTestId("install-key-submit"));
+    await waitFor(() => expect(host).toHaveAttribute("aria-invalid", "true"));
+    expect(host).toHaveAttribute("aria-describedby", "install-host-error");
+    expect(document.getElementById("install-host-error")).toHaveTextContent(/not start with - or #/);
+    expect(invoke).not.toHaveBeenCalled();
+    fireEvent.change(host, { target: { value: "ok.example" } });
+    expect(host).toHaveAttribute("aria-invalid", "false");
+  });
+
+  it("uses the form's alias, jump host and proxy only for the form's host", async () => {
+    vi.mocked(invoke).mockResolvedValue(undefined);
+    render(
+      <InstallKeyDialog
+        open
+        onOpenChange={() => {}}
+        credentialId="c"
+        defaultHost="web.example"
+        defaultPort={22}
+        defaultUsername="u"
+        hostKeyAlias="web-key"
+        jumpHost={{ host: "bastion", port: 22, credentialId: "j" }}
+        proxyCommand="nc %h %p"
+      />,
+    );
+    expect(screen.getByTestId("install-key-dialog")).toHaveTextContent("Goes through the jump host bastion:22");
+    expect(screen.queryByTestId("install-key-route-note")).toBeNull();
+
+    fireEvent.change(screen.getByLabelText(/^Host/i), { target: { value: "db.example" } });
+    expect(screen.getByTestId("install-key-dialog")).not.toHaveTextContent("Goes through the jump host");
+    expect(screen.getByTestId("install-key-route-note")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/One-time Password/i), { target: { value: "x" } });
+    fireEvent.click(screen.getByTestId("install-key-submit"));
+    await waitFor(() => expect(invoke).toHaveBeenCalled());
+    const input = (vi.mocked(invoke).mock.calls[0][1] as { input: Record<string, unknown> }).input;
+    expect(input).toMatchObject({ host: "db.example", host_key_alias: undefined, jump_host: undefined, proxy_command: undefined });
+    vi.mocked(invoke).mockReset();
+  });
+
+  const jumpProps = {
+    open: true,
+    onOpenChange: () => {},
+    credentialId: "c",
+    defaultPort: 22,
+    defaultUsername: "u",
+    hostKeyAlias: "web-key",
+    jumpHost: { host: "bastion", port: 2222, credentialId: "j" },
+  };
+
+  it("shows the route an install used, whatever the form becomes meanwhile", async () => {
+    let finish: (v: undefined) => void = () => {};
+    vi.mocked(invoke).mockImplementationOnce(() => new Promise((res) => { finish = res; }));
+    const view = render(<InstallKeyDialog {...jumpProps} defaultHost="web.example" />);
+    const dialog = screen.getByTestId("install-key-dialog");
+    fireEvent.change(screen.getByLabelText(/One-time Password/i), { target: { value: "x" } });
+    fireEvent.click(screen.getByTestId("install-key-submit"));
+    await screen.findByRole("button", { name: /Installing/i });
+
+    view.rerender(<InstallKeyDialog {...jumpProps} defaultHost="other.example" />);
+    expect(dialog).toHaveTextContent("Goes through the jump host bastion:2222");
+    expect(screen.queryByTestId("install-key-route-note")).toBeNull();
+    view.rerender(
+      <InstallKeyDialog {...jumpProps} defaultHost="other.example" jumpHost={{ host: "", port: 2222, credentialId: "j" }} />,
+    );
+    expect(dialog).toHaveTextContent("Goes through the jump host bastion:2222");
+
+    await act(async () => { finish(undefined); });
+    expect(screen.getByText("Public key installed successfully.")).toBeInTheDocument();
+    expect(dialog).toHaveTextContent("Goes through the jump host bastion:2222");
+    expect(screen.queryByTestId("install-key-route-note")).toBeNull();
+  });
+
+  it("refuses a retry through a jump host the form emptied meanwhile, without calling the backend", async () => {
+    let fail: (reason: string) => void = () => {};
+    vi.mocked(invoke).mockImplementationOnce(() => new Promise((_res, rej) => { fail = rej; }));
+    const view = render(<InstallKeyDialog {...jumpProps} defaultHost="web.example" />);
+    fireEvent.change(screen.getByLabelText(/One-time Password/i), { target: { value: "x" } });
+    fireEvent.click(screen.getByTestId("install-key-submit"));
+    await screen.findByRole("button", { name: /Installing/i });
+    view.rerender(
+      <InstallKeyDialog {...jumpProps} defaultHost="web.example" jumpHost={{ host: "", port: 2222, credentialId: "j" }} />,
+    );
+    await act(async () => { fail("auth failed"); });
+    expect(screen.getByTestId("install-key-dialog")).not.toHaveTextContent("Goes through the jump host");
+
+    fireEvent.click(screen.getByTestId("install-key-submit"));
+    await screen.findByText("The form's jump host is required");
+    expect(invoke).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses an install through a jump host without a credential, without calling the backend", async () => {
+    render(<InstallKeyDialog {...jumpProps} defaultHost="web.example" jumpHost={{ host: "bastion", port: 22, credentialId: "" }} />);
+    fireEvent.change(screen.getByLabelText(/One-time Password/i), { target: { value: "x" } });
+    fireEvent.click(screen.getByTestId("install-key-submit"));
+    await screen.findByText(/The form's jump host has no credential/);
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("refuses to follow the form while its port is in error", async () => {
+    render(<InstallKeyDialog {...jumpProps} defaultHost="web.example" formPortError="The form's Port: Port is required" />);
+    fireEvent.change(screen.getByLabelText(/One-time Password/i), { target: { value: "x" } });
+    fireEvent.click(screen.getByTestId("install-key-submit"));
+    await screen.findByText("The form's Port: Port is required");
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("shows only the last submit's errors, not an earlier install's", async () => {
+    let fail: (reason: string) => void = () => {};
+    vi.mocked(invoke)
+      .mockRejectedValueOnce("HOST_KEY_MISMATCH host=h port=22 fingerprint=SHA256:new\nThe key h:22 sent is not the one on record.")
+      .mockImplementationOnce(() => new Promise((_res, rej) => { fail = rej; }));
+    render(<InstallKeyDialog open onOpenChange={() => {}} credentialId="c" defaultHost="h" defaultUsername="u" />);
+    fireEvent.change(screen.getByLabelText(/One-time Password/i), { target: { value: "x" } });
+    fireEvent.click(screen.getByTestId("install-key-submit"));
+    await screen.findByTestId("install-key-trust-host-key");
+
+    fireEvent.change(screen.getByLabelText(/^Host/i), { target: { value: "-x" } });
+    fireEvent.click(screen.getByTestId("install-key-submit"));
+    expect(document.getElementById("install-host-error")).toBeInTheDocument();
+    expect(screen.queryByTestId("install-key-trust-host-key")).toBeNull();
+
+    fireEvent.change(screen.getByLabelText(/^Host/i), { target: { value: "h" } });
+    fireEvent.click(screen.getByTestId("install-key-submit"));
+    await screen.findByRole("button", { name: /Installing/i });
+    expect(screen.queryByTestId("install-key-trust-host-key")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    await act(async () => { fail("auth failed"); });
+    expect(screen.getByText("auth failed")).toBeInTheDocument();
+  });
+
+  it("does not call an empty Host another host than the form's", () => {
+    render(<InstallKeyDialog {...jumpProps} defaultHost="web.example" />);
+    fireEvent.change(screen.getByLabelText(/^Host/i), { target: { value: " " } });
+    expect(screen.queryByTestId("install-key-route-note")).toBeNull();
+  });
+
+  it("takes the form's host in another case for the form's host", async () => {
+    vi.mocked(invoke).mockResolvedValueOnce(undefined);
+    render(<InstallKeyDialog {...jumpProps} defaultHost="web.example" />);
+    fireEvent.change(screen.getByLabelText(/^Host/i), { target: { value: " Web.Example" } });
+    expect(screen.queryByTestId("install-key-route-note")).toBeNull();
+    fireEvent.change(screen.getByLabelText(/One-time Password/i), { target: { value: "x" } });
+    fireEvent.click(screen.getByTestId("install-key-submit"));
+    await waitFor(() => expect(invoke).toHaveBeenCalled());
+    const input = (vi.mocked(invoke).mock.calls[0][1] as { input: Record<string, unknown> }).input;
+    expect(input).toMatchObject({ host_key_alias: "web-key", jump_host: { host: "bastion", port: 2222, credential_id: "j" } });
+  });
+
+  it("after a failed install, keeps the password when the form only changed the host's case", async () => {
+    let fail: (reason: string) => void = () => {};
+    vi.mocked(invoke).mockImplementationOnce(() => new Promise((_res, rej) => { fail = rej; }));
+    const props = { open: true, onOpenChange: vi.fn(), credentialId: "cred-1", defaultUsername: "root" };
+    const view = render(<InstallKeyDialog {...props} defaultHost="server-a" />);
+    const password = screen.getByLabelText(/One-time Password/i);
+    fireEvent.change(password, { target: { value: "for-a" } });
+    fireEvent.click(screen.getByTestId("install-key-submit"));
+    await screen.findByRole("button", { name: /Installing/i });
+    view.rerender(<InstallKeyDialog {...props} defaultHost="Server-A" />);
+    await act(async () => { fail("auth failed"); });
+    await screen.findByText(/auth failed/);
+    expect(password).toHaveValue("for-a");
+    expect(screen.queryByTestId("install-key-target-notice")).toBeNull();
+  });
+
+  it("shows a port error and a host error together", () => {
+    render(<InstallKeyDialog open onOpenChange={() => {}} credentialId="c" defaultHost="h" defaultUsername="u" />);
+    fireEvent.change(screen.getByLabelText(/^Port/i), { target: { value: "99999" } });
+    fireEvent.change(screen.getByLabelText(/^Host/i), { target: { value: "-x" } });
+    // The port error disables Install; a submit that still gets through checks both fields.
+    fireEvent.submit(screen.getByTestId("install-key-submit").closest("form")!);
+    expect(document.getElementById("install-port-error")).toBeInTheDocument();
+    expect(document.getElementById("install-host-error")).toBeInTheDocument();
+    expect(invoke).not.toHaveBeenCalled();
+  });
 });
 
 /**

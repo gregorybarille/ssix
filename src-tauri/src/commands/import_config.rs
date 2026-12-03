@@ -2096,15 +2096,28 @@ mod tests {
     }
 
     #[test]
-    fn an_include_ssh_would_expand_holds_back_every_row() {
+    fn an_include_ssix_cannot_expand_holds_back_every_row() {
         in_data_dir(|f| {
-            // `ssh -G web` finds the ProxyJump in the file this names.
-            let preview = f.preview("Include ${HOME}/work/ssh.conf\nHost web\n  User u\n");
+            // `ssh -G web` may find a ProxyJump in the file this names.
+            let preview =
+                f.preview("Include ${SSIX_TEST_NEVER_SET}/work/ssh.conf\nHost web\n  User u\n");
             assert_all_held_back(&preview);
             assert!(preview
                 .notices
                 .iter()
-                .any(|n| n.message.contains("${HOME}/work/ssh.conf")));
+                .any(|n| n.message.contains("${SSIX_TEST_NEVER_SET}/work/ssh.conf")));
+        });
+    }
+
+    #[test]
+    fn an_include_with_the_home_token_is_read() {
+        in_data_dir(|f| {
+            f.home
+                .write("work/ssh.conf", "Host db\n  HostName 10.9.8.7\n  User u\n");
+            let preview = f.preview("Include %d/work/ssh.conf\nHost web\n  User u\n");
+            assert_none_held_back(&preview);
+            assert!(preview.notices.is_empty(), "{:?}", preview.notices);
+            item(&preview, "db");
         });
     }
 

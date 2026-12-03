@@ -387,3 +387,19 @@ describe("restarting a forward", () => {
     }
   });
 });
+
+describe("placeholder ids", () => {
+  it("differ for two attempts on one connection in the same millisecond", async () => {
+    const now = vi.spyOn(Date, "now").mockReturnValue(1);
+    onConnect = () => new Promise(() => {});
+    try {
+      void store().startForward(conn);
+      const first = store().sessions[0].sessionId;
+      await store().stopForward(first);
+      void store().startForward(conn);
+      expect(store().sessions[0].sessionId).not.toBe(first);
+    } finally {
+      now.mockRestore();
+    }
+  });
+});

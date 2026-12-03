@@ -33,6 +33,17 @@ const options = () =>
 const field = () => screen.getByRole("combobox", { name: "Folder" });
 
 describe("FolderPicker", () => {
+  it("leaves the arrows to an IME while it composes", () => {
+    render(<Harness />);
+    const composing = new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true, isComposing: true });
+    field().dispatchEvent(composing);
+    expect(composing.defaultPrevented).toBe(false);
+    fireEvent.keyDown(field(), { key: "ArrowDown", keyCode: 229 });
+    expect(field()).toHaveAttribute("aria-expanded", "false");
+    fireEvent.keyDown(field(), { key: "ArrowDown" });
+    expect(field()).toHaveAttribute("aria-expanded", "true");
+  });
+
   it("is closed until asked, and offers what matches the typed text", async () => {
     const user = userEvent.setup();
     render(<Harness />);

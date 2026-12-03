@@ -34,6 +34,9 @@ Notes left by the audit fixes of 2026-12-03:
 - A folder transfer adds one note per skipped name, with no cap: a tree with thousands of names that cannot be used sends thousands of notes in one event. Its progress also stops short of 100% when a folder is left out (its files stay in the totals), as it already did for skipped files. `sftp/transfer.rs` `Plan::skip_name`.
 - A Git Sync remote with a port and an `@` later in its path (`https://host:8443/team@x/r`) is shown and exported as `https://x/r`: it reads the same as a password holding `/` after digits, and hiding a password wins. Never passed to git. `git_sync.rs` `without_url_credentials`.
 - Two log lines identical to the millisecond (time, level, source and message) that straddle the moment the Logs view opens show once. Entries carry no id. `LogsView.tsx` `mergeSnapshot`.
+- A crash between claiming a backup name and writing it leaves a 0-byte `ssix-backup-*.zip`, listed as broken until deleted by hand. On Windows the rename over the claimed file can fail with access denied while another process holds it open (the same pattern as `data.json`). `backup.rs`.
+- Not reproduced (audit of 2026-12-03, round 3): a settings preview that keeps an old value after a change. Left as it is until a test shows it.
+- Without a `HostName`, a host stops when an `Include` that may apply to it is past the 64-file or 1 MiB limit; `ssh` would read it. `ssh_config.rs`.
 
 Notes left by the backlog fixes of 2026-12-03:
 
