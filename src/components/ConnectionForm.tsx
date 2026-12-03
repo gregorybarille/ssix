@@ -724,8 +724,34 @@ export function ConnectionForm({
           host: form.destination_host ?? "",
           port: portOf("destination_port", form.destination_port ?? 22),
         };
+  // A jump connection's install goes through its jump host, as its shell does.
+  const installJumpHost =
+    connectionType === "jump_shell"
+      ? {
+          host: form.gateway_host ?? "",
+          port: portOf("gateway_port", form.gateway_port ?? 22),
+          credentialId: form.gateway_credential_id ?? "",
+        }
+      : undefined;
+  const installRouteErrors = () => {
+    const errors: Partial<Record<FieldKey, string>> = {};
+    const checkHost = (key: FieldKey, label: string, value: string) => {
+      const error = hostError(label, value);
+      if (error) errors[key] = error;
+    };
+    if (connectionType === "direct") checkHost("host", "Host", installTarget.host);
+    else checkHost("destination_host", terms.targetHost, installTarget.host);
+    if (installJumpHost) checkHost("gateway_host", terms.hopHost, installJumpHost.host);
+    const alias = trimLikeRust(advanced.host_key_alias ?? "");
+    if (alias) checkHost("host_key_alias", "Host key alias", alias);
+    const proxyProblem = proxyCommandError(form.proxy_command ?? "");
+    if (proxyProblem) errors.proxy_command = proxyProblem;
+    return errors;
+  };
   const canInstallKey =
-    selectedCredential?.type === "ssh_key" && installTarget.host.trim().length > 0;
+    selectedCredential?.type === "ssh_key" &&
+    installTarget.host.trim().length > 0 &&
+    (!installJumpHost || (installJumpHost.host.trim().length > 0 && !!installJumpHost.credentialId));
   // The credential the install panel was opened for: picking another one in the
   // form must neither remount it mid-install nor show its result as the other's.
   const [installFor, setInstallFor] = useState<Credential | null>(null);
@@ -794,7 +820,16 @@ export function ConnectionForm({
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => setInstallFor(selectedCredential)}
+            onClick={() => {
+              // The route's fields are checked here, under each field, as a
+              // save would: the panel's own errors are for the install itself.
+              const errors = installRouteErrors();
+              if (Object.keys(errors).length > 0) {
+                setFieldErrors((errs) => ({ ...errs, ...errors }));
+                return;
+              }
+              setInstallFor(selectedCredential);
+            }}
           >
             <UploadCloud className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
             Install on remote
@@ -809,6 +844,9 @@ export function ConnectionForm({
               defaultHost={installTarget.host}
               defaultPort={installTarget.port}
               defaultUsername={installFor.username}
+              hostKeyAlias={advanced.host_key_alias}
+              jumpHost={installJumpHost}
+              proxyCommand={form.proxy_command}
             />
           )}
         </>

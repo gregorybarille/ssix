@@ -99,8 +99,72 @@ describe("the install panel of the connection form", () => {
     fireEvent.change(screen.getByTestId("connection-form-target-host"), {
       target: { value: "target.example" },
     });
+    // The install goes through the jump host, which signs in with its own credential.
+    expect(screen.queryByText("Install on remote")).toBeNull();
+    await pick("key-two", "connection-form-hop-credential");
     fireEvent.click(screen.getByText("Install on remote"));
     expect(screen.getByTestId("install-key-host")).toHaveValue("target.example");
+  });
+
+  it("on a jump connection, goes through the jump host and checks the key under the alias", async () => {
+    const { invoke } = await import("@tauri-apps/api/core");
+    vi.mocked(invoke).mockResolvedValue(undefined);
+    const jump = {
+      id: "j",
+      name: "J",
+      type: "jump_shell",
+      host: "target.example",
+      port: 22,
+      gateway_host: "bastion.example",
+      gateway_port: 2222,
+      gateway_credential_id: "k2",
+      destination_host: "target.example",
+      destination_port: 22,
+      credential_id: "k1",
+      host_key_alias: "target-key",
+      proxy_command: "nc %h %p",
+      tags: [],
+    } as Connection;
+    render(<ConnectionForm open connection={jump} {...props} />);
+    await act(async () => {});
+    fireEvent.click(screen.getByText("Install on remote"));
+    expect(screen.getByTestId("install-key-dialog")).toHaveTextContent(
+      "Goes through the jump host bastion.example:2222",
+    );
+    fireEvent.change(screen.getByTestId("install-key-password"), { target: { value: "pw" } });
+    await act(async () => { fireEvent.click(screen.getByTestId("install-key-submit")); });
+    expect(invoke).toHaveBeenCalledWith("ssh_install_public_key_by_credential", {
+      input: expect.objectContaining({
+        host: "target.example",
+        password: "pw",
+        host_key_alias: "target-key",
+        jump_host: { host: "bastion.example", port: 2222, credential_id: "k2" },
+        proxy_command: "nc %h %p",
+      }),
+    });
+    vi.mocked(invoke).mockReset();
+  });
+
+  it("checks the route's fields under each field before opening the panel", async () => {
+    const bad = {
+      ...connA,
+      type: "jump_shell",
+      gateway_host: "bastion example",
+      gateway_port: 22,
+      gateway_credential_id: "k2",
+      destination_host: "target.example",
+      destination_port: 22,
+      host_key_alias: "a b",
+      proxy_command: "nc %x",
+    } as Connection;
+    render(<ConnectionForm open connection={bad} {...props} />);
+    await act(async () => {});
+    fireEvent.click(screen.getByText("Install on remote"));
+    expect(screen.queryByTestId("install-key-dialog")).toBeNull();
+    expect(screen.getByLabelText("Host Key Alias")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByText(/Host key alias must be at most 255/)).toBeInTheDocument();
+    expect(screen.getByTestId("connection-form-proxy-command-error")).toHaveTextContent("%x");
+    expect(document.getElementById("gateway_host-error")).toHaveTextContent(/must be at most 255/);
   });
 
   it("keeps the host it started with while an install runs", async () => {
@@ -129,8 +193,8 @@ describe("the install panel of the connection form", () => {
     vi.mocked(invoke).mockReset();
   });
 
-  const pick = async (name: string) => {
-    fireEvent.keyDown(screen.getByTestId("connection-form-credential"), { key: "ArrowDown" });
+  const pick = async (name: string, testId = "connection-form-credential") => {
+    fireEvent.keyDown(screen.getByTestId(testId), { key: "ArrowDown" });
     await act(async () => {});
     const option = screen.getAllByRole("option").find((o) => o.textContent?.includes(name))!;
     await act(async () => { fireEvent.click(option); });

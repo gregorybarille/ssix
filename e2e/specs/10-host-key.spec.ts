@@ -14,20 +14,24 @@
  * and Ed25519 keys (`ssh-keygen -A`), and libssh2 on its own picks ECDSA.
  *
  * Exercises `src-tauri/src/known_hosts.rs`, the `ssh_trust_host_key`
- * command and the FailedTerminal trust action.
+ * command, the FailedTerminal trust action and the same action in the SCP
+ * dialog (shared with bulk SCP, script results and Install key).
  */
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { connect, createServer, type AddressInfo, type Server } from "node:net";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { waitForAppReady } from "../helpers/app.js";
 import { currentTestDataDir } from "../helpers/data-dir.js";
 import { TARGETS, waitForServers } from "../helpers/docker.js";
 import {
+  buttonInRow,
   click,
   closeAllTabs,
   connectToConnection,
   createPasswordCredential,
   createDirectConnection,
+  ensureConnectionRowsLayout,
   fill,
   navigateTo,
   waitForFailedTerminalError,
@@ -178,6 +182,44 @@ describe("Host-key verification", () => {
     const after = readFileSync(knownHosts, "utf8");
     expect(after.split("\n").filter((l) => l.startsWith("alias-10 "))).toHaveLength(1);
     for (const key of BOGUS_KEYS) expect(after).toContain(key);
+  });
+
+  it("shows a changed key in the SCP dialog, trusts it there, and the next upload goes through", async () => {
+    const knownHosts = knownHostsFile();
+    plantBogusHostKeys(knownHosts, TARGETS.a.host, TARGETS.a.sshPort);
+    const workDir = mkdtempSync(join(tmpdir(), "ssix-10-scp-"));
+    const local = join(workDir, `host-key-10-${Date.now()}.txt`);
+    writeFileSync(local, "trusted\n");
+    try {
+      await navigateTo("connections");
+      await ensureConnectionRowsLayout();
+      const row = await browser.$(sel.connectionRowByName("conn-10-a"));
+      await row.waitForExist({ timeout: 10_000 });
+      await row.moveTo();
+      await (await buttonInRow(row, '[data-testid^="scp-open-"]')).click();
+      await (await browser.$(sel.scpDialog)).waitForExist({ timeout: 10_000 });
+      await (await browser.$(sel.scpLocalPath)).setValue(local);
+      await (await browser.$(sel.scpRemotePath)).setValue("/tmp/");
+      await click(sel.scpUploadButton);
+
+      const error = await browser.$(sel.scpError);
+      await error.waitForExist({ timeout: 30_000 });
+      const text = await error.getText();
+      expect(text).toContain("SHA256:");
+      expect(text).not.toContain("HOST_KEY_MISMATCH");
+      await click(sel.scpTrustHostKey);
+      await (await browser.$(sel.scpTrustHostKeyDone)).waitForExist({ timeout: 10_000 });
+
+      await click(sel.scpUploadButton);
+      await (await browser.$(sel.scpStatus)).waitForExist({ timeout: 30_000 });
+      const after = readFileSync(knownHosts, "utf8");
+      for (const key of BOGUS_KEYS) expect(after).not.toContain(key);
+      const entry = knownHostsName(TARGETS.a.host, TARGETS.a.sshPort);
+      expect(after.split("\n").filter((l) => l.startsWith(`${entry} `))).toHaveLength(1);
+    } finally {
+      await browser.keys("Escape");
+      rmSync(workDir, { recursive: true, force: true });
+    }
   });
 
   // Every spec shares the file: later ones must not find server-a refused.

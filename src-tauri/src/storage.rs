@@ -662,6 +662,52 @@ mod tests {
         });
     }
 
+    /// A pinned agent key and a host key alias are fields builds stamping 1 do
+    /// not know. A file holding them is saved above 1, so those builds open it
+    /// read-only instead of saving over it without them.
+    #[test]
+    fn a_file_with_a_pinned_agent_key_or_host_key_alias_is_saved_above_version_1() {
+        test_support::with_isolated_data_dir(|| {
+            let mut data = AppData {
+                schema_version: 1,
+                ..AppData::default()
+            };
+            data.credentials.push(crate::models::Credential::new(
+                "agent".into(),
+                "me".into(),
+                crate::models::CredentialKind::Agent {
+                    key_fingerprint: Some("SHA256:abc".into()),
+                    key_comment: None,
+                },
+            ));
+            let mut connection = crate::models::Connection::new(
+                "web".into(),
+                "h".into(),
+                22,
+                None,
+                crate::models::ConnectionKind::Direct,
+            );
+            connection.host_key_alias = Some("web-alias".into());
+            data.connections.push(connection);
+            write_raw(&data);
+
+            assert!(persist_migrations().unwrap());
+            let raw = fs::read_to_string(get_data_path()).unwrap();
+            let stored: AppData = serde_json::from_str(&raw).unwrap();
+            assert!(
+                stored.schema_version > 1,
+                "saved at {}",
+                stored.schema_version
+            );
+            assert!(raw.contains("SHA256:abc") && raw.contains("web-alias"));
+
+            with_data_mut(|_| Ok(())).unwrap();
+            let stored: AppData =
+                serde_json::from_str(&fs::read_to_string(get_data_path()).unwrap()).unwrap();
+            assert!(stored.schema_version > 1);
+        });
+    }
+
     /// A file from a newer build is never rewritten by this one's startup.
     #[test]
     fn persist_migrations_leaves_a_newer_file_alone() {

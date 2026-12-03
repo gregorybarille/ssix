@@ -236,6 +236,37 @@ describe("ScriptsView", () => {
     expect(screen.getByTestId("script-run")).toHaveTextContent("Run on 2 hosts");
   });
 
+  it("offers to trust a changed host key on the card of that host", async () => {
+    respond({
+      get_scripts: () => [script],
+      begin_script_run: () => 1,
+      ssh_trust_host_key: () => null,
+      run_script: (args) =>
+        args!.connectionId === "b"
+          ? Promise.reject(
+              "Jump host db:22: HOST_KEY_MISMATCH host=db port=22 fingerprint=SHA256:new\nThe key db:22 sent is not the one on record.",
+            )
+          : ok(""),
+    });
+    renderInPanel(<ScriptsView />);
+    await screen.findByTestId("script-run-area");
+    fireEvent.click(screen.getByTestId("script-hosts-all"));
+    fireEvent.click(screen.getByTestId("script-run"));
+    await waitFor(() =>
+      expect(screen.getAllByTestId("script-result")[1]).toHaveAttribute("data-status", "error"),
+    );
+    const db = screen.getAllByTestId("script-result")[1];
+    expect(db).not.toHaveTextContent("HOST_KEY_MISMATCH");
+    expect(db).toHaveTextContent("SHA256:new");
+    fireEvent.click(within(db).getByTestId("script-result-trust-host-key"));
+    expect(await within(db).findByTestId("script-result-trust-host-key-done")).toBeInTheDocument();
+    expect(mockInvoke).toHaveBeenCalledWith("ssh_trust_host_key", {
+      host: "db",
+      port: 22,
+      fingerprint: "SHA256:new",
+    });
+  });
+
   it("cancels the hosts still running and keeps what finished", async () => {
     const pending: Record<string, (r: ScriptResult) => void> = {};
     respond({

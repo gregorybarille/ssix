@@ -49,12 +49,12 @@ therefore changes where an imported connection goes, as it does for `ssh`.
 | `IdentityFile` | An SSH key credential holding only the path |
 | `ProxyJump` | A jump host connection, when it is one hop SSIX can resolve |
 | `ProxyCommand` | The connection's proxy command |
+| `HostKeyAlias` | The connection's Host Key Alias, on the server it signs in to: the host, the target of a jump connection, the SSH server of a forward. A jump host's own `HostKeyAlias` has no field to go in: the row says so, and the jump host's key is checked under its host and port |
 | `LocalForward`, `RemoteForward`, `DynamicForward` | One forward connection each |
 | `Include` | Relative paths from `~/.ssh`, `~`, `*` and `?`, up to 16 levels deep. Files a pattern matches are read in the order of their whole path, as `ssh` does (`prod-eu/config` before `prod/config`). A `%` token or `${VAR}` is not expanded, so the file is not read (see below) |
 
-Every other directive is ignored, including `ForwardAgent`,
-`ClearAllForwardings` and `HostKeyAlias` (set a connection's Host Key Alias by
-hand after the import).
+Every other directive is ignored, including `ForwardAgent` and
+`ClearAllForwardings`.
 
 OpenSSH's rules apply as written. The first value of an option wins, reading
 top to bottom, so `Host *` defaults fill in only what is still unset, and a
@@ -82,7 +82,7 @@ does not make a host direct. `ProxyCommand none` does.
   and `%%` and refuses any other token, as the connection form does. A token whose
   host or user holds characters that are not safe in a command line is refused too.
   The preview expands the command with this host's real values to find out.
-- **Bad values**: a port that is not 1 to 65535, a host name holding shell
+- **Bad values**: a port that is not 1 to 65535, a host name or `HostKeyAlias` holding shell
   characters or starting with `-`, a line over 4096 bytes, an unbalanced quote,
   control characters, or text that is not UTF-8. An unreadable line takes the
   place of the option it holds, so the host is skipped instead of quietly
@@ -159,7 +159,7 @@ credential holds. A row that would need one because of a row above it says so.
 
 Connections are compared by destination: the kind, the hosts and ports, the proxy
 command, and who signs in, meaning each username with its key path or the SSH
-agent. Two hosts on one server with different keys are therefore two accounts, as
+agent. The Host Key Alias does not count. Two hosts on one server with different keys are therefore two accounts, as
 in the usual `github-work` and `github-personal`, and both are imported.
 
 The name does not count, so renaming an imported connection does not make it new.

@@ -13,6 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { localPathError as localPathRuleError } from "@/lib/formRules";
 import { submitWithoutReset } from "@/lib/formSubmit";
 import { useHoldScpTarget } from "@/store/useDialogsStore";
+import { ConnectError } from "./HostKeyChanged";
 
 interface ScpDialogProps {
   open: boolean;
@@ -236,7 +237,7 @@ export function ScpDialog({ open, onOpenChange, connection }: ScpDialogProps) {
               data-testid="scp-error"
               className="rounded-md bg-destructive/10 text-destructive text-sm px-3 py-2"
             >
-              {error}
+              <ConnectError error={error} testId="scp-trust-host-key" />
             </div>
           )}
 

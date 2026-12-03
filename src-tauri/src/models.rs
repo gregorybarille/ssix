@@ -682,7 +682,11 @@ pub struct AppData {
 /// - 1 — first explicit stamp. No data shape change vs v0; the
 ///   version is recorded so future migrations can branch on
 ///   "before/after this point" without ambiguity.
-pub const CURRENT_SCHEMA_VERSION: u32 = 1;
+/// - 2 — credentials can pin one agent key (`key_fingerprint`,
+///   `key_comment`) and connections can hold a `host_key_alias`. No
+///   migration: a v1 file is v2 as it stands. Raised so builds at 1 open
+///   a file holding these read-only rather than save over it without them.
+pub const CURRENT_SCHEMA_VERSION: u32 = 2;
 
 impl Default for AppData {
     fn default() -> Self {

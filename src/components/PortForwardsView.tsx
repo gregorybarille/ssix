@@ -1,13 +1,13 @@
 import { useMemo, useState } from "react";
 import { Connection, Credential, ForwardConnection } from "@/types";
-import { useTrustHostKey } from "@/hooks/useTrustHostKey";
 import { DEFAULT_BIND_ADDRESS } from "@/lib/bindAddress";
-import { parseHostKeyMismatch, type HostKeyMismatch } from "@/lib/hostKey";
+import { parseHostKeyMismatch } from "@/lib/hostKey";
 import { formatSize } from "@/lib/sftp";
 import { forwardEndpoint, hopTerms, isForwardConnection } from "@/lib/sshTerms";
 import { usePortForwardsStore } from "@/store/usePortForwardsStore";
 import { Button } from "./ui/button";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { HostKeyChanged } from "./HostKeyChanged";
 import {
   Cable,
   ChevronDown,
@@ -15,7 +15,6 @@ import {
   Copy,
   Pencil,
   Play,
-  ShieldAlert,
   Square,
   Trash2,
 } from "lucide-react";
@@ -69,45 +68,6 @@ function listenPortLabel(conn: ForwardConnection): string {
     case "dynamic_forward":
       return "SOCKS port";
   }
-}
-
-/**
- * The error of a forward whose SSH server shows another host key than the one
- * on record: what the backend says about it, and the way out a failed terminal
- * offers, since a forward opens no terminal to trust the key from.
- */
-function HostKeyChanged({
-  mismatch,
-  connectionId,
-  onTrusted,
-}: {
-  mismatch: HostKeyMismatch;
-  connectionId: string;
-  onTrusted: () => void;
-}) {
-  const { trusting, trustError, trust } = useTrustHostKey(mismatch, onTrusted);
-  return (
-    <>
-      <span className="block">{mismatch.message}</span>
-      <span className="block font-mono text-xs break-all">{mismatch.fingerprint}</span>
-      {trustError && (
-        <span className="block" role="alert">
-          {trustError}
-        </span>
-      )}
-      <Button
-        variant="destructive"
-        size="sm"
-        className="mt-2"
-        disabled={trusting}
-        onClick={() => void trust()}
-        data-testid={`forward-trust-host-key-${connectionId}`}
-      >
-        <ShieldAlert className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-        {trusting ? "Trusting…" : "Trust new host key"}
-      </Button>
-    </>
-  );
 }
 
 interface PortForwardsViewProps {
@@ -341,7 +301,7 @@ export function PortForwardsView({
                               {mismatch ? (
                                 <HostKeyChanged
                                   mismatch={mismatch}
-                                  connectionId={conn.id}
+                                  testId={`forward-trust-host-key-${conn.id}`}
                                   onTrusted={() => onConnect(conn)}
                                 />
                               ) : (

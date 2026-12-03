@@ -3,12 +3,15 @@
 //! - `generate_ssh_key`: creates an ed25519 keypair, optionally written to disk
 //!   under `~/.ssh/` or a user-supplied path, or kept inline (returned as text
 //!   only) so it can be stored in SSIX's secrets file.
-//! - `ssh_install_public_key`: opens a one-shot ssh2 password session to the
-//!   target host and idempotently appends a public key line to
+//! - `ssh_install_public_key_by_credential`: opens a one-shot ssh2 password
+//!   session to the target host (through its jump host, which signs in with its
+//!   own saved credential, and checking the host key under the connection's
+//!   alias) and idempotently appends a public key line to
 //!   `~/.ssh/authorized_keys` with the standard 700/600 permission setup.
 
 use crate::commands::blocking;
-use crate::ssh::{open_authenticated_session, AuthMethod, Endpoint};
+use crate::commands::ssh::resolve_endpoint;
+use crate::ssh::{open_authenticated_session_via, AuthMethod, Endpoint};
 use rand_core::OsRng;
 use serde::{Deserialize, Serialize};
 use ssh_key::{LineEnding, PrivateKey};
@@ -329,28 +332,105 @@ fn install_command(public_key: &str) -> String {
     )
 }
 
+/// The jump host an install goes through: signed in with its own saved
+/// credential, as a jump connection's shell is.
+#[derive(Debug, Deserialize)]
+pub struct InstallJumpHost {
+    pub host: String,
+    pub port: u16,
+    pub credential_id: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct InstallPublicKeyByCredentialInput {
+    pub credential_id: String,
+    pub host: String,
+    pub port: u16,
+    pub username: String,
+    pub password: String,
+    /// The connection's host key alias: the target's key is checked under it.
+    #[serde(default)]
+    pub host_key_alias: Option<String>,
+    /// The jump host of a jump connection. The password is the target's only.
+    #[serde(default)]
+    pub jump_host: Option<InstallJumpHost>,
+    /// The connection's proxy command: it reaches the jump host if there is
+    /// one, the target otherwise, as for a shell.
+    #[serde(default)]
+    pub proxy_command: Option<String>,
+}
+
+/// The jump host (if any) and target an install signs in to, as a shell on the
+/// same connection would.
+fn install_route(
+    input: &InstallPublicKeyByCredentialInput,
+) -> Result<(Option<Endpoint>, Endpoint), String> {
+    let alias = input
+        .host_key_alias
+        .as_deref()
+        .map(str::trim)
+        .filter(|a| !a.is_empty());
+    use crate::commands::connections::check_host;
+    if let Some(alias) = alias {
+        check_host("Host key alias", alias)?;
+    }
+    check_host("Host", &input.host)?;
+    let proxy = input
+        .proxy_command
+        .as_deref()
+        .map(str::trim)
+        .filter(|c| !c.is_empty());
+    if let Some(command) = proxy {
+        crate::proxy::validate(command)?;
+    }
+    let ports = std::iter::once(input.port).chain(input.jump_host.as_ref().map(|j| j.port));
+    if ports.into_iter().any(|p| p == 0) {
+        return Err("Port must be between 1 and 65535".to_string());
+    }
+    let target = Endpoint {
+        host: crate::ssh_config::host_name_of(&input.host)?,
+        port: input.port,
+        username: input.username.clone(),
+        auth: AuthMethod::Password(input.password.clone()),
+        proxy_command: None,
+        host_key_alias: None,
+    }
+    .recorded_as(alias);
+    let gateway = match &input.jump_host {
+        Some(jump) => {
+            check_host("Jump host", &jump.host)?;
+            Some(
+                resolve_endpoint(
+                    &crate::storage::load_data()?.credentials,
+                    &jump.host,
+                    jump.port,
+                    &jump.credential_id,
+                )?
+                .through(proxy),
+            )
+        }
+        None => None,
+    };
+    let target = if gateway.is_some() {
+        target
+    } else {
+        target.through(proxy)
+    };
+    Ok((gateway, target))
+}
+
 // Behind `ssh_install_public_key_by_credential`, which derives the public key
 // from the stored credential so the frontend never handles it.
-fn install_public_key_with_password(
-    host: &str,
-    port: u16,
-    username: &str,
-    password: &str,
+fn install_public_key(
+    input: &InstallPublicKeyByCredentialInput,
     public_key: &str,
 ) -> Result<(), String> {
     if public_key.trim().is_empty() {
         return Err("Public key is empty".to_string());
     }
 
-    let target = Endpoint {
-        host: crate::ssh_config::host_name_of(host)?,
-        port,
-        username: username.to_string(),
-        auth: AuthMethod::Password(password.to_string()),
-        proxy_command: None,
-        host_key_alias: None,
-    };
-    let session = open_authenticated_session(&target, 0, None)?;
+    let (gateway, target) = install_route(input)?;
+    let session = open_authenticated_session_via(gateway.as_ref(), &target, 0, None)?;
 
     let mut channel = session
         .channel_session()
@@ -379,15 +459,6 @@ fn install_public_key_with_password(
     Ok(())
 }
 
-#[derive(Debug, Deserialize)]
-pub struct InstallPublicKeyByCredentialInput {
-    pub credential_id: String,
-    pub host: String,
-    pub port: u16,
-    pub username: String,
-    pub password: String,
-}
-
 /// Derive the public key for a stored ssh_key credential and install it on
 /// the remote host. Convenience wrapper used by the frontend so it doesn't
 /// need to pass the public key text around.
@@ -397,13 +468,7 @@ pub async fn ssh_install_public_key_by_credential(
 ) -> Result<(), String> {
     blocking(move || {
         let public_key = derive_public_key_for_credential(&input.credential_id)?;
-        install_public_key_with_password(
-            &input.host,
-            input.port,
-            &input.username,
-            &input.password,
-            &public_key,
-        )
+        install_public_key(&input, &public_key)
     })
     .await
 }
@@ -881,5 +946,177 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         assert_eq!(parts(&derived), parts(&out.public_key));
+    }
+
+    /// A saved password credential, its secret in the secrets file.
+    fn saved_password_credential(username: &str, password: &str) -> String {
+        use crate::models::{Credential, CredentialKind, CredentialSecrets};
+        let credential = Credential::new(
+            "jump".into(),
+            username.into(),
+            CredentialKind::Password {
+                password: String::new(),
+            },
+        );
+        let id = credential.id.clone();
+        crate::keychain::replace_for_credential(
+            &id,
+            &CredentialSecrets {
+                password: Some(password.into()),
+                ..CredentialSecrets::default()
+            },
+        )
+        .unwrap();
+        crate::storage::with_data_mut(|data| {
+            data.credentials.push(credential);
+            Ok(())
+        })
+        .unwrap();
+        id
+    }
+
+    fn install_input(
+        jump_host: Option<InstallJumpHost>,
+        alias: Option<&str>,
+    ) -> InstallPublicKeyByCredentialInput {
+        InstallPublicKeyByCredentialInput {
+            credential_id: String::new(),
+            host: "10.0.0.5".into(),
+            port: 2200,
+            username: "deploy".into(),
+            password: "once".into(),
+            host_key_alias: alias.map(str::to_string),
+            jump_host,
+            proxy_command: None,
+        }
+    }
+
+    #[test]
+    fn an_install_takes_the_proxy_command_and_refuses_what_a_shell_would() {
+        crate::storage::test_support::with_isolated_data_dir(|| {
+            let jump_credential = saved_password_credential("ops", "jump-secret");
+            let jump = || InstallJumpHost {
+                host: "198.51.100.7".into(),
+                port: 2222,
+                credential_id: jump_credential.clone(),
+            };
+            let mut input = install_input(Some(jump()), None);
+            input.proxy_command = Some(" nc %h %p ".into());
+            let (gateway, target) = install_route(&input).unwrap();
+            assert_eq!(gateway.unwrap().proxy_command.as_deref(), Some("nc %h %p"));
+            assert_eq!(target.proxy_command, None);
+            input.jump_host = None;
+            let (_, target) = install_route(&input).unwrap();
+            assert_eq!(target.proxy_command.as_deref(), Some("nc %h %p"));
+
+            let refused = |input: InstallPublicKeyByCredentialInput| {
+                install_route(&input).map(|_| ()).unwrap_err()
+            };
+            let mut bad = install_input(None, None);
+            bad.proxy_command = Some("nc %x".into());
+            assert!(refused(bad).contains("%x"));
+            let mut bad = install_input(None, None);
+            bad.host = "a b".into();
+            assert!(refused(bad).starts_with("Host must be"));
+            let mut bad = install_input(Some(jump()), None);
+            bad.jump_host.as_mut().unwrap().host = "-oProxyCommand=x".into();
+            assert!(refused(bad).starts_with("Jump host must be"));
+            let mut bad = install_input(None, None);
+            bad.port = 0;
+            assert_eq!(refused(bad), "Port must be between 1 and 65535");
+        });
+    }
+
+    #[test]
+    fn an_install_checks_the_host_key_under_the_alias_and_signs_in_to_the_jump_host_with_its_credential(
+    ) {
+        crate::storage::test_support::with_isolated_data_dir(|| {
+            let jump_credential = saved_password_credential("ops", "jump-secret");
+            let input = install_input(
+                Some(InstallJumpHost {
+                    host: "198.51.100.7".into(),
+                    port: 2222,
+                    credential_id: jump_credential,
+                }),
+                Some(" db-key "),
+            );
+            let (gateway, target) = install_route(&input).unwrap();
+            assert_eq!(target.known_host(), ("db-key", 22));
+            assert_eq!(target.addr(), "10.0.0.5:2200");
+            assert!(matches!(&target.auth, AuthMethod::Password(p) if p == "once"));
+            let gateway = gateway.expect("a jump host");
+            assert_eq!(gateway.addr(), "198.51.100.7:2222");
+            assert_eq!(gateway.username, "ops");
+            assert!(matches!(&gateway.auth, AuthMethod::Password(p) if p == "jump-secret"));
+            assert_eq!(gateway.known_host(), ("198.51.100.7", 2222));
+
+            let (gateway, target) = install_route(&install_input(None, Some("  "))).unwrap();
+            assert!(gateway.is_none());
+            assert_eq!(target.known_host(), ("10.0.0.5", 2200));
+            let err = install_route(&install_input(None, Some("a b")))
+                .map(|_| ())
+                .unwrap_err();
+            assert!(err.contains("Host key alias"), "{err}");
+        });
+    }
+
+    /// Needs the docker fixtures: server-d is only reachable through server-b
+    /// (`docker/docker-compose.yml`). The key is removed again afterwards.
+    #[test]
+    #[ignore]
+    fn live_an_install_reaches_a_target_only_its_jump_host_can_reach() {
+        let jump_port: u16 = std::env::var("SSIX_PORT_PREFIX")
+            .map(|p| format!("{p}2"))
+            .unwrap_or_else(|_| "2202".into())
+            .parse()
+            .unwrap();
+        crate::storage::test_support::with_isolated_data_dir(|| {
+            let key = generate_ssh_key_sync(GenerateSshKeyInput {
+                storage: KeyStorage::Inline,
+                passphrase: None,
+                comment: Some("ssix-live-install-via-jump".into()),
+                name_hint: None,
+            })
+            .unwrap();
+            let jump = || InstallJumpHost {
+                host: "127.0.0.1".into(),
+                port: jump_port,
+                credential_id: saved_password_credential("userb", "passb"),
+            };
+            let input = InstallPublicKeyByCredentialInput {
+                credential_id: String::new(),
+                host: "server-d".into(),
+                port: 22,
+                username: "userd".into(),
+                password: "passd".into(),
+                host_key_alias: Some("ssix-live-d".into()),
+                jump_host: Some(jump()),
+                proxy_command: None,
+            };
+            install_public_key(&input, &key.public_key).unwrap();
+            // The target's key went on record under the alias, as a shell's does.
+            let known = std::fs::read_to_string(crate::known_hosts::known_hosts_path()).unwrap();
+            assert!(
+                known.lines().any(|l| l.starts_with("ssix-live-d ")),
+                "{known}"
+            );
+            assert!(!known.contains("server-d"), "{known}");
+
+            // The key now signs in, through the same jump host.
+            let (gateway, mut target) = install_route(&input).unwrap();
+            target.auth = AuthMethod::KeyMemory {
+                private_key: key.private_key.clone(),
+                passphrase: None,
+            };
+            let session = open_authenticated_session_via(gateway.as_ref(), &target, 0, None)
+                .expect("the installed key signs in");
+            let mut channel = session.channel_session().unwrap();
+            channel
+                .exec("sed -i '/ssix-live-install-via-jump/d' ~/.ssh/authorized_keys")
+                .unwrap();
+            let _ = channel.read_to_string(&mut String::new());
+            channel.wait_close().unwrap();
+            assert_eq!(channel.exit_status().unwrap(), 0);
+        });
     }
 }

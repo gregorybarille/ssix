@@ -30,6 +30,12 @@ every commit since the release before it.
 - **Trust a new host key from a port forward's row.** A forward whose SSH
   server changed its host key shows the fingerprint and a "Trust new host
   key" button, where before it showed a raw error with nothing to click. (#116)
+- **Trust a new host key from SCP, bulk SCP, a script's result and Install
+  key.** They show the fingerprint and a "Trust new host key" button, where
+  before they showed a raw `HOST_KEY_MISMATCH` error; trust it, then run the
+  action again.
+- **The ssh-config import reads `HostKeyAlias`** into the connection's Host Key
+  Alias.
 
 ### Security
 
@@ -57,8 +63,15 @@ every commit since the release before it.
 
 ### Fixed
 
-**Found by the audit of 2026-12-03**
+**Found by the audit of 2026-12-03, and backlog fixes**
 
+- Install key on a jump connection goes through the jump host, signed in with
+  its own credential, so a target reachable only through it works. It checks
+  the host key under the connection's Host Key Alias and uses the connection's
+  proxy command, as a shell does.
+- A pinned agent key or a Host Key Alias could be dropped if an older SSIX
+  saved the data file. The file's schema version is now 2, so older versions
+  (1.0.1 and later) open it read-only.
 - Closing a terminal after the network went silent, or losing a jump host,
   no longer leaves the SSH session behind in memory.
 - A Git Sync remote whose password has a `/` after digits

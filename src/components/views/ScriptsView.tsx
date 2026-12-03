@@ -10,6 +10,7 @@ import { ErrorBanner } from "../ui/error-banner";
 import { StatusIcon } from "../ui/status-icon";
 import { DeleteItemDialog, ItemRowActions } from "../ItemActions";
 import { ScriptForm } from "../ScriptForm";
+import { ConnectError } from "../HostKeyChanged";
 import { useScriptsStore } from "@/store/useScriptsStore";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { useEditorPanel } from "@/hooks/useEditorPanel";
@@ -342,7 +343,11 @@ function ScriptResultCard({ step }: { step: ScriptRunStep }) {
         </div>
       </header>
       <div className="p-3 space-y-2 text-xs">
-        {step.error && <p className="text-destructive break-words">{step.error}</p>}
+        {step.error && (
+          <div className="text-destructive break-words">
+            <ConnectError error={step.error} testId="script-result-trust-host-key" />
+          </div>
+        )}
         {result && (
           <>
             {result.stdout && (

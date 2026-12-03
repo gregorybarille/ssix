@@ -203,7 +203,7 @@ fn validate_look_and_args(f: &ConnectionFields) -> Result<(), String> {
 /// from reading as an option to a proxy command, and without a leading `#`,
 /// which known_hosts would read as a comment. The connection form makes the
 /// same check (`hostError` in `src/lib/host.ts`).
-fn check_host(label: &str, value: &str) -> Result<(), String> {
+pub(crate) fn check_host(label: &str, value: &str) -> Result<(), String> {
     if value.trim().is_empty() {
         return Err(format!("{label} is required"));
     }

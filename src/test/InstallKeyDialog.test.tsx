@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { InstallKeyDialog } from "../components/InstallKeyDialog";
 
@@ -78,6 +78,31 @@ describe("InstallKeyDialog", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: /Install/i }));
     await screen.findByText(/auth failed/);
+  });
+
+  it("offers to trust a changed host key, and trusting it does not install", async () => {
+    vi.mocked(invoke)
+      .mockRejectedValueOnce(
+        "HOST_KEY_MISMATCH host=h port=22 fingerprint=SHA256:new\nThe key h:22 sent is not the one on record.",
+      )
+      .mockResolvedValueOnce(undefined);
+    render(
+      <InstallKeyDialog open onOpenChange={() => {}} credentialId="cred-1" defaultHost="h" defaultUsername="u" />,
+    );
+    fireEvent.change(screen.getByLabelText(/One-time Password/i), { target: { value: "x" } });
+    fireEvent.click(screen.getByTestId("install-key-submit"));
+    const trust = await screen.findByTestId("install-key-trust-host-key");
+    expect(screen.queryByText(/HOST_KEY_MISMATCH/)).toBeNull();
+    expect(screen.getByText("SHA256:new")).toBeInTheDocument();
+    fireEvent.click(trust);
+    expect(await screen.findByTestId("install-key-trust-host-key-done")).toBeInTheDocument();
+    expect(vi.mocked(invoke)).toHaveBeenCalledWith("ssh_trust_host_key", {
+      host: "h",
+      port: 22,
+      fingerprint: "SHA256:new",
+    });
+    const installs = vi.mocked(invoke).mock.calls.filter(([c]) => c === "ssh_install_public_key_by_credential");
+    expect(installs).toHaveLength(1);
   });
 
   /*
@@ -356,7 +381,8 @@ describe("InstallKeyDialog", () => {
 
     fail("auth failed");
     await screen.findByText(/auth failed/);
-    expect(screen.getByLabelText(/^Host/i)).toHaveValue("server-b");
+    // The panel moves in the render after the failure lands.
+    await waitFor(() => expect(screen.getByLabelText(/^Host/i)).toHaveValue("server-b"));
     expect(password).toHaveValue("");
     expect(screen.getByTestId("install-key-target-notice")).toHaveTextContent(
       "The form now points at root@server-b:22. Type the password for it again.",
@@ -372,6 +398,21 @@ describe("InstallKeyDialog", () => {
         expect.objectContaining({ input: expect.objectContaining({ host: "server-b", password: "for-b" }) }),
       ),
     );
+  });
+
+  it("offers to trust a second changed key after the first was trusted", async () => {
+    vi.mocked(invoke)
+      .mockRejectedValueOnce("Jump host b: HOST_KEY_MISMATCH host=bastion port=22 fingerprint=SHA256:jump\nJump key changed.")
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce("HOST_KEY_MISMATCH host=target-key port=22 fingerprint=SHA256:target\nTarget key changed.");
+    render(<InstallKeyDialog open onOpenChange={() => {}} credentialId="c" defaultHost="h" defaultUsername="u" />);
+    fireEvent.change(screen.getByLabelText(/One-time Password/i), { target: { value: "x" } });
+    fireEvent.click(screen.getByTestId("install-key-submit"));
+    fireEvent.click(await screen.findByTestId("install-key-trust-host-key"));
+    await screen.findByTestId("install-key-trust-host-key-done");
+    await act(async () => { fireEvent.click(screen.getByTestId("install-key-submit")); });
+    await screen.findByText("SHA256:target");
+    expect(screen.getByTestId("install-key-trust-host-key")).toBeInTheDocument();
   });
 
   it("does not take a space added to the form's host during an install for another server", async () => {

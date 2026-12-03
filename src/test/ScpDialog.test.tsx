@@ -171,6 +171,36 @@ describe("ScpDialog", () => {
     expect(alert).toHaveAttribute("aria-live", "assertive");
   });
 
+  it("offers to trust a changed host key, without the machine marker, and then to try again", async () => {
+    vi.mocked(invoke)
+      .mockRejectedValueOnce(
+        "HOST_KEY_MISMATCH host=host port=22 fingerprint=SHA256:new\nThe key host:22 sent is not the one on record.",
+      )
+      .mockResolvedValueOnce(undefined);
+    render(
+      <ScpDialog
+        open
+        onOpenChange={vi.fn()}
+        connection={{ id: "c1", name: "prod", host: "host", port: 22, type: "direct" }}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText(/local path/i), { target: { value: "/tmp/x" } });
+    fireEvent.click(screen.getByRole("button", { name: /^upload$/i }));
+    const error = await screen.findByTestId("scp-error");
+    expect(error).not.toHaveTextContent("HOST_KEY_MISMATCH");
+    expect(error).toHaveTextContent("not the one on record");
+    expect(error).toHaveTextContent("SHA256:new");
+    fireEvent.click(screen.getByTestId("scp-trust-host-key"));
+    expect(await screen.findByTestId("scp-trust-host-key-done")).toHaveTextContent("Try again");
+    expect(invoke).toHaveBeenCalledWith("ssh_trust_host_key", {
+      host: "host",
+      port: 22,
+      fingerprint: "SHA256:new",
+    });
+    // A button in the form must not submit it: one upload only.
+    expect(vi.mocked(invoke).mock.calls.filter(([c]) => c === "scp_upload")).toHaveLength(1);
+  });
+
   /*
    * Audit-3 P2#7: the recursive toggle was a hand-rolled native
    * <input type="checkbox"> with `accent-primary`, which renders a
