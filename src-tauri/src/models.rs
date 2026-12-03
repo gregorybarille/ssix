@@ -477,6 +477,10 @@ fn default_color_scheme() -> String {
 pub const THEMES: [&str; 2] = ["dark", "light"];
 pub const OPEN_MODES: [&str; 3] = ["tab", "split_right", "split_down"];
 pub const FONT_SIZES: std::ops::RangeInclusive<u8> = 8..=32;
+/// What `save_settings` accepts for the reconnect and backup numbers.
+pub const RECONNECT_ATTEMPTS: std::ops::RangeInclusive<u8> = 1..=20;
+pub const BACKUP_INTERVAL_HOURS: std::ops::RangeInclusive<u32> = 1..=720;
+pub const BACKUP_KEEP: std::ops::RangeInclusive<u32> = 1..=100;
 
 fn default_theme() -> String {
     "dark".to_string()
@@ -512,9 +516,10 @@ const SIDEBAR_VIEW_ID_MAX: usize = 64;
 impl AppSettings {
     /// A stored layout this build cannot show (a hand edit, a newer build, or
     /// the folder tree on a list that has none) falls back to the plain list
-    /// instead of leaving a view with nothing to render. A theme, open mode or
-    /// font size `save_settings` would refuse falls back to its default too, so
-    /// it cannot block every later save. Returns whether any changed.
+    /// instead of leaving a view with nothing to render. Any other value
+    /// `save_settings` would refuse (a hand edit or an older build) falls back
+    /// to its default too, so it cannot block every later save. Returns whether
+    /// any changed.
     pub fn reset_unknown_choices(&mut self) -> bool {
         let mut any = false;
         let mut reset = |value: &mut String, known: &[&str], default: fn() -> String| {
@@ -532,9 +537,37 @@ impl AppSettings {
         reset(&mut self.tunnel_layout, &LIST_LAYOUTS, default_layout);
         reset(&mut self.theme, &THEMES, default_theme);
         reset(&mut self.default_open_mode, &OPEN_MODES, default_open_mode);
-        if !FONT_SIZES.contains(&self.font_size) {
-            self.font_size = default_font_size();
-            any = true;
+        use crate::commands::git_sync::{validate_git_branch, validate_git_remote};
+        use crate::commands::settings::{validate_keepalive_interval, validate_session_log_dir};
+        let defaults = Self::default();
+        let mut refused = |bad: bool| {
+            any |= bad;
+            bad
+        };
+        if refused(!FONT_SIZES.contains(&self.font_size)) {
+            self.font_size = defaults.font_size;
+        }
+        if refused(validate_keepalive_interval(self.keepalive_interval).is_err()) {
+            self.keepalive_interval = defaults.keepalive_interval;
+        }
+        if refused(!RECONNECT_ATTEMPTS.contains(&self.reconnect_max_attempts)) {
+            self.reconnect_max_attempts = defaults.reconnect_max_attempts;
+        }
+        if refused(!BACKUP_INTERVAL_HOURS.contains(&self.backup_interval_hours)) {
+            self.backup_interval_hours = defaults.backup_interval_hours;
+        }
+        if refused(!BACKUP_KEEP.contains(&self.backup_keep)) {
+            self.backup_keep = defaults.backup_keep;
+        }
+        if refused(validate_git_remote(&self.git_sync_remote).is_err()) {
+            self.git_sync_remote = defaults.git_sync_remote;
+        }
+        let bad_branch = |b: &String| !b.trim().is_empty() && validate_git_branch(b).is_err();
+        if refused(self.git_sync_branch.as_ref().is_some_and(bad_branch)) {
+            self.git_sync_branch = None;
+        }
+        if refused(validate_session_log_dir(self.session_log_dir.as_deref()).is_err()) {
+            self.session_log_dir = None;
         }
         any
     }

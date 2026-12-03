@@ -16,8 +16,8 @@ use super::transfer::{
     commit_upload, copy_stream, discard_upload, stage_upload, RemoteTarget, Stop,
 };
 use super::{
-    call_error, check_remote_path, path_string, refuse_forward, remote_name, safe_local_name,
-    same_stamp,
+    call_error, check_remote_path, open_channel, path_string, refuse_forward, remote_name,
+    safe_local_name, same_stamp,
 };
 use crate::commands::blocking;
 use crate::commands::ssh::{connect_session, find_connection};
@@ -166,13 +166,9 @@ fn create_private_file(path: &Path) -> io::Result<fs::File> {
 /// and that session, for its call limits.
 pub(super) fn open_sftp(connection_id: &str) -> Result<(Session, Sftp), String> {
     let (data, conn) = find_connection(connection_id)?;
-    refuse_forward(&conn)?;
+    refuse_forward(&conn, "Browsing files")?;
     let ssh = connect_session(&data, &conn, "Editing files")?;
-    ssh.session.set_timeout(CALL_TIMEOUT_MS);
-    let sftp = ssh
-        .session
-        .sftp()
-        .map_err(|e| format!("The server does not offer SFTP: {}", e.message()))?;
+    let sftp = open_channel(&ssh.session, CALL_TIMEOUT_MS)?;
     Ok((ssh.session, sftp))
 }
 

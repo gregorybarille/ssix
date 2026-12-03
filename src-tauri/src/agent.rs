@@ -335,7 +335,7 @@ fn cut_off_message(turned_down: usize, total: usize) -> String {
 }
 
 /// One SSH wire-format string and what follows it.
-fn ssh_string(data: &[u8]) -> Option<(&[u8], &[u8])> {
+pub(crate) fn ssh_string(data: &[u8]) -> Option<(&[u8], &[u8])> {
     let (len, rest) = data.split_first_chunk::<4>()?;
     let len = u32::from_be_bytes(*len) as usize;
     (rest.len() >= len).then(|| rest.split_at(len))

@@ -294,7 +294,7 @@ fn commit_in(
     }
 
     let commit = commit_snapshot(repo_path, message)?;
-    Ok(result(to_action_result(commit), Vec::new()))
+    Ok(result(commit, Vec::new()))
 }
 
 #[tauri::command]
@@ -410,7 +410,7 @@ fn sync_in(
 }
 
 /// The pathspec keeps whatever else the user has staged out of the commit.
-fn commit_snapshot(repo_path: &Path, message: &str) -> Result<GitOutput, String> {
+fn commit_snapshot(repo_path: &Path, message: &str) -> Result<GitSyncActionResult, String> {
     git(repo_path, &["commit", "-m", message, "--", EXPORT_DIR])
 }
 
@@ -503,7 +503,7 @@ const PLAIN_DIFF: &[&str] = &[
 
 /// `git status` of the snapshot folder. `--untracked-files=all` overrides a
 /// `status.showUntrackedFiles=no`, which would hide a first export.
-fn snapshot_status(repo_path: &Path) -> Result<GitOutput, String> {
+fn snapshot_status(repo_path: &Path) -> Result<GitSyncActionResult, String> {
     git(
         repo_path,
         &[
@@ -612,7 +612,11 @@ fn url_tracking_ref(branch: &str) -> String {
     format!("refs/ssix-sync/{}", branch)
 }
 
-fn fetch_remote(repo_path: &Path, remote: &str, branch: &str) -> Result<GitOutput, String> {
+fn fetch_remote(
+    repo_path: &Path,
+    remote: &str,
+    branch: &str,
+) -> Result<GitSyncActionResult, String> {
     if is_named_remote(repo_path, remote)? {
         return git(repo_path, &["fetch", remote]);
     }
@@ -739,13 +743,14 @@ fn without_url_credentials(remote: &str) -> String {
         return remote.to_string();
     };
     let authority = &rest[..rest.find('/').unwrap_or(rest.len())];
-    // `user:pa/ss@host`: no port is anything but digits, so a raw `/` sits
-    // in a password, and everything up to the last `@` goes.
-    let password_with_slash = authority
-        .rsplit_once(':')
-        .is_some_and(|(_, port)| !port.ends_with(']') && !port.bytes().all(|b| b.is_ascii_digit()));
+    // `user:pa/ss@host` or `user:2024/ss@host`: a raw `/` in a password cuts
+    // the authority short, so everything up to the last `@` goes. A port with
+    // an `@` later in the path reads the same; less of the URL is shown then,
+    // never a password. An authority that starts with an IPv6 address
+    // (`[::1]:8443`) has no user part, so no password.
+    let cut_short = authority.contains(':') && !authority.starts_with('[');
     let at = match authority.rfind('@') {
-        None if password_with_slash => rest.rfind('@'),
+        None if cut_short => rest.rfind('@'),
         found => found,
     };
     match at {
@@ -799,11 +804,6 @@ fn render_summary(data: &AppData) -> String {
     out
 }
 
-struct GitOutput {
-    stdout: String,
-    stderr: String,
-}
-
 /// How long one git command may run. A fetch or push of a snapshot takes a few
 /// seconds; git itself has no limit, so a server that stops answering would hold
 /// Sync until the app quits. Long enough for a first fetch of a large repository
@@ -814,11 +814,15 @@ const GIT_DEADLINE: Duration = Duration::from_secs(600);
 #[cfg(unix)]
 const GIT_STOP_GRACE: Duration = Duration::from_millis(500);
 
-fn git(repo_path: &Path, args: &[&str]) -> Result<GitOutput, String> {
+fn git(repo_path: &Path, args: &[&str]) -> Result<GitSyncActionResult, String> {
     git_within(repo_path, args, GIT_DEADLINE)
 }
 
-fn git_within(repo_path: &Path, args: &[&str], deadline: Duration) -> Result<GitOutput, String> {
+fn git_within(
+    repo_path: &Path,
+    args: &[&str],
+    deadline: Duration,
+) -> Result<GitSyncActionResult, String> {
     // For messages: an argument can be a remote URL holding a token.
     let command = || {
         args.iter()
@@ -890,7 +894,7 @@ fn git_within(repo_path: &Path, args: &[&str], deadline: Duration) -> Result<Git
     };
     let (stdout, stderr) = (text(stdout), text(stderr));
     if status.success() {
-        Ok(GitOutput { stdout, stderr })
+        Ok(GitSyncActionResult { stdout, stderr })
     } else {
         Err(format!("git {} failed: {}", command(), stderr.trim()))
     }
@@ -954,14 +958,7 @@ fn parse_status_path(line: &str) -> Option<String> {
     }
 }
 
-fn to_action_result(result: GitOutput) -> GitSyncActionResult {
-    GitSyncActionResult {
-        stdout: result.stdout,
-        stderr: result.stderr,
-    }
-}
-
-fn append_output(target: &mut String, result: &GitOutput) {
+fn append_output(target: &mut String, result: &GitSyncActionResult) {
     let next = [result.stdout.trim(), result.stderr.trim()]
         .into_iter()
         .filter(|part| !part.is_empty())
@@ -1022,10 +1019,14 @@ mod tests {
             ("https://user:tok@host/r.git", "https://host/r.git"),
             ("https://user:p@ss@host/r", "https://host/r"),
             ("https://user:pa/ss@host/r", "https://host/r"),
+            ("https://me:2024/Secret@host/r.git", "https://host/r.git"),
+            // Reads the same as the line above: less of the URL, never a password.
+            ("https://host:8443/team@x/r", "https://x/r"),
             ("https://host:8443/r.git", "https://host:8443/r.git"),
             ("https://host/team@x/r.git", "https://host/team@x/r.git"),
             ("https://[::1]/team@x/r", "https://[::1]/team@x/r"),
             ("https://[::1]:8443/r", "https://[::1]:8443/r"),
+            ("https://[::1]:8443/team@x/r", "https://[::1]:8443/team@x/r"),
             ("ssh://git@host/r.git", "ssh://host/r.git"),
             ("git@host:r.git", "git@host:r.git"),
             ("origin", "origin"),
@@ -1095,7 +1096,7 @@ mod tests {
         let mut output = String::new();
         append_output(
             &mut output,
-            &GitOutput {
+            &GitSyncActionResult {
                 stdout: "ok".into(),
                 stderr: "warn".into(),
             },
@@ -1269,8 +1270,7 @@ mod tests {
         );
         let started = Instant::now();
         let err = git_within(&fixture.repo, &["ls-remote", &url], Duration::from_secs(1))
-            .err()
-            .expect("it cannot have an answer");
+            .expect_err("it cannot have an answer");
         assert!(err.contains("did not finish within 1 seconds"), "{err}");
         assert!(
             started.elapsed() < Duration::from_secs(20),
@@ -1307,8 +1307,7 @@ mod tests {
         };
         let asked = ["-c", "alias.ask=!head -c1 </dev/tty", "ask"];
         let err = git_within(&fixture.repo, &asked, Duration::from_secs(3))
-            .err()
-            .expect("there is no terminal to read");
+            .expect_err("there is no terminal to read");
         assert!(!err.contains("did not finish"), "{err}");
     }
 

@@ -276,9 +276,13 @@ export function CredentialForm({
 
       // Required-field preflight: collect all problems at once so the
       // user sees every issue inline instead of one-at-a-time.
+      const takenNames = useCredentialsStore
+        .getState()
+        .credentials.filter((c) => c.id !== credential?.id)
+        .map((c) => c.name);
       const newFieldErrors = credentialFieldErrors(
         { name, username, type: credType, keySource, privateKeyPath, privateKey, agentKey },
-        { keepSecrets },
+        { keepSecrets, takenNames },
       );
       if (Object.keys(newFieldErrors).length > 0) {
         setFieldErrors(newFieldErrors);
@@ -368,7 +372,12 @@ export function CredentialForm({
               aria-describedby={fieldErrors.name ? "cred-name-error" : undefined}
             />
             {fieldErrors.name && (
-              <p id="cred-name-error" role="alert" className="text-xs text-destructive">
+              <p
+                id="cred-name-error"
+                role="alert"
+                className="text-xs text-destructive"
+                data-testid="credential-form-name-error"
+              >
                 {fieldErrors.name}
               </p>
             )}

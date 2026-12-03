@@ -421,6 +421,32 @@ fn live_closing_a_session_on_a_full_socket_ends_it_at_once() {
     });
 }
 
+/// Closing the pane after the network went silent: the socket still takes the
+/// close, but no reply comes, and libssh2 then refuses to free the session
+/// (about 80 KB a pane) unless the socket is shut.
+#[test]
+#[ignore]
+fn live_closing_a_session_on_a_silent_network_frees_it() {
+    let target = Target::from_env();
+    with_isolated_data_dir(|| {
+        let relay = Relay::start(&target.endpoint);
+        let OpenShell {
+            session,
+            mut channel,
+            ..
+        } = shell_through(&relay, &target, 0);
+        relay.set_mode(RELAY_FROZEN);
+        close_shell(&mut channel, wake::fd_of(&session));
+        drop(channel);
+        // SAFETY: the channel is gone and `session` is forgotten right after,
+        // so nothing uses the freed handle.
+        let freed = unsafe { libssh2_sys::libssh2_session_free(&mut *session.raw()) };
+        std::mem::forget(session);
+        relay.set_mode(RELAY_CUT);
+        assert_eq!(freed, 0, "libssh2 kept the session");
+    });
+}
+
 /// Fill the session's socket behind libssh2's back, with bytes the relay is told
 /// to drop so that the encrypted stream it carries stays intact. Returns how many
 /// to give [`Relay::discard_up`].

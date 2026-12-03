@@ -345,6 +345,16 @@ fn decode_method_list(list: &CStr) -> String {
         .collect()
 }
 
+/// `username` for libssh2, which reads it up to its first NUL.
+fn c_username(username: &str) -> Result<CString, ssh2::Error> {
+    CString::new(username).map_err(|_| {
+        ssh2::Error::new(
+            ssh2::ErrorCode::Session(raw::LIBSSH2_ERROR_INVAL),
+            "the username contains a NUL byte",
+        )
+    })
+}
+
 /// The authentication methods the server still accepts for `username`, comma
 /// separated. Empty when it just accepted the "none" request this sends.
 ///
@@ -352,12 +362,7 @@ fn decode_method_list(list: &CStr) -> String {
 /// any server can send.
 pub(crate) fn userauth_list(session: &Session, username: &str) -> Result<String, ssh2::Error> {
     let username_len = username.len() as c_uint;
-    let username = CString::new(username).map_err(|_| {
-        ssh2::Error::new(
-            ssh2::ErrorCode::Session(raw::LIBSSH2_ERROR_INVAL),
-            "the username contains a NUL byte",
-        )
-    })?;
+    let username = c_username(username)?;
     with_session(session, |locked| {
         // SAFETY: the session is locked and the username is valid for the call.
         let list =
@@ -389,12 +394,7 @@ pub(crate) fn userauth_publickey<F>(
 where
     F: FnMut(&[u8]) -> Option<Vec<u8>>,
 {
-    let username = CString::new(username).map_err(|_| {
-        ssh2::Error::new(
-            ssh2::ErrorCode::Session(raw::LIBSSH2_ERROR_INVAL),
-            "the username contains a NUL byte",
-        )
-    })?;
+    let username = c_username(username)?;
     let mut closure = &mut sign as *mut F as *mut c_void;
     let rc = with_session(session, |locked| {
         // SAFETY: the session is locked; the username and key are valid for

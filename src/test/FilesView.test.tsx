@@ -135,6 +135,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 describe("FilesView", () => {
@@ -423,6 +424,39 @@ describe("changing files", () => {
         { target: { side: "remote", session_id: "s1" }, dir: "/home/me", name: " new " },
       ]),
     );
+  });
+
+  it("refuses on this computer what Windows cannot store, as the backend does there", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
+    await show();
+    fireEvent.click(screen.getByTestId("files-mkdir-local"));
+    const input = await screen.findByTestId("files-name-input");
+    for (const typed of ["a\\b", "C:evil", "a*b", 'a"b', "a<b", "a|b", "a?b", "end.", "end ", "CON", "con.txt", "lpt1.log", "Nul"]) {
+      fireEvent.change(input, { target: { value: typed } });
+      fireEvent.click(screen.getByTestId("files-name-submit"));
+      expect(await screen.findByTestId("files-name-error")).toHaveTextContent(
+        `"${typed}" is not a valid name on this system`,
+      );
+    }
+    expect(calls("sftp_mkdir")).toEqual([]);
+    // A name that only looks reserved.
+    fireEvent.change(input, { target: { value: "console" } });
+    fireEvent.click(screen.getByTestId("files-name-submit"));
+    await waitFor(() =>
+      expect(calls("sftp_mkdir")).toEqual([{ target: { side: "local" }, dir: "/work", name: "console" }]),
+    );
+  });
+
+  it.each([
+    ["Linux", "Mozilla/5.0 (X11; Linux x86_64)", "local"],
+    ["Windows", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", "remote"],
+  ] as const)("takes a Windows-reserved name on %s for the %s side", async (_os, ua, side) => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(ua);
+    await show();
+    fireEvent.click(screen.getByTestId(`files-mkdir-${side}`));
+    fireEvent.change(await screen.findByTestId("files-name-input"), { target: { value: "CON:x" } });
+    fireEvent.click(screen.getByTestId("files-name-submit"));
+    await waitFor(() => expect(calls("sftp_mkdir")).toHaveLength(1));
   });
 
   it("does not rename a name submitted unchanged", async () => {

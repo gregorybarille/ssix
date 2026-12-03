@@ -1,4 +1,8 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+
+/** How many mounted forms hold unsaved changes. */
+let dirtyForms = 0;
+export const unsavedFormCount = () => dirtyForms;
 
 /**
  * Generic unsaved-changes guard for dialog-style forms.
@@ -19,11 +23,17 @@ import { useCallback, useRef, useState } from "react";
  * A successful save closes the form directly, not through `requestClose`,
  * so it never asks.
  *
- * Window-level beforeunload protection is intentionally not added: this
- * runs inside Tauri (no browser tab to close) and the in-app guard is
- * sufficient.
+ * Closing the window asks too while any form is dirty (`unsavedFormCount`,
+ * read by `CloseWindowGuard`).
  */
 export function useUnsavedChangesGuard(dirty: boolean) {
+  useEffect(() => {
+    if (!dirty) return;
+    dirtyForms++;
+    return () => {
+      dirtyForms--;
+    };
+  }, [dirty]);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const pendingCloseRef = useRef<(() => void) | null>(null);
 

@@ -39,13 +39,17 @@ describe("BackupsList", () => {
     respond({
       list_backups: () => ({
         dir: "/home/me/.ssix/backups",
-        backups: [backup("ssix-backup-b.zip", { reason: "automatic" }), backup("ssix-backup-a.zip")],
+        backups: [
+          backup("ssix-backup-b.zip", { reason: "automatic" }),
+          backup("ssix-backup-a.zip", { size: 3 * 1024 ** 3 }),
+        ],
       }),
     });
     render(<BackupsList />);
     const rows = await screen.findAllByTestId("backup-row");
     expect(rows).toHaveLength(2);
     expect(within(rows[0]).getByText(/Automatic · 2.0 KB/)).toBeInTheDocument();
+    expect(within(rows[1]).getByText(/Manual · 3.0 GB/)).toBeInTheDocument();
     expect(screen.getByText("/home/me/.ssix/backups")).toBeInTheDocument();
   });
 

@@ -80,7 +80,8 @@ export function TagGroupGrid({
     itemCount: groups.length,
     onActivate: (index) => {
       const group = groups[index];
-      if (group) onConnectAll(group);
+      // As the disabled Connect-all button: forwards alone have nothing to open.
+      if (group?.connections.some(isBulkActionable)) onConnectAll(group);
     },
     orientation: "grid",
   });

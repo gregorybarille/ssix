@@ -19,8 +19,8 @@ use super::browse::{
     remote_entry_name,
 };
 use super::{
-    call_error, check_remote_path, join_remote, path_string, refuse_forward, remote_parent,
-    safe_local_name, temp_name, validate_name, MAX_DEPTH,
+    call_error, check_remote_path, join_remote, open_channel, path_string, refuse_forward,
+    remote_parent, safe_local_name, temp_name, validate_name, MAX_DEPTH,
 };
 use crate::commands::blocking;
 use crate::commands::scripts::connect_unless_cancelled;
@@ -30,6 +30,7 @@ use crate::logs::log_local;
 use dashmap::{DashMap, DashSet};
 use serde::{Deserialize, Serialize};
 use ssh2::{FileStat, OpenFlags, OpenType, Session, Sftp};
+use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 use std::fs;
 use std::io::{ErrorKind, Read, Write};
@@ -58,9 +59,10 @@ const GROW_UNDER: Duration = Duration::from_millis(500);
 /// A chunk this slow means the link got worse, so go back towards `CHUNK_BYTES`.
 const SHRINK_OVER: Duration = Duration::from_secs(2);
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(100);
-/// How long one SFTP call may take during a transfer. A link that cannot move a
-/// chunk in this time (about 35 kbit/s) counts as dead. A cancel waits for the
-/// call in progress, so a stalled link can hold it up this long.
+/// How long one SFTP call may take during a transfer, and while browsing. A
+/// link that cannot move a chunk in this time (about 35 kbit/s) counts as dead.
+/// A cancel waits for the call in progress, so a stalled link can hold it up
+/// this long.
 pub(crate) const CALL_TIMEOUT_MS: u32 = 30_000;
 /// For the calls that end a file, since a server can be slow to flush a big one.
 const FINISH_TIMEOUT_MS: u32 = 60_000;
@@ -206,7 +208,7 @@ fn validate_input(input: &TransferInput) -> Result<(), String> {
 pub(super) fn start_transfer(input: TransferInput, emit: Emit) -> Result<String, String> {
     validate_input(&input)?;
     let (_, conn) = find_connection(&input.connection_id)?;
-    refuse_forward(&conn)?;
+    refuse_forward(&conn, "Browsing files")?;
     let id = uuid::Uuid::new_v4().to_string();
     let cancel = Arc::new(AtomicBool::new(false));
     TRANSFERS.insert(id.clone(), cancel.clone());
@@ -344,11 +346,7 @@ fn open_session(input: &TransferInput, cancel: &AtomicBool) -> Result<TransferSe
     .ok_or(Stop::Cancelled)?;
     #[cfg(test)]
     LOGINS.fetch_add(1, Ordering::SeqCst);
-    ssh.session.set_timeout(CALL_TIMEOUT_MS);
-    let sftp = ssh
-        .session
-        .sftp()
-        .map_err(|e| format!("The server does not offer SFTP: {}", e.message()))?;
+    let sftp = open_channel(&ssh.session, CALL_TIMEOUT_MS)?;
     Ok(TransferSession {
         connection_id: input.connection_id.clone(),
         sftp,
@@ -512,6 +510,7 @@ impl<'a> Run<'a> {
         self.bytes_total = plan.bytes;
         self.files_total = plan.files;
         self.skipped = plan.skipped;
+        self.notes.extend(plan.notes.iter().cloned());
         self.report();
     }
 
@@ -625,14 +624,35 @@ struct Plan {
     bytes: u64,
     files: u64,
     skipped: u64,
+    /// Why some of `skipped` were left out.
+    notes: Vec<String>,
 }
 
 impl Plan {
+    /// Leave out an entry of the folder `rel` whose name cannot be used
+    /// `there`, saying so with the name made printable.
+    fn skip_name(&mut self, rel: &str, name: &std::ffi::OsStr, there: &str) {
+        self.skipped += 1;
+        let name = name.to_string_lossy().escape_debug().to_string();
+        self.notes.push(format!(
+            "{} was skipped: its name cannot be used {there}",
+            join_rel(rel, &name)
+        ));
+    }
+
     fn add_file(&mut self, rel: String, size: u64, mode: Option<u32>) {
         self.items.push(PlanItem::File { rel, mode });
         self.bytes += size;
         self.files += 1;
     }
+}
+
+/// Whether `rel` is inside the folder `dir` (not `dir` itself).
+fn is_under(rel: &str, dir: &str) -> bool {
+    dir.is_empty()
+        || rel
+            .strip_prefix(dir)
+            .is_some_and(|rest| rest.starts_with('/'))
 }
 
 fn join_rel(rel: &str, name: &str) -> String {
@@ -765,7 +785,7 @@ fn walk_local(
         let entry = entry.map_err(|e| format!("Could not read {}: {}", dir.display(), e))?;
         let file_name = entry.file_name();
         let Some(name) = file_name.to_str().filter(|n| validate_name(n).is_ok()) else {
-            plan.skipped += 1;
+            plan.skip_name(rel, &file_name, "on the server");
             continue;
         };
         // `DirEntry::metadata` describes a symlink itself.
@@ -824,7 +844,7 @@ fn walk_remote(
         // These names become files on this machine, so one a server made up
         // to reach outside the target folder stops here.
         let Some(name) = name.to_str().filter(|n| safe_local_name(n)) else {
-            plan.skipped += 1;
+            plan.skip_name(rel, name.as_os_str(), "on this computer");
             continue;
         };
         let child = join_rel(rel, name);
@@ -851,23 +871,33 @@ fn walk_remote(
 }
 
 /// Go through a plan in order on either side: `ensure_dir` says where a folder
-/// is and whether it had to be created, `copy_file` whether it copied the file
-/// or left it out, and `seal` gives a created folder its final mode once
+/// is and whether it had to be created, or `None` when it left the folder out
+/// (what it holds goes with it), `copy_file` whether it copied the file or
+/// left it out, and `seal` gives a created folder its final mode once
 /// everything is in.
 fn carry_out<'a, P>(
     run: &mut Run<'a>,
     plan: &Plan,
-    ensure_dir: impl Fn(&str, Option<u32>) -> Result<(P, bool), Stop>,
+    mut ensure_dir: impl FnMut(&mut Run<'a>, &str, Option<u32>) -> Result<Option<(P, bool)>, Stop>,
     mut copy_file: impl FnMut(&mut Run<'a>, &str, Option<u32>) -> Result<bool, Stop>,
     seal: impl Fn(&P, u32) -> Result<(), String>,
 ) -> Result<(), Stop> {
     run.begin(plan);
     let mut to_seal = Vec::new();
+    // A folder's entries follow it in the plan, so one prefix is enough.
+    let mut left_out: Option<&str> = None;
     for item in &plan.items {
         run.check()?;
+        let (PlanItem::Dir { rel, .. } | PlanItem::File { rel, .. }) = item;
+        if left_out.is_some_and(|dir| is_under(rel, dir)) {
+            continue;
+        }
         match item {
             PlanItem::Dir { rel, mode } => {
-                let (path, created) = ensure_dir(rel, *mode)?;
+                let Some((path, created)) = ensure_dir(run, rel, *mode)? else {
+                    left_out = Some(rel);
+                    continue;
+                };
                 if created {
                     to_seal.extend(lacks_owner_bits(*mode).map(|source| (path, source)));
                 }
@@ -940,40 +970,60 @@ fn upload_plan(
     run: &mut Run<'_>,
     replace: bool,
 ) -> Result<(), Stop> {
-    let mut clashes = CaseClashes::new(plan);
+    let clashes = RefCell::new(CaseClashes::new(plan));
     let taken = |target_is_dir| Stop::Conflict {
         target: target.to_string(),
         target_is_dir,
     };
+    // The spelling this upload wrote, when something at `path` may be that
+    // entry under the name `rel`, which differs from it only by case.
+    let twin_of = |rel: &str, path: &str| -> Result<Option<String>, String> {
+        let Some(first) = clashes.borrow().twin_of(rel).map(str::to_string) else {
+            return Ok(None);
+        };
+        let found = missing_or(sftp.lstat(Path::new(path)))
+            .map_err(|e| call_error("Could not read", path, &e))?
+            .is_some();
+        Ok((found && !listed_exactly(sftp, target, rel)?).then_some(first))
+    };
     carry_out(
         run,
         plan,
-        |rel, mode| {
+        |run, rel, mode| {
             let path = remote_under(target, rel);
-            let created = ensure_remote_dir(sftp, &path, mode)?;
+            let Some(created) = ensure_remote_dir(sftp, &path, mode)? else {
+                // Folders of one name merge; a file in the way stops the upload.
+                let Some(first) = twin_of(rel, &path)? else {
+                    return Err(Stop::Failed(format!("{} is in the way of a folder", path)));
+                };
+                run.skipped += 1;
+                run.notes.push(format!(
+                    "{rel} was skipped with what it holds: the server took it for {first}, which differs only by case"
+                ));
+                return Ok(None);
+            };
             if rel.is_empty() && !created && !replace {
                 return Err(taken(true));
             }
-            Ok((path, created))
+            clashes.borrow_mut().record(rel);
+            Ok(Some((path, created)))
         },
         |run, rel, mode| {
             let local = local_under(source, rel);
             let mut file = fs::File::open(&local)
                 .map_err(|e| format!("Could not read {}: {}", local.display(), e))?;
             let path = remote_under(target, rel);
+            if let Some(first) = twin_of(rel, &path)? {
+                run.skipped += 1;
+                run.notes.push(format!(
+                    "{rel} was skipped: the server took it for {first}, which differs only by case"
+                ));
+                return Ok(false);
+            }
             let destination = RemoteTarget::resolve(sftp, &path)?;
             let place_new = rel.is_empty() && !replace;
             if place_new && destination.existing.is_some() {
                 return Err(taken(false));
-            }
-            if let Some(first) = clashes.written_as(rel, destination.existing.is_some()) {
-                if !listed_exactly(sftp, target, rel)? {
-                    run.skipped += 1;
-                    run.notes.push(format!(
-                        "{rel} was skipped: the server took it for {first}, which differs only by case"
-                    ));
-                    return Ok(false);
-                }
             }
             let staged = stage_upload(
                 session,
@@ -990,18 +1040,18 @@ fn upload_plan(
             } else {
                 commit_upload(session, sftp, &staged, &destination)?;
             }
-            clashes.record(rel);
+            clashes.borrow_mut().record(rel);
             Ok(true)
         },
         |path, source| seal_remote_dir(sftp, path, source),
     )
 }
 
-/// Files of an upload whose names differ only by case, which a server on a Mac
-/// or Windows disk takes for one file. SFTP gives no inode to tell, so when
-/// something is found at such a name after the other was written, the folder's
-/// listing decides: a server that folds case lists only the first spelling.
-/// Only those names cost a listing.
+/// Entries of an upload whose names differ only by case, which a server on a
+/// Mac or Windows disk takes for one entry. SFTP gives no inode to tell, so
+/// when something is found at such a name after the other was written, the
+/// folder's listing decides: a server that folds case lists only the first
+/// spelling. Only those names cost a listing.
 struct CaseClashes {
     watched: std::collections::HashSet<String>,
     /// The spelling written, by its lowercase form.
@@ -1013,11 +1063,10 @@ impl CaseClashes {
         let mut seen = std::collections::HashSet::new();
         let mut watched = std::collections::HashSet::new();
         for item in &plan.items {
-            if let PlanItem::File { rel, .. } = item {
-                let folded = rel.to_lowercase();
-                if !seen.insert(folded.clone()) {
-                    watched.insert(folded);
-                }
+            let (PlanItem::Dir { rel, .. } | PlanItem::File { rel, .. }) = item;
+            let folded = rel.to_lowercase();
+            if !seen.insert(folded.clone()) {
+                watched.insert(folded);
             }
         }
         Self {
@@ -1026,17 +1075,18 @@ impl CaseClashes {
         }
     }
 
-    /// The other spelling this upload wrote, when something `exists` at `rel`
-    /// and may be that file.
-    fn written_as(&self, rel: &str, exists: bool) -> Option<&str> {
+    /// The other spelling of `rel` this upload wrote, if any.
+    fn twin_of(&self, rel: &str) -> Option<&str> {
         let first = self.written.get(&rel.to_lowercase())?;
-        (exists && first != rel).then_some(first.as_str())
+        (first != rel).then_some(first.as_str())
     }
 
     fn record(&mut self, rel: &str) {
         let folded = rel.to_lowercase();
         if self.watched.contains(&folded) {
-            self.written.insert(folded, rel.to_string());
+            self.written
+                .entry(folded)
+                .or_insert_with(|| rel.to_string());
         }
     }
 }
@@ -1089,7 +1139,7 @@ fn unattended(
             "info",
             "scp",
             format!(
-                "Left {} symlink(s) or special entries out of a folder",
+                "Left {} entries out of a folder (symlinks, special files or names that cannot be used)",
                 run.skipped
             ),
         );
@@ -1130,17 +1180,18 @@ pub(crate) fn download_unattended(
     })
 }
 
-/// Make sure a folder is there, and say whether it had to be created. One
-/// that exists keeps its mode, as a replaced file does.
-fn ensure_remote_dir(sftp: &Sftp, path: &str, mode: Option<u32>) -> Result<bool, String> {
+/// Make sure a folder is there, and say whether it had to be created, or
+/// `None` when something else is in the way. One that exists keeps its mode,
+/// as a replaced file does.
+fn ensure_remote_dir(sftp: &Sftp, path: &str, mode: Option<u32>) -> Result<Option<bool>, String> {
     match missing_or(sftp.stat(Path::new(path)))
         .map_err(|e| call_error("Could not read", path, &e))?
     {
-        Some(stat) if stat.is_dir() => Ok(false),
-        Some(_) => Err(format!("{} is in the way of a folder", path)),
+        Some(stat) if stat.is_dir() => Ok(Some(false)),
+        Some(_) => Ok(None),
         None => sftp
             .mkdir(Path::new(path), mode.map_or(0o755, new_folder_mode) as i32)
-            .map(|()| true)
+            .map(|()| Some(true))
             .map_err(|e| call_error("Could not create", path, &e)),
     }
 }
@@ -1574,27 +1625,46 @@ fn download_plan(
     target: &Path,
     run: &mut Run<'_>,
 ) -> Result<(), Stop> {
-    let mut written = Written::default();
+    let written = RefCell::new(Written::default());
     carry_out(
         run,
         plan,
-        |rel, mode| {
+        |run, rel, mode| {
             let path = local_under(target, rel);
-            let created = ensure_local_dir(&path, mode)?;
-            Ok((path, created))
+            let Some(created) = ensure_local_dir(&path, mode)? else {
+                // Folders of one name merge; a file in the way stops the download.
+                if written.borrow().left_out(run, rel, &path, true) {
+                    return Ok(None);
+                }
+                return Err(Stop::Failed(format!(
+                    "{} is in the way of a folder",
+                    path.display()
+                )));
+            };
+            written.borrow_mut().record(rel, &path);
+            Ok(Some((path, created)))
         },
         |run, rel, mode| {
+            let local = local_under(target, rel);
+            if written.borrow().left_out(run, rel, &local, false) {
+                return Ok(false);
+            }
             let remote_path = remote_under(source, rel);
             let mut remote = sftp
                 .open(Path::new(&remote_path))
                 .map_err(|e| call_error("Could not read", &remote_path, &e))?;
-            let destination = local_target(&local_under(target, rel))?;
-            let copied = written.download(run, rel, &destination, mode, &mut remote);
+            let destination = local_target(&local)?;
+            // The download syncs its folders once it is complete.
+            let copied = stage_and_rename(&destination, mode, |file| {
+                copy_stream_growing(&mut remote, file, &mut |n| run.on_chunk(n))
+            });
             // Closing `remote` is the tidying here.
             if copied.is_err() {
                 limit_tidying(session);
             }
-            copied
+            copied?;
+            written.borrow_mut().record(rel, &destination);
+            Ok(true)
         },
         |path, source| seal_local_dir(path, source),
     )?;
@@ -1611,14 +1681,15 @@ fn download_plan(
     Ok(())
 }
 
-/// Make sure a folder is there, and say whether it had to be created. One
-/// that exists keeps its mode, as a replaced file does.
-fn ensure_local_dir(path: &Path, mode: Option<u32>) -> Result<bool, String> {
+/// Make sure a folder is there, and say whether it had to be created, or
+/// `None` when something else is in the way. One that exists keeps its mode,
+/// as a replaced file does.
+fn ensure_local_dir(path: &Path, mode: Option<u32>) -> Result<Option<bool>, String> {
     if path.is_dir() {
-        return Ok(false);
+        return Ok(Some(false));
     }
     if fs::symlink_metadata(path).is_ok() {
-        return Err(format!("{} is in the way of a folder", path.display()));
+        return Ok(None);
     }
     let mut builder = fs::DirBuilder::new();
     builder.recursive(true);
@@ -1631,7 +1702,7 @@ fn ensure_local_dir(path: &Path, mode: Option<u32>) -> Result<bool, String> {
     let _ = mode;
     builder
         .create(path)
-        .map(|()| true)
+        .map(|()| Some(true))
         .map_err(|e| format!("Could not create {}: {}", path.display(), e))
 }
 
@@ -1687,37 +1758,36 @@ fn file_id(path: &Path) -> Option<FileId> {
     path.exists().then(|| path.to_string_lossy().to_lowercase())
 }
 
-/// The files a download has written so far, and the name each came from.
+/// The files and folders a download has written so far, and the name each
+/// came from.
 #[derive(Default)]
 struct Written(HashMap<FileId, String>);
 
 impl Written {
-    /// Copy `source` to `destination`, unless this download already wrote that
-    /// very file under another name: replacing it would lose the first one, so
-    /// it is skipped and said why. Returns whether it copied.
-    fn download(
-        &mut self,
-        run: &mut Run<'_>,
-        rel: &str,
-        destination: &Path,
-        mode: Option<u32>,
-        source: &mut dyn Read,
-    ) -> Result<bool, Stop> {
-        if let Some(first) = file_id(destination).and_then(|id| self.0.get(&id)) {
-            run.skipped += 1;
-            run.notes.push(format!(
-                "{rel} was skipped: it differs from {first} only by case here"
-            ));
-            return Ok(false);
+    /// Whether this download already wrote what is at `path` under another
+    /// name: replacing it would lose the first one, so `rel` is skipped (a
+    /// `folder` with what it holds) and a note says why.
+    fn left_out(&self, run: &mut Run<'_>, rel: &str, path: &Path, folder: bool) -> bool {
+        // Any other name of the same file: case, Unicode normalization (`café`
+        // twice on APFS) or a link already in the target folder.
+        let Some(first) = file_id(path).and_then(|id| self.0.get(&id)) else {
+            return false;
+        };
+        let holds = if folder { " with what it holds" } else { "" };
+        let why = if first.to_lowercase() == rel.to_lowercase() {
+            format!("it differs from {first} only by case here")
+        } else {
+            format!("it is the same file here as {first}")
+        };
+        run.skipped += 1;
+        run.notes.push(format!("{rel} was skipped{holds}: {why}"));
+        true
+    }
+
+    fn record(&mut self, rel: &str, path: &Path) {
+        if let Some(id) = file_id(path) {
+            self.0.entry(id).or_insert_with(|| rel.to_string());
         }
-        // The download syncs its folders once it is complete.
-        stage_and_rename(destination, mode, |file| {
-            copy_stream_growing(source, file, &mut |n| run.on_chunk(n))
-        })?;
-        if let Some(id) = file_id(destination) {
-            self.0.insert(id, rel.to_string());
-        }
-        Ok(true)
     }
 }
 
@@ -1782,6 +1852,25 @@ fn sync_folder(dir: &Path) {
     let _ = dir;
 }
 
+/// Hand a file's data to the disk before its rename. On macOS `sync_all` is
+/// `F_FULLFSYNC`, which also empties the drive's own cache: about 5 ms a file,
+/// most of a download of small files. Plain `fsync` there hands the data to the
+/// drive, as `fsync` does on Linux.
+fn flush_file(file: &fs::File) -> std::io::Result<()> {
+    #[cfg(target_os = "macos")]
+    {
+        use std::os::fd::AsRawFd;
+        // SAFETY: the descriptor stays open as long as `file` does.
+        if unsafe { libc::fsync(file.as_raw_fd()) } == 0 {
+            Ok(())
+        } else {
+            Err(std::io::Error::last_os_error())
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    file.sync_all()
+}
+
 /// [`write_partial`] without syncing the folder, for a caller that syncs it
 /// once for many files.
 fn stage_and_rename<F>(target: &Path, mode: Option<u32>, fill: F) -> Result<(), Stop>
@@ -1824,7 +1913,7 @@ where
         })?;
     }
     fill(&mut file)?;
-    file.sync_all()
+    flush_file(&file)
         .map_err(|e| format!("Could not finish writing {}: {}", target.display(), e))?;
     drop(file);
     fs::rename(&staged, target)
@@ -1958,19 +2047,97 @@ mod tests {
         let cancel = AtomicBool::new(false);
         let mut run = Run::new("t", &cancel, Arc::new(|_| {}));
         let mut written = Written::default();
-        for (rel, body) in [("Makefile", "first"), ("makefile", "second")] {
-            let destination = local_target(&tmp.0.join(rel)).unwrap();
-            written
-                .download(&mut run, rel, &destination, None, &mut body.as_bytes())
-                .unwrap();
-        }
-        assert_eq!(entries_of(&tmp.0), ["Makefile"]);
-        assert_eq!(fs::read_to_string(tmp.0.join("Makefile")).unwrap(), "first");
-        assert_eq!(run.skipped, 1);
+        let makefile = tmp.0.join("Makefile");
+        fs::write(&makefile, "first").unwrap();
+        written.record("Makefile", &makefile);
+        assert!(written.left_out(&mut run, "makefile", &tmp.0.join("makefile"), false));
+        // A folder whose twin is a file, and a file whose twin is a folder.
+        let docs = tmp.0.join("docs");
+        fs::write(&docs, "").unwrap();
+        written.record("docs", &docs);
+        assert!(written.left_out(&mut run, "Docs", &tmp.0.join("Docs"), true));
+        let src = tmp.0.join("Src");
+        fs::create_dir(&src).unwrap();
+        written.record("Src", &src);
+        assert!(written.left_out(&mut run, "src", &tmp.0.join("src"), false));
+        // Any other name for something written: `café` in NFD after NFC on
+        // APFS, or a link the target folder already held.
+        assert!(written.left_out(&mut run, "other", &makefile, false));
+        assert_eq!(run.skipped, 4);
         assert_eq!(
             run.notes,
-            ["makefile was skipped: it differs from Makefile only by case here"]
+            [
+                "makefile was skipped: it differs from Makefile only by case here",
+                "Docs was skipped with what it holds: it differs from docs only by case here",
+                "src was skipped: it differs from Src only by case here",
+                "other was skipped: it is the same file here as Makefile",
+            ]
         );
+    }
+
+    /// A name the other end cannot take is skipped with a note, so it is not
+    /// counted among links and special files.
+    #[cfg(unix)]
+    #[test]
+    fn a_name_that_cannot_be_used_is_skipped_with_a_note() {
+        let tmp = TempDir::new("badname");
+        fs::create_dir(tmp.0.join("sub")).unwrap();
+        fs::write(tmp.0.join("sub").join("bad\nname"), "").unwrap();
+        fs::write(tmp.0.join("ok"), "").unwrap();
+        let plan = plan_local(&tmp.0, &AtomicBool::new(false)).unwrap();
+        assert_eq!((plan.files, plan.skipped), (1, 1));
+        assert_eq!(
+            plan.notes,
+            ["sub/bad\\nname was skipped: its name cannot be used on the server"]
+        );
+        let cancel = AtomicBool::new(false);
+        let mut run = Run::new("t", &cancel, Arc::new(|_| {}));
+        run.begin(&plan);
+        assert_eq!(run.notes, plan.notes);
+    }
+
+    /// What a left out folder holds is left out with it, and nothing else.
+    #[test]
+    fn a_folder_left_out_takes_what_it_holds_with_it() {
+        let dir = |rel: &str| PlanItem::Dir {
+            rel: rel.to_string(),
+            mode: None,
+        };
+        let file = |rel: &str| PlanItem::File {
+            rel: rel.to_string(),
+            mode: None,
+        };
+        let plan = Plan {
+            items: vec![
+                dir(""),
+                dir("Foo"),
+                file("Foo/x"),
+                dir("Foo/deep"),
+                file("Foo/deep/y"),
+                file("Foobar"),
+                dir("foo"),
+                file("foo/z"),
+            ],
+            ..Plan::default()
+        };
+        let cancel = AtomicBool::new(false);
+        let mut run = Run::new("t", &cancel, Arc::new(|_| {}));
+        let seen = RefCell::new(Vec::new());
+        carry_out(
+            &mut run,
+            &plan,
+            |_, rel, _| {
+                seen.borrow_mut().push(rel.to_string());
+                Ok((rel != "Foo").then_some(((), false)))
+            },
+            |_, rel, _| {
+                seen.borrow_mut().push(rel.to_string());
+                Ok(true)
+            },
+            |_, _| Ok(()),
+        )
+        .unwrap();
+        assert_eq!(seen.into_inner(), ["", "Foo", "Foobar", "foo", "foo/z"]);
     }
 
     #[test]
@@ -2338,19 +2505,29 @@ mod tests {
             mode: None,
         };
         let plan = Plan {
-            items: vec![file("README"), file("readme"), file("other")],
+            items: vec![
+                file("README"),
+                file("readme"),
+                file("other"),
+                PlanItem::Dir {
+                    rel: "Docs".into(),
+                    mode: None,
+                },
+                file("docs"),
+            ],
             ..Plan::default()
         };
         let mut clashes = CaseClashes::new(&plan);
-        assert_eq!(clashes.written_as("readme", true), None);
+        assert_eq!(clashes.twin_of("readme"), None);
         clashes.record("other");
         clashes.record("README");
+        clashes.record("Docs");
         assert!(!clashes.written.contains_key("other"));
-        // Nothing at the second name: a server that keeps case apart.
-        assert_eq!(clashes.written_as("readme", false), None);
-        // Something there: the listing decides whether it is README.
-        assert_eq!(clashes.written_as("readme", true), Some("README"));
-        assert_eq!(clashes.written_as("README", true), None);
+        // Whether something there is README, the listing decides.
+        assert_eq!(clashes.twin_of("readme"), Some("README"));
+        assert_eq!(clashes.twin_of("README"), None);
+        // A file and a folder are twins too.
+        assert_eq!(clashes.twin_of("docs"), Some("Docs"));
     }
 
     #[test]
@@ -2442,12 +2619,12 @@ mod tests {
         let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
 
         let private = tmp.0.join("private");
-        assert!(ensure_local_dir(&private, Some(0o040700)).unwrap());
+        assert_eq!(ensure_local_dir(&private, Some(0o040700)), Ok(Some(true)));
         assert_eq!(mode(&private), 0o700);
 
         // Fillable until sealed, then what the source was.
         let sealed = tmp.0.join("sealed");
-        assert!(ensure_local_dir(&sealed, Some(0o500)).unwrap());
+        assert_eq!(ensure_local_dir(&sealed, Some(0o500)), Ok(Some(true)));
         assert_eq!(mode(&sealed), 0o700);
         fs::write(sealed.join("f"), "x").unwrap();
         seal_local_dir(&sealed, 0o500).unwrap();
@@ -2455,7 +2632,7 @@ mod tests {
         fs::set_permissions(&sealed, fs::Permissions::from_mode(0o700)).unwrap();
 
         fs::set_permissions(&private, fs::Permissions::from_mode(0o750)).unwrap();
-        assert!(!ensure_local_dir(&private, Some(0o700)).unwrap());
+        assert_eq!(ensure_local_dir(&private, Some(0o700)), Ok(Some(false)));
         assert_eq!(mode(&private), 0o750, "a merge keeps the folder's own mode");
     }
 

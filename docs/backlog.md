@@ -33,6 +33,12 @@ Notes left by the review of 2026-12-02 (second round):
 - On macOS, the whole live run (`cargo test live_ -- --ignored --test-threads=1`) fails the six idle checks in `ssh/tests/live_io.rs`: by then the test process burns two cores ("19.99 s of CPU in 10 s"). Reproduced on `main` at 1d6f98d; the `ssh::tests` live tests pass when run alone, so an earlier live test in another module leaves two threads spinning. Which one, and whether the app can do the same, is not known. CI (Linux) passes.
 - The vendored `ssh2` (`src-tauri/vendor/ssh2`) is outside `cargo audit` and `cargo update`. Drop it when upstream stops unwrapping in `util::mkpath` (still there in 0.9.7).
 
+Notes left by the audit fixes of 2026-12-03:
+
+- A folder transfer adds one note per skipped name, with no cap: a tree with thousands of names that cannot be used sends thousands of notes in one event. Its progress also stops short of 100% when a folder is left out (its files stay in the totals), as it already did for skipped files. `sftp/transfer.rs` `Plan::skip_name`.
+- A Git Sync remote with a port and an `@` later in its path (`https://host:8443/team@x/r`) is shown and exported as `https://x/r`: it reads the same as a password holding `/` after digits, and hiding a password wins. Never passed to git. `git_sync.rs` `without_url_credentials`.
+- Two log lines identical to the millisecond (time, level, source and message) that straddle the moment the Logs view opens show once. Entries carry no id. `LogsView.tsx` `mergeSnapshot`.
+
 ## Storage, import, sync and backups
 
 41. `update_credential`: a crash between the secrets write and the `data.json` write leaves new secrets under the old row. Not reproduced: it needs a crash failpoint. A fix would write old and new secrets together first, save `data.json`, then drop the old ones.

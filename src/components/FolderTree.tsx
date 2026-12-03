@@ -78,20 +78,27 @@ function dropFolderAt(x: number, y: number): string | null {
   return row?.dataset.dropFolder ?? null;
 }
 
-interface FolderRowProps extends Omit<React.ComponentProps<"div">, "onClick"> {
+interface FolderRowProps
+  extends Omit<React.ComponentProps<"div">, "onClick" | "onContextMenu" | "onKeyDown" | "onToggle"> {
   row: FolderTreeFolderRow;
   isDropTarget: boolean;
-  onToggle: () => void;
-  onRename: () => void;
-  onDelete: () => void;
+  // Handlers take the row, so the tree passes the same functions to every row
+  // and a focus move or a menu redraws only the rows that changed.
+  onToggle: (row: FolderTreeFolderRow) => void;
+  onRename: (path: string) => void;
+  onDelete: (path: string) => void;
+  onRowContextMenu: (row: FolderTreeFolderRow, e: React.MouseEvent<HTMLElement>) => void;
+  onRowKeyDown: (row: FolderTreeFolderRow, e: React.KeyboardEvent<HTMLElement>) => void;
 }
 
-function FolderRow({
+const FolderRow = React.memo(function FolderRow({
   row,
   isDropTarget,
   onToggle,
   onRename,
   onDelete,
+  onRowContextMenu,
+  onRowKeyDown,
   style,
   ...rowProps
 }: FolderRowProps) {
@@ -118,7 +125,9 @@ function FolderRow({
         TREE_ROW_FOCUS,
         isDropTarget && "bg-accent ring-2 ring-primary",
       )}
-      onClick={(e) => e.detail <= 1 && onToggle()}
+      onClick={(e) => e.detail <= 1 && onToggle(row)}
+      onContextMenu={(e) => onRowContextMenu(row, e)}
+      onKeyDown={(e) => onRowKeyDown(row, e)}
     >
       <ChevronRight
         className={cn(
@@ -146,7 +155,7 @@ function FolderRow({
             data-testid="folder-rename"
             onClick={(e) => {
               e.stopPropagation();
-              onRename();
+              onRename(row.path);
             }}
           >
             <Edit className="h-3.5 w-3.5" aria-hidden="true" />
@@ -160,7 +169,7 @@ function FolderRow({
             data-testid="folder-delete"
             onClick={(e) => {
               e.stopPropagation();
-              onDelete();
+              onDelete(row.path);
             }}
           >
             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -169,7 +178,7 @@ function FolderRow({
       )}
     </div>
   );
-}
+});
 
 /**
  * The Folders layout: connections grouped by their folder path, as an ARIA
@@ -380,6 +389,26 @@ export const FolderTree = React.memo(function FolderTree({
     open();
   };
 
+  const toggleRow = useLatestCallback((row: FolderTreeFolderRow) => {
+    if (row.count > 0) toggleFolder(row.path);
+  });
+  const onFolderContextMenu = useLatestCallback(
+    (row: FolderTreeFolderRow, e: React.MouseEvent<HTMLElement>) => {
+      e.preventDefault();
+      e.stopPropagation();
+      openFolderMenu(row, () => folderMenu.open(e));
+    },
+  );
+  const onFolderKeyDown = useLatestCallback(
+    (row: FolderTreeFolderRow, e: React.KeyboardEvent<HTMLElement>) => {
+      if (!isContextMenuKey(e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const element = e.currentTarget;
+      openFolderMenu(row, () => folderMenu.openAt(element));
+    },
+  );
+
   const moveTo = async (connection: Connection, path: string | null) => {
     setMoveError(null);
     await moveConnectionToFolder(connection.id, path);
@@ -437,21 +466,11 @@ export const FolderTree = React.memo(function FolderTree({
                 {...roving.getItemProps(index)}
                 row={row}
                 isDropTarget={drag.chip?.target === row.path}
-                onToggle={() => row.count > 0 && toggleFolder(row.path)}
-                onRename={() => setRenaming(row.path)}
-                onDelete={() => setDeleting(row.path)}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  openFolderMenu(row, () => folderMenu.open(e));
-                }}
-                onKeyDown={(e) => {
-                  if (!isContextMenuKey(e)) return;
-                  e.preventDefault();
-                  e.stopPropagation();
-                  const element = e.currentTarget;
-                  openFolderMenu(row, () => folderMenu.openAt(element));
-                }}
+                onToggle={toggleRow}
+                onRename={setRenaming}
+                onDelete={setDeleting}
+                onRowContextMenu={onFolderContextMenu}
+                onRowKeyDown={onFolderKeyDown}
               />
             ) : (
               <ConnectionRow
@@ -526,7 +545,7 @@ export const FolderTree = React.memo(function FolderTree({
               : null;
           }}
           onSubmit={async (text) => {
-            const why = folderRenameError(renaming, text);
+            const why = folderRenameError(renaming, text, connections);
             if (why) throw new Error(why);
             const to = parseFolderPath(text).path ?? renaming;
             if (to !== renaming) {

@@ -57,6 +57,16 @@ describe("groupConnectionsByTag", () => {
     ]);
     expect(groups.map((g) => g.label)).toEqual(["alpha", "zeta", "Untagged"]);
   });
+
+  it("groups tags that differ only in case under the first spelling", () => {
+    const groups = groupConnectionsByTag([
+      conn("1", "a", ["Prod"]),
+      conn("2", "b", ["prod"]),
+    ]);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].label).toBe("Prod");
+    expect(groups[0].connections.map((c) => c.id)).toEqual(["1", "2"]);
+  });
 });
 
 describe("filterTagGroups", () => {

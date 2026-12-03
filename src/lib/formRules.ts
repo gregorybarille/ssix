@@ -14,10 +14,10 @@ const MAX_NAME_CHARS = 128;
 /**
  * Why a name that is not blank cannot be saved: too long, or one of `taken`
  * (the other saved items' names). `check_name` and `check_item_name` in
- * `commands/mod.rs`, and `check_connection`, which quotes with `'`.
+ * `commands/mod.rs`; `check_connection` and the credential commands quote with `'`.
  */
 export function nameError(
-  kind: "Connection" | "Script" | "Snippet",
+  kind: "Connection" | "Credential" | "Script" | "Snippet",
   name: string,
   taken: readonly string[],
 ): string | undefined {
@@ -26,7 +26,7 @@ export function nameError(
     return `${kind} name must be ${MAX_NAME_CHARS} characters or fewer`;
   }
   if (taken.some((other) => trimLikeRust(other) === trimmed)) {
-    const quote = kind === "Connection" ? "'" : '"';
+    const quote = kind === "Connection" || kind === "Credential" ? "'" : '"';
     return `A ${kind.toLowerCase()} named ${quote}${trimmed}${quote} already exists`;
   }
   return undefined;

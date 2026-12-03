@@ -24,7 +24,7 @@ import type {
 
 export type PaneSide = "local" | "remote";
 
-export interface PaneState {
+interface PaneState {
   path: string;
   parent: string | null;
   entries: FileEntry[];
@@ -39,7 +39,7 @@ export interface PaneState {
   truncated: boolean;
 }
 
-export type TransferStatus = "running" | "done" | "failed" | "cancelled" | "conflict";
+type TransferStatus = "running" | "done" | "failed" | "cancelled" | "conflict";
 
 export interface Transfer {
   id: string;
@@ -161,6 +161,8 @@ let justReconnected = false;
 const MAX_DONE_ROWS = 200;
 /** Numbers rows for transfers the backend refused, which have no id from it. */
 let refusedTransfers = 0;
+/** Counts saves of the edited file, so a poll sent before one can be told apart. */
+let editSaves = 0;
 /** Transfers ending together share a listing, and one more if any ended during it. */
 const targetRefresh: Record<PaneSide, { running: boolean; again: boolean }> = {
   local: { running: false, again: false },
@@ -177,6 +179,12 @@ export const useSftpStore = create<SftpState>((set, get) => {
     const { sessionId } = get();
     if (!sessionId) throw new Error("The server is not connected, so nothing was changed.");
     return { side, session_id: sessionId };
+  };
+
+  /** The open dialog if it is about this computer, which no session change touches. */
+  const localDialog = () => {
+    const { dialog } = get();
+    return dialog?.side === "local" ? dialog : null;
   };
 
   const patchPane = (side: PaneSide, patch: Partial<PaneState>) =>
@@ -364,8 +372,8 @@ export const useSftpStore = create<SftpState>((set, get) => {
         label: null,
         connecting: true,
         connectError: null,
-        // An open dialog holds paths from the session this one replaces.
-        dialog: null,
+        // A server dialog holds paths from the session this one replaces.
+        dialog: localDialog(),
         changeError: null,
         // Reconnecting to the same folder keeps the rows until the new ones arrive.
         remote: path ? { ...get().remote, error: null } : emptyPane(),
@@ -397,7 +405,7 @@ export const useSftpStore = create<SftpState>((set, get) => {
         label: null,
         connecting: false,
         connectError: null,
-        dialog: null,
+        dialog: localDialog(),
         changeError: null,
         remote: emptyPane(),
       });
@@ -503,15 +511,22 @@ export const useSftpStore = create<SftpState>((set, get) => {
     // One at a time, so the first failure stops the rest and is reported. The
     // target is settled once: a session replaced partway must end the run.
     remove: async (side, entries) => {
+      let done = 0;
       try {
         await mutate(side, async () => {
           const target = paneTarget(side);
           for (const entry of entries) {
             await invoke("sftp_delete", { target, path: entry.path });
+            done += 1;
           }
         });
       } catch (err) {
-        // What went before the failure is gone; the pane must not show it.
+        // What went before the failure is gone: a retry starts at the failed one.
+        const { dialog } = get();
+        if (done > 0 && dialog?.kind === "delete" && dialog.entries === entries) {
+          set({ dialog: { ...dialog, entries: entries.slice(done) } });
+        }
+        // The pane must not show what is gone either.
         await get().refresh(side);
         throw err;
       }
@@ -610,8 +625,12 @@ export const useSftpStore = create<SftpState>((set, get) => {
     pollEdit: async () => {
       const editId = get().edit?.session.edit_id;
       if (!editId) return;
+      const saves = editSaves;
       try {
-        patchEdit(editId, await invoke<EditStatus>("sftp_edit_status", { editId }));
+        const status = await invoke<EditStatus>("sftp_edit_status", { editId });
+        // Read before a save that started since: it would mark the saved copy modified.
+        if (saves !== editSaves || get().edit?.saving) return;
+        patchEdit(editId, status);
       } catch {
         // The next poll tries again; saving reports anything that lasts.
       }
@@ -621,6 +640,7 @@ export const useSftpStore = create<SftpState>((set, get) => {
       const edit = get().edit;
       if (!edit || edit.saving) return;
       const editId = edit.session.edit_id;
+      editSaves += 1;
       patchEdit(editId, { saving: true, saveError: null, remoteChange: null });
       try {
         const result = await invoke<EditSaveOutcome>("sftp_edit_save", { editId, force });

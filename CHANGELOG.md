@@ -15,8 +15,9 @@ every commit since the release before it.
   end of their fingerprint. (#114)
 - **Closing the window asks first** when an edited file is not uploaded, a
   transfer is running, a shell is open, a port forward runs or a script is
-  running. This covers the title bar, Alt+F4 and Cmd+Q. If the window is
-  frozen, a second close shuts it anyway. (#114, #116)
+  running, or a form has unsaved changes. This covers the title bar, Alt+F4
+  and Cmd+Q. If the window is frozen, a second close shuts it anyway. (#114,
+  #116)
 - **Forms check every rule the backend applies** (host, username, tags, extra
   SSH arguments, key comment, file names; a name's length and whether it is
   taken, a script's interpreter and size, a snippet's size, a proxy command's
@@ -55,6 +56,39 @@ every commit since the release before it.
   `.jar` with Java or a `.bat` with Wine where those are set up. (#116)
 
 ### Fixed
+
+**Found by the audit of 2026-12-03**
+
+- Closing a terminal after the network went silent, or losing a jump host,
+  no longer leaves the SSH session behind in memory.
+- A Git Sync remote whose password has a `/` after digits
+  (`https://me:2024/pw@host/r.git`) no longer shows or exports that password.
+- A folder transfer no longer stops halfway when a file and a folder have
+  names that differ only by case on a disk that ignores case: the second is
+  skipped with a note, a folder with everything in it. A file skipped because
+  its name cannot be used on the other side is named in a note, not counted
+  as a symbolic link.
+- In Files, a delete that stops partway leaves only what is left in its
+  dialog, so trying again deletes the rest. A dialog open on the local pane
+  stays open when the server pane reconnects. A file edited in place no
+  longer shows as modified again just after an upload.
+- Downloading many small files on macOS is about 20 times faster (each file
+  is flushed with `fsync`, not a full drive-cache flush).
+- A stored setting out of range (hand edit, older build, restored backup)
+  goes back to its default on load, so it no longer blocks every settings
+  save.
+- Tags that differ only in case (`Prod`, `prod`) make one tag group, so
+  Connect all reaches every host in it. A group of port forwards only
+  connects nothing on Enter, and the confirm counts only the hosts.
+- More form checks under the field: a credential's name length, username
+  length and a name another credential has; a key's custom path that is not
+  absolute; on Windows, a local file name Windows cannot store; a folder
+  rename that would push a connection past the depth or length limit.
+- The import list and the folder tree redraw only the rows that change, so
+  ticking a host among thousands stays quick.
+- The Logs view no longer drops a line logged while it opens. Tab closes a
+  right-click menu, so the next Escape is not swallowed. Backups of 1 GB or
+  more show their size in GB.
 
 **SSH and connections**
 

@@ -114,7 +114,8 @@ describe("Tag-group view + bulk actions", () => {
       host: TARGETS.b.host,
       port: TARGETS.b.sshPort,
       credentialName: "cred-09-b",
-      tags: [TAG],
+      // Spelled differently: tags ignore case, so it still joins the same tile.
+      tags: [TAG.toUpperCase()],
     });
     await createDirectConnection({
       name: "conn-09-untagged",
@@ -134,6 +135,7 @@ describe("Tag-group view + bulk actions", () => {
 
     const tagTile = await browser.$(sel.tagGroup(TAG));
     await tagTile.waitForExist({ timeout: 10_000 });
+    expect(await browser.$$(sel.tagGroup(TAG)).length).toBe(1);
     const untaggedTile = await browser.$(sel.tagGroup("untagged"));
     await untaggedTile.waitForExist({ timeout: 10_000 });
 

@@ -6,6 +6,7 @@ import { usePortForwardsStore } from "@/store/usePortForwardsStore";
 import { useScriptsStore } from "@/store/useScriptsStore";
 import { useSftpStore, type EditState } from "@/store/useSftpStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
+import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
 import type { Connection } from "@/types";
 
 type CloseHandler = (event: { preventDefault: () => void }) => Promise<void>;
@@ -120,6 +121,50 @@ describe("closing the window", () => {
       sessions: [{ sessionId: "f", connectionName: "db-tunnel", connection: conn, error: "refused" }],
     } as never);
     useScriptsStore.setState({ running: false });
+    render(<CloseWindowGuard />);
+    expect(await requestClose()).toBe(false);
+  });
+
+  it("asks while a form has unsaved changes, and not once it is clean or gone", async () => {
+    function Form({ dirty }: { dirty: boolean }) {
+      useUnsavedChangesGuard(dirty);
+      return null;
+    }
+    const { rerender, unmount } = render(
+      <>
+        <CloseWindowGuard />
+        <Form dirty={false} />
+      </>,
+    );
+    expect(await requestClose()).toBe(false);
+
+    rerender(
+      <>
+        <CloseWindowGuard />
+        <Form dirty />
+      </>,
+    );
+    expect(await requestClose()).toBe(true);
+    expect(screen.getByTestId("confirm-close-window")).toHaveTextContent(
+      "SSIX still has unsaved changes in a form, lost if the window closes now.",
+    );
+    fireEvent.click(screen.getByTestId("confirm-close-window-cancel"));
+
+    rerender(
+      <>
+        <CloseWindowGuard />
+        <Form dirty={false} />
+      </>,
+    );
+    expect(await requestClose()).toBe(false);
+
+    rerender(
+      <>
+        <CloseWindowGuard />
+        <Form dirty />
+      </>,
+    );
+    unmount();
     render(<CloseWindowGuard />);
     expect(await requestClose()).toBe(false);
   });

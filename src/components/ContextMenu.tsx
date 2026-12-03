@@ -43,8 +43,8 @@ const SEP = (item: ContextMenuItem): item is { separator: true } =>
  * - Roving focus: ArrowDown / ArrowUp move between enabled items, with
  *   Home / End jumping to ends. Disabled items and separators are skipped.
  * - Enter / Space activates the focused item.
- * - Escape, click-outside, or any window blur closes the menu; Escape goes
- *   no further, so a side panel beside it stays open.
+ * - Escape, Tab, click-outside, or any window blur closes the menu; Escape
+ *   goes no further, so a side panel beside it stays open.
  * - Opening focuses the first enabled item; closing returns focus to whatever
  *   had it before (callers don't need to manage this). Focus is not trapped.
  * - The menu position is clamped inside the viewport so it never opens off-
@@ -179,6 +179,10 @@ export function ContextMenu({
     } else if (e.key === "End") {
       e.preventDefault();
       focusEnd("last");
+    } else if (e.key === "Tab") {
+      // Focus leaving would leave the menu open, swallowing the next Escape.
+      e.preventDefault();
+      onClose();
     }
   };
 

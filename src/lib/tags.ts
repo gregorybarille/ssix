@@ -11,9 +11,9 @@ export const UNTAGGED_KEY = "\u0000__untagged__";
 
 /** A grouping of connections that share a tag. */
 export interface TagGroup {
-  /** Internal key — the raw tag string, or {@link UNTAGGED_KEY}. */
+  /** Internal key — the lowercased tag, or {@link UNTAGGED_KEY}. */
   key: string;
-  /** User-facing label ("Untagged" for the sentinel, otherwise the tag). */
+  /** User-facing label ("Untagged" for the sentinel, otherwise the first spelling seen). */
   label: string;
   /** All connections that carry this tag (or are untagged). */
   connections: Connection[];
@@ -38,6 +38,8 @@ export function groupConnectionsByTag(
   includeUntagged = true,
 ): TagGroup[] {
   const buckets = new Map<string, Connection[]>();
+  // Tags compare case-insensitively, as `normalize_tags` and TagInput do.
+  const labels = new Map<string, string>();
   for (const conn of connections) {
     const tags = conn.tags ?? [];
     if (tags.length === 0) {
@@ -48,9 +50,12 @@ export function groupConnectionsByTag(
       continue;
     }
     for (const tag of tags) {
-      const list = buckets.get(tag) ?? [];
-      list.push(conn);
-      buckets.set(tag, list);
+      const key = tag.toLowerCase();
+      if (!labels.has(key)) labels.set(key, tag);
+      const list = buckets.get(key) ?? [];
+      // A repeat within one connection's tags is always the last one added.
+      if (list[list.length - 1] !== conn) list.push(conn);
+      buckets.set(key, list);
     }
   }
 
@@ -59,7 +64,7 @@ export function groupConnectionsByTag(
   for (const [key, conns] of buckets) {
     const group: TagGroup = {
       key,
-      label: key === UNTAGGED_KEY ? "Untagged" : key,
+      label: key === UNTAGGED_KEY ? "Untagged" : labels.get(key)!,
       connections: conns,
     };
     if (key === UNTAGGED_KEY) untagged = group;

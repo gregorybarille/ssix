@@ -6,6 +6,7 @@ import { useScriptsStore } from "@/store/useScriptsStore";
 import { useSftpStore } from "@/store/useSftpStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { invoke } from "@/lib/tauri";
+import { unsavedFormCount } from "@/hooks/useUnsavedChangesGuard";
 
 /** What closing the window now would lose, one phrase each; empty when nothing. */
 export function windowCloseRisks(): string[] {
@@ -31,6 +32,7 @@ export function windowCloseRisks(): string[] {
     risks.push(forwards === 1 ? "a running port forward" : `${forwards} running port forwards`);
   }
   if (useScriptsStore.getState().running) risks.push("a running script");
+  if (unsavedFormCount() > 0) risks.push("unsaved changes in a form");
   return risks;
 }
 

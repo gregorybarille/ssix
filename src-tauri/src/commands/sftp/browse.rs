@@ -5,10 +5,11 @@
 //! thread keeps the session alive while it idles. Every command names its
 //! side with a `PaneTarget`.
 
+use super::transfer::CALL_TIMEOUT_MS;
 use super::{
-    call_error, check_remote_path, is_local_root, is_not_found, join_remote, path_string,
-    permission_bits, refuse_forward, remote_name, remote_parent, transport_failed, validate_name,
-    FileEntry, FileKind, FileListing, MAX_DEPTH, SESSION_LOST,
+    call_error, check_remote_path, is_local_root, is_not_found, join_remote, open_channel,
+    path_string, permission_bits, refuse_forward, remote_name, remote_parent, transport_failed,
+    validate_name, FileEntry, FileKind, FileListing, MAX_DEPTH, SESSION_LOST,
 };
 use crate::commands::blocking;
 use crate::commands::ssh::{connect_session, find_connection};
@@ -34,8 +35,6 @@ const LINK_LOOKUP_LIMIT: usize = 100;
 /// Longest the lookups of one listing take together. A link into a mount that
 /// does not answer would otherwise cost a whole call timeout each.
 const LINK_LOOKUP_BUDGET: Duration = Duration::from_secs(5);
-/// How long one SFTP call may take on a browsing session.
-const CALL_TIMEOUT_MS: u32 = 30_000;
 // ssh2's "no more entries" from `File::readdir`.
 use libssh2_sys::LIBSSH2_ERROR_FILE;
 
@@ -160,13 +159,9 @@ pub async fn sftp_connect(connection_id: String) -> Result<SftpSessionInfo, Stri
 
 pub(super) fn sftp_connect_sync(connection_id: &str) -> Result<SftpSessionInfo, String> {
     let (data, conn) = find_connection(connection_id)?;
-    refuse_forward(&conn)?;
+    refuse_forward(&conn, "Browsing files")?;
     let ssh = connect_session(&data, &conn, "Browsing files")?;
-    ssh.session.set_timeout(CALL_TIMEOUT_MS);
-    let sftp = ssh
-        .session
-        .sftp()
-        .map_err(|e| format!("The server does not offer SFTP: {}", e.message()))?;
+    let sftp = open_channel(&ssh.session, CALL_TIMEOUT_MS)?;
     let home = sftp
         .realpath(Path::new("."))
         .map_err(|e| {

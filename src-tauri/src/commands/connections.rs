@@ -97,7 +97,7 @@ impl ConnectionAdvanced {
             validate_keepalive_interval(seconds)?;
         }
         if let Some(size) = self.font_size {
-            if !(8..=32).contains(&size) {
+            if !crate::models::FONT_SIZES.contains(&size) {
                 return Err("Font size must be between 8 and 32".to_string());
             }
         }
@@ -146,12 +146,7 @@ pub struct UpdateConnectionInput {
 
 /// A clone is the clone form's whole connection, saved as a new one. `id`
 /// names the original, which must still exist.
-#[derive(Debug, Deserialize)]
-pub struct CloneConnectionInput {
-    pub id: String,
-    #[serde(flatten)]
-    pub fields: ConnectionFields,
-}
+pub type CloneConnectionInput = UpdateConnectionInput;
 
 #[tauri::command]
 pub fn get_connections() -> Result<Vec<Connection>, String> {

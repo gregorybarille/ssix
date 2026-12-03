@@ -15,6 +15,7 @@ import {
 import { ErrorBanner } from "./ui/error-banner";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
+import { useLatestCallback } from "@/hooks/useLatestCallback";
 import { pickFile } from "@/lib/dialog";
 import { errorMessage } from "@/lib/errors";
 import { submitWithoutReset } from "@/lib/formSubmit";
@@ -68,14 +69,15 @@ function credentialLine(credential: ImportCredentialPlan): string {
   return `${credential.role}: ${credential.name} (${origin}), ${auth}`;
 }
 
-function ImportItemRow({
+// Memoized with a toggle shared by every row: a tick redraws only its own row.
+const ImportItemRow = React.memo(function ImportItemRow({
   item,
   checked,
   onToggle,
 }: {
   item: ImportItem;
   checked: boolean;
-  onToggle: (checked: boolean) => void;
+  onToggle: (item: ImportItem, checked: boolean) => void;
 }) {
   const checkboxId = `import-item-${item.key}`;
   return (
@@ -87,7 +89,7 @@ function ImportItemRow({
       <Checkbox
         id={checkboxId}
         checked={checked}
-        onCheckedChange={(value) => onToggle(value === true)}
+        onCheckedChange={(value) => onToggle(item, value === true)}
         className="mt-0.5"
         data-testid="import-item-checkbox"
       />
@@ -119,7 +121,7 @@ function ImportItemRow({
       </div>
     </li>
   );
-}
+});
 
 function SkipRow({ skip }: { skip: ImportSkip }) {
   return (
@@ -188,7 +190,7 @@ function PreviewSections({
                 key={item.key}
                 item={item}
                 checked={isPicked(item)}
-                onToggle={(checked) => onToggle(item, checked)}
+                onToggle={onToggle}
               />
             ))}
           </ul>
@@ -290,6 +292,10 @@ export function ImportDialog({ open, onOpenChange }: ImportDialogProps) {
       return next;
     });
   };
+
+  const toggleItem = useLatestCallback((item: ImportItem, checked: boolean) =>
+    setChecked([item], checked),
+  );
 
   const confirm = async () => {
     if (!preview) return;
@@ -400,7 +406,7 @@ export function ImportDialog({ open, onOpenChange }: ImportDialogProps) {
             <PreviewSections
               preview={preview}
               isPicked={isPicked}
-              onToggle={(item, checked) => setChecked([item], checked)}
+              onToggle={toggleItem}
               onToggleAll={(checked) => setChecked(preview.items, checked)}
             />
           )}
