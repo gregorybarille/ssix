@@ -12,7 +12,7 @@
 
 use crate::models::Connection;
 use serde::Serialize;
-use ssh2::{ErrorCode, FileStat};
+use ssh2::{ErrorCode, FileStat, Session, Sftp};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicU64;
 #[cfg(test)]
@@ -89,12 +89,23 @@ pub struct FileListing {
     pub truncated: bool,
 }
 
-/// Forwards (`ssh -L`, `-R`, `-D`) open no session on a host's files.
-fn refuse_forward(conn: &Connection) -> Result<(), String> {
+/// Forwards (`ssh -L`, `-R`, `-D`) open no session on a host's files, so
+/// `what` (SFTP's browsing, SCP) has nothing to work on.
+pub(crate) fn refuse_forward(conn: &Connection, what: &str) -> Result<(), String> {
     if conn.kind.is_forward() {
-        return Err("Browsing files is not available for port-forward connections".to_string());
+        return Err(format!(
+            "{what} is not available for port-forward connections"
+        ));
     }
     Ok(())
+}
+
+/// An SFTP channel on `session`, whose calls may each take `timeout_ms`.
+pub(crate) fn open_channel(session: &Session, timeout_ms: u32) -> Result<Sftp, String> {
+    session.set_timeout(timeout_ms);
+    session
+        .sftp()
+        .map_err(|e| format!("The server does not offer SFTP: {}", e.message()))
 }
 
 /// The message for a failed SFTP call. Only an SFTP status code leaves the

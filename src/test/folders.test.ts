@@ -85,6 +85,16 @@ describe("folder paths agree with the backend", () => {
     },
   );
 
+  it("refuses a rename that would put a subfolder's connection too deep, as rename_folder does", () => {
+    const deep = "a/b/c/d/e/f/g/h/i";
+    const connections = [direct("east", "x"), direct("west", "x/y/z")];
+    expect(folderRenameError("x", deep, connections)).toBe(
+      `Folders can nest at most 10 levels: west would end up in ${deep}/y/z`,
+    );
+    expect(folderRenameError("x", "a/b", connections)).toBeNull();
+    expect(folderRenameError("x", "x", connections)).toBeNull();
+  });
+
   it("is exercised by every kind of outcome", () => {
     const cases = fixture.cases as PathCase[];
     expect(cases.some((c) => c.error)).toBe(true);

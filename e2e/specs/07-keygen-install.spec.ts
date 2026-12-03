@@ -20,8 +20,8 @@
  * The second test does steps 2-4 with a key generated with a passphrase:
  * the credential has to keep it for the login to work.
  *
- * The third checks the Custom path field: `~/...` is refused with the form still
- * open, and an absolute path in a new folder is taken.
+ * The third checks the Custom path field: `~/...` is refused under the field with
+ * the form still open, and an absolute path in a new folder is taken.
  */
 import { homedir } from "node:os";
 import { waitForAppReady } from "../helpers/app.js";
@@ -180,9 +180,10 @@ describe("SSH keygen + install_public_key", () => {
     const customPath = await browser.$(sel.generateKeyCustomPath);
     await customPath.setValue("~/id_e2e_07");
     await (await browser.$(sel.generateKeySubmit)).click();
-    const error = await browser.$(sel.generateKeyError);
+    // Caught by the form, under the path field, before anything is sent.
+    const error = await browser.$(sel.generateKeyCustomPathError);
     await error.waitForExist({ timeout: 10_000 });
-    expect(await error.getText()).toContain("absolute path");
+    expect(await error.getText()).toBe("Custom path must be an absolute path; ~ is not expanded");
     expect(await genDialog.isExisting()).toBe(true);
 
     // In a folder that does not exist yet, under a name with a dot in it.

@@ -65,13 +65,26 @@ export function folderParent(path: string): string | null {
   return slash === -1 ? null : path.slice(0, slash);
 }
 
-/** Why `to` cannot be `from`'s new path, as `check_rename` would refuse it. */
-export function folderRenameError(from: string, to: string): string | null {
+/**
+ * Why `to` cannot be `from`'s new path, as `check_rename` would refuse it, or
+ * `rename_folder` for a connection in a subfolder that would end up too deep
+ * or too long.
+ */
+export function folderRenameError(
+  from: string,
+  to: string,
+  connections: Connection[] = [],
+): string | null {
   const parsed = parseFolderPath(to);
   if (parsed.error !== undefined) return parsed.error;
   if (parsed.path === null) return "A folder path is required";
-  if (parsed.path !== from && isWithinFolder(parsed.path, from)) {
-    return "A folder cannot move inside itself";
+  if (parsed.path === from) return null;
+  if (isWithinFolder(parsed.path, from)) return "A folder cannot move inside itself";
+  for (const { name, folder } of connections) {
+    if (!folder || !isWithinFolder(folder, from)) continue;
+    const path = `${parsed.path}${folder.slice(from.length)}`;
+    const { error } = parseFolderPath(path);
+    if (error !== undefined) return `${error}: ${name} would end up in ${path}`;
   }
   return null;
 }

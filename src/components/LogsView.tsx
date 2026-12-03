@@ -96,23 +96,30 @@ function LogList({ entries, empty }: { entries: LogEntry[]; empty: string }) {
   );
 }
 
+/** What the backend keeps (`logs::MAX_ENTRIES`). */
+const MAX_BACKEND_ENTRIES = 1000;
+
+const sameEntry = (a: LogEntry, b: LogEntry) =>
+  a.ts === b.ts && a.level === b.level && a.source === b.source && a.message === b.message;
+
+/**
+ * The backend's lines, then those streamed while it was read that it did not
+ * have yet. A line streamed before the read is in the snapshot too.
+ */
+function mergeSnapshot(snapshot: LogEntry[], streamed: LogEntry[]): LogEntry[] {
+  if (streamed.length === 0) return snapshot;
+  // Not by time: lines can enter the backend's buffer slightly out of order.
+  const newer = streamed.filter((entry) => !snapshot.some((seen) => sameEntry(seen, entry)));
+  return [...snapshot, ...newer].slice(-MAX_BACKEND_ENTRIES);
+}
+
 export function LogsView() {
   const frontend = useFrontendLogs((s) => s.entries);
   const clearFrontend = useFrontendLogs((s) => s.clear);
   const [backend, setBackend] = useState<LogEntry[]>([]);
   const [tab, setTab] = useState<"frontend" | "backend">("backend");
 
-  const refreshBackend = async () => {
-    try {
-      const list = await invoke<LogEntry[]>("get_logs");
-      setBackend(list);
-    } catch {
-      // ignore — logs facility may not be available in tests
-    }
-  };
-
   useEffect(() => {
-    refreshBackend();
     // `listen` resolves asynchronously; if the view unmounts first the
     // subscription must still be released, otherwise every visit leaks
     // a listener that keeps appending to an unmounted component.
@@ -123,7 +130,7 @@ export function LogsView() {
         const { listen } = await import("@tauri-apps/api/event");
         const stop = await listen<LogEntry>("app-log", (event) => {
           setBackend((prev) => {
-            const next = prev.length >= 1000 ? prev.slice(1) : prev.slice();
+            const next = prev.length >= MAX_BACKEND_ENTRIES ? prev.slice(1) : prev.slice();
             next.push(event.payload);
             return next;
           });
@@ -132,6 +139,14 @@ export function LogsView() {
         else unlisten = stop;
       } catch {
         // event API not available in tests
+      }
+      // Read only once listening, so no line falls between the two.
+      if (cancelled) return;
+      try {
+        const snapshot = await invoke<LogEntry[]>("get_logs");
+        setBackend((streamed) => mergeSnapshot(snapshot, streamed));
+      } catch {
+        // ignore — logs facility may not be available in tests
       }
     })();
     return () => {

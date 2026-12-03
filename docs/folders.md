@@ -107,7 +107,8 @@ existing folder it merges the two, and the dialog says so first. What the folder
 moved into opens so that it can be seen, and so does a folder it merged into; a
 plain rename keeps the folder itself open or closed as it was. Into itself is
 refused. If a path that results would be too long or too deep, the whole rename
-is refused and names it.
+is refused and names the connection that would end up there; the dialog says so
+under the field before anything is sent.
 
 **Delete** removes the folder and its subfolders and never a connection.
 Everything in them moves to the parent folder, or out of any folder at the top

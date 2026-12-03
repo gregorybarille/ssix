@@ -29,7 +29,7 @@ import { useScreenshotToast } from "./hooks/useScreenshotToast";
 import { useShallow } from "zustand/react/shallow";
 import { log as appLog } from "./lib/log";
 import { AppSettings, Connection, ConnectionInput, Credential } from "./types";
-import { connectMany } from "./lib/bulk-actions";
+import { connectMany, isBulkActionable } from "./lib/bulk-actions";
 import type { TagGroup } from "./lib/tags";
 import { VIEWS } from "./lib/views";
 
@@ -270,6 +270,10 @@ function App() {
       connections: group.connections,
     });
   };
+
+  // Port forwards ride along in the payload (the bulk dialog lists them as skipped) but are not counted.
+  const tagActionCount =
+    dialogs.confirmTagAction?.connections.filter(isBulkActionable).length ?? 0;
 
   /* ---------------------- Terminal-driven side effects ---------------------- */
 
@@ -625,18 +629,18 @@ function App() {
                 {dialogs.confirmTagAction.kind === "scp" ? (
                   <>
                     Open a bulk file transfer dialog for{" "}
-                    <strong>{dialogs.confirmTagAction.connections.length}</strong>{" "}
+                    <strong>{tagActionCount}</strong>{" "}
                     connection
-                    {dialogs.confirmTagAction.connections.length === 1 ? "" : "s"}{" "}
+                    {tagActionCount === 1 ? "" : "s"}{" "}
                     tagged{" "}
                     <strong>{dialogs.confirmTagAction.label}</strong>?
                   </>
                 ) : (
                   <>
                     Open SSH sessions for{" "}
-                    <strong>{dialogs.confirmTagAction.connections.length}</strong>{" "}
+                    <strong>{tagActionCount}</strong>{" "}
                     connection
-                    {dialogs.confirmTagAction.connections.length === 1 ? "" : "s"}{" "}
+                    {tagActionCount === 1 ? "" : "s"}{" "}
                     tagged{" "}
                     <strong>{dialogs.confirmTagAction.label}</strong>?
                     Port forwards will be skipped.

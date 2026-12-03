@@ -24,6 +24,10 @@ markers are never taken as a password or passphrase.
 
 A password or token inside a URL remote is also left out of what the Git Sync view
 shows: the remote in the status, the steps of a sync, and git's error messages.
+A raw `/` in the password, even after digits (`https://me:2024/pw@host/r.git`),
+counts as part of it, so everything up to the last `@` goes. A remote with a port
+and an `@` later in its path reads the same way, so it is shown and exported
+shortened to what follows that `@`.
 
 A connection's proxy command, login command and extra SSH arguments, and scripts and snippets, are exported exactly as written, so keep secrets out of them. SSIX cannot tell a token in `sshpass -p …` from any other text, and leaving these fields out would change where a snapshot copied back connects.
 

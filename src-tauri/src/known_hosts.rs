@@ -473,8 +473,7 @@ fn key_type_name(blob: &[u8]) -> String {
 /// The algorithm name at the front of an SSH public key blob
 /// (`string` = u32 big-endian length + bytes, e.g. `ssh-ed25519`).
 fn key_algorithm(blob: &[u8]) -> Option<&[u8]> {
-    let len = u32::from_be_bytes(blob.get(..4)?.try_into().ok()?) as usize;
-    blob.get(4..4 + len)
+    crate::agent::ssh_string(blob).map(|(name, _)| name)
 }
 
 /// Accept a key with exactly this fingerprint at the next handshake with

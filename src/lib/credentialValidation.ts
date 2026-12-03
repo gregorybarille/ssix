@@ -5,6 +5,7 @@
  */
 
 import type { CredentialType } from "@/types";
+import { nameError } from "./formRules";
 import { trimLikeRust } from "./host";
 
 export type CredentialFieldKey =
@@ -56,16 +57,17 @@ export function credentialFieldErrors(
 ): CredentialFieldErrors {
   const errors: CredentialFieldErrors = {};
   if (draft.name !== null) {
-    const name = draft.name.trim();
-    if (!name) {
-      errors.name = "Credential name is required";
-    } else if (rules.takenNames?.includes(name)) {
-      errors.name = `A credential named '${name}' already exists`;
-    }
+    const problem = trimLikeRust(draft.name)
+      ? nameError("Credential", draft.name, rules.takenNames ?? [])
+      : "Credential name is required";
+    if (problem) errors.name = problem;
   }
-  if (!draft.username.trim()) errors.username = "Username is required";
-  // As `validate_credential_fields` refuses: a proxy command would take it for an option.
-  else if (trimLikeRust(draft.username).startsWith("-")) errors.username = "Username cannot start with -";
+  // `validate_credential_fields`, on the username the commands trimmed.
+  const username = trimLikeRust(draft.username);
+  if (!username) errors.username = "Username is required";
+  // A proxy command would take it for an option.
+  else if (username.startsWith("-")) errors.username = "Username cannot start with -";
+  else if ([...username].length > 256) errors.username = "Username must be 256 characters or fewer";
   if (draft.type === "password") {
     if (rules.requirePassword && !draft.password) errors.password = "Password is required";
   } else if (draft.type === "agent") {

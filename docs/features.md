@@ -450,7 +450,8 @@ SSIX shows an in-app confirmation before any destructive action:
 - closing a tab whose panes still hold a live SSH session
 - closing the window (its close button, Alt+F4, Cmd+W, or Cmd+Q on macOS)
   while an edit is not uploaded, a transfer runs, a shell is open, a port
-  forward runs or is starting, or a script is running. The
+  forward runs or is starting, a script is running, or a connection,
+  credential, script or snippet form has unsaved changes. The
   question names what would be lost; with none of these the window closes at
   once. On macOS the app menu's Quit asks the window to close instead of
   ending the app directly, so Cmd+Q goes through the same question. If the
@@ -625,7 +626,7 @@ primitive is keyboard-navigable end-to-end:
   wired up on connection rows/tiles and terminal tabs.
 - `↑` / `↓` move between items, `Home` / `End` jump to ends, disabled
   items are skipped automatically.
-- `↵` / `Space` activate the focused item; `Esc`, click-outside, or the
+- `↵` / `Space` activate the focused item; `Esc`, `Tab`, click-outside, or the
   window losing focus close the menu.
 - When the menu closes, focus returns to whichever element had focus
   when it opened (so keyboard users land back on the row/tab they came
@@ -799,6 +800,10 @@ hosts that carry no tags) and offers two bulk actions:
     even when some are also in `db`.
   - Port forwards are listed but greyed out — they can't
     do SCP and the SCP commands reject them server-side.
+- Tags are grouped regardless of case: `Prod` and `prod` are one
+  tile, labelled with the first spelling seen. A tile holding only
+  port forwards has nothing to connect: its buttons are disabled and
+  Enter does nothing, and the confirm counts only the hosts.
 - The search bar in tag-groups mode filters tag labels only
   (case-insensitive substring), since the whole point of this view
   is to find tag groups, not individual hosts.

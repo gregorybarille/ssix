@@ -59,6 +59,25 @@ describe("TagGroupGrid", () => {
     expect(scpBtn).toBeDisabled();
   });
 
+  it("Enter on a tile of port forwards only connects nothing, as its disabled button", () => {
+    const onConnectAll = vi.fn();
+    render(
+      <TagGroupGrid
+        connections={[portfwd("1", "tunnel", ["edge"]), direct("2", "a", ["prod"])]}
+        onConnectAll={onConnectAll}
+        onScpAll={vi.fn()}
+      />,
+    );
+    const edge = screen.getByTestId("tag-group-edge");
+    edge.focus();
+    fireEvent.keyDown(edge, { key: "Enter" });
+    expect(onConnectAll).not.toHaveBeenCalled();
+    const prod = screen.getByTestId("tag-group-prod");
+    prod.focus();
+    fireEvent.keyDown(prod, { key: "Enter" });
+    expect(onConnectAll).toHaveBeenCalledTimes(1);
+  });
+
   it("invokes onConnectAll with the group when clicked", () => {
     const onConnectAll = vi.fn();
     render(

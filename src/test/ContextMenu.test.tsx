@@ -102,6 +102,16 @@ describe("ContextMenu (generic primitive)", () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
+  it("closes on Tab instead of letting focus leave it open", async () => {
+    const onClose = vi.fn();
+    render(<ContextMenu position={{ x: 10, y: 10 }} onClose={onClose} items={baseItems} />);
+    const item = screen.getByRole("menuitem", { name: "Connect" });
+    await waitFor(() => expect(item).toHaveFocus());
+    const notPrevented = fireEvent.keyDown(item, { key: "Tab" });
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(notPrevented).toBe(false);
+  });
+
   it("closes on outside click", () => {
     const onClose = vi.fn();
     render(

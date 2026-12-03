@@ -163,6 +163,54 @@ describe("LogsView", () => {
     expect(screen.getByText("Live entry")).toBeInTheDocument();
   });
 
+  it("keeps a line streamed while the snapshot is read, once", async () => {
+    let answer: (entries: LogEntry[]) => void = () => {};
+    vi.mocked(invoke).mockImplementationOnce(
+      () => new Promise((resolve) => (answer = resolve)) as never,
+    );
+    let capturedCallback: AppLogCallback | null = null;
+    vi.mocked(listen).mockImplementationOnce(async (_event, callback) => {
+      capturedCallback = callback as AppLogCallback;
+      return () => {};
+    });
+    render(<LogsView />);
+    await waitFor(() => expect(vi.mocked(invoke)).toHaveBeenCalledWith("get_logs", undefined));
+    const before: LogEntry = { ts: 5, level: "info", source: "ssh", message: "In the snapshot" };
+    const after: LogEntry = { ts: 6, level: "error", source: "ssh", message: "After the snapshot" };
+    act(() => {
+      capturedCallback!({ payload: before });
+      capturedCallback!({ payload: after });
+    });
+    await act(async () => answer([mockBackendEntries[0], before]));
+    expect(screen.getAllByText("In the snapshot")).toHaveLength(1);
+    expect(screen.getByText("After the snapshot")).toBeInTheDocument();
+    expect(screen.getByText("Connected to host")).toBeInTheDocument();
+  });
+
+  it("shows once a line that entered the buffer out of time order", async () => {
+    let answer: (entries: LogEntry[]) => void = () => {};
+    vi.mocked(invoke).mockImplementationOnce(
+      () => new Promise((resolve) => (answer = resolve)) as never,
+    );
+    let capturedCallback: AppLogCallback | null = null;
+    vi.mocked(listen).mockImplementationOnce(async (_event, callback) => {
+      capturedCallback = callback as AppLogCallback;
+      return () => {};
+    });
+    render(<LogsView />);
+    await waitFor(() => expect(vi.mocked(invoke)).toHaveBeenCalledWith("get_logs", undefined));
+    // Stamped 5 then 6 on two threads, pushed 6 first.
+    const first: LogEntry = { ts: 6, level: "info", source: "ssh", message: "Pushed first" };
+    const late: LogEntry = { ts: 5, level: "info", source: "ssh", message: "Stamped first" };
+    act(() => {
+      capturedCallback!({ payload: first });
+      capturedCallback!({ payload: late });
+    });
+    await act(async () => answer([first, late]));
+    expect(screen.getAllByText("Stamped first")).toHaveLength(1);
+    expect(screen.getAllByText("Pushed first")).toHaveLength(1);
+  });
+
   it("calls unlisten on unmount", async () => {
     const unlisten = vi.fn();
     vi.mocked(listen).mockResolvedValueOnce(unlisten);

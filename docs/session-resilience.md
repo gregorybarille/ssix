@@ -20,6 +20,10 @@ the global switch off.
 | Session log | off | `log_session` |
 | Session log folder | `session-logs/` in the data folder | no |
 
+A stored setting outside these limits (a hand edit, a restored backup, an older
+build) goes back to its default when SSIX loads it, as does any other setting a
+save would refuse, so it never blocks saving an unrelated one such as the theme.
+
 A connection's keepalive field keeps what you type until you leave it, then shows
 the number it was held to. Enter saves that number too. Emptied, the connection
 follows the app setting.

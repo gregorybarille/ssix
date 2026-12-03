@@ -1,6 +1,9 @@
 use crate::commands::blocking;
 use crate::commands::git_sync::{validate_git_branch, validate_git_remote};
-use crate::models::{AppSettings, FONT_SIZES, OPEN_MODES, THEMES};
+use crate::models::{
+    AppSettings, BACKUP_INTERVAL_HOURS, BACKUP_KEEP, FONT_SIZES, OPEN_MODES, RECONNECT_ATTEMPTS,
+    THEMES,
+};
 use crate::storage::{load_data, with_data_mut};
 
 #[tauri::command]
@@ -29,7 +32,7 @@ pub(crate) fn validate_keepalive_interval(seconds: u16) -> Result<(), String> {
 }
 
 /// A relative folder would land wherever the app happens to run from.
-fn validate_session_log_dir(dir: Option<&str>) -> Result<(), String> {
+pub(crate) fn validate_session_log_dir(dir: Option<&str>) -> Result<(), String> {
     match dir.map(str::trim).filter(|dir| !dir.is_empty()) {
         Some(dir) if !std::path::Path::new(dir).is_absolute() => {
             Err("The session log folder must be an absolute path".to_string())
@@ -74,17 +77,14 @@ fn save_settings_sync(
     settings: AppSettings,
     base: Option<AppSettings>,
 ) -> Result<AppSettings, String> {
-    // Refused before the data is even read, then again once merged.
-    check_settings(&settings)?;
     with_data_mut(|data| {
+        // Checked once merged, so a key the caller did not change cannot
+        // refuse the save: what is stored passed the same rules on load.
         let settings = match &base {
-            Some(base) => {
-                let merged = merge_changed(&data.settings, base, &settings)?;
-                check_settings(&merged)?;
-                merged
-            }
+            Some(base) => merge_changed(&data.settings, base, &settings)?,
             None => settings,
         };
+        check_settings(&settings)?;
         data.settings = settings.clone();
         Ok(settings)
     })
@@ -104,14 +104,14 @@ fn check_settings(settings: &AppSettings) -> Result<(), String> {
     settings.check_sidebar_order()?;
     validate_git_remote(&settings.git_sync_remote)?;
     validate_keepalive_interval(settings.keepalive_interval)?;
-    if !(1..=20).contains(&settings.reconnect_max_attempts) {
+    if !RECONNECT_ATTEMPTS.contains(&settings.reconnect_max_attempts) {
         return Err("Reconnect attempts must be between 1 and 20".to_string());
     }
     validate_session_log_dir(settings.session_log_dir.as_deref())?;
-    if !(1..=720).contains(&settings.backup_interval_hours) {
+    if !BACKUP_INTERVAL_HOURS.contains(&settings.backup_interval_hours) {
         return Err("Backup interval must be between 1 and 720 hours".to_string());
     }
-    if !(1..=100).contains(&settings.backup_keep) {
+    if !BACKUP_KEEP.contains(&settings.backup_keep) {
         return Err("Keep between 1 and 100 automatic backups".to_string());
     }
     if let Some(branch) = settings.git_sync_branch.as_deref() {
@@ -176,6 +176,55 @@ mod tests {
             let cleared = save_settings_sync(seen, Some(saved.clone())).unwrap();
             assert_eq!(cleared.session_log_dir, None);
             assert_eq!(cleared.font_size, AppSettings::default().font_size);
+        });
+    }
+
+    /// A stored value the save would refuse (a hand edit or an older build)
+    /// is reset on load, and a save from a copy that still holds it goes
+    /// through when the change is elsewhere: a theme toggle here.
+    #[test]
+    fn a_stored_value_out_of_bounds_does_not_block_other_saves() {
+        with_isolated_data_dir(|| {
+            let stale = AppSettings {
+                reconnect_max_attempts: 50,
+                keepalive_interval: 9999,
+                backup_interval_hours: 0,
+                backup_keep: 500,
+                git_sync_remote: String::new(),
+                git_sync_branch: Some("-x".into()),
+                session_log_dir: Some("logs".into()),
+                ..AppSettings::default()
+            };
+            let data = crate::models::AppData {
+                settings: stale.clone(),
+                ..Default::default()
+            };
+            std::fs::write(
+                crate::storage::get_data_path(),
+                serde_json::to_vec(&data).unwrap(),
+            )
+            .unwrap();
+
+            let saved = save_settings_sync(
+                AppSettings {
+                    theme: "light".into(),
+                    ..stale.clone()
+                },
+                Some(stale),
+            )
+            .unwrap();
+            let defaults = AppSettings::default();
+            assert_eq!(saved.theme, "light");
+            assert_eq!(
+                saved.reconnect_max_attempts,
+                defaults.reconnect_max_attempts
+            );
+            assert_eq!(saved.keepalive_interval, defaults.keepalive_interval);
+            assert_eq!(saved.backup_interval_hours, defaults.backup_interval_hours);
+            assert_eq!(saved.backup_keep, defaults.backup_keep);
+            assert_eq!(saved.git_sync_remote, defaults.git_sync_remote);
+            assert_eq!(saved.git_sync_branch, None);
+            assert_eq!(saved.session_log_dir, None);
         });
     }
 

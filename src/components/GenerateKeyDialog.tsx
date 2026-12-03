@@ -1,7 +1,7 @@
 import { useActionState, useState, useEffect } from "react";
 import { invoke } from "@/lib/tauri";
 import { submitWithoutReset } from "@/lib/formSubmit";
-import { CONTROL } from "@/lib/settingsValidation";
+import { absolute, CONTROL } from "@/lib/settingsValidation";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { PasswordInput } from "./ui/password-input";
@@ -43,6 +43,8 @@ export function GenerateKeyDialog({
   const [customPath, setCustomPath] = useState("");
   const [passphrase, setPassphrase] = useState("");
   const [comment, setComment] = useState("");
+  // Shown under the path field; set on submit, cleared by typing.
+  const [pathError, setPathError] = useState<string | null>(null);
   // As `generate_ssh_key` refuses it: a newline would split the public key.
   const commentError = CONTROL.test(comment)
     ? "Key comment must not contain control characters"
@@ -57,8 +59,16 @@ export function GenerateKeyDialog({
   const [error, generateAction, isSubmitting] = useActionState<string | null>(
     async () => {
       try {
-        if (storage === "custom_path" && !customPath.trim()) {
-          return "Custom path is required";
+        if (storage === "custom_path") {
+          const path = customPath.trim();
+          // `generate_ssh_key` refuses a path that is not absolute, in these words.
+          const problem = !path
+            ? "Custom path is required"
+            : !absolute(path)
+              ? "Custom path must be an absolute path; ~ is not expanded"
+              : null;
+          setPathError(problem);
+          if (problem) return null;
         }
         // Shown under its field.
         if (commentError) return null;
@@ -88,6 +98,7 @@ export function GenerateKeyDialog({
       setCustomPath("");
       setPassphrase("");
       setComment("");
+      setPathError(null);
     }
   }, [open]);
 
@@ -117,7 +128,10 @@ export function GenerateKeyDialog({
             <Label id="key-storage-heading">Storage</Label>
             <RadioGroup
               value={storage}
-              onValueChange={(v) => setStorage(v as KeyStorageMode)}
+              onValueChange={(v) => {
+                setStorage(v as KeyStorageMode);
+                setPathError(null);
+              }}
               aria-labelledby="key-storage-heading"
               className="space-y-2"
             >
@@ -169,11 +183,24 @@ export function GenerateKeyDialog({
                 data-testid="generate-key-custom-path"
                 placeholder="/home/me/.ssh/id_ed25519_custom"
                 value={customPath}
-                onChange={(e) => setCustomPath(e.target.value)}
+                onChange={(e) => {
+                  setCustomPath(e.target.value);
+                  setPathError(null);
+                }}
                 aria-required="true"
-                aria-invalid={!!error && !customPath.trim()}
-                aria-describedby="key-custom-path-hint"
+                aria-invalid={pathError ? true : undefined}
+                aria-describedby={pathError ? "key-custom-path-error key-custom-path-hint" : "key-custom-path-hint"}
               />
+              {pathError && (
+                <p
+                  id="key-custom-path-error"
+                  role="alert"
+                  className="text-xs text-destructive"
+                  data-testid="generate-key-custom-path-error"
+                >
+                  {pathError}
+                </p>
+              )}
               {/*
                 Audit-3 follow-up P3#7: when 'Custom path' is
                 selected, the visible field has no instructional

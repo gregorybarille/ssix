@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { GenerateKeyDialog } from "@/components/GenerateKeyDialog";
 import { invoke } from "@/lib/tauri";
@@ -10,6 +10,9 @@ vi.mock("@/lib/tauri", () => ({
 describe("GenerateKeyDialog", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   /*
@@ -130,11 +133,45 @@ describe("GenerateKeyDialog", () => {
     fireEvent.click(radios[1]);
     fireEvent.click(screen.getByRole("button", { name: /^generate$/i }));
     await waitFor(() => {
-      const alert = screen.getByRole("alert");
-      expect(alert).toHaveAttribute("aria-live", "assertive");
-      expect(alert.textContent).toMatch(/custom path is required/i);
+      expect(screen.getByRole("alert").textContent).toMatch(/custom path is required/i);
     });
     // invoke must NOT have been called — the client-side guard fired.
     expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["an empty path", "  ", "Custom path is required"],
+    ["a path under ~, which nothing expands", "~/id_x", "Custom path must be an absolute path; ~ is not expanded"],
+    ["a relative path", "keys/id_x", "Custom path must be an absolute path; ~ is not expanded"],
+  ])("shows %s under the path field and generates nothing", async (_label, path, message) => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (X11; Linux x86_64)");
+    render(<GenerateKeyDialog open onOpenChange={vi.fn()} onGenerated={vi.fn()} />);
+    fireEvent.click(screen.getByTestId("generate-key-storage-custom"));
+    const field = screen.getByTestId("generate-key-custom-path");
+    fireEvent.change(field, { target: { value: path } });
+    fireEvent.click(screen.getByTestId("generate-key-submit"));
+    const error = await screen.findByTestId("generate-key-custom-path-error");
+    expect(error).toHaveTextContent(message);
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    expect(field.getAttribute("aria-describedby")).toContain(error.id);
+    expect(screen.queryByTestId("generate-key-error")).toBeNull();
+    expect(invoke).not.toHaveBeenCalled();
+
+    // Typing clears it.
+    fireEvent.change(field, { target: { value: "/home/me/.ssh/id_x" } });
+    expect(screen.queryByTestId("generate-key-custom-path-error")).toBeNull();
+    expect(field).not.toHaveAttribute("aria-invalid", "true");
+  });
+
+  it("does not keep a path error once another storage is picked", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (X11; Linux x86_64)");
+    render(<GenerateKeyDialog open onOpenChange={vi.fn()} onGenerated={vi.fn()} />);
+    fireEvent.click(screen.getByTestId("generate-key-storage-custom"));
+    fireEvent.change(screen.getByTestId("generate-key-custom-path"), { target: { value: "~/x" } });
+    fireEvent.click(screen.getByTestId("generate-key-submit"));
+    await screen.findByTestId("generate-key-custom-path-error");
+    fireEvent.click(screen.getByRole("radio", { name: /Default/ }));
+    fireEvent.click(screen.getByTestId("generate-key-storage-custom"));
+    expect(screen.queryByTestId("generate-key-custom-path-error")).toBeNull();
   });
 });

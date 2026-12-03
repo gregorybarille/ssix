@@ -443,6 +443,48 @@ fn live_sftp_a_folder_download_ends_with_every_file() {
     });
 }
 
+/// On a disk that folds case, a file and a folder whose names differ only by
+/// case are one name: the second is left out with a note, and the rest of the
+/// download goes on. Elsewhere both arrive.
+#[test]
+#[ignore]
+fn live_sftp_a_download_skips_a_file_and_a_folder_that_differ_only_by_case() {
+    with_connection(|id| {
+        let dir = RemoteDir::new(id);
+        let tree = dir.child("tree");
+        sh(
+            id,
+            &format!(
+                "mkdir -p {tree}/Foo && echo x > {tree}/Foo/x && echo f > {tree}/foo \
+                 && mkdir {tree}/bar && echo y > {tree}/bar/y && echo B > {tree}/Bar \
+                 && echo k > {tree}/kept"
+            ),
+        );
+        let down = TempDir::new("live-case-twin");
+        let probe = down.0.join("probe");
+        fs::write(&probe, "").unwrap();
+        let folds_case = down.0.join("PROBE").exists();
+        let event = download(id, &tree, &down.0, false);
+        let TransferEvent::Done { skipped, notes, .. } = &event else {
+            panic!("expected the download to finish, got {event:?}");
+        };
+        let local = down.0.join("tree");
+        assert_eq!(fs::read_to_string(local.join("kept")).unwrap(), "k\n");
+        if folds_case {
+            assert_eq!(*skipped, 2, "{notes:?}");
+            assert_eq!(notes.len(), 2, "{notes:?}");
+            assert!(
+                notes.iter().all(|n| n.contains("only by case here")),
+                "{notes:?}"
+            );
+        } else {
+            assert_eq!(*skipped, 0, "{notes:?}");
+            assert_eq!(fs::read_to_string(local.join("Foo/x")).unwrap(), "x\n");
+            assert_eq!(fs::read_to_string(local.join("foo")).unwrap(), "f\n");
+        }
+    });
+}
+
 #[test]
 #[ignore]
 fn live_sftp_round_trips_a_folder_without_following_links() {

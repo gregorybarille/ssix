@@ -24,7 +24,7 @@ use crate::commands::sftp::transfer::{
     with_finish_limit, write_partial, Copied, Stop, CALL_TIMEOUT_MS,
 };
 use crate::commands::sftp::{
-    join_remote, remote_parent, temp_name, transport_failed, SESSION_LOST,
+    join_remote, refuse_forward, remote_parent, temp_name, transport_failed, SESSION_LOST,
 };
 use crate::commands::ssh::{find_connection, ConnectedSession};
 use crate::commands::ssh_keygen::shell_single_quote;
@@ -130,21 +130,12 @@ pub fn scp_stop(connection_id: String) -> Result<(), String> {
     Ok(())
 }
 
-/// Forwards (`ssh -L`, `-R`, `-D`) open no shell on a host, so there is
-/// nothing to copy files to or from.
-fn refuse_forward(conn: &Connection) -> Result<(), String> {
-    if conn.kind.is_forward() {
-        return Err("SCP is not available for port-forward connections".to_string());
-    }
-    Ok(())
-}
-
 /// A session for one copy, or `None` if it was stopped while connecting. Copies
 /// go chunk by chunk, so this limit is on one chunk over a stalled link and not
 /// on how long a whole copy may take.
 fn connect_for_copy(copy: &RunningCopy) -> Result<Option<(ConnectedSession, Connection)>, String> {
     let (data, conn) = find_connection(&copy.connection_id)?;
-    refuse_forward(&conn)?;
+    refuse_forward(&conn, "SCP")?;
     let connected = connect_unless_cancelled(data, conn.clone(), "SCP", &|| copy.stop_asked())?;
     Ok(connected.map(|ssh| {
         ssh.session.set_timeout(CALL_TIMEOUT_MS);

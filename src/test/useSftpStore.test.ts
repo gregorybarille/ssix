@@ -417,6 +417,32 @@ describe("changing files", () => {
     expect(deleted).toEqual(["/home/me/a"]);
     expect(useSftpStore.getState().remote.entries).toHaveLength(2);
   });
+
+  it("leaves only what was not deleted in the dialog, so a retry deletes the rest", async () => {
+    let locked = true;
+    const deleted: unknown[] = [];
+    backend({
+      sftp_delete: ({ path }) => {
+        if (path === "/home/me/b" && locked) throw "Permission denied";
+        if (deleted.includes(path)) throw "No such file";
+        deleted.push(path);
+      },
+      sftp_list: ({ path }) => listing(path as string),
+    });
+    const entries = [file("/home/me/a"), file("/home/me/b"), file("/home/me/c")];
+    useSftpStore.getState().setDialog({ kind: "delete", side: "remote", entries });
+    await expect(useSftpStore.getState().remove("remote", entries)).rejects.toThrow(
+      "Permission denied",
+    );
+    const dialog = useSftpStore.getState().dialog;
+    expect(dialog?.kind === "delete" && dialog.entries.map((e) => e.path)).toEqual([
+      "/home/me/b",
+      "/home/me/c",
+    ]);
+    locked = false;
+    await useSftpStore.getState().remove("remote", dialog?.kind === "delete" ? dialog.entries : []);
+    expect(deleted).toEqual(["/home/me/a", "/home/me/b", "/home/me/c"]);
+  });
 });
 
 describe("dialogs and connections", () => {
@@ -426,8 +452,38 @@ describe("dialogs and connections", () => {
     { kind: "rename", side: "remote", entry },
     { kind: "chmod", side: "remote", entry },
     { kind: "delete", side: "remote", entries: [entry] },
-    { kind: "delete", side: "local", entries: [entry] },
   ];
+  const localDialog: FileDialog = { kind: "mkdir", side: "local", dir: "/Users/me" };
+
+  it("disconnecting or reconnecting keeps a dialog about this computer", async () => {
+    await connected();
+    useSftpStore.getState().setDialog(localDialog);
+    await useSftpStore.getState().connect("c1", "/home/me");
+    expect(useSftpStore.getState().dialog).toEqual(localDialog);
+    useSftpStore.getState().disconnect();
+    expect(useSftpStore.getState().dialog).toEqual(localDialog);
+  });
+
+  it("a lost session replaced in the background keeps a dialog about this computer", async () => {
+    let lost = false;
+    backend({
+      sftp_connect: () => ({ session_id: "s2", start_path: "/home/me", label: "me@host" }),
+      sftp_list: ({ path, target }) => {
+        if ((target as { side: string }).side === "remote" && lost) {
+          lost = false;
+          throw "SFTP_SESSION_LOST The connection was lost";
+        }
+        return listing(path as string);
+      },
+    });
+    await useSftpStore.getState().connect("c1");
+    useSftpStore.getState().setDialog(localDialog);
+    lost = true;
+    await useSftpStore.getState().refresh("remote");
+    await flush();
+    expect(useSftpStore.getState().sessionId).toBe("s2");
+    expect(useSftpStore.getState().dialog).toEqual(localDialog);
+  });
 
   it.each(dialogs)("disconnecting closes a $kind dialog on the $side side", async (dialog) => {
     await connected();
@@ -822,6 +878,22 @@ describe("editing in place", () => {
     backend({ sftp_edit_status: () => ({ modified: true, missing: false }) });
     await useSftpStore.getState().pollEdit();
     expect(edit()?.modified).toBe(true);
+  });
+
+  it("drops a poll answer read before a save that has since landed", async () => {
+    await editing();
+    let answerPoll: (value: unknown) => void = () => {};
+    backend({
+      sftp_edit_status: () => new Promise((resolve) => (answerPoll = resolve)),
+      sftp_edit_save: () => ({ outcome: "saved", size: 9 }),
+      sftp_list: ({ path }) => listing(path as string),
+    });
+    useSftpStore.setState((s) => ({ edit: s.edit && { ...s.edit, modified: true } }));
+    const poll = useSftpStore.getState().pollEdit();
+    await useSftpStore.getState().saveEdit(false);
+    answerPoll({ modified: true, missing: false });
+    await poll;
+    expect(edit()?.modified).toBe(false);
   });
 
   it("saves without forcing and refreshes the pane", async () => {

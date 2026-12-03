@@ -5,7 +5,7 @@
  * persists through the real `add_credential` / `delete_credential`
  * Tauri commands and the on-disk `secrets.json` (under the shared
  * SSIX_DATA_DIR set in wdio.conf.ts onPrepare). A username starting with `-`
- * is refused under its field.
+ * and a name another credential has are refused under their fields.
  */
 import { waitForAppReady } from "../helpers/app.js";
 import {
@@ -48,6 +48,24 @@ describe("Credentials CRUD", () => {
     await click(sel.credentialFormSubmit);
     await (await browser.$(sel.credentialForm)).waitForExist({ reverse: true, timeout: 10_000 });
     await (await browser.$(sel.credentialRowByName("cred-01-dash"))).waitForExist({
+      timeout: 10_000,
+    });
+  });
+
+  it("refuses a name another credential has, under the name field", async () => {
+    await navigateTo("credentials");
+    await click(sel.addCredentialButton);
+    await fill(sel.credentialFormName, "test-cred");
+    await fill(sel.credentialFormUsername, "usera");
+    await click(sel.credentialFormSubmit);
+    const error = await browser.$(sel.credentialFormNameError);
+    await error.waitForDisplayed({ timeout: 10_000 });
+    expect(await error.getText()).toBe("A credential named 'test-cred' already exists");
+
+    await fill(sel.credentialFormName, "cred-01-unique");
+    await click(sel.credentialFormSubmit);
+    await (await browser.$(sel.credentialForm)).waitForExist({ reverse: true, timeout: 10_000 });
+    await (await browser.$(sel.credentialRowByName("cred-01-unique"))).waitForExist({
       timeout: 10_000,
     });
   });

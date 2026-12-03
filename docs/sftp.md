@@ -20,7 +20,7 @@ folders and drops go.
 | Select | Click, Ctrl/Cmd-click, Shift-click, or Space on the focused row | |
 | Upload, download | The pane's button, the row's menu (right-click or Shift+F10), or drag rows onto the other pane | Drop on a folder row to copy into it. Escape cancels a drag |
 | Upload from the desktop | Drop files on the server's pane | |
-| New folder, rename | Pane toolbar or row menu | A name is taken as typed, spaces at its ends included; a blank one is refused. A new folder goes in the folder the dialog names, the one shown when it opened. A name left unchanged renames nothing |
+| New folder, rename | Pane toolbar or row menu | A name is taken as typed, spaces at its ends included; a blank one is refused. On Windows, the local pane also refuses what Windows cannot store (`\ : * ? " < > |`, a name ending in a dot or space, `CON`, `nul.txt`). A new folder goes in the folder the dialog names, the one shown when it opened. A name left unchanged renames nothing |
 | Permissions | Pane toolbar or row menu | Three or four octal digits, with a preview. Not available on symlinks, or on systems with no permission bits |
 | Delete | Pane toolbar or row menu | Always asks first |
 | Edit | The server pane's **Edit** button or the row menu | See [Edit in place](#edit-in-place) |
@@ -69,7 +69,13 @@ new ones finish; failed and cancelled ones stay until you dismiss or clear them.
   download removes its temporary file too.
 - **A downloaded file is flushed to disk before it takes its name**, and each
   folder once the download is complete, so a power cut leaves either the old file
-  or the whole new one.
+  or the whole new one. On macOS a file is flushed with plain `fsync`, which hands
+  its data to the drive as `fsync` does on Linux, not `F_FULLFSYNC`, which also
+  empties the drive's own cache and made a download of many small files about 20
+  times slower. So on a Mac, the old-or-whole guarantee against a power cut holds
+  once the download is complete (its folders are then flushed with `F_FULLFSYNC`);
+  a power cut in the middle can leave a file renamed before its data reached the
+  disk.
 - **Replacing asks first.** When the target exists, the transfer stops before
   writing anything and asks, naming the computer it is on. For a folder, files with
   the same name are replaced and the others stay; a link to a folder counts as a
@@ -99,7 +105,14 @@ new ones finish; failed and cancelled ones stay until you dismiss or clear them.
   to a server on such a disk does the same: SFTP gives no file ids, so when something
   is found at the second name, the folder's listing decides; a server that folds case
   lists only the first spelling. Every part of the path is checked that way, so
-  `Docs/readme` and `docs/readme` are kept apart too.
+  `Docs/readme` and `docs/readme` are kept apart too. A file and a folder that
+  differ only by case (`foo` and `Foo/`) go the same way: the second is skipped,
+  a folder with everything in it, and the rest of the transfer goes on. Two
+  folders of one name merge, their files kept apart as above.
+- **A name the other side cannot use is skipped with a note** naming it, control
+  characters shown escaped: a `/` or control character for the server, and on
+  Windows also `\ : * ? " < > |`, a trailing dot or space, or a reserved name
+  such as `CON`.
 - **Folders keep their permissions**, as files do and as `scp -r` does, so a `0700`
   folder stays private on the other side. A read-only source folder stays writable
   until its contents are in, and if the transfer stops first it keeps its owner's

@@ -38,6 +38,33 @@ describe("credentialFieldErrors", () => {
         { takenNames: ["prod"] },
       ),
     ).toEqual({ name: "A credential named 'prod' already exists" });
+    // The backend trims the saved names too.
+    expect(
+      credentialFieldErrors(
+        { name: "prod", username: "root", type: "password" },
+        { takenNames: [" prod "] },
+      ),
+    ).toEqual({ name: "A credential named 'prod' already exists" });
+  });
+
+  it("refuses a name over 128 characters and a username over 256, as the backend counts them", () => {
+    // Counted in characters after trimming: an emoji is one, surrounding spaces are none.
+    const ok = credentialFieldErrors({
+      name: ` ${"😀".repeat(128)} `,
+      username: ` ${"u".repeat(256)} `,
+      type: "agent",
+    });
+    expect(ok).toEqual({});
+    expect(
+      credentialFieldErrors({ name: "n".repeat(129), username: "u".repeat(257), type: "agent" }),
+    ).toEqual({
+      name: "Credential name must be 128 characters or fewer",
+      username: "Username must be 256 characters or fewer",
+    });
+    // A private credential has no name to check, but its username is.
+    expect(
+      credentialFieldErrors({ name: null, username: "u".repeat(257), type: "agent" }),
+    ).toEqual({ username: "Username must be 256 characters or fewer" });
   });
 
   it("takes an agent credential with any key, or one key by its SHA256 fingerprint", () => {

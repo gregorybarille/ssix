@@ -3,6 +3,7 @@ import { History, Trash2 } from "lucide-react";
 import { BackupInfo, BackupReason } from "@/types";
 import { useBackupsStore } from "@/store/useBackupsStore";
 import { errorMessage } from "@/lib/errors";
+import { formatSize } from "@/lib/sftp";
 import { Button } from "./ui/button";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { ErrorBanner } from "./ui/error-banner";
@@ -12,12 +13,6 @@ const REASON_LABELS: Record<BackupReason, string> = {
   automatic: "Automatic",
   before_restore: "Before restore",
 };
-
-function formatSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
 
 function formatDate(ms: number): string {
   return new Date(ms).toLocaleString();

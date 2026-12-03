@@ -1511,12 +1511,16 @@ pub(crate) fn close_channel(channel: &mut ssh2::Channel) -> bool {
 /// Close a shell's channel just before its session goes. On a full socket the
 /// close would be left half sent, and libssh2 then never frees the session,
 /// shut socket or not, since every later packet waits for it. So the socket is
-/// shut first, as for a shell the watchdog drops, and the frees finish.
+/// shut first, as for a shell the watchdog drops, and the frees finish. A close
+/// that got no reply (a network gone silent) holds the frees up the same way,
+/// so the socket is shut then too; the session goes right after either way.
 fn close_shell(channel: &mut ssh2::Channel, fd: wake::Fd) {
     if !wake::is_writable(fd) {
         wake::shutdown(fd);
     }
-    close_channel(channel);
+    if !close_channel(channel) {
+        wake::shutdown(fd);
+    }
 }
 
 /// Bytes read from one side that the other has not taken yet. Offered once per
@@ -2156,6 +2160,10 @@ fn bridge_unless_cancelled(
                         &AtomicUsize::new(1),
                         &Traffic::default(),
                     );
+                    // A close the jump host never answered keeps libssh2 from
+                    // freeing the session until its socket is shut. Nothing
+                    // else uses this session.
+                    wake::shutdown(wake::fd_of(&session));
                 }
                 Err(e) => {
                     let _ = ready_tx.send(Err(format!("channel_direct_tcpip failed: {}", e)));
