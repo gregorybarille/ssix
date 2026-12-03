@@ -366,10 +366,8 @@ function App() {
   // render and still see fresh state.
   useGlobalShortcuts({
     ...TABLE_SHORTCUTS,
-    "mod+n": () => {
-      setView("connections");
-      dialogs.openNewConnection();
-    },
+    // Only once the view changed: "Keep editing" leaves everything as it was.
+    "mod+n": () => setView("connections", dialogs.openNewConnection),
     "mod+w": () => {
       if (view !== "terminals" || !activeTabId) return;
       handleCloseTabRequest(activeTabId);

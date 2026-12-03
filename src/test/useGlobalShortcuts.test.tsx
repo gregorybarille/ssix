@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { renderHook } from "@testing-library/react";
+import { render, renderHook } from "@testing-library/react";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { isTypingSurface } from "@/lib/focus";
 import {
   useGlobalShortcuts,
@@ -229,6 +230,33 @@ describe("shortcut table", () => {
     dispatch({ key: "ç", code: "Digit9", [MOD]: true });
     expect(selectTabByIndex.mock.calls).toEqual([[0], [8]]);
     useTerminalsStore.setState({ selectTabByIndex: original });
+  });
+
+  it("mod+1 changes no tab behind a form the user keeps editing", () => {
+    const tab = (id: string) => ({ id, mode: "single" as const, panes: [] });
+    useTerminalsStore.setState({ tabs: [tab("t1"), tab("t2")], activeTabId: "t1" });
+    let leave: (() => void) | null = null;
+    useViewStore.setState({ view: "settings", leaveGuard: (proceed) => { leave = proceed; } });
+    useTerminalsStore.getState().selectTabByIndex(1);
+    expect(leave).not.toBeNull();
+    expect(useTerminalsStore.getState().activeTabId).toBe("t1");
+    leave!();
+    expect(useViewStore.getState().view).toBe("terminals");
+    expect(useTerminalsStore.getState().activeTabId).toBe("t2");
+    useViewStore.setState({ view: "connections", leaveGuard: null });
+    useTerminalsStore.setState({ tabs: [], activeTabId: null });
+  });
+
+  it("runs no shortcut while a centred confirmation is open", () => {
+    const handler = vi.fn();
+    renderHook(() => useGlobalShortcuts({ "mod+k": handler }));
+    const props = { onOpenChange: () => {}, title: "Close terminal?", description: "d", onConfirm: () => {} };
+    const view = render(<ConfirmDialog open {...props} />);
+    dispatch({ key: "k", [MOD]: true });
+    expect(handler).not.toHaveBeenCalled();
+    view.unmount();
+    dispatch({ key: "k", [MOD]: true });
+    expect(handler).toHaveBeenCalledTimes(1);
   });
 
   it("lets a map passed to the hook override a table row", () => {

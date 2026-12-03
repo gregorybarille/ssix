@@ -215,3 +215,41 @@ describe("two connects to one connection at once", () => {
     expect(new Set(ids).size).toBe(2);
   });
 });
+
+describe("tab ids", () => {
+  it("stay unique for tabs opened in the same millisecond", async () => {
+    // Connect all opens its tabs within one millisecond.
+    const now = vi.spyOn(Date, "now").mockReturnValue(1);
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.5);
+    try {
+      await useTerminalsStore.getState().connect(conn);
+      await useTerminalsStore.getState().connect({ ...conn, id: "c2" });
+    } finally {
+      now.mockRestore();
+      random.mockRestore();
+    }
+    const ids = useTerminalsStore.getState().tabs.map((t) => t.id);
+    expect(ids).toHaveLength(2);
+    expect(new Set(ids).size).toBe(2);
+  });
+});
+
+describe("selectTabByIndex behind a form", () => {
+  it("selects no tab that closed while the discard prompt was open", async () => {
+    const { useViewStore } = await import("@/store/useViewStore");
+    const tab = (id: string) => ({ id, mode: "single" as const, panes: [] });
+    useTerminalsStore.setState({ tabs: [tab("t1"), tab("t2")], activeTabId: "t1" });
+    let leave: (() => void) | null = null;
+    useViewStore.setState({ view: "settings", leaveGuard: (proceed) => { leave = proceed; } });
+    try {
+      useTerminalsStore.getState().selectTabByIndex(1);
+      useTerminalsStore.setState({ tabs: [tab("t1")] });
+      leave!();
+      expect(useViewStore.getState().view).toBe("terminals");
+      expect(useTerminalsStore.getState().activeTabId).toBe("t1");
+    } finally {
+      useViewStore.setState({ view: "connections", leaveGuard: null });
+      useTerminalsStore.setState({ tabs: [], activeTabId: null });
+    }
+  });
+});

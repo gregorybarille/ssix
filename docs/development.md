@@ -171,6 +171,12 @@ Backend:
   `server-a` (`docker compose -f docker/docker-compose.yml up -d --wait server-a`)
   and use `127.0.0.1:2201`, `usera`, `passa`, `posix`. The Windows server is
   in `docker/README.md`.
+- Live tests that need another fixture do nothing unless its variable is set,
+  since CI starts only one server: `SSIX_LIVE_KBDINT_SSH` (with
+  `SSIX_LIVE_KBDINT_USER`, `SSIX_LIVE_KBDINT_PASSWORD`) for `server-e` on
+  `127.0.0.1:2205`, and `SSIX_LIVE_JUMP_SSH=127.0.0.1:2202` for installing a
+  key on `server-d` through `server-b` (start both:
+  `docker compose -f docker/docker-compose.yml up -d --wait server-b server-d`).
 
 Continuous integration (`.github/workflows/test.yml`, required on PRs):
 

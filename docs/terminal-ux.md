@@ -118,13 +118,16 @@ is treated as such.
 - **The target is shown before anything opens.** While the mouse is over a link,
   a hint in the corner of the pane shows where it really goes.
 
-URLs in the text open directly, since what you read is where they go. Two kinds
+URLs in the text open directly, since what you read is where they go. Three kinds
 of link ask first and name the real host:
 
 - An **OSC 8 hyperlink**, always. A server chooses its visible text and its target
   separately, so the text can name another site entirely.
 - A URL with a **user name or password**: `https://bank.example@evil.example/`
   goes to `evil.example`.
+- A host with a **non-ASCII (IDN) label**, which the browser reaches as
+  punycode: `https://gіthub.com` with a Cyrillic `і` is `xn--gthub-n2e.com`, not
+  GitHub. The confirmation shows the punycode name.
 
 A hyperlink with another scheme is not offered as a link at all.
 

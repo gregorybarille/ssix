@@ -27,7 +27,19 @@ because those fields always hold a value and SSIX cannot tell a default from a
 choice. To take them from the file too, import the host. `Match` blocks are not
 evaluated. A `HostName` with a token other than `%h` or `%%`, or one `ssh` would
 refuse, stops the connection with an error naming it, as `ssh` does: dialling the
-alias instead could reach another machine. The file is never read for a forward's remote host or local
+alias instead could reach another machine. For the same reason a host the file
+gives no `HostName` stops with an error when an `Include` that could apply to it
+was not read: one at the top of the file, in a `Host` block that matches the host,
+or in a `Match` block (not evaluated, so it could apply to any host). The unread
+file may be the one that names the host. This covers an `Include` SSIX cannot
+expand (see the `Include` row below) and one past the limits below, which `ssh`
+would still read. An `Include` in a `Host` block that does not match the host
+changes nothing, as for `ssh`, and so does one naming a folder or a file that is
+not a regular file such as `/dev/null`, from which `ssh` reads nothing, or one
+using an unset `${VAR}`, which `ssh` warns about and passes over. A host that is an IP address still connects: no search domain can
+turn it into another machine. A missing or unreadable `~/.ssh/config` changes
+nothing, as `ssh` passes over a file it cannot open; one over 1 MiB is passed over
+too, though `ssh` would read it. The file is never read for a forward's remote host or local
 target, because `ssh -L` does not read it for those either.
 
 ## What is read
@@ -51,7 +63,7 @@ therefore changes where an imported connection goes, as it does for `ssh`.
 | `ProxyCommand` | The connection's proxy command |
 | `HostKeyAlias` | The connection's Host Key Alias, on the server it signs in to: the host, the target of a jump connection, the SSH server of a forward. A jump host's own `HostKeyAlias` has no field to go in: the row says so, and the jump host's key is checked under its host and port |
 | `LocalForward`, `RemoteForward`, `DynamicForward` | One forward connection each |
-| `Include` | Relative paths from `~/.ssh`, `~`, `*` and `?`, up to 16 levels deep. Files a pattern matches are read in the order of their whole path, as `ssh` does (`prod-eu/config` before `prod/config`). A `%` token or `${VAR}` is not expanded, so the file is not read (see below) |
+| `Include` | Relative paths from `~/.ssh`, `~`, `*` and `?`, up to 16 levels deep. Files a pattern matches are read in the order of their whole path, as `ssh` does (`prod-eu/config` before `prod/config`). `${VAR}` is replaced by the environment variable and `%d` by the home folder, as `ssh` does. A token that names the host (`%h`, `%r`, `%p` and the like, which SSIX cannot know while reading the file once for every host), a character class written in the line or `~user` leaves the file unread (see below). A path with an unset variable is passed over with a notice, as `ssh` does; SSIX started from the desktop may not see variables set in your shell profile, so set the variable where SSIX can see it if the import names it |
 
 Every other directive is ignored, including `ForwardAgent` and
 `ClearAllForwardings`.
@@ -103,11 +115,14 @@ fewer when a very large file makes each one slow to work out, and offers at most
 entries and 200 passed-over lines. `Include` cycles stop at the file that would
 repeat. An `Include` whose `*` or `?` matches more than 65 folders on the way to
 its files is not read at all; files beside those folders do not count. Each limit is reported once in the panel under **Passed over**.
+An `Include` left unread by a limit also stops connecting to a host it could apply
+to and that has no `HostName` (see [Aliases when connecting](#aliases-when-connecting)): SSIX
+does not know what the file holds.
 
 ## When part of a config is not applied
 
-A `Match` block, an `Include` that could not be read, that uses a `%` token or
-`${VAR}` or that is past the limit above, and an unreadable `Host` line can each change what any host does. A
+A `Match` block, an `Include` that could not be read, that uses a `%` token other
+than `%d` or an unset `${VAR}` or that is past the limit above, and an unreadable `Host` line can each change what any host does. A
 dropped `Match` may be the very line that sends a host through its bastion, and
 importing that host as a direct connection would connect straight to it. SSIX
 cannot tell which hosts they touch, so if a file has any of these:

@@ -1,6 +1,6 @@
 import { errorMessage } from "@/lib/errors";
 import { log as appLog } from "@/lib/log";
-import { useActionState, useState, useEffect, useRef } from "react";
+import { useActionState, useState, useEffect, useRef, useCallback } from "react";
 import {
   Connection,
   ConnectionAdvanced,
@@ -123,6 +123,25 @@ type PortInputs = Record<
   "port" | "gateway_port" | "destination_port" | "local_port" | "remote_port",
   string
 >;
+
+type PortCheck = { key: keyof PortInputs; required: boolean; label: string };
+
+/** Each checked port's error, and the value of each valid one. */
+function checkPortInputs(inputs: PortInputs, checks: PortCheck[]) {
+  const errors: Partial<Record<keyof PortInputs, string>> = {};
+  const values: Partial<Record<keyof PortInputs, number>> = {};
+  for (const check of checks) {
+    const parsed = parsePort(inputs[check.key]);
+    if (parsed.error) {
+      errors[check.key] = parsed.error;
+    } else if (parsed.value === null && check.required) {
+      errors[check.key] = `${check.label} is required`;
+    } else if (parsed.value !== null) {
+      values[check.key] = parsed.value;
+    }
+  }
+  return { errors, values };
+}
 
 const DEFAULT_PORT_INPUTS: PortInputs = {
   port: "22",
@@ -477,7 +496,7 @@ export function ConnectionForm({
         // connection type. Empty is allowed for `local_port` only when
         // we're not in port_forward mode (the kind-specific check
         // further down catches required-but-empty local_port).
-        const portChecks: { key: PortKey; required: boolean; label: string }[] = [];
+        const portChecks: PortCheck[] = [];
         if (connectionType === "direct") {
           portChecks.push({ key: "port", required: true, label: "Port" });
         }
@@ -494,19 +513,7 @@ export function ConnectionForm({
         if (connectionType === "remote_forward") {
           portChecks.push({ key: "remote_port", required: true, label: "Remote port" });
         }
-        const newPortErrors: Partial<Record<PortKey, string>> = {};
-        const parsedPorts: Partial<Record<PortKey, number>> = {};
-        for (const check of portChecks) {
-          const raw = portInputs[check.key];
-          const parsed = parsePort(raw);
-          if (parsed.error) {
-            newPortErrors[check.key] = parsed.error;
-          } else if (parsed.value === null && check.required) {
-            newPortErrors[check.key] = `${check.label} is required`;
-          } else if (parsed.value !== null) {
-            parsedPorts[check.key] = parsed.value;
-          }
-        }
+        const { errors: newPortErrors, values: parsedPorts } = checkPortInputs(portInputs, portChecks);
         if (Object.keys(newPortErrors).length > 0) {
           setPortErrors(newPortErrors);
           throw new Error("Please fix the highlighted port fields");
@@ -748,6 +755,15 @@ export function ConnectionForm({
     if (proxyProblem) errors.proxy_command = proxyProblem;
     return errors;
   };
+  // The ports the install goes to: a port with an error must not fall back to the saved one.
+  const installPortChecks: PortCheck[] = [
+    connectionType === "direct"
+      ? { key: "port", required: true, label: "Port" }
+      : { key: "destination_port", required: true, label: terms.targetPort },
+    ...(installJumpHost ? [{ key: "gateway_port" as const, required: true, label: terms.hopPort }] : []),
+  ];
+  const installPortErrors = checkPortInputs(portInputs, installPortChecks).errors;
+  const badInstallPort = installPortChecks.find((check) => installPortErrors[check.key]);
   const canInstallKey =
     selectedCredential?.type === "ssh_key" &&
     installTarget.host.trim().length > 0 &&
@@ -755,12 +771,18 @@ export function ConnectionForm({
   // The credential the install panel was opened for: picking another one in the
   // form must neither remount it mid-install nor show its result as the other's.
   const [installFor, setInstallFor] = useState<Credential | null>(null);
+  // Once an install started, the panel stays until the user closes it: closed
+  // with the route's fields, it would hide that install's result.
+  const [installKept, setInstallKept] = useState(false);
+  const onInstallBusyChange = useCallback((busy: boolean) => {
+    if (busy) setInstallKept(true);
+  }, []);
   // A panel that went with its key or host is over. Kept, it would come back by
   // itself when a key is picked again, still holding the credential it was
   // opened for. (One hidden by the auth tab comes back: nothing could change.)
   useEffect(() => {
-    if (!canInstallKey) setInstallFor(null);
-  }, [canInstallKey]);
+    if (!canInstallKey && !installKept) setInstallFor(null);
+  }, [canInstallKey, installKept]);
 
   const saveCredentialFields = (
     method: "password" | "ssh_key",
@@ -815,41 +837,46 @@ export function ConnectionForm({
         testId="connection-form-credential-error"
       />
       {canInstallKey && selectedCredential && (
-        <>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              // The route's fields are checked here, under each field, as a
-              // save would: the panel's own errors are for the install itself.
-              const errors = installRouteErrors();
-              if (Object.keys(errors).length > 0) {
-                setFieldErrors((errs) => ({ ...errs, ...errors }));
-                return;
-              }
-              setInstallFor(selectedCredential);
-            }}
-          >
-            <UploadCloud className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
-            Install on remote
-          </Button>
-          {installFor && (
-            <InstallKeyDialog
-              // A panel opened for another key starts over, password included.
-              key={installFor.id}
-              open
-              onOpenChange={(open) => !open && setInstallFor(null)}
-              credentialId={installFor.id}
-              defaultHost={installTarget.host}
-              defaultPort={installTarget.port}
-              defaultUsername={installFor.username}
-              hostKeyAlias={advanced.host_key_alias}
-              jumpHost={installJumpHost}
-              proxyCommand={form.proxy_command}
-            />
-          )}
-        </>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            // The route's fields are checked here, under each field, as a
+            // save would: the panel's own errors are for the install itself.
+            const errors = installRouteErrors();
+            if (Object.keys(errors).length > 0 || badInstallPort) {
+              setFieldErrors((errs) => ({ ...errs, ...errors }));
+              setPortErrors((errs) => ({ ...errs, ...installPortErrors }));
+              return;
+            }
+            setInstallKept(false);
+            setInstallFor(selectedCredential);
+          }}
+        >
+          <UploadCloud className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+          Install on remote
+        </Button>
+      )}
+      {installFor && (canInstallKey || installKept) && (
+        <InstallKeyDialog
+          // A panel opened for another key starts over, password included.
+          key={installFor.id}
+          open
+          onOpenChange={(open) => !open && setInstallFor(null)}
+          credentialId={installFor.id}
+          defaultHost={installTarget.host}
+          defaultPort={installTarget.port}
+          defaultUsername={installFor.username}
+          hostKeyAlias={advanced.host_key_alias}
+          jumpHost={installJumpHost}
+          proxyCommand={form.proxy_command}
+          formPortError={
+            badInstallPort &&
+            `The form's ${badInstallPort.label}: ${installPortErrors[badInstallPort.key]}`
+          }
+          onBusyChange={onInstallBusyChange}
+        />
       )}
     </div>
   );

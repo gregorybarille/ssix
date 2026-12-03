@@ -70,6 +70,8 @@ export function FolderPicker({
 
   const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     onKeyDown?.(e);
+    // The arrows and Enter belong to an IME while it composes.
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       if (folders.length === 0) return;
       if (shown && navigated) {

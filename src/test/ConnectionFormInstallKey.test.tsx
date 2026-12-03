@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent, act } from "@testing-library/react";
+import { render, screen, fireEvent, act, waitFor } from "@testing-library/react";
 import { ConnectionForm } from "@/components/ConnectionForm";
 import type { Connection, Credential } from "@/types";
 import { chooseSelectValue } from "./radixSelect";
@@ -191,6 +191,86 @@ describe("the install panel of the connection form", () => {
       input: expect.objectContaining({ host: "a.example" }),
     });
     vi.mocked(invoke).mockReset();
+  });
+
+  const jumpConn = {
+    id: "j",
+    name: "J",
+    type: "jump_shell",
+    host: "target.example",
+    port: 22,
+    gateway_host: "bastion.example",
+    gateway_port: 2222,
+    gateway_credential_id: "k2",
+    destination_host: "target.example",
+    destination_port: 22,
+    credential_id: "k1",
+    tags: [],
+  } as Connection;
+
+  it("refuses to open with a port in error, instead of using the saved port", async () => {
+    render(<ConnectionForm open connection={jumpConn} {...props} />);
+    await act(async () => {});
+    fireEvent.change(screen.getByTestId("connection-form-hop-port"), { target: { value: "99999" } });
+    fireEvent.change(screen.getByTestId("connection-form-target-port"), { target: { value: "" } });
+    fireEvent.click(screen.getByText("Install on remote"));
+    expect(screen.queryByTestId("install-key-dialog")).toBeNull();
+    expect(screen.getByTestId("connection-form-hop-port")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByTestId("connection-form-target-port")).toHaveAttribute("aria-invalid", "true");
+  });
+
+  it("with the panel open, refuses to install while a port of the form is in error", async () => {
+    const { invoke } = await import("@tauri-apps/api/core");
+    render(<ConnectionForm open connection={jumpConn} {...props} />);
+    await act(async () => {});
+    fireEvent.click(screen.getByText("Install on remote"));
+    fireEvent.change(screen.getByTestId("install-key-password"), { target: { value: "pw" } });
+    fireEvent.change(screen.getByTestId("connection-form-hop-port"), { target: { value: "99999" } });
+    await act(async () => { fireEvent.click(screen.getByTestId("install-key-submit")); });
+    expect(screen.getByText("The form's Jump host port: Port must be between 1 and 65535")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByTestId("connection-form-hop-port"), { target: { value: "2222" } });
+    fireEvent.change(screen.getByTestId("connection-form-target-port"), { target: { value: "99999" } });
+    await act(async () => { fireEvent.click(screen.getByTestId("install-key-submit")); });
+    expect(screen.getByText("The form's Target port: Port must be between 1 and 65535")).toBeInTheDocument();
+    expect(vi.mocked(invoke).mock.calls.some(([cmd]) => cmd === "ssh_install_public_key_by_credential")).toBe(false);
+  });
+
+  it("keeps the panel and shows the result when the route is cleared during an install", async () => {
+    const { invoke } = await import("@tauri-apps/api/core");
+    let finish: (v: undefined) => void = () => {};
+    vi.mocked(invoke).mockImplementation((cmd) =>
+      cmd === "ssh_install_public_key_by_credential"
+        ? new Promise<undefined>((res) => { finish = res; })
+        : Promise.resolve(undefined),
+    );
+    render(<ConnectionForm open connection={jumpConn} {...props} />);
+    await act(async () => {});
+    fireEvent.click(screen.getByText("Install on remote"));
+    fireEvent.change(screen.getByTestId("install-key-password"), { target: { value: "pw" } });
+    await act(async () => { fireEvent.click(screen.getByTestId("install-key-submit")); });
+
+    fireEvent.change(screen.getByTestId("connection-form-hop-host"), { target: { value: "" } });
+    expect(screen.queryByText("Install on remote")).toBeNull();
+    expect(screen.getByTestId("install-key-dialog")).toBeInTheDocument();
+    await act(async () => { finish(undefined); });
+    expect(screen.getByText("Public key installed successfully.")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("install-key-close"));
+    expect(screen.queryByTestId("install-key-dialog")).toBeNull();
+    vi.mocked(invoke).mockReset();
+  });
+
+  it("keeps the panel only for an install that was sent, not for a refused submit", async () => {
+    const { invoke } = await import("@tauri-apps/api/core");
+    render(<ConnectionForm open connection={jumpConn} {...props} />);
+    await act(async () => {});
+    fireEvent.click(screen.getByText("Install on remote"));
+    await act(async () => { fireEvent.click(screen.getByTestId("install-key-submit")); });
+    expect(screen.getByText("Password is required")).toBeInTheDocument();
+    expect(vi.mocked(invoke).mock.calls.some(([cmd]) => cmd === "ssh_install_public_key_by_credential")).toBe(false);
+
+    fireEvent.change(screen.getByTestId("connection-form-hop-host"), { target: { value: "" } });
+    await waitFor(() => expect(screen.queryByTestId("install-key-dialog")).toBeNull());
   });
 
   const pick = async (name: string, testId = "connection-form-credential") => {

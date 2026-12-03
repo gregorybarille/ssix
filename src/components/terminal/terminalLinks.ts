@@ -14,7 +14,8 @@ import type { TerminalExtension } from "./extensions";
  * - `viaHyperlink` marks an OSC 8 hyperlink. The server chooses its visible text
  *   and its target separately, so the text may name another site entirely: the
  *   user confirms the real target first. A URL with a user name gets the same,
- *   since `https://bank.example@evil.example/` goes to `evil.example`.
+ *   since `https://bank.example@evil.example/` goes to `evil.example`, and so
+ *   does a host with an IDN label (`xn--`), which can look like another site.
  */
 export function activateTerminalLink(event: MouseEvent, raw: string, viaHyperlink: boolean): void {
   if (!isLinkOpenClick(event)) return;
@@ -23,7 +24,8 @@ export function activateTerminalLink(event: MouseEvent, raw: string, viaHyperlin
     appLog.warn("terminal", `Refused to open a link from terminal output: ${raw}`);
     return;
   }
-  if (viaHyperlink || url.username || url.password) {
+  // An IDN host can look like another site; the dialog shows its punycode name.
+  if (viaHyperlink || url.username || url.password || /(^|\.)xn--/i.test(url.hostname)) {
     useTerminalLinksStore.getState().setConfirming(url);
     return;
   }

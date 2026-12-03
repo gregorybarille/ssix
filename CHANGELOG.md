@@ -65,6 +65,30 @@ every commit since the release before it.
 
 **Found by the audit of 2026-12-03, and backlog fixes**
 
+- `~/.ssh/config`: an `Include` using `${VAR}` or `%d` is read as `ssh` reads
+  it, so hosts defined there connect to their `HostName`. A host with no
+  `HostName` now stops with an error when an `Include` that could apply to it
+  was not read (at the top of the file, in a matching `Host` block or in a
+  `Match` block), instead of dialling the alias, which could reach another
+  machine. An IP address still connects, and so does a host whose `Include`
+  uses an unset variable or names `/dev/null`, which `ssh` also passes over.
+- Install key: another host typed in the panel no longer goes through the
+  form's jump host or proxy command, or has its key recorded under the form's
+  host key alias; the panel says so. The panel checks its Host field as the
+  backend does, Install on remote refuses a port with an error instead of
+  using the saved one, and clearing the route during an install no longer
+  closes the panel before its result shows.
+- A terminal link whose host is an international (punycode) name asks before
+  it opens.
+- Cmd/Ctrl+N and Cmd/Ctrl+1…9 do nothing after "Keep editing", and no
+  shortcut runs while a confirmation such as "Close terminal?" is open.
+- Connect all can no longer give two terminal tabs the same id, nor two
+  attempts of one forward the same id.
+- The folder field leaves the arrow keys to the input method (IME) while it
+  composes.
+- Two backups taken in the same millisecond no longer overwrite each other,
+  and an automatic backup no longer fails when another window already pruned
+  an old archive.
 - Install key on a jump connection goes through the jump host, signed in with
   its own credential, so a target reachable only through it works. It checks
   the host key under the connection's Host Key Alias and uses the connection's

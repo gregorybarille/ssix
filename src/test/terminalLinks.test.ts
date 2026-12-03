@@ -76,6 +76,12 @@ describe("activateTerminalLink", () => {
     expect(mocks.open).not.toHaveBeenCalled();
   });
 
+  it("asks first for a look-alike IDN host, naming its punycode", () => {
+    activateTerminalLink(modClick(), "https://g\u0456thub.com/login", false);
+    expect(store().confirming?.hostname).toBe("xn--gthub-n2e.com");
+    expect(mocks.open).not.toHaveBeenCalled();
+  });
+
   it("asks first for a URL with a password as well", () => {
     activateTerminalLink(modClick(), "https://:secret@evil.example/", false);
     expect(store().confirming?.hostname).toBe("evil.example");

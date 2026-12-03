@@ -13,6 +13,7 @@ import {
   DialogFooter,
 } from "./ui/dialog";
 import { parsePort } from "@/lib/port";
+import { hostError } from "@/lib/host";
 import { cn } from "@/lib/utils";
 import { submitWithoutReset } from "@/lib/formSubmit";
 import { ConnectError } from "./HostKeyChanged";
@@ -32,10 +33,23 @@ interface InstallKeyDialogProps {
   jumpHost?: { host: string; port: number; credentialId: string };
   /** The connection's proxy command: to the jump host if any, else the target. */
   proxyCommand?: string;
+  /** An error in the form's port fields: the form's route is not used while it lasts. */
+  formPortError?: string;
   onSuccess?: () => void;
   /** Told while an install is under way, so the caller can keep this dialog. */
   onBusyChange?: (busy: boolean) => void;
 }
+
+/** How an install reaches its host. `direct`: another host than the form's, which has a route. */
+type Route = {
+  hostKeyAlias?: string;
+  jumpHost?: { host: string; port: number; credentialId: string };
+  proxyCommand?: string;
+  direct: boolean;
+};
+
+/** Host names are compared as DNS does: trimmed, case ignored. */
+const sameHost = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /**
  * Prompts for a one-time host/user/password and installs the credential's
@@ -54,6 +68,7 @@ export function InstallKeyDialog({
   hostKeyAlias,
   jumpHost,
   proxyCommand,
+  formPortError,
   onSuccess,
   onBusyChange,
 }: InstallKeyDialogProps) {
@@ -71,6 +86,22 @@ export function InstallKeyDialog({
     port === ""
       ? "Port is required"
       : portParsed.error;
+  // Field error under Host, set by the check made on submit.
+  const [hostProblem, setHostProblem] = useState<string | null>(null);
+
+  // The form's alias, jump host and proxy command describe the form's host:
+  // another host typed here goes straight to it and is checked under its own name.
+  const followsForm = sameHost(host, defaultHost ?? "") && portParsed.value === (defaultPort ?? 22);
+  const formHasRoute = !!(hostKeyAlias?.trim() || jumpHost || proxyCommand?.trim());
+  const liveRoute: Route = {
+    ...(followsForm ? { hostKeyAlias, jumpHost, proxyCommand } : {}),
+    direct: formHasRoute && !followsForm && !!host.trim(),
+  };
+  // The route an install was sent with: shown while it runs and with its result,
+  // whatever the form becomes meanwhile. The next submit takes a fresh one.
+  const [sentRoute, setSentRoute] = useState<Route | null>(null);
+  // Errors of the checks made before anything is sent.
+  const [checkError, setCheckError] = useState<string | null>(null);
 
   /*
    * React 19 useActionState owns both the form-level error and the
@@ -82,18 +113,13 @@ export function InstallKeyDialog({
    * second success after the user edits fields is always detectable,
    * even though useActionState preserves state across renders.
    */
-  type InstallState = { error: string | null; successEpoch: number };
-  const initialInstallState: InstallState = { error: null, successEpoch: 0 };
-  const [{ error, successEpoch }, installAction, isSubmitting] =
-    useActionState<InstallState>(async (prevState) => {
+  // `attempt`: the submit an error belongs to. Only the last submit's is shown.
+  type InstallState = { error: string | null; successEpoch: number; attempt: number };
+  const initialInstallState: InstallState = { error: null, successEpoch: 0, attempt: 0 };
+  const [attempt, setAttempt] = useState(0);
+  const [{ error: lastError, successEpoch, attempt: errorAttempt }, installAction, isSubmitting] =
+    useActionState<InstallState, { route: Route; attempt: number }>(async (prevState, { route, attempt }) => {
       try {
-        if (portError || portParsed.value === null) {
-          return { error: portError ?? "Port is required", successEpoch: prevState.successEpoch };
-        }
-        if (!host.trim()) return { error: "Host is required", successEpoch: prevState.successEpoch };
-        if (!username.trim())
-          return { error: "Username is required", successEpoch: prevState.successEpoch };
-        if (!password) return { error: "Password is required", successEpoch: prevState.successEpoch };
         await invoke("ssh_install_public_key_by_credential", {
           input: {
             credential_id: credentialId,
@@ -101,13 +127,13 @@ export function InstallKeyDialog({
             port: portParsed.value,
             username: username.trim(),
             password,
-            host_key_alias: hostKeyAlias?.trim() || undefined,
-            jump_host: jumpHost && {
-              host: jumpHost.host.trim(),
-              port: jumpHost.port,
-              credential_id: jumpHost.credentialId,
+            host_key_alias: route.hostKeyAlias?.trim() || undefined,
+            jump_host: route.jumpHost && {
+              host: route.jumpHost.host.trim(),
+              port: route.jumpHost.port,
+              credential_id: route.jumpHost.credentialId,
             },
-            proxy_command: proxyCommand?.trim() || undefined,
+            proxy_command: route.proxyCommand?.trim() || undefined,
           },
         });
         onSuccess?.();
@@ -115,11 +141,36 @@ export function InstallKeyDialog({
         // raced with the user reading the success message and
         // dismissed the dialog before assistive tech could finish
         // announcing it. The user closes via "Close" or "Done".
-        return { error: null, successEpoch: prevState.successEpoch + 1 };
+        return { error: null, successEpoch: prevState.successEpoch + 1, attempt };
       } catch (err) {
-        return { error: String(err), successEpoch: prevState.successEpoch };
+        return { error: String(err), successEpoch: prevState.successEpoch, attempt };
       }
     }, initialInstallState);
+  const error = errorAttempt === attempt ? lastError : null;
+
+  // Checked here, outside the action's transition (whose updates wait for the
+  // install): the action runs only for an install that is sent, so "busy",
+  // which keeps this panel in the form, means one was.
+  const sendInstall = submitWithoutReset(() => installAction({ route: liveRoute, attempt: attempt + 1 }));
+  const submit = (event: React.FormEvent<HTMLFormElement>) => {
+    if (event.target !== event.currentTarget) return;
+    event.preventDefault();
+    setAttempt(attempt + 1);
+    const hostCheck = hostError("Host", host);
+    setHostProblem(hostCheck);
+    // A kept panel can outlive the form's jump host: never sent empty.
+    const formProblem =
+      (followsForm && formPortError) ||
+      (liveRoute.jumpHost &&
+        (hostError("The form's jump host", liveRoute.jumpHost.host) ||
+          (!liveRoute.jumpHost.credentialId && "The form's jump host has no credential: pick one there"))) ||
+      (!username.trim() ? "Username is required" : !password ? "Password is required" : null);
+    setCheckError(formProblem);
+    if (portError || hostCheck || formProblem) return;
+    setSentRoute(liveRoute);
+    sendInstall(event);
+  };
+  const shownError = checkError ?? error;
 
   useEffect(() => {
     onBusyChange?.(isSubmitting);
@@ -146,6 +197,7 @@ export function InstallKeyDialog({
    */
   const [dismissedEpoch, setDismissedEpoch] = useState(0);
   const effectiveSuccess = successEpoch > dismissedEpoch;
+  const route = (isSubmitting || effectiveSuccess) && sentRoute ? sentRoute : liveRoute;
 
   const clearSuccess = () => {
     setDismissedEpoch(successEpoch);
@@ -157,6 +209,7 @@ export function InstallKeyDialog({
   const editHost = (v: string) => {
     clearSuccess();
     setTargetNotice(null);
+    setHostProblem(null);
     setHost(v);
   };
   const editPort = (v: string) => {
@@ -187,6 +240,7 @@ export function InstallKeyDialog({
       return;
     }
     setHost(defaultHost ?? "");
+    setHostProblem(null);
     setPort(String(defaultPort ?? 22));
     setUsername(defaultUsername ?? "");
     setTargetNotice(null);
@@ -206,8 +260,9 @@ export function InstallKeyDialog({
     const nextHost = (defaultHost ?? "").trim();
     const nextPort = String(defaultPort ?? 22);
     const nextUser = defaultUsername ?? "";
-    if (nextHost === host.trim() && nextPort === port && nextUser === username.trim()) return;
+    if (sameHost(nextHost, host) && nextPort === port && nextUser === username.trim()) return;
     setHost(nextHost);
+    setHostProblem(null);
     setPort(nextPort);
     setUsername(nextUser);
     setPassword("");
@@ -251,16 +306,16 @@ export function InstallKeyDialog({
             Connects once with the password below to append this credential's
             public key to <code>~/.ssh/authorized_keys</code>. The password is
             not saved.
-            {jumpHost && (
+            {route.jumpHost?.host.trim() && (
               <>
                 {" "}
-                Goes through the jump host {jumpHost.host.trim()}:{jumpHost.port}, which signs in
+                Goes through the jump host {route.jumpHost.host.trim()}:{route.jumpHost.port}, which signs in
                 with its own credential.
               </>
             )}
           </DialogDescription>
         </DialogHeader>
-        <form onSubmit={submitWithoutReset(installAction)} className="space-y-4">
+        <form onSubmit={submit} className="space-y-4">
           <div className="grid grid-cols-3 gap-2">
             <div className="col-span-2 space-y-2">
               <Label htmlFor="install-host">Host *</Label>
@@ -276,11 +331,18 @@ export function InstallKeyDialog({
                 placeholder="server.example.com"
                 value={host}
                 aria-required="true"
-                aria-invalid={!!error && !host.trim()}
+                aria-invalid={!!hostProblem}
+                aria-describedby={hostProblem ? "install-host-error" : undefined}
                 onChange={(e) => editHost(e.target.value)}
                 disabled={isSubmitting}
                 data-testid="install-key-host"
+                className={cn(hostProblem && "border-destructive")}
               />
+              {hostProblem && (
+                <p id="install-host-error" role="alert" className="text-xs text-destructive">
+                  {hostProblem}
+                </p>
+              )}
             </div>
             <div className="space-y-2">
               <Label htmlFor="install-port">Port</Label>
@@ -314,7 +376,7 @@ export function InstallKeyDialog({
               placeholder="root"
               value={username}
               aria-required="true"
-              aria-invalid={!!error && !username.trim()}
+              aria-invalid={!!shownError && !username.trim()}
               onChange={(e) => editUsername(e.target.value)}
               disabled={isSubmitting}
               data-testid="install-key-username"
@@ -327,25 +389,31 @@ export function InstallKeyDialog({
               placeholder="••••••••"
               value={password}
               aria-required="true"
-              aria-invalid={!!error && !password}
+              aria-invalid={!!shownError && !password}
               onChange={(e) => editPassword(e.target.value)}
               disabled={isSubmitting}
               data-testid="install-key-password"
             />
           </div>
 
+          {route.direct && (
+            <p className="text-xs text-muted-foreground" data-testid="install-key-route-note">
+              Not the form's host: goes straight to it, without the form's jump host, proxy
+              command or host key alias.
+            </p>
+          )}
           {targetNotice && (
             <p role="status" className="text-sm" data-testid="install-key-target-notice">
               {targetNotice}
             </p>
           )}
-          {error && (
+          {shownError && (
             <p
               role="alert"
               aria-live="assertive"
               className="text-sm text-destructive bg-destructive/10 px-3 py-2 rounded-md"
             >
-              <ConnectError error={error} testId="install-key-trust-host-key" />
+              <ConnectError error={shownError} testId="install-key-trust-host-key" />
             </p>
           )}
           {effectiveSuccess && (

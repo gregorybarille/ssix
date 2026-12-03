@@ -151,6 +151,8 @@ export function useGlobalShortcuts(map: ShortcutMap, enabled = true): void {
       if (blockedByTypingSurface(e, binding)) return;
       e.preventDefault();
       e.stopPropagation();
+      // A centred confirmation waits for its answer: nothing opens or switches behind it.
+      if (document.querySelector('[data-kind="confirm"][data-state="open"]')) return;
       binding.handler(e);
     };
     window.addEventListener("keydown", onKeyDown);

@@ -326,8 +326,21 @@ half-written backup in the list.
   the one typed for the failed server is not sent to the new one; it says so.
   The panel's fields are locked while an install runs. It uses the
   connection's proxy command as a shell does (to the jump host if there is
-  one), and **Install on remote** first checks the hosts, Host Key Alias and
-  proxy command under their fields
+  one), and **Install on remote** first checks the hosts, ports, Host Key Alias and
+  proxy command under their fields. The jump host, proxy command and Host Key
+  Alias apply only while the panel's host and port are the form's (host names
+  compared without case): another host typed in the panel is reached directly
+  and its key checked under its own name, and the panel says so. The route is
+  taken when Install is pressed: while the install runs and with its result,
+  the panel describes the route that install used, whatever the form becomes
+  meanwhile. The panel checks its Host as a save would, under the field, and
+  refuses a retry through a jump host the form has emptied or left without a
+  credential, or while a port field of the form it follows is in error (it
+  never falls back to the saved port). Only the last attempt's errors are
+  shown: a new submit clears the previous install's error. Once an install has
+  been sent (a submit refused by these checks does not count), the panel stays
+  until it is closed, even if the form's host, jump host or key is cleared
+  meanwhile, so its result is shown
 - **Browse for an existing private key** via the native file picker:
   the SSH Key tab in the credential form has a folder icon next to the
   Private Key Path input that opens the OS file dialog (powered by
@@ -702,7 +715,8 @@ the same check for its editor. Each form also registers it as the
 `useViewStore` leave guard (`useLeaveViewGuard`): `setView` to another
 view, from the sidebar, a shortcut or a store, runs it first. A clean
 form closes and the view changes at once; on **Keep editing** the app
-stays on the form's view.
+stays on the form's view, and a shortcut that asked (`Mod+N`, `Mod+1`…`Mod+9`)
+does nothing more: no form opens and no tab changes behind the form.
 
 A successful save closes the form directly (`onOpenChange(false)`),
 not through the guard, so users never see the discard prompt after
@@ -746,6 +760,9 @@ shell nor a text field has a use for `Ctrl+Shift+S` or `Ctrl+Shift+P`. To
 avoid swallowing those bindings,
 combos that mix `Ctrl` and `Cmd` simultaneously are ignored on every
 platform.
+
+While a centred confirmation ("Close terminal?", "Discard changes?") is open,
+the shortcuts do nothing: it waits for its answer.
 
 The find shortcut also works from inside a terminal, which is its whole point.
 It is `Cmd+F` on macOS and `Ctrl+Shift+F` on Linux and Windows, so `Ctrl+F` stays
