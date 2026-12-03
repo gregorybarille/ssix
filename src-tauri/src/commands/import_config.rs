@@ -423,6 +423,8 @@ struct ServerPlan {
     host_name: String,
     port: u16,
     credential: CredentialSpec,
+    /// `HostKeyAlias`: the name its host key is recorded under.
+    host_key_alias: Option<String>,
     notes: Vec<String>,
 }
 
@@ -551,6 +553,20 @@ fn server_plan(
         },
     };
 
+    let host_key_alias = match &resolved.host_key_alias {
+        Some(value) => {
+            let alias = value.single().map_err(Refusal::invalid)?;
+            if !valid_host(alias) {
+                return Err(Refusal::invalid(format!(
+                    "HostKeyAlias on {}: '{alias}' cannot be a host name",
+                    value.at
+                )));
+            }
+            Some(alias.to_string())
+        }
+        None => None,
+    };
+
     let identities: Vec<&Value> = resolved
         .identity_files
         .iter()
@@ -589,6 +605,7 @@ fn server_plan(
         host_name: host,
         port,
         credential: CredentialSpec { username, key_path },
+        host_key_alias,
         notes,
     })
 }
@@ -670,6 +687,12 @@ fn route(
                     category: refusal.category,
                     reason: format!("Jump host {}: {}", hop.host, refusal.reason),
                 })?;
+            let mut server = server;
+            if let Some(alias) = server.host_key_alias.take() {
+                server.notes.push(format!(
+                    "Its HostKeyAlias {alias} is not used: SSIX records a jump host's key under its host and port"
+                ));
+            }
             Ok(Route::Jump(server))
         }
     }
@@ -688,6 +711,9 @@ struct PlannedConnection {
     target_credential: Option<CredentialSpec>,
     gateway_credential: Option<CredentialSpec>,
     proxy_command: Option<String>,
+    /// The `HostKeyAlias` of the server it signs in to first or last: the
+    /// target of a jump connection, the SSH server of a forward.
+    host_key_alias: Option<String>,
     /// A forward listening where other machines may reach it.
     open_bind: bool,
     summary: String,
@@ -707,6 +733,7 @@ impl PlannedConnection {
             "target": self.target_credential,
             "gateway": self.gateway_credential,
             "proxy": self.proxy_command,
+            "host_key_alias": self.host_key_alias,
         });
         crate::backup::sha256_hex(contents.to_string().as_bytes())
     }
@@ -763,7 +790,10 @@ impl PlannedConnection {
             remote_path: None,
             tags: Vec::new(),
             color: None,
-            advanced: ConnectionAdvanced::default(),
+            advanced: ConnectionAdvanced {
+                host_key_alias: self.host_key_alias.clone(),
+                ..ConnectionAdvanced::default()
+            },
         }
     }
 }
@@ -845,6 +875,7 @@ fn main_connection(
         target_credential: Some(server.credential.clone()),
         gateway_credential: None,
         proxy_command: None,
+        host_key_alias: server.host_key_alias.clone(),
         open_bind: false,
         summary: server.address(),
         notes: server.notes.clone(),
@@ -1073,6 +1104,7 @@ fn forward_connection(
             Route::Command(command) => Some(command.clone()),
             Route::Direct | Route::Jump(_) => None,
         },
+        host_key_alias: server.host_key_alias.clone(),
         open_bind,
         summary: format!("{summary} on {}", server.address()),
         notes,
@@ -2111,6 +2143,43 @@ mod tests {
             assert_eq!(
                 stored("good").proxy_command.as_deref(),
                 Some("nc -X connect -x proxy:3128 %h %p")
+            );
+        });
+    }
+
+    #[test]
+    fn host_key_alias_is_kept_on_the_server_it_names() {
+        in_data_dir(|f| {
+            let preview = f.preview(
+                "Host web\n  HostName 10.0.0.1\n  User u\n  HostKeyAlias web-key\n  LocalForward 8080 db:1\nHost inner\n  User u\n  HostKeyAlias inner-key\n  ProxyJump bastion\nHost bastion\n  User ops\n  HostKeyAlias bastion-key\nHost spaced\n  User u\n  HostKeyAlias \"a b\"\nHost two\n  User u\n  HostKeyAlias a b\nHost *\n  HostKeyAlias fallback\n",
+            );
+            assert_eq!(
+                skip(&preview, "spaced").category,
+                ImportSkipCategory::Invalid
+            );
+            assert!(skip(&preview, "spaced").reason.contains("~/.ssh/config:15"));
+            assert_eq!(skip(&preview, "two").category, ImportSkipCategory::Invalid);
+            // The jump host's own alias has no field on a jump connection.
+            assert!(
+                item(&preview, "inner")
+                    .notes
+                    .iter()
+                    .any(|n| n.contains("bastion-key")),
+                "{:?}",
+                item(&preview, "inner").notes
+            );
+
+            f.apply_all(&preview);
+            assert_eq!(stored("web").host_key_alias.as_deref(), Some("web-key"));
+            // A forward's SSH server is the host itself.
+            assert_eq!(
+                stored("web (-L 8080)").host_key_alias.as_deref(),
+                Some("web-key")
+            );
+            assert_eq!(stored("inner").host_key_alias.as_deref(), Some("inner-key"));
+            assert_eq!(
+                stored("bastion").host_key_alias.as_deref(),
+                Some("bastion-key")
             );
         });
     }

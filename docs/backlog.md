@@ -19,15 +19,11 @@ Small notes left by the fixes of 2026-12-02:
 - A session's log stops once it falls 8 MB behind its output (a slow but working network share under very fast output), where before the terminal slowed down instead.
 - On Linux, Edit tries `$VISUAL` then `$EDITOR` before the desktop's text editor. A terminal editor that, with no terminal, neither exits nor opens a window within 3 s counts as opened, so nothing shows; vim gives up after about 2 s (each try adds that wait). `sftp/edit.rs` `LAUNCH_WAIT`.
 - A folder listing reads on past the end until it sees two ends in a row; a server that rewinds a folder after its end would list forever. None known does. `sftp/browse.rs` `collect_entries`.
-- A credential pinned to one agent key loses the pin if an older build saves the data file (it drops fields it does not know); the schema version was not raised for it.
 - While settings failed to load (the banner shows), a sidebar reorder snaps back but its screen-reader message still says the view moved, and the layout toggles do nothing; the refusal goes only to the Logs view. `Sidebar.tsx`, `App.tsx`.
-- Install key on a jump connection connects straight to the target, not through the jump host, so it only works when the target is reachable directly. New jump connections now offer it too. `ConnectionForm.tsx` `installTarget`.
 - Listing the agent's keys gives up after 5 s, but an agent that never answers keeps that thread blocked until it does or the app quits (`agent.rs` `list_keys_within`).
 
 Notes left by the review of 2026-12-02 (second round):
 
-- A host key alias is not read from `~/.ssh/config` on import (`HostKeyAlias` is ignored like other directives), Install key does not use it (`ssh_keygen.rs`), and an older build that saves the data file drops it (as it does the pinned agent key).
-- A changed host key shows as raw `HOST_KEY_MISMATCH …` text in the SCP dialogs, a script's result and Install key; only the failed terminal and a port forward's row offer **Trust new host key**.
 - On Linux, when the desktop's text editor is started through `gtk-launch` or `gio launch` and then fails on its own, nothing shows: the launcher has already reported success. Not reproduced.
 - When a git command is stopped at its deadline on Windows, `taskkill /T /F` ends it at once, so git cannot remove its `index.lock`; a later Sync then says so. Not run on Windows.
 - On macOS, the whole live run (`cargo test live_ -- --ignored --test-threads=1`) fails the six idle checks in `ssh/tests/live_io.rs`: by then the test process burns two cores ("19.99 s of CPU in 10 s"). Reproduced on `main` at 1d6f98d; the `ssh::tests` live tests pass when run alone, so an earlier live test in another module leaves two threads spinning. Which one, and whether the app can do the same, is not known. CI (Linux) passes.
@@ -38,6 +34,11 @@ Notes left by the audit fixes of 2026-12-03:
 - A folder transfer adds one note per skipped name, with no cap: a tree with thousands of names that cannot be used sends thousands of notes in one event. Its progress also stops short of 100% when a folder is left out (its files stay in the totals), as it already did for skipped files. `sftp/transfer.rs` `Plan::skip_name`.
 - A Git Sync remote with a port and an `@` later in its path (`https://host:8443/team@x/r`) is shown and exported as `https://x/r`: it reads the same as a password holding `/` after digits, and hiding a password wins. Never passed to git. `git_sync.rs` `without_url_credentials`.
 - Two log lines identical to the millisecond (time, level, source and message) that straddle the moment the Logs view opens show once. Entries carry no id. `LogsView.tsx` `mergeSnapshot`.
+
+Notes left by the backlog fixes of 2026-12-03:
+
+- A `HostKeyAlias` added to `~/.ssh/config` for a host already imported does nothing on re-import: the alias is not part of the dedupe signature, so the host counts as existing (and two config hosts that differ only by alias count as one). `import_config.rs` `signature`.
+- Install key from an unsaved form records the target's key under the form's alias even if that alias is never saved.
 
 ## Storage, import, sync and backups
 

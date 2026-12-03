@@ -87,6 +87,7 @@ enum Keyword {
     IdentityFile,
     ProxyJump,
     ProxyCommand,
+    HostKeyAlias,
     LocalForward,
     RemoteForward,
     DynamicForward,
@@ -101,6 +102,7 @@ impl Keyword {
             "identityfile" => Self::IdentityFile,
             "proxyjump" => Self::ProxyJump,
             "proxycommand" => Self::ProxyCommand,
+            "hostkeyalias" => Self::HostKeyAlias,
             "localforward" => Self::LocalForward,
             "remoteforward" => Self::RemoteForward,
             "dynamicforward" => Self::DynamicForward,
@@ -116,6 +118,7 @@ impl Keyword {
             Self::IdentityFile => "IdentityFile",
             Self::ProxyJump => "ProxyJump",
             Self::ProxyCommand => "ProxyCommand",
+            Self::HostKeyAlias => "HostKeyAlias",
             Self::LocalForward => "LocalForward",
             Self::RemoteForward => "RemoteForward",
             Self::DynamicForward => "DynamicForward",
@@ -202,6 +205,7 @@ pub struct ResolvedHost {
     pub user: Option<Value>,
     pub identity_files: Vec<Value>,
     pub proxy: Option<Proxy>,
+    pub host_key_alias: Option<Value>,
     pub local_forwards: Vec<Value>,
     pub remote_forwards: Vec<Value>,
     pub dynamic_forwards: Vec<Value>,
@@ -224,6 +228,7 @@ impl ResolvedHost {
             Keyword::HostName => first(&mut self.host_name, value),
             Keyword::Port => first(&mut self.port, value),
             Keyword::User => first(&mut self.user, value),
+            Keyword::HostKeyAlias => first(&mut self.host_key_alias, value),
             Keyword::IdentityFile => {
                 if self.identity_files.len() < MAX_IDENTITY_FILES {
                     self.identity_files.push(value.clone());

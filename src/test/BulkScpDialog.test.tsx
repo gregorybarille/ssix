@@ -132,3 +132,33 @@ describe("BulkScpDialog Stop", () => {
     await act(async () => finishCopy.a(copied));
   });
 });
+
+describe("BulkScpDialog host key", () => {
+  it("offers to trust a changed host key on the row of that host", async () => {
+    vi.mocked(invoke).mockReset();
+    vi.mocked(invoke).mockImplementation(((command: string, args: unknown) => {
+      if (command === "ssh_trust_host_key") return Promise.resolve();
+      const id = (args as { input: { connection_id: string } }).input.connection_id;
+      return id === "b"
+        ? Promise.reject("HOST_KEY_MISMATCH host=b port=22 fingerprint=SHA256:new\nThe key b:22 sent is not the one on record.")
+        : Promise.resolve(copied);
+    }) as typeof invoke);
+    render(
+      <BulkScpDialog open onOpenChange={vi.fn()} connections={[host("a"), host("b")]} groupLabel="prod" />,
+    );
+    fireEvent.change(screen.getByTestId("bulk-scp-local-path"), { target: { value: "/l" } });
+    fireEvent.change(screen.getByTestId("bulk-scp-remote-path"), { target: { value: "/r" } });
+    fireEvent.click(screen.getByTestId("bulk-scp-start"));
+    await waitFor(() => expect(row("b")).toHaveAttribute("data-status", "error"));
+    expect(row("b")).not.toHaveTextContent("HOST_KEY_MISMATCH");
+    expect(row("b")).toHaveTextContent("SHA256:new");
+    expect(screen.queryByTestId("bulk-scp-trust-host-key-a")).toBeNull();
+    fireEvent.click(screen.getByTestId("bulk-scp-trust-host-key-b"));
+    expect(await screen.findByTestId("bulk-scp-trust-host-key-b-done")).toBeInTheDocument();
+    expect(invoke).toHaveBeenCalledWith("ssh_trust_host_key", {
+      host: "b",
+      port: 22,
+      fingerprint: "SHA256:new",
+    });
+  });
+});

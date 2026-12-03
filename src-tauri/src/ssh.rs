@@ -731,6 +731,21 @@ pub(crate) fn open_authenticated_session(
     open_authenticated_session_over_stream(tcp, endpoint, verbosity, extra_args)
 }
 
+/// [`open_authenticated_session`] on `target`, through the jump host `gateway`
+/// when there is one.
+pub(crate) fn open_authenticated_session_via(
+    gateway: Option<&Endpoint>,
+    target: &Endpoint,
+    verbosity: u8,
+    extra_args: Option<&str>,
+) -> Result<Session, String> {
+    let Some(gateway) = gateway else {
+        return open_authenticated_session(target, verbosity, extra_args);
+    };
+    let stream = bridge_via_jump_host(gateway, &target.host, target.port, verbosity)?;
+    open_authenticated_session_over_stream(stream, target, verbosity, extra_args)
+}
+
 /// Handshake, verify the host key, authenticate. The returned session is in
 /// blocking mode with a setup timeout applied.
 pub(crate) fn open_authenticated_session_over_stream(

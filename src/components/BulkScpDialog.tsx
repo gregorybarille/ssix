@@ -28,6 +28,7 @@ import {
 import { StatusIcon } from "./ui/status-icon";
 import { localPathError as localPathRuleError } from "@/lib/formRules";
 import { useHoldScpTarget } from "@/store/useDialogsStore";
+import { ConnectError } from "./HostKeyChanged";
 
 interface BulkScpDialogProps {
   open: boolean;
@@ -262,7 +263,12 @@ export function BulkScpDialog({
                           </div>
                         )}
                       {step.error && (
-                        <div className="text-destructive">{step.error}</div>
+                        <div className="text-destructive">
+                          <ConnectError
+                            error={step.error}
+                            testId={`bulk-scp-trust-host-key-${step.connectionId}`}
+                          />
+                        </div>
                       )}
                       {step.note && (
                         <div className="text-muted-foreground">{step.note}</div>

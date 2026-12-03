@@ -15,6 +15,7 @@ import {
 import { parsePort } from "@/lib/port";
 import { cn } from "@/lib/utils";
 import { submitWithoutReset } from "@/lib/formSubmit";
+import { ConnectError } from "./HostKeyChanged";
 
 interface InstallKeyDialogProps {
   open: boolean;
@@ -25,6 +26,12 @@ interface InstallKeyDialogProps {
   defaultHost?: string;
   defaultPort?: number;
   defaultUsername?: string;
+  /** The connection's host key alias: the target's key is checked under it. */
+  hostKeyAlias?: string;
+  /** A jump connection's jump host, which signs in with its own saved credential. */
+  jumpHost?: { host: string; port: number; credentialId: string };
+  /** The connection's proxy command: to the jump host if any, else the target. */
+  proxyCommand?: string;
   onSuccess?: () => void;
   /** Told while an install is under way, so the caller can keep this dialog. */
   onBusyChange?: (busy: boolean) => void;
@@ -44,6 +51,9 @@ export function InstallKeyDialog({
   defaultHost,
   defaultPort,
   defaultUsername,
+  hostKeyAlias,
+  jumpHost,
+  proxyCommand,
   onSuccess,
   onBusyChange,
 }: InstallKeyDialogProps) {
@@ -91,6 +101,13 @@ export function InstallKeyDialog({
             port: portParsed.value,
             username: username.trim(),
             password,
+            host_key_alias: hostKeyAlias?.trim() || undefined,
+            jump_host: jumpHost && {
+              host: jumpHost.host.trim(),
+              port: jumpHost.port,
+              credential_id: jumpHost.credentialId,
+            },
+            proxy_command: proxyCommand?.trim() || undefined,
           },
         });
         onSuccess?.();
@@ -234,6 +251,13 @@ export function InstallKeyDialog({
             Connects once with the password below to append this credential's
             public key to <code>~/.ssh/authorized_keys</code>. The password is
             not saved.
+            {jumpHost && (
+              <>
+                {" "}
+                Goes through the jump host {jumpHost.host.trim()}:{jumpHost.port}, which signs in
+                with its own credential.
+              </>
+            )}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={submitWithoutReset(installAction)} className="space-y-4">
@@ -321,7 +345,7 @@ export function InstallKeyDialog({
               aria-live="assertive"
               className="text-sm text-destructive bg-destructive/10 px-3 py-2 rounded-md"
             >
-              {error}
+              <ConnectError error={error} testId="install-key-trust-host-key" />
             </p>
           )}
           {effectiveSuccess && (

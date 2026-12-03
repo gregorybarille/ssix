@@ -6,10 +6,9 @@ use crate::models::{AppData, AppSettings, Connection, ConnectionKind, Credential
 use crate::reconnect::ReconnectPolicy;
 use crate::session_log::SessionLogPlan;
 use crate::ssh::{
-    bridge_via_jump_host, build_startup_command, open_authenticated_session,
-    open_authenticated_session_over_stream, open_jump_shell, open_shell, start_shell_session,
-    AuthMethod, Endpoint, OpenShell, SessionContext, SessionMsg, ShellOptions, ShellResilience,
-    SshState,
+    build_startup_command, open_authenticated_session, open_authenticated_session_via,
+    open_jump_shell, open_shell, start_shell_session, AuthMethod, Endpoint, OpenShell,
+    SessionContext, SessionMsg, ShellOptions, ShellResilience, SshState,
 };
 use crate::storage;
 use tauri::ipc::{Channel, InvokeResponseBody};
@@ -179,14 +178,8 @@ pub(crate) fn connect_session(
         }
         ConnectionKind::JumpShell { .. } => {
             let (gateway, destination) = jump_endpoints(data, conn)?;
-            let stream = bridge_via_jump_host(
-                &gateway,
-                &destination.host,
-                destination.port,
-                conn.verbosity,
-            )?;
-            let session = open_authenticated_session_over_stream(
-                stream,
+            let session = open_authenticated_session_via(
+                Some(&gateway),
                 &destination,
                 conn.verbosity,
                 conn.extra_args.as_deref(),

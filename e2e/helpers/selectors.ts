@@ -154,6 +154,9 @@ export const sel = {
   scpStatus: '[data-testid="scp-status"]',
   scpError: '[data-testid="scp-error"]',
   scpLocalPathError: "#scp-local-path-error",
+  // In the SCP error, when the server's key changed; `-done` once trusted.
+  scpTrustHostKey: '[data-testid="scp-trust-host-key"]',
+  scpTrustHostKeyDone: '[data-testid="scp-trust-host-key-done"]',
 
   // Port forwards
   // "Start" a forward = clicking Connect on its forward connection
@@ -194,6 +197,7 @@ export const sel = {
   installKeyPassword: '[data-testid="install-key-password"]',
   installKeySubmit: '[data-testid="install-key-submit"]',
   installKeyClose: '[data-testid="install-key-close"]',
+  installKeyTrustHostKey: '[data-testid="install-key-trust-host-key"]',
 
   // Settings panel
   settingsPanel: '[data-testid="settings-panel"]',
@@ -257,6 +261,8 @@ export const sel = {
   // Scoped under a result card.
   scriptResultStdout: '[data-testid="script-result-stdout"]',
   scriptResultStderr: '[data-testid="script-result-stderr"]',
+  // Within a result card, when that host's key changed.
+  scriptResultTrustHostKey: '[data-testid="script-result-trust-host-key"]',
 
   // Layout toggle (list / tile / tags)
   layoutToggleList: '[data-testid="layout-toggle-list"]',
@@ -287,6 +293,8 @@ export const sel = {
   bulkScpProgress: '[data-testid="bulk-scp-progress"]',
   bulkScpRow: (connectionId: string) =>
     `[data-testid="bulk-scp-row-${connectionId}"]`,
+  bulkScpTrustHostKey: (connectionId: string) =>
+    `[data-testid="bulk-scp-trust-host-key-${connectionId}"]`,
   bulkScpSummary: '[data-testid="bulk-scp-summary"]',
 
   // Tag-action confirm dialog (Connect-all / SCP-all gate)
