@@ -1042,12 +1042,13 @@ mod tests {
         assert_eq!(host_key_order(&[cert], &kept), None);
     }
 
-    /// libssh2 1.11.2 compiles these out unless .cargo/config.toml defines them back on;
-    /// libssh2-sys 0.3.3 offered every one, and older servers still need them.
+    /// libssh2 1.11.2 compiles all of these out; .cargo/config.toml turns the kept ones
+    /// back on. Guards that set against a build that misses or changes the defines.
     #[test]
-    fn algorithms_offered_before_libssh2_1_11_2_still_are() {
+    fn ssh_algorithms_are_the_chosen_set() {
+        // Kept for older servers. Dropped: weak ciphers and MACs.
         let session = Session::new().unwrap();
-        let expected: [(MethodType, &[&str]); 4] = [
+        let kept: [(MethodType, &[&str]); 3] = [
             (
                 MethodType::Kex,
                 &[
@@ -1061,6 +1062,23 @@ mod tests {
                 &["ssh-rsa", "ssh-rsa-cert-v01@openssh.com"],
             ),
             (
+                MethodType::MacCs,
+                &[
+                    "hmac-sha1",
+                    "hmac-sha1-etm@openssh.com",
+                    "hmac-sha1-96",
+                    "hmac-ripemd160",
+                    "hmac-ripemd160@openssh.com",
+                ],
+            ),
+        ];
+        for (kind, names) in kept {
+            let offered = session.supported_algs(kind).unwrap();
+            let missing: Vec<_> = names.iter().filter(|n| !offered.contains(n)).collect();
+            assert!(missing.is_empty(), "missing {missing:?} from {offered:?}");
+        }
+        let dropped: [(MethodType, &[&str]); 2] = [
+            (
                 MethodType::CryptCs,
                 &[
                     "blowfish-cbc",
@@ -1070,23 +1088,12 @@ mod tests {
                     "3des-cbc",
                 ],
             ),
-            (
-                MethodType::MacCs,
-                &[
-                    "hmac-sha1",
-                    "hmac-sha1-etm@openssh.com",
-                    "hmac-sha1-96",
-                    "hmac-md5",
-                    "hmac-md5-96",
-                    "hmac-ripemd160",
-                    "hmac-ripemd160@openssh.com",
-                ],
-            ),
+            (MethodType::MacCs, &["hmac-md5", "hmac-md5-96"]),
         ];
-        for (kind, names) in expected {
+        for (kind, names) in dropped {
             let offered = session.supported_algs(kind).unwrap();
-            let missing: Vec<_> = names.iter().filter(|n| !offered.contains(n)).collect();
-            assert!(missing.is_empty(), "missing {missing:?} from {offered:?}");
+            let present: Vec<_> = names.iter().filter(|n| offered.contains(n)).collect();
+            assert!(present.is_empty(), "weak {present:?} still offered");
         }
     }
 
