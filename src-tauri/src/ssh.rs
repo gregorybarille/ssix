@@ -3283,7 +3283,11 @@ mod tests {
         crate::storage::test_support::with_isolated_data_dir(|| {
             let session = open_authenticated_session(&target.endpoint, 0, None).unwrap();
             let kex = session.methods(ssh2::MethodType::Kex).unwrap_or_default();
-            assert!(kex.starts_with("curve25519-sha256"), "negotiated {kex}");
+            // libssh2 1.11.2 prefers the hybrid exchange, built on x25519 too.
+            assert!(
+                kex.starts_with("curve25519-sha256") || kex == "mlkem768x25519-sha256",
+                "negotiated {kex}"
+            );
             let host_keys = session.supported_algs(ssh2::MethodType::HostKey).unwrap();
             assert!(host_keys.contains(&"ssh-ed25519"), "{host_keys:?}");
         });

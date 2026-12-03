@@ -65,6 +65,22 @@ every commit since the release before it.
 
 **Found by the audit of 2026-12-03, and backlog fixes**
 
+- SSH agent: an agent that hangs up without answering is reported as an
+  error, instead of keeping one CPU core busy until SSIX quits (libssh2-sys
+  0.3.4).
+
+- Folder transfers: progress reaches the end when a folder or file is
+  skipped, and a finished transfer lists at most 20 skip notes, then
+  "N more skipped".
+- Backups: an archive another backup is still writing is no longer listed as
+  broken in its first minute.
+- `known_hosts`: lines that are not UTF-8 keep their bytes when SSIX saves the
+  file.
+- A refused sidebar reorder or layout change now says it was not saved, in a
+  banner with Retry (the screen-reader message no longer claims the view
+  moved).
+- The Logs view no longer drops one of two identical backend lines logged as
+  it opens.
 - `~/.ssh/config`: an `Include` using `${VAR}` or `%d` is read as `ssh` reads
   it, so hosts defined there connect to their `HostName`. A host with no
   `HostName` now stops with an error when an `Include` that could apply to it

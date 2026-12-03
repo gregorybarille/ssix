@@ -601,6 +601,7 @@ describe("transfers", () => {
         files: 1,
         skipped: 0,
         notes: [] as string[],
+        notes_dropped: 0,
         target: "/home/me/x",
       }) as const;
 
@@ -648,6 +649,7 @@ describe("transfers", () => {
       files: 1,
       skipped: 2,
       notes: [],
+      notes_dropped: 0,
       target: "/home/me/a",
     });
     await flush();
@@ -673,6 +675,7 @@ describe("transfers", () => {
       files: 1,
       skipped: 0,
       notes: [],
+      notes_dropped: 0,
       target: "/home/me/a",
     });
     await flush();
@@ -698,6 +701,7 @@ describe("transfers", () => {
       files: 1,
       skipped: 0,
       notes: [],
+      notes_dropped: 0,
       target: "/home/me/a",
     });
     const { transfers } = useSftpStore.getState();
@@ -810,6 +814,7 @@ describe("transfers", () => {
     filesTotal: 0,
     skipped: 0,
     notes: [],
+    notesDropped: 0,
     error: null,
     conflict: null,
   };

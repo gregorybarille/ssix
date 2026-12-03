@@ -99,17 +99,16 @@ function LogList({ entries, empty }: { entries: LogEntry[]; empty: string }) {
 /** What the backend keeps (`logs::MAX_ENTRIES`). */
 const MAX_BACKEND_ENTRIES = 1000;
 
-const sameEntry = (a: LogEntry, b: LogEntry) =>
-  a.ts === b.ts && a.level === b.level && a.source === b.source && a.message === b.message;
-
 /**
  * The backend's lines, then those streamed while it was read that it did not
  * have yet. A line streamed before the read is in the snapshot too.
  */
 function mergeSnapshot(snapshot: LogEntry[], streamed: LogEntry[]): LogEntry[] {
   if (streamed.length === 0) return snapshot;
-  // Not by time: lines can enter the backend's buffer slightly out of order.
-  const newer = streamed.filter((entry) => !snapshot.some((seen) => sameEntry(seen, entry)));
+  // By sequence, not time: lines can enter the backend's buffer slightly out
+  // of order, and two can match in every other field.
+  const seen = new Set(snapshot.map((entry) => entry.seq));
+  const newer = streamed.filter((entry) => !seen.has(entry.seq));
   return [...snapshot, ...newer].slice(-MAX_BACKEND_ENTRIES);
 }
 

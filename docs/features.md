@@ -276,7 +276,9 @@ you (0600, in a 0700 folder) and never leave the machine.
   live files with the archive's; a file the archive does not hold is
   removed. Connections, credentials and settings reload at once.
 - An archive SSIX cannot read is listed with the reason and can only be
-  deleted.
+  deleted. An empty `ssix-backup-*.zip` less than a minute old is not listed:
+  it is a name a backup has claimed and is still writing. An older empty one
+  (left by a crash) is listed as broken, so it can be deleted.
 
 Each archive is written in full before it appears under its final name
 (`ssix-backup-YYYYMMDD-HHMMSS-mmm.zip`, UTC), so a crash never leaves a
@@ -408,7 +410,10 @@ cancels, and letting go outside the sidebar leaves it where it was. A move befor
 the outline appears does nothing, and a hold released without moving is a click.
 Right-clicking a button, or pressing `Shift+F10` on it, offers **Move up**,
 **Move down** and **Reset order**; moving down from the end of the top group
-enters the bottom one. The order is saved in settings. A view added by a later
+enters the bottom one. The order is saved in settings. A refused save (or a
+refused layout change) shows a banner with Retry, which makes that one move again
+on the order as it is then; the banner goes once settings reload (a backup
+restore, for instance), and a later save of the other kind leaves it. A view added by a later
 version goes at the end of its group. Terminals does not move.
 
 Hovering a button, or focusing it from the keyboard, shows a

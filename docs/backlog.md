@@ -15,32 +15,28 @@ Lesser notes left by the audit rounds of 2026-11-29 and 2026-12-01. The backlog 
 Small notes left by the fixes of 2026-12-02:
 
 - When a hung log write later fails, the terminal can show two warnings; a failed log open is reported from the log thread, so its warning can land inside shell output; log entries still queued when the app quits are lost.
-- A `known_hosts` line another process added between load and save, and that libssh2 refuses, is kept on save and then blocks connections with "unreadable at line N" (only when the cross-instance lock could not be had). Bytes that are not UTF-8 in `known_hosts` become U+FFFD on save.
+- A `known_hosts` line another process added between load and save, and that libssh2 refuses, is kept on save and then blocks connections with "unreadable at line N" (only when the cross-instance lock could not be had). Reproduced on 2026-12-03 and left by judgement: such a line can only be a hand edit (another SSIX writes what libssh2 wrote), it blocks the next load whether or not this save runs, and dropping it would throw that edit away. The error names the line.
 - A session's log stops once it falls 8 MB behind its output (a slow but working network share under very fast output), where before the terminal slowed down instead.
 - On Linux, Edit tries `$VISUAL` then `$EDITOR` before the desktop's text editor. A terminal editor that, with no terminal, neither exits nor opens a window within 3 s counts as opened, so nothing shows; vim gives up after about 2 s (each try adds that wait). `sftp/edit.rs` `LAUNCH_WAIT`.
 - A folder listing reads on past the end until it sees two ends in a row; a server that rewinds a folder after its end would list forever. None known does. `sftp/browse.rs` `collect_entries`.
-- While settings failed to load (the banner shows), a sidebar reorder snaps back but its screen-reader message still says the view moved, and the layout toggles do nothing; the refusal goes only to the Logs view. `Sidebar.tsx`, `App.tsx`.
 - Listing the agent's keys gives up after 5 s, but an agent that never answers keeps that thread blocked until it does or the app quits (`agent.rs` `list_keys_within`).
 
 Notes left by the review of 2026-12-02 (second round):
 
 - On Linux, when the desktop's text editor is started through `gtk-launch` or `gio launch` and then fails on its own, nothing shows: the launcher has already reported success. Not reproduced.
 - When a git command is stopped at its deadline on Windows, `taskkill /T /F` ends it at once, so git cannot remove its `index.lock`; a later Sync then says so. Not run on Windows.
-- On macOS, the whole live run (`cargo test live_ -- --ignored --test-threads=1`) fails the six idle checks in `ssh/tests/live_io.rs`: by then the test process burns two cores ("19.99 s of CPU in 10 s"). Reproduced on `main` at 1d6f98d; the `ssh::tests` live tests pass when run alone, so an earlier live test in another module leaves two threads spinning. Which one, and whether the app can do the same, is not known. CI (Linux) passes.
 - The vendored `ssh2` (`src-tauri/vendor/ssh2`) is outside `cargo audit` and `cargo update`. Drop it when upstream stops unwrapping in `util::mkpath` (still there in 0.9.7).
 
 Notes left by the audit fixes of 2026-12-03:
 
-- A folder transfer adds one note per skipped name, with no cap: a tree with thousands of names that cannot be used sends thousands of notes in one event. Its progress also stops short of 100% when a folder is left out (its files stay in the totals), as it already did for skipped files. `sftp/transfer.rs` `Plan::skip_name`.
 - A Git Sync remote with a port and an `@` later in its path (`https://host:8443/team@x/r`) is shown and exported as `https://x/r`: it reads the same as a password holding `/` after digits, and hiding a password wins. Never passed to git. `git_sync.rs` `without_url_credentials`.
-- Two log lines identical to the millisecond (time, level, source and message) that straddle the moment the Logs view opens show once. Entries carry no id. `LogsView.tsx` `mergeSnapshot`.
-- A crash between claiming a backup name and writing it leaves a 0-byte `ssix-backup-*.zip`, listed as broken until deleted by hand. On Windows the rename over the claimed file can fail with access denied while another process holds it open (the same pattern as `data.json`). `backup.rs`.
+- A crash between claiming a backup name and writing it leaves a 0-byte `ssix-backup-*.zip`; it is hidden for its first minute (another instance may be writing it), then listed as broken until deleted. On Windows the rename over the claimed file can fail with access denied while another process holds it open (the same pattern as `data.json`). `backup.rs`.
 - Not reproduced (audit of 2026-12-03, round 3): a settings preview that keeps an old value after a change. Left as it is until a test shows it.
 - Without a `HostName`, a host stops when an `Include` that may apply to it is past the 64-file or 1 MiB limit; `ssh` would read it. `ssh_config.rs`.
 
 Notes left by the backlog fixes of 2026-12-03:
 
-- A `HostKeyAlias` added to `~/.ssh/config` for a host already imported does nothing on re-import: the alias is not part of the dedupe signature, so the host counts as existing (and two config hosts that differ only by alias count as one). `import_config.rs` `signature`.
+- A `HostKeyAlias` added to `~/.ssh/config` for a host already imported does nothing on re-import: the alias is not part of the dedupe signature, so the host counts as existing (and two config hosts that differ only by alias count as one). Reproduced on 2026-12-03 and left by judgement: import only adds, so with the alias in the signature the host would still not be updated (it would be a "name clash" skip instead), and every connection given an alias in SSIX, as the changed-host-key error advises, would stop matching its config host, so a host of another name at that address would be offered again as a second connection. The fix is a re-import that updates. `import_config.rs` `signature`.
 - Install key from an unsaved form records the target's key under the form's alias even if that alias is never saved.
 
 ## Storage, import, sync and backups

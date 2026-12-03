@@ -16,6 +16,8 @@ interface SettingsState {
    * defaults, and a save would write them over what is stored.
    */
   loaded: boolean;
+  /** How many times `get_settings` succeeded: each replaces what a failed save was about. */
+  loads: number;
   fetchSettings: () => Promise<void>;
   saveSettings: (settings: AppSettings) => Promise<void>;
 }
@@ -56,11 +58,12 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   isLoading: false,
   error: null,
   loaded: false,
+  loads: 0,
 
   fetchSettings: () =>
     runAsync(set, async () => {
       const settings = await invoke<AppSettings>("get_settings");
-      set({ settings, loaded: true });
+      set((state) => ({ settings, loaded: true, loads: state.loads + 1 }));
     }).then(() => undefined),
 
   // Optimistic: the store reflects the new value at once, so a preview

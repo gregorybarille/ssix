@@ -4,18 +4,28 @@ import App from "@/App";
 import type { ForwardSession } from "@/components/PortForwardsView";
 import { usePortForwardsStore } from "@/store/usePortForwardsStore";
 import { useSettingsStore } from "@/store/useSettingsStore";
+import type { SettingsSaveFailure } from "@/components/Sidebar";
 
 // A child of App that takes the count, and is not memoised: its renders are App's.
-const sidebar = vi.hoisted(() => ({ renders: 0, forwardCount: -1 }));
+const sidebar = vi.hoisted(() => ({
+  renders: 0,
+  forwardCount: -1,
+  onSettingsSaved: undefined as undefined | ((failure: SettingsSaveFailure | null) => void),
+}));
 vi.mock("@/components/Sidebar", () => ({
-  Sidebar: ({ forwardCount }: { forwardCount: number }) => {
+  Sidebar: ({ forwardCount, onSettingsSaved }: {
+    forwardCount: number;
+    onSettingsSaved: (failure: SettingsSaveFailure | null) => void;
+  }) => {
     sidebar.renders += 1;
     sidebar.forwardCount = forwardCount;
+    sidebar.onSettingsSaved = onSettingsSaved;
     return null;
   },
 }));
-// Never settles: the stores stay on their defaults.
-vi.mock("@/lib/tauri", () => ({ invoke: () => new Promise(() => {}) }));
+// Never settles by default: the stores stay on their defaults.
+const invoke = vi.hoisted(() => vi.fn((..._args: unknown[]) => new Promise(() => {})));
+vi.mock("@/lib/tauri", () => ({ invoke }));
 
 const forward = (sessionId: string, bytesSent = 0) =>
   ({ sessionId, connectionName: "f", connection: { id: sessionId }, bytesSent }) as ForwardSession;
@@ -38,6 +48,80 @@ describe("App renders", () => {
     const { getByTestId } = render(<App />);
     act(() => useSettingsStore.setState({ error: "data.json is not valid SSIX data" }));
     expect(getByTestId("settings-load-error")).toHaveTextContent(/not saved until they load/);
+    act(() => useSettingsStore.setState({ error: null }));
+  });
+
+  it("says a layout change was not saved while settings have not loaded yet", async () => {
+    const { getByTestId, queryByTestId } = render(<App />);
+    expect(queryByTestId("settings-save-error")).toBeNull();
+    fireEvent.click(getByTestId("layout-toggle-tile"));
+    await act(async () => {});
+    expect(getByTestId("settings-save-error")).toHaveTextContent(
+      /^Could not save the layout: Settings are not saved/,
+    );
+  });
+
+  it("retries a refused layout save from its banner, which then goes", async () => {
+    const initialSave = useSettingsStore.getState().saveSettings;
+    const save = vi.fn().mockRejectedValueOnce(new Error("disk full")).mockResolvedValue(undefined);
+    useSettingsStore.setState({ saveSettings: save });
+    try {
+      const { getByTestId, queryByTestId } = render(<App />);
+      fireEvent.click(getByTestId("layout-toggle-tile"));
+      await act(async () => {});
+      expect(getByTestId("settings-save-error")).toHaveTextContent("Could not save the layout: disk full");
+      fireEvent.click(getByTestId("settings-save-error-retry"));
+      await act(async () => {});
+      expect(save).toHaveBeenCalledTimes(2);
+      expect(save.mock.calls[1][0]).toMatchObject({ connection_layout: "tile" });
+      expect(queryByTestId("settings-save-error")).toBeNull();
+    } finally {
+      useSettingsStore.setState({ saveSettings: initialSave });
+    }
+  });
+
+  it("keeps a refused save's banner when a save of the other kind succeeds", async () => {
+    const initialSave = useSettingsStore.getState().saveSettings;
+    const save = vi.fn().mockRejectedValueOnce(new Error("disk full")).mockResolvedValue(undefined);
+    useSettingsStore.setState({ saveSettings: save });
+    try {
+      const { getByTestId, queryByTestId } = render(<App />);
+      fireEvent.click(getByTestId("layout-toggle-tile"));
+      await act(async () => {});
+      act(() => sidebar.onSettingsSaved?.(null));
+      expect(getByTestId("settings-save-error")).toHaveTextContent("Could not save the layout: disk full");
+
+      act(() => sidebar.onSettingsSaved?.({ message: "Could not save the sidebar order: x", retry: vi.fn() }));
+      fireEvent.click(getByTestId("layout-toggle-list"));
+      await act(async () => {});
+      expect(getByTestId("settings-save-error")).toHaveTextContent("Could not save the sidebar order: x");
+      act(() => sidebar.onSettingsSaved?.(null));
+      expect(queryByTestId("settings-save-error")).toBeNull();
+    } finally {
+      useSettingsStore.setState({ saveSettings: initialSave });
+    }
+  });
+
+  it("drops a save error once settings load, so its Retry cannot write over them", async () => {
+    const { getByTestId, queryByTestId } = render(<App />);
+    act(() => useSettingsStore.setState({ error: "data.json is not valid SSIX data" }));
+    fireEvent.click(getByTestId("layout-toggle-tile"));
+    await act(async () => {});
+    // A backup restore reloads the settings.
+    invoke.mockResolvedValueOnce(useSettingsStore.getState().settings);
+    await act(() => useSettingsStore.getState().fetchSettings());
+    expect(queryByTestId("settings-load-error")).toBeNull();
+    expect(queryByTestId("settings-save-error")).toBeNull();
+    useSettingsStore.setState({ loaded: false });
+  });
+
+  it("shows only the load banner for a layout change while settings failed to load", async () => {
+    const { getByTestId, queryByTestId } = render(<App />);
+    act(() => useSettingsStore.setState({ error: "data.json is not valid SSIX data" }));
+    fireEvent.click(getByTestId("layout-toggle-tile"));
+    await act(async () => {});
+    expect(getByTestId("settings-load-error")).toBeInTheDocument();
+    expect(queryByTestId("settings-save-error")).toBeNull();
     act(() => useSettingsStore.setState({ error: null }));
   });
 

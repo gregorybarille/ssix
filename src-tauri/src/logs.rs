@@ -5,6 +5,7 @@
 //! [`MAX_ENTRIES`]; the oldest entry is evicted when full.
 
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -20,6 +21,8 @@ const CUT_MARK: &str = " … (cut)";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct LogEntry {
+    /// Rises by one per entry: two entries alike in every other field differ here.
+    pub seq: u64,
     /// Unix timestamp in milliseconds.
     pub ts: u64,
     /// "info", "warn", "error", or "debug".
@@ -28,6 +31,8 @@ pub struct LogEntry {
     pub source: String,
     pub message: String,
 }
+
+static NEXT_SEQ: AtomicU64 = AtomicU64::new(0);
 
 static BUFFER: LazyLock<Mutex<VecDeque<LogEntry>>> =
     LazyLock::new(|| Mutex::new(VecDeque::with_capacity(MAX_ENTRIES)));
@@ -62,6 +67,7 @@ fn new_entry(level: &str, source: &str, mut message: String) -> LogEntry {
         message.push_str(CUT_MARK);
     }
     LogEntry {
+        seq: NEXT_SEQ.fetch_add(1, Ordering::Relaxed),
         ts: now_ms(),
         level: level.to_string(),
         source: source.to_string(),
@@ -139,6 +145,7 @@ mod tests {
             push_into(
                 &mut buf,
                 LogEntry {
+                    seq: 0,
                     ts: 0,
                     level: "info".to_string(),
                     source: "test".to_string(),
@@ -174,6 +181,13 @@ mod tests {
         );
         log_local("info", "test-long-message", "short");
         assert_eq!(own_entries("test-long-message")[1].message, "short");
+    }
+
+    #[test]
+    fn identical_lines_get_distinct_rising_numbers() {
+        let a = new_entry("info", "test-seq", "same".to_string());
+        let b = new_entry("info", "test-seq", "same".to_string());
+        assert!(b.seq > a.seq);
     }
 
     #[test]

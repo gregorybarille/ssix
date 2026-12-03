@@ -69,6 +69,8 @@ const FINISH_TIMEOUT_MS: u32 = 60_000;
 /// For each call that tidies up once the link has died, which cannot succeed.
 const TIDY_TIMEOUT_MS: u32 = 2_000;
 
+/// Notes a finished transfer carries at most; the rest are only counted.
+const MAX_NOTES: usize = 20;
 static TRANSFERS: LazyLock<DashMap<String, Arc<AtomicBool>>> = LazyLock::new(DashMap::new);
 /// Temporary files of downloads being written, for the exit hook to remove.
 static STAGED: LazyLock<DashSet<PathBuf>> = LazyLock::new(DashSet::new);
@@ -123,8 +125,12 @@ pub enum TransferEvent {
         /// and files a disk that folds case cannot hold beside their twin.
         #[cfg_attr(test, ts(type = "number"))]
         skipped: u64,
-        /// One line for each skipped entry that needs explaining.
+        /// One line for each skipped entry that needs explaining, up to
+        /// [`MAX_NOTES`].
         notes: Vec<String>,
+        /// Skipped entries past [`MAX_NOTES`] whose line was left out.
+        #[cfg_attr(test, ts(type = "number"))]
+        notes_dropped: u64,
         target: String,
     },
     Cancelled {
@@ -391,7 +397,8 @@ fn run_transfer(item: Queued, session: Option<TransferSession>) -> Option<Transf
     let mut run = Run::new(&id, &cancel, emit.clone());
     let (outcome, session) = copy_on_a_session(&input, &mut run, session);
     let (bytes, files, skipped) = (run.bytes_done, run.files_done, run.skipped);
-    let notes = std::mem::take(&mut run.notes);
+    let mut notes = std::mem::take(&mut run.notes);
+    let notes_dropped = cap_notes(&mut notes);
     TRANSFERS.remove(&id);
     let event = match outcome {
         Ok(target) => {
@@ -409,6 +416,7 @@ fn run_transfer(item: Queued, session: Option<TransferSession>) -> Option<Transf
                 files,
                 skipped,
                 notes,
+                notes_dropped,
                 target,
             }
         }
@@ -428,6 +436,14 @@ fn run_transfer(item: Queued, session: Option<TransferSession>) -> Option<Transf
     };
     emit(event);
     session
+}
+
+/// Keep the first [`MAX_NOTES`] notes, so a tree of unusable names cannot
+/// flood one event, and say how many went.
+fn cap_notes(notes: &mut Vec<String>) -> u64 {
+    let dropped = notes.len().saturating_sub(MAX_NOTES);
+    notes.truncate(MAX_NOTES);
+    dropped as u64
 }
 
 /// Copy on the session given, if it is for this connection, or on a new one.
@@ -542,6 +558,12 @@ impl<'a> Run<'a> {
         self.check()
     }
 
+    /// A planned file that will not be copied leaves the totals.
+    fn leave_out(&mut self, size: u64) {
+        self.bytes_total = self.bytes_total.saturating_sub(size);
+        self.files_total = self.files_total.saturating_sub(1);
+    }
+
     fn finish_file(&mut self) {
         self.files_done += 1;
         self.report_when_due();
@@ -612,8 +634,15 @@ fn next_chunk(size: usize, read: usize, took: Duration, max_chunk: usize) -> usi
 /// entry itself. Every component has passed a name check.
 #[derive(Debug, PartialEq)]
 enum PlanItem {
-    Dir { rel: String, mode: Option<u32> },
-    File { rel: String, mode: Option<u32> },
+    Dir {
+        rel: String,
+        mode: Option<u32>,
+    },
+    File {
+        rel: String,
+        mode: Option<u32>,
+        size: u64,
+    },
 }
 
 /// Walked before anything is written, so progress has totals to report and
@@ -641,7 +670,7 @@ impl Plan {
     }
 
     fn add_file(&mut self, rel: String, size: u64, mode: Option<u32>) {
-        self.items.push(PlanItem::File { rel, mode });
+        self.items.push(PlanItem::File { rel, mode, size });
         self.bytes += size;
         self.files += 1;
     }
@@ -890,6 +919,9 @@ fn carry_out<'a, P>(
         run.check()?;
         let (PlanItem::Dir { rel, .. } | PlanItem::File { rel, .. }) = item;
         if left_out.is_some_and(|dir| is_under(rel, dir)) {
+            if let PlanItem::File { size, .. } = item {
+                run.leave_out(*size);
+            }
             continue;
         }
         match item {
@@ -902,9 +934,11 @@ fn carry_out<'a, P>(
                     to_seal.extend(lacks_owner_bits(*mode).map(|source| (path, source)));
                 }
             }
-            PlanItem::File { rel, mode } => {
+            PlanItem::File { rel, mode, size } => {
                 if copy_file(run, rel, *mode)? {
                     run.finish_file();
+                } else {
+                    run.leave_out(*size);
                 }
             }
         }
@@ -2106,6 +2140,7 @@ mod tests {
         let file = |rel: &str| PlanItem::File {
             rel: rel.to_string(),
             mode: None,
+            size: 0,
         };
         let plan = Plan {
             items: vec![
@@ -2138,6 +2173,52 @@ mod tests {
         )
         .unwrap();
         assert_eq!(seen.into_inner(), ["", "Foo", "Foobar", "foo", "foo/z"]);
+    }
+
+    #[test]
+    fn a_transfer_carries_at_most_max_notes() {
+        let mut notes: Vec<String> = (0..MAX_NOTES + 7).map(|i| i.to_string()).collect();
+        assert_eq!(cap_notes(&mut notes), 7);
+        assert_eq!(notes.len(), MAX_NOTES);
+        assert_eq!(notes[0], "0");
+        let mut few = vec!["a".to_string()];
+        assert_eq!(cap_notes(&mut few), 0);
+        assert_eq!(few, ["a"]);
+    }
+
+    /// What is left out leaves the totals, so progress can reach them.
+    #[test]
+    fn what_is_left_out_leaves_the_totals() {
+        let mut plan = Plan::default();
+        plan.items.push(PlanItem::Dir {
+            rel: String::new(),
+            mode: None,
+        });
+        plan.items.push(PlanItem::Dir {
+            rel: "Foo".into(),
+            mode: None,
+        });
+        plan.add_file("Foo/x".into(), 10, None);
+        plan.add_file("twin".into(), 20, None);
+        plan.add_file("kept".into(), 5, None);
+        let cancel = AtomicBool::new(false);
+        let mut run = Run::new("t", &cancel, Arc::new(|_| {}));
+        carry_out(
+            &mut run,
+            &plan,
+            |_, rel, _| Ok((rel != "Foo").then_some(((), false))),
+            |run, rel, _| {
+                if rel == "twin" {
+                    return Ok(false);
+                }
+                run.on_chunk(5)?;
+                Ok(true)
+            },
+            |_, _| Ok(()),
+        )
+        .unwrap();
+        assert_eq!((run.bytes_done, run.bytes_total), (5, 5));
+        assert_eq!((run.files_done, run.files_total), (1, 1));
     }
 
     #[test]
@@ -2503,6 +2584,7 @@ mod tests {
         let file = |rel: &str| PlanItem::File {
             rel: rel.to_string(),
             mode: None,
+            size: 0,
         };
         let plan = Plan {
             items: vec![

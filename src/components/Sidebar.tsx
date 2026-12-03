@@ -30,6 +30,14 @@ interface SidebarProps {
   terminalCount?: number;
   forwardCount?: number;
   gitPending?: boolean;
+  /** Each save of the order: why it was refused and how to try again, or null once kept. */
+  onSettingsSaved?: (failure: SettingsSaveFailure | null) => void;
+}
+
+/** A refused settings save: what to show, and the same save again. */
+export interface SettingsSaveFailure {
+  message: string;
+  retry: () => void;
 }
 
 /**
@@ -179,6 +187,7 @@ export function Sidebar({
   terminalCount = 0,
   forwardCount = 0,
   gitPending = false,
+  onSettingsSaved,
 }: SidebarProps) {
   const promptWaiting = useAuthPromptStore((state) => Object.keys(state.prompts).length > 0);
   const storedTop = useSettingsStore((state) => state.settings.sidebar_top);
@@ -203,28 +212,51 @@ export function Sidebar({
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   const groups = useRef<Partial<Record<SidebarGroup, HTMLDivElement | null>>>({});
   const asideRef = useRef<HTMLElement>(null);
+  // Only the latest move's answer speaks: a later save holds the earlier moves too.
+  const lastMove = useRef(0);
 
-  /** Save an order and say where the button went, for those who cannot see it. */
+  /** Save an order and, once kept, say where the button went, for those who cannot see it. */
   const applyOrder = (next: SidebarOrder, movedId?: string) => {
     // Back at the default stores nothing, so the order keeps following the app.
     const atDefault = sameOrder(next, defaults);
     const { settings, saveSettings } = useSettingsStore.getState();
-    void saveSettings({
+    const view = movedId ? viewById.get(movedId) : undefined;
+    const group: SidebarGroup = view && next.top.includes(view.id) ? "top" : "bottom";
+    // Where the button went, counted without it: what a retry puts it back to.
+    const slot: SidebarSlot | undefined = view && { group, index: next[group].indexOf(view.id) };
+    const move = ++lastMove.current;
+    saveSettings({
       ...settings,
       sidebar_top: atDefault ? [] : [...next.top],
       sidebar_bottom: atDefault ? [] : [...next.bottom],
-    }).catch((error) => {
-      appLog.error("settings", `Failed to save the sidebar order: ${errorMessage(error)}`);
-    });
-    const view = movedId ? viewById.get(movedId) : undefined;
-    if (!view) {
-      setAnnouncement("Sidebar order reset");
-      return;
-    }
-    const group: SidebarGroup = next.top.includes(view.id) ? "top" : "bottom";
-    const place = next[group].indexOf(view.id) + 1;
-    setAnnouncement(
-      `${view.label} moved to place ${place} of ${next[group].length} in the ${group} group`,
+    }).then(
+      () => {
+        if (move !== lastMove.current) return;
+        onSettingsSaved?.(null);
+        if (!view || !slot) {
+          setAnnouncement("Sidebar order reset");
+          return;
+        }
+        setAnnouncement(
+          `${view.label} moved to place ${slot.index + 1} of ${next[group].length} in the ${group} group`,
+        );
+      },
+      (error) => {
+        const reason = errorMessage(error);
+        appLog.error("settings", `Failed to save the sidebar order: ${reason}`);
+        if (move !== lastMove.current) return;
+        onSettingsSaved?.({
+          message: `Could not save the sidebar order: ${reason}`,
+          // The one move again, on the order as it is now: it may have changed since.
+          retry: () => {
+            if (!view || !slot) return applyOrder(defaults);
+            const { sidebar_top, sidebar_bottom } = useSettingsStore.getState().settings;
+            const now = arrangeSidebar(VIEWS, { top: sidebar_top, bottom: sidebar_bottom });
+            applyOrder(moveToSlot(now, view.id, slot), view.id);
+          },
+        });
+        setAnnouncement(`${view ? `${view.label} not moved` : "Sidebar order not reset"}: ${reason}`);
+      },
     );
   };
 

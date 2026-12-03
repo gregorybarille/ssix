@@ -663,6 +663,7 @@ describe("transfers", () => {
         files: 3,
         skipped: 1,
         notes: [],
+        notes_dropped: 0,
         target: "/home/me/a",
       }),
     );
@@ -684,10 +685,30 @@ describe("transfers", () => {
         files: 1,
         skipped: 1,
         notes: [note],
+        notes_dropped: 0,
         target: "/home/me/a",
       }),
     );
     expect(screen.getByTestId("files-transfer-status")).toHaveTextContent(`1 file, 10 B. ${note}`);
+  });
+
+  it("counts the skipped entries whose notes were left out", async () => {
+    await uploading();
+    act(() =>
+      onEvent()({
+        type: "done",
+        id: "t1",
+        bytes: 10,
+        files: 1,
+        skipped: 4,
+        notes: ["a was skipped: its name cannot be used on the server"],
+        notes_dropped: 2,
+        target: "/home/me/a",
+      }),
+    );
+    expect(screen.getByTestId("files-transfer-status")).toHaveTextContent(
+      "1 file, 10 B, 1 skipped (symbolic links and special files). a was skipped: its name cannot be used on the server. 2 more skipped",
+    );
   });
 
   it("shows why one failed", async () => {

@@ -40,6 +40,8 @@ const MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
 /// First automatic check after launch, then the interval between checks.
 const SCHEDULER_START_DELAY: Duration = Duration::from_secs(60);
 const SCHEDULER_PERIOD: Duration = Duration::from_secs(10 * 60);
+/// How long an empty archive counts as a name another backup is still writing.
+const CLAIM_FRESH: Duration = Duration::from_secs(60);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(TS))]
@@ -390,6 +392,19 @@ fn list_in(dir: &Path) -> Result<Vec<BackupInfo>, String> {
         .filter_map(|entry| {
             let name = entry.file_name().into_string().ok()?;
             check_name(&name).ok()?;
+            // A name `write_archive` claimed and is still writing: no backup is
+            // empty. An older empty one (a crash in between) is listed as
+            // broken, so it can be deleted.
+            let writing = entry.metadata().is_ok_and(|m| {
+                m.len() == 0
+                    && m.modified()
+                        .ok()
+                        .and_then(|t| t.elapsed().ok())
+                        .is_some_and(|age| age < CLAIM_FRESH)
+            });
+            if writing {
+                return None;
+            }
             Some(describe(&entry.path(), name))
         })
         .collect();
@@ -987,6 +1002,38 @@ mod tests {
             data.settings.backup_enabled = false;
             write_live("data.json", &serde_json::to_string(&data).unwrap());
             assert!(run_due(&backups_dir(), 1_000).unwrap().is_none());
+        });
+    }
+
+    /// A name claimed but not yet written (another instance mid-write) is
+    /// empty: no backup is, so it is not listed while fresh.
+    #[test]
+    fn a_claimed_name_not_yet_written_is_not_listed() {
+        with_isolated_data_dir(|| {
+            fs::create_dir_all(backups_dir()).unwrap();
+            fs::write(
+                backups_dir().join("ssix-backup-20261203-120000-000.zip"),
+                b"",
+            )
+            .unwrap();
+            assert!(list().unwrap().backups.is_empty());
+        });
+    }
+
+    /// An empty archive older than a write takes (a crash between claiming
+    /// and writing) is listed as broken, so it can be deleted.
+    #[test]
+    fn an_old_empty_archive_is_listed_as_broken() {
+        with_isolated_data_dir(|| {
+            fs::create_dir_all(backups_dir()).unwrap();
+            let path = backups_dir().join("ssix-backup-20261203-120000-000.zip");
+            fs::File::create(&path)
+                .unwrap()
+                .set_modified(std::time::SystemTime::now() - Duration::from_secs(600))
+                .unwrap();
+            let listed = list().unwrap().backups;
+            assert_eq!(listed.len(), 1);
+            assert!(listed[0].error.is_some());
         });
     }
 

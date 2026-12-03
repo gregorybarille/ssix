@@ -276,7 +276,7 @@
   {"name":"libm","version":"0.2.16","license":"MIT","source":"rust"},
   {"name":"libredox","version":"0.1.25","license":"MIT","source":"rust"},
   {"name":"libssh2","license":"BSD-3-Clause","source":"native"},
-  {"name":"libssh2-sys","version":"0.3.3","license":"MIT OR Apache-2.0","source":"rust"},
+  {"name":"libssh2-sys","version":"0.3.4","license":"MIT OR Apache-2.0","source":"rust"},
   {"name":"libz-sys","version":"1.1.33","license":"MIT OR Apache-2.0","source":"rust"},
   {"name":"litemap","version":"0.8.3","license":"Unicode-3.0","source":"rust"},
   {"name":"lock_api","version":"0.4.14","license":"MIT OR Apache-2.0","source":"rust"},

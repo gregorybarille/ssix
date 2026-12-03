@@ -561,6 +561,8 @@ export interface ScpResult {
 }
 
 export interface LogEntry {
+  /** Backend entries only: rises by one per entry, so two alike still differ. */
+  seq?: number;
   ts: number;
   level: "info" | "warn" | "error" | "debug" | string;
   source: string;
@@ -661,8 +663,10 @@ export type TransferEvent =
       bytes: number;
       files: number;
       skipped: number;
-      /** One line for each skipped entry that needs explaining. */
+      /** One line for each skipped entry that needs explaining, up to a cap. */
       notes: string[];
+      /** Skipped entries past the cap whose line was left out. */
+      notes_dropped: number;
       target: string;
     }
   | { type: "cancelled"; id: string }
