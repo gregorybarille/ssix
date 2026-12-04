@@ -350,6 +350,7 @@ export const sel = {
   failedTerminalDismiss: '[data-testid="failed-terminal-dismiss"]',
   failedTerminalEdit: '[data-testid="failed-terminal-edit"]',
   connectionFormKeepalive: '[data-testid="connection-form-keepalive"]',
+  connectionFormKeepaliveError: '#keepalive_interval-error',
   connectionFormAutoReconnect: '[data-testid="connection-form-auto-reconnect"]',
   connectionFormLogSession: '[data-testid="connection-form-log-session"]',
   settingsKeepaliveInterval: '[data-testid="settings-keepalive-interval"]',

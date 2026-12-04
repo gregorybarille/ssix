@@ -28,6 +28,7 @@ import { TARGETS, waitForServers } from "../helpers/docker.js";
 import { flaggedProxy } from "../helpers/flagged-proxy.js";
 import {
   click,
+  clickDialogFooterButton,
   closeAllTabs,
   connectToConnection,
   createDirectConnection,
@@ -407,7 +408,7 @@ describe("Session resilience", () => {
     await expectShellAnswers("AFTER-EDIT");
   });
 
-  it("leaves a typed keepalive alone until the field is left, then shows what is saved", async () => {
+  it("refuses keepalive seconds out of range under the field, then saves a fixed value", async () => {
     const keepalive = () => browser.$(sel.connectionFormKeepalive);
     const shows = (text: string) =>
       browser.waitUntil(async () => (await (await keepalive()).getValue()) === text, {
@@ -423,9 +424,18 @@ describe("Session resilience", () => {
       beforeSave: async () => {
         await reveal(sel.connectionFormKeepalive);
         await fill(sel.connectionFormKeepalive, "70000");
-        await shows("70000");
         await browser.keys(["Tab"]);
-        await shows("3600");
+        // Kept as typed, not replaced by 3600, and the save is refused.
+        await shows("70000");
+        await clickDialogFooterButton(sel.connectionFormSubmit);
+        const error = await browser.$(sel.connectionFormKeepaliveError);
+        await error.waitForDisplayed({ timeout: 10_000 });
+        expect(await error.getText()).toBe("Enter whole seconds from 0 to 3600");
+        await browser.waitUntil(async () => (await keepalive()).isFocused(), {
+          timeout: 5_000,
+          timeoutMsg: "the refused keepalive field should take focus",
+        });
+        await fill(sel.connectionFormKeepalive, "3600");
       },
     });
 
