@@ -131,6 +131,44 @@ describe("useConnectionsStore folders", () => {
     expect(useConnectionsStore.getState().connections).toEqual(answer);
   });
 
+  it("reads the list again when a change was kept while it loaded, so the change stays", async () => {
+    let answerLoad!: (list: Connection[]) => void;
+    vi.mocked(invoke)
+      .mockImplementationOnce(() => new Promise((resolve) => (answerLoad = resolve)))
+      .mockResolvedValueOnce(conn("b", "staging"))
+      .mockResolvedValueOnce([conn("a", "prod"), conn("b", "staging"), conn("c"), conn("new")]);
+    const load = useConnectionsStore.getState().fetchConnections();
+    await useConnectionsStore.getState().moveConnectionToFolder("b", "staging");
+    // Read before the move was saved.
+    answerLoad([conn("a", "prod"), conn("b", "prod/eu"), conn("c"), conn("new")]);
+    await load;
+    expect(vi.mocked(invoke).mock.calls.map((call) => call[0])).toEqual([
+      "get_connections",
+      "move_connection_to_folder",
+      "get_connections",
+    ]);
+    expect(useConnectionsStore.getState().connections.map((c) => [c.id, c.folder])).toEqual([
+      ["a", "prod"],
+      ["b", "staging"],
+      ["c", undefined],
+      ["new", undefined],
+    ]);
+  });
+
+  it("keeps a rename's own answer when reading the list again fails: the rename was done", async () => {
+    let answerRename!: (list: Connection[]) => void;
+    const renamed = [conn("a", "live"), conn("b", "live/eu"), conn("c")];
+    vi.mocked(invoke)
+      .mockImplementationOnce(() => new Promise((resolve) => (answerRename = resolve)))
+      .mockResolvedValueOnce(conn("c", "x"))
+      .mockRejectedValueOnce("gone");
+    const rename = useConnectionsStore.getState().renameFolder("prod", "live");
+    await useConnectionsStore.getState().moveConnectionToFolder("c", "x");
+    answerRename(renamed);
+    await expect(rename).resolves.toBeUndefined();
+    expect(useConnectionsStore.getState().connections).toEqual(renamed);
+  });
+
   it.each([
     ["moving", () => useConnectionsStore.getState().moveConnectionToFolder("a", "x")],
     ["renaming", () => useConnectionsStore.getState().renameFolder("prod", "x")],

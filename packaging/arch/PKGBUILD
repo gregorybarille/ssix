@@ -10,6 +10,8 @@ license=('MIT')
 depends=('webkit2gtk-4.1' 'gtk3')
 provides=('ssix')
 conflicts=('ssix')
+# The .deb's binary is already stripped: no debug package, nothing to strip.
+options=('!strip' '!debug')
 source=("ssix_${pkgver}_amd64.deb::${url}/releases/download/v${pkgver}/ssix_${pkgver}_amd64.deb"
         "LICENSE::https://raw.githubusercontent.com/gregorybarille/ssix/v${pkgver}/LICENSE")
 sha256sums=('7f4cfc740b0bb0c1c2b72e87ef8340da78d2f46df72d29f0b23e5a09d796919d'

@@ -162,11 +162,43 @@ pub(crate) fn validate_name(name: &str) -> Result<(), String> {
 /// What Windows cannot store or would read as something else: a name with
 /// `\` or `:` would land outside its folder or in an alternate stream.
 fn is_safe_windows_name(name: &str) -> bool {
-    const RESERVED: [&str; 22] = [
-        "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
-        "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    // Devices, superscript digits and the console names included.
+    const RESERVED: [&str; 32] = [
+        "CON",
+        "PRN",
+        "AUX",
+        "NUL",
+        "CONIN$",
+        "CONOUT$",
+        "COM0",
+        "COM1",
+        "COM2",
+        "COM3",
+        "COM4",
+        "COM5",
+        "COM6",
+        "COM7",
+        "COM8",
+        "COM9",
+        "COM\u{b9}",
+        "COM\u{b2}",
+        "COM\u{b3}",
+        "LPT0",
+        "LPT1",
+        "LPT2",
+        "LPT3",
+        "LPT4",
+        "LPT5",
+        "LPT6",
+        "LPT7",
+        "LPT8",
+        "LPT9",
+        "LPT\u{b9}",
+        "LPT\u{b2}",
+        "LPT\u{b3}",
     ];
-    let stem = name.split('.').next().unwrap_or(name);
+    // Windows drops spaces before the extension: "CON .txt" is the device too.
+    let stem = name.split('.').next().unwrap_or(name).trim_end_matches(' ');
     !name.chars().any(|c| "\\:*?\"<>|".contains(c))
         && !name.ends_with(['.', ' '])
         && !RESERVED.iter().any(|r| stem.eq_ignore_ascii_case(r))
@@ -288,7 +320,22 @@ mod tests {
     #[test]
     fn windows_names_refuse_what_would_leave_their_folder() {
         for bad in [
-            "..\\up", "C:evil", "a:b", "CON", "con.txt", "nul", "lpt1.log", "end.", "end ",
+            "..\\up",
+            "C:evil",
+            "a:b",
+            "CON",
+            "con.txt",
+            "nul",
+            "lpt1.log",
+            "end.",
+            "end ",
+            "CONIN$",
+            "conout$.log",
+            "COM0",
+            "lpt0.txt",
+            "COM\u{b9}",
+            "lpt\u{b3}.x",
+            "CON .txt",
         ] {
             assert!(!is_safe_windows_name(bad), "{}", bad);
         }

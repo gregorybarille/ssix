@@ -92,7 +92,7 @@ jobs:
         run: npm run tauri build -- --no-bundle
 
       - name: Upload portable executable artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: windows-portable-exe
           path: src-tauri/target/release/ssix.exe
@@ -159,7 +159,7 @@ jobs:
         run: npm run tauri build
 
       - name: Upload macOS DMG artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: macos-silicon-dmg
           path: src-tauri/target/release/bundle/dmg/*.dmg
@@ -212,7 +212,7 @@ jobs:
         run: npm run tauri build -- --bundles deb,rpm,appimage
 
       - name: Upload Linux packages artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: linux-x86_64-packages
           path: |
@@ -243,13 +243,13 @@ jobs:
           fetch-depth: 0
 
       - name: Download Windows artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: windows-portable-exe
           path: release-assets
 
       - name: Download macOS artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: macos-silicon-dmg
           path: release-assets
@@ -257,7 +257,7 @@ jobs:
       # The Linux artifact keeps the bundler's deb/, rpm/ and appimage/
       # folders, since its files come from more than one directory.
       - name: Download Linux artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: linux-x86_64-packages
           path: release-assets
