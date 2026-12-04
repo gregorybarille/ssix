@@ -120,7 +120,7 @@ describe("PortForwardsView", () => {
     // identifies which tunnel it disconnects (title alone is unreliable
     // across AT and not announced on touch).
     const closeBtn = screen.getByRole("button", {
-      name: "Stop forward api-tunnel",
+      name: "Disconnect api-tunnel",
     });
     await user.click(closeBtn);
 
@@ -128,12 +128,35 @@ describe("PortForwardsView", () => {
     // ConfirmDialog gates the destructive action.
     expect(onCloseSession).not.toHaveBeenCalled();
     expect(
-      screen.getByRole("dialog", { name: /stop forwarding\?/i }),
+      screen.getByRole("dialog", { name: /disconnect forward\?/i }),
     ).toBeInTheDocument();
 
     // Confirm the action.
-    await user.click(screen.getByRole("button", { name: "Stop" }));
+    await user.click(screen.getByRole("button", { name: "Disconnect" }));
     expect(onCloseSession).toHaveBeenCalledWith("s-42");
+  });
+
+  it("shows a connecting forward as such, and cancels it without asking", async () => {
+    const user = userEvent.setup();
+    const onCloseSession = vi.fn();
+    usePortForwardsStore.setState({
+      sessions: [
+        {
+          sessionId: "s-starting",
+          connectionName: "api-tunnel",
+          connection: portForwardConn,
+          retrying: true,
+        },
+      ],
+    });
+    render(<PortForwardsView {...defaultProps} onCloseSession={onCloseSession} />);
+
+    expect(screen.getByRole("img", { name: "api-tunnel: Connecting" })).toHaveClass("animate-spin");
+    expect(screen.getByText("Connecting…")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Disconnect api-tunnel" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Cancel connecting api-tunnel" }));
+    expect(onCloseSession).toHaveBeenCalledWith("s-starting");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("does not stop when the user cancels the confirm dialog", async () => {
@@ -151,7 +174,7 @@ describe("PortForwardsView", () => {
       <PortForwardsView {...defaultProps} onCloseSession={onCloseSession} />,
     );
     await user.click(
-      screen.getByRole("button", { name: "Stop forward api-tunnel" }),
+      screen.getByRole("button", { name: "Disconnect api-tunnel" }),
     );
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(onCloseSession).not.toHaveBeenCalled();
@@ -429,32 +452,33 @@ describe("PortForwardsView", () => {
     expect(screen.getByTestId("confirm-stop-forward")).toHaveTextContent(conn.name);
   });
 
-  describe("confirming a stop opened while the forward was connecting", () => {
-    const connecting: ForwardSession = {
-      sessionId: "forward-pf-1-placeholder",
+  // A connecting forward is cancelled without a dialog; a running one can
+  // reconnect, end or fail while its dialog is open.
+  describe("confirming a disconnect after the forward changed", () => {
+    const running: ForwardSession = {
+      sessionId: "session-old",
       connectionName: "api-tunnel",
       connection: portForwardConn as ForwardSession["connection"],
-      retrying: true,
     };
 
     const openStop = async () => {
       const onCloseSession = vi.fn();
       const props = { ...defaultProps, onCloseSession };
       const user = userEvent.setup();
-      usePortForwardsStore.setState({ sessions: [connecting] });
+      usePortForwardsStore.setState({ sessions: [running] });
       render(<PortForwardsView {...props} />);
       await user.click(screen.getByTestId("forward-stop-pf-1"));
       return {
         onCloseSession,
         becomes: (sessions: ForwardSession[]) =>
           act(() => usePortForwardsStore.setState({ sessions })),
-        confirm: () => user.click(screen.getByRole("button", { name: "Stop" })),
+        confirm: () => user.click(screen.getByRole("button", { name: "Disconnect" })),
       };
     };
 
     it("stops the session it has connected as since", async () => {
       const { onCloseSession, becomes, confirm } = await openStop();
-      becomes([{ ...connecting, sessionId: "session-real", retrying: false }]);
+      becomes([{ ...running, sessionId: "session-real" }]);
       await confirm();
       expect(onCloseSession).toHaveBeenCalledTimes(1);
       expect(onCloseSession).toHaveBeenCalledWith("session-real");
@@ -469,7 +493,7 @@ describe("PortForwardsView", () => {
 
     it("stops nothing if it has failed since", async () => {
       const { onCloseSession, becomes, confirm } = await openStop();
-      becomes([{ ...connecting, retrying: false, error: "refused" }]);
+      becomes([{ ...running, error: "refused" }]);
       await confirm();
       expect(onCloseSession).not.toHaveBeenCalled();
     });

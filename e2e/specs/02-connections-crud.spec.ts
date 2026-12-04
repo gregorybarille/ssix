@@ -5,7 +5,8 @@
  * Asserts the connection appears in the list (round-tripped through
  * `add_connection` and `data.json`) and that the form opens in the side
  * panel with the list still on screen, then covers the credential rules:
- *   - a connection cannot be saved without a credential;
+ *   - a connection cannot be saved without a credential (the picker is focused);
+ *   - "New credential…" in the picker saves a named credential with it;
  *   - a refused save deletes the inline credential it created;
  *   - a clone keeps every field of its form;
  *   - a refused clone deletes the inline credential its form created;
@@ -245,6 +246,11 @@ describe("Connections CRUD", () => {
     expect(await credentialError.getText()).toBe("Credential is required");
     const picker = await browser.$(sel.connectionFormCredential);
     expect(await picker.getAttribute("aria-invalid")).toBe("true");
+    // The refused field is brought into view and focused.
+    await browser.waitUntil(() => picker.isFocused(), {
+      timeout: 5_000,
+      timeoutMsg: "the refused credential picker should take focus",
+    });
 
     await pickOption(sel.connectionFormCredential, "cred-a");
     await credentialError.waitForExist({ reverse: true, timeout: 5_000 });
@@ -263,6 +269,41 @@ describe("Connections CRUD", () => {
     await fill(sel.connectionFormPort, String(TARGETS.a.sshPort));
     await saveConnectionForm();
     await (await browser.$(sel.connectionRowByName("conn-a-checked"))).waitForExist({
+      timeout: 10_000,
+    });
+  });
+
+  it("starts a new credential from the credential picker", async () => {
+    await navigateTo("connections");
+    await click(sel.addConnectionButton);
+    await fill(sel.connectionFormName, "conn-02-newcred");
+    await pickOption(sel.connectionFormType, sel.connectionFormKindDirect);
+    await fill(sel.connectionFormHost, TARGETS.a.host);
+    await fill(sel.connectionFormPort, String(TARGETS.a.sshPort));
+
+    // The item is not a value, so pickOption's check of the trigger's text
+    // does not apply: choose it with the keyboard, as pickOption does.
+    await click(sel.connectionFormCredential);
+    const item = await browser.$(sel.connectionFormCredentialNew);
+    await item.waitForExist({ timeout: 10_000 });
+    await browser.execute((node: HTMLElement) => node.focus(), item as unknown as HTMLElement);
+    await browser.keys(["Enter"]);
+
+    const username = await browser.$(sel.connectionFormInlineUsername);
+    await browser.waitUntil(() => username.isFocused(), {
+      timeout: 5_000,
+      timeoutMsg: "New credential should land in the username field",
+    });
+    expect(
+      await (await browser.$(sel.connectionFormSaveCredential)).getAttribute("data-state"),
+    ).toBe("checked");
+    await fill(sel.connectionFormInlineUsername, TARGETS.a.user);
+    await fill(sel.connectionFormInlinePassword, TARGETS.a.password);
+    await fill(sel.connectionFormSaveCredentialName, "cred-02-new");
+    await saveConnectionForm();
+
+    await navigateTo("credentials");
+    await (await browser.$(sel.credentialRowByName("cred-02-new"))).waitForExist({
       timeout: 10_000,
     });
   });

@@ -76,7 +76,7 @@ Supported credential modes:
 - SSH agent: every key in the agent, or one key picked under **Use one key**
   (see [Authentication](auth.md#ssh-agent))
 
-The connection form can create inline credentials and optionally save them as named credentials.
+The connection form can create inline credentials and optionally save them as named credentials. The credential picker ends with **New credential…**, which opens the Password tab with *Save as a named credential* ticked and the cursor in **Username** (the SSH Key tab works the same way).
 An inline credential that is not saved under a name belongs to its connection: deleting the connection deletes it too, with its secrets.
 
 Spaces around a credential's name and username are removed when it is saved.
@@ -537,7 +537,10 @@ parse strictly via the `parsePort` helper in `src/lib/port.ts`:
 
 Required text fields use the same per-field inline-error pattern as
 ports. On submit the form collects every problem at once and surfaces
-each one next to its input:
+each one next to its input. The first field refused is scrolled into view
+and focused, and the form's own message sits above the Save button rather
+than at the end of the form. The forms set `noValidate`: the browser's own
+"required" bubble would stop this check and point somewhere else.
 
 - ConnectionForm: **Connection Name**, **Host** (direct), **Jump Host**
   + **Jump Host Credential** + **Target Host** (jump host), **SSH Server
@@ -598,7 +601,7 @@ go back to "None".
 
 ## Connection List Actions
 
-The **Connect** action (green Play icon) is the primary CTA on every
+The **Connect** action (green plug icon) is the primary CTA on every
 connection row and tile and is **always visible** — it does not wait
 for hover, so the action is reachable for keyboard and touch users and
 discoverable on the very first visit. Secondary actions (Transfer

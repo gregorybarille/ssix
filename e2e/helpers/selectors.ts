@@ -64,6 +64,7 @@ export const sel = {
   connectionFormHostError: '[data-testid="connection-form-host-error"]',
   connectionFormPort: '[data-testid="connection-form-port"]',
   connectionFormCredential: '[data-testid="connection-form-credential"]',
+  connectionFormCredentialNew: '[data-testid="connection-form-credential-new"]',
   connectionFormCredentialError: '[data-testid="connection-form-credential-error"]',
   // Inline Password authentication tab and its fields.
   connectionFormAuthPassword: '[data-testid="connection-form-auth-password"]',

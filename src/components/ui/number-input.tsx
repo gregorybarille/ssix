@@ -47,6 +47,14 @@ interface OptionalNumberInputProps
   /** The number a text stands for, held to its range; `undefined` when it holds none. */
   parse: (text: string) => number | undefined;
   onChange: (value: number | undefined) => void;
+  /**
+   * What is wrong with a typed text, or `null`. Wrong text stays on screen,
+   * marked `data-invalid-input` with its message under it, so the form can
+   * refuse the save instead of storing the number `parse` held it to.
+   */
+  check?: (text: string) => string | null;
+  /** Id of the message element; required with `check`. */
+  errorId?: string;
 }
 
 /**
@@ -54,18 +62,40 @@ interface OptionalNumberInputProps
  * the first digit, as Enter saves it without leaving the field; what was typed
  * stays on screen until the field is left, and only then shows its range.
  */
-export function OptionalNumberInput({ value, parse, onChange, ...props }: OptionalNumberInputProps) {
+export function OptionalNumberInput({
+  value,
+  parse,
+  onChange,
+  check,
+  errorId,
+  ...props
+}: OptionalNumberInputProps) {
   const [draft, setDraft] = useState<string | null>(null);
+  const problem = draft !== null && check ? check(draft) : null;
+  const describedBy = [props["aria-describedby"], problem ? errorId : undefined]
+    .filter(Boolean)
+    .join(" ");
   return (
-    <Input
-      {...props}
-      type="number"
-      value={draft ?? value ?? ""}
-      onChange={(e) => {
-        setDraft(e.target.value);
-        onChange(parse(e.target.value));
-      }}
-      onBlur={() => setDraft(null)}
-    />
+    <>
+      <Input
+        {...props}
+        type="number"
+        value={draft ?? value ?? ""}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          onChange(parse(e.target.value));
+        }}
+        onBlur={() => {
+          if (!problem) setDraft(null);
+        }}
+        aria-describedby={describedBy || undefined}
+        {...(problem ? { "aria-invalid": true, "data-invalid-input": "" } : {})}
+      />
+      {problem && (
+        <p id={errorId} role="alert" className="text-xs text-destructive">
+          {problem}
+        </p>
+      )}
+    </>
   );
 }

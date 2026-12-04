@@ -72,6 +72,7 @@ import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { useDialogsStore } from "@/store/useDialogsStore";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { useOpeningCheck, useOpeningError } from "@/hooks/useOpeningError";
+import { useRevealFirstError } from "@/hooks/useRevealFirstError";
 import { connectionTextErrors } from "@/lib/connectionLimits";
 
 type AuthMethod = "password" | "ssh_key" | "credential";
@@ -488,6 +489,7 @@ export function ConnectionForm({
   const initialSubmitState: SubmitState = { error: null };
   const opening = open ? `${connection?.id ?? ""}${isClone ? ":clone" : ""}` : null;
   const beginSubmit = useOpeningCheck(opening);
+  const formRef = useRef<HTMLFormElement>(null);
   const [submitState, submitAction, isSubmitting] = useActionState<SubmitState>(
     async () => {
       const stillOpen = beginSubmit();
@@ -581,7 +583,9 @@ export function ConnectionForm({
         const hostKeyAlias = trimLikeRust(advanced.host_key_alias ?? "");
         const aliasError = hostKeyAlias ? hostError("Host key alias", hostKeyAlias) : null;
         if (aliasError) newFieldErrors.host_key_alias = aliasError;
-        if (Object.keys(newFieldErrors).length > 0) {
+        // A number field holding text its range refuses shows that itself.
+        const badNumber = formRef.current?.querySelector("[data-invalid-input]");
+        if (Object.keys(newFieldErrors).length > 0 || badNumber) {
           setFieldErrors(newFieldErrors);
           throw new Error("Please fix the highlighted fields");
         }
@@ -707,6 +711,7 @@ export function ConnectionForm({
   );
 
   const visibleError = useOpeningError(opening, submitState);
+  useRevealFirstError(formRef, submitState);
 
   const title = isClone
     ? "Clone Connection"
@@ -814,6 +819,28 @@ export function ConnectionForm({
     />
   );
 
+  const switchAuthMethod = (method: AuthMethod) => {
+    setAuthMethod(method);
+    // The previous tab's messages describe a submit made with
+    // another method; the next submit checks this one afresh.
+    setFieldErrors((errs) =>
+      Object.fromEntries(
+        Object.entries(errs).filter(
+          ([key]) => key !== "credential_id" && !key.startsWith("inline_"),
+        ),
+      ),
+    );
+  };
+
+  /** "New credential…" in the picker: the Password tab, saved under a name. */
+  const startNewCredential = () => {
+    switchAuthMethod("password");
+    setSaveCredential(true);
+    if (!inlineCredentialName) setInlineCredentialName(defaultCredentialName("password"));
+    // After the list has closed and handed focus back to a trigger that is gone.
+    requestAnimationFrame(() => document.getElementById("inline-username")?.focus());
+  };
+
   const credentialPicker = (
     <div className="space-y-2">
       <CredentialSelect
@@ -827,6 +854,7 @@ export function ConnectionForm({
           setForm({ ...form, credential_id });
           clearFieldError("credential_id");
         }}
+        onCreateNew={onCreateCredential ? startNewCredential : undefined}
         testId="connection-form-credential"
         error={fieldErrors.credential_id}
         errorId="credential-error"
@@ -1073,21 +1101,7 @@ export function ConnectionForm({
               ? "Target Authentication"
               : "Authentication"}
           </Label>
-          <Tabs
-            value={authMethod}
-            onValueChange={(v) => {
-              setAuthMethod(v as AuthMethod);
-              // The previous tab's messages describe a submit made with
-              // another method; the next submit checks this one afresh.
-              setFieldErrors((errs) =>
-                Object.fromEntries(
-                  Object.entries(errs).filter(
-                    ([key]) => key !== "credential_id" && !key.startsWith("inline_"),
-                  ),
-                ),
-              );
-            }}
-          >
+          <Tabs value={authMethod} onValueChange={(v) => switchAuthMethod(v as AuthMethod)}>
             <TabsList className="w-full">
               <TabsTrigger value="credential" className="flex-1 text-xs">
                 Saved Credential
@@ -1425,50 +1439,54 @@ export function ConnectionForm({
 
       {/* Per-stream option sections (see connection-form/advanced.ts). */}
       <AuthOptions advanced={advanced} onChange={updateAdvanced} connectionType={connectionType} />
-      <SessionOptions advanced={advanced} onChange={updateAdvanced} />
+      {/* Keyed like the tags: a refused keepalive text belongs to this opening. */}
+      <SessionOptions key={opening} advanced={advanced} onChange={updateAdvanced} />
       <TerminalOptions advanced={advanced} onChange={updateAdvanced} />
 
+    </>
+  );
+
+  const formFooter = (
+    <>
+      {/* Beside the buttons, not at the end of a form that may be scrolled away. */}
       {visibleError && (
         <p
           role="alert"
           aria-live="assertive"
           id="connection-form-error"
           data-testid="connection-form-error"
-          className="text-sm text-destructive bg-destructive/10 px-3 py-2 rounded-md"
+          className="mx-6 mt-3 shrink-0 text-sm text-destructive bg-destructive/10 px-3 py-2 rounded-md"
         >
           {visibleError}
         </p>
       )}
+      <DialogFooter className="px-6 py-3 border-t bg-background shrink-0 gap-2 sm:[&>button]:min-w-28">
+        <Button
+          type="button"
+          variant="outline"
+          onClick={requestCloseDialog}
+          disabled={isSubmitting}
+          data-testid="connection-form-cancel"
+        >
+          Cancel
+        </Button>
+        <Button
+          type="submit"
+          disabled={isSubmitting}
+          aria-busy={isSubmitting}
+          data-testid="connection-form-submit"
+          aria-describedby={visibleError ? "connection-form-error" : undefined}
+        >
+          {isSubmitting
+            ? "Saving..."
+            : isClone
+            ? "Clone"
+            : connection
+            ? "Update"
+            : "Create"}
+        </Button>
+      </DialogFooter>
     </>
-  );
-
-  const formFooter = (
-    <DialogFooter className="px-6 py-3 border-t bg-background shrink-0 gap-2 sm:[&>button]:min-w-28">
-      <Button
-        type="button"
-        variant="outline"
-        onClick={requestCloseDialog}
-        disabled={isSubmitting}
-        data-testid="connection-form-cancel"
-      >
-        Cancel
-      </Button>
-      <Button
-        type="submit"
-        disabled={isSubmitting}
-        aria-busy={isSubmitting}
-        data-testid="connection-form-submit"
-        aria-describedby={visibleError ? "connection-form-error" : undefined}
-      >
-        {isSubmitting
-          ? "Saving..."
-          : isClone
-          ? "Clone"
-          : connection
-          ? "Update"
-          : "Create"}
-      </Button>
-    </DialogFooter>
   );
 
   const renderedForm = (
@@ -1480,6 +1498,10 @@ export function ConnectionForm({
         </DialogDescription>
       </DialogHeader>
       <form
+        ref={formRef}
+        // The fields are checked by the submit, each message under its field;
+        // the browser's own bubble would stop that check and show elsewhere.
+        noValidate
         onSubmit={submitWithoutReset(submitAction)}
         className="flex flex-col flex-1 min-h-0"
         data-testid="connection-form"

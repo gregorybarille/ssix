@@ -40,6 +40,14 @@ describe("CredentialForm backend rules", () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
+  it("focuses the refused field, with the message beside the buttons", async () => {
+    render(<CredentialForm open onOpenChange={() => {}} credential={null} onSubmit={vi.fn()} />);
+    submit("new-one", "");
+    const username = screen.getByLabelText(/^Username/i);
+    await waitFor(() => expect(username).toHaveFocus());
+    expect(username).toHaveAttribute("aria-invalid", "true");
+  });
+
   it("lets the credential being edited keep its own name, not take another's", async () => {
     const onSubmit = vi.fn().mockResolvedValue(undefined);
     const { unmount } = render(

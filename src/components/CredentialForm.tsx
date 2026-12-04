@@ -28,6 +28,7 @@ import { credentialFieldErrors, type CredentialFieldKey } from "@/lib/credential
 import { submitWithoutReset } from "@/lib/formSubmit";
 import { FolderOpen } from "lucide-react";
 import { useOpeningCheck, useOpeningError } from "@/hooks/useOpeningError";
+import { useRevealFirstError } from "@/hooks/useRevealFirstError";
 
 interface CredentialFormProps {
   open: boolean;
@@ -334,6 +335,8 @@ export function CredentialForm({
   );
 
   const visibleError = useOpeningError(opening, submitState);
+  const formRef = useRef<HTMLFormElement>(null);
+  useRevealFirstError(formRef, submitState);
 
   const title = credential ? "Edit Credential" : "New Credential";
   const description = credential
@@ -349,6 +352,10 @@ export function CredentialForm({
         </DialogDescription>
       </DialogHeader>
       <form
+        ref={formRef}
+        // The fields are checked by the submit, each message under its field;
+        // the browser's own bubble would stop that check and show elsewhere.
+        noValidate
         onSubmit={submitWithoutReset(submitAction)}
         className="flex flex-col flex-1 min-h-0"
         data-testid="credential-form"
@@ -624,17 +631,19 @@ export function CredentialForm({
             </TabsContent>
           </Tabs>
 
-          {visibleError && (
-            <p
-              role="alert"
-              aria-live="assertive"
-              id="credential-form-error"
-              className="text-sm text-destructive bg-destructive/10 px-3 py-2 rounded-md"
-            >
-              {visibleError}
-            </p>
-          )}
         </div>
+
+        {/* Beside the buttons, not at the end of a form that may be scrolled away. */}
+        {visibleError && (
+          <p
+            role="alert"
+            aria-live="assertive"
+            id="credential-form-error"
+            className="mx-6 mt-3 shrink-0 text-sm text-destructive bg-destructive/10 px-3 py-2 rounded-md"
+          >
+            {visibleError}
+          </p>
+        )}
 
         <DialogFooter className="px-6 py-3 border-t bg-background shrink-0 gap-2 sm:[&>button]:min-w-28">
           <Button

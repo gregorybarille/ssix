@@ -66,10 +66,12 @@ refused port, an unknown name and an unreachable host all reply `0x05`.
 | Status | Meaning |
 |---|---|
 | Not connected (grey) | Not running; a forward that was stopped comes back to this |
-| Connecting (grey) | Authenticating, or waiting for the server to accept the port |
+| Connecting (amber, spinning) | Authenticating, or waiting for the server to accept the port. The button is **Cancel** (✕), which stops it without asking |
 | Connected (green) | Listening |
 | Error connecting (red) | It never started; the details say why. When the SSH server's host key has changed, they show the new fingerprint and **Trust new host key**, which trusts it and starts the forward again (see [Host Key Has Changed](troubleshooting.md#host-key-has-changed)) |
 | Connection lost (red) | It ran and then ended on its own; the details say why |
+
+A forward that is not running shows the plug button (**Connect**); a running one shows the unplugged one (**Disconnect**), which asks first because it drops every client.
 
 A running forward's row also shows its speed each way, measured over about a
 second. Up is what goes to the SSH server and down is what comes from it, for

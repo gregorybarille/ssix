@@ -6,6 +6,26 @@ every commit since the release before it.
 
 ## [Unreleased]
 
+### Added
+
+- **New credential… in the connection form's credential picker.** It opens
+  the Password tab with "Save as a named credential" ticked, so a
+  credential can be made without leaving the form.
+
+### Changed
+
+- **A refused save shows what to fix.** The connection and credential forms
+  scroll to the first field that needs fixing and focus it, and the form's
+  message now sits above the Save button instead of at the end of the form.
+- **Keepalive seconds out of range are refused, not changed.** A connection's
+  keepalive of `-5`, `5000` or `1.5` used to be saved as `0`, `3600` or `1`;
+  the field now keeps what was typed and says "Enter whole seconds from 0 to
+  3600" under it.
+- **Connecting looks different from connected.** A port forward that is
+  connecting shows a spinning amber icon and "Connecting…", and its button is
+  Cancel (✕), which stops it without asking. Connect and disconnect use plug
+  icons instead of play and stop; scripts keep play and stop.
+
 ### Fixed
 
 - Starting a second SSIX no longer removes an edit-in-place copy that another
