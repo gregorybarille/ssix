@@ -838,7 +838,8 @@ fn handshake_error(addr: &str, error: &ssh2::Error) -> String {
         return format!(
             "{} and SSIX could not agree on a key exchange: they share no key exchange method, \
              cipher, MAC or host key type. A server that offers only certificate host keys is not \
-             supported ({})",
+             supported, nor an old one that offers only arcfour, 3des, blowfish, cast128 or \
+             hmac-md5: enable an AES cipher and an SHA-2 MAC on it ({})",
             addr, error
         );
     }
@@ -1115,25 +1116,82 @@ fn authenticate_with_credential(
     debug: &SshDebug,
 ) -> Result<(), CredentialFailure> {
     let username = &endpoint.username;
-    let key_failure =
-        |e: ssh2::Error| CredentialFailure::from_error(&e, format!("Key auth failed: {}", e));
+    let key_failure = |e: ssh2::Error, key: &dyn Fn() -> Option<String>| {
+        let dropped = (e.code() == ssh2::ErrorCode::Session(libssh2_sys::LIBSSH2_ERROR_FILE))
+            .then(|| key().as_deref().and_then(dropped_key_cipher))
+            .flatten();
+        match dropped {
+            Some(cipher) => CredentialFailure::Local(format!(
+                "Key auth failed: the key is encrypted with {}, which SSIX no longer supports. \
+                 Encrypt it again with a supported cipher: ssh-keygen -p -Z aes256-ctr -f <key>",
+                cipher
+            )),
+            None => CredentialFailure::from_error(&e, format!("Key auth failed: {}", e)),
+        }
+    };
     match &endpoint.auth {
         AuthMethod::Password(pw) => session
             .userauth_password(username, pw)
             .map_err(|e| CredentialFailure::from_error(&e, format!("Password auth failed: {}", e))),
         AuthMethod::Key { path, passphrase } => session
             .userauth_pubkey_file(username, None, Path::new(path), passphrase.as_deref())
-            .map_err(key_failure),
+            .map_err(|e| key_failure(e, &|| read_key_head(path))),
         AuthMethod::KeyMemory {
             private_key,
             passphrase,
         } => session
             .userauth_pubkey_memory(username, None, private_key, passphrase.as_deref())
-            .map_err(key_failure),
+            .map_err(|e| key_failure(e, &|| Some(private_key.clone()))),
         AuthMethod::Agent { key_fingerprint } => {
             crate::agent::authenticate(session, username, key_fingerprint.as_deref(), debug)
         }
     }
+}
+
+/// The start of a key file, enough for its header: a path to a big file or a
+/// pipe must not hold the login up.
+fn read_key_head(path: &str) -> Option<String> {
+    use std::io::Read;
+    let mut head = String::new();
+    std::fs::File::open(path)
+        .ok()?
+        .take(64 * 1024)
+        .read_to_string(&mut head)
+        .ok()?;
+    Some(head)
+}
+
+/// The cipher an OpenSSH-format private key is encrypted with, when it is one
+/// SSIX no longer builds in (`.cargo/config.toml`). libssh2 reports such a key
+/// as an unsupported format, the same as for a wrong passphrase. Old PEM keys
+/// are left out: OpenSSL decrypts those, 3DES included.
+fn dropped_key_cipher(key: &str) -> Option<&'static str> {
+    use base64::Engine;
+    const DROPPED: [&str; 6] = [
+        "3des-cbc",
+        "blowfish-cbc",
+        "cast128-cbc",
+        "arcfour",
+        "arcfour128",
+        "arcfour256",
+    ];
+    let body: String = key
+        .lines()
+        .map(str::trim)
+        .skip_while(|line| *line != "-----BEGIN OPENSSH PRIVATE KEY-----")
+        .skip(1)
+        .take_while(|line| !line.starts_with("-----END"))
+        .collect();
+    // The cipher name comes first: 64 characters decode to 48 bytes, enough for it.
+    let head = base64::engine::general_purpose::STANDARD
+        .decode(&body.as_bytes()[..body.len().min(64)])
+        .ok()?;
+    let rest = head.strip_prefix(b"openssh-key-v1\0")?;
+    let len = u32::from_be_bytes(rest.get(..4)?.try_into().ok()?) as usize;
+    let name = rest.get(4..)?.get(..len)?;
+    DROPPED
+        .into_iter()
+        .find(|dropped| dropped.as_bytes() == name)
 }
 
 /// A shell ready for [`run_io_loop`].
@@ -2364,6 +2422,10 @@ mod tests {
         let cut = handshake_error("h:22", &error(libssh2_sys::LIBSSH2_ERROR_SOCKET_DISCONNECT));
 
         assert!(none.contains("certificate host keys"), "{none}");
+        assert!(
+            none.contains("only arcfour, 3des, blowfish, cast128 or hmac-md5"),
+            "{none}"
+        );
         assert!(!crate::reconnect::is_retryable_connect_error(&none));
         assert!(crate::reconnect::is_retryable_connect_error(&cut));
     }
@@ -2963,6 +3025,99 @@ mod tests {
             assert_eq!(names(&record(&path)), ["alias-of-a"]);
             drop(open_authenticated_session(&target.endpoint, 0, None).unwrap());
             assert_eq!(names(&record(&path)).len(), 2);
+        });
+    }
+
+    /// A throwaway ed25519 key, passphrase "pw", from `ssh-keygen -Z 3des-cbc`.
+    const KEY_3DES: &str = "-----BEGIN OPENSSH PRIVATE KEY-----
+b3BlbnNzaC1rZXktdjEAAAAACDNkZXMtY2JjAAAABmJjcnlwdAAAABgAAAAQI2cvvg0+mF
+V6zE6gvyHiQwAAABgAAAABAAAAMwAAAAtzc2gtZWQyNTUxOQAAACD6EVOXIRqBVPsQkDCT
+T+b6PCHxbDWi2lw/jjp+kdGulgAAAJgCl9lDrYVFLL0zCPiJz/Vxu7/3jYYv4kwulvNI7W
+ICs48az64erIhnUaEXIxG6aWtoJB0GPzPo57dUw/xmVSnnKXm6vomomToP8D7wYZ0orp6a
+xJzLZJaGJ8CCdiRrQnAqlA4Y/CTIgjf1BgHExl6U7B4/kzwoS9Z5JhqecfjqJdYE9sIFyg
+Pv4aLitteKRQNKvBk3xAE+aA==
+-----END OPENSSH PRIVATE KEY-----
+";
+
+    #[test]
+    fn a_key_in_a_dropped_cipher_is_named() {
+        use base64::Engine;
+        let key_in = |cipher: &str| {
+            let mut bytes = b"openssh-key-v1\0".to_vec();
+            bytes.extend((cipher.len() as u32).to_be_bytes());
+            bytes.extend(cipher.as_bytes());
+            bytes.extend(b"\0\0\0\x06bcrypt and the rest of the key");
+            let body = base64::engine::general_purpose::STANDARD.encode(bytes);
+            format!(
+                "-----BEGIN OPENSSH PRIVATE KEY-----\n{body}\n-----END OPENSSH PRIVATE KEY-----\n"
+            )
+        };
+        for cipher in [
+            "3des-cbc",
+            "blowfish-cbc",
+            "cast128-cbc",
+            "arcfour",
+            "arcfour128",
+            "arcfour256",
+        ] {
+            assert_eq!(dropped_key_cipher(&key_in(cipher)), Some(cipher));
+        }
+        for kept in [
+            "none",
+            "aes256-ctr",
+            "aes128-cbc",
+            "chacha20-poly1305@openssh.com",
+            "3des-cbcx",
+            "",
+        ] {
+            assert_eq!(dropped_key_cipher(&key_in(kept)), None, "{kept}");
+        }
+        assert_eq!(dropped_key_cipher(KEY_3DES), Some("3des-cbc"));
+        assert_eq!(
+            dropped_key_cipher(&KEY_3DES.replace('\n', "\r\n")),
+            Some("3des-cbc")
+        );
+        // OpenSSL decrypts PEM keys itself, 3DES included.
+        let pem = "-----BEGIN RSA PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\nDEK-Info: DES-EDE3-CBC,AD15886D0177B024\n\nAAAA\n-----END RSA PRIVATE KEY-----\n";
+        for other in [
+            pem,
+            "",
+            "not a key",
+            "-----BEGIN OPENSSH PRIVATE KEY-----\né€ü\n-----END OPENSSH PRIVATE KEY-----",
+        ] {
+            assert_eq!(dropped_key_cipher(other), None, "{other}");
+        }
+    }
+
+    /// libssh2 refuses such a key with LIBSSH2_ERROR_FILE, which is what the
+    /// check above hangs on, before anything goes to the server.
+    #[test]
+    #[ignore]
+    fn live_a_key_in_a_dropped_cipher_says_so() {
+        let target = crate::remote_script::live::Target::from_env();
+        crate::storage::test_support::with_isolated_data_dir(|| {
+            let path = crate::storage::data_dir().join("id_3des");
+            std::fs::write(&path, KEY_3DES).unwrap();
+            for auth in [
+                AuthMethod::Key {
+                    path: path.display().to_string(),
+                    passphrase: Some("pw".into()),
+                },
+                AuthMethod::KeyMemory {
+                    private_key: KEY_3DES.into(),
+                    passphrase: Some("pw".into()),
+                },
+            ] {
+                let mut endpoint = target.endpoint.clone();
+                endpoint.auth = auth;
+                let error = open_authenticated_session(&endpoint, 0, None)
+                    .err()
+                    .unwrap();
+                assert!(
+                    error.contains("encrypted with 3des-cbc, which SSIX no longer supports"),
+                    "{error}"
+                );
+            }
         });
     }
 
