@@ -42,9 +42,10 @@ every commit since the release before it.
 - SSIX no longer offers the weak ciphers and MACs arcfour, 3des, blowfish,
   cast128 and hmac-md5. ssh-rsa, the SHA-1 key exchanges and hmac-sha1 stay
   on for older servers. A server that speaks only the dropped ones now fails
-  with "could not agree on a key exchange", and a private key encrypted with
-  3des, blowfish or cast128 no longer loads: re-encrypt it with
-  `ssh-keygen -p -Z aes256-ctr -f <key>`.
+  with "could not agree on a key exchange", which now names the dropped
+  algorithms. An OpenSSH private key encrypted with 3des, blowfish or cast128
+  no longer loads, and the login says so instead of looking like a wrong
+  passphrase: re-encrypt it with `ssh-keygen -p -Z aes256-ctr -f <key>`.
 - Host keys were never checked for hosts with a one- or two-character name
   (such as `pi`); any key was accepted. They are now recorded as `[pi]:22`
   and checked, and every newly recorded key is read back. (#109)
