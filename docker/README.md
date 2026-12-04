@@ -18,7 +18,7 @@ Host machine
 └── [port 2205] ──► server-e (usere / passe, keyboard-interactive only)
 ```
 
-- **server-a**, **server-b** and **server-e** are directly accessible from the host on their respective ports.
+- **server-a**, **server-b** and **server-e** are directly accessible from the host on their respective ports, on `127.0.0.1` only: their passwords are public, so other machines on the network must not reach them.
 - **server-c** and **server-d** sit only on internal networks, so Docker does not publish the ports the compose file lists for them. Reach them through a jump host.
 - **server-c** is reachable through **server-a** via the `private_a` internal network (for testing local forwards and jump host connections).
 - **server-d** is reachable through **server-b** via the `private_b` internal network.

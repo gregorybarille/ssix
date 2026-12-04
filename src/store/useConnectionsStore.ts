@@ -30,6 +30,31 @@ interface ConnectionsState {
 const withReplaced = (connections: Connection[], conn: Connection) =>
   connections.map((c) => (c.id === conn.id ? conn : c));
 
+// Changes kept in the list so far. A whole list read before one of them was
+// saved would put it back as it was, so it is read again instead. If that
+// read fails, the first answer is kept, as before there was a check.
+let changes = 0;
+type Set = (fn: (state: ConnectionsState) => Partial<ConnectionsState>) => void;
+
+const changed = (set: Set, fn: (state: ConnectionsState) => Partial<ConnectionsState>) => {
+  set(fn);
+  changes += 1;
+};
+
+async function replaceAll(set: Set, load: () => Promise<Connection[]>) {
+  let seen = changes;
+  let connections = await load();
+  while (seen !== changes) {
+    seen = changes;
+    try {
+      connections = await invoke<Connection[]>("get_connections");
+    } catch {
+      break;
+    }
+  }
+  changed(set, () => ({ connections }));
+}
+
 // The store always holds the full, unfiltered list. Search is a pure
 // client-side filter (`src/lib/search.ts`) over this list, so typing in
 // the search bar never touches the backend or replaces the array.
@@ -45,20 +70,19 @@ export const useConnectionsStore = create<ConnectionsState>((set) => ({
   // and record into `error` for the view's load-error banner.
   fetchConnections: () =>
     runAsync(set, async () => {
-      const connections = await invoke<Connection[]>("get_connections");
-      set({ connections });
+      await replaceAll(set, () => invoke<Connection[]>("get_connections"));
     }).then(() => undefined),
 
   addConnection: (input) =>
     runAsyncRethrow(set, async () => {
       const conn = await invoke<Connection>("add_connection", { input });
-      set((state) => ({ connections: [...state.connections, conn] }));
+      changed(set, (state) => ({ connections: [...state.connections, conn] }));
     }, { recordError: false }),
 
   updateConnection: (input) =>
     runAsyncRethrow(set, async () => {
       const conn = await invoke<Connection>("update_connection", { input });
-      set((state) => ({ connections: withReplaced(state.connections, conn) }));
+      changed(set, (state) => ({ connections: withReplaced(state.connections, conn) }));
     }, { recordError: false }),
 
   deleteConnection: (id) =>
@@ -67,7 +91,7 @@ export const useConnectionsStore = create<ConnectionsState>((set) => ({
       // not be stopped any more.
       await usePortForwardsStore.getState().stopForwardsOf(id);
       await invoke("delete_connection", { id });
-      set((state) => ({ connections: state.connections.filter((c) => c.id !== id) }));
+      changed(set, (state) => ({ connections: state.connections.filter((c) => c.id !== id) }));
     }, { recordError: false }),
 
   cloneConnection: (id, input) =>
@@ -75,23 +99,23 @@ export const useConnectionsStore = create<ConnectionsState>((set) => ({
       const conn = await invoke<Connection>("clone_connection", {
         input: { ...input, id },
       });
-      set((state) => ({ connections: [...state.connections, conn] }));
+      changed(set, (state) => ({ connections: [...state.connections, conn] }));
     }, { recordError: false }),
 
   moveConnectionToFolder: (id, folder) =>
     runAsyncRethrow(set, async () => {
       const conn = await invoke<Connection>("move_connection_to_folder", { id, folder });
-      set((state) => ({ connections: withReplaced(state.connections, conn) }));
+      changed(set, (state) => ({ connections: withReplaced(state.connections, conn) }));
     }, { recordError: false }),
 
   // Both answer with every connection: one call can touch many of them.
   renameFolder: (from, to) =>
     runAsyncRethrow(set, async () => {
-      set({ connections: await invoke<Connection[]>("rename_folder", { from, to }) });
+      await replaceAll(set, () => invoke<Connection[]>("rename_folder", { from, to }));
     }, { recordError: false }),
 
   deleteFolder: (path) =>
     runAsyncRethrow(set, async () => {
-      set({ connections: await invoke<Connection[]>("delete_folder", { path }) });
+      await replaceAll(set, () => invoke<Connection[]>("delete_folder", { path }));
     }, { recordError: false }),
 }));

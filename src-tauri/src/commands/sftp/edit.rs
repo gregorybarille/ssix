@@ -9,7 +9,8 @@
 //! `0700` and the copy `0600` (on Windows the data dir sits in the user's
 //! profile, which only that user can read). Closing an edit removes its
 //! folder, so does quitting the app, and a copy a crash left behind goes at
-//! a later launch.
+//! a later launch. Each open edit holds a lock on a file in its folder, so a
+//! second instance of the app never takes a copy still in use for a leftover.
 
 use super::browse::missing_or;
 use super::transfer::{
@@ -41,9 +42,11 @@ use ts_rs::TS;
 /// transfer, which shows progress and can be cancelled.
 const MAX_BYTES: u64 = 32 * 1024 * 1024;
 const CALL_TIMEOUT_MS: u32 = 60_000;
-/// A leftover copy older than this is a crash's: other running instances of
-/// the app can hold younger ones in use.
+/// A leftover copy older than this, and not held by a running instance, is a
+/// crash's.
 const STALE_AFTER: Duration = Duration::from_secs(24 * 60 * 60);
+/// The file an open edit holds locked in its folder. No copy takes this name.
+const LOCK_NAME: &str = ".ssix-edit-lock";
 /// How long an editor launcher gets to report that it found no editor:
 /// longer than the 2 s vim waits, with no terminal, before it gives up.
 const LAUNCH_WAIT: Duration = Duration::from_secs(3);
@@ -110,6 +113,8 @@ struct EditRecord {
     /// Held while a save puts its upload in place, and by closing: a closed
     /// edit uploads nothing, and closing waits for a placing under way.
     placing: Arc<Mutex<()>>,
+    /// The locked `LOCK_NAME` file: the folder is in use while it is open.
+    _held: Arc<fs::File>,
 }
 
 static EDITS: LazyLock<DashMap<String, EditRecord>> = LazyLock::new(DashMap::new);
@@ -148,6 +153,24 @@ fn make_private_dir(path: &Path) -> Result<(), String> {
     {
         fs::create_dir_all(path).map_err(fail)
     }
+}
+
+/// Lock `folder` for this process, until the file is dropped. Where the file
+/// system has no locks, as `storage::lock_across_instances` allows, the edit
+/// goes on unlocked: only the age then keeps it from another instance's purge.
+fn hold(folder: &Path) -> Result<fs::File, String> {
+    let path = folder.join(LOCK_NAME);
+    let file = create_private_file(&path)
+        .map_err(|e| format!("Could not create {}: {}", path.display(), e))?;
+    let _ = file.try_lock();
+    Ok(file)
+}
+
+/// Whether a running instance holds `folder`'s lock. A folder without one,
+/// left by an older version, is not in use.
+fn held_elsewhere(folder: &Path) -> bool {
+    fs::File::open(folder.join(LOCK_NAME))
+        .is_ok_and(|file| matches!(file.try_lock(), Err(fs::TryLockError::WouldBlock)))
 }
 
 /// Created fresh, readable and writable by this user only.
@@ -230,7 +253,7 @@ pub(super) fn edit_open(connection_id: &str, remote_path: &str) -> Result<EditSe
     // Named as picked: a link's target name, `x.exe` say, would choose the
     // program that opens it.
     let name = remote_name(remote_path)
-        .filter(|name| safe_local_name(name))
+        .filter(|name| safe_local_name(name) && *name != LOCK_NAME)
         .unwrap_or("file")
         .to_string();
     let edit_id = uuid::Uuid::new_v4().to_string();
@@ -243,6 +266,9 @@ pub(super) fn edit_open(connection_id: &str, remote_path: &str) -> Result<EditSe
 
     make_private_dir(&edit_root())?;
     make_private_dir(&folder)?;
+    let held = hold(&folder).inspect_err(|_| {
+        let _ = fs::remove_dir_all(&folder);
+    })?;
     let (digest, written) = fetch_copy(&sftp, &real, &copy).inspect_err(|_| {
         let _ = fs::remove_dir_all(&folder);
     })?;
@@ -258,6 +284,7 @@ pub(super) fn edit_open(connection_id: &str, remote_path: &str) -> Result<EditSe
             seen: None,
             copy_differs: false,
             placing: Arc::default(),
+            _held: Arc::new(held),
         },
     );
     Ok(EditSession {
@@ -624,9 +651,12 @@ pub(super) fn edit_close(edit_id: &str) -> Result<(), String> {
         return Ok(());
     };
     let placing = rec.placing.lock().unwrap_or_else(|e| e.into_inner());
-    EDITS.remove(edit_id);
+    let removed = EDITS.remove(edit_id);
     drop(placing);
-    remove_folder(&rec.folder)
+    // The lock goes first: Windows may refuse to remove an open file.
+    let folder = rec.folder.clone();
+    drop((removed, rec));
+    remove_folder(&folder)
 }
 
 fn remove_folder(folder: &Path) -> Result<(), String> {
@@ -643,12 +673,16 @@ fn remove_folder(folder: &Path) -> Result<(), String> {
 
 /// Remove every copy this process has open: the app is quitting.
 pub fn remove_open_copies() {
-    for entry in EDITS.iter() {
-        if let Err(e) = remove_folder(&entry.value().folder) {
+    let folders: Vec<PathBuf> = EDITS
+        .iter()
+        .map(|entry| entry.value().folder.clone())
+        .collect();
+    EDITS.clear();
+    for folder in folders {
+        if let Err(e) = remove_folder(&folder) {
             log_local("warn", "sftp", e);
         }
     }
-    EDITS.clear();
 }
 
 /// Remove copies a crash left behind. Run at startup.
@@ -664,7 +698,8 @@ fn purge_older_than(age: Duration) {
     for entry in entries.flatten() {
         let stale = last_touched(&entry.path())
             .and_then(|modified| now.duration_since(modified).ok())
-            .is_some_and(|elapsed| elapsed >= age);
+            .is_some_and(|elapsed| elapsed >= age)
+            && !held_elsewhere(&entry.path());
         if stale {
             if let Err(e) = remove_folder(&entry.path()) {
                 log_local("warn", "sftp", e);
@@ -694,6 +729,7 @@ mod tests {
         let folder = edit_root().join(&edit_id);
         make_private_dir(&edit_root()).unwrap();
         make_private_dir(&folder).unwrap();
+        let held = Arc::new(hold(&folder).unwrap());
         let copy = folder.join("f.txt");
         let mut file = create_private_file(&copy).unwrap();
         file.write_all(contents.as_bytes()).unwrap();
@@ -717,6 +753,7 @@ mod tests {
                 seen: None,
                 copy_differs: false,
                 placing: Arc::default(),
+                _held: held,
             },
         );
         edit_id
@@ -891,15 +928,25 @@ mod tests {
             let id = open_record("in use");
             let folder = record(&id).unwrap().folder;
             purge_stale_copies();
-            assert!(
-                folder.exists(),
-                "a young copy may belong to another instance"
-            );
+            assert!(folder.exists(), "a young copy is not a leftover");
 
+            // Old, but open in another instance: its lock is held.
             thread::sleep(Duration::from_millis(20));
             purge_older_than(Duration::from_millis(1));
-            assert!(!folder.exists());
+            assert!(folder.exists(), "an open edit is not a leftover");
+
+            // That instance crashed: nothing holds the lock any more.
             EDITS.remove(&id);
+            purge_older_than(Duration::from_millis(1));
+            assert!(!folder.exists());
+
+            // Left by a version without locks.
+            let old = edit_root().join("old");
+            make_private_dir(&old).unwrap();
+            fs::write(old.join("f.txt"), "x").unwrap();
+            thread::sleep(Duration::from_millis(20));
+            purge_older_than(Duration::from_millis(1));
+            assert!(!old.exists());
         });
     }
 

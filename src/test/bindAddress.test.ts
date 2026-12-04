@@ -7,7 +7,7 @@ describe("bindAddressError", () => {
     (text) => expect(bindAddressError(text)).toBeNull(),
   );
 
-  it.each(["localhost", "example.com", "1.2.3", "1.2.3.4.5", "256.0.0.1", "01.2.3.4", "127.0.0.1:80", "[::1]", "1:2", "fe80::1%en0", "::1/64"])(
+  it.each(["localhost", "example.com", "1.2.3", "1.2.3.4.5", "256.0.0.1", "01.2.3.4", "127.0.0.1:80", "[::1]", "1:2", "fe80::1%en0", "::1/64", "::\t1", "::\n1", ":: 1"])(
     "refuses %j",
     (text) => expect(bindAddressError(text)).toMatch(/IP address/),
   );
@@ -18,7 +18,7 @@ describe("isLoopbackAddress", () => {
     expect(isLoopbackAddress(text)).toBe(true),
   );
 
-  it.each(["0.0.0.0", "::", "192.168.1.5", "128.0.0.1", "fe80::1"])("%j can be reached from elsewhere", (text) =>
+  it.each(["0.0.0.0", "::", "192.168.1.5", "128.0.0.1", "fe80::1", "::\t1"])("%j can be reached from elsewhere", (text) =>
     expect(isLoopbackAddress(text)).toBe(false),
   );
 });

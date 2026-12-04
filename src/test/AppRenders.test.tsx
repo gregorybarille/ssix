@@ -4,6 +4,7 @@ import App from "@/App";
 import type { ForwardSession } from "@/components/PortForwardsView";
 import { usePortForwardsStore } from "@/store/usePortForwardsStore";
 import { useSettingsStore } from "@/store/useSettingsStore";
+import { useViewStore } from "@/store/useViewStore";
 import type { SettingsSaveFailure } from "@/components/Sidebar";
 
 // A child of App that takes the count, and is not memoised: its renders are App's.
@@ -99,6 +100,25 @@ describe("App renders", () => {
       expect(queryByTestId("settings-save-error")).toBeNull();
     } finally {
       useSettingsStore.setState({ saveSettings: initialSave });
+    }
+  });
+
+  it("keeps a refused layout's banner when another list's layout is saved", async () => {
+    const initialSave = useSettingsStore.getState().saveSettings;
+    const save = vi.fn().mockRejectedValueOnce(new Error("disk full")).mockResolvedValue(undefined);
+    useSettingsStore.setState({ saveSettings: save });
+    try {
+      const { getByTestId } = render(<App />);
+      fireEvent.click(getByTestId("layout-toggle-tile"));
+      await act(async () => {});
+      act(() => useViewStore.getState().setView("credentials"));
+      fireEvent.click(getByTestId("layout-toggle-list"));
+      await act(async () => {});
+      expect(save.mock.calls[1][0]).toMatchObject({ credential_layout: "list" });
+      expect(getByTestId("settings-save-error")).toHaveTextContent("Could not save the layout: disk full");
+    } finally {
+      useSettingsStore.setState({ saveSettings: initialSave });
+      act(() => useViewStore.getState().setView("connections"));
     }
   });
 

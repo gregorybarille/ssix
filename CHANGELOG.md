@@ -6,6 +6,23 @@ every commit since the release before it.
 
 ## [Unreleased]
 
+### Fixed
+
+- Starting a second SSIX no longer removes an edit-in-place copy that another
+  running SSIX still has open, however long it has been open. An edit not yet
+  uploaded could be lost.
+- A connection moved while the list reloads (after an import or a backup
+  restore) no longer jumps back to where it was.
+- The "Could not save the layout" banner and its Retry stay until that list's
+  layout is saved: saving another list's layout no longer hides them.
+- A forward's bind address with a tab or line break inside is refused under
+  the field, instead of by the backend after saving.
+- Windows: names such as `CONIN$`, `CONOUT$`, `COM0`, `LPT0`, `COM¹` and
+  `CON .txt` coming from a server are refused for downloads and edit copies,
+  like `CON` and `NUL` already were.
+- Arch and CachyOS: `makepkg` no longer builds an empty `ssix-bin-debug`
+  package from the release `PKGBUILD`.
+
 ## [1.1.0] - 2026-12-04
 
 ### Added

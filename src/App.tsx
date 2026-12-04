@@ -344,12 +344,13 @@ function App() {
 
   /* ----------------------------- Layout helpers ----------------------------- */
 
-  // A refused save of a layout or of the sidebar order: the view stays as it was.
-  type SaveKind = "layout" | "sidebar";
+  // A refused save of one list's layout or of the sidebar order: the view stays as it was.
+  type LayoutKey = "connection_layout" | "credential_layout" | "tunnel_layout";
+  type SaveKind = LayoutKey | "sidebar";
   const [settingsSaveError, setSettingsSaveError] = React.useState<
     (SettingsSaveFailure & { kind: SaveKind }) | null
   >(null);
-  /** A failure replaces the banner; a success clears it only if it is about the same kind of save. */
+  /** A failure replaces the banner; a success clears it only if it is about the same save. */
   const settleSave = (kind: SaveKind) => (failure: SettingsSaveFailure | null) =>
     setSettingsSaveError((shown) =>
       failure ? { ...failure, kind } : shown?.kind === kind ? null : shown,
@@ -357,16 +358,16 @@ function App() {
   // Settings (re)loaded, at start or by a backup restore: a retry would write an old save over them.
   const settingsLoads = useSettingsStore((s) => s.loads);
   useEffect(() => setSettingsSaveError(null), [settingsLoads]);
-  const updateLayout = <K extends "connection_layout" | "credential_layout" | "tunnel_layout">(
+  const updateLayout = <K extends LayoutKey>(
     key: K,
     value: AppSettings[K],
   ) => {
     // The store's settings, not this render's: a retry must not undo a change made since.
     saveSettings({ ...useSettingsStore.getState().settings, [key]: value }).then(
-      () => settleSave("layout")(null),
+      () => settleSave(key)(null),
       (error) => {
         appLog.error("settings", `Failed to save layout settings: ${errorMessage(error)}`);
-        settleSave("layout")({
+        settleSave(key)({
           message: `Could not save the layout: ${errorMessage(error)}`,
           retry: () => updateLayout(key, value),
         });

@@ -10,7 +10,8 @@ const IPV4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]
 
 /** The IPv6 address in its shortest form, or null when `text` is not one. */
 function normalizeIpv6(text: string): string | null {
-  if (!text.includes(":") || /[[\]/?#%@]/.test(text)) return null;
+  // The URL parser drops tabs and line breaks, which Rust's parser refuses.
+  if (!text.includes(":") || /[[\]/?#%@\s]/.test(text)) return null;
   try {
     return new URL(`http://[${text}]/`).hostname.slice(1, -1);
   } catch {

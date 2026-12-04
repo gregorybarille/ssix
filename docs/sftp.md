@@ -217,8 +217,8 @@ off, which the Files view cannot browse. Folders need SFTP.
   they fail where only the file itself is writable.
 - **After a crash**, a leftover edit copy is removed at a later launch, once it is
   more than 24 hours old, counted from the last change to the copy or its folder.
-  Waiting that long keeps the copies of another running instance safe, unless one
-  has sat untouched in an open panel for more than a day.
+  A copy open in another running instance is never removed, however old: each
+  open edit holds a lock on a file in its folder.
 - **Modification times are not preserved** by transfers.
 - **Automated coverage** does not reach dropping files from the desktop or starting
   a real editor. Unit tests cover the first; the end-to-end spec edits the temporary
