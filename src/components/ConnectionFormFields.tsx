@@ -1,4 +1,5 @@
 import React from "react";
+import { Plus } from "lucide-react";
 import { Credential } from "@/types";
 import { Checkbox } from "./ui/checkbox";
 import { Input } from "./ui/input";
@@ -110,7 +111,11 @@ interface CredentialSelectProps {
    * in no list, and without an item of its own the field would look empty.
    */
   ownCredentialId?: string;
+  /** Adds a last item that starts a new credential instead of picking one. */
+  onCreateNew?: () => void;
 }
+
+const NEW_CREDENTIAL = "__new_credential__";
 
 /** Saved-credential picker with a "None" entry; `undefined` means none. */
 export function CredentialSelect({
@@ -124,11 +129,15 @@ export function CredentialSelect({
   error,
   errorId,
   ownCredentialId,
+  onCreateNew,
 }: CredentialSelectProps) {
   return (
     <Select
       value={value ?? "none"}
-      onValueChange={(v) => onChange(v === "none" ? undefined : v)}
+      onValueChange={(v) => {
+        if (v === NEW_CREDENTIAL) onCreateNew?.();
+        else onChange(v === "none" ? undefined : v);
+      }}
     >
       <SelectTrigger
         id={id}
@@ -151,6 +160,19 @@ export function CredentialSelect({
         {ownCredentialId && (
           <SelectItem value={ownCredentialId} data-name="This connection's own credential">
             This connection's own credential
+          </SelectItem>
+        )}
+        {onCreateNew && (
+          <SelectItem
+            value={NEW_CREDENTIAL}
+            data-name="New credential"
+            data-testid={testId ? `${testId}-new` : undefined}
+            className="border-t mt-1 pt-2"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              New credential…
+            </span>
           </SelectItem>
         )}
       </SelectContent>

@@ -1,4 +1,4 @@
-import { parseKeepaliveSeconds } from "@/lib/reconnect";
+import { keepaliveSecondsError, parseKeepaliveSeconds } from "@/lib/reconnect";
 import { Label } from "../ui/label";
 import { OptionalNumberInput } from "../ui/number-input";
 import type { ConnectionFormSectionProps } from "./advanced";
@@ -69,6 +69,8 @@ export function SessionOptions({ advanced, onChange }: ConnectionFormSectionProp
           placeholder="Use app setting"
           value={advanced.keepalive_interval ?? undefined}
           parse={parseKeepaliveSeconds}
+          check={keepaliveSecondsError}
+          errorId="keepalive_interval-error"
           onChange={(keepalive_interval) => onChange({ keepalive_interval })}
           aria-describedby="keepalive_interval-hint"
           data-testid="connection-form-keepalive"

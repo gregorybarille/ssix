@@ -73,6 +73,15 @@ export function parseKeepaliveSeconds(text: string): number | undefined {
   return clampedInteger(text, 0, MAX_KEEPALIVE_SECONDS);
 }
 
+/** What is wrong with typed keepalive seconds, or `null` (blank follows Settings). */
+export function keepaliveSecondsError(text: string): string | null {
+  const trimmed = text.trim();
+  if (trimmed === "") return null;
+  return /^\d+$/.test(trimmed) && Number(trimmed) <= MAX_KEEPALIVE_SECONDS
+    ? null
+    : `Enter whole seconds from 0 to ${MAX_KEEPALIVE_SECONDS}`;
+}
+
 /** The attempts typed in the settings field; `undefined` when it holds no number. */
 export function parseReconnectAttempts(text: string): number | undefined {
   return clampedInteger(text, MIN_RECONNECT_ATTEMPTS, MAX_RECONNECT_ATTEMPTS);

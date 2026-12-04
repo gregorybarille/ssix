@@ -64,6 +64,7 @@ export const sel = {
   connectionFormHostError: '[data-testid="connection-form-host-error"]',
   connectionFormPort: '[data-testid="connection-form-port"]',
   connectionFormCredential: '[data-testid="connection-form-credential"]',
+  connectionFormCredentialNew: '[data-testid="connection-form-credential-new"]',
   connectionFormCredentialError: '[data-testid="connection-form-credential-error"]',
   // Inline Password authentication tab and its fields.
   connectionFormAuthPassword: '[data-testid="connection-form-auth-password"]',
@@ -349,6 +350,7 @@ export const sel = {
   failedTerminalDismiss: '[data-testid="failed-terminal-dismiss"]',
   failedTerminalEdit: '[data-testid="failed-terminal-edit"]',
   connectionFormKeepalive: '[data-testid="connection-form-keepalive"]',
+  connectionFormKeepaliveError: '#keepalive_interval-error',
   connectionFormAutoReconnect: '[data-testid="connection-form-auto-reconnect"]',
   connectionFormLogSession: '[data-testid="connection-form-log-session"]',
   settingsKeepaliveInterval: '[data-testid="settings-keepalive-interval"]',

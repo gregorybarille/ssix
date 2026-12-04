@@ -10,7 +10,7 @@ import {
   Edit,
   FolderInput,
   FolderOpen,
-  Play,
+  Plug,
   Server,
   Terminal as TerminalIcon,
   Trash2,
@@ -118,7 +118,7 @@ function RowActions({
           aria-label={`Connect to ${conn.name}`}
           data-testid={`connect-button-${conn.id}`}
         >
-          <Play className="h-3.5 w-3.5" aria-hidden="true" />
+          <Plug className="h-3.5 w-3.5" aria-hidden="true" />
         </Button>
       )}
       {onBrowse && !isForwardConnection(conn) && (

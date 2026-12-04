@@ -14,8 +14,10 @@ import {
   ChevronRight,
   Copy,
   Pencil,
-  Play,
-  Square,
+  Loader2,
+  Plug,
+  Unplug,
+  X,
   Trash2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -194,23 +196,40 @@ export function PortForwardsView({
                       ) : (
                         <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
                       )}
-                      <span
-                        data-testid={`forward-status-${conn.id}`}
-                        className={cn(
-                          "h-2.5 w-2.5 rounded-full border",
-                          status === "connected" && "bg-green-500 border-green-400",
-                          status === "error" && "bg-red-500 border-red-400",
-                          (status === "disconnected" || status === "connecting") &&
-                            "bg-muted-foreground/60 border-muted-foreground/50",
-                        )}
-                        aria-label={`${conn.name}: ${statusLabel}`}
-                        role="img"
-                      />
+                      {status === "connecting" ? (
+                        <Loader2
+                          data-testid={`forward-status-${conn.id}`}
+                          className="h-3.5 w-3.5 -mx-0.5 shrink-0 animate-spin text-amber-500"
+                          aria-label={`${conn.name}: ${statusLabel}`}
+                          role="img"
+                        />
+                      ) : (
+                        <span
+                          data-testid={`forward-status-${conn.id}`}
+                          className={cn(
+                            "h-2.5 w-2.5 shrink-0 rounded-full border",
+                            status === "connected" && "bg-green-500 border-green-400",
+                            status === "error" && "bg-red-500 border-red-400",
+                            status === "disconnected" &&
+                              "bg-muted-foreground/60 border-muted-foreground/50",
+                          )}
+                          aria-label={`${conn.name}: ${statusLabel}`}
+                          role="img"
+                        />
+                      )}
                       <span className="min-w-0">
                         <span className="block truncate text-sm font-medium">{conn.name}</span>
                         <span className="block truncate text-xs text-muted-foreground">
                           {forwardEndpoint(conn)}
                         </span>
+                        {status === "connecting" && (
+                          <span
+                            className="block truncate text-xs text-amber-600 dark:text-amber-400"
+                            data-testid={`forward-connecting-${conn.id}`}
+                          >
+                            Connecting…
+                          </span>
+                        )}
                         {status === "connected" && (
                           <span
                             className="block truncate text-xs text-muted-foreground-soft"
@@ -227,11 +246,24 @@ export function PortForwardsView({
                         variant="ghost"
                         size="icon"
                         className="h-8 w-8"
-                        onClick={() => setPendingClose(conn)}
+                        onClick={() => {
+                          // Nothing uses a forward that is still connecting: no need to ask.
+                          if (status === "connecting" && session) onCloseSession(session.sessionId);
+                          else setPendingClose(conn);
+                        }}
                         data-testid={`forward-stop-${conn.id}`}
-                        aria-label={`Stop forward ${conn.name}`}
+                        aria-label={
+                          status === "connecting"
+                            ? `Cancel connecting ${conn.name}`
+                            : `Disconnect ${conn.name}`
+                        }
+                        title={status === "connecting" ? "Cancel" : "Disconnect"}
                       >
-                        <Square className="h-4 w-4" aria-hidden="true" />
+                        {status === "connecting" ? (
+                          <X className="h-4 w-4" aria-hidden="true" />
+                        ) : (
+                          <Unplug className="h-4 w-4" aria-hidden="true" />
+                        )}
                       </Button>
                     ) : (
                       <Button
@@ -241,8 +273,9 @@ export function PortForwardsView({
                         onClick={() => onConnect(conn)}
                         data-testid={`connect-button-${conn.id}`}
                         aria-label={`Connect ${conn.name}`}
+                        title="Connect"
                       >
-                        <Play className="h-4 w-4" aria-hidden="true" />
+                        <Plug className="h-4 w-4" aria-hidden="true" />
                       </Button>
                     )}
                   </div>
@@ -344,13 +377,13 @@ export function PortForwardsView({
         onOpenChange={(open) => {
           if (!open) setPendingClose(null);
         }}
-        title="Stop forwarding?"
+        title="Disconnect forward?"
         description={
           pendingClose
-            ? `Stopping "${pendingClose.name}" ${stopConsequence(pendingClose)} and drops every connection using it.`
+            ? `Disconnecting "${pendingClose.name}" ${stopConsequence(pendingClose)} and drops every connection using it.`
             : ""
         }
-        confirmLabel="Stop"
+        confirmLabel="Disconnect"
         variant="destructive"
         testId="confirm-stop-forward"
         onConfirm={() => {

@@ -76,15 +76,21 @@ describe("SessionOptions", () => {
     expect(onChange).toHaveBeenLastCalledWith({ keepalive_interval: 3600 });
   });
 
-  it("leaves what is typed in the keepalive field alone until the field is left", () => {
+  it("keeps keepalive seconds out of range on screen, refused under the field", () => {
     render(<FormHarness initial={{ agent_forwarding: false }} onChange={vi.fn()} />);
     const input = screen.getByTestId("connection-form-keepalive");
 
     fireEvent.change(input, { target: { value: "70000" } });
-    expect(input).toHaveValue(70000);
-
     fireEvent.blur(input);
-    expect(input).toHaveValue(3600);
+    // Not quietly replaced by 3600: the save is refused until it is fixed.
+    expect(input).toHaveValue(70000);
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByRole("alert")).toHaveTextContent("Enter whole seconds from 0 to 3600");
+
+    fireEvent.change(input, { target: { value: "60" } });
+    fireEvent.blur(input);
+    expect(input).toHaveValue(60);
+    expect(input).not.toHaveAttribute("aria-invalid");
   });
 
   it("empties the keepalive for good, back to the app setting", () => {
