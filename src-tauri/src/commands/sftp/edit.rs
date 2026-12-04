@@ -223,6 +223,16 @@ fn local_digest(path: &Path) -> Result<Digest256, String> {
     digest_of(&mut file).map_err(Stop::into_message)
 }
 
+/// The local name of the copy. Named as picked: a link's target name, `x.exe`
+/// say, would choose the program that opens it. Never the lock file's name, in
+/// any case: macOS and Windows folders do not tell `.SSIX-EDIT-LOCK` apart.
+fn copy_name(remote_path: &str) -> String {
+    remote_name(remote_path)
+        .filter(|name| safe_local_name(name) && !name.eq_ignore_ascii_case(LOCK_NAME))
+        .unwrap_or("file")
+        .to_string()
+}
+
 /// Copy `remote_path` to a private folder.
 #[tauri::command]
 pub async fn sftp_edit_open(
@@ -250,12 +260,7 @@ pub(super) fn edit_open(connection_id: &str, remote_path: &str) -> Result<EditSe
         return Err(too_large(remote_path));
     }
 
-    // Named as picked: a link's target name, `x.exe` say, would choose the
-    // program that opens it.
-    let name = remote_name(remote_path)
-        .filter(|name| safe_local_name(name) && *name != LOCK_NAME)
-        .unwrap_or("file")
-        .to_string();
+    let name = copy_name(remote_path);
     let edit_id = uuid::Uuid::new_v4().to_string();
     let folder = edit_root().join(&edit_id);
     let copy = folder.join(&name);
@@ -269,9 +274,15 @@ pub(super) fn edit_open(connection_id: &str, remote_path: &str) -> Result<EditSe
     let held = hold(&folder).inspect_err(|_| {
         let _ = fs::remove_dir_all(&folder);
     })?;
-    let (digest, written) = fetch_copy(&sftp, &real, &copy).inspect_err(|_| {
-        let _ = fs::remove_dir_all(&folder);
-    })?;
+    let (digest, written) = match fetch_copy(&sftp, &real, &copy) {
+        Ok(fetched) => fetched,
+        Err(e) => {
+            // Windows may refuse to remove a folder holding an open file.
+            drop(held);
+            let _ = fs::remove_dir_all(&folder);
+            return Err(e);
+        }
+    };
     EDITS.insert(
         edit_id.clone(),
         EditRecord {
@@ -1077,6 +1088,15 @@ mod tests {
             assert_eq!(digest, local_digest(&copy).unwrap());
             assert_eq!(fs::read(&copy).unwrap(), vec![2u8; 1024]);
         });
+    }
+
+    #[test]
+    fn a_copy_is_never_named_like_the_lock_file_in_any_case() {
+        for lock in [".ssix-edit-lock", ".SSIX-EDIT-LOCK", ".Ssix-Edit-Lock"] {
+            assert_eq!(copy_name(&format!("/srv/{lock}")), "file", "{lock}");
+        }
+        assert_eq!(copy_name("/srv/notes.txt"), "notes.txt");
+        assert_eq!(copy_name("/srv/.ssix-edit-lock.txt"), ".ssix-edit-lock.txt");
     }
 
     #[test]
