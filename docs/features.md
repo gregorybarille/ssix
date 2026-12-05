@@ -604,7 +604,7 @@ go back to "None".
 Each connection row and tile shows two buttons, always visible (no
 hover reveal, so they work for keyboard and touch users too):
 
-- **Connect** (green cable icon), the one thing a row is for. A click
+- **Connect** (green play icon), the one thing a row is for. A click
   on the row itself does the same.
 - **More actions** (`⋯`), which opens the row's menu under the button:
   Connect, Edit, Clone, Move to folder… (folder layout), Transfer files,
@@ -612,8 +612,7 @@ hover reveal, so they work for keyboard and touch users too):
   right click or Shift+F10 on the row; a second press on `⋯` closes it.
 
 Transfer files and Browse files are left out of a port forward's menu,
-since a forward has no shell. Port forwards themselves use the
-two-arrow icon (also in the sidebar), so it never looks like Connect.
+since a forward has no shell.
 
 ### List Keyboard Navigation
 

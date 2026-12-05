@@ -1,6 +1,6 @@
 import { lazy, type ComponentType, type LazyExoticComponent } from "react";
 import {
-  ArrowRightLeft,
+  Cable,
   FileCode,
   GitBranch,
   Key,
@@ -80,7 +80,7 @@ const VIEW_TABLE = [
     id: "forwards",
     label: "Port forwards",
     description: "Port forwards (ssh -L, -R, -D) and whether they are running",
-    icon: ArrowRightLeft,
+    icon: Cable,
     placement: "main",
   },
   {
