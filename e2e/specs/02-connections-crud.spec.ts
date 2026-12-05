@@ -32,6 +32,7 @@ import {
   ensureConnectionRowsLayout,
   fill,
   openConnectionEditor,
+  openFoldFor,
   pickOption,
   saveConnectionForm,
   textContentOf,
@@ -231,6 +232,60 @@ describe("Connections CRUD", () => {
     expect(await (await browser.$(sel.connectionRowByName("conn-a-other"))).isExisting()).toBe(true);
   });
 
+  it("keeps the optional fields in a closed fold that a refused save opens", async () => {
+    await navigateTo("connections");
+    await click(sel.addConnectionButton);
+    const toggle = await browser.$(sel.connectionFormAdvancedToggle);
+    await toggle.waitForExist({ timeout: 10_000 });
+    expect(await toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(await (await browser.$(sel.connectionFormProxyCommand)).isDisplayed()).toBe(false);
+
+    await fill(sel.connectionFormName, "conn-02-fold");
+    await pickOption(sel.connectionFormType, sel.connectionFormKindDirect);
+    await fill(sel.connectionFormHost, TARGETS.a.host);
+    await pickOption(sel.connectionFormCredential, "cred-a");
+    await fill(sel.connectionFormProxyCommand, "nc %Z");
+    await click(sel.connectionFormAdvancedToggle);
+    expect(await toggle.getAttribute("aria-expanded")).toBe("false");
+
+    await clickDialogFooterButton(sel.connectionFormSubmit);
+    const proxyError = await browser.$(sel.connectionFormProxyCommandError);
+    await proxyError.waitForDisplayed({ timeout: 10_000 });
+    expect(await toggle.getAttribute("aria-expanded")).toBe("true");
+    await clickDialogFooterButton(sel.connectionFormCancel);
+    await clickDialogFooterButton(sel.connectionDiscardConfirm);
+    await (await browser.$(sel.connectionForm)).waitForExist({ reverse: true, timeout: 10_000 });
+  });
+
+  it("tests a connection before it is saved: signs in, or says why not", async () => {
+    await navigateTo("connections");
+    await click(sel.addConnectionButton);
+    await pickOption(sel.connectionFormType, sel.connectionFormKindDirect);
+    await fill(sel.connectionFormHost, TARGETS.a.host);
+    await fill(sel.connectionFormPort, String(TARGETS.a.sshPort));
+    await pickOption(sel.connectionFormCredential, "cred-a");
+
+    await clickDialogFooterButton(sel.connectionFormTest);
+    const result = await browser.$(sel.connectionFormTestResult);
+    await browser.waitUntil(async () => (await result.isExisting()) && (await result.getAttribute("data-outcome")) === "ok", {
+      timeout: 30_000,
+      timeoutMsg: "the test never reported a sign-in",
+    });
+    expect(await result.getText()).toMatch(/^Connected in \d+\.\d s/);
+
+    // Nothing listens on port 1: refused before any login, so no server counts a failure.
+    await fill(sel.connectionFormPort, "1");
+    await clickDialogFooterButton(sel.connectionFormTest);
+    await browser.waitUntil(async () => (await result.getAttribute("data-outcome")) === "error", {
+      timeout: 30_000,
+      timeoutMsg: "the test never reported the refused connection",
+    });
+    // Nothing was saved.
+    await clickDialogFooterButton(sel.connectionFormCancel);
+    await clickDialogFooterButton(sel.connectionDiscardConfirm);
+    await (await browser.$(sel.connectionForm)).waitForExist({ reverse: true, timeout: 10_000 });
+  });
+
   it("requires a credential and keeps the one picked through a refused save", async () => {
     await navigateTo("connections");
     await click(sel.addConnectionButton);
@@ -342,6 +397,7 @@ describe("Connections CRUD", () => {
     await openCloneForm("conn-a");
     await fill(sel.connectionFormName, "conn-a-clone");
     // Tags used to be dropped: a clone only kept name, host, port and credential.
+    await openFoldFor("#tags");
     const tagsInput = await browser.$("#tags");
     await tagsInput.waitForExist({ timeout: 10_000 });
     await tagsInput.click();

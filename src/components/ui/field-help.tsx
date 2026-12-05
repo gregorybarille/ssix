@@ -1,5 +1,5 @@
 import * as React from "react";
-import { CircleHelp } from "lucide-react";
+import { ChevronRight, CircleHelp } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { Label } from "./label";
@@ -156,3 +156,44 @@ export function FormSection({ id, title, help, children }: FormSectionProps) {
     </div>
   );
 }
+
+interface FormFoldProps {
+  /** Base id: the content is `<id>-content`, the toggle `<id>-toggle`. */
+  id: string;
+  title: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  children: React.ReactNode;
+}
+
+/**
+ * Fields a long form keeps out of the way until asked for, behind a chevron.
+ * The fields stay mounted while closed (`hidden`), so their values, their
+ * errors and the error reveal still find them; `useRevealFirstError` opens
+ * the fold that holds the first invalid field.
+ */
+export function FormFold({ id, title, open, onOpenChange, children }: FormFoldProps) {
+  return (
+    <div className="space-y-4 border-t pt-4">
+      <button
+        type="button"
+        id={`${id}-toggle`}
+        aria-expanded={open}
+        aria-controls={`${id}-content`}
+        onClick={() => onOpenChange(!open)}
+        data-testid={`${id}-toggle`}
+        className="flex w-full items-center gap-1.5 rounded-sm text-sm font-medium outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      >
+        <ChevronRight
+          className={cn("h-4 w-4 shrink-0 transition-transform", open && "rotate-90")}
+          aria-hidden="true"
+        />
+        {title}
+      </button>
+      <div id={`${id}-content`} data-fold-content hidden={!open} className="space-y-4">
+        {children}
+      </div>
+    </div>
+  );
+}
+

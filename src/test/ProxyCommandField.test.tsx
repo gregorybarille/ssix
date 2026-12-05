@@ -4,6 +4,7 @@ import { ConnectionForm } from "@/components/ConnectionForm";
 import { WSL_PROXY_COMMAND } from "@/lib/platform";
 import type { Connection, Credential } from "@/types";
 import { chooseSelectValue } from "./radixSelect";
+import { openAdvancedOptions } from "./connectionForm";
 
 const defaultProps = {
   open: true,
@@ -37,6 +38,7 @@ describe("ConnectionForm proxy command", () => {
   it("offers the Through WSL preset on Windows", () => {
     mockUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
     render(<ConnectionForm {...defaultProps} />);
+    openAdvancedOptions();
     fireEvent.click(screen.getByRole("button", { name: /through wsl/i }));
     expect((screen.getByRole("textbox", { name: /proxy command/i }) as HTMLInputElement).value).toBe(
       WSL_PROXY_COMMAND,
@@ -61,6 +63,7 @@ describe("ConnectionForm proxy command", () => {
     fireEvent.change(screen.getByLabelText(/connection name/i), { target: { value: "lab" } });
     fireEvent.change(screen.getByLabelText(/host \*/i), { target: { value: "10.0.0.5" } });
     chooseSelectValue(screen.getByRole("combobox", { name: "Credential" }), "c1");
+    openAdvancedOptions();
     fireEvent.change(screen.getByRole("textbox", { name: /proxy command/i }), { target: { value: " nc %h %p " } });
     fireEvent.submit(screen.getByRole("button", { name: /create/i }).closest("form")!);
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
