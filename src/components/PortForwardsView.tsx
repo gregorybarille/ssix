@@ -9,13 +9,13 @@ import { Button } from "./ui/button";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { HostKeyChanged } from "./HostKeyChanged";
 import {
+  ArrowRightLeft,
   Cable,
   ChevronDown,
   ChevronRight,
   Copy,
   Pencil,
   Loader2,
-  Plug,
   Unplug,
   X,
   Trash2,
@@ -140,7 +140,7 @@ export function PortForwardsView({
     <div className="flex flex-col h-full min-h-0">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-6 py-4 border-b border-border">
         <h1 className="text-lg font-semibold flex items-center gap-2">
-          <Cable aria-hidden="true" className="h-5 w-5" />
+          <ArrowRightLeft aria-hidden="true" className="h-5 w-5" />
           Port forwards
           <span className="font-mono text-xs font-normal text-muted-foreground-soft">ssh -L -R -D</span>
         </h1>
@@ -275,7 +275,7 @@ export function PortForwardsView({
                         aria-label={`Connect ${conn.name}`}
                         title="Connect"
                       >
-                        <Plug className="h-4 w-4" aria-hidden="true" />
+                        <Cable className="h-4 w-4" aria-hidden="true" />
                       </Button>
                     )}
                   </div>

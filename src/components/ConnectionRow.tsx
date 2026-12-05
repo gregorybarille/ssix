@@ -1,6 +1,7 @@
 import React from "react";
 import { useLatestCallback } from "@/hooks/useLatestCallback";
 import {
+  ArrowRightLeft,
   ArrowUpDown,
   Cable,
   ChevronRight,
@@ -8,9 +9,9 @@ import {
   Copy,
   CornerDownRight,
   Edit,
+  Ellipsis,
   FolderInput,
   FolderOpen,
-  Plug,
   Server,
   Terminal as TerminalIcon,
   Trash2,
@@ -26,7 +27,7 @@ import { ContextMenu, isContextMenuKey, useContextMenu, type ContextMenuItem } f
 
 function ConnIcon({ conn, className }: { conn: Connection; className?: string }) {
   const cls = cn("h-5 w-5 text-muted-foreground", className);
-  if (isForwardConnection(conn)) return <Cable className={cls} aria-hidden="true" />;
+  if (isForwardConnection(conn)) return <ArrowRightLeft className={cls} aria-hidden="true" />;
   if (conn.type === "jump_shell") return <CornerDownRight className={cls} aria-hidden="true" />;
   return <Server className={cls} aria-hidden="true" />;
 }
@@ -96,17 +97,21 @@ export interface ConnectionRowActions {
   onMove?: (connection: Connection) => void;
 }
 
-/** The per-row action cluster, identical in row and tile layouts. */
+/**
+ * The per-row actions, identical in row and tile layouts: Connect, the one
+ * thing a row is for, and a "More actions" button that opens the row's menu.
+ */
 function RowActions({
   conn,
-  actions: { onEdit, onDelete, onClone, onConnect, onScp, onBrowse },
+  onConnect,
+  onMenuButton,
   tabIndex,
 }: {
   conn: Connection;
-  actions: ConnectionRowActions;
+  onConnect?: (connection: Connection) => void;
+  onMenuButton: (conn: Connection, button: HTMLElement, phase: "press" | "click" | "key") => void;
   tabIndex?: number;
 }) {
-  const scpBlocked = isForwardConnection(conn);
   const button = { variant: "ghost", size: "icon", tabIndex } as const;
   return (
     <div className="flex items-center gap-1">
@@ -118,69 +123,24 @@ function RowActions({
           aria-label={`Connect to ${conn.name}`}
           data-testid={`connect-button-${conn.id}`}
         >
-          <Plug className="h-3.5 w-3.5" aria-hidden="true" />
+          <Cable className="h-3.5 w-3.5" aria-hidden="true" />
         </Button>
-      )}
-      {onBrowse && !isForwardConnection(conn) && (
-        <Button
-          {...button}
-          className={ACTION_BUTTON}
-          onClick={stop(onBrowse, conn)}
-          aria-label={`Browse files on ${conn.name}`}
-          data-testid={`browse-files-${conn.id}`}
-        >
-          <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
-        </Button>
-      )}
-      {onScp && (
-        <span
-          title={scpBlocked ? "SCP not available for port forwards" : undefined}
-          className="inline-flex"
-        >
-          <Button
-            {...button}
-            className={ACTION_BUTTON}
-            disabled={scpBlocked}
-            onClick={stop((c: Connection) => {
-              if (!isForwardConnection(c)) onScp(c);
-            }, conn)}
-            aria-label={
-              scpBlocked
-                ? "SCP not available for port forwards"
-                : `Transfer files to ${conn.name}`
-            }
-            data-testid={`scp-open-${conn.id}`}
-          >
-            <ArrowUpDown className="h-3.5 w-3.5" aria-hidden="true" />
-          </Button>
-        </span>
       )}
       <Button
         {...button}
         className={ACTION_BUTTON}
-        onClick={stop(onClone, conn)}
-        aria-label={`Clone ${conn.name}`}
-        data-testid={`clone-connection-${conn.id}`}
+        // Seen before the menu's close-on-outside-press, so a second press only shuts it.
+        onMouseDown={(e) => onMenuButton(conn, e.currentTarget, "press")}
+        onClick={(e) => {
+          e.stopPropagation();
+          // A keyboard click (detail 0) had no press of its own to read.
+          onMenuButton(conn, e.currentTarget, e.detail > 0 ? "click" : "key");
+        }}
+        aria-label={`More actions for ${conn.name}`}
+        aria-haspopup="menu"
+        data-testid={`connection-more-${conn.id}`}
       >
-        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-      </Button>
-      <Button
-        {...button}
-        className={ACTION_BUTTON}
-        onClick={stop(onEdit, conn)}
-        aria-label={`Edit ${conn.name}`}
-        data-testid={`edit-connection-${conn.id}`}
-      >
-        <Edit className="h-3.5 w-3.5" aria-hidden="true" />
-      </Button>
-      <Button
-        {...button}
-        className={cn(ACTION_BUTTON, "text-destructive hover:text-destructive")}
-        onClick={stop(onDelete, conn.id)}
-        aria-label={`Delete ${conn.name}`}
-        data-testid={`delete-connection-${conn.id}`}
-      >
-        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+        <Ellipsis className="h-3.5 w-3.5" aria-hidden="true" />
       </Button>
     </div>
   );
@@ -203,11 +163,13 @@ function rowMenuItems(
     label: "Edit",
     icon: <Edit className="h-3.5 w-3.5" />,
     onClick: () => onEdit(conn),
+    testId: `edit-connection-${conn.id}`,
   });
   items.push({
     label: "Clone",
     icon: <Copy className="h-3.5 w-3.5" />,
     onClick: () => onClone(conn),
+    testId: `clone-connection-${conn.id}`,
   });
   if (onMove) {
     items.push({
@@ -221,6 +183,7 @@ function rowMenuItems(
       label: "Transfer files",
       icon: <ArrowUpDown className="h-3.5 w-3.5" />,
       onClick: () => onScp(conn),
+      testId: `scp-open-${conn.id}`,
     });
   }
   if (onBrowse && !isForwardConnection(conn)) {
@@ -228,6 +191,7 @@ function rowMenuItems(
       label: "Browse files",
       icon: <FolderOpen className="h-3.5 w-3.5" />,
       onClick: () => onBrowse(conn),
+      testId: `browse-files-${conn.id}`,
     });
   }
   items.push({ separator: true });
@@ -249,6 +213,7 @@ function rowMenuItems(
     icon: <Trash2 className="h-3.5 w-3.5" />,
     destructive: true,
     onClick: () => onDelete(conn.id),
+    testId: `delete-connection-${conn.id}`,
   });
   return items;
 }
@@ -282,9 +247,28 @@ export function useConnectionRowMenu(credentials: Credential[], actions: Connect
     },
   );
 
+  // Whether the press that leads to this click found the row's own menu open:
+  // the press itself closes the menu (outside press), and the click must not reopen it.
+  const pressedOpen = React.useRef(false);
+  const onRowMenuButton = useLatestCallback(
+    (conn: Connection, button: HTMLElement, phase: "press" | "click" | "key") => {
+      if (phase === "press") {
+        pressedOpen.current = !!ctx.state && ctxConn?.id === conn.id;
+        return;
+      }
+      const wasOpen = pressedOpen.current && phase === "click";
+      pressedOpen.current = false;
+      if (wasOpen) return;
+      setCtxConn(conn);
+      ctx.openAt(button);
+    },
+  );
+
   const menu =
     ctx.state && ctxConn ? (
       <ContextMenu
+        // A menu for another row starts afresh: focus, highlight and focus restore.
+        key={ctxConn.id}
         position={ctx.state}
         onClose={() => {
           ctx.close();
@@ -295,7 +279,7 @@ export function useConnectionRowMenu(credentials: Credential[], actions: Connect
       />
     ) : null;
 
-  return { onRowContextMenu, onRowKeyDown, menu };
+  return { onRowContextMenu, onRowKeyDown, onRowMenuButton, menu };
 }
 
 /**
@@ -337,6 +321,8 @@ interface ConnectionRowProps extends Omit<React.ComponentProps<"div">, "onClick"
   /** From `useConnectionRowMenu`. */
   onRowContextMenu: (conn: Connection, e: React.MouseEvent) => void;
   onRowKeyDown: (conn: Connection, e: React.KeyboardEvent<HTMLElement>) => void;
+  /** The row's "More actions" button: opens the same menu, under it. */
+  onRowMenuButton: (conn: Connection, button: HTMLElement, phase: "press" | "click" | "key") => void;
   /** A press on the row, for a layout that can drag it. */
   onRowPointerDown?: (conn: Connection, e: React.PointerEvent<HTMLElement>) => void;
   /**
@@ -361,6 +347,7 @@ export const ConnectionRow = React.memo(function ConnectionRow({
   onActivate,
   onRowContextMenu,
   onRowKeyDown,
+  onRowMenuButton,
   onRowPointerDown,
   actionTabIndex,
   className,
@@ -416,7 +403,12 @@ export const ConnectionRow = React.memo(function ConnectionRow({
             <TagBadges tags={conn.tags} />
           </div>
           <div className="flex items-center justify-start mt-auto">
-            <RowActions conn={conn} actions={actions} tabIndex={actionTabIndex} />
+            <RowActions
+              conn={conn}
+              onConnect={actions.onConnect}
+              onMenuButton={onRowMenuButton}
+              tabIndex={actionTabIndex}
+            />
           </div>
         </>
       ) : (
@@ -439,7 +431,12 @@ export const ConnectionRow = React.memo(function ConnectionRow({
             </p>
           </div>
           <div className="ml-auto">
-            <RowActions conn={conn} actions={actions} tabIndex={actionTabIndex} />
+            <RowActions
+              conn={conn}
+              onConnect={actions.onConnect}
+              onMenuButton={onRowMenuButton}
+              tabIndex={actionTabIndex}
+            />
           </div>
           <ChevronRight
             className="h-4 w-4 text-muted-foreground-soft shrink-0"

@@ -172,17 +172,20 @@ describe("rows keep what rows have elsewhere", () => {
 
     await user.click(within(row).getByRole("button", { name: "Connect to top" }));
     expect(handlers.onConnect).toHaveBeenCalledWith(expect.objectContaining({ id: "top" }));
-    await user.click(within(row).getByRole("button", { name: "Browse files on top" }));
+    for (const item of ["Browse files", "Transfer files", "Clone", "Edit", "Delete"]) {
+      await user.click(within(row).getByRole("button", { name: "More actions for top" }));
+      await user.click(
+        within(screen.getByRole("menu", { name: "Actions for top" })).getByRole("menuitem", {
+          name: item,
+        }),
+      );
+    }
     expect(handlers.onBrowse).toHaveBeenCalledTimes(1);
-    await user.click(within(row).getByRole("button", { name: "Transfer files to top" }));
     expect(handlers.onScp).toHaveBeenCalledTimes(1);
-    await user.click(within(row).getByRole("button", { name: "Clone top" }));
     expect(handlers.onClone).toHaveBeenCalledTimes(1);
-    await user.click(within(row).getByRole("button", { name: "Edit top" }));
     expect(handlers.onEdit).toHaveBeenCalledTimes(1);
-    await user.click(within(row).getByRole("button", { name: "Delete top" }));
     expect(handlers.onDelete).toHaveBeenCalledWith("top");
-    // Those stayed on their buttons: none of them opened a session as well.
+    // Those stayed on the menu: none of them opened a session as well.
     expect(handlers.onConnect).toHaveBeenCalledTimes(1);
   });
 
@@ -191,6 +194,19 @@ describe("rows keep what rows have elsewhere", () => {
     show();
     await user.click(connectionRow("top")!);
     expect(handlers.onConnect).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes a folder's menu when a row's ⋯ opens its own", () => {
+    show();
+    fireEvent.contextMenu(folderRow("prod")!);
+    const more = within(connectionRow("loose")!).getByRole("button", {
+      name: "More actions for loose",
+    });
+    fireEvent.mouseDown(more);
+    fireEvent.click(more, { detail: 1 });
+    expect(screen.getAllByRole("menu").map((menu) => menu.getAttribute("aria-label"))).toEqual([
+      "Actions for loose",
+    ]);
   });
 
   it("has the context menu, with Browse files, and adds the move", () => {
@@ -237,14 +253,7 @@ describe("keyboard", () => {
     const buttons = within(row)
       .getAllByRole("button")
       .map((button) => button.getAttribute("aria-label"));
-    expect(buttons).toEqual([
-      "Connect to top",
-      "Browse files on top",
-      "Transfer files to top",
-      "Clone top",
-      "Edit top",
-      "Delete top",
-    ]);
+    expect(buttons).toEqual(["Connect to top", "More actions for top"]);
     fireEvent.contextMenu(row);
     const rowMenu = screen.getByRole("menu", { name: "Actions for top" });
     for (const name of ["Connect", "Browse files", "Transfer files", "Clone", "Edit", "Delete"]) {
@@ -449,7 +458,7 @@ describe("keyboard", () => {
 
   it("leaves keys on a row's own buttons alone", () => {
     show();
-    const button = within(connectionRow("top")!).getByRole("button", { name: "Edit top" });
+    const button = within(connectionRow("top")!).getByRole("button", { name: "More actions for top" });
     focus(button);
     fireEvent.keyDown(button, { key: "ArrowLeft" });
     fireEvent.keyDown(button, { key: "a" });
@@ -810,7 +819,7 @@ describe("dragging", () => {
 
   it("does not start from a row's own buttons", () => {
     show();
-    const button = within(connectionRow("top")!).getByRole("button", { name: "Edit top" });
+    const button = within(connectionRow("top")!).getByRole("button", { name: "More actions for top" });
     dragOnto(button, noFolderRow());
     expect(screen.queryByTestId("folder-drag-chip")).not.toBeInTheDocument();
     drop();

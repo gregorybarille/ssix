@@ -23,8 +23,13 @@ every commit since the release before it.
   3600" under it.
 - **Connecting looks different from connected.** A port forward that is
   connecting shows a spinning amber icon and "Connecting…", and its button is
-  Cancel (✕), which stops it without asking. Connect and disconnect use plug
-  icons instead of play and stop; scripts keep play and stop.
+  Cancel (✕), which stops it without asking. Connect uses a cable icon and
+  disconnect an unplugged one, instead of play and stop; scripts keep play
+  and stop. Port forwards are shown with a two-arrow icon instead of the
+  cable, so they never look like Connect.
+- **A connection row shows Connect and a ⋯ menu.** Edit, Clone, Transfer
+  files, Browse files and Delete moved from the row into the menu behind
+  ⋯, the same menu a right click opens.
 
 ### Fixed
 

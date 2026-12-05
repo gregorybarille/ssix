@@ -35,7 +35,7 @@ import {
   pickOption,
   saveConnectionForm,
   textContentOf,
-  buttonInRow,
+  rowAction,
 } from "../helpers/flows.js";
 import { sel } from "../helpers/selectors.js";
 
@@ -43,7 +43,7 @@ async function openCloneForm(name: string): Promise<void> {
   await ensureConnectionRowsLayout();
   const row = await browser.$(sel.connectionRowByName(name));
   await row.waitForExist({ timeout: 10_000 });
-  await (await buttonInRow(row, sel.connectionRowCloneButton)).click();
+  await (await rowAction(row, sel.connectionRowCloneButton)).click();
 }
 
 /** Use the Password tab and tick "save as a named credential". */
@@ -388,7 +388,7 @@ describe("Connections CRUD", () => {
     await ensureConnectionRowsLayout();
     const row = await browser.$(sel.connectionRowByName("conn-02-inline-delete"));
     await row.waitForExist({ timeout: 10_000 });
-    await (await buttonInRow(row, sel.connectionRowDeleteButton)).click();
+    await (await rowAction(row, sel.connectionRowDeleteButton)).click();
     await clickDialogFooterButton(sel.confirmDeleteConnectionConfirm);
 
     // Looked up afresh on each try: a lookup that lands mid-removal throws a stale element error.

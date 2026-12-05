@@ -25,7 +25,7 @@ import { waitForAppReady } from "../helpers/app.js";
 import { currentTestDataDir } from "../helpers/data-dir.js";
 import { TARGETS, waitForServers } from "../helpers/docker.js";
 import {
-  buttonInRow,
+  rowAction,
   click,
   closeAllTabs,
   connectToConnection,
@@ -196,7 +196,7 @@ describe("Host-key verification", () => {
       const row = await browser.$(sel.connectionRowByName("conn-10-a"));
       await row.waitForExist({ timeout: 10_000 });
       await row.moveTo();
-      await (await buttonInRow(row, '[data-testid^="scp-open-"]')).click();
+      await (await rowAction(row, '[data-testid^="scp-open-"]')).click();
       await (await browser.$(sel.scpDialog)).waitForExist({ timeout: 10_000 });
       await (await browser.$(sel.scpLocalPath)).setValue(local);
       await (await browser.$(sel.scpRemotePath)).setValue("/tmp/");

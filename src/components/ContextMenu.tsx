@@ -23,6 +23,7 @@ export type ContextMenuItem =
       onClick: () => void;
       disabled?: boolean;
       destructive?: boolean;
+      testId?: string;
     };
 
 interface ContextMenuProps {
@@ -236,6 +237,7 @@ export function ContextMenu({
             }}
             type="button"
             role="menuitem"
+            data-testid={item.testId}
             tabIndex={isFocused ? 0 : -1}
             disabled={item.disabled}
             onClick={() => activate(item)}

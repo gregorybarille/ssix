@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { act, render, screen, fireEvent, within } from "@testing-library/react";
 import { ConnectionList } from "@/components/ConnectionList";
+import { chooseRowAction, openRowMenu } from "./rowMenu";
 import { Connection, Credential } from "@/types";
 
 const mockConnections: Connection[] = [
@@ -77,7 +78,7 @@ describe("ConnectionList", () => {
     expect(screen.getByText("jump host")).toBeInTheDocument();
   });
 
-  it("refuses SCP on every forward kind, naming forwards in general", () => {
+  it("offers no file transfer on any forward kind", () => {
     const remoteForward: Connection = {
       id: "4",
       name: "webhook",
@@ -112,9 +113,11 @@ describe("ConnectionList", () => {
         onScp={vi.fn()}
       />
     );
-    const buttons = screen.getAllByRole("button", { name: "SCP not available for port forwards" });
-    expect(buttons).toHaveLength(2);
-    for (const button of buttons) expect(button).toBeDisabled();
+    for (const name of ["webhook", "socks"]) {
+      const menu = openRowMenu(name);
+      expect(within(menu).queryByRole("menuitem", { name: "Transfer files" })).toBeNull();
+      fireEvent.keyDown(menu, { key: "Escape" });
+    }
   });
 
   it("renders connect buttons for every connection kind when onConnect is provided", () => {
@@ -132,7 +135,7 @@ describe("ConnectionList", () => {
     expect(connectButtons).toHaveLength(mockConnections.length);
   });
 
-  it("renders transfer buttons only for shell-capable connections", () => {
+  it("offers file transfer only for shell-capable connections", () => {
     render(
       <ConnectionList
         connections={mockConnections}
@@ -143,7 +146,13 @@ describe("ConnectionList", () => {
         onScp={vi.fn()}
       />
     );
-    expect(screen.getAllByRole("button", { name: /^Transfer files to / })).toHaveLength(2);
+    const offered = mockConnections.filter((conn) => {
+      const menu = openRowMenu(conn.name);
+      const found = within(menu).queryByRole("menuitem", { name: "Transfer files" }) !== null;
+      fireEvent.keyDown(menu, { key: "Escape" });
+      return found;
+    });
+    expect(offered.map((conn) => conn.name)).toEqual(["prod-server", "jump-dev"]);
   });
 
   it("calls onConnect with the correct connection", () => {
@@ -248,7 +257,7 @@ describe("ConnectionList", () => {
     expect(onConnect).toHaveBeenCalledExactlyOnceWith(mockConnections[0]);
   });
 
-  it("calls onClone when Clone is clicked in tile layout without connecting", () => {
+  it("calls onClone from the row menu in tile layout without connecting", async () => {
     const onClone = vi.fn();
     const onConnect = vi.fn();
     render(
@@ -262,12 +271,12 @@ describe("ConnectionList", () => {
         layout="tile"
       />
     );
-    fireEvent.click(screen.getByRole("button", { name: /^Clone / }));
+    await chooseRowAction("prod-server", "Clone");
     expect(onClone).toHaveBeenCalledWith(mockConnections[0]);
     expect(onConnect).not.toHaveBeenCalled();
   });
 
-  it("calls onEdit when Edit is clicked in tile layout without connecting", () => {
+  it("calls onEdit from the row menu in tile layout without connecting", async () => {
     const onEdit = vi.fn();
     const onConnect = vi.fn();
     render(
@@ -281,12 +290,12 @@ describe("ConnectionList", () => {
         layout="tile"
       />
     );
-    fireEvent.click(screen.getByRole("button", { name: /^Edit / }));
+    await chooseRowAction("prod-server", "Edit");
     expect(onEdit).toHaveBeenCalledWith(mockConnections[0]);
     expect(onConnect).not.toHaveBeenCalled();
   });
 
-  it("calls onDelete when Delete is clicked in tile layout without connecting", () => {
+  it("calls onDelete from the row menu in tile layout without connecting", async () => {
     const onDelete = vi.fn();
     const onConnect = vi.fn();
     render(
@@ -300,17 +309,16 @@ describe("ConnectionList", () => {
         layout="tile"
       />
     );
-    fireEvent.click(screen.getByRole("button", { name: /^Delete / }));
+    await chooseRowAction("prod-server", "Delete");
     expect(onDelete).toHaveBeenCalledWith(mockConnections[0].id);
     expect(onConnect).not.toHaveBeenCalled();
   });
 
-  // ─── Always-visible action cluster ────────────────────────────────────────
-  // Per the v2 redesign, secondary row actions (SCP, Clone, Edit, Delete)
-  // are no longer hover-revealed — keeping them visible at all times tells
-  // the user up-front what is available without requiring discovery.
+  // ─── One visible action ───────────────────────────────────────────────────
+  // A row shows Connect, what it is for; everything else is in its menu,
+  // opened by "More actions", by a right click or by Shift+F10.
 
-  it("renders all row actions visible (no hover-fade) in row layout", () => {
+  it.each([undefined, "tile"] as const)("shows Connect and the menu button only (%s)", (layout) => {
     render(
       <ConnectionList
         connections={[mockConnections[0]]}
@@ -319,16 +327,20 @@ describe("ConnectionList", () => {
         onDelete={vi.fn()}
         onClone={vi.fn()}
         onConnect={vi.fn()}
+        onScp={vi.fn()}
+        onBrowse={vi.fn()}
+        layout={layout}
       />
     );
-    const connectBtn = screen.getByRole("button", { name: /^Connect to / });
-    const editBtn = screen.getByRole("button", { name: /^Edit / });
-    // Neither primary nor secondary actions sit inside an opacity-0 wrapper.
-    expect(connectBtn.closest(".opacity-0")).toBeNull();
-    expect(editBtn.closest(".opacity-0")).toBeNull();
+    const row = screen.getByTestId("connection-row-1");
+    expect(within(row).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual([
+      "Connect to prod-server",
+      "More actions for prod-server",
+    ]);
   });
 
-  it("renders all row actions visible (no hover-fade) in tile layout", () => {
+  it("opens the menu under its button without connecting", () => {
+    const onConnect = vi.fn();
     render(
       <ConnectionList
         connections={[mockConnections[0]]}
@@ -336,13 +348,83 @@ describe("ConnectionList", () => {
         onEdit={vi.fn()}
         onDelete={vi.fn()}
         onClone={vi.fn()}
-        onConnect={vi.fn()}
-        layout="tile"
+        onConnect={onConnect}
+        onScp={vi.fn()}
+        onBrowse={vi.fn()}
       />
     );
-    const connectBtn = screen.getByRole("button", { name: /^Connect to / });
-    const editBtn = screen.getByRole("button", { name: /^Edit / });
-    expect(connectBtn.closest(".opacity-0")).toBeNull();
-    expect(editBtn.closest(".opacity-0")).toBeNull();
+    const menu = openRowMenu("prod-server");
+    expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "Connect",
+      "Edit",
+      "Clone",
+      "Transfer files",
+      "Browse files",
+      "Copy SSH command",
+      "Delete",
+    ]);
+    expect(onConnect).not.toHaveBeenCalled();
+
+    // A second press on the button shuts the menu again.
+    const button = screen.getByRole("button", { name: "More actions for prod-server" });
+    fireEvent.mouseDown(button);
+    fireEvent.click(button, { detail: 1 });
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("starts afresh when ⋯ is pressed on another row with a menu open", async () => {
+    render(
+      <ConnectionList
+        connections={mockConnections}
+        credentials={[]}
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+        onClone={vi.fn()}
+        onConnect={vi.fn()}
+        onScp={vi.fn()}
+        onBrowse={vi.fn()}
+      />
+    );
+    const first = screen.getByRole("button", { name: "More actions for prod-server" });
+    fireEvent.mouseDown(first);
+    fireEvent.click(first, { detail: 1 });
+    const firstMenu = screen.getByRole("menu", { name: "Actions for prod-server" });
+    await act(() => Promise.resolve());
+    for (let i = 0; i < 4; i++) fireEvent.keyDown(firstMenu, { key: "ArrowDown" });
+
+    const other = screen.getByRole("button", { name: "More actions for api-tunnel" });
+    act(() => other.focus());
+    fireEvent.mouseDown(other);
+    fireEvent.click(other, { detail: 1 });
+    expect(screen.getAllByRole("menu")).toHaveLength(1);
+    const menu = screen.getByRole("menu", { name: "Actions for api-tunnel" });
+    expect(menu).not.toBe(firstMenu);
+    await act(() => Promise.resolve());
+    expect(document.activeElement).toHaveTextContent("Connect");
+
+    fireEvent.keyDown(menu, { key: "Escape" });
+    await act(() => Promise.resolve());
+    expect(document.activeElement).toBe(other);
+  });
+
+  it("opens from the keyboard after a press on ⋯ that never became a click", () => {
+    render(
+      <ConnectionList
+        connections={mockConnections}
+        credentials={[]}
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+        onClone={vi.fn()}
+        onConnect={vi.fn()}
+      />
+    );
+    const first = screen.getByRole("button", { name: "More actions for prod-server" });
+    fireEvent.mouseDown(first);
+    fireEvent.click(first, { detail: 1 });
+    // Pressed again, then released elsewhere: the press closes the menu, no click follows.
+    fireEvent.mouseDown(first);
+    expect(screen.queryByRole("menu")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "More actions for jump-dev" }), { detail: 0 });
+    expect(screen.getByRole("menu", { name: "Actions for jump-dev" })).toBeInTheDocument();
   });
 });

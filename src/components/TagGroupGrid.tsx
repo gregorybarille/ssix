@@ -2,7 +2,7 @@ import React from "react";
 import type { Connection } from "@/types";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
-import { ArrowUpDown, Plug, Tags as TagsIcon } from "lucide-react";
+import { ArrowUpDown, Cable, Tags as TagsIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { getColorHex } from "@/lib/colors";
 import { useRovingFocus } from "@/hooks/useRovingFocus";
@@ -195,7 +195,7 @@ export function TagGroupGrid({
                 aria-label={`Connect to all ${actionable} connection${actionable === 1 ? "" : "s"} tagged ${group.label}`}
                 data-testid={`tag-connect-all-${tagId}`}
               >
-                <Plug className="h-3.5 w-3.5" aria-hidden="true" />
+                <Cable className="h-3.5 w-3.5" aria-hidden="true" />
               </Button>
               <Button
                 variant="ghost"

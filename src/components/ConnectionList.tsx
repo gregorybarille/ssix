@@ -44,7 +44,7 @@ export const ConnectionList = memo(function ConnectionList({
   });
 
   const actions = useStableRowActions({ onEdit, onDelete, onClone, onConnect, onScp, onBrowse });
-  const { onRowContextMenu, onRowKeyDown, menu } = useConnectionRowMenu(credentials, actions);
+  const { onRowContextMenu, onRowKeyDown, onRowMenuButton, menu } = useConnectionRowMenu(credentials, actions);
 
   if (connections.length === 0) {
     return (
@@ -72,6 +72,7 @@ export const ConnectionList = memo(function ConnectionList({
             {...roving.getItemProps(index)}
             onRowContextMenu={onRowContextMenu}
             onRowKeyDown={onRowKeyDown}
+            onRowMenuButton={onRowMenuButton}
             conn={conn}
             credentials={credentials}
             tile={isTile}

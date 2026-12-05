@@ -51,6 +51,8 @@ export const sel = {
     `[data-testid^="connection-row-"][data-name="${name}"]`,
   addConnectionButton: '[data-testid="add-connection-button"]',
   // Scoped under a connection row (see connectionRowByName).
+  // A row shows Connect and "More actions"; the rest are items of the menu that opens.
+  connectionRowMoreButton: '[data-testid^="connection-more-"]',
   connectionRowCloneButton: '[data-testid^="clone-connection-"]',
   connectionRowDeleteButton: '[data-testid^="delete-connection-"]',
   connectionSearchInput: '[data-testid="connection-search-input"]',
