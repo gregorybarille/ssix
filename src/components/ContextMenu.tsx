@@ -33,6 +33,8 @@ interface ContextMenuProps {
   onClose: () => void;
   /** Optional accessible label for the menu (defaults to "Context menu"). */
   ariaLabel?: string;
+  /** Where focus goes on close; defaults to what had focus when it opened. */
+  restoreFocusTo?: HTMLElement | null;
 }
 
 const SEP = (item: ContextMenuItem): item is { separator: true } =>
@@ -59,6 +61,7 @@ export function ContextMenu({
   items,
   onClose,
   ariaLabel = "Context menu",
+  restoreFocusTo,
 }: ContextMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -66,7 +69,7 @@ export function ContextMenu({
   // restore focus there on close (Shift+F10/ContextMenu-key opens
   // typically come FROM the trigger row — we want focus to return to
   // it, not vanish into <body>).
-  const restoreTargetRef = useRef<HTMLElement | null>(null);
+  const restoreTargetRef = useRef<HTMLElement | null>(restoreFocusTo ?? null);
   if (restoreTargetRef.current === null && typeof document !== "undefined") {
     const active = document.activeElement;
     if (active instanceof HTMLElement && active !== document.body) {
