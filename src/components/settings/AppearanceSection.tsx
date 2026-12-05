@@ -154,15 +154,8 @@ export function AppearanceSection({ form, applySettings }: SettingsSectionProps)
         className="space-y-4"
         role="group"
         aria-labelledby="settings-layout-heading"
-        aria-describedby="settings-layout-desc"
       >
         <h3 id="settings-layout-heading" className="text-sm font-medium">Layout</h3>
-        <p
-          id="settings-layout-desc"
-          className="text-xs text-muted-foreground"
-        >
-          Choose how each list is displayed.
-        </p>
         {([
           ["connection_layout", "Connections"],
           ["credential_layout", "Credentials"],

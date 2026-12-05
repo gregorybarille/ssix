@@ -15,6 +15,7 @@ import {
   DialogDescription,
   DialogFooter,
 } from "./ui/dialog";
+import { FieldLabel } from "./ui/field-help";
 
 export type KeyStorageMode = "default" | "custom_path" | "inline";
 
@@ -177,7 +178,19 @@ export function GenerateKeyDialog({
 
           {storage === "custom_path" && (
             <div className="space-y-2">
-              <Label htmlFor="key-custom-path">Path *</Label>
+              <FieldLabel
+                htmlFor="key-custom-path"
+                helpId="key-custom-path-hint"
+                help={
+                  <>
+                    Absolute path for the private key; <code>~</code> is not expanded. SSIX
+                    writes both this file (mode 600) and <code>&lt;path&gt;.pub</code> (mode
+                    644), and refuses if either exists. A missing folder is created (mode 700).
+                  </>
+                }
+              >
+                Path *
+              </FieldLabel>
               <Input
                 id="key-custom-path"
                 data-testid="generate-key-custom-path"
@@ -201,24 +214,6 @@ export function GenerateKeyDialog({
                   {pathError}
                 </p>
               )}
-              {/*
-                Audit-3 follow-up P3#7: when 'Custom path' is
-                selected, the visible field has no instructional
-                copy beyond the placeholder. The placeholder
-                disappears as soon as the user types, leaving AT
-                users with no context about what file gets
-                written. The hint is always present so the
-                aria-describedby wiring is unconditional.
-              */}
-              <p
-                id="key-custom-path-hint"
-                className="text-xs text-muted-foreground"
-              >
-                Absolute path for the private key; <code>~</code> is not
-                expanded. SSIX writes both this file (mode 600) and{" "}
-                <code>&lt;path&gt;.pub</code> (mode 644), and refuses if
-                either exists. A missing folder is created (mode 700).
-              </p>
             </div>
           )}
 

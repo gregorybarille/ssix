@@ -102,6 +102,38 @@ function labelText(node: React.ReactNode): string {
     .trim();
 }
 
+interface SectionHeadingProps {
+  /** Id of the heading, for the group's `aria-labelledby`. */
+  id: string;
+  title: React.ReactNode;
+  /** Help text for the "?" beside the title; `helpId` names its hidden copy. */
+  help?: React.ReactNode;
+  helpId?: string;
+  className?: string;
+}
+
+/** A section title with its optional "?" help on the same line. */
+export function SectionHeading({
+  id,
+  title,
+  help,
+  helpId,
+  className = "text-sm font-medium",
+}: SectionHeadingProps) {
+  return (
+    <div className="flex items-center gap-1.5">
+      <h3 id={id} className={className}>
+        {title}
+      </h3>
+      {help && (
+        <FieldHelp id={helpId ?? `${id}-help`} label={labelText(title)}>
+          {help}
+        </FieldHelp>
+      )}
+    </div>
+  );
+}
+
 interface FormSectionProps {
   /** Id of the heading, which names the group. */
   id: string;
@@ -114,19 +146,12 @@ interface FormSectionProps {
 export function FormSection({ id, title, help, children }: FormSectionProps) {
   return (
     <div role="group" aria-labelledby={id} className="space-y-4 border-t pt-4">
-      <div className="flex items-center gap-1.5">
-        <h3
-          id={id}
-          className="text-xs font-semibold uppercase tracking-wider text-muted-foreground-soft"
-        >
-          {title}
-        </h3>
-        {help && (
-          <FieldHelp id={`${id}-help`} label={title}>
-            {help}
-          </FieldHelp>
-        )}
-      </div>
+      <SectionHeading
+        id={id}
+        title={title}
+        help={help}
+        className="text-xs font-semibold uppercase tracking-wider text-muted-foreground-soft"
+      />
       {children}
     </div>
   );

@@ -2,6 +2,7 @@ import { FieldError, invalidAria } from "../ConnectionFormFields";
 import { Label } from "../ui/label";
 import { CommitInput } from "../ui/number-input";
 import type { SettingsSectionProps } from "./section";
+import { SectionHeading } from "../ui/field-help";
 
 /** The git checkout and remote the Git Sync view exports to. */
 export function GitSyncSection({
@@ -14,14 +15,18 @@ export function GitSyncSection({
       className="space-y-4"
       role="group"
       aria-labelledby="settings-git-sync-heading"
-      aria-describedby="settings-git-sync-desc"
+      aria-describedby="settings-git-sync-warning settings-git-sync-desc"
     >
-      <h3 id="settings-git-sync-heading" className="text-sm font-medium">Git Sync</h3>
-      <p
-        id="settings-git-sync-desc"
-        className="text-xs text-muted-foreground"
-      >
-        Sync a sanitized copy of your SSIX config to a git checkout. Passwords and keys are left out; proxy commands, login commands, extra arguments, scripts and snippets are exported as written.
+      <SectionHeading
+        id="settings-git-sync-heading"
+        title="Git Sync"
+        helpId="settings-git-sync-desc"
+        help="Sync a sanitized copy of your SSIX config to a git checkout. Passwords and keys are left out."
+      />
+      {/* A warning, so in sight: these go to the remote unchanged. */}
+      <p id="settings-git-sync-warning" className="text-xs text-muted-foreground">
+        Proxy commands, login commands, extra arguments, scripts and snippets are exported as
+        written.
       </p>
 
       <div className="space-y-2">

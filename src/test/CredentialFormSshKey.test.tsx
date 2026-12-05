@@ -26,7 +26,7 @@ describe("CredentialForm SSH key source toggle", () => {
     await user.click(screen.getByRole("tab", { name: /SSH Key/i }));
     await user.click(await screen.findByRole("tab", { name: /Paste key/i }));
     await user.type(
-      await screen.findByLabelText(/Private Key Contents/i),
+      await screen.findByRole("textbox", { name: /Private Key Contents/i }),
       "-----BEGIN OPENSSH PRIVATE KEY-----"
     );
     await user.click(screen.getByRole("button", { name: /Create/i }));
@@ -91,7 +91,7 @@ describe("CredentialForm SSH key source toggle", () => {
 
     await user.click(await screen.findByRole("tab", { name: /Paste key/i }));
     expect(
-      await screen.findByLabelText(/Private Key Contents/i),
+      await screen.findByRole("textbox", { name: /Private Key Contents/i }),
     ).toHaveAttribute("autocomplete", "off");
     expect(screen.getByLabelText(/Passphrase/i)).toHaveAttribute(
       "autocomplete",
