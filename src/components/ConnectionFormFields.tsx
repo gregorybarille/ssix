@@ -3,6 +3,7 @@ import { Plus } from "lucide-react";
 import { Credential } from "@/types";
 import { Checkbox } from "./ui/checkbox";
 import { Input } from "./ui/input";
+import { FieldLabel } from "./ui/field-help";
 import { Label } from "./ui/label";
 import {
   Select,
@@ -46,7 +47,7 @@ interface PortFieldProps {
   error?: string;
   placeholder?: string;
   testId?: string;
-  /** Rendered under the input while there is no error. */
+  /** Behind the "?" beside the label. */
   help?: React.ReactNode;
 }
 
@@ -68,7 +69,9 @@ export function PortField({
   const describedBy = error ? `${id}-error` : help ? `${id}-help` : undefined;
   return (
     <div className="space-y-2">
-      <Label htmlFor={id}>{label}</Label>
+      <FieldLabel htmlFor={id} help={help} helpId={`${id}-help`}>
+        {label}
+      </FieldLabel>
       <Input
         id={id}
         type="text"
@@ -80,15 +83,7 @@ export function PortField({
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy}
       />
-      {error ? (
-        <FieldError id={`${id}-error`} message={error} />
-      ) : (
-        help && (
-          <p id={`${id}-help`} className="text-xs text-muted-foreground">
-            {help}
-          </p>
-        )
-      )}
+      <FieldError id={`${id}-error`} message={error} />
     </div>
   );
 }

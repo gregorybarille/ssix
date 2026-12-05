@@ -76,6 +76,8 @@ Supported credential modes:
 - SSH agent: every key in the agent, or one key picked under **Use one key**
   (see [Authentication](auth.md#ssh-agent))
 
+The connection form groups its fields into sections (Organize, Advanced, Session, Terminal). An option that needs explaining has a **?** beside its label: hover it or focus it with Tab to read the explanation, and Escape closes it.
+
 The connection form can create inline credentials and optionally save them as named credentials. The credential picker ends with **New credential…**, which opens the Password tab with *Save as a named credential* ticked and the cursor in **Username** (the SSH Key tab works the same way).
 An inline credential that is not saved under a name belongs to its connection: deleting the connection deletes it too, with its secrets.
 

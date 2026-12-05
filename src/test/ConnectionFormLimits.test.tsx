@@ -112,11 +112,11 @@ describe("ConnectionForm's text limits", () => {
     expect(screen.getByTestId("connection-form-proxy-command-error")).toHaveTextContent(
       "Unknown token %x in proxy command (use %h, %p, %r or %%)",
     );
-    expect(screen.getByLabelText(/proxy command/i)).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByRole("textbox", { name: /proxy command/i })).toHaveAttribute("aria-invalid", "true");
     expect(onSubmit).not.toHaveBeenCalled();
 
     fireEvent.change(name, { target: { value: "n".repeat(129) } });
-    fireEvent.change(screen.getByLabelText(/proxy command/i), { target: { value: "nc %h %p" } });
+    fireEvent.change(screen.getByRole("textbox", { name: /proxy command/i }), { target: { value: "nc %h %p" } });
     expect(screen.queryByTestId("connection-form-proxy-command-error")).toBeNull();
     fireEvent.click(screen.getByTestId("connection-form-submit"));
     expect(

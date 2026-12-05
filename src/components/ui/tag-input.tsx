@@ -67,7 +67,8 @@ export function TagInput({
   return (
     <div
       className={cn(
-        "flex flex-wrap gap-1.5 items-center rounded-md border border-input bg-background px-2 py-1.5 min-h-9 focus-within:ring-1 focus-within:ring-ring",
+        // The same box as `<Input>`: fill, padding, shadow and focus ring.
+        "flex flex-wrap gap-1.5 items-center rounded-md border border-input bg-transparent px-3 py-1 min-h-9 shadow-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 dark:bg-input/30",
         className,
       )}
     >
@@ -102,7 +103,7 @@ export function TagInput({
         autoCorrect="off"
         aria-describedby={ariaDescribedBy}
         spellCheck={false}
-        className="flex-1 min-w-[80px] bg-transparent outline-none text-sm placeholder:text-muted-foreground"
+        className="flex-1 min-w-[80px] bg-transparent outline-none text-base md:text-sm placeholder:text-placeholder"
       />
     </div>
   );

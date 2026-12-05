@@ -14,6 +14,8 @@ every commit since the release before it.
 
 ### Changed
 
+- **Forms are easier to read.** The connection form is split into sections (Organize, Advanced, Session, Terminal), and the explanation of an option moved from a paragraph under the field to a **?** beside its label: hover it, or reach it with Tab. A screen reader still hears it with the field. The Tags field lost its hint: its placeholder says how to add one. The snippet form does the same for its `{{variable}}` syntax.
+- **Example text in an empty field is dimmer**, so it no longer reads like a value you typed (dark theme: from 6.8:1 to 4.6:1 against the field, with typed text at 12.6:1). The Tags field has the same look as every other field.
 - **A refused save shows what to fix.** The connection and credential forms
   scroll to the first field that needs fixing and focus it, and the form's
   message now sits above the Save button instead of at the end of the form.

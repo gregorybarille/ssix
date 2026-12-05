@@ -1,5 +1,5 @@
 import { keepaliveSecondsError, parseKeepaliveSeconds } from "@/lib/reconnect";
-import { Label } from "../ui/label";
+import { FieldLabel, FormSection } from "../ui/field-help";
 import { OptionalNumberInput } from "../ui/number-input";
 import type { ConnectionFormSectionProps } from "./advanced";
 import { ChoiceSelect } from "./ChoiceSelect";
@@ -51,17 +51,19 @@ function OverrideSelect({
  */
 export function SessionOptions({ advanced, onChange }: ConnectionFormSectionProps) {
   return (
-    <div className="space-y-3" role="group" aria-labelledby="session-options-heading">
-      <div className="space-y-1">
-        <h3 id="session-options-heading" className="text-sm font-medium">
-          Session
-        </h3>
-        <p className="text-xs text-muted-foreground">
-          For shell sessions (direct and jump host). Port forwards do not use these.
-        </p>
-      </div>
+    <FormSection
+      id="session-options-heading"
+      title="Session"
+      help="For shell sessions (direct and jump host). Port forwards do not use these."
+    >
       <div className="space-y-2">
-        <Label htmlFor="keepalive_interval">Keepalive interval (seconds)</Label>
+        <FieldLabel
+          htmlFor="keepalive_interval"
+          helpId="keepalive_interval-hint"
+          help="0 turns keepalives off for this connection, so a dead connection can go unnoticed for a long time."
+        >
+          Keepalive interval (seconds)
+        </FieldLabel>
         <OptionalNumberInput
           id="keepalive_interval"
           min={0}
@@ -75,10 +77,6 @@ export function SessionOptions({ advanced, onChange }: ConnectionFormSectionProp
           aria-describedby="keepalive_interval-hint"
           data-testid="connection-form-keepalive"
         />
-        <p id="keepalive_interval-hint" className="text-xs text-muted-foreground">
-          0 turns keepalives off for this connection, so a dead connection can
-          go unnoticed for a long time.
-        </p>
       </div>
       <div className="grid grid-cols-2 gap-3">
         <OverrideSelect
@@ -96,6 +94,6 @@ export function SessionOptions({ advanced, onChange }: ConnectionFormSectionProp
           onChange={(log_session) => onChange({ log_session })}
         />
       </div>
-    </div>
+    </FormSection>
   );
 }

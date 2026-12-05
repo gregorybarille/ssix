@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import type { Snippet, SnippetInput } from "@/types";
+import { FieldLabel } from "./ui/field-help";
 import { Label } from "./ui/label";
 import { TagInput } from "./ui/tag-input";
 import { Textarea } from "./ui/textarea";
@@ -85,7 +86,19 @@ export function SnippetForm({
         }}
       />
       <div className="space-y-2">
-        <Label htmlFor="snippet-command">Command *</Label>
+        <FieldLabel
+          htmlFor="snippet-command"
+          helpId="snippet-command-hint"
+          help={
+            <>
+          Write <code>{"{{name}}"}</code> for a value to ask for when you paste it,{" "}
+          <code>{"\\{{name}}"}</code> to keep those braces as they are, and{" "}
+          <code>{"\\\\{{name}}"}</code> for a backslash before the value.
+            </>
+          }
+        >
+          Command *
+        </FieldLabel>
         <Textarea
           id="snippet-command"
           className="min-h-32 text-xs"
@@ -109,11 +122,6 @@ export function SnippetForm({
             {fieldErrors.command}
           </p>
         )}
-        <p id="snippet-command-hint" className="text-xs text-muted-foreground">
-          Write <code>{"{{name}}"}</code> for a value to ask for when you paste it,{" "}
-          <code>{"\\{{name}}"}</code> to keep those braces as they are, and{" "}
-          <code>{"\\\\{{name}}"}</code> for a backslash before the value.
-        </p>
         {variables.length > 0 && (
           <p className="text-xs text-muted-foreground" data-testid="snippet-form-variables">
             Asks for: <span className="font-mono">{variables.join(", ")}</span>

@@ -44,6 +44,7 @@
   --color-muted: hsl(var(--muted));
   --color-muted-foreground: hsl(var(--muted-foreground));
   --color-muted-foreground-soft: hsl(var(--muted-foreground-soft));
+  --color-placeholder: hsl(var(--placeholder));
 
   --color-accent: hsl(var(--accent));
   --color-accent-foreground: hsl(var(--accent-foreground));
@@ -155,6 +156,13 @@
      * yields ~5.0:1 contrast.
      */
     --muted-foreground-soft: 215 14% 66%;
+    /*
+     * Example text in an empty field. It must not pass for a typed value
+     * (foreground, ~12.5:1 on a field), so it sits just above WCAG AA:
+     * ~4.6:1 on a field in a panel. `muted-foreground` was ~6.8:1 there,
+     * too close to a value to tell the two apart.
+     */
+    --placeholder: 215 12% 61%;
     --accent: 215 16% 24%;
     --accent-foreground: 210 20% 98%;
     /*
@@ -211,6 +219,8 @@
      * and only achieved ~2.7:1 — failing WCAG AA.
      */
     --muted-foreground-soft: 215 16% 38%;
+    /* Light theme: ~4.75:1 on white, against ~20:1 for a typed value. */
+    --placeholder: 215.4 16.3% 46.9%;
     --accent: 210 40% 96.1%;
     --accent-foreground: 222.2 47.4% 11.2%;
     --destructive: 0 72% 51%;

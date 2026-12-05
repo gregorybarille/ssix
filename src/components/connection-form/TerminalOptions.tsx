@@ -1,6 +1,7 @@
 import { isKnownColorScheme, TERMINAL_PALETTES } from "@/lib/terminalTheme";
 import { FONT_FAMILIES, FONT_SIZES } from "@/types";
 import type { ConnectionFormSectionProps } from "./advanced";
+import { FormSection } from "../ui/field-help";
 import { ChoiceSelect, type Choice } from "./ChoiceSelect";
 
 /** The choice that clears an override. */
@@ -38,15 +39,11 @@ export function TerminalOptions({ advanced, onChange }: ConnectionFormSectionPro
     colorScheme !== DEFAULT_CHOICE && !isKnownColorScheme(colorScheme) ? colorScheme : null;
 
   return (
-    <div className="space-y-3" role="group" aria-labelledby="terminal-options-heading">
-      <div className="space-y-1">
-        <h3 id="terminal-options-heading" className="text-sm font-medium">
-          Terminal
-        </h3>
-        <p className="text-xs text-muted-foreground">
-          For shell sessions. Saving applies these to this connection&apos;s open terminals at once.
-        </p>
-      </div>
+    <FormSection
+      id="terminal-options-heading"
+      title="Terminal"
+      help="For shell sessions. Saving applies these to this connection's open terminals at once."
+    >
       <div className="grid grid-cols-2 gap-3">
         <ChoiceSelect
           id="terminal_font_family"
@@ -99,6 +96,6 @@ export function TerminalOptions({ advanced, onChange }: ConnectionFormSectionPro
         }
         onChange={(choice) => onChange({ color_scheme: overrideText(choice) })}
       />
-    </div>
+    </FormSection>
   );
 }

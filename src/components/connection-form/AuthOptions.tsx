@@ -1,4 +1,5 @@
 import { Checkbox } from "@/components/ui/checkbox";
+import { FieldHelp } from "@/components/ui/field-help";
 import { Label } from "@/components/ui/label";
 import { isForwardType } from "@/lib/sshTerms";
 import type { ConnectionType } from "@/types";
@@ -14,7 +15,6 @@ export function AuthOptions({ advanced, onChange, connectionType }: AuthOptionsP
   if (connectionType && isForwardType(connectionType)) return null;
 
   return (
-    <div className="space-y-2">
       <div className="flex items-center gap-2">
         <Checkbox
           id="agent-forwarding"
@@ -26,13 +26,12 @@ export function AuthOptions({ advanced, onChange, connectionType }: AuthOptionsP
         <Label htmlFor="agent-forwarding">
           Forward SSH agent (<code>ssh -A</code>)
         </Label>
-      </div>
-      <p id="agent-forwarding-hint" className="text-xs text-muted-foreground">
+        <FieldHelp id="agent-forwarding-hint" label="agent forwarding">
         Lets commands on the server use the keys in your local SSH agent while you are
         connected, for example to reach the next host. Anyone with root on that server can use
         them too, so enable it only for servers you trust. The keys themselves stay on this
         computer. Not available on Windows.
-      </p>
-    </div>
+        </FieldHelp>
+      </div>
   );
 }
