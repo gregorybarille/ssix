@@ -75,6 +75,20 @@ describe("SettingsPanel", () => {
     );
   });
 
+  it("keeps warnings in sight: secrets in a session log, commands exported by Git Sync", () => {
+    render(<SettingsPanel settings={defaults} onSave={vi.fn()} />);
+    const secret = screen.getByText(/including any secret it echoes/);
+    expect(secret).not.toHaveClass("sr-only");
+    expect(screen.getByRole("switch", { name: /log session output/i })).toHaveAccessibleDescription(
+      /including any secret it echoes/,
+    );
+    const exported = screen.getByText(/exported as\s+written/);
+    expect(exported).not.toHaveClass("sr-only");
+    expect(screen.getByRole("group", { name: /^git sync$/i })).toHaveAccessibleDescription(
+      /exported as\s+written/,
+    );
+  });
+
   it("keeps explanations behind a ? that still describes the field", () => {
     render(<SettingsPanel settings={defaults} onSave={vi.fn()} />);
     const keepalive = screen.getByRole("spinbutton", { name: /keepalive interval/i });
