@@ -33,6 +33,8 @@ every commit since the release before it.
 
 ### Fixed
 
+- A double-click on a connection's Connect button opens one session, not
+  two, as a double-click on the row already did.
 - Starting a second SSIX no longer removes an edit-in-place copy that another
   running SSIX still has open, however long it has been open. An edit not yet
   uploaded could be lost.

@@ -44,7 +44,7 @@ export const ConnectionList = memo(function ConnectionList({
   });
 
   const actions = useStableRowActions({ onEdit, onDelete, onClone, onConnect, onScp, onBrowse });
-  const { onRowContextMenu, onRowKeyDown, onRowMenuButton, menu } = useConnectionRowMenu(credentials, actions);
+  const { onRowContextMenu, onRowKeyDown, onRowMenuButton, menuButtonOpenFor, menu } = useConnectionRowMenu(credentials, actions);
 
   if (connections.length === 0) {
     return (
@@ -73,6 +73,7 @@ export const ConnectionList = memo(function ConnectionList({
             onRowContextMenu={onRowContextMenu}
             onRowKeyDown={onRowKeyDown}
             onRowMenuButton={onRowMenuButton}
+            menuOpen={menuButtonOpenFor === conn.id}
             conn={conn}
             credentials={credentials}
             tile={isTile}

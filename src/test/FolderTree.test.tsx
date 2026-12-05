@@ -209,6 +209,19 @@ describe("rows keep what rows have elsewhere", () => {
     ]);
   });
 
+  it("gives focus back to the row, not to its ⋯ out of the tab order", async () => {
+    show();
+    const more = within(connectionRow("loose")!).getByRole("button", {
+      name: "More actions for loose",
+    });
+    fireEvent.mouseDown(more);
+    fireEvent.click(more, { detail: 1 });
+    await act(() => Promise.resolve());
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    await act(() => Promise.resolve());
+    expect(document.activeElement).toBe(connectionRow("loose"));
+  });
+
   it("has the context menu, with Browse files, and adds the move", () => {
     show();
     fireEvent.contextMenu(connectionRow("top")!);

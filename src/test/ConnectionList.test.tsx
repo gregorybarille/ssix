@@ -427,4 +427,74 @@ describe("ConnectionList", () => {
     fireEvent.click(screen.getByRole("button", { name: "More actions for jump-dev" }), { detail: 0 });
     expect(screen.getByRole("menu", { name: "Actions for jump-dev" })).toBeInTheDocument();
   });
+
+  describe("after the review of the ⋯ menu", () => {
+    function renderAll(onConnect = vi.fn()) {
+      render(
+        <ConnectionList
+          connections={mockConnections}
+          credentials={[]}
+          onEdit={vi.fn()}
+          onDelete={vi.fn()}
+          onClone={vi.fn()}
+          onConnect={onConnect}
+        />
+      );
+      return onConnect;
+    }
+    const more = (name: string) => screen.getByRole("button", { name: `More actions for ${name}` });
+    const press = (button: HTMLElement) => {
+      fireEvent.mouseDown(button);
+      fireEvent.mouseUp(button);
+      fireEvent.click(button, { detail: 1 });
+    };
+
+    it("opens one session for a double-click on Connect", () => {
+      const onConnect = renderAll();
+      const connect = screen.getByRole("button", { name: "Connect to prod-server" });
+      fireEvent.click(connect, { detail: 1 });
+      fireEvent.click(connect, { detail: 2 });
+      expect(onConnect).toHaveBeenCalledTimes(1);
+    });
+
+    it("forgets a press released off ⋯, so a later pointer click opens", async () => {
+      renderAll();
+      press(more("prod-server"));
+      fireEvent.mouseDown(more("prod-server"));
+      fireEvent.mouseUp(document.body);
+      expect(screen.queryByRole("menu")).toBeNull();
+      await act(() => new Promise((resolve) => setTimeout(resolve)));
+      fireEvent.click(more("prod-server"), { detail: 1 });
+      expect(screen.getByRole("menu", { name: "Actions for prod-server" })).toBeInTheDocument();
+    });
+
+    it("opens under ⋯ at the first press when the row's menu came from a right click", () => {
+      renderAll();
+      fireEvent.contextMenu(screen.getByTestId("connection-row-1"));
+      press(more("prod-server"));
+      expect(screen.getByRole("menu", { name: "Actions for prod-server" })).toBeInTheDocument();
+    });
+
+    it("gives focus back to the ⋯ it was opened from, though a click did not focus it", async () => {
+      renderAll();
+      press(more("jump-dev"));
+      await act(() => Promise.resolve());
+      fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+      await act(() => Promise.resolve());
+      expect(document.activeElement).toBe(more("jump-dev"));
+    });
+
+    it("says whether its menu is open", () => {
+      renderAll();
+      expect(more("prod-server")).toHaveAttribute("aria-expanded", "false");
+      press(more("prod-server"));
+      expect(more("prod-server")).toHaveAttribute("aria-expanded", "true");
+      expect(more("jump-dev")).toHaveAttribute("aria-expanded", "false");
+      press(more("prod-server"));
+      expect(more("prod-server")).toHaveAttribute("aria-expanded", "false");
+      // A right click's menu is not the button's.
+      fireEvent.contextMenu(screen.getByTestId("connection-row-1"));
+      expect(more("prod-server")).toHaveAttribute("aria-expanded", "false");
+    });
+  });
 });

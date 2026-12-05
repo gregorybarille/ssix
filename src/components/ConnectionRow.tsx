@@ -13,7 +13,6 @@ import {
   FolderInput,
   FolderOpen,
   Server,
-  Terminal as TerminalIcon,
   Trash2,
 } from "lucide-react";
 import { KIND_LABELS, forwardEndpoint, isForwardConnection } from "@/lib/sshTerms";
@@ -77,14 +76,6 @@ function TagBadges({ tags }: { tags?: string[] }) {
 
 const ACTION_BUTTON = "h-7 w-7";
 
-/** Stops the row's own click (activate) from firing for an action button. */
-function stop<T>(fn: (arg: T) => void, arg: T) {
-  return (e: React.MouseEvent) => {
-    e.stopPropagation();
-    fn(arg);
-  };
-}
-
 /** What a connection's row and its context menu can do. */
 export interface ConnectionRowActions {
   onEdit: (connection: Connection) => void;
@@ -105,10 +96,12 @@ function RowActions({
   conn,
   onConnect,
   onMenuButton,
+  menuOpen,
   tabIndex,
 }: {
   conn: Connection;
   onConnect?: (connection: Connection) => void;
+  menuOpen: boolean;
   onMenuButton: (conn: Connection, button: HTMLElement, phase: "press" | "click" | "key") => void;
   tabIndex?: number;
 }) {
@@ -119,7 +112,11 @@ function RowActions({
         <Button
           {...button}
           className={cn(ACTION_BUTTON, "text-green-500 hover:text-green-600")}
-          onClick={stop(onConnect, conn)}
+          onClick={(e) => {
+            e.stopPropagation();
+            // The second click of a double-click must not open a second session.
+            if (e.detail <= 1) onConnect(conn);
+          }}
           aria-label={`Connect to ${conn.name}`}
           data-testid={`connect-button-${conn.id}`}
         >
@@ -138,6 +135,7 @@ function RowActions({
         }}
         aria-label={`More actions for ${conn.name}`}
         aria-haspopup="menu"
+        aria-expanded={menuOpen}
         data-testid={`connection-more-${conn.id}`}
       >
         <Ellipsis className="h-3.5 w-3.5" aria-hidden="true" />
@@ -155,7 +153,7 @@ function rowMenuItems(
   if (onConnect) {
     items.push({
       label: "Connect",
-      icon: <TerminalIcon className="h-3.5 w-3.5" />,
+      icon: <Cable className="h-3.5 w-3.5" />,
       onClick: () => onConnect(conn),
     });
   }
@@ -231,6 +229,7 @@ export function useConnectionRowMenu(credentials: Credential[], actions: Connect
 
   const onRowContextMenu = useLatestCallback((conn: Connection, e: React.MouseEvent) => {
     setCtxConn(conn);
+    setMenuButton(null);
     ctx.open(e);
   });
   const onRowKeyDown = useLatestCallback(
@@ -242,24 +241,38 @@ export function useConnectionRowMenu(credentials: Credential[], actions: Connect
         e.preventDefault();
         e.stopPropagation();
         setCtxConn(conn);
+        setMenuButton(null);
         ctx.openAt(e.currentTarget);
       }
     },
   );
 
-  // Whether the press that leads to this click found the row's own menu open:
-  // the press itself closes the menu (outside press), and the click must not reopen it.
+  // The ⋯ button the open menu hangs from, if it was opened from one.
+  const [menuButton, setMenuButton] = React.useState<HTMLElement | null>(null);
+  // Whether the press that leads to this click found that button's menu open:
+  // the press itself closes the menu (outside press), and the click must not
+  // reopen it. Only good for the click of that same press.
   const pressedOpen = React.useRef(false);
   const onRowMenuButton = useLatestCallback(
     (conn: Connection, button: HTMLElement, phase: "press" | "click" | "key") => {
       if (phase === "press") {
-        pressedOpen.current = !!ctx.state && ctxConn?.id === conn.id;
+        pressedOpen.current = !!ctx.state && menuButton === button;
+        if (pressedOpen.current) {
+          // A click comes right after its mouseup, in the same task; a press
+          // released elsewhere has none, so forget it once that task is over.
+          window.addEventListener(
+            "mouseup",
+            () => setTimeout(() => (pressedOpen.current = false)),
+            { once: true },
+          );
+        }
         return;
       }
       const wasOpen = pressedOpen.current && phase === "click";
       pressedOpen.current = false;
       if (wasOpen) return;
       setCtxConn(conn);
+      setMenuButton(button);
       ctx.openAt(button);
     },
   );
@@ -273,13 +286,23 @@ export function useConnectionRowMenu(credentials: Credential[], actions: Connect
         onClose={() => {
           ctx.close();
           setCtxConn(null);
+          setMenuButton(null);
         }}
         ariaLabel={`Actions for ${ctxConn.name}`}
+        // macOS WebKit does not focus a button on click, so name it; in a
+        // one-tab-stop layout ⋯ is out of the tab order, so its row instead.
+        restoreFocusTo={
+          menuButton && menuButton.tabIndex < 0
+            ? menuButton.closest<HTMLElement>("[data-roving-index]")
+            : menuButton
+        }
         items={rowMenuItems(ctxConn, credentials, actions)}
       />
     ) : null;
 
-  return { onRowContextMenu, onRowKeyDown, onRowMenuButton, menu };
+  // The connection whose ⋯ button has its menu open, for `aria-expanded`.
+  const menuButtonOpenFor = ctx.state && menuButton ? (ctxConn?.id ?? null) : null;
+  return { onRowContextMenu, onRowKeyDown, onRowMenuButton, menuButtonOpenFor, menu };
 }
 
 /**
@@ -323,6 +346,8 @@ interface ConnectionRowProps extends Omit<React.ComponentProps<"div">, "onClick"
   onRowKeyDown: (conn: Connection, e: React.KeyboardEvent<HTMLElement>) => void;
   /** The row's "More actions" button: opens the same menu, under it. */
   onRowMenuButton: (conn: Connection, button: HTMLElement, phase: "press" | "click" | "key") => void;
+  /** This row's ⋯ menu is open (from `menuButtonOpenFor`). */
+  menuOpen?: boolean;
   /** A press on the row, for a layout that can drag it. */
   onRowPointerDown?: (conn: Connection, e: React.PointerEvent<HTMLElement>) => void;
   /**
@@ -348,6 +373,7 @@ export const ConnectionRow = React.memo(function ConnectionRow({
   onRowContextMenu,
   onRowKeyDown,
   onRowMenuButton,
+  menuOpen = false,
   onRowPointerDown,
   actionTabIndex,
   className,
@@ -407,6 +433,7 @@ export const ConnectionRow = React.memo(function ConnectionRow({
               conn={conn}
               onConnect={actions.onConnect}
               onMenuButton={onRowMenuButton}
+              menuOpen={menuOpen}
               tabIndex={actionTabIndex}
             />
           </div>
@@ -435,6 +462,7 @@ export const ConnectionRow = React.memo(function ConnectionRow({
               conn={conn}
               onConnect={actions.onConnect}
               onMenuButton={onRowMenuButton}
+              menuOpen={menuOpen}
               tabIndex={actionTabIndex}
             />
           </div>
