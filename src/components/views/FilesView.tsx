@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { FolderOpen, Unplug } from "lucide-react";
+import { FolderOpen, Square } from "lucide-react";
 import { Button } from "../ui/button";
 import { EmptyState } from "../ui/EmptyState";
 import { ErrorBanner } from "../ui/error-banner";
@@ -187,7 +187,7 @@ export function FilesView() {
           title="Disconnect"
           data-testid="files-disconnect"
         >
-          <Unplug className="h-4 w-4" aria-hidden="true" />
+          <Square className="h-4 w-4" aria-hidden="true" />
         </Button>
       </div>
       {connectError && <ConnectFailure error={connectError} />}

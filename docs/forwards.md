@@ -71,7 +71,7 @@ refused port, an unknown name and an unreachable host all reply `0x05`.
 | Error connecting (red) | It never started; the details say why. When the SSH server's host key has changed, they show the new fingerprint and **Trust new host key**, which trusts it and starts the forward again (see [Host Key Has Changed](troubleshooting.md#host-key-has-changed)) |
 | Connection lost (red) | It ran and then ended on its own; the details say why |
 
-A forward that is not running shows the cable button (**Connect**); a running one shows the unplugged one (**Disconnect**), which asks first because it drops every client.
+A forward that is not running shows the play button (**Connect**). A running one shows the stop button (**Disconnect**), which asks first because it drops every client. A connecting one shows a spinner and a ✕ button (**Cancel**), so it never looks like either.
 
 A running forward's row also shows its speed each way, measured over about a
 second. Up is what goes to the SSH server and down is what comes from it, for

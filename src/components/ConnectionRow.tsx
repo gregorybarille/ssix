@@ -1,7 +1,6 @@
 import React from "react";
 import { useLatestCallback } from "@/hooks/useLatestCallback";
 import {
-  ArrowRightLeft,
   ArrowUpDown,
   Cable,
   ChevronRight,
@@ -12,6 +11,7 @@ import {
   Ellipsis,
   FolderInput,
   FolderOpen,
+  Play,
   Server,
   Trash2,
 } from "lucide-react";
@@ -26,7 +26,7 @@ import { ContextMenu, isContextMenuKey, useContextMenu, type ContextMenuItem } f
 
 function ConnIcon({ conn, className }: { conn: Connection; className?: string }) {
   const cls = cn("h-5 w-5 text-muted-foreground", className);
-  if (isForwardConnection(conn)) return <ArrowRightLeft className={cls} aria-hidden="true" />;
+  if (isForwardConnection(conn)) return <Cable className={cls} aria-hidden="true" />;
   if (conn.type === "jump_shell") return <CornerDownRight className={cls} aria-hidden="true" />;
   return <Server className={cls} aria-hidden="true" />;
 }
@@ -120,7 +120,7 @@ function RowActions({
           aria-label={`Connect to ${conn.name}`}
           data-testid={`connect-button-${conn.id}`}
         >
-          <Cable className="h-3.5 w-3.5" aria-hidden="true" />
+          <Play className="h-3.5 w-3.5" aria-hidden="true" />
         </Button>
       )}
       <Button
@@ -153,7 +153,7 @@ function rowMenuItems(
   if (onConnect) {
     items.push({
       label: "Connect",
-      icon: <Cable className="h-3.5 w-3.5" />,
+      icon: <Play className="h-3.5 w-3.5" />,
       onClick: () => onConnect(conn),
     });
   }
