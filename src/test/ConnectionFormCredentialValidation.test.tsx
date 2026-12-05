@@ -89,7 +89,7 @@ describe("ConnectionForm credential validation", () => {
     fireEvent.change(screen.getByLabelText(/connection name/i), { target: { value: "pf" } });
     fireEvent.change(screen.getByLabelText(/ssh server host/i), { target: { value: "gw" } });
     fireEvent.change(screen.getByLabelText(/remote host/i), { target: { value: "db" } });
-    fireEvent.change(screen.getByLabelText(/local port/i), { target: { value: "15432" } });
+    fireEvent.change(screen.getByRole("textbox", { name: /local port/i }), { target: { value: "15432" } });
     chooseSelectValue(screen.getByRole("combobox", { name: /ssh server credential/i }), "c1");
     submit();
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));

@@ -169,6 +169,11 @@ describe("Host-key verification", () => {
       beforeSave: async () => {
         const alias = await browser.$(sel.connectionFormHostKeyAlias);
         await alias.scrollIntoView({ block: "center" });
+        // The explanation is behind the "?" beside the label, not under the field.
+        await click(sel.fieldHelp("Host Key Alias"));
+        const help = await browser.$(sel.fieldHelpText);
+        await help.waitForExist({ timeout: 5_000 });
+        expect(await help.getText()).toContain("HostKeyAlias");
         // Refused like a host name, under the field, before anything is saved.
         await fill(sel.connectionFormHostKeyAlias, "alias 10");
         await click(sel.connectionFormSubmit);

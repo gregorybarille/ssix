@@ -14,6 +14,7 @@ import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { PasswordInput } from "./ui/password-input";
 import { Label } from "./ui/label";
+import { FieldHelp, FieldLabel, FormSection } from "./ui/field-help";
 import {
   Dialog,
   DialogContent,
@@ -1204,6 +1205,7 @@ export function ConnectionForm({
         </div>
       )}
 
+      <FormSection id="conn-organize-heading" title="Organize">
       <div className="space-y-2">
         <Label htmlFor="tags">Tags</Label>
         <TagInput
@@ -1216,12 +1218,9 @@ export function ConnectionForm({
             clearFieldError("tags");
           }}
           placeholder="Press Enter or comma to add a tag"
-          aria-describedby={fieldErrors.tags ? "tags-error" : "tags-hint"}
+          aria-describedby={fieldErrors.tags ? "tags-error" : undefined}
         />
         <FieldError id="tags-error" message={fieldErrors.tags} />
-        <p id="tags-hint" className="text-xs text-muted-foreground">
-          Used for filtering — matches in the Connections search box.
-        </p>
       </div>
 
       {showsFolder && (
@@ -1233,9 +1232,14 @@ export function ConnectionForm({
       )}
 
       <div className="space-y-2">
-        <h3 id="conn-color-heading" className="text-sm font-medium">
-          Color
-        </h3>
+        <div className="flex items-center gap-1.5">
+          <h3 id="conn-color-heading" className="text-sm font-medium">
+            Color
+          </h3>
+          <FieldHelp id="conn-color-help" label="Color">
+            Marks this connection&apos;s terminal tabs.
+          </FieldHelp>
+        </div>
         <RadioGroup
           aria-labelledby="conn-color-heading"
           value={form.color ?? "__none__"}
@@ -1269,13 +1273,24 @@ export function ConnectionForm({
             />
           ))}
         </RadioGroup>
-        <p id="conn-color-help" className="text-xs text-muted-foreground-soft">
-          Used as the terminal-tab accent.
-        </p>
       </div>
+      </FormSection>
+
+      <FormSection id="conn-advanced-heading" title="Advanced">
 
       <div className="space-y-2">
-        <Label htmlFor="extra_args">Additional SSH Arguments</Label>
+        <FieldLabel
+          htmlFor="extra_args"
+          helpId="extra_args-hint"
+          help={
+            <>
+              Extra flags for the SSH session, such as <code>-C</code> for compression.
+              Unknown flags are ignored.
+            </>
+          }
+        >
+          Additional SSH Arguments
+        </FieldLabel>
         <Input
           id="extra_args"
           data-testid="connection-form-extra-args"
@@ -1293,15 +1308,32 @@ export function ConnectionForm({
           message={fieldErrors.extra_args}
           testId="connection-form-extra-args-error"
         />
-        <p id="extra_args-hint" className="text-xs text-muted-foreground">
-          Pass extra flags to the SSH session (e.g. <code>-C</code> to enable
-          compression). Unknown flags are ignored.
-        </p>
       </div>
 
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-2">
-          <Label htmlFor="proxy_command">Proxy Command</Label>
+          <FieldLabel
+            htmlFor="proxy_command"
+            helpId="proxy_command-hint"
+            help={
+              <>
+                Like <code>ProxyCommand</code> in <code>ssh_config</code>: SSIX runs this
+                command and talks SSH over its input and output instead of opening a
+                TCP connection to the {isTwoHop ? terms.hop.toLowerCase() : "host"}.{" "}
+                <code>%h</code>, <code>%p</code> and <code>%r</code> stand for its host,
+                port and user.
+                {isWindows && (
+                  <>
+                    {" "}
+                    <strong>Through WSL</strong> connects from inside your WSL
+                    distribution (it needs <code>nc</code> there).
+                  </>
+                )}
+              </>
+            }
+          >
+            Proxy Command
+          </FieldLabel>
           {isWindows && (
             <Button
               type="button"
@@ -1334,24 +1366,24 @@ export function ConnectionForm({
           message={fieldErrors.proxy_command}
           testId="connection-form-proxy-command-error"
         />
-        <p id="proxy_command-hint" className="text-xs text-muted-foreground">
-          Like <code>ProxyCommand</code> in <code>ssh_config</code>: SSIX runs this
-          command and talks SSH over its input and output instead of opening a
-          TCP connection to the {isTwoHop ? terms.hop.toLowerCase() : "host"}.{" "}
-          <code>%h</code>, <code>%p</code> and <code>%r</code> stand for its host,
-          port and user.
-          {isWindows && (
-            <>
-              {" "}
-              <strong>Through WSL</strong> connects from inside your WSL
-              distribution (it needs <code>nc</code> there).
-            </>
-          )}
-        </p>
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor="host_key_alias">Host Key Alias</Label>
+        <FieldLabel
+          htmlFor="host_key_alias"
+          helpId="host_key_alias-hint"
+          help={
+            <>
+          Like <code>HostKeyAlias</code> in <code>ssh_config</code>: the name the{" "}
+          {isForwardType(connectionType) ? "SSH server" : isTwoHop ? "target" : "host"}&apos;s key
+          is recorded under, in place of its address. Give each server its own when two of them
+          share an address, for example behind different jump hosts, so one is not taken for the
+          other with a changed key. Empty uses the address.
+            </>
+          }
+        >
+          Host Key Alias
+        </FieldLabel>
         <Input
           id="host_key_alias"
           data-testid="connection-form-host-key-alias"
@@ -1369,17 +1401,16 @@ export function ConnectionForm({
           message={fieldErrors.host_key_alias}
           testId="connection-form-host-key-alias-error"
         />
-        <p id="host_key_alias-hint" className="text-xs text-muted-foreground">
-          Like <code>HostKeyAlias</code> in <code>ssh_config</code>: the name the{" "}
-          {isForwardType(connectionType) ? "SSH server" : isTwoHop ? "target" : "host"}&apos;s key
-          is recorded under, in place of its address. Give each server its own when two of them
-          share an address, for example behind different jump hosts, so one is not taken for the
-          other with a changed key. Empty uses the address.
-        </p>
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor="login_command">Login Command</Label>
+        <FieldLabel
+          htmlFor="login_command"
+          helpId="login_command-hint"
+          help="Runs after login, for example to switch user."
+        >
+          Login Command
+        </FieldLabel>
         <Input
           id="login_command"
           data-testid="connection-form-login-command"
@@ -1388,13 +1419,16 @@ export function ConnectionForm({
           onChange={(e) => setForm({ ...form, login_command: e.target.value })}
           aria-describedby="login_command-hint"
         />
-        <p id="login_command-hint" className="text-xs text-muted-foreground">
-          Runs after login. Useful for switching users or bootstrapping a shell.
-        </p>
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor="remote_path">Remote Path</Label>
+        <FieldLabel
+          htmlFor="remote_path"
+          helpId="remote_path-hint"
+          help="Where shells start, and the base path of SCP transfers."
+        >
+          Remote Path
+        </FieldLabel>
         <Input
           id="remote_path"
           data-testid="connection-form-remote-path"
@@ -1403,13 +1437,23 @@ export function ConnectionForm({
           onChange={(e) => setForm({ ...form, remote_path: e.target.value })}
           aria-describedby="remote_path-hint"
         />
-        <p id="remote_path-hint" className="text-xs text-muted-foreground">
-          Preferred starting directory for shells and default base path for SCP transfers.
-        </p>
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor="verbosity">Verbosity Level</Label>
+        <FieldLabel
+          htmlFor="verbosity"
+          helpId="verbosity-hint"
+          help={
+            <>
+          Like <code>ssh -v</code>: each level adds debug lines to the Logs view.
+          -v shows the connection steps (key exchange, host key, authentication,
+          channels), -vv adds the negotiated ciphers, MACs and compression, and
+          -vvv the algorithms SSIX offers and how long each step took.
+            </>
+          }
+        >
+          Verbosity Level
+        </FieldLabel>
         <Select
           value={String(form.verbosity ?? 0)}
           onValueChange={(v) => setForm({ ...form, verbosity: Number(v) })}
@@ -1429,16 +1473,11 @@ export function ConnectionForm({
             ))}
           </SelectContent>
         </Select>
-        <p id="verbosity-hint" className="text-xs text-muted-foreground">
-          Like <code>ssh -v</code>: each level adds debug lines to the Logs view.
-          -v shows the connection steps (key exchange, host key, authentication,
-          channels), -vv adds the negotiated ciphers, MACs and compression, and
-          -vvv the algorithms SSIX offers and how long each step took.
-        </p>
       </div>
 
       {/* Per-stream option sections (see connection-form/advanced.ts). */}
       <AuthOptions advanced={advanced} onChange={updateAdvanced} connectionType={connectionType} />
+      </FormSection>
       {/* Keyed like the tags: a refused keepalive text belongs to this opening. */}
       <SessionOptions key={opening} advanced={advanced} onChange={updateAdvanced} />
       <TerminalOptions advanced={advanced} onChange={updateAdvanced} />

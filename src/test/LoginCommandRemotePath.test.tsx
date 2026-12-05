@@ -13,8 +13,8 @@ describe("ConnectionForm startup fields", () => {
       />
     );
 
-    expect(screen.getByLabelText(/login command/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/remote path/i)).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: /login command/i })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: /remote path/i })).toBeInTheDocument();
   });
 
   it("loads login command and remote path from an existing connection", () => {

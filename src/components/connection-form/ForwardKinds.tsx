@@ -3,7 +3,7 @@ import { KIND_FLAGS, KIND_LABELS } from "@/lib/sshTerms";
 import { DEFAULT_BIND_ADDRESS, bindAddressError, isLoopbackAddress } from "@/lib/bindAddress";
 import { FieldError, PortField } from "../ConnectionFormFields";
 import { Input } from "../ui/input";
-import { Label } from "../ui/label";
+import { FieldLabel } from "../ui/field-help";
 
 /** The Type dropdown's options, terminals first, with each kind's `ssh` flag. */
 export const CONNECTION_KIND_CHOICES = (
@@ -45,7 +45,19 @@ function BindAddressField({
     !bind.error && !bindAddressError(bind.value) && !isLoopbackAddress(bind.value);
   return (
     <div className="space-y-2">
-      <Label htmlFor="bind_address">Bind Address</Label>
+      <FieldLabel
+        htmlFor="bind_address"
+        helpId="bind_address-help"
+        help={
+          <>
+            The IP address on this computer to listen on. Empty means{" "}
+            <code>{DEFAULT_BIND_ADDRESS}</code>, reachable from this computer only. Use{" "}
+            <code>0.0.0.0</code> for every network.
+          </>
+        }
+      >
+        Bind Address
+      </FieldLabel>
       <Input
         id="bind_address"
         type="text"
@@ -56,15 +68,7 @@ function BindAddressField({
         aria-invalid={bind.error ? true : undefined}
         aria-describedby={bind.error ? "bind_address-error" : "bind_address-help"}
       />
-      {bind.error ? (
-        <FieldError id="bind_address-error" message={bind.error} />
-      ) : (
-        <p id="bind_address-help" className="text-xs text-muted-foreground">
-          The IP address on this computer to listen on. Empty means{" "}
-          <code>{DEFAULT_BIND_ADDRESS}</code>, reachable from this computer only. Use{" "}
-          <code>0.0.0.0</code> for every network.
-        </p>
-      )}
+      <FieldError id="bind_address-error" message={bind.error} />
       {open && (
         <p
           role="status"

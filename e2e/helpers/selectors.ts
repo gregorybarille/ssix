@@ -98,6 +98,9 @@ export const sel = {
   connectionFormProxyCommand: '[data-testid="connection-form-proxy-command"]',
   connectionFormProxyCommandError: '[data-testid="connection-form-proxy-command-error"]',
   connectionFormHostKeyAlias: '[data-testid="connection-form-host-key-alias"]',
+  /** The "?" beside a field's label, and the explanation it opens. */
+  fieldHelp: (label: string) => `button[aria-label="About ${label}"]`,
+  fieldHelpText: '[data-slot="tooltip-content"]',
   connectionFormHostKeyAliasError: '[data-testid="connection-form-host-key-alias-error"]',
   // Only rendered on Windows.
   connectionFormProxyWsl: '[data-testid="connection-form-proxy-wsl"]',

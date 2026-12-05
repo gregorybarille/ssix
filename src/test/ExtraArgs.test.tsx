@@ -19,7 +19,7 @@ describe("ConnectionForm extra_args", () => {
 
   it("renders an additional SSH arguments input", () => {
     render(<ConnectionForm {...defaultProps} />);
-    expect(screen.getByLabelText(/additional ssh arguments/i)).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: /additional ssh arguments/i })).toBeInTheDocument();
   });
 
   it("opens in the side panel, beside the view", () => {
@@ -57,7 +57,7 @@ describe("ConnectionForm extra_args", () => {
       extra_args: "-C",
     };
     render(<ConnectionForm {...defaultProps} connection={conn} />);
-    const input = screen.getByLabelText(/additional ssh arguments/i) as HTMLInputElement;
+    const input = screen.getByRole("textbox", { name: /additional ssh arguments/i }) as HTMLInputElement;
     expect(input.value).toBe("-C");
   });
 });

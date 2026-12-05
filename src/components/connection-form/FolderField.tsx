@@ -3,7 +3,7 @@ import { knownFolderPaths } from "@/lib/folders";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { FieldError, invalidAria } from "../ConnectionFormFields";
 import { FolderPicker } from "../FolderPicker";
-import { Label } from "../ui/label";
+import { FieldLabel } from "../ui/field-help";
 
 interface FolderFieldProps {
   value: string;
@@ -17,7 +17,13 @@ export function FolderField({ value, onChange, error }: FolderFieldProps) {
   const folders = useMemo(() => knownFolderPaths(connections), [connections]);
   return (
     <div className="space-y-2">
-      <Label htmlFor="folder">Folder</Label>
+      <FieldLabel
+        htmlFor="folder"
+        helpId="folder-hint"
+        help="Choose a folder or type a new path; / nests one inside another. Leave it empty for no folder."
+      >
+        Folder
+      </FieldLabel>
       <FolderPicker
         id="folder"
         placeholder="prod/eu"
@@ -29,10 +35,6 @@ export function FolderField({ value, onChange, error }: FolderFieldProps) {
         {...invalidAria(error, "folder-error")}
       />
       <FieldError id="folder-error" message={error} testId="connection-form-folder-error" />
-      <p id="folder-hint" className="text-xs text-muted-foreground">
-        Choose a folder or type a new path; / nests one inside another. Leave it empty for
-        no folder.
-      </p>
     </div>
   );
 }
