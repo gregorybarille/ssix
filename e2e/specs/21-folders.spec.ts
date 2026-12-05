@@ -32,7 +32,7 @@ import {
   typeIntoTerminal,
   waitForGone,
   waitForTerminalContains,
-  buttonInRow,
+  rowAction,
 } from "../helpers/flows.js";
 import { sel } from "../helpers/selectors.js";
 
@@ -273,8 +273,8 @@ describe("Folders", () => {
       await (await browser.$(sel.folderNoFolder)).waitForExist({ timeout: 10_000 });
       expect(await (await rowOf(TUNNEL)).isExisting()).toBe(false);
 
-      const clone = await (await rowOf(DB)).$(sel.connectionRowCloneButton);
-      expect(await clone.isExisting()).toBe(true);
+      const more = await (await rowOf(DB)).$(sel.connectionRowMoreButton);
+      expect(await more.isExisting()).toBe(true);
     });
 
     it("closes and opens by click, and remembers it", async () => {
@@ -372,7 +372,7 @@ describe("Folders", () => {
 
       // What spec 02 does to reach a row.
       await ensureConnectionRowsLayout();
-      await (await buttonInRow(await rowOf(DB), sel.connectionRowCloneButton)).click();
+      await (await rowAction(await rowOf(DB), sel.connectionRowCloneButton)).click();
       await (await browser.$(sel.connectionForm)).waitForExist({ timeout: 10_000 });
       await click(sel.connectionFormCancel);
       await waitForGone(sel.connectionForm);
@@ -413,7 +413,7 @@ describe("Folders", () => {
     it("cancels a drag with Escape, which goes no further than the drag", async () => {
       const tabs = await showOwnRows();
       // A side panel to close, should Escape get that far.
-      await (await buttonInRow(await rowOf(DB), sel.connectionRowEditButton)).click();
+      await (await rowAction(await rowOf(DB), sel.connectionRowEditButton)).click();
       await (await browser.$(sel.connectionForm)).waitForExist({ timeout: 10_000 });
 
       const start = await grabPoint(sel.connectionRowByName(LOOSE));

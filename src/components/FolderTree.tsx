@@ -334,7 +334,7 @@ export const FolderTree = React.memo(function FolderTree({
     onBrowse,
     onMove: (connection) => setMoving(connection),
   });
-  const { onRowContextMenu, onRowKeyDown, menu: rowMenu } = useConnectionRowMenu(
+  const { onRowContextMenu, onRowKeyDown, onRowMenuButton, menu: rowMenu } = useConnectionRowMenu(
     credentials,
     actions,
   );
@@ -478,6 +478,7 @@ export const FolderTree = React.memo(function FolderTree({
                 {...roving.getItemProps(index)}
                 onRowContextMenu={onRowContextMenu}
                 onRowKeyDown={onRowKeyDown}
+                onRowMenuButton={onRowMenuButton}
                 role="treeitem"
                 aria-level={row.level}
                 aria-posinset={row.posInSet}

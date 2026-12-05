@@ -42,6 +42,7 @@ import {
   navigateTo,
   pickOption,
   rightClick,
+  rowAction,
   saveConnectionForm,
   textContentOf,
   waitForTerminalContains,
@@ -280,10 +281,7 @@ describe("Files view (SFTP)", () => {
     await ensureConnectionRowsLayout();
     const row = await browser.$(sel.connectionRowByName("conn-17-a"));
     await row.waitForExist({ timeout: 10_000 });
-    await row.moveTo();
-    const browse = await row.$(sel.browseFilesButton);
-    await browse.waitForClickable({ timeout: 10_000 });
-    await browse.click();
+    await (await rowAction(row, sel.browseFilesButton)).click();
 
     const status = await browser.$(sel.filesStatus);
     await browser.waitUntil(async () => (await status.getAttribute("data-state")) === "connected", {
@@ -307,11 +305,11 @@ describe("Files view (SFTP)", () => {
 
     // Wherever else a forward is listed, it has no such action either.
     await navigateTo("connections");
-    const browseOnForward = await browser.execute(
-      (button: string) => document.querySelector(`[data-name="forward-17"] ${button}`) !== null,
-      sel.browseFilesButton,
-    );
-    expect(browseOnForward).toBe(false);
+    await ensureConnectionRowsLayout();
+    const forwardInList = await browser.$(sel.connectionRowByName("forward-17"));
+    await rowAction(forwardInList, sel.connectionRowEditButton);
+    expect(await (await browser.$(`[role="menu"] ${sel.browseFilesButton}`)).isExisting()).toBe(false);
+    await browser.keys("Escape");
 
     await backToFiles();
     await click(sel.filesConnectionSelect);

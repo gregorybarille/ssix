@@ -59,7 +59,7 @@ describe("the Connections view's layouts", () => {
   it.each(["list", "tile"] as const)("keeps the row's buttons in the tab order for %s", (layout) => {
     renderView(layout);
     expect(screen.getByTestId("connect-button-a").tabIndex).toBe(0);
-    expect(screen.getByTestId("edit-connection-a").tabIndex).toBe(0);
+    expect(screen.getByTestId("connection-more-a").tabIndex).toBe(0);
   });
 
   it.each(["list", "tile"] as const)("says a search found nothing for %s", async (layout) => {

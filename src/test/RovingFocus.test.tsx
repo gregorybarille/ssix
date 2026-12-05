@@ -123,7 +123,7 @@ describe("ConnectionList keyboard navigation", () => {
       />,
     );
     const items = screen.getAllByRole("listitem");
-    const editButton = items[0].querySelector<HTMLButtonElement>('[aria-label^="Edit"]');
+    const editButton = items[0].querySelector<HTMLButtonElement>('[aria-label^="More actions"]');
     expect(editButton).toBeTruthy();
     editButton!.focus();
     fireEvent.keyDown(editButton!, { key: "Enter" });

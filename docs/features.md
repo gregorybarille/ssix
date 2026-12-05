@@ -601,17 +601,19 @@ go back to "None".
 
 ## Connection List Actions
 
-The **Connect** action (green plug icon) is the primary CTA on every
-connection row and tile and is **always visible** — it does not wait
-for hover, so the action is reachable for keyboard and touch users and
-discoverable on the very first visit. Secondary actions (Transfer
-files, Clone, Edit, Delete) are likewise rendered in their resting
-state at all times: the v2 redesign deliberately removed the
-hover-reveal pattern so users know up-front exactly what is available
-on each row without any discovery cost. Port forwards
-render the Transfer-files (SCP) icon in a disabled state with an
-explanatory `title` tooltip rather than hiding it, so the affordance
-remains predictable across connection kinds.
+Each connection row and tile shows two buttons, always visible (no
+hover reveal, so they work for keyboard and touch users too):
+
+- **Connect** (green cable icon), the one thing a row is for. A click
+  on the row itself does the same.
+- **More actions** (`⋯`), which opens the row's menu under the button:
+  Connect, Edit, Clone, Move to folder… (folder layout), Transfer files,
+  Browse files, Copy SSH command and Delete. It is the same menu as a
+  right click or Shift+F10 on the row; a second press on `⋯` closes it.
+
+Transfer files and Browse files are left out of a port forward's menu,
+since a forward has no shell. Port forwards themselves use the
+two-arrow icon (also in the sidebar), so it never looks like Connect.
 
 ### List Keyboard Navigation
 
@@ -629,9 +631,9 @@ tabindex pattern (via the shared `useRovingFocus` hook in
   **connects** (the Connections tab wires no selection handler, so a
   click on a row opens a shell). On a credential it opens the **Edit**
   form.
-- Action buttons inside a row (Edit / Clone / Delete / Connect / etc.)
-  keep their own focus and their own keyboard semantics — pressing
-  `↵` while focused on **Delete** activates Delete, not row selection.
+- The buttons inside a row (**Connect** and **More actions** `⋯`)
+  keep their own focus and their own keyboard semantics: pressing `↵`
+  on `⋯` opens the row's menu, not row selection.
 - Each row exposes `role="listitem"` inside a `role="list"` container
   with an `aria-label` that includes the connection/credential name and
   any tags, so screen readers announce the row clearly.
@@ -665,8 +667,9 @@ primitive is keyboard-navigable end-to-end:
 
 Wired surfaces today:
 
-- **Connection rows / tiles** — Connect, Edit, Clone, Transfer files
-  (hidden for port forwards), separator, Copy SSH command, separator, Delete
+- **Connection rows / tiles** (also opened by the row's `⋯` button) — Connect, Edit, Clone, Move to folder…
+  (folder layout), Transfer files and Browse files (both hidden for port
+  forwards), separator, Copy SSH command, separator, Delete
   (destructive). "Copy SSH command" builds a portable `ssh` invocation
   from the connection + selected credential via `buildSshCommand` in
   `src/lib/ssh-command.ts` and writes it to the clipboard. Agent forwarding

@@ -26,7 +26,7 @@ import {
   createPasswordCredential,
   createDirectConnection,
   ensureConnectionRowsLayout,
-  buttonInRow,
+  rowAction,
 } from "../helpers/flows.js";
 import { sel } from "../helpers/selectors.js";
 
@@ -69,11 +69,8 @@ describe("SCP upload + download", () => {
     await ensureConnectionRowsLayout();
     const row = await browser.$(sel.connectionRowByName("conn-06-a"));
     await row.waitForExist({ timeout: 10_000 });
-    // SCP button lives in the row's `opacity-0 group-hover` action
-    // cluster, so we have to hover before it becomes interactable.
-    await row.moveTo();
-    // Open SCP dialog via the per-row affordance.
-    await (await buttonInRow(row, '[data-testid^="scp-open-"]')).click();
+    // Open the SCP dialog from the row's ⋯ menu.
+    await (await rowAction(row, '[data-testid^="scp-open-"]')).click();
 
     const dialog = await browser.$(sel.scpDialog);
     await dialog.waitForExist({ timeout: 10_000 });

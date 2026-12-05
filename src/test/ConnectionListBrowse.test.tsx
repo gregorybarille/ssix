@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ConnectionList } from "@/components/ConnectionList";
 import type { Connection } from "@/types";
+import { chooseRowAction, openRowMenu } from "./rowMenu";
 
 const direct: Connection = {
   id: "c1",
@@ -53,21 +54,19 @@ function renderList(onBrowse?: (connection: Connection) => void) {
 }
 
 describe("ConnectionList Browse files action", () => {
-  it("opens a direct or jump host connection, without activating the row", () => {
+  it("opens a direct or jump host connection from the row menu, without activating the row", async () => {
     const onBrowse = vi.fn();
     const { onConnect } = renderList(onBrowse);
-    fireEvent.click(screen.getByRole("button", { name: "Browse files on web" }));
+    await chooseRowAction("web", "Browse files");
     expect(onBrowse).toHaveBeenCalledWith(direct);
-    fireEvent.click(screen.getByTestId("browse-files-j1"));
+    await chooseRowAction("inner", "Browse files");
     expect(onBrowse).toHaveBeenCalledWith(jump);
     expect(onConnect).not.toHaveBeenCalled();
   });
 
   it("is not offered on a forward", () => {
     renderList(vi.fn());
-    expect(screen.queryByTestId("browse-files-f1")).not.toBeInTheDocument();
-    fireEvent.contextMenu(screen.getByTestId("connection-row-f1"));
-    const menu = screen.getByRole("menu");
+    const menu = openRowMenu("tunnel");
     expect(within(menu).queryByRole("menuitem", { name: "Browse files" })).not.toBeInTheDocument();
   });
 
@@ -81,6 +80,7 @@ describe("ConnectionList Browse files action", () => {
 
   it("is left out when the list has no handler", () => {
     renderList();
-    expect(screen.queryByTestId("browse-files-c1")).not.toBeInTheDocument();
+    const menu = openRowMenu("web");
+    expect(within(menu).queryByRole("menuitem", { name: "Browse files" })).not.toBeInTheDocument();
   });
 });

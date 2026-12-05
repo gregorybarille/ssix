@@ -55,6 +55,17 @@ export async function buttonInRow(
   return button;
 }
 
+/** Open a connection row's "More actions" menu and return its item matching `item`. */
+export async function rowAction(
+  row: WebdriverIO.Element,
+  item: string,
+): Promise<WebdriverIO.Element> {
+  await (await buttonInRow(row, sel.connectionRowMoreButton)).click();
+  const entry = await browser.$(`[role="menu"] ${item}`);
+  await entry.waitForClickable({ timeout: 10_000 });
+  return entry;
+}
+
 export async function clickDialogFooterButton(selector: string): Promise<void> {
   const el = await browser.$(selector);
   await el.waitForExist({ timeout: 10_000 });
@@ -249,7 +260,9 @@ export async function ensureConnectionRowsLayout(): Promise<void> {
 export async function openConnectionEditor(name: string): Promise<void> {
   await navigateTo("connections");
   await ensureConnectionRowsLayout();
-  await clickDialogFooterButton(`${sel.connectionRowByName(name)} ${sel.connectionRowEditButton}`);
+  const row = await browser.$(sel.connectionRowByName(name));
+  await row.waitForExist({ timeout: 10_000 });
+  await (await rowAction(row, sel.connectionRowEditButton)).click();
   await (await browser.$(sel.connectionForm)).waitForExist({ timeout: 10_000 });
 }
 
