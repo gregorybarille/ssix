@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Input } from "@/components/ui/input";
 import { FieldLabel } from "@/components/ui/field-help";
@@ -33,6 +33,13 @@ describe("FieldLabel with help", () => {
     expect(await screen.findByRole("tooltip")).toHaveTextContent("Runs this command.");
     await user.click(help);
     expect(screen.getByRole("tooltip")).toBeInTheDocument();
+  });
+
+  // WKWebView does not focus a button on click, so a click must open it by itself.
+  it("opens on a click that moves no focus", async () => {
+    render(<Field />);
+    fireEvent.click(screen.getByRole("button", { name: "About Proxy Command" }));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Runs this command.");
   });
 
   it("is a plain label without help", () => {

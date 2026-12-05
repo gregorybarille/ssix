@@ -22,15 +22,20 @@ interface FieldHelpProps {
  */
 export function FieldHelp({ id, label, children, className }: FieldHelpProps) {
   const button = React.useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = React.useState(false);
   return (
     <>
       <TooltipProvider>
-        <Tooltip>
-          {/* A click keeps the text open: Radix would otherwise close it. */}
+        <Tooltip open={open} onOpenChange={setOpen}>
+          {/* A click opens the text and keeps it open: Radix would close it, and
+              a webview that does not focus a button on click would show nothing. */}
           <TooltipTrigger
             asChild
             onPointerDown={(e) => e.preventDefault()}
-            onClick={(e) => e.preventDefault()}
+            onClick={(e) => {
+              e.preventDefault();
+              setOpen(true);
+            }}
           >
             <button
               ref={button}
