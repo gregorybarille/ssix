@@ -14,6 +14,9 @@ every commit since the release before it.
 
 ### Changed
 
+- **Broadcast input is now "Type in both panes"**, shown only on a split tab, where it does something, with a tooltip saying what it does. While on it reads "Typing in 2 of 2 panes".
+- **Buttons in a row have one width**: every dialog footer and the actions of a terminal that failed to connect (Retry, Edit Connection, Cancel).
+- **Two separate settings no longer share a line**: Auto-reconnect and Session log in the connection form, Frequency and Backups kept in Settings, are stacked. Pairs that are one value (Host and Port, Font and Font size) stay side by side.
 - **Forms are easier to read.** The connection form is split into sections (Organize, Advanced, Session, Terminal), and the explanation of an option moved from a paragraph under the field to a **?** beside its label: hover it, or reach it with Tab. A screen reader still hears it with the field. The Tags field lost its hint: its placeholder says how to add one. The snippet form does the same for its `{{variable}}` syntax.
 - **Example text in an empty field is dimmer**, so it no longer reads like a value you typed (dark theme: from 6.8:1 to 4.6:1 against the field, with typed text at 12.6:1). The Tags field has the same look as every other field.
 - **A refused save shows what to fix.** The connection and credential forms
@@ -34,6 +37,7 @@ every commit since the release before it.
 
 ### Fixed
 
+- The arrows of a number field (Keepalive interval, Backups kept) were black on the dark theme. Native controls now follow the theme.
 - A double-click on a connection's Connect button opens one session, not
   two, as a double-click on the row already did.
 - Starting a second SSIX no longer removes an edit-in-place copy that another

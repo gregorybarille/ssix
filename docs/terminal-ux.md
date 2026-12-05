@@ -133,12 +133,13 @@ A hyperlink with another scheme is not offered as a link at all.
 
 ## Broadcast input
 
-**Broadcast input** in the tab bar sends what you type in one pane of the active
-tab to its other pane too. It belongs to the tab and is off by default. While on,
-the tab has a red frame around its panes and an icon on its tab, and the button
-says how many panes are receiving, as in **Broadcasting to 1 of 2 panes**.
+**Type in both panes** in the tab bar sends what you type in one pane of the active
+tab to its other pane too, for example to run the same command on two servers. It
+belongs to the tab and is off by default. While on, the tab has a red frame around
+its panes and an icon on its tab, and the button says how many panes are
+receiving, as in **Typing in 1 of 2 panes**. Hovering or focusing it explains it.
 
-A tab holds at most two panes, so broadcast takes a split tab.
+A tab holds at most two panes, so the button shows only on a split tab.
 
 **Which panes receive:** those showing a live shell. A pane that is connecting,
 answering a login prompt, reconnecting, stopped, failed, or whose shell ended

@@ -53,16 +53,23 @@ describe("the broadcast toggle", () => {
   it("is off by default, with nothing telling otherwise", () => {
     renderTabs([split([live("a"), live("b")])]);
     expect(toggle()).toHaveAttribute("aria-pressed", "false");
-    expect(toggle()).toHaveTextContent("Broadcast input");
+    expect(toggle()).toHaveTextContent("Type in both panes");
     expect(toggle()).toBeEnabled();
     expect(screen.queryByTestId("broadcast-indicator")).toBeNull();
     expect(screen.getByRole("tab").getAttribute("aria-label")).not.toContain("broadcasting");
   });
 
-  it("cannot be turned on with a single pane", () => {
+  it("is not shown on a tab with a single pane, where it would do nothing", () => {
     renderTabs([{ id: "t1", mode: "single", panes: [live("a")] }]);
-    expect(toggle()).toBeDisabled();
-    expect(toggle()).toHaveAttribute("title", expect.stringContaining("Split this tab"));
+    expect(screen.queryByTestId("broadcast-toggle")).toBeNull();
+  });
+
+  it("explains itself on focus", async () => {
+    renderTabs([split([live("a"), live("b")])]);
+    fireEvent.focus(toggle());
+    expect(await screen.findByTestId("broadcast-toggle-tooltip")).toHaveTextContent(
+      "Send what you type in one pane to the other one too",
+    );
   });
 
   it("calls the store for the active tab", () => {
@@ -74,7 +81,7 @@ describe("the broadcast toggle", () => {
   it("is hard to miss while on: the button, a frame around the panes and the tab say so", () => {
     renderTabs([split([live("a"), live("b")], true)]);
     expect(toggle()).toHaveAttribute("aria-pressed", "true");
-    expect(toggle()).toHaveTextContent("Broadcasting to 2 of 2 panes");
+    expect(toggle()).toHaveTextContent("Typing in 2 of 2 panes");
     expect(screen.getByTestId("broadcast-indicator")).toBeInTheDocument();
     expect(screen.getByRole("tab").getAttribute("aria-label")).toContain("broadcasting input");
   });
@@ -85,7 +92,7 @@ describe("the broadcast toggle", () => {
       reconnect: { phase: "waiting", attempt: 1, maxAttempts: 5, retryAt: 0, message: "gone" },
     };
     renderTabs([split([live("a"), dropped], true)]);
-    expect(toggle()).toHaveTextContent("Broadcasting to 1 of 2 panes");
+    expect(toggle()).toHaveTextContent("Typing in 1 of 2 panes");
   });
 
   it("says which pane a paste did not go to, only while on", () => {

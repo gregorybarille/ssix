@@ -88,7 +88,7 @@ export function EditorPanel({
                 </p>
               )}
             </div>
-            <DialogFooter className="px-6 py-3 border-t bg-background shrink-0 gap-2 sm:[&>button]:min-w-28">
+            <DialogFooter className="px-6 py-3 border-t bg-background shrink-0">
               <Button
                 type="button"
                 variant="outline"
