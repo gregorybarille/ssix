@@ -37,15 +37,18 @@ pub enum TestAuth {
 impl std::fmt::Debug for TestAuth {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            TestAuth::Credential { credential_id } => {
-                f.debug_struct("Credential").field("credential_id", credential_id).finish()
-            }
+            TestAuth::Credential { credential_id } => f
+                .debug_struct("Credential")
+                .field("credential_id", credential_id)
+                .finish(),
             TestAuth::Password { username, .. } => f
                 .debug_struct("Password")
                 .field("username", username)
                 .field("password", &"<redacted>")
                 .finish(),
-            TestAuth::Key { username, key_path, .. } => f
+            TestAuth::Key {
+                username, key_path, ..
+            } => f
                 .debug_struct("Key")
                 .field("username", username)
                 .field("key_path", key_path)
@@ -172,11 +175,18 @@ fn test_route(input: &TestConnectionInput) -> Result<(Option<Endpoint>, Endpoint
         Some(jump) => {
             let jump_host = jump.host.trim();
             check_host("Jump host", jump_host)?;
-            Some(resolve_endpoint(&credentials, jump_host, jump.port, &jump.credential_id)?.through(proxy))
+            Some(
+                resolve_endpoint(&credentials, jump_host, jump.port, &jump.credential_id)?
+                    .through(proxy),
+            )
         }
         None => None,
     };
-    let target = if gateway.is_some() { target } else { target.through(proxy) };
+    let target = if gateway.is_some() {
+        target
+    } else {
+        target.through(proxy)
+    };
     Ok((gateway, target))
 }
 
@@ -201,7 +211,9 @@ fn test_connection(input: &TestConnectionInput) -> Result<TestConnectionResult, 
 /// Sign in with the form's values, then disconnect. Nothing is saved, except a
 /// first-seen host key, which is recorded as a first connect would.
 #[tauri::command]
-pub async fn ssh_test_connection(input: TestConnectionInput) -> Result<TestConnectionResult, String> {
+pub async fn ssh_test_connection(
+    input: TestConnectionInput,
+) -> Result<TestConnectionResult, String> {
     blocking(move || test_connection(&input)).await
 }
 
@@ -319,7 +331,9 @@ mod tests {
             ),
         ];
         for (input, expected) in cases {
-            let err = test_route(&input).err().unwrap_or_else(|| panic!("accepted {:?}", input));
+            let err = test_route(&input)
+                .err()
+                .unwrap_or_else(|| panic!("accepted {:?}", input));
             assert!(err.contains(expected), "{:?}: {}", input, err);
         }
     }
