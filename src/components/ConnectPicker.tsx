@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Connection, Credential } from "@/types";
 import { Search, Server, Network } from "lucide-react";
 import {
@@ -14,6 +14,7 @@ import { getColorHex } from "@/lib/colors";
 import { connectionMatches, tokenize } from "@/lib/search";
 import { forwardEndpoint, isForwardConnection } from "@/lib/sshTerms";
 import { useListboxNavigation } from "@/hooks/useListboxNavigation";
+import { useLatestCallback } from "@/hooks/useLatestCallback";
 
 interface ConnectPickerProps {
   open: boolean;
@@ -33,55 +34,80 @@ function endpointSubtitle(conn: Connection): string {
   return `${conn.host}:${conn.port}`;
 }
 
+/** One row; memo with stable props, so an arrow key redraws only the two rows it changes. */
+const PickerRow = memo(function PickerRow({
+  conn,
+  idx,
+  isActive,
+  credentialName,
+  onHover,
+  onChoose,
+}: {
+  conn: Connection;
+  idx: number;
+  isActive: boolean;
+  credentialName: string | undefined;
+  onHover: (index: number) => void;
+  onChoose: (connection: Connection) => void;
+}) {
+  const color = getColorHex(conn.color);
+  return (
+    <div
+      data-index={idx}
+      onPointerEnter={() => onHover(idx)}
+      id={`connect-picker-row-${idx}`}
+      data-name={conn.name}
+      role="option"
+      aria-selected={isActive}
+      onClick={() => onChoose(conn)}
+      className={cn(
+        "flex items-center gap-3 px-3 py-2 cursor-pointer transition-colors",
+        isActive ? "bg-accent" : "hover:bg-accent/60",
+      )}
+      style={color ? { borderLeft: `3px solid ${color}` } : undefined}
+    >
+      {conn.type !== "direct" ? (
+        <Network className="h-4 w-4 text-muted-foreground shrink-0" aria-hidden="true" />
+      ) : (
+        <Server className="h-4 w-4 text-muted-foreground shrink-0" aria-hidden="true" />
+      )}
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-medium truncate">{conn.name}</p>
+        <p className="text-xs text-muted-foreground truncate">
+          {endpointSubtitle(conn)}
+          {credentialName && <span className="ml-1">· {credentialName}</span>}
+        </p>
+      </div>
+    </div>
+  );
+});
+
 /** Its own component so that a closed picker builds no rows on each App render. */
 function PickerRows({
   connections,
   credentials,
   activeIndex,
-  rowProps,
+  onHover,
   onChoose,
 }: {
   connections: Connection[];
   credentials: Credential[];
   activeIndex: number;
-  rowProps: ReturnType<typeof useListboxNavigation>["rowProps"];
+  onHover: (index: number) => void;
   onChoose: (connection: Connection) => void;
 }) {
   const names = useMemo(() => new Map(credentials.map((c) => [c.id, c.name])), [credentials]);
-  return connections.map((conn, idx) => {
-    const color = getColorHex(conn.color);
-    const isActive = idx === activeIndex;
-    const credentialName = conn.credential_id ? names.get(conn.credential_id) : undefined;
-    return (
-      <div
-        {...rowProps(idx)}
-        key={conn.id}
-        id={`connect-picker-row-${idx}`}
-        data-name={conn.name}
-        role="option"
-        aria-selected={isActive}
-        onClick={() => onChoose(conn)}
-        className={cn(
-          "flex items-center gap-3 px-3 py-2 cursor-pointer transition-colors",
-          isActive ? "bg-accent" : "hover:bg-accent/60",
-        )}
-        style={color ? { borderLeft: `3px solid ${color}` } : undefined}
-      >
-        {conn.type !== "direct" ? (
-          <Network className="h-4 w-4 text-muted-foreground shrink-0" aria-hidden="true" />
-        ) : (
-          <Server className="h-4 w-4 text-muted-foreground shrink-0" aria-hidden="true" />
-        )}
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium truncate">{conn.name}</p>
-          <p className="text-xs text-muted-foreground truncate">
-            {endpointSubtitle(conn)}
-            {credentialName && <span className="ml-1">· {credentialName}</span>}
-          </p>
-        </div>
-      </div>
-    );
-  });
+  return connections.map((conn, idx) => (
+    <PickerRow
+      key={conn.id}
+      conn={conn}
+      idx={idx}
+      isActive={idx === activeIndex}
+      credentialName={conn.credential_id ? names.get(conn.credential_id) : undefined}
+      onHover={onHover}
+      onChoose={onChoose}
+    />
+  ));
 }
 
 export function ConnectPicker({
@@ -101,13 +127,13 @@ export function ConnectPicker({
     [connections, tokens],
   );
 
-  const choose = (conn: Connection | undefined) => {
+  const choose = useLatestCallback((conn: Connection | undefined) => {
     if (!conn) return;
     onConnect(conn);
     onOpenChange(false);
-  };
+  });
 
-  const { activeIndex, setActiveIndex, onKeyDown, listProps, rowProps } = useListboxNavigation({
+  const { activeIndex, setActiveIndex, onKeyDown, listProps, hover } = useListboxNavigation({
     count: filtered.length,
     onChoose: (index) => choose(filtered[index]),
   });
@@ -194,7 +220,7 @@ export function ConnectPicker({
               connections={filtered}
               credentials={credentials}
               activeIndex={activeIndex}
-              rowProps={rowProps}
+              onHover={hover}
               onChoose={choose}
             />
           </div>

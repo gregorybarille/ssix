@@ -170,6 +170,32 @@ const targetRefresh: Record<PaneSide, { running: boolean; again: boolean }> = {
   remote: { running: false, again: false },
 };
 
+/** Field by field, whatever fields an entry has. */
+function sameEntry(a: FileEntry, b: FileEntry): boolean {
+  const keys = Object.keys(a) as (keyof FileEntry)[];
+  return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
+}
+
+/**
+ * The fresh listing, with each unchanged entry the object already shown, and
+ * the old array itself when nothing changed: memoized rows then skip, which
+ * matters for a big folder listed again after every transfer into it.
+ */
+function keepUnchanged(old: FileEntry[], fresh: FileEntry[]): FileEntry[] {
+  const byPath = new Map(old.map((entry) => [entry.path, entry]));
+  let changed = old.length !== fresh.length;
+  const entries = fresh.map((entry, index) => {
+    const previous = byPath.get(entry.path);
+    if (previous && sameEntry(previous, entry)) {
+      if (old[index] !== previous) changed = true;
+      return previous;
+    }
+    changed = true;
+    return entry;
+  });
+  return changed ? entries : old;
+}
+
 export const useSftpStore = create<SftpState>((set, get) => {
   /**
    * Where a command for this pane runs. A remote pane with no session has
@@ -450,7 +476,7 @@ export const useSftpStore = create<SftpState>((set, get) => {
         patchPane(side, {
           path: listing.path,
           parent: listing.parent,
-          entries: listing.entries,
+          entries: stay ? keepUnchanged(pane.entries, listing.entries) : listing.entries,
           omitted: listing.omitted,
           truncated: listing.truncated,
           selected: stay ? pane.selected.filter((p) => exists.has(p)) : [],

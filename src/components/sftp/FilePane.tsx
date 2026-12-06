@@ -59,6 +59,33 @@ function editable(entry: FileEntry): boolean {
   return entry.kind === "file" || (entry.kind === "symlink" && entry.target_is_dir !== true);
 }
 
+type RowHandlers = Pick<FileRowProps, "onRowClick" | "onOpen" | "onPress" | "onMenu" | "onRowKeyDown">;
+
+/**
+ * The rows, memoized apart from the pane: a drag label following the pointer
+ * redraws the pane on every move, and must not walk thousands of rows each time.
+ */
+const FileRows = memo(function FileRows({
+  entries,
+  selectedPaths,
+  getItemProps,
+  ...handlers
+}: RowHandlers & {
+  entries: FileEntry[];
+  selectedPaths: Set<string>;
+  getItemProps: (index: number) => RovingFocusItemProps;
+}) {
+  return entries.map((entry, index) => (
+    <FileRow
+      key={entry.path}
+      {...getItemProps(index)}
+      entry={entry}
+      selected={selectedPaths.has(entry.path)}
+      {...handlers}
+    />
+  ));
+});
+
 function chmodAllowed(entry: FileEntry): boolean {
   return entry.kind !== "symlink" && entry.mode !== null;
 }
@@ -475,19 +502,16 @@ export function FilePane({ side, title, placeholder }: FilePaneProps) {
           onKeyDown={roving.onKeyDown}
           data-testid={`files-list-${side}`}
         >
-          {entries.map((entry, index) => (
-            <FileRow
-              key={entry.path}
-              {...roving.getItemProps(index)}
-              entry={entry}
-              selected={selectedPaths.has(entry.path)}
-              onRowClick={onRowClick}
-              onOpen={openRow}
-              onPress={pressRow}
-              onMenu={menuRow}
-              onRowKeyDown={onRowKeyDown}
-            />
-          ))}
+          <FileRows
+            entries={entries}
+            selectedPaths={selectedPaths}
+            getItemProps={roving.getItemProps}
+            onRowClick={onRowClick}
+            onOpen={openRow}
+            onPress={pressRow}
+            onMenu={menuRow}
+            onRowKeyDown={onRowKeyDown}
+          />
           {entries.length === 0 && !loading && !error && (
             <p className="p-3 text-center text-xs text-muted-foreground" data-testid={`files-empty-${side}`}>
               This folder is empty.

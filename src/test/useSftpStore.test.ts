@@ -1071,3 +1071,25 @@ describe("editing in place", () => {
     expect(calls("sftp_edit_close")).toEqual([{ editId: "e1" }]);
   });
 });
+
+describe("listing the same folder again", () => {
+  it("keeps the rows that did not change, so they do not redraw", async () => {
+    let size = 5;
+    backend({
+      sftp_connect: () => ({ session_id: "s1", start_path: "/d", label: "me@host" }),
+      sftp_list: ({ path }) => listing(path as string, [file("/d/a"), file("/d/b", { size })]),
+    });
+    await useSftpStore.getState().connect("c1");
+    const before = useSftpStore.getState().remote.entries;
+
+    await useSftpStore.getState().refresh("remote");
+    expect(useSftpStore.getState().remote.entries).toBe(before);
+
+    size = 9;
+    await useSftpStore.getState().refresh("remote");
+    const after = useSftpStore.getState().remote.entries;
+    expect(after[0]).toBe(before[0]);
+    expect(after[1]).not.toBe(before[1]);
+    expect(after[1].size).toBe(9);
+  });
+});

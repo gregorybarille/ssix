@@ -7,7 +7,12 @@ use crate::models::{
 use crate::storage::{load_data, with_data_mut};
 
 #[tauri::command]
-pub fn get_settings() -> Result<AppSettings, String> {
+pub async fn get_settings() -> Result<AppSettings, String> {
+    // Off the main thread: it waits for the data lock, which a save holds through fsync.
+    blocking(get_settings_sync).await
+}
+
+fn get_settings_sync() -> Result<AppSettings, String> {
     let data = load_data()?;
     Ok(data.settings)
 }

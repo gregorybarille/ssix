@@ -102,7 +102,12 @@ fn check_script(
 }
 
 #[tauri::command]
-pub fn get_scripts() -> Result<Vec<Script>, String> {
+pub async fn get_scripts() -> Result<Vec<Script>, String> {
+    // Off the main thread: it waits for the data lock, which a save holds through fsync.
+    blocking(get_scripts_sync).await
+}
+
+fn get_scripts_sync() -> Result<Vec<Script>, String> {
     Ok(load_data()?.scripts)
 }
 
@@ -275,7 +280,7 @@ mod tests {
             let s = add_script_sync(input("  uptime  ", "uptime\n", " ")).unwrap();
             assert_eq!(s.name, "uptime");
             assert_eq!(s.interpreter, "sh -s");
-            assert_eq!(get_scripts().unwrap().len(), 1);
+            assert_eq!(get_scripts_sync().unwrap().len(), 1);
         });
     }
 
@@ -339,7 +344,7 @@ mod tests {
             assert_eq!(err, "Script not found");
             let s = add_script_sync(input("x", "true", "")).unwrap();
             tauri::async_runtime::block_on(delete_script(s.id)).unwrap();
-            assert!(get_scripts().unwrap().is_empty());
+            assert!(get_scripts_sync().unwrap().is_empty());
         });
     }
 

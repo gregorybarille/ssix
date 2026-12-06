@@ -291,21 +291,24 @@ pub async fn ssh_connect(
     connection_id: String,
     on_output: Channel<InvokeResponseBody>,
 ) -> Result<String, String> {
-    let (data, conn) = find_connection(&connection_id)?;
     let session_id = uuid::Uuid::new_v4().to_string();
-    let opts = shell_options(&conn, &data.settings);
-    let resilience = shell_resilience(&conn, &data.settings, &session_id, on_output.clone());
     let page = tauri::Manager::state::<SshState>(&app).page();
-    let ctx = SessionContext {
-        app,
-        session_id: session_id.clone(),
-        output: on_output,
-        page,
-    };
+    let id = session_id.clone();
 
     // The session registers itself (via `SessionContext::register`) before
-    // its worker thread starts, so nothing is inserted here.
-    blocking(move || match &conn.kind {
+    // its worker thread starts, so nothing is inserted here. The data is read
+    // in here too: loading waits for the data lock.
+    blocking(move || {
+        let (data, conn) = find_connection(&connection_id)?;
+        let opts = shell_options(&conn, &data.settings);
+        let resilience = shell_resilience(&conn, &data.settings, &id, on_output.clone());
+        let ctx = SessionContext {
+            app,
+            session_id: id,
+            output: on_output,
+            page,
+        };
+        match &conn.kind {
         ConnectionKind::Direct => {
             start_shell_session(None, direct_target(&data, &conn)?, opts, ctx, resilience)
         }
@@ -390,6 +393,7 @@ pub async fn ssh_connect(
             "Legacy tunnel connection encountered after migration. Please re-save this connection."
                 .to_string(),
         ),
+    }
     })
     .await?;
     Ok(session_id)

@@ -1670,7 +1670,12 @@ impl Outgoing {
             Ok(n) => {
                 self.sent += n;
                 if self.is_empty() {
-                    self.data.clear();
+                    // A big paste's buffer is given back, not kept for the session.
+                    if self.data.capacity() > 64 * 1024 {
+                        self.data = Vec::new();
+                    } else {
+                        self.data.clear();
+                    }
                     self.sent = 0;
                 }
                 Ok(n)
@@ -1897,10 +1902,14 @@ fn run_io_loop<O: ShellOutput>(shell: OpenShell, io: &mut ShellIo<O>) -> ShellEn
         // the server has sent EOF while paused, all the output is in and only
         // the terminal is awaited: a server may hang up meanwhile, and that is
         // no lost connection.
+        let mut keepalive_due_in = None;
         if watchdog.enabled() && !(paused && server_sent_eof(&mut channel)) {
-            if let Err(e) = send_due_keepalive(&session, fds[0]) {
-                wake::shutdown(fds[0]);
-                return ShellEnd::Dropped(format!("SSH keepalive failed: {}", e));
+            match send_due_keepalive(&session, fds[0]) {
+                Ok(due_in) => keepalive_due_in = due_in,
+                Err(e) => {
+                    wake::shutdown(fds[0]);
+                    return ShellEnd::Dropped(format!("SSH keepalive failed: {}", e));
+                }
             }
             if let Some(silence) = watchdog.silence(Instant::now()) {
                 wake::shutdown(fds[0]);
@@ -1945,7 +1954,14 @@ fn run_io_loop<O: ShellOutput>(shell: OpenShell, io: &mut ShellIo<O>) -> ShellEn
             // being read, or the server stops taking what is sent to it.
             let unread = paused && wake::is_readable(fds[0]) && server_sent_eof(&mut channel);
             let readable = if unread { &fds[1..] } else { &fds[..] };
-            wake::wait_ready(readable, writable, idle_wait(readers));
+            // Alone on its session with nothing on its way, every event wakes it:
+            // only the keepalive has a time.
+            let wait = if readers <= 1 && !sending && !send_blocked && !paused {
+                quiet_wait(watchdog.enabled().then_some(keepalive_due_in))
+            } else {
+                idle_wait(readers)
+            };
+            wake::wait_ready(readable, writable, wait);
             io.control.wake.drain();
         }
     }
@@ -1967,6 +1983,21 @@ fn idle_wait(readers: usize) -> Duration {
     SHARED_WAIT_STEP * (readers / SHARED_WAIT_READERS).clamp(1, 25) as u32
 }
 
+/// Longest a reader alone on its session sleeps with nothing to do. Every event
+/// wakes it anyway; this bounds one missed some other way.
+const QUIET_WAIT_MAX: Duration = Duration::from_secs(5);
+
+/// How long a reader alone on its session, with nothing on its way, may sleep:
+/// until the next keepalive is due (`Some(due_in)`, `None` inside when the socket
+/// was full), or `QUIET_WAIT_MAX` with keepalives off (`None`).
+fn quiet_wait(keepalive: Option<Option<Duration>>) -> Duration {
+    match keepalive {
+        None => QUIET_WAIT_MAX,
+        Some(None) => WAIT_MAX,
+        Some(Some(due_in)) => due_in.clamp(WAIT_MAX, QUIET_WAIT_MAX),
+    }
+}
+
 /// How long a tunnel may sleep, `since_moved` after it last carried a byte. One in
 /// use keeps the short wait however many others there are, since a client that
 /// sent something expects an answer, and that answer would otherwise take the
@@ -1984,11 +2015,17 @@ fn tunnel_wait(readers: usize, since_moved: Duration) -> Duration {
 /// queued, and until the next one comes due every other packet is refused as
 /// "try again". A write waiting on that would never see the next one, and
 /// would time out on a healthy connection.
-pub(crate) fn send_due_keepalive(session: &Session, fd: wake::Fd) -> Result<(), ssh2::Error> {
+/// `Some` says how long until the next one is due; `None` when the socket was full.
+pub(crate) fn send_due_keepalive(
+    session: &Session,
+    fd: wake::Fd,
+) -> Result<Option<Duration>, ssh2::Error> {
     if !wake::is_writable(fd) {
-        return Ok(());
+        return Ok(None);
     }
-    session.keepalive_send().map(drop)
+    session
+        .keepalive_send()
+        .map(|secs| Some(Duration::from_secs(u64::from(secs))))
 }
 
 /// A PTY size on its way to the server. libssh2 keeps a window-change it could
@@ -2523,6 +2560,37 @@ mod tests {
         assert!(state
             .register("new".to_string(), handle, state.page())
             .is_ok());
+    }
+
+    #[test]
+    fn outgoing_gives_back_a_big_buffer_once_sent() {
+        let mut outgoing = Outgoing::default();
+        outgoing.push(&vec![b'x'; 1 << 20]);
+        let mut sink = Vec::new();
+        while !outgoing.is_empty() {
+            outgoing.send(&mut sink).unwrap();
+        }
+        assert_eq!(sink.len(), 1 << 20);
+        assert!(
+            outgoing.data.capacity() <= 64 * 1024,
+            "{}",
+            outgoing.data.capacity()
+        );
+    }
+
+    #[test]
+    fn a_quiet_shell_sleeps_until_its_keepalive() {
+        assert_eq!(quiet_wait(None), QUIET_WAIT_MAX);
+        assert_eq!(quiet_wait(Some(None)), WAIT_MAX);
+        assert_eq!(
+            quiet_wait(Some(Some(Duration::from_secs(2)))),
+            Duration::from_secs(2)
+        );
+        assert_eq!(quiet_wait(Some(Some(Duration::ZERO))), WAIT_MAX);
+        assert_eq!(
+            quiet_wait(Some(Some(Duration::from_secs(60)))),
+            QUIET_WAIT_MAX
+        );
     }
 
     #[test]

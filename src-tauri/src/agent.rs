@@ -558,8 +558,10 @@ mod forward {
     const MAX_BRIDGES: usize = 16;
     /// Bytes held per direction. OpenSSH caps an agent message at 256 KiB.
     const MAX_BUFFERED: usize = 256 * 1024 + 4;
-    /// How often an idle pump checks that its session still runs.
-    const IDLE_CHECK: Duration = Duration::from_millis(250);
+    /// Longest an idle pump sleeps. An arrival and the stop both wake it at
+    /// once (the stop under the `arrivals` lock, so it cannot be missed): this
+    /// only bounds a wakeup lost some other way.
+    const IDLE_CHECK: Duration = Duration::from_secs(5);
     /// Waits between looks at libssh2's queue while a bridge is open: short
     /// during a conversation, longer once an agent connection sits idle.
     const BUSY_WAIT_MIN: Duration = Duration::from_millis(1);
@@ -701,8 +703,16 @@ mod forward {
 
     impl Drop for ForwardPump {
         fn drop(&mut self) {
-            self.state.stop.store(true, Ordering::Release);
-            self.state.wake.notify_all();
+            {
+                // Under the lock: the pump checks `stop` under it before waiting.
+                let _arrivals = self
+                    .state
+                    .arrivals
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner());
+                self.state.stop.store(true, Ordering::Release);
+                self.state.wake.notify_all();
+            }
             if let Some(thread) = self.thread.take() {
                 let _ = thread.join();
             }
