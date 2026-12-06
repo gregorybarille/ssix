@@ -396,6 +396,47 @@ fn live_sftp_round_trips_a_file_and_asks_before_replacing() {
 
 #[test]
 #[ignore]
+fn live_sftp_keeps_modification_times_both_ways() {
+    with_connection(|id| {
+        let dir = RemoteDir::new(id);
+        let local = TempDir::new("live-mtime");
+        let source = local.0.join("old.txt");
+        fs::write(&source, b"from 2001").unwrap();
+        let when = std::time::UNIX_EPOCH + Duration::from_secs(1_000_000_000);
+        fs::File::options()
+            .write(true)
+            .open(&source)
+            .unwrap()
+            .set_modified(when)
+            .unwrap();
+
+        assert_done(upload(id, &source, &dir.path, false));
+        let remote_mtime = sh(id, &format!("stat -c %Y {}", dir.child("old.txt")));
+        assert_eq!(remote_mtime.trim(), "1000000000");
+        // Replacing keeps the new source's time too.
+        assert_done(upload(id, &source, &dir.path, true));
+        let remote_mtime = sh(id, &format!("stat -c %Y {}", dir.child("old.txt")));
+        assert_eq!(remote_mtime.trim(), "1000000000");
+
+        sh(
+            id,
+            &format!("touch -d @1100000000 {}", dir.child("old.txt")),
+        );
+        let down = TempDir::new("live-mtime-down");
+        assert_done(download(id, &dir.child("old.txt"), &down.0, false));
+        let got = fs::metadata(down.0.join("old.txt"))
+            .unwrap()
+            .modified()
+            .unwrap();
+        assert_eq!(
+            got,
+            std::time::UNIX_EPOCH + Duration::from_secs(1_100_000_000)
+        );
+    });
+}
+
+#[test]
+#[ignore]
 fn live_sftp_writes_through_a_symlink_instead_of_replacing_it() {
     with_connection(|id| {
         let dir = RemoteDir::new(id);

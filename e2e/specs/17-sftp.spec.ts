@@ -24,6 +24,7 @@ import {
   statSync,
   symlinkSync,
   truncateSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -442,6 +443,32 @@ describe("Files view (SFTP)", () => {
     await copyAndFinish("local", "round.bin");
     await rowAppears("remote", "round.bin");
     expect((await downloaded("round.bin")).equals(payload)).toBe(true);
+  });
+
+  it("keeps a file's modification time both ways", async () => {
+    // The remote pane is still in REMOTE_DIR from the step before.
+    const source = join(uploads, "dated.txt");
+    writeFileSync(source, "from 2001");
+    // 2001-09-09T01:46:40Z, in seconds.
+    utimesSync(source, 1_000_000_000, 1_000_000_000);
+    await goTo("local", uploads);
+    // The pane may already show this folder, listed before the file existed.
+    await refreshPane("local");
+    await rowAppears("local", "dated.txt");
+
+    await copyAndFinish("local", "dated.txt");
+    const row = await rowAppears("remote", "dated.txt");
+    // The Modified column, in the app's locale: the year is enough.
+    await browser.waitUntil(async () => (await textContentOf(row)).includes("2001"), {
+      timeoutMsg: "The uploaded file did not keep its 2001 date",
+    });
+
+    const home = await panePath("local");
+    const dir = mkdtempSync(join(downloads, "dated-"));
+    await goTo("local", dir);
+    await copyAndFinish("remote", "dated.txt");
+    await goTo("local", home);
+    expect(statSync(join(dir, "dated.txt")).mtimeMs).toBe(1_000_000_000_000);
   });
 
   it("asks before replacing, and leaves the file alone on no", async () => {

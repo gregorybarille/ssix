@@ -40,7 +40,7 @@ use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::ipc::Channel;
 #[cfg(test)]
 use ts_rs::TS;
@@ -642,6 +642,8 @@ enum PlanItem {
         rel: String,
         mode: Option<u32>,
         size: u64,
+        /// Modification time, in seconds since 1970, as the walk read it.
+        mtime: Option<u64>,
     },
 }
 
@@ -669,8 +671,13 @@ impl Plan {
         ));
     }
 
-    fn add_file(&mut self, rel: String, size: u64, mode: Option<u32>) {
-        self.items.push(PlanItem::File { rel, mode, size });
+    fn add_file(&mut self, rel: String, size: u64, mode: Option<u32>, mtime: Option<u64>) {
+        self.items.push(PlanItem::File {
+            rel,
+            mode,
+            size,
+            mtime,
+        });
         self.bytes += size;
         self.files += 1;
     }
@@ -784,7 +791,7 @@ fn plan_local(root: &Path, cancel: &AtomicBool) -> Result<Plan, Stop> {
         fs::metadata(root).map_err(|e| format!("Could not read {}: {}", root.display(), e))?;
     let mut plan = Plan::default();
     if meta.is_file() {
-        plan.add_file(String::new(), meta.len(), file_mode(&meta));
+        plan.add_file(String::new(), meta.len(), file_mode(&meta), None);
     } else if meta.is_dir() {
         plan.items.push(PlanItem::Dir {
             rel: String::new(),
@@ -829,7 +836,7 @@ fn walk_local(
             });
             walk_local(&entry.path(), &child, plan, cancel, depth + 1)?;
         } else if meta.is_file() {
-            plan.add_file(child, meta.len(), file_mode(&meta));
+            plan.add_file(child, meta.len(), file_mode(&meta), None);
         } else {
             plan.skipped += 1;
         }
@@ -843,7 +850,7 @@ fn plan_remote(sftp: &Sftp, root: &str, cancel: &AtomicBool) -> Result<Plan, Sto
         .map_err(|e| call_error("Could not read", root, &e))?;
     let mut plan = Plan::default();
     if stat.is_file() {
-        plan.add_file(String::new(), stat.size.unwrap_or(0), stat.perm);
+        plan.add_file(String::new(), stat.size.unwrap_or(0), stat.perm, stat.mtime);
     } else if stat.is_dir() {
         plan.items.push(PlanItem::Dir {
             rel: String::new(),
@@ -891,7 +898,7 @@ fn walk_remote(
                 depth + 1,
             )?;
         } else if stat.is_file() {
-            plan.add_file(child, stat.size.unwrap_or(0), stat.perm);
+            plan.add_file(child, stat.size.unwrap_or(0), stat.perm, stat.mtime);
         } else {
             plan.skipped += 1;
         }
@@ -908,7 +915,7 @@ fn carry_out<'a, P>(
     run: &mut Run<'a>,
     plan: &Plan,
     mut ensure_dir: impl FnMut(&mut Run<'a>, &str, Option<u32>) -> Result<Option<(P, bool)>, Stop>,
-    mut copy_file: impl FnMut(&mut Run<'a>, &str, Option<u32>) -> Result<bool, Stop>,
+    mut copy_file: impl FnMut(&mut Run<'a>, &str, Option<u32>, Option<u64>) -> Result<bool, Stop>,
     seal: impl Fn(&P, u32) -> Result<(), String>,
 ) -> Result<(), Stop> {
     run.begin(plan);
@@ -934,8 +941,13 @@ fn carry_out<'a, P>(
                     to_seal.extend(lacks_owner_bits(*mode).map(|source| (path, source)));
                 }
             }
-            PlanItem::File { rel, mode, size } => {
-                if copy_file(run, rel, *mode)? {
+            PlanItem::File {
+                rel,
+                mode,
+                size,
+                mtime,
+            } => {
+                if copy_file(run, rel, *mode, *mtime)? {
                     run.finish_file();
                 } else {
                     run.leave_out(*size);
@@ -1042,10 +1054,11 @@ fn upload_plan(
             clashes.borrow_mut().record(rel);
             Ok(Some((path, created)))
         },
-        |run, rel, mode| {
+        |run, rel, mode, _| {
             let local = local_under(source, rel);
             let mut file = fs::File::open(&local)
                 .map_err(|e| format!("Could not read {}: {}", local.display(), e))?;
+            let times = file.metadata().ok().as_ref().and_then(source_times);
             let path = remote_under(target, rel);
             if let Some(first) = twin_of(rel, &path)? {
                 run.skipped += 1;
@@ -1068,6 +1081,7 @@ fn upload_plan(
                 mode,
                 &mut |n| run.on_chunk(n),
             )?;
+            keep_times(session, sftp, &staged, &destination.path, times)?;
             if place_new {
                 let calls = SessionCalls { session, sftp };
                 with_finish_limit(session, || place_new_file(&calls, &staged, &path))?;
@@ -1446,6 +1460,69 @@ fn place_new_file(calls: &dyn ReplaceCalls, staged: &str, target: &str) -> Resul
     }
 }
 
+/// A local file's access and modification times, in seconds since 1970, for
+/// the remote copy (`None` before 1970 or past 2106: SFTP v3 times are 32-bit,
+/// and libssh2 would cut them). The modification time stands in for an access
+/// time the system does not keep.
+fn source_times(meta: &fs::Metadata) -> Option<(u64, u64)> {
+    let secs = |time: SystemTime| {
+        time.duration_since(UNIX_EPOCH)
+            .ok()
+            .map(|d| d.as_secs())
+            .filter(|&s| s <= u64::from(u32::MAX))
+    };
+    let mtime = meta.modified().ok().and_then(secs)?;
+    let atime = meta.accessed().ok().and_then(secs).unwrap_or(mtime);
+    Some((atime, mtime))
+}
+
+/// Give a staged upload its source's times before it is put in place (a
+/// rename keeps them). A server that refuses leaves the time of the copy:
+/// the file itself has arrived, so the upload goes on.
+fn keep_times(
+    session: &Session,
+    sftp: &Sftp,
+    staged: &str,
+    target: &str,
+    times: Option<(u64, u64)>,
+) -> Result<(), Stop> {
+    let Some((atime, mtime)) = times else {
+        return Ok(());
+    };
+    let change = FileStat {
+        size: None,
+        uid: None,
+        gid: None,
+        perm: None,
+        atime: Some(atime),
+        mtime: Some(mtime),
+    };
+    times_kept(sftp.setstat(Path::new(staged), change)).map_err(|e| {
+        limit_tidying(session);
+        discard_upload(sftp, staged);
+        Stop::Failed(call_error("Could not finish writing", target, &e))
+    })
+}
+
+/// What a setstat of the times means for the upload: a refusal is logged and
+/// the upload goes on; a lost connection ends it, as it does for the owner and
+/// mode (`keep_attributes`), because libssh2 would take its late reply for the
+/// next call's.
+fn times_kept(result: Result<(), ssh2::Error>) -> Result<(), ssh2::Error> {
+    match result {
+        Err(e) if super::transport_failed(&e) => Err(e),
+        Err(e) => {
+            log_local(
+                "info",
+                "sftp",
+                format!("The server kept its own modification time for an upload: {e}"),
+            );
+            Ok(())
+        }
+        Ok(()) => Ok(()),
+    }
+}
+
 /// Removes a staged file that will not be committed.
 pub(super) fn discard_upload(sftp: &Sftp, staged: &str) {
     let _ = sftp.unlink(Path::new(staged));
@@ -1678,7 +1755,7 @@ fn download_plan(
             written.borrow_mut().record(rel, &path);
             Ok(Some((path, created)))
         },
-        |run, rel, mode| {
+        |run, rel, mode, mtime| {
             let local = local_under(target, rel);
             if written.borrow().left_out(run, rel, &local, false) {
                 return Ok(false);
@@ -1687,9 +1764,11 @@ fn download_plan(
             let mut remote = sftp
                 .open(Path::new(&remote_path))
                 .map_err(|e| call_error("Could not read", &remote_path, &e))?;
+            // From the walk: no extra round trip per file.
+            let modified = mtime.map(|secs| UNIX_EPOCH + Duration::from_secs(secs));
             let destination = local_target(&local)?;
             // The download syncs its folders once it is complete.
-            let copied = stage_and_rename(&destination, mode, |file| {
+            let copied = stage_and_rename(&destination, mode, modified, |file| {
                 copy_stream_growing(&mut remote, file, &mut |n| run.on_chunk(n))
             });
             // Closing `remote` is the tidying here.
@@ -1869,7 +1948,7 @@ pub(crate) fn write_partial<F>(target: &Path, mode: Option<u32>, fill: F) -> Res
 where
     F: FnOnce(&mut fs::File) -> Result<(), Stop>,
 {
-    stage_and_rename(target, mode, fill)?;
+    stage_and_rename(target, mode, None, fill)?;
     if let Some(dir) = target.parent() {
         sync_folder(dir);
     }
@@ -1906,8 +1985,14 @@ fn flush_file(file: &fs::File) -> std::io::Result<()> {
 }
 
 /// [`write_partial`] without syncing the folder, for a caller that syncs it
-/// once for many files.
-fn stage_and_rename<F>(target: &Path, mode: Option<u32>, fill: F) -> Result<(), Stop>
+/// once for many files. `modified` is the source's modification time, kept
+/// where the system allows it (a refusal leaves the time of the copy).
+fn stage_and_rename<F>(
+    target: &Path,
+    mode: Option<u32>,
+    modified: Option<SystemTime>,
+    fill: F,
+) -> Result<(), Stop>
 where
     F: FnOnce(&mut fs::File) -> Result<(), Stop>,
 {
@@ -1947,6 +2032,9 @@ where
         })?;
     }
     fill(&mut file)?;
+    if let Some(time) = modified {
+        let _ = file.set_modified(time);
+    }
     flush_file(&file)
         .map_err(|e| format!("Could not finish writing {}: {}", target.display(), e))?;
     drop(file);
@@ -1964,6 +2052,50 @@ mod tests {
     use std::collections::BTreeSet;
     use std::io::{self, Cursor};
     use std::sync::Mutex;
+
+    #[test]
+    fn a_refused_time_keeps_the_upload_and_a_lost_connection_ends_it() {
+        use ssh2::{Error, ErrorCode};
+        let refused = Error::new(ErrorCode::SFTP(3), "permission denied");
+        assert!(times_kept(Err(refused)).is_ok());
+        let lost = Error::new(ErrorCode::Session(-43), "timed out");
+        assert!(times_kept(Err(lost)).is_err());
+        assert!(times_kept(Ok(())).is_ok());
+    }
+
+    #[test]
+    fn times_past_2106_are_not_sent() {
+        let tmp = TempDir::new("mtime-cap");
+        let path = tmp.0.join("f");
+        let file = fs::File::create(&path).unwrap();
+        file.set_modified(UNIX_EPOCH + Duration::from_secs(1_000_000_000))
+            .unwrap();
+        assert_eq!(
+            source_times(&file.metadata().unwrap()).map(|t| t.1),
+            Some(1_000_000_000)
+        );
+        file.set_modified(UNIX_EPOCH + Duration::from_secs(u64::from(u32::MAX) + 1))
+            .unwrap();
+        assert_eq!(source_times(&file.metadata().unwrap()), None);
+    }
+
+    #[test]
+    fn a_download_keeps_the_source_modification_time() {
+        let tmp = TempDir::new("keep-mtime");
+        let target = tmp.0.join("f");
+        let when = UNIX_EPOCH + Duration::from_secs(1_000_000_000);
+        stage_and_rename(&target, None, Some(when), |file| {
+            file.write_all(b"data")
+                .map_err(|e| Stop::Failed(e.to_string()))
+        })
+        .unwrap();
+        assert_eq!(fs::metadata(&target).unwrap().modified().unwrap(), when);
+        let meta = fs::metadata(&target).unwrap();
+        assert_eq!(
+            source_times(&meta).map(|(_, mtime)| mtime),
+            Some(1_000_000_000)
+        );
+    }
 
     #[test]
     fn every_part_of_a_path_is_checked_for_its_spelling() {
@@ -2141,6 +2273,7 @@ mod tests {
             rel: rel.to_string(),
             mode: None,
             size: 0,
+            mtime: None,
         };
         let plan = Plan {
             items: vec![
@@ -2165,7 +2298,7 @@ mod tests {
                 seen.borrow_mut().push(rel.to_string());
                 Ok((rel != "Foo").then_some(((), false)))
             },
-            |_, rel, _| {
+            |_, rel, _, _| {
                 seen.borrow_mut().push(rel.to_string());
                 Ok(true)
             },
@@ -2198,16 +2331,16 @@ mod tests {
             rel: "Foo".into(),
             mode: None,
         });
-        plan.add_file("Foo/x".into(), 10, None);
-        plan.add_file("twin".into(), 20, None);
-        plan.add_file("kept".into(), 5, None);
+        plan.add_file("Foo/x".into(), 10, None, None);
+        plan.add_file("twin".into(), 20, None, None);
+        plan.add_file("kept".into(), 5, None, None);
         let cancel = AtomicBool::new(false);
         let mut run = Run::new("t", &cancel, Arc::new(|_| {}));
         carry_out(
             &mut run,
             &plan,
             |_, rel, _| Ok((rel != "Foo").then_some(((), false))),
-            |run, rel, _| {
+            |run, rel, _, _| {
                 if rel == "twin" {
                     return Ok(false);
                 }
@@ -2585,6 +2718,7 @@ mod tests {
             rel: rel.to_string(),
             mode: None,
             size: 0,
+            mtime: None,
         };
         let plan = Plan {
             items: vec![
