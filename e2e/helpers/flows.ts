@@ -8,7 +8,23 @@
  */
 import { sel } from "./selectors.js";
 
+/**
+ * Open the closed fold (`FormFold`, e.g. the connection form's "Advanced
+ * options") that holds the element, as a person would before using it.
+ */
+export async function openFoldFor(selector: string): Promise<void> {
+  const el = await browser.$(selector);
+  await el.waitForExist({ timeout: 10_000 });
+  // An XPath selector names nothing in a fold, and querySelector would throw on it.
+  if (selector.startsWith("/") || selector.startsWith("(")) return;
+  await browser.execute((target: string) => {
+    const fold = document.querySelector(target)?.closest<HTMLElement>("[data-fold-content][hidden]");
+    if (fold) document.getElementById(fold.id.replace(/-content$/, "-toggle"))?.click();
+  }, selector);
+}
+
 export async function fill(selector: string, value: string): Promise<void> {
+  await openFoldFor(selector);
   const el = await browser.$(selector);
   await el.waitForExist({ timeout: 10_000 });
   await el.waitForClickable({ timeout: 10_000 });
@@ -29,6 +45,7 @@ export async function waitForGone(selector: string): Promise<void> {
 }
 
 export async function click(selector: string): Promise<void> {
+  await openFoldFor(selector);
   const el = await browser.$(selector);
   await el.waitForClickable({ timeout: 10_000 });
   await el.click();
@@ -36,6 +53,7 @@ export async function click(selector: string): Promise<void> {
 
 /** Bring a field far down a form into view. */
 export async function reveal(selector: string): Promise<void> {
+  await openFoldFor(selector);
   const el = await browser.$(selector);
   await el.waitForExist({ timeout: 10_000 });
   await el.scrollIntoView({ block: "center" });
@@ -67,6 +85,7 @@ export async function rowAction(
 }
 
 export async function clickDialogFooterButton(selector: string): Promise<void> {
+  await openFoldFor(selector);
   const el = await browser.$(selector);
   await el.waitForExist({ timeout: 10_000 });
 
@@ -143,6 +162,7 @@ export async function textContentOf(el: WebdriverIO.Element): Promise<string> {
  * fail much later.
  */
 export async function pickOption(triggerSelector: string, name: string): Promise<void> {
+  await openFoldFor(triggerSelector);
   const trigger = await browser.$(triggerSelector);
   for (let attempt = 1; attempt <= 3; attempt++) {
     await trigger.waitForClickable({ timeout: 10_000 });
@@ -216,11 +236,11 @@ export async function createDirectConnection(input: DirectConnectionInput): Prom
     await pickOption(sel.connectionFormVerbosity, input.verbosity);
   }
   if (input.proxyCommand) {
-    const proxy = await browser.$(sel.connectionFormProxyCommand);
-    await proxy.scrollIntoView({ block: "center" });
+    await reveal(sel.connectionFormProxyCommand);
     await fill(sel.connectionFormProxyCommand, input.proxyCommand);
   }
   if (input.tags && input.tags.length > 0) {
+    await openFoldFor("#tags");
     const tagsInput = await browser.$("#tags");
     await tagsInput.waitForExist({ timeout: 10_000 });
     for (const tag of input.tags) {

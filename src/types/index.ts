@@ -553,6 +553,32 @@ export interface GitSyncCommitInput {
   agreed: string[];
 }
 
+/** How "Test" in the connection form signs in: a saved credential or what the form's tab holds. */
+export type TestAuth =
+  | { type: "credential"; credential_id: string }
+  | { type: "password"; username: string; password: string }
+  | { type: "key"; username: string; key_path: string; passphrase?: string };
+
+export interface TestJumpHost {
+  host: string;
+  port: number;
+  credential_id: string;
+}
+
+/** `ssh_test_connection`'s input: the server signed in to, and how it is reached. */
+export interface TestConnectionInput {
+  host: string;
+  port: number;
+  auth: TestAuth;
+  jump_host?: TestJumpHost;
+  proxy_command?: string;
+  host_key_alias?: string;
+}
+
+export interface TestConnectionResult {
+  elapsed_ms: number;
+}
+
 export interface ScpResult {
   local_path: string;
   remote_path: string;

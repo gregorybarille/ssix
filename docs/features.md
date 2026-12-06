@@ -31,6 +31,34 @@ Each shell-capable connection can also define:
 - a host key alias (see [Host-key verification](#host-key-verification) below)
 - SSH agent forwarding (see [Authentication](auth.md), which also covers agent login, keyboard-interactive prompts and FIDO2 keys)
 
+### The connection form
+
+The form shows what a connection needs: its kind, name, hosts and ports, and
+how it signs in. Everything else (folder, tags, color, the SSH options above,
+session and terminal overrides) sits in one **Advanced options** fold under
+them. The fold is closed for a new connection, opens by itself when the
+connection being edited or cloned uses any of its options, and opens when a
+save is refused for a field inside it. Its fields stay in the page while it is
+closed, so nothing typed there is lost.
+
+**Test**, beside Cancel, signs in with what the form holds and disconnects at
+once, without saving. It runs the form's checks first (except the name,
+which a test does not need) and then reports "Connected in 0.4 s" or the
+server's refusal under the fields; a changed host key offers **Trust new host
+key** as a failed connect does. What it signs in to:
+
+- Direct: the host, with the credential or the Password / SSH Key tab.
+- Jump host: the target, through the jump host, as a shell would.
+- A forward: the SSH server only, with its credential; no port is opened.
+
+Limits:
+
+- A server that asks keyboard-interactive questions (one-time codes) cannot be
+  tested: its prompts need a terminal pane. Connect to try it.
+- A host seen for the first time has its key recorded in `known_hosts`, as a
+  first connect would. A key that changed is refused, never trusted silently.
+- A test cannot be stopped; it ends at the connect timeout.
+
 ### Proxy command and WSL
 
 A connection can reach its first hop — the host of a direct connection,

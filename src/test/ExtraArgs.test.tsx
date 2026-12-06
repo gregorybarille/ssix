@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ConnectionForm } from "@/components/ConnectionForm";
 import { Connection, Credential } from "@/types";
 import { renderInPanel } from "./panel";
+import { openAdvancedOptions } from "./connectionForm";
 
 const noop = async () => {};
 const defaultProps = {
@@ -19,6 +20,7 @@ describe("ConnectionForm extra_args", () => {
 
   it("renders an additional SSH arguments input", () => {
     render(<ConnectionForm {...defaultProps} />);
+    openAdvancedOptions();
     expect(screen.getByRole("textbox", { name: /additional ssh arguments/i })).toBeInTheDocument();
   });
 
