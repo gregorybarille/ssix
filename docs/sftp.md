@@ -15,9 +15,22 @@ or open a folder by double-clicking it or pressing Enter on it. A typed folder t
 does not open leaves the field showing the folder still listed, which is where new
 folders and drops go.
 
+From the keyboard, a pane's list works like a file manager's:
+
+| Key | Does |
+|---|---|
+| Tab into the list | Focuses a row, and selects it when nothing in the pane is selected |
+| Up, Down, Home, End | Move, and the selection moves with the focus |
+| Shift with those | Stretches the selection |
+| Ctrl/Cmd with those | Moves without changing the selection |
+| Space | Adds the focused row to the selection, or takes it out |
+| Enter | Opens a folder; the focus stays in the list, on its first row |
+| Backspace | Goes to the parent folder, with the focus on the folder just left |
+| Letters | Jump to the next name starting with what is typed; a pause starts a new word |
+
 | Action | How | Notes |
 |---|---|---|
-| Select | Click, Ctrl/Cmd-click, Shift-click, or Space on the focused row | |
+| Select | Click, Ctrl/Cmd-click, Shift-click, or the keyboard (below) | |
 | Upload, download | The pane's button, the row's menu (right-click or Shift+F10), or drag rows onto the other pane | Drop on a folder row to copy into it. Escape cancels a drag |
 | Upload from the desktop | Drop files on the server's pane | |
 | New folder, rename | Pane toolbar or row menu | A name is taken as typed, spaces at its ends included; a blank one is refused. On Windows, the local pane also refuses what Windows cannot store (`\ : * ? " < > |`, a name ending in a dot or space, `CON`, `nul.txt`). A new folder goes in the folder the dialog names, the one shown when it opened. A name left unchanged renames nothing |

@@ -534,7 +534,7 @@ fn live_a_tunnel_ending_on_a_full_socket_leaves_the_session_usable() {
                     far,
                     tunnel,
                     &session,
-                    &AtomicUsize::new(1),
+                    &crate::ssh::SessionReaders::new(1),
                     &Traffic::default(),
                 );
             })
@@ -605,7 +605,7 @@ fn open_tunnel(target: &Target, port: u16) -> (TcpStream, thread::JoinHandle<()>
             far,
             channel,
             &session,
-            &AtomicUsize::new(1),
+            &crate::ssh::SessionReaders::new(1),
             &Traffic::default(),
         );
     });
@@ -966,5 +966,93 @@ fn live_a_jump_tunnel_leaves_no_port_to_connect_to() {
         let shell =
             LiveShell::start(open_shell_over_stream(stream, &target.endpoint, &opts).unwrap());
         shell.wait_for_prompt();
+    });
+}
+
+/// Tunnels sharing a session sleep while idle, and still get what the server
+/// sends at once, while another tunnel on the session keeps reading it.
+#[test]
+#[ignore]
+fn live_idle_tunnels_on_a_busy_session_sleep_and_still_hear_at_once() {
+    let target = Target::from_env();
+    with_isolated_data_dir(|| {
+        let busy_port = free_service_port();
+        let push_port = free_service_port();
+        let idle_port = free_service_port();
+        let _busy = run_service(
+            &target,
+            &format!("head -c 200000000 /dev/zero | nc -l -p {busy_port}"),
+        );
+        let _push = run_service(
+            &target,
+            &format!(
+                "printf '#!/bin/sh\\nwhile true; do sleep 1; echo push; done\\n' > /tmp/ssix-push-{push_port}; \
+                 chmod +x /tmp/ssix-push-{push_port}; nc -l -p {push_port} -e /tmp/ssix-push-{push_port}"
+            ),
+        );
+        let _idle = run_service(&target, &format!("nc -lk -p {idle_port} -e /bin/cat"));
+
+        let session = open_authenticated_session(&target.endpoint, 0, None).unwrap();
+        let readers = Arc::new(crate::ssh::SessionReaders::new(0));
+        // Every channel opened before any forwarder runs: opening blocks the session.
+        session.set_blocking(true);
+        let ports: Vec<u16> = std::iter::repeat_n(idle_port, 8)
+            .chain([busy_port, push_port])
+            .collect();
+        let channels: Vec<_> = ports
+            .iter()
+            .map(|&port| {
+                session
+                    .channel_direct_tcpip("127.0.0.1", port, None)
+                    .unwrap()
+            })
+            .collect();
+        session.set_blocking(false);
+        let mut clients: Vec<TcpStream> = channels
+            .into_iter()
+            .map(|channel| {
+                let (client, far) = crate::proxy::loopback_pair().unwrap();
+                let (session, readers) = (session.clone(), readers.clone());
+                thread::spawn(move || {
+                    forward_bidi(far, channel, &session, &readers, &Traffic::default());
+                });
+                client
+            })
+            .collect();
+        let push = clients.pop().unwrap();
+        let mut busy = clients.pop().unwrap();
+        let idle = clients;
+        // The busy download runs on, reading the session for everyone.
+        thread::spawn(move || {
+            let mut buf = vec![0u8; 64 * 1024];
+            while matches!(busy.read(&mut buf), Ok(n) if n > 0) {
+                thread::sleep(Duration::from_millis(2));
+            }
+        });
+
+        let waits_before = crate::ssh::TUNNEL_WAITS.load(Ordering::Relaxed);
+        let mut arrivals = Vec::new();
+        let mut reader = std::io::BufReader::new(&push);
+        // The first line may have waited for the setup.
+        for _ in 0..5 {
+            let mut line = String::new();
+            std::io::BufRead::read_line(&mut reader, &mut line).unwrap();
+            assert_eq!(line, "push\n");
+            arrivals.push(Instant::now());
+        }
+        let waits = crate::ssh::TUNNEL_WAITS.load(Ordering::Relaxed) - waits_before;
+
+        // About a second apart: a wake lost would add up to 250 ms.
+        for pair in arrivals[1..].windows(2) {
+            let gap = pair[1] - pair[0];
+            assert!(
+                gap > Duration::from_millis(850) && gap < Duration::from_millis(1150),
+                "{gap:?}"
+            );
+        }
+        // Eight idle tunnels for about five seconds. Polling, they waited about
+        // 3,000 times; asleep, about 130 (4 a second each, at most).
+        assert!(waits < 500, "{waits} waits");
+        drop(idle);
     });
 }
