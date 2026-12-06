@@ -28,6 +28,7 @@ import {
   textContentOf,
   typeIntoTerminal,
   waitForTerminalContains,
+  reveal,
 } from "../helpers/flows.js";
 
 async function debugLogLines(): Promise<string[]> {
@@ -159,7 +160,7 @@ describe("Direct SSH session", () => {
       port: TARGETS.a.sshPort,
       credentialName: "cred-03-a",
       beforeSave: async () => {
-        await (await browser.$(sel.connectionFormRemotePath)).scrollIntoView({ block: "center" });
+        await reveal(sel.connectionFormRemotePath);
         await fill(sel.connectionFormRemotePath, "~/");
         await fill(sel.connectionFormLoginCommand, "echo TILDE-$((40+2))");
       },

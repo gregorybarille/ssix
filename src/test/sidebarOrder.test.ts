@@ -7,6 +7,8 @@ import {
   moveToSlot,
   moveUp,
   sameOrder,
+  shownOrder,
+  withHidden,
 } from "@/lib/sidebarOrder";
 
 const views = [
@@ -151,3 +153,26 @@ describe("dropSlot", () => {
     expect(dropSlot(10, emptyTop, bottom)).toEqual({ group: "top", index: 0 });
   });
 });
+
+describe("shownOrder and withHidden", () => {
+  it("leaves hidden views out, but never Connections", () => {
+    const full = { top: ["connections", "a", "b"], bottom: ["c", "d"] };
+    expect(shownOrder(full, ["a", "d", "connections"])).toEqual({ top: ["connections", "b"], bottom: ["c"] });
+  });
+
+  it("keeps a hidden view where it was through moves of the others", () => {
+    const full = { top: ["a", "b", "x"], bottom: ["c", "d", "e"] };
+    const shown = shownOrder(full, ["d"]);
+    const there = moveDown(shown, "b");
+    const back = moveUp(there, "b");
+    expect(withHidden(back, full, ["d"])).toEqual(full);
+  });
+
+  it("puts a hidden view after the view it followed, or first when none is left", () => {
+    const full = { top: ["a", "b"], bottom: ["c", "d"] };
+    const shown = shownOrder(full, ["a", "d"]);
+    const moved = moveToSlot(shown, "c", { group: "top", index: 0 });
+    expect(withHidden(moved, full, ["a", "d"])).toEqual({ top: ["a", "c", "b"], bottom: ["d"] });
+  });
+});
+

@@ -28,8 +28,8 @@ import {
 } from "../helpers/flows.js";
 import { sel } from "../helpers/selectors.js";
 
-const DEFAULT_TOP = ["nav-connections", "nav-files", "nav-snippets", "nav-forwards", "nav-scripts"];
-const DEFAULT_BOTTOM = ["nav-credentials", "nav-logs", "nav-git-sync"];
+const DEFAULT_TOP = ["nav-connections", "nav-files", "nav-forwards", "nav-scripts"];
+const DEFAULT_BOTTOM = ["nav-snippets", "nav-credentials", "nav-logs", "nav-git-sync"];
 /** Comfortably past the sidebar's hold before a press can drag. */
 const HOLD_PAUSE_MS = 700;
 
@@ -70,6 +70,12 @@ function stored(): { top: string[]; bottom: string[] } {
 /** As stored, so without the `nav-` of the test ids and with `git_sync` as itself. */
 const idsOf = (testIds: string[]) =>
   testIds.map((testId) => testId.replace("nav-", "").replace("-", "_"));
+
+function storedHidden(): string[] {
+  const dir = currentTestDataDir();
+  if (!dir) throw new Error("No test data dir");
+  return JSON.parse(readFileSync(join(dir, "data.json"), "utf8")).settings.sidebar_hidden ?? [];
+}
 
 async function waitForStored(top: string[], bottom: string[]): Promise<void> {
   const want = JSON.stringify({ top, bottom });
@@ -120,7 +126,7 @@ describe("Sidebar order", () => {
 
   it("moves a button inside a group from its menu, and saves it", async () => {
     await chooseFromMenu("nav-files", "Move up");
-    const top = ["nav-files", "nav-connections", "nav-snippets", "nav-forwards", "nav-scripts"];
+    const top = ["nav-files", "nav-connections", "nav-forwards", "nav-scripts"];
     await waitForShown(top, DEFAULT_BOTTOM);
     await waitForStored(idsOf(top), idsOf(DEFAULT_BOTTOM));
 
@@ -174,8 +180,8 @@ describe("Sidebar order", () => {
       .move({ x: over.x, y: over.y - 4, duration: 200 })
       .up({ button: 0 })
       .perform();
-    const top = ["nav-connections", "nav-logs", "nav-files", "nav-snippets", "nav-forwards", "nav-scripts"];
-    const bottom = ["nav-credentials", "nav-git-sync"];
+    const top = ["nav-connections", "nav-logs", "nav-files", "nav-forwards", "nav-scripts"];
+    const bottom = ["nav-snippets", "nav-credentials", "nav-git-sync"];
     await waitForShown(top, bottom);
     await waitForStored(idsOf(top), idsOf(bottom));
     expect(await viewShowing()).toBe(before);
@@ -211,7 +217,31 @@ describe("Sidebar order", () => {
     await navigateTo("connections");
   });
 
-  it("has no menu on Terminals, which stays between the groups", async () => {
+  it("hides a button from its menu and shows it again from Settings", async () => {
+    await chooseFromMenu("nav-logs", "Hide");
+    await waitForShown(DEFAULT_TOP, ["nav-snippets", "nav-credentials", "nav-git-sync"]);
+    await browser.waitUntil(() => JSON.stringify(storedHidden()) === '["logs"]', {
+      timeout: 10_000,
+      timeoutMsg: `data.json never hid Logs; it holds ${JSON.stringify(storedHidden())}`,
+    });
+
+    await navigateTo("settings");
+    const show = await browser.$(sel.settingsSidebarShow("logs"));
+    await show.waitForExist({ timeout: 10_000 });
+    await show.scrollIntoView({ block: "center" });
+    expect(await show.getAttribute("aria-checked")).toBe("false");
+    await show.click();
+    await waitForShown(DEFAULT_TOP, DEFAULT_BOTTOM);
+    await browser.waitUntil(() => storedHidden().length === 0, {
+      timeout: 10_000,
+      timeoutMsg: "Showing Logs again was not saved",
+    });
+    // Connections is always shown, so it has no switch.
+    expect(await (await browser.$(sel.settingsSidebarShow("connections"))).isExisting()).toBe(false);
+    await navigateTo("connections");
+  });
+
+  it("puts Terminals first, above both groups, with no menu", async () => {
     await waitForServers(["a"]);
     await createPasswordCredential({
       name: "cred-22-a",
@@ -228,8 +258,7 @@ describe("Sidebar order", () => {
     await waitForTerminalContains("server-a:~$", 30_000);
 
     const terminals = await centreOf("nav-terminals");
-    expect(terminals.y).toBeGreaterThan((await centreOf("nav-scripts")).y);
-    expect(terminals.y).toBeLessThan((await centreOf("nav-credentials")).y);
+    expect(terminals.y).toBeLessThan((await centreOf("nav-connections")).y);
 
     await rightClick(sel.navTerminals);
     expect(await (await browser.$(sel.contextMenu)).isExisting()).toBe(false);

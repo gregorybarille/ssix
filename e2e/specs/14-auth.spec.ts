@@ -42,6 +42,7 @@ import {
   typeIntoTerminal,
   waitForFailedTerminalError,
   waitForTerminalContains,
+  reveal,
 } from "../helpers/flows.js";
 import {
   cutConnection,
@@ -213,12 +214,17 @@ describe("SSH agent", () => {
 
   it("forwards the agent when the connection enables it", async () => {
     await openConnectionEditor("conn-14-agent");
+    // Nothing in "Advanced options" is set yet, so it opens closed.
+    expect(await (await browser.$(sel.connectionFormAdvancedToggle)).getAttribute("aria-expanded")).toBe("false");
+    await reveal(sel.connectionFormAgentForwarding);
     const checkbox = await browser.$(sel.connectionFormAgentForwarding);
     expect(await checkbox.getAttribute("aria-checked")).toBe("false");
     await clickDialogFooterButton(sel.connectionFormAgentForwarding);
     await saveConnectionForm();
 
     await openConnectionEditor("conn-14-agent");
+    // Forwarding is set now, so the fold opens by itself to show it.
+    expect(await (await browser.$(sel.connectionFormAdvancedToggle)).getAttribute("aria-expanded")).toBe("true");
     const saved = await browser.$(sel.connectionFormAgentForwarding);
     expect(await saved.getAttribute("aria-checked")).toBe("true");
     await clickDialogFooterButton(sel.connectionFormCancel);
@@ -237,8 +243,7 @@ describe("SSH agent", () => {
       credentialName: "cred-14-agent",
       beforeSave: async () => {
         await clickDialogFooterButton(sel.connectionFormAgentForwarding);
-        const keepalive = await browser.$(sel.connectionFormKeepalive);
-        await keepalive.scrollIntoView({ block: "center" });
+        await reveal(sel.connectionFormKeepalive);
         await fill(sel.connectionFormKeepalive, String(SHORT_KEEPALIVE_S));
       },
     });

@@ -169,7 +169,8 @@ describe("CredentialForm's SSH agent tab", () => {
     const error = await screen.findByTestId("credential-form-agent-key-error");
     expect(error).toHaveTextContent("SHA256 fingerprint");
     expect(keySelect()).toHaveAttribute("aria-invalid", "true");
-    expect(keySelect()).toHaveAttribute("aria-describedby", error.id);
+    // The error first, then the help behind the "?".
+    expect(keySelect().getAttribute("aria-describedby")?.split(" ")).toEqual([error.id, "cred-agent-key-help"]);
     expect(onSubmit).not.toHaveBeenCalled();
   });
 

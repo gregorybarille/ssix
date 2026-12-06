@@ -5,8 +5,8 @@ import { Sidebar } from "@/components/Sidebar";
 import { useSettingsStore } from "@/store/useSettingsStore";
 import { withPointerCoordinates } from "./pointerEvents";
 
-const TOP = ["nav-connections", "nav-files", "nav-snippets", "nav-forwards", "nav-scripts"];
-const BOTTOM = ["nav-credentials", "nav-logs", "nav-git-sync"];
+const TOP = ["nav-connections", "nav-files", "nav-forwards", "nav-scripts"];
+const BOTTOM = ["nav-snippets", "nav-credentials", "nav-logs", "nav-git-sync"];
 const HOLD = 350;
 
 const initialSettings = useSettingsStore.getState().settings;
@@ -55,22 +55,16 @@ describe("Sidebar groups", () => {
     expect(screen.queryByTestId("nav-settings")).toBeNull();
   });
 
-  it("shows a stored order, and Terminals outside both groups", () => {
+  it("shows a stored order, and Terminals first, above both groups", () => {
     render(<Sidebar active="connections" onNavigate={vi.fn()} terminalCount={1} />);
     storeOrder(["logs", "connections"], ["scripts"]);
-    expect(shown("top")).toEqual([
-      "nav-logs",
-      "nav-connections",
-      "nav-files",
-      "nav-snippets",
-      "nav-forwards",
-    ]);
-    expect(shown("bottom")).toEqual(["nav-scripts", "nav-credentials", "nav-git-sync"]);
+    expect(shown("top")).toEqual(["nav-logs", "nav-connections", "nav-files", "nav-forwards"]);
+    expect(shown("bottom")).toEqual(["nav-scripts", "nav-snippets", "nav-credentials", "nav-git-sync"]);
     const top = screen.getByTestId("sidebar-top");
     const terminals = screen.getByTestId("nav-terminals");
     const bottom = screen.getByTestId("sidebar-bottom");
-    expect(top.compareDocumentPosition(terminals)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(terminals.compareDocumentPosition(bottom)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(terminals.compareDocumentPosition(top)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(top.compareDocumentPosition(bottom)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 });
 
@@ -86,11 +80,11 @@ describe("Sidebar order menu", () => {
     );
     expect(save).toHaveBeenCalledOnce();
     expect(stored()).toEqual([
-      ["files", "connections", "snippets", "forwards", "scripts"],
-      ["credentials", "logs", "git_sync"],
+      ["files", "connections", "forwards", "scripts"],
+      ["snippets", "credentials", "logs", "git_sync"],
     ]);
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Files moved to place 1 of 5 in the top group",
+      "Files moved to place 1 of 4 in the top group",
     );
   });
 
@@ -101,7 +95,7 @@ describe("Sidebar order menu", () => {
     await waitFor(() => expect(shown("bottom")).toEqual(["nav-scripts", ...BOTTOM]));
     expect(shown("top")).toEqual(TOP.slice(0, -1));
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Scripts moved to place 1 of 4 in the bottom group",
+      "Scripts moved to place 1 of 5 in the bottom group",
     );
   });
 
@@ -212,7 +206,7 @@ describe("Sidebar order menu", () => {
     await waitFor(() => expect(answers).toHaveLength(2));
     await act(async () => answers[0].reject(new Error("disk full")));
     await act(async () => answers[1].resolve());
-    expect(screen.getByRole("status")).toHaveTextContent(/^Scripts moved to place 4/);
+    expect(screen.getByRole("status")).toHaveTextContent(/^Scripts moved to place 3/);
     expect(saved).toHaveBeenCalledExactlyOnceWith(null);
   });
 
@@ -237,11 +231,65 @@ describe("Sidebar order menu", () => {
     await userEvent.click(item("Move up"));
     await waitFor(() => expect(saved).toHaveBeenCalledOnce());
     // Meanwhile Scripts went first (a restore, another window).
-    storeOrder(["scripts", "connections", "files", "snippets", "forwards"], []);
+    storeOrder(["scripts", "connections", "files", "forwards"], []);
     act(() => saved.mock.calls[0][0].retry());
     await waitFor(() =>
-      expect(shown("top")).toEqual(["nav-files", "nav-scripts", "nav-connections", "nav-snippets", "nav-forwards"]),
+      expect(shown("top")).toEqual(["nav-files", "nav-scripts", "nav-connections", "nav-forwards"]),
     );
+  });
+});
+
+describe("Sidebar hidden views", () => {
+  const openMenu = (testId: string) => fireEvent.contextMenu(screen.getByTestId(testId));
+  const hideInStore = (ids: string[]) =>
+    act(() =>
+      useSettingsStore.setState((state) => ({ settings: { ...state.settings, sidebar_hidden: ids } })),
+    );
+
+  it("hides a button from its menu, saves it and says where to get it back", async () => {
+    render(<Sidebar active="connections" onNavigate={vi.fn()} />);
+    openMenu("nav-logs");
+    await userEvent.click(item("Hide"));
+    await waitFor(() => expect(screen.queryByTestId("nav-logs")).toBeNull());
+    expect(useSettingsStore.getState().settings.sidebar_hidden).toEqual(["logs"]);
+    expect(screen.getByRole("status")).toHaveTextContent("Logs hidden. Show it again in Settings, Appearance.");
+  });
+
+  it("resets to the true default with a view hidden, which keeps its place", async () => {
+    hideInStore(["credentials"]);
+    storeOrder(["files", "connections", "forwards", "scripts"], ["snippets", "credentials", "logs", "git_sync"]);
+    render(<Sidebar active="connections" onNavigate={vi.fn()} />);
+    openMenu("nav-files");
+    await userEvent.click(item("Reset order"));
+    await waitFor(() => expect(stored()).toEqual([[], []]));
+    openMenu("nav-files");
+    expect(item("Reset order")).toBeDisabled();
+  });
+
+  it("gives the keyboard to the next button after hiding the focused one", async () => {
+    render(<Sidebar active="connections" onNavigate={vi.fn()} />);
+    const logs = screen.getByTestId("nav-logs");
+    logs.focus();
+    fireEvent.keyDown(logs, { key: "F10", shiftKey: true });
+    await userEvent.click(item("Hide"));
+    await waitFor(() => expect(screen.getByTestId("nav-git-sync")).toHaveFocus());
+  });
+
+  it("never offers to hide Connections, nor drops it when stored hidden", () => {
+    hideInStore(["connections"]);
+    render(<Sidebar active="files" onNavigate={vi.fn()} />);
+    openMenu("nav-connections");
+    expect(screen.queryByRole("menuitem", { name: "Hide" })).toBeNull();
+  });
+
+  it("moves past a hidden button in one step, keeping it for when it shows again", async () => {
+    hideInStore(["forwards"]);
+    render(<Sidebar active="connections" onNavigate={vi.fn()} />);
+    expect(shown("top")).toEqual(["nav-connections", "nav-files", "nav-scripts"]);
+    openMenu("nav-scripts");
+    await userEvent.click(item("Move up"));
+    await waitFor(() => expect(shown("top")).toEqual(["nav-connections", "nav-scripts", "nav-files"]));
+    expect(stored()[0]).toEqual(["connections", "scripts", "files", "forwards"]);
   });
 });
 
@@ -299,16 +347,10 @@ describe("Sidebar long press and drag", () => {
     expect(screen.getByTestId("nav-scripts")).toHaveAttribute("data-lifted", "true");
     moveTo(100);
     expect(chip()).toHaveTextContent("Scripts");
-    expect(screen.getByTestId("nav-snippets")).toHaveAttribute("data-drop-line", "before");
+    expect(screen.getByTestId("nav-forwards")).toHaveAttribute("data-drop-line", "before");
     release(70);
-    // Scripts in front of Snippets: the centres of the rest are 20, 68, 116, 164.
-    expect(shown("top")).toEqual([
-      "nav-connections",
-      "nav-files",
-      "nav-scripts",
-      "nav-snippets",
-      "nav-forwards",
-    ]);
+    // Scripts in front of Port forwards: the centres of the rest are 20, 68, 116.
+    expect(shown("top")).toEqual(["nav-connections", "nav-files", "nav-scripts", "nav-forwards"]);
     fireEvent.click(screen.getByTestId("nav-scripts"));
     expect(onNavigate).not.toHaveBeenCalled();
     expect(chip()).toBeNull();
@@ -323,7 +365,7 @@ describe("Sidebar long press and drag", () => {
     expect(screen.getByTestId("nav-git-sync")).toHaveAttribute("data-drop-line", "after");
     release(700);
     expect(shown("bottom")).toEqual([...BOTTOM, "nav-files"]);
-    expect(stored()[1]).toEqual(["credentials", "logs", "git_sync", "files"]);
+    expect(stored()[1]).toEqual(["snippets", "credentials", "logs", "git_sync", "files"]);
   });
 
   it("gives an emptied group somewhere to drop", () => {

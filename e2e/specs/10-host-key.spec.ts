@@ -36,6 +36,7 @@ import {
   navigateTo,
   waitForFailedTerminalError,
   waitForTerminalContains,
+  reveal,
 } from "../helpers/flows.js";
 import {
   BOGUS_KEYS,
@@ -167,8 +168,7 @@ describe("Host-key verification", () => {
       port: TARGETS.a.sshPort,
       credentialName: "cred-10-a",
       beforeSave: async () => {
-        const alias = await browser.$(sel.connectionFormHostKeyAlias);
-        await alias.scrollIntoView({ block: "center" });
+        await reveal(sel.connectionFormHostKeyAlias);
         // The explanation is behind the "?" beside the label, not under the field.
         await click(sel.fieldHelp("Host Key Alias"));
         const help = await browser.$(sel.fieldHelpText);

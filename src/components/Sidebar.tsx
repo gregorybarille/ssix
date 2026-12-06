@@ -1,9 +1,10 @@
 import React, { useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, KeyRound, RotateCcw } from "lucide-react";
+import { ArrowDown, ArrowUp, EyeOff, KeyRound, RotateCcw } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { errorMessage } from "@/lib/errors";
 import { log as appLog } from "@/lib/log";
 import {
+  ALWAYS_SHOWN,
   arrangeSidebar,
   defaultSidebarOrder,
   dropSlot,
@@ -11,6 +12,8 @@ import {
   moveToSlot,
   moveUp,
   sameOrder,
+  shownOrder,
+  withHidden,
   type GroupGeometry,
   type SidebarGroup,
   type SidebarOrder,
@@ -192,11 +195,14 @@ export function Sidebar({
   const promptWaiting = useAuthPromptStore((state) => Object.keys(state.prompts).length > 0);
   const storedTop = useSettingsStore((state) => state.settings.sidebar_top);
   const storedBottom = useSettingsStore((state) => state.settings.sidebar_bottom);
+  const hidden = useSettingsStore((state) => state.settings.sidebar_hidden);
   const defaults = useMemo(() => defaultSidebarOrder(VIEWS), []);
-  const order = useMemo(
+  const fullOrder = useMemo(
     () => arrangeSidebar(VIEWS, { top: storedTop, bottom: storedBottom }),
     [storedTop, storedBottom],
   );
+  // What the buttons, the drag and the menu work on: hidden views take no place.
+  const order = useMemo(() => shownOrder(fullOrder, hidden), [fullOrder, hidden]);
 
   // The live state a button shows on top of what the view table says about it.
   const badges: Partial<Record<NavItem, number>> = {
@@ -216,14 +222,17 @@ export function Sidebar({
   const lastMove = useRef(0);
 
   /** Save an order and, once kept, say where the button went, for those who cannot see it. */
-  const applyOrder = (next: SidebarOrder, movedId?: string) => {
+  const applyOrder = (shown: SidebarOrder, movedId?: string, base?: SidebarOrder) => {
+    const { settings, saveSettings } = useSettingsStore.getState();
+    // Where hidden views go back to: the stored order, or the default for a reset.
+    const full = base ?? arrangeSidebar(VIEWS, { top: settings.sidebar_top, bottom: settings.sidebar_bottom });
+    const next = withHidden(shown, full, settings.sidebar_hidden);
     // Back at the default stores nothing, so the order keeps following the app.
     const atDefault = sameOrder(next, defaults);
-    const { settings, saveSettings } = useSettingsStore.getState();
     const view = movedId ? viewById.get(movedId) : undefined;
-    const group: SidebarGroup = view && next.top.includes(view.id) ? "top" : "bottom";
+    const group: SidebarGroup = view && shown.top.includes(view.id) ? "top" : "bottom";
     // Where the button went, counted without it: what a retry puts it back to.
-    const slot: SidebarSlot | undefined = view && { group, index: next[group].indexOf(view.id) };
+    const slot: SidebarSlot | undefined = view && { group, index: shown[group].indexOf(view.id) };
     const move = ++lastMove.current;
     saveSettings({
       ...settings,
@@ -238,7 +247,7 @@ export function Sidebar({
           return;
         }
         setAnnouncement(
-          `${view.label} moved to place ${slot.index + 1} of ${next[group].length} in the ${group} group`,
+          `${view.label} moved to place ${slot.index + 1} of ${shown[group].length} in the ${group} group`,
         );
       },
       (error) => {
@@ -249,10 +258,10 @@ export function Sidebar({
           message: `Could not save the sidebar order: ${reason}`,
           // The one move again, on the order as it is now: it may have changed since.
           retry: () => {
-            if (!view || !slot) return applyOrder(defaults);
-            const { sidebar_top, sidebar_bottom } = useSettingsStore.getState().settings;
+            const { sidebar_top, sidebar_bottom, sidebar_hidden } = useSettingsStore.getState().settings;
+            if (!view || !slot) return applyOrder(shownOrder(defaults, sidebar_hidden), undefined, defaults);
             const now = arrangeSidebar(VIEWS, { top: sidebar_top, bottom: sidebar_bottom });
-            applyOrder(moveToSlot(now, view.id, slot), view.id);
+            applyOrder(moveToSlot(shownOrder(now, sidebar_hidden), view.id, slot), view.id);
           },
         });
         setAnnouncement(`${view ? `${view.label} not moved` : "Sidebar order not reset"}: ${reason}`);
@@ -318,6 +327,27 @@ export function Sidebar({
     // focus can land on one that is gone. After the next paint it is in place.
     if (refocus.current) requestAnimationFrame(() => buttons.current.get(id)?.focus());
   };
+  const hide = (id: string) => {
+    const view = viewById.get(id);
+    // The button goes: the keyboard moves on to the next one (or the one before).
+    const list = [...order.top, ...order.bottom];
+    const at = list.indexOf(id);
+    const neighbour = list[at + 1] ?? list[at - 1];
+    const keepFocus = refocus.current;
+    const { settings, saveSettings } = useSettingsStore.getState();
+    saveSettings({ ...settings, sidebar_hidden: [...settings.sidebar_hidden, id] }).then(
+      () => {
+        onSettingsSaved?.(null);
+        setAnnouncement(`${view?.label ?? id} hidden. Show it again in Settings, Appearance.`);
+        if (keepFocus && neighbour) requestAnimationFrame(() => buttons.current.get(neighbour)?.focus());
+      },
+      (error) => {
+        const reason = errorMessage(error);
+        appLog.error("settings", `Failed to hide a sidebar button: ${reason}`);
+        onSettingsSaved?.({ message: `Could not hide ${view?.label ?? id}: ${reason}`, retry: () => hide(id) });
+      },
+    );
+  };
   const menuItems = (id: string): ContextMenuItem[] => {
     const up = moveUp(order, id);
     const down = moveDown(order, id);
@@ -335,12 +365,21 @@ export function Sidebar({
         onClick: () => moveFromMenu(id, down),
       },
       { separator: true },
+      ...(id === ALWAYS_SHOWN
+        ? []
+        : [
+            {
+              label: "Hide",
+              icon: <EyeOff className="h-3.5 w-3.5" />,
+              onClick: () => hide(id),
+            },
+          ]),
       {
         label: "Reset order",
         icon: <RotateCcw className="h-3.5 w-3.5" />,
-        disabled: sameOrder(order, defaults),
+        disabled: sameOrder(fullOrder, defaults),
         onClick: () => {
-          applyOrder(defaults);
+          applyOrder(shownOrder(defaults, hidden), undefined, defaults);
           if (refocus.current) requestAnimationFrame(() => buttons.current.get(id)?.focus());
         },
       },
@@ -419,6 +458,14 @@ export function Sidebar({
       <TooltipProvider>
         {/* No tooltips popping up under a drag: the drag follows the window, not the buttons. */}
         <nav aria-label="Primary" className={cn("contents", draggingId && "pointer-events-none")}>
+          {/* What is open comes first, while anything is. */}
+          {terminalCount > 0 && (
+            <>
+              {placedIn("sessions")}
+              <div className="w-6 border-t border-border my-1" aria-hidden="true" />
+            </>
+          )}
+
           <div
             ref={(element) => {
               groups.current.top = element;
@@ -428,16 +475,6 @@ export function Sidebar({
           >
             {movableGroup("top")}
           </div>
-
-          {terminalCount > 0 && (
-            <>
-              <div
-                className="w-6 border-t border-border my-1"
-                aria-hidden="true"
-              />
-              {placedIn("sessions")}
-            </>
-          )}
 
           <div
             ref={(element) => {
