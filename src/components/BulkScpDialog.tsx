@@ -296,7 +296,7 @@ export function BulkScpDialog({
           )}
         </div>
 
-        <DialogFooter className="gap-2 sm:[&>button]:min-w-28">
+        <DialogFooter>
           <Button
             type="button"
             variant="outline"

@@ -127,7 +127,8 @@ export function FailedTerminal({
             <p className="text-xs text-destructive break-words mt-1">{trustError}</p>
           )}
         </div>
-        <div className="flex gap-2 flex-wrap justify-center">
+        {/* One width for every action, as in a dialog footer. */}
+        <div className="flex gap-2 flex-wrap justify-center [&>button]:min-w-28">
           {waiting && (
             <Button
               size="sm"

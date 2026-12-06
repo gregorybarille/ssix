@@ -1031,12 +1031,12 @@ describe("Terminal UX", () => {
 
       await toggle();
       await toggleState("true", true);
-      await waitForToggleLabel("Broadcasting to 2 of 2 panes");
+      await waitForToggleLabel("Typing in 2 of 2 panes");
       await echoFrom(a, "FROM-A", b, true);
       await echoFrom(b, "FROM-B", a, true);
 
       await toggle();
-      await waitForToggleLabel("Broadcast input");
+      await waitForToggleLabel("Type in both panes");
       await toggleState("false", false);
       await echoFrom(a, "SOLO-AGAIN", b, false);
     });
@@ -1095,7 +1095,7 @@ describe("Terminal UX", () => {
       const [a, b] = await openSplit("drop");
       await toggle();
       await dropPane(a);
-      await waitForToggleLabel("Broadcasting to 1 of 2 panes");
+      await waitForToggleLabel("Typing in 1 of 2 panes");
 
       await typeIn(b, "echo WHILE-DROPPED-$((40+2))\n");
       await waitForText(b, "WHILE-DROPPED-42");
@@ -1103,7 +1103,7 @@ describe("Terminal UX", () => {
       allowConnections();
       await waitForText(a, RECONNECTED, 40_000);
       await (await browser.$(sel.reconnectStatus)).waitForExist({ reverse: true, timeout: 10_000 });
-      await waitForToggleLabel("Broadcasting to 2 of 2 panes");
+      await waitForToggleLabel("Typing in 2 of 2 panes");
 
       await typeIn(b, "echo RETURNED-$((40+2))\n");
       await waitForText(a, "RETURNED-42");
@@ -1128,9 +1128,8 @@ describe("Terminal UX", () => {
         { timeout: 10_000, timeoutMsg: "The pane did not close" },
       );
 
-      const button = await browser.$(sel.broadcastToggle);
-      expect(await button.getAttribute("aria-pressed")).toBe("false");
-      expect(await button.isEnabled()).toBe(false);
+      // One pane left: the toggle goes, and broadcast is off.
+      await expectGone(sel.broadcastToggle);
       await expectGone(sel.broadcastIndicator);
     });
   });

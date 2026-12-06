@@ -64,7 +64,8 @@ export function BackupsSection({
         />
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
+      {/* Stacked: two separate settings, not two parts of one value. */}
+      <div className="space-y-4">
         <div className="space-y-2">
           <Label htmlFor="backup-interval">Frequency</Label>
           <Select
