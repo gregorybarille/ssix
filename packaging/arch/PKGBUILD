@@ -1,5 +1,7 @@
+# Do not build from this file: download the PKGBUILD attached to the release you want.
 # Repackages the .deb from the GitHub release. The release workflow fills in pkgver and the
-# checksums and attaches the result to each release; this copy is the template.
+# checksums and attaches the result to each release; this copy is the template, and its
+# pkgver and checksums are only placeholders.
 pkgname=ssix-bin
 pkgver=1.0.5
 pkgrel=1

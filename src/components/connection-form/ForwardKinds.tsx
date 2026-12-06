@@ -14,14 +14,14 @@ export const CONNECTION_KIND_CHOICES = (
 }));
 
 /** The port inputs a kind may add, as the form holds them: raw text plus any error. */
-export interface ForwardPortProps {
+interface ForwardPortProps {
   inputs: { local_port: string; remote_port: string };
   errors: { local_port?: string; remote_port?: string };
   onChange: (key: "local_port" | "remote_port", raw: string) => void;
 }
 
 /** The local address a local or dynamic forward listens on, as typed. */
-export interface ForwardBindProps {
+interface ForwardBindProps {
   value: string;
   error?: string;
   onChange: (raw: string) => void;

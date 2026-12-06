@@ -150,6 +150,11 @@ pub(crate) fn validate_credential_fields(
     if !is_private {
         crate::commands::check_name("Credential", name)?;
     }
+    check_username(username)
+}
+
+/// The rules for a username, saved or only tested.
+pub(crate) fn check_username(username: &str) -> Result<(), String> {
     if username.trim().is_empty() {
         return Err("Username is required".to_string());
     }
@@ -303,18 +308,7 @@ fn update_credential_sync(input: UpdateCredentialInput) -> Result<Credential, St
     // managed via update_connection); validate as if non-private.
     validate_credential_fields(&name, &username, false)?;
 
-    // Snapshot the current secrets so a failed save can put them back:
-    // otherwise data.json and secrets.json would disagree.
-    let previous = keychain::snapshot_for_credential(&id)?;
-    let kind = if keep_secrets {
-        merge_previous_secrets(kind, &previous)
-    } else {
-        kind
-    };
-    let (kind_for_json, secrets) = split_secrets(&kind)?;
-    let mut secrets_written = false;
-
-    let result = with_data_mut(|data| {
+    crate::storage::with_data_mut_undoable(|data| {
         if data
             .credentials
             .iter()
@@ -328,23 +322,36 @@ fn update_credential_sync(input: UpdateCredentialInput) -> Result<Credential, St
             .position(|c| c.id == id)
             .ok_or_else(|| "Credential not found".to_string())?;
 
+        // Snapshot the current secrets so a failed save can put them back:
+        // otherwise data.json and secrets.json would disagree. Under the
+        // data lock, so another instance's change is not undone with ours.
+        let previous = keychain::snapshot_for_credential(&id)?;
+        let kind = if keep_secrets {
+            merge_previous_secrets(kind, &previous)
+        } else {
+            kind
+        };
+        let (kind_for_json, secrets) = split_secrets(&kind)?;
+
         // One atomic write replaces every secret for this credential;
         // skipped when nothing changed (the usual `keep_secrets` case).
-        if secrets != previous {
+        let written = secrets != previous;
+        if written {
             keychain::replace_for_credential(&id, &secrets)?;
-            secrets_written = true;
         }
 
         data.credentials[idx].name = name;
         data.credentials[idx].username = username;
         data.credentials[idx].kind = kind_for_json;
 
-        Ok(redacted(data.credentials[idx].clone()))
-    });
-    if result.is_err() && secrets_written {
-        let _ = keychain::replace_for_credential(&id, &previous);
-    }
-    result
+        let result = redacted(data.credentials[idx].clone());
+        let undo = move || {
+            if written {
+                let _ = keychain::replace_for_credential(&id, &previous);
+            }
+        };
+        Ok((result, undo))
+    })
 }
 
 #[tauri::command]
@@ -768,6 +775,62 @@ mod tests {
                     .password
                     .as_deref(),
                 Some("new")
+            );
+        });
+    }
+
+    #[test]
+    fn a_failed_save_does_not_bring_back_a_password_saved_meanwhile() {
+        with_isolated_data_dir(|| {
+            let pw = add(
+                "pw",
+                CredentialKind::Password {
+                    password: "p1".into(),
+                },
+            );
+            let id = pw.id.clone();
+            let (locked_tx, locked_rx) = std::sync::mpsc::channel();
+            let (go_tx, go_rx) = std::sync::mpsc::channel::<()>();
+            // Another instance, holding data.json while it saves a new password.
+            let other = {
+                let id = id.clone();
+                std::thread::spawn(move || {
+                    crate::storage::with_data_mut(|_| {
+                        locked_tx.send(()).unwrap();
+                        go_rx.recv().unwrap();
+                        let new = CredentialSecrets {
+                            password: Some("p2".into()),
+                            ..Default::default()
+                        };
+                        crate::keychain::replace_for_credential(&id, &new)
+                    })
+                    .unwrap();
+                })
+            };
+            locked_rx.recv().unwrap();
+            // This edit sets a third password; its save fails.
+            let edit = std::thread::spawn(move || {
+                crate::storage::FAIL_SAVES.with(|f| f.set(true));
+                super::update_credential_sync(UpdateCredentialInput {
+                    id,
+                    name: "pw".into(),
+                    username: "user".into(),
+                    kind: CredentialKind::Password {
+                        password: "p3".into(),
+                    },
+                    keep_secrets: false,
+                })
+            });
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            go_tx.send(()).unwrap();
+            other.join().unwrap();
+            assert!(edit.join().unwrap().is_err());
+            assert_eq!(
+                super::get_credential_secrets_sync(&pw.id)
+                    .unwrap()
+                    .password
+                    .as_deref(),
+                Some("p2")
             );
         });
     }

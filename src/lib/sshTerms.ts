@@ -44,7 +44,7 @@ export function isForwardConnection(conn: Connection): conn is ForwardConnection
 }
 
 /** Names for the two hosts of a two-hop kind, in sentence case. */
-export interface HopTerms {
+interface HopTerms {
   /** The first hop (`gateway_*` fields). */
   hop: string;
   hopHost: string;
@@ -57,7 +57,7 @@ export interface HopTerms {
 }
 
 /** The kinds with two hops; every kind but `direct`. */
-export type TwoHopType = Exclude<ConnectionType, "direct">;
+type TwoHopType = Exclude<ConnectionType, "direct">;
 
 const FORWARD_HOP_TERMS: HopTerms = {
   hop: "SSH server",

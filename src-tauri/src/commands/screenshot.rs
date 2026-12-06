@@ -34,8 +34,15 @@ fn take_screenshot_into_dir(
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_millis() as u64;
-    let filename = format!("ssix-screenshot-{}.png", crate::backup::timestamp(ms));
-    let path = dir.join(&filename);
+    let stamp = crate::backup::timestamp(ms);
+    // Never over an earlier file: two shots in one millisecond, or a clock set back.
+    let path = (1..)
+        .map(|n| match n {
+            1 => dir.join(format!("ssix-screenshot-{stamp}.png")),
+            n => dir.join(format!("ssix-screenshot-{stamp}-{n}.png")),
+        })
+        .find(|path| !path.exists())
+        .expect("an unused name");
 
     // Audit-4 L1: route through atomic_write so a crash mid-write
     // can't leave a torn PNG on the user's Desktop. Screenshots are
@@ -87,6 +94,19 @@ mod tests {
         let on_disk = fs::read(&expected).unwrap();
         assert_eq!(on_disk, PNG_BYTES);
 
+        fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn a_second_screenshot_in_the_same_millisecond_keeps_the_first() {
+        let base = std::env::temp_dir().join("ssix_screenshot_same_ms");
+        let _ = fs::remove_dir_all(&base);
+        let now = UNIX_EPOCH + Duration::from_secs(1713776400);
+        let data_url = format!("data:image/png;base64,{}", png_b64());
+        let first = take_screenshot_into_dir(&base, &data_url, now).unwrap();
+        let second = take_screenshot_into_dir(&base, &data_url, now).unwrap();
+        assert_ne!(first, second);
+        assert!(Path::new(&first).exists() && Path::new(&second).exists());
         fs::remove_dir_all(&base).unwrap();
     }
 

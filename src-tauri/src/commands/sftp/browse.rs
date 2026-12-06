@@ -228,6 +228,11 @@ pub fn sftp_disconnect(session_id: String) {
     SESSIONS.remove(&session_id);
 }
 
+/// End every remote pane's session, for a page reload.
+pub(crate) fn disconnect_all() {
+    SESSIONS.clear();
+}
+
 /// The home folder, where the local pane opens.
 #[tauri::command]
 pub fn sftp_local_home() -> Result<String, String> {

@@ -9,7 +9,7 @@ import { invoke } from "@/lib/tauri";
 import { unsavedFormCount } from "@/hooks/useUnsavedChangesGuard";
 
 /** What closing the window now would lose, one phrase each; empty when nothing. */
-export function windowCloseRisks(): string[] {
+function windowCloseRisks(): string[] {
   const { edit, transfers } = useSftpStore.getState();
   const risks: string[] = [];
   if (edit?.modified && !edit.missing) risks.push("an edit not uploaded");

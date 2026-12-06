@@ -120,3 +120,28 @@ describe("useGitSyncStore agreement", () => {
     expect(state.atRisk).toEqual([]);
   });
 });
+
+describe("useGitSyncStore busy flag", () => {
+  beforeEach(() => {
+    invokeMock.mockReset();
+  });
+
+  it("stays busy through an export while a status refresh ends", async () => {
+    let finishExport!: () => void;
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === "git_sync_export_snapshot") {
+        await new Promise<void>((resolve) => (finishExport = resolve));
+        return { repo_path: "/repo", exported_files: [README], at_risk: [] };
+      }
+      if (command === "git_sync_status") return STATUS;
+      if (command === "git_sync_diff") return { staged: "", unstaged: "", at_risk: [] };
+      throw new Error(`unexpected ${command}`);
+    });
+    const exporting = useGitSyncStore.getState().exportSnapshot();
+    await useGitSyncStore.getState().fetchStatus();
+    expect(useGitSyncStore.getState().isLoading).toBe(true);
+    finishExport();
+    await exporting;
+    expect(useGitSyncStore.getState().isLoading).toBe(false);
+  });
+});

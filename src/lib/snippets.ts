@@ -119,7 +119,7 @@ export function noTargetMessage(): string {
   return NO_TERMINAL_MESSAGE;
 }
 
-export type PastePlan = { sessionId: string; text: string } | { error: string };
+type PastePlan = { sessionId: string; text: string } | { error: string };
 
 /** Where a command would go and as what, or why it cannot be pasted right now. */
 export function planPaste(command: string): PastePlan {

@@ -25,6 +25,7 @@ import { useTerminalsStore } from "./store/useTerminalsStore";
 import { runningForwardCount, usePortForwardsStore } from "./store/usePortForwardsStore";
 import { useApplySettings } from "./hooks/useApplySettings";
 import { useCopyOnSelect } from "./hooks/useCopyOnSelect";
+import { useGitSyncStatusRefresh } from "./hooks/useGitSyncStatusRefresh";
 import { TABLE_SHORTCUTS, useGlobalShortcuts } from "./hooks/useGlobalShortcuts";
 import { useScreenshotToast } from "./hooks/useScreenshotToast";
 import { useShallow } from "zustand/react/shallow";
@@ -122,7 +123,6 @@ function App() {
     checkedForUpdate.current = true;
     void useUpdateStore.getState().check();
   }, [settingsLoaded, settings.update_check]);
-  const fetchGitSyncStatus = useGitSyncStore((s) => s.fetchStatus);
   // The flag only: each fetch stores a new status object, and the startup
   // sequence fetches several times.
   const gitPending = useGitSyncStore(
@@ -164,33 +164,7 @@ function App() {
     fetchSettings();
   }, []);
 
-  // Re-fetch git-sync status whenever the data we'd serialize changes.
-  const connectionSig = React.useMemo(
-    () =>
-      connections
-        .map((c) => `${c.id}:${c.name}:${c.host}:${c.port}:${c.credential_id ?? ""}:${c.folder ?? ""}`)
-        .sort()
-        .join("|"),
-    [connections],
-  );
-  const credentialSig = React.useMemo(
-    () =>
-      credentials
-        .map((c) => `${c.id}:${c.name}:${c.username}:${c.type}`)
-        .sort()
-        .join("|"),
-    [credentials],
-  );
-  useEffect(() => {
-    void fetchGitSyncStatus();
-  }, [
-    settings.git_sync_repo_path,
-    settings.git_sync_remote,
-    settings.git_sync_branch,
-    connectionSig,
-    credentialSig,
-    fetchGitSyncStatus,
-  ]);
+  useGitSyncStatusRefresh();
 
   // Right click pastes in a terminal, and everywhere else that has no menu of
   // its own does nothing rather than show the browser's.

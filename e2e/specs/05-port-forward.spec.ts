@@ -4,7 +4,8 @@
  * Starts a local forward via SSIX, then opens a raw TCP socket from the
  * test runner to the local forwarded port and asserts the SSH
  * banner from server-c is received. Validates `start_port_forward`
- * and the `ssix:forward:status` event stream.
+ * and the `ssix:forward:status` event stream. A page reload then stops
+ * the forward, so its port is free again.
  */
 import { connect } from "node:net";
 import { waitForAppReady } from "../helpers/app.js";
@@ -113,5 +114,22 @@ describe("Port forward (server-a → server-c:22)", () => {
 
     const banner = await readBannerEventually("127.0.0.1", LOCAL_PORT);
     expect(banner.toUpperCase()).toContain("SSH-2.0");
+  });
+
+  it("frees the port when the page reloads", async () => {
+    await browser.refresh();
+    await waitForAppReady();
+    await browser.waitUntil(
+      () =>
+        new Promise<boolean>((resolveP) => {
+          const sock = connect({ host: "127.0.0.1", port: LOCAL_PORT });
+          sock.on("connect", () => {
+            sock.destroy();
+            resolveP(false);
+          });
+          sock.on("error", () => resolveP(true));
+        }),
+      { timeout: 15_000, timeoutMsg: "the forward still listens after a reload" },
+    );
   });
 });

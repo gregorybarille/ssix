@@ -192,9 +192,7 @@ fn test_route(input: &TestConnectionInput) -> Result<(Option<Endpoint>, Endpoint
 
 fn required_username(username: &str) -> Result<String, String> {
     let username = username.trim();
-    if username.is_empty() {
-        return Err("Username is required".to_string());
-    }
+    crate::commands::credentials::check_username(username)?;
     Ok(username.to_string())
 }
 
@@ -265,6 +263,22 @@ mod tests {
         input.jump_host = None;
         let (_, target) = test_route(&input).unwrap();
         assert_eq!(target.addr(), "example.com:22");
+    }
+
+    #[test]
+    fn a_username_a_save_refuses_is_refused_here_too() {
+        for (username, expected) in [
+            ("-oProxyCommand=x", "cannot start with -"),
+            (&"u".repeat(257)[..], "256"),
+        ] {
+            let mut input = password_input("example.com", 22);
+            input.auth = TestAuth::Password {
+                username: username.to_string(),
+                password: "secret".to_string(),
+            };
+            let err = test_route(&input).err().unwrap();
+            assert!(err.contains(expected), "{}", err);
+        }
     }
 
     #[test]

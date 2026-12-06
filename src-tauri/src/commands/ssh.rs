@@ -295,10 +295,12 @@ pub async fn ssh_connect(
     let session_id = uuid::Uuid::new_v4().to_string();
     let opts = shell_options(&conn, &data.settings);
     let resilience = shell_resilience(&conn, &data.settings, &session_id, on_output.clone());
+    let page = tauri::Manager::state::<SshState>(&app).page();
     let ctx = SessionContext {
         app,
         session_id: session_id.clone(),
         output: on_output,
+        page,
     };
 
     // The session registers itself (via `SessionContext::register`) before

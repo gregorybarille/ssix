@@ -17,7 +17,7 @@ const MAX_DEPTH = 10;
 export const NO_FOLDER = "";
 
 /** `path` is the stored form, or null for a blank path, which means no folder. */
-export type FolderParse =
+type FolderParse =
   | { path: string | null; error?: undefined }
   | { path?: undefined; error: string };
 
@@ -107,7 +107,7 @@ function compareNames(a: string, b: string): number {
   return a.localeCompare(b, undefined, { sensitivity: "base", numeric: true }) || (a < b ? -1 : 1);
 }
 
-export interface FolderNode {
+interface FolderNode {
   path: string;
   /** The path's last segment. */
   name: string;
@@ -117,7 +117,7 @@ export interface FolderNode {
   count: number;
 }
 
-export interface FolderTreeData {
+interface FolderTreeData {
   folders: FolderNode[];
   /** Connections with no folder. */
   unfiled: Connection[];
@@ -178,7 +178,7 @@ export interface FolderTreeFolderRow extends TreeRowBase {
   open: boolean;
 }
 
-export interface FolderTreeConnectionRow extends TreeRowBase {
+interface FolderTreeConnectionRow extends TreeRowBase {
   kind: "connection";
   connection: Connection;
 }

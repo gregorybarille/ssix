@@ -28,6 +28,10 @@ npm test
 cd src-tauri && cargo test
 ```
 
+In `npm run tauri dev`, an edit that makes Vite reload the whole page (a store
+or any module that is not a component) ends every open terminal, Files session
+and forward, as a reload does in a release build.
+
 `.cargo/config.toml` at the repo root sets `HOST_CFLAGS` and `TARGET_CFLAGS` to
 `-DLIBSSH2_*_ENABLE` defines for every cargo run in the repo, `npm run tauri`
 included. libssh2 1.11.2 (libssh2-sys 0.3.4) compiles out ssh-rsa, the SHA-1

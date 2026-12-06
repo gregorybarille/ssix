@@ -30,7 +30,7 @@ import type { KeyboardEvent as ReactKeyboardEvent } from "react";
  * for a single-row "scan" through a grid; we don't try to model 2D
  * geometry because tile widths vary with viewport).
  */
-export interface UseRovingFocusOptions {
+interface UseRovingFocusOptions {
   itemCount: number;
   onActivate?: (index: number) => void;
   orientation?: "vertical" | "grid";

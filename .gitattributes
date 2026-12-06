@@ -1,0 +1,2 @@
+# The licence check compares bytes; keep LF on a Windows checkout too.
+src/lib/thirdPartyLicenses.json text eol=lf

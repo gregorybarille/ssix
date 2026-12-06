@@ -77,6 +77,17 @@ pub fn run() {
                 window_close::requested(window);
             }
         })
+        .on_page_load(|webview, payload| {
+            // A reload (F5 in WebView2) starts a page that knows no session:
+            // end the old ones so their ports and connections are freed.
+            if payload.event() == tauri::webview::PageLoadEvent::Started {
+                use tauri::Manager;
+                if let Some(state) = webview.try_state::<SshState>() {
+                    state.disconnect_all();
+                }
+                commands::sftp::browse::disconnect_all();
+            }
+        })
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(SshState::new())

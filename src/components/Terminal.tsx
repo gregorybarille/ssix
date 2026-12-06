@@ -46,7 +46,7 @@ interface TerminalProps {
   connection?: Connection;
 }
 
-export interface TerminalPasteDetail {
+interface TerminalPasteDetail {
   text: string;
   /** Session under the cursor when the paste was requested. */
   sessionId?: string;

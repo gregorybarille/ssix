@@ -182,7 +182,7 @@ const ONE_DARK: ITheme = {
   brightWhite: "#ffffff",
 };
 
-export interface TerminalPalette {
+interface TerminalPalette {
   /** The stored `color_scheme`. */
   id: string;
   label: string;
@@ -237,7 +237,7 @@ function xtermFontFamily(family: string | null | undefined): string | undefined 
   return safe ? `'${safe}', monospace` : undefined;
 }
 
-export interface TerminalAppearance {
+interface TerminalAppearance {
   fontFamily: string;
   fontSize: number;
   theme: ITheme;

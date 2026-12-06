@@ -165,6 +165,9 @@ pub struct SessionContext {
     pub session_id: String,
     /// Raw terminal output. Created by the frontend before `ssh_connect`.
     pub output: Channel<InvokeResponseBody>,
+    /// `SshState::page` when the connect began: a reload since then means
+    /// nobody is left to use the session.
+    pub page: u64,
 }
 
 /// Control messages travel on the same channel as the bytes, as JSON, so
@@ -224,8 +227,7 @@ impl SessionContext {
             .app
             .try_state::<SshState>()
             .ok_or_else(|| "SSH state is not managed".to_string())?;
-        state.sessions.insert(self.session_id.clone(), handle);
-        Ok(())
+        state.register(self.session_id.clone(), handle, self.page)
     }
 
     /// Drop the session from the registry and tell the frontend it is gone.
@@ -622,12 +624,43 @@ pub(crate) mod wake {
 /// Workers remove their own entry when they exit.
 pub struct SshState {
     pub sessions: dashmap::DashMap<String, SessionHandle>,
+    /// Counts page loads, so a connect that was still on its way when the
+    /// page reloaded is refused rather than left running.
+    page: AtomicU64,
 }
 
 impl SshState {
     pub fn new() -> Self {
         Self {
             sessions: dashmap::DashMap::new(),
+            page: AtomicU64::new(0),
+        }
+    }
+
+    pub fn page(&self) -> u64 {
+        self.page.load(Ordering::SeqCst)
+    }
+
+    /// Add a session begun on page `page`. Inserted before the check, so a
+    /// reload either sees it in the map or is seen here.
+    pub fn register(&self, id: String, handle: SessionHandle, page: u64) -> Result<(), String> {
+        self.sessions.insert(id.clone(), handle);
+        if self.page() != page {
+            self.sessions.remove(&id);
+            return Err("The window was reloaded while connecting".to_string());
+        }
+        Ok(())
+    }
+
+    /// End every shell and forward. For a page reload: the new page cannot
+    /// reach them, and a forward would keep its port.
+    pub fn disconnect_all(&self) {
+        self.page.fetch_add(1, Ordering::SeqCst);
+        let ids: Vec<String> = self.sessions.iter().map(|e| e.key().clone()).collect();
+        for id in ids {
+            if let Some((_, handle)) = self.sessions.remove(&id) {
+                let _ = handle.send(SessionMsg::Disconnect);
+            }
         }
     }
 }
@@ -2447,6 +2480,41 @@ mod tests {
 
         state.sessions.remove("test-session");
         assert!(state.sessions.is_empty());
+    }
+
+    #[test]
+    fn disconnect_all_ends_every_session() {
+        let state = SshState::new();
+        let (a, control_a) = control_channel().unwrap();
+        let (b, control_b) = control_channel().unwrap();
+        state.sessions.insert("a".to_string(), a);
+        state.sessions.insert("b".to_string(), b);
+
+        state.disconnect_all();
+
+        assert!(state.sessions.is_empty());
+        assert!(matches!(
+            control_a.rx.recv().unwrap(),
+            SessionMsg::Disconnect
+        ));
+        assert!(matches!(
+            control_b.rx.recv().unwrap(),
+            SessionMsg::Disconnect
+        ));
+    }
+
+    #[test]
+    fn a_connect_begun_before_a_reload_is_refused() {
+        let state = SshState::new();
+        let page = state.page();
+        state.disconnect_all();
+        let (handle, _control) = control_channel().unwrap();
+        assert!(state.register("late".to_string(), handle, page).is_err());
+        assert!(state.sessions.is_empty());
+        let (handle, _control) = control_channel().unwrap();
+        assert!(state
+            .register("new".to_string(), handle, state.page())
+            .is_ok());
     }
 
     #[test]

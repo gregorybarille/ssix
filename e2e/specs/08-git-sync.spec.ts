@@ -34,6 +34,19 @@ import { sel } from "../helpers/selectors.js";
 let repo: string;
 let remote: string;
 
+/**
+ * Every Git Sync action ends with a diff refresh that writes the export again.
+ * Wait for it before touching the files, or a hand edit races that write.
+ */
+async function waitForGitSyncIdle() {
+  const button = await browser.$(sel.gitSyncExportButton);
+  if (!(await button.isExisting())) return;
+  await browser.waitUntil(async () => (await button.getAttribute("aria-busy")) !== "true", {
+    timeout: 30_000,
+    timeoutMsg: "Git Sync stayed busy",
+  });
+}
+
 describe("Git sync export", () => {
   before(() => {
     // A repo with no commits and an empty remote: the very first sync.
@@ -45,9 +58,12 @@ describe("Git sync export", () => {
     execSync("git init --bare --initial-branch=main", { cwd: remote });
     execSync(`git remote add origin ${remote}`, { cwd: repo });
   });
-  after(() => {
-    rmSync(repo, { recursive: true, force: true });
-    rmSync(remote, { recursive: true, force: true });
+  // Each test starts after the last one's export has finished writing.
+  beforeEach(waitForGitSyncIdle);
+  after(async () => {
+    await waitForGitSyncIdle();
+    rmSync(repo, { recursive: true, force: true, maxRetries: 5 });
+    rmSync(remote, { recursive: true, force: true, maxRetries: 5 });
   });
 
   it("exports the catalogue to a local repo", async () => {
@@ -138,6 +154,7 @@ describe("Git sync export", () => {
         timeout: 30_000,
         timeoutMsg: "the export did not write the new connection",
       });
+      await waitForGitSyncIdle();
       expect(await (await browser.$(sel.gitSyncDiscard)).isExisting()).toBe(false);
     }
   });
@@ -168,6 +185,7 @@ describe("Git sync export", () => {
     expect(readFileSync(readme, "utf8")).toContain("edited by hand");
 
     // Back to SSIX's output, nothing is at risk any more.
+    await waitForGitSyncIdle();
     writeFileSync(readme, exported);
     await click(sel.gitSyncRefreshDiff);
     await (await browser.$(sel.gitSyncHandEdits)).waitForExist({ timeout: 30_000, reverse: true });

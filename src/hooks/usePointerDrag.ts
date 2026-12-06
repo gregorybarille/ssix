@@ -9,7 +9,7 @@ import {
 /** How far the pointer moves before a press counts as a drag, not a click. */
 const DRAG_THRESHOLD = 5;
 
-export interface PointerDragChip<T> {
+interface PointerDragChip<T> {
   x: number;
   y: number;
   label: string;
@@ -68,7 +68,7 @@ function swallowClickOfComingRelease(onSettled: () => void) {
   window.addEventListener("pointerdown", stopWaiting, true);
 }
 
-export interface PointerDragOptions {
+interface PointerDragOptions {
   /**
    * How long the button stays down before moving drags, for something that is
    * mostly clicked. A move sooner gives up on the press, and a hold released

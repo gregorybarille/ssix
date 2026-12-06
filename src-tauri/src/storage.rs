@@ -157,18 +157,22 @@ pub fn get_data_path() -> PathBuf {
 
 pub fn load_data() -> Result<AppData, String> {
     let _guard = DATA_LOCK.lock().map_err(|e| e.to_string())?;
-    load_data_unlocked().map(|(data, _)| data)
+    load_data_unlocked(false).map(|(data, _)| data)
 }
 
 /// Load `data.json`, serving from the in-memory copy when the file on disk
 /// is unchanged since it was last read or written. Also returns the schema
 /// version the file was stored at. Callers must hold `DATA_LOCK`.
-fn load_data_unlocked() -> Result<(AppData, u32), String> {
+///
+/// `fresh` skips the copy, for a load that will be saved: a coarse clock
+/// (FAT, HFS+, SMB) can leave another instance's same-size rewrite with the
+/// stamp we cached, and saving our copy would undo it.
+fn load_data_unlocked(fresh: bool) -> Result<(AppData, u32), String> {
     let path = get_data_path();
     let stamp = file_stamp(&path);
 
     let mut cache = DATA_CACHE.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(cached) = cache.as_ref() {
+    if let Some(cached) = cache.as_ref().filter(|_| !fresh) {
         if cached.path == path && cached.stamp.is_some() && cached.stamp == stamp {
             return Ok((cached.data.clone(), cached.stored_version));
         }
@@ -486,7 +490,17 @@ pub(crate) fn atomic_write(path: &Path, content: &[u8], mode: Option<u32>) -> Re
     Ok(())
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Makes this thread's next `data.json` saves fail, as a full disk would.
+    pub(crate) static FAIL_SAVES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 fn save_data_unlocked(data: &AppData) -> Result<(), String> {
+    #[cfg(test)]
+    if FAIL_SAVES.with(|f| f.get()) {
+        return Err("No space left on device".to_string());
+    }
     let path = get_data_path();
     let content = serde_json::to_string_pretty(data).map_err(|e| e.to_string())?;
     atomic_write(&path, content.as_bytes(), Some(0o600))?;
@@ -518,11 +532,25 @@ pub fn with_data_mut<R, F>(mutator: F) -> Result<R, String>
 where
     F: FnOnce(&mut AppData) -> Result<R, String>,
 {
+    with_data_mut_undoable(|data| mutator(data).map(|result| (result, || ())))
+}
+
+/// `with_data_mut` for a change that also wrote another file: the mutator
+/// returns how to undo that write, run before the lock is released when
+/// `data.json` cannot be saved, so no other writer comes in between.
+pub fn with_data_mut_undoable<R, U, F>(mutator: F) -> Result<R, String>
+where
+    U: FnOnce(),
+    F: FnOnce(&mut AppData) -> Result<(R, U), String>,
+{
     let _guard = lock_data()?;
-    let (mut data, stored_version) = load_data_unlocked()?;
+    let (mut data, stored_version) = load_data_unlocked(true)?;
     refuse_newer(stored_version)?;
-    let result = mutator(&mut data)?;
-    save_data_unlocked(&data)?;
+    let (result, undo) = mutator(&mut data)?;
+    if let Err(e) = save_data_unlocked(&data) {
+        undo();
+        return Err(e);
+    }
     Ok(result)
 }
 
@@ -541,7 +569,7 @@ fn refuse_newer(stored_version: u32) -> Result<(), String> {
 /// a file from a newer build, whose fields and rows this build dropped.
 pub(crate) fn load_current_data() -> Result<AppData, String> {
     let _guard = DATA_LOCK.lock().map_err(|e| e.to_string())?;
-    let (data, stored_version) = load_data_unlocked()?;
+    let (data, stored_version) = load_data_unlocked(false)?;
     refuse_newer(stored_version)?;
     Ok(data)
 }
@@ -1373,6 +1401,38 @@ mod tests {
         fs::write(&blocked, "x").unwrap();
         assert!(!restrict_dir_and_files(&blocked.join("sub"), true).is_empty());
         let _ = fs::remove_dir_all(&tmp);
+    }
+
+    /// A save reads the file again: another instance may have rewritten it
+    /// at the same size within one tick of a coarse clock (FAT, HFS+, SMB).
+    #[test]
+    fn a_save_keeps_a_same_size_same_stamp_change_from_another_instance() {
+        test_support::with_isolated_data_dir(|| {
+            with_data_mut(|data| {
+                data.settings.font_size = 21;
+                Ok(())
+            })
+            .unwrap();
+            let path = get_data_path();
+            let stamp = fs::metadata(&path).unwrap().modified().unwrap();
+            let mut other = load_data().unwrap();
+            other.settings.font_size = 31;
+            fs::write(&path, serde_json::to_string_pretty(&other).unwrap()).unwrap();
+            fs::File::options()
+                .write(true)
+                .open(&path)
+                .unwrap()
+                .set_modified(stamp)
+                .unwrap();
+
+            with_data_mut(|data| {
+                data.settings.update_check = !data.settings.update_check;
+                Ok(())
+            })
+            .unwrap();
+            let saved: AppData = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+            assert_eq!(saved.settings.font_size, 31);
+        });
     }
 
     /// The cache must serve repeat loads without touching the file, and
