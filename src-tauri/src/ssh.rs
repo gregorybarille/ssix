@@ -1361,8 +1361,16 @@ pub fn start_shell_session(
         Some(gateway) => open_jump_shell(gateway, &target, &opts)?,
         None => open_shell(&target, &opts)?,
     };
-    let (handle, control) = control_channel()?;
-    ctx.register(handle.clone())?;
+    // A shell dropped on its non-blocking session would never be freed.
+    let registered = control_channel()
+        .and_then(|(handle, control)| ctx.register(handle.clone()).map(|()| (handle, control)));
+    let (handle, control) = match registered {
+        Ok(pair) => pair,
+        Err(e) => {
+            crate::reconnect::Discard::discard(shell);
+            return Err(e);
+        }
+    };
     let (source, via) = match &gateway {
         Some(gateway) => ("jump_host", format!(" via jump host {}", gateway.addr())),
         None => ("ssh", String::new()),
