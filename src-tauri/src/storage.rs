@@ -219,7 +219,7 @@ fn read_data_file(path: &Path) -> Result<Option<AppData>, String> {
 /// A file from a newer build may hold a kind of connection or credential this
 /// one lacks. It is read without those rows: `with_data_mut` refuses to save a
 /// newer file, so they are never dropped from disk. `None` for any other file.
-fn newer_file_without_unknown_rows(content: &str) -> Option<AppData> {
+pub(crate) fn newer_file_without_unknown_rows(content: &str) -> Option<AppData> {
     let mut value: serde_json::Value = serde_json::from_str(content).ok()?;
     let version = value.get("schema_version")?.as_u64()?;
     if version <= u64::from(crate::models::CURRENT_SCHEMA_VERSION) {

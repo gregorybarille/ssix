@@ -9,7 +9,7 @@
 //! clear, as it does in the data directory, so archives are written 0600
 //! inside a 0700 directory and never leave the machine.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{Cursor, Read, Write};
 use std::path::{Path, PathBuf};
@@ -429,6 +429,57 @@ pub fn create(reason: BackupReason) -> Result<BackupInfo, String> {
     write_archive(&backups_dir(), &files, reason, now_ms())
 }
 
+/// What `restore(name)` would change, from the same checked archive, without
+/// changing anything. Secrets are named, never shown (see `backup_diff`).
+pub fn preview(name: &str) -> Result<crate::backup_diff::RestoreDiff, String> {
+    check_name(name)?;
+    let restored = read_verified(&backups_dir().join(name))?;
+    let live = with_files_locked(read_live_files)?;
+    let file = |files: &Files, wanted: &str| {
+        files
+            .iter()
+            .find(|(name, _)| name == wanted)
+            .map(|(_, bytes)| bytes.clone())
+    };
+    // Each side as a restore leaves it (`storage::persist_migrations`): inline
+    // secrets moved out, the data migrated, secrets of no credential dropped.
+    let side = |files: &Files| -> Result<(serde_json::Value, HashMap<String, String>), String> {
+        let mut secrets: HashMap<String, String> = match file(files, "secrets.json") {
+            Some(bytes) => serde_json::from_slice(&bytes)
+                .map_err(|_| "secrets.json is not usable".to_string())?,
+            None => HashMap::new(),
+        };
+        let Some(bytes) = file(files, "data.json") else {
+            return Ok((serde_json::Value::Null, secrets));
+        };
+        // Read as the app reads it (rows a newer build added are left out), and
+        // without serde's message, which can quote a value from the file.
+        let text = String::from_utf8_lossy(&bytes);
+        let mut data: crate::models::AppData = serde_json::from_str(&text)
+            .ok()
+            .or_else(|| crate::storage::newer_file_without_unknown_rows(&text))
+            .ok_or_else(|| "data.json is not usable".to_string())?;
+        if data.schema_version <= crate::models::CURRENT_SCHEMA_VERSION {
+            crate::keychain::take_inline_secrets(&mut data.credentials, &mut secrets);
+            data.migrate_to_current();
+            crate::keychain::retain_owned_secrets(&mut secrets, &data.credentials);
+        }
+        let value = serde_json::to_value(&data).map_err(|e| e.to_string())?;
+        Ok((value, secrets))
+    };
+    let hosts = |files: &Files| {
+        String::from_utf8_lossy(&file(files, "known_hosts").unwrap_or_default()).into_owned()
+    };
+    let (now_data, now_secrets) = side(&live)?;
+    let (restored_data, restored_secrets) = side(&restored)?;
+    let (now_hosts, restored_hosts) = (hosts(&live), hosts(&restored));
+    Ok(crate::backup_diff::diff(&crate::backup_diff::Sides {
+        data: (&now_data, &restored_data),
+        secrets: (&now_secrets, &restored_secrets),
+        known_hosts: (&now_hosts, &restored_hosts),
+    }))
+}
+
 /// Replace the live files with the archive's, after checking all of it.
 /// The current files are backed up first; that backup is returned. A file
 /// the archive does not hold is removed, so the result is exactly the
@@ -710,6 +761,91 @@ mod tests {
                 .recv_timeout(std::time::Duration::from_secs(10))
                 .unwrap()
                 .unwrap();
+        });
+    }
+
+    #[test]
+    fn a_preview_says_what_a_restore_changes_and_changes_nothing() {
+        crate::storage::test_support::with_isolated_data_dir(|| {
+            write_live("data.json", &data_json(14));
+            write_live("secrets.json", r#"{"c1":"old-secret"}"#);
+            let backup = create(BackupReason::Manual).unwrap();
+            write_live("data.json", &data_json(18));
+            write_live("secrets.json", r#"{"c1":"new-secret"}"#);
+            write_live("known_hosts", "added.example ssh-ed25519 AAAA\n");
+
+            let diff = preview(&backup.name).unwrap();
+            let settings = diff.items.iter().find(|i| i.list == "settings").unwrap();
+            let font = settings
+                .fields
+                .iter()
+                .find(|f| f.field == "font_size")
+                .unwrap();
+            assert_eq!(
+                (font.now.as_deref(), font.restored.as_deref()),
+                (Some("18"), Some("14"))
+            );
+            assert_eq!(diff.secrets_changed, ["c1"]);
+            assert_eq!(
+                diff.known_hosts_removed,
+                ["added.example ssh-ed25519 …AAAA"]
+            );
+            let printed = serde_json::to_string(&diff).unwrap();
+            assert!(
+                !printed.contains("old-secret") && !printed.contains("new-secret"),
+                "{}",
+                printed
+            );
+            // Nothing was restored.
+            assert!(live("data.json").unwrap().contains("18"));
+            assert_eq!(
+                live("secrets.json").as_deref(),
+                Some(r#"{"c1":"new-secret"}"#)
+            );
+            assert!(preview("../escape.zip").is_err());
+        });
+    }
+
+    #[test]
+    fn a_preview_compares_an_old_backup_as_the_restore_leaves_it() {
+        crate::storage::test_support::with_isolated_data_dir(|| {
+            // An old build: the password inline, schema 0, and the secret of a
+            // credential that no longer exists.
+            let mut old = crate::models::AppData::default();
+            old.credentials.push(crate::models::Credential {
+                id: "c1".into(),
+                name: "c1".into(),
+                username: "u".into(),
+                kind: crate::models::CredentialKind::Password {
+                    password: "PW".into(),
+                },
+                is_private: false,
+            });
+            write_live("data.json", &serde_json::to_string(&old).unwrap());
+            write_live("secrets.json", r#"{"ghost":"orphan"}"#);
+            let backup = create(BackupReason::Manual).unwrap();
+            // Now: the same data after its migration.
+            write_live("data.json", &data_json(old.settings.font_size));
+            write_live("secrets.json", r#"{"c1":"PW"}"#);
+            crate::storage::persist_migrations().unwrap();
+
+            let diff = preview(&backup.name).unwrap();
+            assert!(diff.secrets_changed.is_empty(), "{:?}", diff);
+            assert!(diff.items.is_empty(), "{:?}", diff.items);
+        });
+    }
+
+    #[test]
+    fn a_preview_error_never_quotes_the_data() {
+        crate::storage::test_support::with_isolated_data_dir(|| {
+            write_live("data.json", &data_json(14));
+            let backup = create(BackupReason::Manual).unwrap();
+            write_live(
+                "data.json",
+                r#"{"credentials":[{"id":"c","name":"c","username":"u","type":"password","password":987654}]}"#,
+            );
+            let err = preview(&backup.name).unwrap_err();
+            assert!(!err.contains("987654"), "{}", err);
         });
     }
 

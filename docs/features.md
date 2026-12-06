@@ -298,7 +298,14 @@ you (0600, in a 0700 folder) and never leave the machine.
 - **Automatic backups kept** (default 10) prunes the oldest automatic
   backups. Manual and "before restore" backups stay until you delete them.
 - **Back up now** takes a manual backup.
-- **Restore** (after a confirmation) checks the whole archive before it
+- **Restore** first shows what it would change, beside the list: connections,
+  credentials, scripts and snippets that come back, go or change (field by
+  field, old → new), settings that change, credentials whose password,
+  passphrase or key differs (named only: no secret value leaves the backend)
+  and known hosts added or removed. "Restore…" goes on to the confirmation;
+  it stays available when the comparison itself fails, as with a damaged
+  `data.json` the restore would replace.
+- **Restore** (after that confirmation) checks the whole archive before it
   touches anything: only the expected files, each matching the size and
   SHA-256 in its `manifest.json`, contents SSIX can load, and a format no
   newer than this build. It then backs up the current files as a "before

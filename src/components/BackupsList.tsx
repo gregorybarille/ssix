@@ -1,12 +1,13 @@
 import React, { useEffect } from "react";
 import { History, Trash2 } from "lucide-react";
-import { BackupInfo, BackupReason } from "@/types";
+import { BackupInfo, BackupReason, RestoreDiff } from "@/types";
 import { useBackupsStore } from "@/store/useBackupsStore";
 import { errorMessage } from "@/lib/errors";
 import { formatSize } from "@/lib/sftp";
 import { Button } from "./ui/button";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { ErrorBanner } from "./ui/error-banner";
+import { RestorePreview } from "./RestorePreview";
 
 const REASON_LABELS: Record<BackupReason, string> = {
   manual: "Manual",
@@ -20,16 +21,34 @@ function formatDate(ms: number): string {
 
 /**
  * The archives in `~/.ssix/backups`, newest first, with "Back up now",
- * restore and delete. Restore and delete always go through a confirm.
+ * restore and delete. Restore shows what it would change first; restore and
+ * delete always go through a confirm.
  */
 export function BackupsList() {
-  const { dir, backups, error, fetchBackups, createBackup, restoreBackup, deleteBackup } =
+  const { dir, backups, error, fetchBackups, createBackup, restoreBackup, deleteBackup, previewRestore } =
     useBackupsStore();
   const [busy, setBusy] = React.useState(false);
   const [notice, setNotice] = React.useState<string | null>(null);
   const [actionError, setActionError] = React.useState<string | null>(null);
   const [restoring, setRestoring] = React.useState<BackupInfo | null>(null);
   const [deleting, setDeleting] = React.useState<BackupInfo | null>(null);
+  const [previewing, setPreviewing] = React.useState<BackupInfo | null>(null);
+  const [diff, setDiff] = React.useState<RestoreDiff | null>(null);
+  const [diffError, setDiffError] = React.useState<string | null>(null);
+
+  useEffect(() => {
+    setDiff(null);
+    setDiffError(null);
+    if (!previewing) return;
+    let current = true;
+    previewRestore(previewing.name).then(
+      (d) => current && setDiff(d),
+      (err) => current && setDiffError(errorMessage(err)),
+    );
+    return () => {
+      current = false;
+    };
+  }, [previewing, previewRestore]);
 
   useEffect(() => {
     void fetchBackups();
@@ -127,7 +146,7 @@ export function BackupsList() {
                     type="button"
                     variant="outline"
                     size="xs"
-                    onClick={() => setRestoring(backup)}
+                    onClick={() => setPreviewing(backup)}
                     data-testid="backup-restore"
                     aria-label={`Restore the backup from ${formatDate(backup.created_at)}`}
                   >
@@ -151,6 +170,17 @@ export function BackupsList() {
         </ul>
       )}
 
+      <RestorePreview
+        open={!!previewing}
+        when={previewing ? formatDate(previewing.created_at) : ""}
+        diff={diff}
+        error={diffError}
+        onOpenChange={(open) => !open && setPreviewing(null)}
+        onRestore={() => {
+          setRestoring(previewing);
+          setPreviewing(null);
+        }}
+      />
       <ConfirmDialog
         open={!!restoring}
         onOpenChange={(open) => !open && setRestoring(null)}

@@ -1,6 +1,7 @@
 mod agent;
 mod auth_prompt;
 mod backup;
+mod backup_diff;
 mod commands;
 mod folder_path;
 mod forwards;
@@ -114,6 +115,7 @@ pub fn run() {
             commands::backup::list_backups,
             commands::backup::create_backup,
             commands::backup::restore_backup,
+            commands::backup::preview_restore,
             commands::backup::delete_backup,
             commands::settings::get_settings,
             commands::settings::save_settings,
