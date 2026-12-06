@@ -583,7 +583,11 @@ impl AppSettings {
                 && id.len() <= SIDEBAR_VIEW_ID_MAX
                 && id.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
         };
-        for list in [&self.sidebar_top, &self.sidebar_bottom, &self.sidebar_hidden] {
+        for list in [
+            &self.sidebar_top,
+            &self.sidebar_bottom,
+            &self.sidebar_hidden,
+        ] {
             if list.len() > SIDEBAR_VIEWS_MAX || !list.iter().all(is_view_id) {
                 return Err("The sidebar order is not a list of views".to_string());
             }
