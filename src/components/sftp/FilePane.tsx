@@ -330,7 +330,9 @@ export function FilePane({ side, title, placeholder }: FilePaneProps) {
       return;
     }
     const index = wanted.target ? entries.findIndex((e) => e.path === wanted.target) : 0;
-    moveFocusTo(Math.max(index, 0));
+    // A frame later: WebKit can leave a content-visibility row that is focused
+    // before it was ever painted unpainted once the focus moves on.
+    requestAnimationFrame(() => moveFocusTo(Math.max(index, 0)));
   }, [path, loading, entries]);
 
   const onListFocus = (event: FocusEvent<HTMLDivElement>) => {
