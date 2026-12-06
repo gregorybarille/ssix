@@ -2119,18 +2119,21 @@ pub(crate) struct Traffic {
 /// channel ends, or the session fails, and whoever owns the session is the one to
 /// notice a dead one: a forward's probes, or the keepalive of a jump host bridge,
 /// which turns into a failure here once the operating system gives up on it.
-/// `clients` counts the forwarders sharing `session`: see [`idle_wait`].
+/// `readers` are the threads sharing `session`: see [`SessionReaders`].
 pub(crate) fn forward_bidi(
     mut local: TcpStream,
     mut channel: ssh2::Channel,
     session: &Session,
-    clients: &AtomicUsize,
+    readers: &SessionReaders,
     traffic: &Traffic,
 ) {
     local.set_nonblocking(true).ok();
     local.set_nodelay(true).ok();
     let local_fd = wake::fd_of(&local);
     let session_fd = wake::fd_of(session);
+    let seat = readers
+        .join(&channel)
+        .map(|(id, wake)| TunnelSeat { readers, id, wake });
     let mut buf = vec![0u8; 64 * 1024];
     let mut up = Outgoing::default();
     let mut down = Outgoing::default();
@@ -2138,6 +2141,8 @@ pub(crate) fn forward_bidi(
 
     loop {
         let mut idle = true;
+        // Whether this pass can take in packets for others: see below.
+        let socket_had_input = seat.is_some() && wake::is_readable(session_fd);
 
         // local → channel. Local data read before the client closed still goes
         // out first, however long that takes.
@@ -2204,6 +2209,30 @@ pub(crate) fn forward_bidi(
             return;
         }
 
+        // The watcher with output still to give its client does not read its
+        // channel, but goes on taking packets in for the others. Its own are
+        // bounded by its window.
+        if let Some(seat) = &seat {
+            let watching_blocked = !down.is_empty() && readers.is_watcher(seat.id);
+            if watching_blocked && wake::is_readable(session_fd) && take_in(&mut channel).is_err() {
+                let _ = local.shutdown(Shutdown::Both);
+                close_channel(&mut channel);
+                return;
+            }
+            // What this pass took in for the other tunnels, they hear of now.
+            // An idle tunnel that is not the watcher, and found nothing on the
+            // socket, took in nothing for anyone: it skips the look at every
+            // other channel, which with hundreds of clients would cost more
+            // than the polling this replaces.
+            readers.caught_up(seat.id);
+            if !idle || socket_had_input || readers.is_watcher(seat.id) {
+                readers.wake_waiting(Some(seat.id));
+            }
+            if !idle {
+                readers.take_watch(seat.id);
+            }
+        }
+
         if !idle {
             last_moved = Instant::now();
         } else {
@@ -2229,10 +2258,25 @@ pub(crate) fn forward_bidi(
                     continue;
                 }
             }
+            // Taken in by another thread since this pass read the channel, and
+            // already counted as seen: read it now, nothing would wake this.
+            if seat.is_some()
+                && !send_blocked
+                && down.is_empty()
+                && channel.read_window().available > 0
+            {
+                continue;
+            }
+            // Only the watcher sleeps on the socket.
+            let watching = match &seat {
+                None => down.is_empty(),
+                Some(seat) => readers.watch(seat.id),
+            };
             let wanted = |fd: wake::Fd, yes: bool| yes.then_some(fd);
             let readable: Vec<_> = [
                 wanted(local_fd, up.is_empty()),
-                wanted(session_fd, down.is_empty()),
+                wanted(session_fd, watching),
+                seat.as_ref().map(|seat| seat.wake.fd()),
             ]
             .into_iter()
             .flatten()
@@ -2244,12 +2288,176 @@ pub(crate) fn forward_bidi(
             .into_iter()
             .flatten()
             .collect();
-            wake::wait_ready(
-                &readable,
-                &writable,
-                tunnel_wait(clients.load(Ordering::Relaxed), last_moved.elapsed()),
-            );
+            // Woken by whoever takes in its packets, a tunnel need not poll the
+            // session; the bound only covers a wake lost some other way.
+            let wait = match &seat {
+                Some(_) => WAIT_MAX,
+                None => tunnel_wait(readers.count(), last_moved.elapsed()),
+            };
+            #[cfg(test)]
+            if last_moved.elapsed() > Duration::from_secs(1) {
+                TUNNEL_WAITS.fetch_add(1, Ordering::Relaxed);
+            }
+            wake::wait_ready(&readable, &writable, wait);
+            if let Some(seat) = &seat {
+                seat.wake.drain();
+            }
         }
+    }
+}
+
+/// The threads reading one session, for the tunnels among them. libssh2 reads
+/// whatever packet comes next whoever asks, so a thread can take in a packet for
+/// another tunnel and leave nothing on the socket to wake it. Each thread that
+/// read wakes the tunnels with data now waiting ([`Self::wake_waiting`]), so an
+/// idle tunnel sleeps instead of polling the session every few milliseconds.
+#[derive(Default)]
+pub(crate) struct SessionReaders {
+    /// Everyone reading, tunnels included: see [`idle_wait`], for a tunnel
+    /// that could not get a wake pipe.
+    count: AtomicUsize,
+    tunnels: std::sync::Mutex<Vec<WaitingTunnel>>,
+    next_id: AtomicU64,
+    /// The one tunnel that sleeps on the session socket, so packets that come
+    /// while nobody reads are taken in and handed on; [`NO_WATCHER`] for none.
+    /// The others sleep on their own wake pipe alone, rather than all waking
+    /// for every packet of a busy neighbour.
+    watcher: AtomicU64,
+}
+
+const NO_WATCHER: u64 = u64::MAX;
+
+struct WaitingTunnel {
+    id: u64,
+    channel: ssh2::Channel,
+    waker: wake::Waker,
+    /// What it had waiting when last woken, so data it has not read yet (its
+    /// client is slow) does not wake it again on every other thread's pass.
+    seen: (u32, bool),
+}
+
+impl SessionReaders {
+    pub(crate) fn new(count: usize) -> Self {
+        Self {
+            count: AtomicUsize::new(count),
+            tunnels: Default::default(),
+            next_id: AtomicU64::new(0),
+            watcher: AtomicU64::new(NO_WATCHER),
+        }
+    }
+
+    /// Whether tunnel `id` is to watch the socket: it is the watcher, or there is
+    /// none and it becomes it.
+    fn watch(&self, id: u64) -> bool {
+        match self
+            .watcher
+            .compare_exchange(NO_WATCHER, id, Ordering::SeqCst, Ordering::SeqCst)
+        {
+            Ok(_) => true,
+            Err(current) => current == id,
+        }
+    }
+
+    fn is_watcher(&self, id: u64) -> bool {
+        self.watcher.load(Ordering::SeqCst) == id
+    }
+
+    /// A tunnel moving bytes reads the session anyway: it watches from now on.
+    fn take_watch(&self, id: u64) {
+        self.watcher.store(id, Ordering::SeqCst);
+    }
+
+    /// Tunnel `id` ended: if it watched, wake them all, so one takes over.
+    fn give_up_watch(&self, id: u64) {
+        if self
+            .watcher
+            .compare_exchange(id, NO_WATCHER, Ordering::SeqCst, Ordering::SeqCst)
+            .is_ok()
+        {
+            for tunnel in self.lock().iter() {
+                tunnel.waker.wake();
+            }
+        }
+    }
+
+    pub(crate) fn count(&self) -> usize {
+        self.count.load(Ordering::SeqCst)
+    }
+
+    pub(crate) fn add_reader(&self) {
+        self.count.fetch_add(1, Ordering::SeqCst);
+    }
+
+    /// One reader is done: the tunnels it took packets in for hear of them.
+    pub(crate) fn remove_reader(&self) {
+        self.count.fetch_sub(1, Ordering::SeqCst);
+        self.wake_waiting(None);
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Vec<WaitingTunnel>> {
+        self.tunnels.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Register a tunnel. `None` when no wake pipe could be made (out of file
+    /// descriptors): it then polls, as before.
+    fn join(&self, channel: &ssh2::Channel) -> Option<(u64, wake::WakeReceiver)> {
+        let (waker, receiver) = wake::pair().ok()?;
+        let id = self.next_id.fetch_add(1, Ordering::Relaxed);
+        self.lock().push(WaitingTunnel {
+            id,
+            channel: channel.clone(),
+            waker,
+            seen: (0, false),
+        });
+        Some((id, receiver))
+    }
+
+    fn leave(&self, id: u64) {
+        self.lock().retain(|tunnel| tunnel.id != id);
+    }
+
+    /// Wake each tunnel, other than `except`, whose channel has more waiting
+    /// than when it was last woken. Asking leaves the socket alone.
+    pub(crate) fn wake_waiting(&self, except: Option<u64>) {
+        for tunnel in self.lock().iter_mut() {
+            if Some(tunnel.id) == except {
+                continue;
+            }
+            let now = (tunnel.channel.read_window().available, tunnel.channel.eof());
+            if now != tunnel.seen {
+                let more = now.0 > tunnel.seen.0 || (now.1 && !tunnel.seen.1);
+                tunnel.seen = now;
+                if more {
+                    tunnel.waker.wake();
+                }
+            }
+        }
+    }
+
+    /// The tunnel read its channel: what is waiting now is old news to it.
+    fn caught_up(&self, id: u64) {
+        if let Some(tunnel) = self.lock().iter_mut().find(|tunnel| tunnel.id == id) {
+            tunnel.seen = (tunnel.channel.read_window().available, tunnel.channel.eof());
+        }
+    }
+}
+
+/// Waits of tunnels idle for over a second, for the live test of how often they wake.
+#[cfg(test)]
+pub(crate) static TUNNEL_WAITS: AtomicUsize = AtomicUsize::new(0);
+
+/// A tunnel's place in its [`SessionReaders`], given up when it ends: before
+/// its channel is freed, as the list holds a handle to it.
+struct TunnelSeat<'a> {
+    readers: &'a SessionReaders,
+    id: u64,
+    wake: wake::WakeReceiver,
+}
+
+impl Drop for TunnelSeat<'_> {
+    fn drop(&mut self) {
+        self.readers.leave(self.id);
+        self.readers.give_up_watch(self.id);
     }
 }
 
@@ -2323,7 +2531,7 @@ fn bridge_unless_cancelled(
                         local_stream,
                         channel,
                         &session,
-                        &AtomicUsize::new(1),
+                        &SessionReaders::new(1),
                         &Traffic::default(),
                     );
                     // A close the jump host never answered keeps libssh2 from

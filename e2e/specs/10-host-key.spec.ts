@@ -173,7 +173,11 @@ describe("Host-key verification", () => {
         await click(sel.fieldHelp("Host Key Alias"));
         const help = await browser.$(sel.fieldHelpText);
         await help.waitForExist({ timeout: 5_000 });
-        expect(await help.getText()).toContain("HostKeyAlias");
+        // Waited for: an opening tooltip can read as empty for a moment.
+        await browser.waitUntil(async () => (await help.getText()).includes("HostKeyAlias"), {
+          timeout: 5_000,
+          timeoutMsg: "The Host Key Alias help never showed its text",
+        });
         // Refused like a host name, under the field, before anything is saved.
         await fill(sel.connectionFormHostKeyAlias, "alias 10");
         await click(sel.connectionFormSubmit);

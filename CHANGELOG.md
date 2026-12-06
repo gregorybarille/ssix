@@ -29,6 +29,19 @@ every commit since the release before it.
 
 ### Changed
 
+- **The Files view works from the keyboard.** Opening a folder with Enter
+  keeps the focus in the list, on its first row, and Backspace goes back up
+  onto the folder you left. The arrows move the selection (Shift stretches
+  it, Ctrl or Cmd moves without it), entering the list selects its row when
+  nothing is selected, and typing letters jumps to a name, as in the
+  connection tree. While you use the keys, a row that ends up under the
+  resting mouse pointer no longer shows the hover gray, which looked like a
+  second selection.
+- **Idle SOCKS and port-forward clients stop polling.** A client with nothing
+  to carry used to wake every 10 ms to look at the shared SSH session; it now
+  sleeps until another client takes in data for it, and still gets that data
+  at once. With eight idle clients, about 25 times fewer wake-ups.
+
 - **Sidebar order: Terminals first, Snippets above Credentials.** Open
   terminals show at the top while there are any, and Snippets moved to the
   bottom group. An order you set yourself is kept.

@@ -4,6 +4,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type FocusEvent,
   type KeyboardEvent,
   type MouseEvent,
   type PointerEvent,
@@ -34,6 +35,7 @@ import { DragChip } from "../ui/drag-chip";
 import { useFileDrag } from "./useFileDrag";
 import { useLatestCallback } from "@/hooks/useLatestCallback";
 import { useRovingFocus, type RovingFocusItemProps } from "@/hooks/useRovingFocus";
+import { useTypeahead } from "@/hooks/useTypeahead";
 import {
   formatModeOctal,
   formatModeSymbolic,
@@ -122,7 +124,10 @@ const FileRow = memo(function FileRow({
       className={cn(
         "flex cursor-default select-none items-center gap-2 rounded px-2 py-1 text-xs",
         "[content-visibility:auto] [contain-intrinsic-size:auto_26px]",
-        "hover:bg-accent/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        // No hover while the keys are used: a row that comes to sit under a
+        // pointer at rest would look selected (see `onListKeyDownCapture`).
+        "group-not-data-keys/list:hover:bg-accent/50",
+        "focus:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         selected && "bg-accent",
       )}
       data-testid="file-row"
@@ -275,15 +280,116 @@ export function FilePane({ side, title, placeholder }: FilePaneProps) {
   const openEntry = (entry: FileEntry) => {
     if (mayOpenAsFolder(entry)) void navigate(side, entry.path);
   };
+
+  // Keyboard use. A folder opened from the keyboard takes the focus to its
+  // first row once listed (or, going up, to the folder left), since the row
+  // that had it is gone. The selection follows a keyboard move, and the row
+  // the list is entered on is selected when nothing else is.
+  const listRef = useRef<HTMLDivElement>(null);
+  const focusAfterLoad = useRef<{ from: string; target: string | null } | null>(null);
+  const keyMove = useRef<{ extend: boolean } | null>(null);
+  const pointerFocus = useRef(false);
+  const typeahead = useTypeahead();
+
+  const openFromKeyboard = (dir: string, target: string | null) => {
+    focusAfterLoad.current = { from: path, target };
+    void navigate(side, dir);
+  };
   const roving = useRovingFocus({
     itemCount: entries.length,
     onActivate: (index) => {
       const entry = entries[index];
       if (!entry) return;
-      if (mayOpenAsFolder(entry)) openEntry(entry);
+      if (mayOpenAsFolder(entry)) openFromKeyboard(entry.path, null);
       else select(side, entry.path, "replace");
     },
   });
+  const { setFocusedIndex, focusItem } = roving;
+  // A move onto the row already focused gives no focus event: forget it then,
+  // or the next time the list is entered would take it for this one.
+  const forgetKeyMove = () => queueMicrotask(() => (keyMove.current = null));
+  const moveFocusTo = (index: number, extend = false) => {
+    keyMove.current = { extend };
+    setFocusedIndex(index);
+    queueMicrotask(() => focusItem(index));
+    forgetKeyMove();
+  };
+
+  // A new folder is entered on its first row.
+  useEffect(() => setFocusedIndex(0), [path, setFocusedIndex]);
+  useEffect(() => {
+    const wanted = focusAfterLoad.current;
+    if (!wanted || loading) return;
+    focusAfterLoad.current = null;
+    if (path === wanted.from) return;
+    // Taken elsewhere (the path field, a button) while it loaded: leave it there.
+    const active = document.activeElement;
+    if (active && active !== document.body && !listRef.current?.contains(active)) return;
+    if (entries.length === 0) {
+      listRef.current?.focus();
+      return;
+    }
+    const index = wanted.target ? entries.findIndex((e) => e.path === wanted.target) : 0;
+    moveFocusTo(Math.max(index, 0));
+  }, [path, loading, entries]);
+
+  const onListFocus = (event: FocusEvent<HTMLDivElement>) => {
+    const byPointer = pointerFocus.current;
+    pointerFocus.current = false;
+    const move = keyMove.current;
+    keyMove.current = null;
+    const entry = entries[Number((event.target as HTMLElement).dataset.rovingIndex)];
+    if (!entry || byPointer) return;
+    if (move) {
+      select(side, entry.path, move.extend ? "range" : "replace");
+    } else if (
+      !listRef.current?.contains(event.relatedTarget as Node | null) &&
+      useSftpStore.getState()[side].selected.length === 0
+    ) {
+      select(side, entry.path, "replace");
+    }
+  };
+  const onListPointerDown = () => {
+    // The focus a press gives comes in the same task; a click selects by itself.
+    pointerFocus.current = true;
+    setTimeout(() => (pointerFocus.current = false), 0);
+  };
+  // Heard before the row's own keys, so a space can belong to a name being typed.
+  const onListKeyDownCapture = (event: KeyboardEvent<HTMLDivElement>) => {
+    // Set on the element itself, so no row redraws for it; a pointer move clears it.
+    event.currentTarget.dataset.keys = "";
+    const index = Number((event.target as HTMLElement).dataset.rovingIndex);
+    if (entries[index] === undefined) return;
+    const match = typeahead(event, () => entries.map((e) => e.name), index);
+    if (match === null) return;
+    event.stopPropagation();
+    if (match !== -1) moveFocusTo(match);
+  };
+  const onListKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const index = Number((event.target as HTMLElement).dataset.rovingIndex);
+    const onRow = entries[index] !== undefined;
+    const modified = event.ctrlKey || event.metaKey || event.altKey;
+    if (event.key === "Backspace" && parent && !modified && !event.shiftKey) {
+      event.preventDefault();
+      openFromKeyboard(parent, path);
+      return;
+    }
+    // With Ctrl (or Cmd) held, a move leaves the selection as it is, for Space to add to.
+    const moves = ["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key);
+    // Stretching stops at the ends rather than wrap round to the other.
+    const atEnd =
+      (event.key === "ArrowDown" && index === entries.length - 1) ||
+      (event.key === "ArrowUp" && index === 0);
+    if (onRow && event.shiftKey && atEnd) {
+      event.preventDefault();
+      return;
+    }
+    if (onRow && moves && !event.ctrlKey && !event.metaKey) {
+      keyMove.current = { extend: event.shiftKey };
+    }
+    roving.onKeyDown(event);
+    forgetKeyMove();
+  };
 
   const drag = useFileDrag(side, (paths, dir) => {
     void transfer(
@@ -495,11 +601,17 @@ export function FilePane({ side, title, placeholder }: FilePaneProps) {
         <div className="flex-1 overflow-y-auto">{placeholder}</div>
       ) : (
         <div
-          className="min-h-0 flex-1 overflow-y-auto p-1"
+          className="group/list min-h-0 flex-1 overflow-y-auto p-1"
           role="list"
           aria-label={`Files on ${title}`}
           aria-busy={loading}
-          onKeyDown={roving.onKeyDown}
+          ref={listRef}
+          tabIndex={-1}
+          onKeyDownCapture={onListKeyDownCapture}
+          onKeyDown={onListKeyDown}
+          onFocus={onListFocus}
+          onPointerDownCapture={onListPointerDown}
+          onPointerMove={(e) => delete e.currentTarget.dataset.keys}
           data-testid={`files-list-${side}`}
         >
           <FileRows
