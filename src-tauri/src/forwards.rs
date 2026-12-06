@@ -42,7 +42,7 @@ use tauri::Emitter;
 use crate::ssh::{
     close_channel, connect_endpoint, connect_tcp, control_channel, forward_bidi, is_eagain,
     open_authenticated_session_over_stream, wake, ControlRx, Endpoint, SessionContext,
-    SessionHandle, SessionMsg, Traffic, SESSION_TIMEOUT_MS, SHARED_WAIT_STEP,
+    SessionHandle, SessionMsg, SessionReaders, Traffic, SESSION_TIMEOUT_MS, SHARED_WAIT_STEP,
 };
 use crate::ssh_debug::SshDebug;
 
@@ -266,11 +266,11 @@ fn discard_channel(session: &Session, mut channel: Channel) {
 }
 
 /// Counts as reading the session for as long as it is held.
-struct SessionReader<'a>(&'a AtomicUsize);
+struct SessionReader<'a>(&'a SessionReaders);
 
 impl Drop for SessionReader<'_> {
     fn drop(&mut self) {
-        self.0.fetch_sub(1, Ordering::SeqCst);
+        self.0.remove_reader();
     }
 }
 
@@ -283,7 +283,7 @@ struct Hub {
     /// misses packets another reader took in: the tunnels, clients opening a
     /// channel, a probe, and the supervisor of a remote forward, which reads
     /// it to accept.
-    session_readers: AtomicUsize,
+    session_readers: SessionReaders,
     /// Client threads still running, whatever stage they are at.
     in_flight: AtomicUsize,
     /// A client's open timed out. That may only be a destination the server
@@ -302,7 +302,7 @@ impl Hub {
         Self {
             clients: ClientSet::default(),
             active: AtomicUsize::new(0),
-            session_readers: AtomicUsize::new(session_readers),
+            session_readers: SessionReaders::new(session_readers),
             in_flight: AtomicUsize::new(0),
             probe_first: AtomicBool::new(false),
             events,
@@ -377,7 +377,7 @@ impl Hub {
     }
 
     fn reading_session(&self) -> SessionReader<'_> {
-        self.session_readers.fetch_add(1, Ordering::SeqCst);
+        self.session_readers.add_reader();
         SessionReader(&self.session_readers)
     }
 
@@ -602,7 +602,7 @@ trait Uplink: Send + Sync + 'static {
     /// Whether the server sent something nobody has read yet, EOF included.
     fn has_input(&self) -> bool;
     /// Make a round trip to the server, reading everything it sent so far.
-    fn probe(&self, control: &ControlRx) -> Probe;
+    fn probe(&self, hub: &Hub, control: &ControlRx) -> Probe;
     /// End the connection, making every call still blocked on it return.
     fn close(&self);
 }
@@ -708,6 +708,8 @@ impl SshUplink {
                             "timed out",
                         ));
                     }
+                    // What this turn took in for the tunnels, they hear of now.
+                    hub.session_readers.wake_waiting(None);
                     // Short: tunnel threads read the same socket and usually
                     // take the reply first, which this wait would then sleep out.
                     wake::wait_readable(&fds, SHARED_WAIT_STEP);
@@ -741,7 +743,7 @@ impl Uplink for SshUplink {
     /// a round trip that leaves nothing behind on the server, unlike a
     /// session channel, which `MaxSessions 0` would also refuse. Waiting for
     /// the reply reads and handles everything the server sent before it.
-    fn probe(&self, control: &ControlRx) -> Probe {
+    fn probe(&self, hub: &Hub, control: &ControlRx) -> Probe {
         let _open = match self.opens.try_lock() {
             Ok(guard) => guard,
             Err(TryLockError::Poisoned(e)) => e.into_inner(),
@@ -759,7 +761,8 @@ impl Uplink for SshUplink {
                     free_channel(&self.session, channel);
                     return Probe::Alive;
                 }
-                Err(e) if is_eagain(&e) => {}
+                // What this turn took in for the tunnels, they hear of now.
+                Err(e) if is_eagain(&e) => hub.session_readers.wake_waiting(None),
                 Err(e) => {
                     return match e.code() {
                         ErrorCode::Session(LIBSSH2_ERROR_CHANNEL_FAILURE) => Probe::Alive,
@@ -945,6 +948,8 @@ fn supervise<U: Uplink>(
         if let Err(e) = incoming.accept_all(&hub) {
             break Some(e);
         }
+        // A remote forward's accept reads the session.
+        hub.session_readers.wake_waiting(None);
 
         // While clients are connected they read the session, and they would
         // wake this thread for every packet: look at the socket only without
@@ -954,7 +959,7 @@ fn supervise<U: Uplink>(
         if probe_first || Instant::now() >= next_probe || (idle && uplink.has_input()) {
             let answer = {
                 let _reading = hub.reading_session();
-                uplink.probe(&control)
+                uplink.probe(&hub, &control)
             };
             match answer {
                 Probe::Alive => {
@@ -982,6 +987,7 @@ fn supervise<U: Uplink>(
             if let Err(e) = incoming.accept_all(&hub) {
                 break Some(e);
             }
+            hub.session_readers.wake_waiting(None);
         }
 
         hub.report_traffic(&mut traffic);
@@ -1393,7 +1399,7 @@ mod tests {
         fn has_input(&self) -> bool {
             socket_has_input(&self.socket)
         }
-        fn probe(&self, _control: &ControlRx) -> Probe {
+        fn probe(&self, _hub: &Hub, _control: &ControlRx) -> Probe {
             self.probes.fetch_add(1, Ordering::SeqCst);
             (self.on_probe.lock().unwrap())(&self.socket);
             if matches!(self.socket.peek(&mut [0u8; 1]), Ok(0)) {
@@ -1905,7 +1911,7 @@ mod tests {
             let hub = Arc::clone(&hub);
             let seen = Arc::clone(&seen);
             *uplink.on_probe.lock().unwrap() = Box::new(move |_| {
-                seen.store(hub.session_readers.load(Ordering::SeqCst), Ordering::SeqCst);
+                seen.store(hub.session_readers.count(), Ordering::SeqCst);
             });
         }
         wait_for("a probe", SOON, || {
@@ -1915,7 +1921,7 @@ mod tests {
 
         handle.send(SessionMsg::Disconnect).unwrap();
         wait_for("the forward to end", SOON, || events.ended_with().is_some());
-        assert_eq!(hub.session_readers.load(Ordering::SeqCst), 0);
+        assert_eq!(hub.session_readers.count(), 0);
     }
 
     #[test]
@@ -2307,15 +2313,15 @@ mod live {
             let uplink = SshUplink::connect(&server(), 0).unwrap();
             uplink.session.set_blocking(false);
             let (_handle, control) = control_channel().unwrap();
-            for _ in 0..3 {
-                assert_eq!(uplink.probe(&control), Probe::Alive);
-            }
             let hub = Hub::new(Box::new(Arc::new(Recorder::default())), 0);
+            for _ in 0..3 {
+                assert_eq!(uplink.probe(&hub, &control), Probe::Alive);
+            }
             let peer = "127.0.0.1:1".parse().unwrap();
             let channel = uplink.open_direct(&hub, SSHD.0, SSHD.1, peer);
             assert!(channel.is_ok());
-            assert_eq!(hub.session_readers.load(Ordering::SeqCst), 0);
-            assert_eq!(uplink.probe(&control), Probe::Alive);
+            assert_eq!(hub.session_readers.count(), 0);
+            assert_eq!(uplink.probe(&hub, &control), Probe::Alive);
         });
     }
 
@@ -2696,7 +2702,7 @@ mod live {
                     local,
                     channel,
                     &uplink.session,
-                    &AtomicUsize::new(1),
+                    &SessionReaders::new(1),
                     &Traffic::default(),
                 );
                 let mut got = Vec::new();

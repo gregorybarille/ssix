@@ -137,6 +137,17 @@ async function openFolder(side: Side, name: string): Promise<void> {
   await paneIs(side, `${before === "/" ? "" : before}/${name}`);
 }
 
+/** The focused row, waited for: a folder opened from the keyboard moves it there. */
+async function focusIsOn(name: string): Promise<void> {
+  await browser.waitUntil(
+    async () =>
+      (await browser.execute(
+        () => (document.activeElement as HTMLElement | null)?.dataset.name ?? null,
+      )) === name,
+    { timeout: 30_000, timeoutMsg: `The focus never reached row ${name}` },
+  );
+}
+
 async function waitForTransfer(name: string, status: string): Promise<void> {
   const row = await browser.$(sel.filesTransferRow(name, status));
   await row.waitForExist({
@@ -422,12 +433,15 @@ describe("Files view (SFTP)", () => {
     // from the server's file system.
     const innerMode = Number.parseInt((await inner.getAttribute("data-mode")) ?? "", 8);
     expect(innerMode & 0o777).toBe(0o700);
+    // Opened with Enter, a folder keeps the focus in the list, and Backspace
+    // goes back up onto the folder left.
     await openFolder("remote", "inner");
     await rowAppears("remote", "deep.txt");
-    await click(sel.filesUp("remote"));
-    await rowAppears("remote", "inner");
-    await click(sel.filesUp("remote"));
-    await rowAppears("remote", "tree");
+    await focusIsOn("deep.txt");
+    await browser.keys(["Backspace"]);
+    await focusIsOn("inner");
+    await browser.keys(["Backspace"]);
+    await focusIsOn("tree");
 
     // And back again: a private folder stays private on this side too.
     const home = await panePath("local");
@@ -444,10 +458,10 @@ describe("Files view (SFTP)", () => {
     for (const name of names) writeFileSync(join(uploads, name), `${name}\n`);
     await refreshPane("local");
 
+    // An arrow moves the selection; with Shift it stretches it.
     await pick("local", names[0]);
     for (const _name of names.slice(1)) {
-      await browser.keys(["ArrowDown"]);
-      await browser.keys([" "]);
+      await browser.keys(["Shift", "ArrowDown"]);
     }
     const footer = await browser.$(sel.filesFooter("local"));
     await browser.waitUntil(async () => (await footer.getText()).includes("8 selected"), {

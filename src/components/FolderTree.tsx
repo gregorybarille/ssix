@@ -3,6 +3,7 @@ import { ChevronRight, Edit, Folder, FolderOpen, Server, Trash2 } from "lucide-r
 import { useLatestCallback } from "@/hooks/useLatestCallback";
 import { useRovingFocus } from "@/hooks/useRovingFocus";
 import { usePointerDrag } from "@/hooks/usePointerDrag";
+import { useTypeahead } from "@/hooks/useTypeahead";
 import { errorMessage } from "@/lib/errors";
 import {
   NO_FOLDER,
@@ -22,7 +23,6 @@ import {
   parseFolderPath,
   pluralConnections,
   saveCollapsedFolders,
-  typeaheadMatch,
   type FolderTreeFolderRow,
   type FolderTreeRow,
 } from "@/lib/folders";
@@ -53,9 +53,6 @@ interface FolderTreeProps extends Omit<ConnectionRowActions, "onMove"> {
   /** The view's search text. */
   query: string;
 }
-
-/** How long type-ahead keeps adding keys to one word. */
-const TYPEAHEAD_RESET_MS = 500;
 
 /** The left edge of a row at `level`; the depth limit keeps this bounded. */
 // The same object for a level, which a memoized row compares by identity.
@@ -281,7 +278,7 @@ export const FolderTree = React.memo(function FolderTree({
     moveFocusTo(Math.max(index, 0));
   };
 
-  const typeahead = React.useRef({ text: "", at: 0 });
+  const typeahead = useTypeahead();
 
   const onTreeKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
     const index = Number((e.target as HTMLElement).dataset.rovingIndex);
@@ -289,24 +286,11 @@ export const FolderTree = React.memo(function FolderTree({
     // A key on a row's own buttons is theirs: they have no index.
     if (!row) return;
 
-    const word = typeahead.current;
-    const wordRunning = word.text !== "" && e.timeStamp - word.at <= TYPEAHEAD_RESET_MS;
-    const printable = e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey;
-    // Space activates a row, so it starts no word, but a name can have one in it.
-    if (printable && (e.key !== " " || wordRunning)) {
-      e.preventDefault();
-      const text = (wordRunning ? word.text : "") + e.key;
-      typeahead.current = { text, at: e.timeStamp };
-      const match = typeaheadMatch(
-        rows.map((other) => other.label),
-        index,
-        text,
-      );
+    const match = typeahead(e, () => rows.map((other) => other.label), index);
+    if (match !== null) {
       if (match !== -1) moveFocusTo(match);
       return;
     }
-    // Any other key ends the word, but for a Shift on its way to a capital.
-    if (e.key !== "Shift") typeahead.current = { text: "", at: 0 };
 
     if (e.key === "ArrowRight") {
       e.preventDefault();

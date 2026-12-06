@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, createEvent, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { FilesView } from "@/components/views/FilesView";
 import { invoke } from "@/lib/tauri";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
@@ -257,11 +257,198 @@ describe("rows", () => {
 
   it("Space picks a row without opening it", async () => {
     await show();
+    act(() => useSftpStore.getState().select("local", "/work/a.txt", "replace"));
     const docs = row("local", "docs");
     docs.focus();
     fireEvent.keyDown(docs, { key: " " });
     expect(row("local", "docs")).toHaveAttribute("aria-current", "true");
     expect(screen.getByTestId("files-pane-local")).toHaveAttribute("data-path", "/work");
+  });
+
+  describe("from the keyboard", () => {
+    const DOCS: FileEntry[] = [
+      entry("/work/docs", "guide.md"),
+      entry("/work/docs", "notes.md"),
+    ];
+    const withDocs = () =>
+      answer({
+        sftp_list: (input) =>
+          listing(
+            input.path as string,
+            input.path === "/work" ? LOCAL : input.path === "/work/docs" ? DOCS : [],
+          ),
+      });
+    const focused = () => (document.activeElement as HTMLElement | null)?.dataset.name;
+    const picked = (side: "local" | "remote" = "local") => useSftpStore.getState()[side].selected;
+
+    it("keeps the focus in the list after Enter opens a folder, on its first row", async () => {
+      withDocs();
+      await show();
+      const docs = row("local", "docs");
+      docs.focus();
+      fireEvent.keyDown(docs, { key: "Enter" });
+      await waitFor(() => expect(row("local", "guide.md")).toBeInTheDocument());
+      await waitFor(() => expect(focused()).toBe("guide.md"));
+      expect(picked()).toEqual(["/work/docs/guide.md"]);
+      fireEvent.keyDown(row("local", "guide.md"), { key: "ArrowDown" });
+      await waitFor(() => expect(focused()).toBe("notes.md"));
+    });
+
+    it("goes back up with Backspace, on the folder it left", async () => {
+      withDocs();
+      answer({
+        sftp_list: (input) => ({
+          ...listing(
+            input.path as string,
+            input.path === "/work" ? LOCAL : input.path === "/work/docs" ? DOCS : [],
+          ),
+          parent: input.path === "/work/docs" ? "/work" : "/",
+        }),
+      });
+      await show();
+      const docs = row("local", "docs");
+      docs.focus();
+      fireEvent.keyDown(docs, { key: "Enter" });
+      await waitFor(() => expect(focused()).toBe("guide.md"));
+      fireEvent.keyDown(row("local", "guide.md"), { key: "Backspace" });
+      await waitFor(() => expect(focused()).toBe("docs"));
+      expect(picked()).toEqual(["/work/docs"]);
+    });
+
+    it("selects the row the list is entered on, and the arrows move the selection", async () => {
+      await show();
+      act(() => row("local", "docs").focus());
+      expect(picked()).toEqual(["/work/docs"]);
+      fireEvent.keyDown(row("local", "docs"), { key: "ArrowDown" });
+      await waitFor(() => expect(focused()).toBe("a.txt"));
+      expect(picked()).toEqual(["/work/a.txt"]);
+      fireEvent.keyDown(row("local", "a.txt"), { key: "ArrowDown", shiftKey: true });
+      await waitFor(() => expect(focused()).toBe("b.txt"));
+      expect(picked()).toEqual(["/work/a.txt", "/work/b.txt"]);
+    });
+
+    it("leaves a selection made before the list is entered alone", async () => {
+      await show();
+      act(() => useSftpStore.getState().select("local", "/work/b.txt", "replace"));
+      act(() => row("local", "docs").focus());
+      expect(picked()).toEqual(["/work/b.txt"]);
+    });
+
+    it("does not select on the focus a click gives, so ctrl-click still adds", async () => {
+      await show();
+      fireEvent.click(row("local", "a.txt"));
+      act(() => useSftpStore.getState().select("local", "/work/a.txt", "toggle"));
+      expect(picked()).toEqual([]);
+      const b = row("local", "b.txt");
+      fireEvent.pointerDown(b);
+      act(() => b.focus());
+      fireEvent.click(b, { ctrlKey: true });
+      expect(picked()).toEqual(["/work/b.txt"]);
+    });
+
+    const pressAt = (at: number, key: string) =>
+      act(async () => {
+        const element = document.activeElement!;
+        const event = createEvent.keyDown(element, { key });
+        Object.defineProperty(event, "timeStamp", { value: at });
+        fireEvent(element, event);
+      });
+
+    it("jumps to a name as it is typed, and starts a new word after a pause", async () => {
+      await show();
+      act(() => row("local", "docs").focus());
+      await pressAt(1000, "l");
+      await waitFor(() => expect(focused()).toBe("link"));
+      expect(picked()).toEqual(["/work/link"]);
+      await pressAt(1100, "b");
+      expect(focused()).toBe("link");
+      await pressAt(1800, "b");
+      await waitFor(() => expect(focused()).toBe("b.txt"));
+    });
+
+    it("forgets a key move that did not move, so entering again leaves the selection", async () => {
+      await show();
+      act(() => row("local", "docs").focus());
+      fireEvent.keyDown(row("local", "docs"), { key: "Home" });
+      await act(async () => {});
+      act(() => screen.getByTestId("files-path-local").focus());
+      act(() => useSftpStore.getState().select("local", "/work/b.txt", "replace"));
+      act(() => row("local", "docs").focus());
+      expect(picked()).toEqual(["/work/b.txt"]);
+    });
+
+    it("does not wrap round when Shift stretches past the end", async () => {
+      await show();
+      act(() => row("local", "b.txt").focus());
+      fireEvent.keyDown(row("local", "b.txt"), { key: "ArrowDown", shiftKey: true });
+      await waitFor(() => expect(focused()).toBe("link"));
+      fireEvent.keyDown(row("local", "link"), { key: "ArrowDown", shiftKey: true });
+      await act(async () => {});
+      expect(focused()).toBe("link");
+      expect(picked()).toEqual(["/work/b.txt", "/work/link"]);
+    });
+
+    it("leaves the focus where the user took it while a folder loads", async () => {
+      let release: () => void = () => {};
+      answer({
+        sftp_list: (input) =>
+          input.path === "/work/docs"
+            ? new Promise((resolve) => {
+                release = () => resolve(listing("/work/docs", DOCS));
+              })
+            : listing(input.path as string, input.path === "/work" ? LOCAL : []),
+      });
+      await show();
+      act(() => row("local", "docs").focus());
+      fireEvent.keyDown(row("local", "docs"), { key: "Enter" });
+      const field = screen.getByTestId("files-path-local");
+      act(() => field.focus());
+      await act(async () => release());
+      await waitFor(() => expect(row("local", "guide.md")).toBeInTheDocument());
+      await act(async () => {});
+      expect(document.activeElement).toBe(field);
+    });
+
+    it("takes a space into a name being typed", async () => {
+      answer({
+        sftp_list: (input) =>
+          listing(
+            input.path as string,
+            input.path === "/work"
+              ? [entry("/work", "a"), entry("/work", "my file"), entry("/work", "my folder")]
+              : [],
+          ),
+      });
+      await show();
+      act(() => row("local", "a").focus());
+      for (const [at, key] of [[1000, "m"], [1100, "y"], [1200, " "], [1300, "f"], [1400, "o"]] as const) {
+        await pressAt(at, key);
+      }
+      await waitFor(() => expect(focused()).toBe("my folder"));
+      expect(picked()).toEqual(["/work/my folder"]);
+    });
+
+    it("drops the hover look while the keys are used, until the pointer moves", async () => {
+      await show();
+      const list = screen.getByTestId("files-list-local");
+      // The rows' hover background is off while the list carries data-keys.
+      expect(row("local", "docs").className).toContain("group-not-data-keys/list:hover:");
+      act(() => row("local", "docs").focus());
+      fireEvent.keyDown(row("local", "docs"), { key: "ArrowDown" });
+      expect(list).toHaveAttribute("data-keys");
+      fireEvent.pointerMove(list);
+      expect(list).not.toHaveAttribute("data-keys");
+    });
+
+    it("moves without selecting with Ctrl and an arrow, and Space adds the row", async () => {
+      await show();
+      act(() => row("local", "docs").focus());
+      fireEvent.keyDown(row("local", "docs"), { key: "ArrowDown", ctrlKey: true });
+      await waitFor(() => expect(focused()).toBe("a.txt"));
+      expect(picked()).toEqual(["/work/docs"]);
+      fireEvent.keyDown(row("local", "a.txt"), { key: " " });
+      expect(picked()).toEqual(["/work/docs", "/work/a.txt"]);
+    });
   });
 
   it("goes up to the parent folder", async () => {
