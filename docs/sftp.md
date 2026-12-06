@@ -140,6 +140,14 @@ new ones finish; failed and cancelled ones stay until you dismiss or clear them.
   rest ("N more skipped").
 - **What is skipped leaves the totals**, so progress reaches the end: a skipped
   file, or a skipped folder with everything in it.
+- **Files keep their modification time**, both ways, as `scp -p` does, so a
+  sync tool or a build that compares dates sees the source's date. A server
+  that refuses to set it keeps the time of the upload (the Logs view says so).
+  A download takes the time read when the transfer was planned, so a file
+  rewritten on the server during a long transfer keeps its earlier date.
+  Times after 2106, which SFTP cannot carry, are not sent.
+  Folders get the time of the copy, and saving an edited file gives it the time
+  of the save.
 - **Folders keep their permissions**, as files do and as `scp -r` does, so a `0700`
   folder stays private on the other side. A read-only source folder stays writable
   until its contents are in, and if the transfer stops first it keeps its owner's
@@ -243,7 +251,6 @@ off, which the Files view cannot browse. Folders need SFTP.
   more than 24 hours old, counted from the last change to the copy or its folder.
   A copy open in another running instance is never removed, however old: each
   open edit holds a lock on a file in its folder.
-- **Modification times are not preserved** by transfers.
 - **Automated coverage** does not reach dropping files from the desktop or starting
   a real editor. Unit tests cover the first; the end-to-end spec edits the temporary
   copy directly in place of an editor.

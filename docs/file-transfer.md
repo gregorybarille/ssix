@@ -53,6 +53,10 @@ code as the [Files view](sftp.md#transfers):
 - **Uploads need write permission on the target folder**, for the temporary file,
   even when the file itself is writable. Replacing a file also means renaming it, so a
   sticky folder such as `/tmp` refuses to replace another user's file.
+- **Modification times are kept for files** over SFTP, both ways. Folders get
+  the time of the copy, and so do legacy `scp` transfers: sending times switches
+  the server's `scp` to `-p`, which would apply the file's mode without the
+  server's umask, and `ssh2` does not pass on the time a download's header sends.
 - **Modes are kept.** A new file or folder takes the source's mode, limited by the
   umask on the receiving side, so a `0600` file stays private in both directions. A
   file that already exists keeps its own mode, so a `0600` `.env` stays `0600` when
@@ -113,4 +117,3 @@ rather than written through, and the replaced file's owner is not kept.
 - The dialog stays open until a running transfer ends, whatever closes it otherwise (Close, Escape), so its result or error is always shown. See [Stopping a Transfer](#stopping-a-transfer).
 - While a transfer runs, opening SCP for another connection or a group does nothing, so the running transfer keeps its dialog and shows its result.
 - No advanced sync semantics such as delta transfer
-- Modification times are not preserved
