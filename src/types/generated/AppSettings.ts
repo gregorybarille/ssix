@@ -78,6 +78,10 @@ sidebar_top: Array<string>,
  */
 sidebar_bottom: Array<string>, 
 /**
+ * Ask GitHub for a newer stable release when the app starts.
+ */
+update_check: boolean, 
+/**
  * View ids the sidebar shows no button for. Their place in the order is kept.
  */
 sidebar_hidden: Array<string>, };

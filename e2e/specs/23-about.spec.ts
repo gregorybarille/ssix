@@ -4,9 +4,16 @@
  * Opening a link hands it to the system browser, which the test container does
  * not have, so only the unit tests follow the links.
  */
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { waitForAppReady } from "../helpers/app.js";
 import { click, navigateTo, textContentOf } from "../helpers/flows.js";
 import { sel } from "../helpers/selectors.js";
+
+/** The version the repository carries, which the app must report. */
+const REPO_VERSION: string = JSON.parse(
+  readFileSync(fileURLToPath(new URL("../../package.json", import.meta.url)), "utf8"),
+).version;
 
 const textOf = async (selector: string) => textContentOf(await browser.$(selector));
 
@@ -50,6 +57,7 @@ describe("About", () => {
       async () => /\d+\.\d+\.\d+/.test(await textOf(sel.aboutVersion)),
       { timeoutMsg: "The version never appeared" },
     );
+    expect((await textOf(sel.aboutVersion)).trim()).toBe(REPO_VERSION);
     expect(await textOf(sel.aboutAuthor)).toContain("Gregory Barillé");
     expect(await textOf(sel.aboutRepositoryLink)).toContain("github.com/gregorybarille/ssix");
     expect(await textOf(sel.aboutLicenseLink)).toContain("MIT");
@@ -71,5 +79,17 @@ describe("About", () => {
     );
     expect(await browser.$(sel.aboutLicenseRowByName("react")).isExisting()).toBe(false);
     expect(await libssh2.isExisting()).toBe(true);
+  });
+
+  // The answer depends on GitHub and the network: either one is an answer.
+  it("checks for updates on demand and says what it found", async () => {
+    await click(sel.aboutCheckUpdates);
+    await browser.waitUntil(async () => (await textOf(sel.aboutUpdateStatus)).trim() !== "", {
+      timeout: 30_000,
+      timeoutMsg: "The update check never answered",
+    });
+    expect(await textOf(sel.aboutUpdateStatus)).toMatch(/latest version|is available|GitHub/);
+    const toggle = await browser.$(sel.settingsUpdateCheck);
+    expect(await toggle.getAttribute("aria-checked")).toBe("true");
   });
 });

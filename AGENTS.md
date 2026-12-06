@@ -97,6 +97,11 @@ A whole-repo audit never comes back empty: it samples the code and fills its rep
 6. Before merging: CI green on the pull request, with the live SSH tests, E2E and Windows jobs. These cannot run on a machine without Docker, and they have caught regressions the local suites passed.
 7. The PR says which fixes were not verified in a running app.
 
+## Versions and releases
+
+- **The repo carries the real version.** `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock` hold the last released version, which Settings › About shows. A release bumps all five in the commit that renames "Unreleased" in `CHANGELOG.md`; the release workflow refuses a tag that differs from them.
+- **Semantic Versioning, decided from "Unreleased".** Only "Fixed" lines → patch; any "Added" or "Changed" line → minor; a change that breaks stored data (`data.json`, backups) or an exported format → major. When asked to release a given number, compute the bump from "Unreleased" first and say so if the number asked for does not match, before tagging.
+
 ## Key Conventions
 
 - **UI primitives**: Always use shared components (`<Input>`, `<NumberInput>`, `<Button>`, `<Checkbox>`, `<PasswordInput>`, `<RadioGroup>`, `<ConfirmDialog>`, `<ContextMenu>`, `<ErrorBanner>`, `<Tooltip>`) — never hand-roll

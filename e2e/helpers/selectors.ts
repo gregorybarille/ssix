@@ -220,6 +220,9 @@ export const sel = {
   // Settings → About. License rows carry `data-name`.
   settingsAbout: '[data-testid="settings-about"]',
   aboutVersion: '[data-testid="about-version"]',
+  aboutCheckUpdates: '[data-testid="about-check-updates"]',
+  aboutUpdateStatus: '[data-testid="about-update-status"]',
+  settingsUpdateCheck: '[data-testid="settings-update-check"]',
   aboutAuthor: '[data-testid="about-author"]',
   aboutRepositoryLink: '[data-testid="about-repository-link"]',
   aboutLicenseLink: '[data-testid="about-license-link"]',

@@ -8,6 +8,10 @@ every commit since the release before it.
 
 ### Added
 
+- **SSIX tells you when a new version is out.** It asks GitHub for the latest
+  stable release at start (Settings › About › Check for updates at start) or
+  on **Check now**; a newer one puts a dot on the Settings gear, with its notes
+  and a link to the download page. Nothing is installed by itself.
 - **Hide sidebar buttons** you do not use: **Hide** in a button's right-click
   menu, or the switches in Settings › Appearance › Sidebar. Connections is
   always shown.
@@ -52,6 +56,7 @@ every commit since the release before it.
 
 ### Fixed
 
+- **Settings › About shows the real version** in every build, not 1.0.0.
 - The arrows of a number field (Keepalive interval, Backups kept) were black on the dark theme. Native controls now follow the theme.
 - A double-click on a connection's Connect button opens one session, not
   two, as a double-click on the row already did.

@@ -14,6 +14,7 @@ pub mod snippets;
 pub mod ssh;
 pub mod ssh_keygen;
 pub mod test_connection;
+pub mod update;
 
 /// Run a blocking command body on the blocking thread pool.
 ///

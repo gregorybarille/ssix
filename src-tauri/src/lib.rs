@@ -140,6 +140,7 @@ pub fn run() {
             commands::scripts::run_script,
             commands::ssh_keygen::generate_ssh_key,
             commands::ssh_keygen::ssh_install_public_key_by_credential,
+            commands::update::check_for_update,
             commands::test_connection::ssh_test_connection,
             commands::screenshot::take_screenshot,
             logs::get_logs,
