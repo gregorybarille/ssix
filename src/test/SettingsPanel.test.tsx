@@ -41,6 +41,9 @@ const defaults: AppSettings = {
   sidebar_bottom: [],
   update_check: true,
   sidebar_hidden: [],
+  files_show_hidden: true,
+  files_sort: "name",
+  files_sort_descending: false,
 };
 
 describe("SettingsPanel", () => {

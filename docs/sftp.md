@@ -27,6 +27,10 @@ From the keyboard, a pane's list works like a file manager's:
 | Enter | Opens a folder; the focus stays in the list, on its first row |
 | Backspace | Goes to the parent folder, with the focus on the folder just left |
 | Letters | Jump to the next name starting with what is typed; a pause starts a new word |
+| F2 | Renames the selected row, or the focused one when nothing is selected |
+| F5 | Copies the selection (or the focused row) to the other pane. Elsewhere in the app F5 does nothing, so it never reloads the window |
+| F7 | New folder |
+| F8 or Delete | Deletes the selection (or the focused row), after asking |
 
 | Action | How | Notes |
 |---|---|---|
@@ -37,6 +41,13 @@ From the keyboard, a pane's list works like a file manager's:
 | Permissions | Pane toolbar or row menu | Three or four octal digits, with a preview. Not available on symlinks, or on systems with no permission bits |
 | Delete | Pane toolbar or row menu | Always asks first |
 | Edit | The server pane's **Edit** button or the row menu | See [Edit in place](#edit-in-place) |
+| Sort | Click a column title: Name, Modified or Size; again to reverse | Folders stay first. A row with no size or date goes last either way. Saved, and the same in both panes. The Modified title shows only in a wide window, or while the rows are sorted by it. |
+| Filter | Type in the pane's **Filter** box | Shows the names that contain the text, in any case. Escape clears it, Down moves into the rows. Each pane has its own. It clears when another folder is opened, and comes back if that folder does not open |
+| Hidden files | The eye button | Shows or hides names that start with a dot (on Windows too: its hidden attribute is not read). Saved, and the same in both panes |
+
+Rows that the filter or the hidden-files button leave out are never part of a
+selection: they are unpicked when they go, so no action reaches a row you cannot
+see. The footer then counts the rows shown out of the folder's, as in "3 of 40 items".
 
 Folder operations work on both panes. A listing shows at most 10,000 entries and
 says so when there are more. A name that cannot be represented safely (not valid
