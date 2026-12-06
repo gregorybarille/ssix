@@ -361,7 +361,15 @@ export interface AppSettings {
   update_check: boolean;
   /** View ids the sidebar shows no button for; their place in the order is kept. */
   sidebar_hidden: string[];
+  /** Files view: list names that start with a dot. */
+  files_show_hidden: boolean;
+  /** Files view: the column rows are sorted by. */
+  files_sort: FilesSort;
+  /** Files view: largest, newest or last name first. */
+  files_sort_descending: boolean;
 }
+
+export type FilesSort = "name" | "size" | "modified";
 
 export type BackupReason = "manual" | "automatic" | "before_restore" | "before_forget";
 

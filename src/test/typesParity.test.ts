@@ -153,6 +153,9 @@ const genSettings: GenAppSettings = {
   sidebar_bottom: [],
   update_check: true,
   sidebar_hidden: [],
+  files_show_hidden: true,
+  files_sort: "name",
+  files_sort_descending: false,
   session_log_dir: null,
 };
 
@@ -267,6 +270,9 @@ const handSettings: HandAppSettings = {
   sidebar_bottom: [],
   update_check: true,
   sidebar_hidden: [],
+  files_show_hidden: true,
+  files_sort: "name",
+  files_sort_descending: false,
 };
 
 const handScript: HandScript = { id: "id", name: "n", body: "b", platform: "posix", interpreter: "sh -s" };

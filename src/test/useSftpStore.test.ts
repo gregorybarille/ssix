@@ -289,6 +289,87 @@ describe("selecting", () => {
     useSftpStore.getState().select("local", "/a/2", "range");
     expect(selected()).toEqual(["/a/2"]);
   });
+  it("never stretches a range over rows the filter leaves out", () => {
+    const { select, setFilter } = useSftpStore.getState();
+    useSftpStore.setState((s) => ({
+      local: { ...s.local, entries: s.local.entries.map((e) => ({ ...e, name: e.path.endsWith("3") ? "x3" : `y${e.path.slice(-1)}` })) },
+    }));
+    select("local", "/a/1", "replace");
+    setFilter("local", "y");
+    select("local", "/a/4", "range");
+    expect(selected()).toEqual(["/a/1", "/a/2", "/a/4"]);
+  });
+
+  it("keeps the filter typed for a folder on its way through a refresh", async () => {
+    const waiting: (() => void)[] = [];
+    backend({
+      sftp_list: (input) =>
+        input.path === "/b"
+          ? new Promise((resolve) => waiting.push(() => resolve(listing("/b", [file("/b/gui")]))))
+          : listing("/a", [file("/a/1")]),
+    });
+    const { navigate, refresh, setFilter } = useSftpStore.getState();
+    const going = navigate("local", "/b");
+    setFilter("local", "gui");
+    const refreshed = refresh("local");
+    await vi.waitFor(() => expect(waiting).toHaveLength(2));
+    waiting.forEach((release) => release());
+    await Promise.all([going, refreshed]);
+    expect(useSftpStore.getState().local.path).toBe("/b");
+    expect(useSftpStore.getState().local.filter).toBe("gui");
+  });
+
+  it("gives the folder still listed its filter back when another fails to open", async () => {
+    const waiting: (() => void)[] = [];
+    backend({
+      sftp_list: (input) =>
+        input.path === "/a"
+          ? listing("/a", [file("/a/1")])
+          : new Promise((_, reject) => waiting.push(() => reject(new Error("Permission denied")))),
+    });
+    const { navigate, setFilter } = useSftpStore.getState();
+    setFilter("local", "1");
+    const first = navigate("local", "/b");
+    setFilter("local", "typed for b");
+    // A second folder asked for before the first answers: the one listed is still /a.
+    setFilter("local", "");
+    const second = navigate("local", "/c");
+    await vi.waitFor(() => expect(waiting).toHaveLength(2));
+    waiting.forEach((fail) => fail());
+    await Promise.allSettled([first, second]);
+    expect(useSftpStore.getState().local.path).toBe("/a");
+    expect(useSftpStore.getState().local.error).toBeTruthy();
+    expect(useSftpStore.getState().local.filter).toBe("1");
+  });
+
+  it("keeps the filter when the folder asked for turns out to be the one listed", async () => {
+    const waiting: (() => void)[] = [];
+    backend({
+      sftp_list: (input) =>
+        input.path === "/b"
+          ? new Promise((resolve) => waiting.push(() => resolve(listing("/b", []))))
+          : listing("/a", [file("/a/1")]),
+    });
+    const { navigate, setFilter } = useSftpStore.getState();
+    setFilter("local", "1");
+    const away = navigate("local", "/b");
+    await navigate("local", "/a/");
+    waiting.forEach((release) => release());
+    await away;
+    expect(useSftpStore.getState().local.path).toBe("/a");
+    expect(useSftpStore.getState().local.filter).toBe("1");
+  });
+
+  it("unpicks the rows a filter leaves out", () => {
+    const { select, setFilter } = useSftpStore.getState();
+    useSftpStore.setState((s) => ({
+      local: { ...s.local, entries: s.local.entries.map((e) => ({ ...e, name: `n${e.path.slice(-1)}` })) },
+    }));
+    select("local", "/a/2", "replace");
+    select("local", "/a/3", "toggle");
+    setFilter("local", "3");
+    expect(selected()).toEqual(["/a/3"]);
+  });
 });
 
 describe("changing files", () => {

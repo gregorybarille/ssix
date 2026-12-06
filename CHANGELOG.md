@@ -19,6 +19,11 @@ every commit since the release before it.
   SSIX offers a master password. An older version cannot read the encrypted
   file: going back to one needs a backup made before the upgrade. See
   docs/secrets.md.
+- **Sort, filter and hidden files in the Files view.** Click a column title
+  (Name, Modified, Size) to sort, again to reverse; type in a pane's
+  **Filter** box to narrow its rows; the eye button shows or hides names that
+  start with a dot. Sort and hidden files are remembered. F2 renames, F5
+  copies to the other pane, F7 makes a folder, F8 or Delete deletes.
 - **SSIX tells you when a new version is out.** It asks GitHub for the latest
   stable release at start (Settings › About › Check for updates at start) or
   on **Check now**; a newer one puts a dot on the Settings gear, with its notes
@@ -84,6 +89,9 @@ every commit since the release before it.
 
 ### Fixed
 
+- **F5 no longer reloads the window**, which ended every terminal and
+  forward (WebView2 on Windows). A terminal still receives F5; Ctrl+F5 still
+  reloads.
 - **Less CPU and memory over a long day.**
   - An idle terminal wakes about once per keepalive instead of four times a
     second, and an idle forwarded agent sleeps until it is needed.

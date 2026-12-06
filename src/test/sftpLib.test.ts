@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import {
+  arrangeEntries,
   baseName,
   createTransferChannel,
   formatModeOctal,
@@ -168,5 +169,41 @@ describe("createTransferChannel", () => {
   it("refuses outside the desktop app with the readable message", async () => {
     delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__;
     await expect(createTransferChannel(vi.fn())).rejects.toThrow(TAURI_UNAVAILABLE_MESSAGE);
+  });
+});
+
+describe("arrangeEntries", () => {
+  const rows = [
+    entry({ name: "src", path: "/src", kind: "dir", size: null, modified: 5 }),
+    entry({ name: ".git", path: "/.git", kind: "dir", size: null, modified: 9 }),
+    entry({ name: ".env", path: "/.env", size: 3, modified: 7 }),
+    entry({ name: "a.txt", path: "/a.txt", size: 30, modified: null }),
+    entry({ name: "B.md", path: "/B.md", size: 20, modified: 1 }),
+    entry({ name: "link", path: "/link", kind: "symlink", target_is_dir: true, size: null, modified: 2 }),
+  ];
+  const view = { sort: "name" as const, descending: false, showHidden: true, filter: "" };
+  const names = (list: FileEntry[]) => list.map((e) => e.name);
+
+  it("hands the backend's order back untouched by default", () => {
+    expect(arrangeEntries(rows, view)).toBe(rows);
+  });
+
+  it("leaves out dot names and names without the filter, in any case", () => {
+    expect(names(arrangeEntries(rows, { ...view, showHidden: false }))).toEqual(["src", "a.txt", "B.md", "link"]);
+    expect(names(arrangeEntries(rows, { ...view, filter: "b." }))).toEqual(["B.md"]);
+    expect(names(arrangeEntries(rows, { ...view, filter: "E", showHidden: false }))).toEqual([]);
+  });
+
+  it("keeps folders and links to folders first in every sort", () => {
+    const size = arrangeEntries(rows, { ...view, sort: "size", descending: true });
+    expect(names(size)).toEqual(["src", ".git", "link", "a.txt", "B.md", ".env"]);
+    expect(names(arrangeEntries(rows, { ...view, descending: true }))).toEqual(["link", ".git", "src", "B.md", "a.txt", ".env"]);
+  });
+
+  it("puts a row with no date last whichever way it sorts", () => {
+    const oldest = arrangeEntries(rows, { ...view, sort: "modified" });
+    expect(names(oldest)).toEqual(["link", "src", ".git", "B.md", ".env", "a.txt"]);
+    const newest = arrangeEntries(rows, { ...view, sort: "modified", descending: true });
+    expect(names(newest)).toEqual([".git", "src", "link", ".env", "B.md", "a.txt"]);
   });
 });

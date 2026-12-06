@@ -385,6 +385,54 @@ describe("Files view (SFTP)", () => {
     expect(await row.getAttribute("data-mode")).toBe("750");
   });
 
+  it("filters, hides dot names, sorts by size and renames with F2", async () => {
+    writeFileSync(join(uploads, ".hidden-e2e"), "x");
+    writeFileSync(join(uploads, "small-e2e.txt"), "x");
+    writeFileSync(join(uploads, "large-e2e.txt"), "x".repeat(4096));
+    await goTo("local", uploads);
+    await rowAppears("local", ".hidden-e2e");
+
+    await click(sel.filesHidden("local"));
+    await rowGoes("local", ".hidden-e2e");
+    await click(sel.filesHidden("local"));
+    await rowAppears("local", ".hidden-e2e");
+
+    // By name the large file comes first; smallest first puts it after, largest first back before.
+    const largeFirst = async () => {
+      const names = await rowNames("local");
+      return names.indexOf("large-e2e.txt") < names.indexOf("small-e2e.txt");
+    };
+    await click(sel.filesSort("size", "local"));
+    await browser.waitUntil(async () => !(await largeFirst()), {
+      timeout: 10_000,
+      timeoutMsg: "Smallest first never put the small file above the large one",
+    });
+    await click(sel.filesSort("size", "local"));
+    await browser.waitUntil(largeFirst, {
+      timeout: 10_000,
+      timeoutMsg: "Largest first never put the large file above the small one",
+    });
+    await click(sel.filesSort("name", "local"));
+
+    await fill(sel.filesFilter("local"), "small-e2e");
+    await rowGoes("local", "large-e2e.txt");
+    await browser.keys(["ArrowDown"]);
+    await focusIsOn("small-e2e.txt");
+    await browser.keys(["F2"]);
+    const name = await browser.$(sel.filesNameInput);
+    await name.waitForExist({ timeout: 10_000 });
+    expect(await name.getValue()).toBe("small-e2e.txt");
+    await browser.keys(["Escape"]);
+    await nothingMatches(sel.filesNameInput, "The rename dialog stayed open");
+    // Escape in the filter clears it (a WebDriver clear may not reach React).
+    await click(sel.filesFilter("local"));
+    await browser.keys(["Escape"]);
+    await rowAppears("local", "large-e2e.txt");
+    for (const name of [".hidden-e2e", "small-e2e.txt", "large-e2e.txt"]) rmSync(join(uploads, name));
+    await refreshPane("local");
+    await rowGoes("local", "large-e2e.txt");
+  });
+
   it("uploads and downloads a file byte for byte", async () => {
     await openFolder("remote", REMOTE_DIR);
     const payload = Buffer.from([0, 1, 2, 255, 10, 13, 10, 0, 7]);

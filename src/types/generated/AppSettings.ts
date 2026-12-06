@@ -84,4 +84,16 @@ update_check: boolean,
 /**
  * View ids the sidebar shows no button for. Their place in the order is kept.
  */
-sidebar_hidden: Array<string>, };
+sidebar_hidden: Array<string>, 
+/**
+ * Files view: list names that start with a dot.
+ */
+files_show_hidden: boolean, 
+/**
+ * Files view: the column rows are sorted by, one of `FILES_SORTS`.
+ */
+files_sort: string, 
+/**
+ * Files view: sort from the largest, newest or last name first.
+ */
+files_sort_descending: boolean, };

@@ -14,6 +14,8 @@ import {
   ArrowDown,
   ArrowUp,
   CornerLeftUp,
+  Eye,
+  EyeOff,
   File,
   FileSymlink,
   Folder,
@@ -44,9 +46,12 @@ import {
   mayOpenAsFolder,
   opensAsFolder,
 } from "@/lib/sftp";
+import { errorMessage } from "@/lib/errors";
+import { log as appLog } from "@/lib/log";
 import { cn } from "@/lib/utils";
-import { useSftpStore, type PaneSide, type SelectMode } from "@/store/useSftpStore";
-import type { FileEntry } from "@/types";
+import { useSettingsStore } from "@/store/useSettingsStore";
+import { useSftpStore, visibleEntries, type PaneSide, type SelectMode } from "@/store/useSftpStore";
+import type { FileEntry, FilesSort } from "@/types";
 
 function entryIcon(entry: FileEntry): LucideIcon {
   if (entry.kind === "dir") return Folder;
@@ -56,6 +61,15 @@ function entryIcon(entry: FileEntry): LucideIcon {
   }
   return File;
 }
+
+/** The keys file managers in the Norton Commander line use; Delete as well as F8. */
+const COMMANDER_KEYS: Record<string, "rename" | "copy" | "mkdir" | "delete" | undefined> = {
+  F2: "rename",
+  F5: "copy",
+  F7: "mkdir",
+  F8: "delete",
+  Delete: "delete",
+};
 
 function editable(entry: FileEntry): boolean {
   return entry.kind === "file" || (entry.kind === "symlink" && entry.target_is_dir !== true);
@@ -164,10 +178,11 @@ interface ToolButtonProps {
   testId: string;
   disabled?: boolean;
   destructive?: boolean;
+  pressed?: boolean;
   onClick: () => void;
 }
 
-function ToolButton({ label, icon: Icon, testId, disabled, destructive, onClick }: ToolButtonProps) {
+function ToolButton({ label, icon: Icon, testId, disabled, destructive, pressed, onClick }: ToolButtonProps) {
   return (
     <Button
       variant="ghost"
@@ -176,11 +191,62 @@ function ToolButton({ label, icon: Icon, testId, disabled, destructive, onClick 
       disabled={disabled}
       onClick={onClick}
       aria-label={label}
+      aria-pressed={pressed}
       title={label}
       data-testid={testId}
     >
       <Icon className="h-3.5 w-3.5" aria-hidden="true" />
     </Button>
+  );
+}
+
+const SORT_COLUMNS: { sort: FilesSort; label: string; className: string }[] = [
+  { sort: "name", label: "Name", className: "min-w-0 flex-1 justify-start" },
+  { sort: "modified", label: "Modified", className: "hidden lg:inline-flex" },
+  { sort: "size", label: "Size", className: "w-16 shrink-0 justify-end" },
+];
+
+/** Column titles that sort the rows; a second click on one reverses it. */
+function SortHeader({ side }: { side: PaneSide }) {
+  const sort = useSettingsStore((s) => s.settings.files_sort);
+  const descending = useSettingsStore((s) => s.settings.files_sort_descending);
+  const sortBy = (column: FilesSort) => {
+    const { settings, saveSettings } = useSettingsStore.getState();
+    const files_sort_descending = column === settings.files_sort && !settings.files_sort_descending;
+    saveSettings({ ...settings, files_sort: column, files_sort_descending }).catch((error) =>
+      appLog.error("settings", `Failed to save the Files sort: ${errorMessage(error)}`),
+    );
+  };
+  return (
+    <div className="flex items-center gap-2 border-b border-border px-3 py-0.5 text-xs text-muted-foreground">
+      {SORT_COLUMNS.map((column) => {
+        const active = column.sort === sort;
+        const Arrow = descending ? ArrowDown : ArrowUp;
+        return (
+          <button
+            key={column.sort}
+            type="button"
+            className={cn(
+              "flex items-center gap-1 rounded px-0 py-0.5 hover:text-foreground",
+              "focus:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              column.className,
+              // The sorting column shows in a narrow window too, so it can be reversed.
+              active && "inline-flex text-foreground",
+            )}
+            aria-label={
+              active
+                ? `${column.label}, sorted ${descending ? "descending" : "ascending"}`
+                : `Sort by ${column.label.toLowerCase()}`
+            }
+            onClick={() => sortBy(column.sort)}
+            data-testid={`files-sort-${column.sort}-${side}`}
+          >
+            {column.label}
+            {active && <Arrow className="h-3 w-3" aria-hidden="true" />}
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -245,6 +311,7 @@ export function FilePane({ side, title, placeholder }: FilePaneProps) {
     editBusy,
     navigate,
     refresh,
+    setFilter,
     select,
     setDialog,
     transfer,
@@ -257,13 +324,33 @@ export function FilePane({ side, title, placeholder }: FilePaneProps) {
       editBusy: s.edit !== null || s.editOpening,
       navigate: s.navigate,
       refresh: s.refresh,
+      setFilter: s.setFilter,
       select: s.select,
       setDialog: s.setDialog,
       transfer: s.transfer,
       openEdit: s.openEdit,
     })),
   );
-  const { entries, path, parent, selected, loading, error, omitted, truncated } = pane;
+  const { path, parent, selected, loading, error, omitted, truncated, filter } = pane;
+  const files = useSettingsStore(
+    useShallow((s) => ({
+      files_show_hidden: s.settings.files_show_hidden,
+      files_sort: s.settings.files_sort,
+      files_sort_descending: s.settings.files_sort_descending,
+    })),
+  );
+  // What the pane shows, in its order: every row index below counts in it.
+  const entries = useMemo(
+    () => visibleEntries({ entries: pane.entries, filter }, files),
+    [pane.entries, filter, files],
+  );
+  const total = pane.entries.length;
+  const toggleHidden = () => {
+    const { settings, saveSettings } = useSettingsStore.getState();
+    saveSettings({ ...settings, files_show_hidden: !settings.files_show_hidden }).catch((error) =>
+      appLog.error("settings", `Failed to save the hidden files choice: ${errorMessage(error)}`),
+    );
+  };
   const isRemote = side === "remote";
   const usable = !isRemote || connected;
   const copyVerb = isRemote ? "Download" : "Upload";
@@ -371,6 +458,24 @@ export function FilePane({ side, title, placeholder }: FilePaneProps) {
     const index = Number((event.target as HTMLElement).dataset.rovingIndex);
     const onRow = entries[index] !== undefined;
     const modified = event.ctrlKey || event.metaKey || event.altKey;
+    // Commander keys, on the selection (or the focused row when nothing is picked).
+    const action = !modified && !event.shiftKey ? COMMANDER_KEYS[event.key] : undefined;
+    if (action) {
+      event.preventDefault();
+      // A held key repeats: one copy or dialog per press.
+      if (!usable || event.repeat) return;
+      const targets = chosen.length > 0 ? chosen : onRow ? [entries[index]] : [];
+      if (action === "mkdir") {
+        if (path) setDialog({ kind: "mkdir", side, dir: path });
+      } else if (action === "rename") {
+        if (targets.length === 1) setDialog({ kind: "rename", side, entry: targets[0] });
+      } else if (action === "copy") {
+        if (connected && otherPath !== "" && targets.length > 0) void transfer(side, targets);
+      } else if (targets.length > 0) {
+        setDialog({ kind: "delete", side, entries: targets });
+      }
+      return;
+    }
     if (event.key === "Backspace" && parent && !modified && !event.shiftKey) {
       event.preventDefault();
       openFromKeyboard(parent, path);
@@ -561,6 +666,32 @@ export function FilePane({ side, title, placeholder }: FilePaneProps) {
           </Button>
         )}
         <div className="flex-1" />
+        <Input
+          value={filter}
+          disabled={!usable}
+          placeholder="Filter"
+          className="h-7 w-28 min-w-0 text-xs placeholder:text-placeholder"
+          aria-label={`Filter files on ${title}`}
+          onChange={(e) => setFilter(side, e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && filter) {
+              e.preventDefault();
+              e.stopPropagation();
+              setFilter(side, "");
+            } else if (e.key === "ArrowDown" && entries.length > 0) {
+              e.preventDefault();
+              moveFocusTo(0);
+            }
+          }}
+          data-testid={`files-filter-${side}`}
+        />
+        <ToolButton
+          label="Show hidden files"
+          icon={files.files_show_hidden ? Eye : EyeOff}
+          testId={`files-hidden-${side}`}
+          pressed={files.files_show_hidden}
+          onClick={toggleHidden}
+        />
         <ToolButton
           label="New folder"
           icon={FolderPlus}
@@ -599,6 +730,7 @@ export function FilePane({ side, title, placeholder }: FilePaneProps) {
           testId={`files-error-${side}`}
         />
       )}
+      {usable && <SortHeader side={side} />}
       {!usable ? (
         <div className="flex-1 overflow-y-auto">{placeholder}</div>
       ) : (
@@ -628,7 +760,11 @@ export function FilePane({ side, title, placeholder }: FilePaneProps) {
           />
           {entries.length === 0 && !loading && !error && (
             <p className="p-3 text-center text-xs text-muted-foreground" data-testid={`files-empty-${side}`}>
-              This folder is empty.
+              {total === 0
+                ? "This folder is empty."
+                : filter
+                  ? "Nothing here matches the filter."
+                  : "Only hidden files here."}
             </p>
           )}
         </div>
@@ -638,10 +774,10 @@ export function FilePane({ side, title, placeholder }: FilePaneProps) {
         data-testid={`files-footer-${side}`}
       >
         <span>
-          {entries.length} {entries.length === 1 ? "item" : "items"}
+          {entries.length < total ? `${entries.length} of ${total}` : total} {total === 1 ? "item" : "items"}
           {chosen.length > 0 && `, ${chosen.length} selected`}
         </span>
-        {truncated && <span>Only the first {entries.length} are shown.</span>}
+        {truncated && <span>Only the first {total} are shown.</span>}
         {omitted > 0 && <span>{omitted} with names that cannot be shown safely are left out.</span>}
       </footer>
       {ctx.state && ctxEntry && (

@@ -2,13 +2,16 @@ import { create } from "zustand";
 import { invoke } from "@/lib/tauri";
 import { errorMessage } from "@/lib/errors";
 import { useViewStore } from "@/store/useViewStore";
+import { useSettingsStore } from "@/store/useSettingsStore";
 import {
+  arrangeEntries,
   baseName,
   createTransferChannel,
   isSessionLost,
   readableSftpError,
 } from "@/lib/sftp";
 import type {
+  AppSettings,
   Connection,
   EditSaveOutcome,
   EditSession,
@@ -37,6 +40,23 @@ interface PaneState {
   error: string | null;
   omitted: number;
   truncated: boolean;
+  /** Typed in the pane's filter; cleared when another folder opens. */
+  filter: string;
+}
+
+type FilesSettings = Pick<AppSettings, "files_show_hidden" | "files_sort" | "files_sort_descending">;
+
+/** The rows a pane shows, in the order it shows them. */
+export function visibleEntries(
+  pane: Pick<PaneState, "entries" | "filter">,
+  settings: FilesSettings,
+): FileEntry[] {
+  return arrangeEntries(pane.entries, {
+    sort: settings.files_sort,
+    descending: settings.files_sort_descending,
+    showHidden: settings.files_show_hidden,
+    filter: pane.filter,
+  });
 }
 
 type TransferStatus = "running" | "done" | "failed" | "cancelled" | "conflict";
@@ -108,6 +128,7 @@ interface SftpState {
   trustHostKey: (host: string, port: number, fingerprint: string) => Promise<void>;
   navigate: (side: PaneSide, path: string) => Promise<void>;
   refresh: (side: PaneSide) => Promise<void>;
+  setFilter: (side: PaneSide, filter: string) => void;
   select: (side: PaneSide, path: string, mode: SelectMode) => void;
   setDialog: (dialog: FileDialog | null) => void;
   mkdir: (side: PaneSide, dir: string, name: string) => Promise<void>;
@@ -148,6 +169,7 @@ const emptyPane = (): PaneState => ({
   error: null,
   omitted: 0,
   truncated: false,
+  filter: "",
 });
 
 // A newer request replaces an older one: an answer that arrives after it is
@@ -155,6 +177,8 @@ const emptyPane = (): PaneState => ({
 const paneRequests: Record<PaneSide, number> = { local: 0, remote: 0 };
 /** The folder each pane's latest request is for, until it settles. */
 const pendingPaths: Record<PaneSide, string | null> = { local: null, remote: null };
+/** The filter of the folder still listed while another loads, to put back if that fails. */
+const listedFilter: Record<PaneSide, string | null> = { local: null, remote: null };
 let connectRequests = 0;
 /** The session was replaced and no folder has been listed on the new one yet. */
 let justReconnected = false;
@@ -216,6 +240,23 @@ export const useSftpStore = create<SftpState>((set, get) => {
 
   const patchPane = (side: PaneSide, patch: Partial<PaneState>) =>
     set((state) => ({ [side]: { ...state[side], ...patch } }) as Partial<SftpState>);
+
+  /** A row filtered out or hidden is no longer picked: no action may reach a row not shown. */
+  const keepVisibleSelection = (side: PaneSide) => {
+    const pane = get()[side];
+    if (pane.selected.length === 0) return;
+    const shown = new Set(visibleEntries(pane, useSettingsStore.getState().settings).map((e) => e.path));
+    const selected = pane.selected.filter((p) => shown.has(p));
+    if (selected.length !== pane.selected.length) {
+      patchPane(side, { selected, anchor: pane.anchor && shown.has(pane.anchor) ? pane.anchor : null });
+    }
+  };
+  useSettingsStore.subscribe((state, prev) => {
+    if (state.settings.files_show_hidden !== prev.settings.files_show_hidden) {
+      keepVisibleSelection("local");
+      keepVisibleSelection("remote");
+    }
+  });
 
   /** Patch this edit if it is still the open one: an answer can outlive it. */
   const patchEdit = (editId: string, patch: Partial<EditState>) =>
@@ -393,6 +434,7 @@ export const useSftpStore = create<SftpState>((set, get) => {
       const request = ++connectRequests;
       paneRequests.remote += 1;
       pendingPaths.remote = null;
+      listedFilter.remote = null;
       const previous = get().sessionId;
       if (previous) invoke("sftp_disconnect", { sessionId: previous }).catch(() => {});
       set({
@@ -426,6 +468,7 @@ export const useSftpStore = create<SftpState>((set, get) => {
       connectRequests += 1;
       paneRequests.remote += 1;
       pendingPaths.remote = null;
+      listedFilter.remote = null;
       const { sessionId } = get();
       if (sessionId) invoke("sftp_disconnect", { sessionId }).catch(() => {});
       set({
@@ -460,8 +503,12 @@ export const useSftpStore = create<SftpState>((set, get) => {
     navigate: async (side, path) => {
       if (side === "remote" && !get().sessionId) return;
       const request = ++paneRequests[side];
+      // Cleared as another folder is asked for, so what is typed while it loads
+      // stays; a refresh of the folder on its way is not another one.
+      const leaving = path !== (pendingPaths[side] ?? get()[side].path);
+      if (leaving && pendingPaths[side] === null) listedFilter[side] = get()[side].filter;
       pendingPaths[side] = path;
-      patchPane(side, { loading: true, error: null });
+      patchPane(side, { loading: true, error: null, ...(leaving && { filter: "" }) });
       try {
         const listing = await invoke<FileListing>("sftp_list", {
           target: paneTarget(side),
@@ -472,6 +519,9 @@ export const useSftpStore = create<SftpState>((set, get) => {
         if (side === "remote") justReconnected = false;
         const pane = get()[side];
         const stay = listing.path === pane.path;
+        // Back in the folder still listed (or the same one spelled another way): its filter stays.
+        const filter = stay && pane.filter === "" ? (listedFilter[side] ?? "") : pane.filter;
+        listedFilter[side] = null;
         const exists = new Set(listing.entries.map((e) => e.path));
         patchPane(side, {
           path: listing.path,
@@ -481,19 +531,31 @@ export const useSftpStore = create<SftpState>((set, get) => {
           truncated: listing.truncated,
           selected: stay ? pane.selected.filter((p) => exists.has(p)) : [],
           anchor: stay ? pane.anchor : null,
+          filter,
           loading: false,
         });
+        if (stay) keepVisibleSelection(side);
       } catch (err) {
         if (request !== paneRequests[side]) return;
         pendingPaths[side] = null;
         const message = errorMessage(err);
-        patchPane(side, { loading: false, error: readableSftpError(message) });
+        // The folder still listed keeps its filter, unless something was typed since.
+        const typed = get()[side].filter;
+        const filter = typed === "" ? (listedFilter[side] ?? "") : typed;
+        listedFilter[side] = null;
+        patchPane(side, { loading: false, error: readableSftpError(message), filter });
+        keepVisibleSelection(side);
         if (side === "remote") reconnectIfLost(message);
       }
     },
 
     // A folder still loading is the one to show again, not the one it replaces.
     refresh: (side) => get().navigate(side, pendingPaths[side] ?? get()[side].path),
+
+    setFilter: (side, filter) => {
+      patchPane(side, { filter });
+      keepVisibleSelection(side);
+    },
 
     select: (side, path, mode) => {
       const pane = get()[side];
@@ -506,7 +568,7 @@ export const useSftpStore = create<SftpState>((set, get) => {
         return;
       }
       if (mode === "range" && pane.anchor) {
-        const order = pane.entries.map((e) => e.path);
+        const order = visibleEntries(pane, useSettingsStore.getState().settings).map((e) => e.path);
         const [from, to] = [order.indexOf(pane.anchor), order.indexOf(path)];
         if (from >= 0 && to >= 0) {
           patchPane(side, {

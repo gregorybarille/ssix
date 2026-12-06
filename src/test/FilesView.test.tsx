@@ -3,6 +3,7 @@ import { act, createEvent, fireEvent, screen, waitFor, within } from "@testing-l
 import { FilesView } from "@/components/views/FilesView";
 import { invoke } from "@/lib/tauri";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
+import { useSettingsStore } from "@/store/useSettingsStore";
 import { useSftpStore } from "@/store/useSftpStore";
 import type { Connection, FileEntry, FileListing, PaneTarget } from "@/types";
 import { renderInPanel } from "./panel";
@@ -542,6 +543,179 @@ describe("rows", () => {
     fireEvent.contextMenu(row("local", "link"));
     const menu = await screen.findByRole("menu");
     expect(within(menu).getByRole("menuitem", { name: "Permissions" })).toBeDisabled();
+  });
+});
+
+describe("sorting, filtering and hidden files", () => {
+  const initialSettings = useSettingsStore.getState().settings;
+  const HIDDEN: FileEntry[] = [
+    entry("/work", "docs", { kind: "dir", size: null, modified: 50 }),
+    entry("/work", ".env", { size: 10, modified: 300 }),
+    entry("/work", "big.iso", { size: 9000, modified: 100 }),
+    entry("/work", "small.txt", { size: 5, modified: 200 }),
+  ];
+  const names = (side: "local" | "remote" = "local") =>
+    pane(side).getAllByTestId("file-row").map((r) => r.dataset.name);
+
+  beforeEach(() => {
+    useSettingsStore.setState({ settings: initialSettings, loaded: true });
+    answer({
+      sftp_list: (input) => listing(input.path as string, input.path === "/work" ? HIDDEN : []),
+      save_settings: (input) => input.settings,
+    });
+  });
+
+  it("sorts by a column title, folders first, and reverses on a second click", async () => {
+    await show({ connect: false });
+    expect(names()).toEqual(["docs", ".env", "big.iso", "small.txt"]);
+    fireEvent.click(screen.getByTestId("files-sort-size-local"));
+    await waitFor(() => expect(names()).toEqual(["docs", "small.txt", ".env", "big.iso"]));
+    expect(screen.getByTestId("files-sort-size-local")).toHaveAccessibleName("Size, sorted ascending");
+    expect(screen.getByTestId("files-sort-name-local")).toHaveAccessibleName("Sort by name");
+    fireEvent.click(screen.getByTestId("files-sort-size-local"));
+    await waitFor(() => expect(names()).toEqual(["docs", "big.iso", ".env", "small.txt"]));
+    const [saved] = calls("save_settings").slice(-1) as { settings: { files_sort: string; files_sort_descending: boolean } }[];
+    expect(saved.settings).toMatchObject({ files_sort: "size", files_sort_descending: true });
+    fireEvent.click(screen.getByTestId("files-sort-name-local"));
+    await waitFor(() => expect(names()).toEqual(["docs", ".env", "big.iso", "small.txt"]));
+  });
+
+  it("hides names that start with a dot, and unpicks them", async () => {
+    await show({ connect: false });
+    fireEvent.click(row("local", ".env"));
+    expect(screen.getByTestId("files-hidden-local")).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByTestId("files-hidden-local"));
+    await waitFor(() => expect(names()).toEqual(["docs", "big.iso", "small.txt"]));
+    expect(useSftpStore.getState().local.selected).toEqual([]);
+    expect(screen.getByTestId("files-footer-local")).toHaveTextContent("3 of 4 items");
+    expect(screen.getByTestId("files-delete-local")).toBeDisabled();
+  });
+
+  it("filters by a part of the name, and Escape clears it", async () => {
+    await show({ connect: false });
+    fireEvent.click(row("local", "big.iso"));
+    const filter = screen.getByTestId("files-filter-local");
+    fireEvent.change(filter, { target: { value: "TXT" } });
+    expect(names()).toEqual(["small.txt"]);
+    expect(useSftpStore.getState().local.selected).toEqual([]);
+    fireEvent.change(filter, { target: { value: "zzz" } });
+    expect(screen.getByTestId("files-empty-local")).toHaveTextContent("Nothing here matches the filter.");
+    fireEvent.keyDown(filter, { key: "Escape" });
+    expect(filter).toHaveValue("");
+    expect(names()).toHaveLength(4);
+  });
+
+  it("moves from the filter into the rows with the down arrow", async () => {
+    await show({ connect: false });
+    const filter = screen.getByTestId("files-filter-local");
+    fireEvent.change(filter, { target: { value: "i" } });
+    fireEvent.keyDown(filter, { key: "ArrowDown" });
+    await waitFor(() => expect(document.activeElement).toBe(row("local", "big.iso")));
+  });
+
+  it("forgets the filter when another folder opens", async () => {
+    await show({ connect: false });
+    fireEvent.change(screen.getByTestId("files-filter-local"), { target: { value: "docs" } });
+    fireEvent.doubleClick(row("local", "docs"));
+    await waitFor(() => expect(screen.getByTestId("files-pane-local")).toHaveAttribute("data-path", "/work/docs"));
+    expect(screen.getByTestId("files-filter-local")).toHaveValue("");
+  });
+
+  it("stretches a Shift selection over the rows in the order shown", async () => {
+    await show({ connect: false });
+    fireEvent.click(screen.getByTestId("files-sort-size-local"));
+    await waitFor(() => expect(names()).toEqual(["docs", "small.txt", ".env", "big.iso"]));
+    fireEvent.click(row("local", "small.txt"));
+    fireEvent.click(row("local", "big.iso"), { shiftKey: true });
+    expect(useSftpStore.getState().local.selected).toEqual(["/work/small.txt", "/work/.env", "/work/big.iso"]);
+  });
+
+  it("answers the commander keys on the selection or the focused row", async () => {
+    await show();
+    const big = row("local", "big.iso");
+    big.focus();
+    fireEvent.keyDown(big, { key: "F2" });
+    expect(await screen.findByTestId("files-name-input")).toHaveValue("big.iso");
+    fireEvent.keyDown(screen.getByTestId("files-name-input"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByTestId("files-name-dialog")).not.toBeInTheDocument());
+
+    fireEvent.keyDown(row("local", "big.iso"), { key: "F7" });
+    expect(await screen.findByTestId("files-name-input")).toHaveValue("");
+    fireEvent.keyDown(screen.getByTestId("files-name-input"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByTestId("files-name-dialog")).not.toBeInTheDocument());
+
+    fireEvent.click(row("local", "big.iso"));
+    fireEvent.click(row("local", "small.txt"), { ctrlKey: true });
+    fireEvent.keyDown(row("local", "small.txt"), { key: "F8" });
+    expect(await screen.findByTestId("files-delete-confirm")).toHaveTextContent("Delete 2 items?");
+    fireEvent.click(screen.getByTestId("files-delete-confirm-cancel"));
+    await waitFor(() => expect(screen.queryByTestId("files-delete-confirm")).not.toBeInTheDocument());
+    fireEvent.keyDown(row("local", "small.txt"), { key: "Delete" });
+    expect(await screen.findByTestId("files-delete-confirm")).toHaveTextContent("Delete 2 items?");
+    fireEvent.click(screen.getByTestId("files-delete-confirm-cancel"));
+    await waitFor(() => expect(screen.queryByTestId("files-delete-confirm")).not.toBeInTheDocument());
+
+    fireEvent.keyDown(row("local", "small.txt"), { key: "F5" });
+    await waitFor(() => expect(calls("sftp_start_transfer")).toHaveLength(2));
+    expect(calls("sftp_delete")).toEqual([]);
+  });
+
+  it("starts one copy for an F5 held down", async () => {
+    await show();
+    fireEvent.click(row("local", "big.iso"));
+    fireEvent.keyDown(row("local", "big.iso"), { key: "F5" });
+    fireEvent.keyDown(row("local", "big.iso"), { key: "F5", repeat: true });
+    fireEvent.keyDown(row("local", "big.iso"), { key: "F5", repeat: true });
+    await waitFor(() => expect(calls("sftp_start_transfer")).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(calls("sftp_start_transfer")).toHaveLength(1);
+  });
+
+  it("counts a cut-off listing by what the backend sent, filtered or not", async () => {
+    answer({
+      sftp_list: (input) => ({ ...listing(input.path as string, input.path === "/work" ? HIDDEN : []), truncated: true }),
+    });
+    await show({ connect: false });
+    fireEvent.change(screen.getByTestId("files-filter-local"), { target: { value: "big" } });
+    expect(screen.getByTestId("files-footer-local")).toHaveTextContent("1 of 4 items");
+    expect(screen.getByTestId("files-footer-local")).toHaveTextContent("Only the first 4 are shown.");
+  });
+
+  it("keeps what is typed in the filter while another folder loads", async () => {
+    let release = () => {};
+    answer({
+      sftp_list: (input) =>
+        input.path === "/work/docs"
+          ? new Promise((resolve) => (release = () => resolve(listing("/work/docs", [entry("/work/docs", "guide.md")]))))
+          : listing(input.path as string, input.path === "/work" ? HIDDEN : []),
+    });
+    await show({ connect: false });
+    fireEvent.change(screen.getByTestId("files-filter-local"), { target: { value: "doc" } });
+    fireEvent.doubleClick(row("local", "docs"));
+    await waitFor(() => expect(screen.getByTestId("files-filter-local")).toHaveValue(""));
+    fireEvent.change(screen.getByTestId("files-filter-local"), { target: { value: "gui" } });
+    await act(async () => release());
+    await waitFor(() => expect(screen.getByTestId("files-pane-local")).toHaveAttribute("data-path", "/work/docs"));
+    expect(screen.getByTestId("files-filter-local")).toHaveValue("gui");
+    expect(names()).toEqual(["guide.md"]);
+  });
+
+  it("shows the sorting column in a narrow window too", async () => {
+    useSettingsStore.setState((s) => ({ settings: { ...s.settings, files_sort: "modified" } }));
+    await show({ connect: false });
+    expect(screen.getByTestId("files-sort-modified-local").className).toMatch(/(^| )inline-flex/);
+    expect(screen.getByTestId("files-sort-modified-local").className).not.toMatch(/(^| )hidden/);
+    expect(screen.getByTestId("files-sort-size-local").className).not.toMatch(/(^| )hidden/);
+    fireEvent.click(screen.getByTestId("files-sort-size-local"));
+    await waitFor(() => expect(screen.getByTestId("files-sort-modified-local").className).toMatch(/(^| )hidden/));
+  });
+
+  it("leaves F2 alone with several rows picked", async () => {
+    await show({ connect: false });
+    fireEvent.click(row("local", "big.iso"));
+    fireEvent.click(row("local", "small.txt"), { ctrlKey: true });
+    fireEvent.keyDown(row("local", "small.txt"), { key: "F2" });
+    expect(screen.queryByTestId("files-name-dialog")).not.toBeInTheDocument();
   });
 });
 

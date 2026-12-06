@@ -3,7 +3,7 @@
  */
 import { parseHostKeyMismatch } from "./hostKey";
 import { assertTauriRuntime } from "./runtime";
-import type { FileEntry, TransferEvent } from "@/types";
+import type { FileEntry, FilesSort, TransferEvent } from "@/types";
 
 /**
  * Starts an error that ended the remote pane's session. Mirrors
@@ -80,6 +80,48 @@ export function opensAsFolder(entry: FileEntry): boolean {
 /** Whether opening a row tries it as a folder: also a link not looked up. */
 export function mayOpenAsFolder(entry: FileEntry): boolean {
   return opensAsFolder(entry) || entry.target_is_dir === null;
+}
+
+/** How a pane shows its folder: what it leaves out, and in what order. */
+export interface PaneView {
+  sort: FilesSort;
+  descending: boolean;
+  showHidden: boolean;
+  /** Shown are the names that contain it, in any case. */
+  filter: string;
+}
+
+/**
+ * The rows a pane shows. `entries` come from the backend folders first, then by
+ * name, which is the order kept for name sorts and for ties. Folders stay first
+ * in every sort, and a row with no size or date goes last either way.
+ */
+export function arrangeEntries(entries: FileEntry[], view: PaneView): FileEntry[] {
+  const needle = view.filter.toLowerCase();
+  const shown =
+    view.showHidden && !needle
+      ? entries
+      : entries.filter(
+          (e) =>
+            (view.showHidden || !e.name.startsWith(".")) &&
+            (!needle || e.name.toLowerCase().includes(needle)),
+        );
+  if (view.sort === "name" && !view.descending) return shown;
+  const value = (e: FileEntry) =>
+    view.sort === "size" ? (e.kind === "file" ? e.size : null) : view.sort === "modified" ? e.modified : null;
+  const dir = view.descending ? -1 : 1;
+  return shown
+    .map((entry, index) => ({ entry, index, folder: opensAsFolder(entry), value: value(entry) }))
+    .sort((a, b) => {
+      if (a.folder !== b.folder) return a.folder ? -1 : 1;
+      if (a.value !== b.value) {
+        if (a.value === null) return 1;
+        if (b.value === null) return -1;
+        return (a.value - b.value) * dir;
+      }
+      return (a.index - b.index) * (view.sort === "name" ? dir : 1);
+    })
+    .map((row) => row.entry);
 }
 
 /** The last component of a path from either side, for showing a name. */
