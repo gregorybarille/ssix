@@ -108,6 +108,9 @@ export const sel = {
   connectionFormExtraArgsError: '[data-testid="connection-form-extra-args-error"]',
   connectionFormSubmit: '[data-testid="connection-form-submit"]',
   connectionFormCancel: '[data-testid="connection-form-cancel"]',
+  connectionFormAdvancedToggle: '[data-testid="conn-advanced-options-toggle"]',
+  connectionFormTest: '[data-testid="connection-form-test"]',
+  connectionFormTestResult: '[data-testid="connection-form-test-result"]',
 
   // Credential list / form
   credentialList: '[data-testid="credential-grid"], [data-testid="credential-list-rows"]',

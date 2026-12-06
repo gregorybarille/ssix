@@ -13,6 +13,7 @@ pub mod sftp;
 pub mod snippets;
 pub mod ssh;
 pub mod ssh_keygen;
+pub mod test_connection;
 
 /// Run a blocking command body on the blocking thread pool.
 ///

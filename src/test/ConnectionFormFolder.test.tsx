@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { ConnectionForm } from "@/components/ConnectionForm";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import type { Connection, Credential } from "@/types";
+import { openAdvancedOptions } from "./connectionForm";
 
 const cred: Credential = { id: "c1", name: "root", username: "root", type: "password", password: "" };
 
@@ -88,6 +89,7 @@ describe("ConnectionForm's folder", () => {
   it("takes an existing folder from the list", async () => {
     const user = userEvent.setup();
     const { onSubmit } = renderForm({ ...saved, id: "unfiled", name: "unfiled", folder: undefined });
+    openAdvancedOptions();
     await user.click(folderField());
     await user.type(folderField(), "tun");
     await user.click(screen.getByRole("option", { name: "prod/tunnels" }));

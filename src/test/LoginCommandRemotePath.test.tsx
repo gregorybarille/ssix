@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, it, expect, vi } from "vitest";
 import { ConnectionForm } from "@/components/ConnectionForm";
+import { openAdvancedOptions } from "./connectionForm";
 
 describe("ConnectionForm startup fields", () => {
   it("renders login command and remote path fields", () => {
@@ -12,6 +13,7 @@ describe("ConnectionForm startup fields", () => {
         onSubmit={async () => {}}
       />
     );
+    openAdvancedOptions();
 
     expect(screen.getByRole("textbox", { name: /login command/i })).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: /remote path/i })).toBeInTheDocument();
