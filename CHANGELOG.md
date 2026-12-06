@@ -19,6 +19,9 @@ every commit since the release before it.
   SSIX offers a master password. An older version cannot read the encrypted
   file: going back to one needs a backup made before the upgrade. See
   docs/secrets.md.
+- **Transfers keep a file's modification time**, in the Files view and the SCP
+  dialog, as `scp -p` does. Folders, legacy `scp` transfers and saved edits get
+  the time of the copy.
 - **Sort, filter and hidden files in the Files view.** Click a column title
   (Name, Modified, Size) to sort, again to reverse; type in a pane's
   **Filter** box to narrow its rows; the eye button shows or hides names that
