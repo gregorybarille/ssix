@@ -29,6 +29,7 @@ import { submitWithoutReset } from "@/lib/formSubmit";
 import { FolderOpen } from "lucide-react";
 import { useOpeningCheck, useOpeningError } from "@/hooks/useOpeningError";
 import { useRevealFirstError } from "@/hooks/useRevealFirstError";
+import { FieldLabel } from "./ui/field-help";
 
 interface CredentialFormProps {
   open: boolean;
@@ -539,7 +540,13 @@ export function CredentialForm({
                 </div>
               ) : (
                 <div className="space-y-2">
-                  <Label htmlFor="cred-key-inline">Private Key Contents *</Label>
+                  <FieldLabel
+                    htmlFor="cred-key-inline"
+                    helpId="cred-key-inline-hint"
+                    help="Stored in SSIX's secrets file (~/.ssix/secrets.json) and used via in-memory authentication."
+                  >
+                    Private Key Contents *
+                  </FieldLabel>
                   <Textarea
                     id="cred-key-inline"
                     rows={6}
@@ -563,13 +570,6 @@ export function CredentialForm({
                       {fieldErrors.key_inline}
                     </p>
                   )}
-                  <p
-                    id="cred-key-inline-hint"
-                    className="text-xs text-muted-foreground"
-                  >
-                    Stored in SSIX&apos;s secrets file (~/.ssix/secrets.json) and used
-                    via in-memory authentication.
-                  </p>
                 </div>
               )}
               <div className="space-y-2">

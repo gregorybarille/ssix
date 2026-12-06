@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Button } from "./ui/button";
 import { Checkbox } from "./ui/checkbox";
 import { Input } from "./ui/input";
-import { Label } from "./ui/label";
+import { FieldLabel } from "./ui/field-help";
 import { Tabs, TabsList, TabsTrigger } from "./ui/tabs";
 import { cn } from "@/lib/utils";
 
@@ -62,7 +62,7 @@ export function ScpModeTabs({
   );
 }
 
-/** A path input. The hint stays beside an error: assistive tech needs both. */
+/** A path input. Its hint is behind the "?" and stays described beside an error: assistive tech needs both. */
 export function ScpPathField({
   id,
   testId,
@@ -72,6 +72,7 @@ export function ScpPathField({
   onChange,
   error,
   hint,
+  note,
   disabled,
 }: {
   id: string;
@@ -82,12 +83,18 @@ export function ScpPathField({
   onChange: (value: string) => void;
   error: string | null;
   hint?: ReactNode;
+  /** Shown under the field, unlike `hint`: what follows from a choice made in the dialog. */
+  note?: ReactNode;
   disabled?: boolean;
 }) {
-  const describedBy = [error && `${id}-error`, hint && `${id}-hint`].filter(Boolean).join(" ");
+  const describedBy = [error && `${id}-error`, note && `${id}-note`, hint && `${id}-hint`]
+    .filter(Boolean)
+    .join(" ");
   return (
     <div className="space-y-2">
-      <Label htmlFor={id}>{label}</Label>
+      <FieldLabel htmlFor={id} help={hint} helpId={`${id}-hint`}>
+        {label}
+      </FieldLabel>
       <Input
         id={id}
         placeholder={placeholder}
@@ -104,9 +111,9 @@ export function ScpPathField({
           {error}
         </p>
       )}
-      {hint && (
-        <p id={`${id}-hint`} className="text-xs text-muted-foreground">
-          {hint}
+      {note && (
+        <p id={`${id}-note`} className="text-xs text-muted-foreground">
+          {note}
         </p>
       )}
     </div>

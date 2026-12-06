@@ -1,5 +1,5 @@
 import { FieldError, invalidAria } from "../ConnectionFormFields";
-import { Label } from "../ui/label";
+import { FieldLabel } from "../ui/field-help";
 import {
   Select,
   SelectContent,
@@ -21,6 +21,7 @@ export function ChoiceSelect({
   value,
   choices,
   error,
+  help,
   onChange,
 }: {
   id: string;
@@ -29,14 +30,23 @@ export function ChoiceSelect({
   value: string;
   choices: readonly Choice[];
   error?: string;
+  /** Behind the "?" beside the label; describes the select as `<id>-help`. */
+  help?: React.ReactNode;
   onChange: (value: string) => void;
 }) {
   const errorId = `${id}-error`;
   return (
     <div className="space-y-2">
-      <Label htmlFor={id}>{label}</Label>
+      <FieldLabel htmlFor={id} help={help} helpId={`${id}-help`}>
+        {label}
+      </FieldLabel>
       <Select value={value} onValueChange={onChange}>
-        <SelectTrigger id={id} data-testid={testId} {...invalidAria(error, errorId)}>
+        <SelectTrigger
+          id={id}
+          data-testid={testId}
+          {...invalidAria(error, errorId)}
+          aria-describedby={[error && errorId, help && `${id}-help`].filter(Boolean).join(" ") || undefined}
+        >
           <SelectValue />
         </SelectTrigger>
         <SelectContent>

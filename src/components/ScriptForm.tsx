@@ -17,6 +17,7 @@ import {
 } from "@/lib/scripts";
 import { cn } from "@/lib/utils";
 import type { FormSwitchGuard } from "@/store/useDialogsStore";
+import { FieldLabel } from "./ui/field-help";
 
 interface ScriptFormProps {
   /** The script to edit, or null for a new one. */
@@ -126,9 +127,25 @@ export function ScriptForm({
         </RadioGroup>
       </div>
       <div className="space-y-2">
-        <Label htmlFor="script-interpreter">
+        <FieldLabel
+          htmlFor="script-interpreter"
+          helpId="script-interpreter-hint"
+          help={
+            platform === "windows" ? (
+              <>
+                The script is PowerShell. <code>powershell</code> is built into Windows;{" "}
+                <code>pwsh</code> is PowerShell 7. Blank means <code>powershell</code>.
+              </>
+            ) : (
+              <>
+                The remote command that reads the script on its standard input. Blank means{" "}
+                <code>{defaultInterpreter("posix")}</code>.
+              </>
+            )
+          }
+        >
           {platform === "windows" ? "PowerShell" : "Interpreter"}
-        </Label>
+        </FieldLabel>
         <Input
           id="script-interpreter"
           className="font-mono"
@@ -161,19 +178,6 @@ export function ScriptForm({
             </Button>
           ))}
         </div>
-        <p id="script-interpreter-hint" className="text-xs text-muted-foreground">
-          {platform === "windows" ? (
-            <>
-              The script is PowerShell. <code>powershell</code> is built into Windows;{" "}
-              <code>pwsh</code> is PowerShell 7. Blank means <code>powershell</code>.
-            </>
-          ) : (
-            <>
-              The remote command that reads the script on its standard input. Blank means{" "}
-              <code>{defaultInterpreter("posix")}</code>.
-            </>
-          )}
-        </p>
       </div>
       <div className="space-y-2">
         <Label htmlFor="script-body">Script *</Label>

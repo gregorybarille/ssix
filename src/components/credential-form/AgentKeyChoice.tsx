@@ -84,6 +84,7 @@ export function AgentKeyChoice({
             value={fingerprint || ANY_KEY}
             choices={choices}
             error={error}
+            help="With one key chosen, only that key is offered, so a server that allows few login tries (MaxAuthTries) does not refuse the login before the right one. A login fails if the agent does not hold it."
             onChange={(value) => {
               if (value === ANY_KEY) return onChange("", "");
               const key = keys?.find((k) => k.fingerprint === value);
@@ -120,11 +121,6 @@ export function AgentKeyChoice({
           The agent holds no keys. Add one with ssh-add, then refresh.
         </p>
       )}
-      <p className="text-xs text-muted-foreground">
-        With one key chosen, only that key is offered, so a server that allows few login tries
-        (MaxAuthTries) does not refuse the login before the right one. A login fails if the agent
-        does not hold it.
-      </p>
     </div>
   );
 }

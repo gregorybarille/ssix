@@ -52,7 +52,7 @@ describe("SettingsPanel", () => {
   it("git sync text fields use the shared <Input> primitive", () => {
     render(<SettingsPanel settings={defaults} onSave={vi.fn()} />);
     for (const label of [/repository path/i, /remote name/i, /branch override/i]) {
-      const field = screen.getByLabelText(label);
+      const field = screen.getByRole("textbox", { name: label });
       // shadcn 4.5 (new-york-v4) uses arbitrary `ring-[3px]`; accept
       // both for forward/backward compat — the point is to verify the
       // shared <Input> primitive is in use, not the exact ring width.
@@ -75,11 +75,35 @@ describe("SettingsPanel", () => {
     );
   });
 
+  it("keeps warnings in sight: secrets in a session log, commands exported by Git Sync", () => {
+    render(<SettingsPanel settings={defaults} onSave={vi.fn()} />);
+    const secret = screen.getByText(/including any secret it echoes/);
+    expect(secret).not.toHaveClass("sr-only");
+    expect(screen.getByRole("switch", { name: /log session output/i })).toHaveAccessibleDescription(
+      /including any secret it echoes/,
+    );
+    const exported = screen.getByText(/exported as\s+written/);
+    expect(exported).not.toHaveClass("sr-only");
+    expect(screen.getByRole("group", { name: /^git sync$/i })).toHaveAccessibleDescription(
+      /exported as\s+written/,
+    );
+  });
+
+  it("keeps explanations behind a ? that still describes the field", () => {
+    render(<SettingsPanel settings={defaults} onSave={vi.fn()} />);
+    const keepalive = screen.getByRole("spinbutton", { name: /keepalive interval/i });
+    expect(keepalive).toHaveAccessibleDescription(/three intervals without an answer/);
+    expect(screen.getByRole("button", { name: "About Keepalive interval (seconds)" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "About Sessions" })).toBeInTheDocument();
+    // Nothing of it is shown until asked for.
+    expect(screen.getByText(/three intervals without an answer/)).toHaveClass("sr-only");
+  });
+
   it("writes nothing when a text field is left on what is stored", async () => {
     const onSave = vi.fn().mockResolvedValue(undefined);
     render(<SettingsPanel settings={defaults} onSave={onSave} />);
     for (const label of [/repository path/i, /remote name/i, /branch override/i, /session log folder/i]) {
-      const field = screen.getByLabelText(label);
+      const field = screen.getByRole("textbox", { name: label });
       fireEvent.focus(field);
       fireEvent.blur(field);
     }
@@ -87,8 +111,8 @@ describe("SettingsPanel", () => {
     // blanks in the log folder are no folder.
     fireEvent.change(screen.getByLabelText(/remote name/i), { target: { value: "" } });
     fireEvent.blur(screen.getByLabelText(/remote name/i));
-    fireEvent.change(screen.getByLabelText(/session log folder/i), { target: { value: "  " } });
-    fireEvent.blur(screen.getByLabelText(/session log folder/i));
+    fireEvent.change(screen.getByRole("textbox", { name: /session log folder/i }), { target: { value: "  " } });
+    fireEvent.blur(screen.getByRole("textbox", { name: /session log folder/i }));
     await act(() => new Promise((resolve) => setTimeout(resolve, DEBOUNCE_MS + 100)));
     expect(onSave).not.toHaveBeenCalled();
     expect(screen.getByTestId("settings-saved-status")).not.toHaveTextContent("Settings saved!");
@@ -513,12 +537,9 @@ describe("SettingsPanel", () => {
       screen.getByRole("group", { name: /^git sync$/i }),
     ).toBeInTheDocument();
 
-    // Layout has a description that reaches AT.
-    const layoutGroup = screen.getByRole("group", { name: /^layout$/i });
-    const describedBy = layoutGroup.getAttribute("aria-describedby");
-    expect(describedBy).toBeTruthy();
-    const desc = document.getElementById(describedBy!);
-    expect(desc?.textContent ?? "").toMatch(/how each list is displayed/i);
+    // A section's explanation, behind its "?", still reaches AT through the group.
+    const sessions = screen.getByRole("group", { name: /^sessions$/i });
+    expect(sessions).toHaveAccessibleDescription(/lost connection/i);
   });
 
   /*

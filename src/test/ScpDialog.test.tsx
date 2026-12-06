@@ -300,7 +300,7 @@ describe("ScpDialog", () => {
       />
     );
 
-    const input = screen.getByLabelText(/remote path/i) as HTMLInputElement;
+    const input = screen.getByRole("textbox", { name: /remote path/i }) as HTMLInputElement;
     const describedBy = input.getAttribute("aria-describedby") ?? "";
     expect(describedBy.split(/\s+/)).toContain("scp-remote-path-hint");
 
