@@ -15,6 +15,7 @@ import { browseFiles } from "@/store/useSftpStore";
 import { ErrorBanner } from "../ui/error-banner";
 import { EmptyState } from "../ui/EmptyState";
 import { filterConnections } from "@/lib/search";
+import { useLatestCallback } from "@/hooks/useLatestCallback";
 import type { TagGroup } from "@/lib/tags";
 import type { AppSettings, Connection, ConnectionInput, ConnectionLayout, Credential } from "@/types";
 
@@ -85,17 +86,20 @@ export function ConnectionsView({
   );
 
   const { openEditConnection, openCloneConnection, openScp } = dialogs;
+  // App passes new handlers on each of its renders.
+  const deleteRow = useLatestCallback(onDelete);
+  const connectRow = useLatestCallback(onConnect);
   // Stable while only the box changes, so the memoized list can skip that render.
   const rowActions = React.useMemo(
     () => ({
       onEdit: (conn: Connection) => openEditConnection(conn),
-      onDelete,
+      onDelete: deleteRow,
       onClone: (conn: Connection) => openCloneConnection(conn),
-      onConnect,
+      onConnect: connectRow,
       onScp: (conn: Connection) => openScp(conn),
       onBrowse: browseFiles,
     }),
-    [openEditConnection, openCloneConnection, openScp, onDelete, onConnect],
+    [openEditConnection, openCloneConnection, openScp, deleteRow, connectRow],
   );
 
   return (

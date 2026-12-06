@@ -51,7 +51,12 @@ fn check_snippet(
 }
 
 #[tauri::command]
-pub fn get_snippets() -> Result<Vec<Snippet>, String> {
+pub async fn get_snippets() -> Result<Vec<Snippet>, String> {
+    // Off the main thread: it waits for the data lock, which a save holds through fsync.
+    blocking(get_snippets_sync).await
+}
+
+fn get_snippets_sync() -> Result<Vec<Snippet>, String> {
     Ok(load_data()?.snippets)
 }
 
@@ -126,7 +131,7 @@ mod tests {
             let b = add_snippet_sync(input("b", "uptime")).unwrap();
             assert!(Uuid::parse_str(&a.id).is_ok(), "got: {}", a.id);
             assert_ne!(a.id, b.id);
-            assert_eq!(get_snippets().unwrap(), vec![a, b]);
+            assert_eq!(get_snippets_sync().unwrap(), vec![a, b]);
         });
     }
 
@@ -164,7 +169,7 @@ mod tests {
             assert!(err.contains("name is required"), "got: {}", err);
             let err = add_snippet_sync(input("a", " \n\t")).unwrap_err();
             assert!(err.contains("Command is required"), "got: {}", err);
-            assert!(get_snippets().unwrap().is_empty());
+            assert!(get_snippets_sync().unwrap().is_empty());
         });
     }
 
@@ -212,7 +217,7 @@ mod tests {
             assert_eq!(updated.name, "b");
             assert_eq!(updated.command, "pwd");
             assert_eq!(updated.tags, vec!["new".to_string()]);
-            assert_eq!(get_snippets().unwrap(), vec![updated]);
+            assert_eq!(get_snippets_sync().unwrap(), vec![updated]);
         });
     }
 
@@ -230,7 +235,7 @@ mod tests {
             let a = add_snippet_sync(input("a", "ls")).unwrap();
             let b = add_snippet_sync(input("b", "ls")).unwrap();
             delete_snippet_sync(a.id).unwrap();
-            assert_eq!(get_snippets().unwrap(), vec![b]);
+            assert_eq!(get_snippets_sync().unwrap(), vec![b]);
             delete_snippet_sync("nope".into()).unwrap();
         });
     }

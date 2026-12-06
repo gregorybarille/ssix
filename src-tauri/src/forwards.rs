@@ -148,9 +148,9 @@ const TIMING: Timing = Timing {
 pub struct ForwardStatus {
     /// "client_connected" | "client_closed" | "client_error"
     /// (one client could not be served; the forward goes on) | "traffic" (about
-    /// once a second while clients are connected, and once more when the last
-    /// has left) | "error" (the forward ended; the same message follows on the
-    /// output channel).
+    /// once a second while bytes move, and once at zero when they stop or the
+    /// last client has left) | "error" (the forward ended; the same message
+    /// follows on the output channel).
     pub state: &'static str,
     pub message: Option<String>,
     pub active_clients: usize,
@@ -470,8 +470,8 @@ impl TrafficMeter {
         }
     }
 
-    /// The speeds to report now, if any: every interval while clients are
-    /// connected, even at zero, then zero once when they are gone. With no
+    /// The speeds to report now, if any: every interval while bytes move,
+    /// then zero once when they stop or the clients are gone. With no
     /// clients the sample restarts, so that idle time does not dilute the next
     /// one more than the wait to wake up for a new client does.
     fn sample(&mut self, totals: (u64, u64), clients: bool, now: Instant) -> Option<(u64, u64)> {
@@ -493,7 +493,7 @@ impl TrafficMeter {
         };
         self.since = now;
         self.totals = totals;
-        (clients || was_moving).then_some(self.speeds)
+        (self.speeds != (0, 0) || was_moving).then_some(self.speeds)
     }
 }
 
@@ -2058,7 +2058,7 @@ mod tests {
     }
 
     #[test]
-    fn the_traffic_meter_reports_speeds_each_interval_while_clients_are_connected() {
+    fn the_traffic_meter_reports_speeds_each_interval_while_traffic_moves() {
         let start = Instant::now();
         let mut meter = TrafficMeter::new(start);
         let at = |ms: u64| start + Duration::from_millis(ms);
@@ -2071,11 +2071,13 @@ mod tests {
             meter.sample((2000, 1000), true, at(2100)),
             Some((1000, 500))
         );
-        // Stalled, with the clients still there, is a speed of zero.
+        // Stalled, with the clients still there, is a speed of zero, said once:
+        // idle clients (keep-alive sockets) send nothing every second.
         assert_eq!(meter.sample((2000, 1000), true, at(3100)), Some((0, 0)));
-        assert_eq!(meter.sample((3000, 1000), true, at(4100)), Some((1000, 0)));
+        assert_eq!(meter.sample((2000, 1000), true, at(4100)), None);
+        assert_eq!(meter.sample((3000, 1000), true, at(5100)), Some((1000, 0)));
         // The last client left: zero once, then quiet.
-        assert_eq!(meter.sample((3000, 1000), false, at(4200)), Some((0, 0)));
+        assert_eq!(meter.sample((3000, 1000), false, at(5200)), Some((0, 0)));
         assert_eq!(meter.sample((3000, 1000), false, at(9000)), None);
     }
 

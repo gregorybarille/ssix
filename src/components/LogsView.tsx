@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { LogEntry } from "@/types";
 import { Button } from "./ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs";
@@ -61,7 +61,32 @@ function rowKey(entry: LogEntry): number {
   return key;
 }
 
-function LogList({ entries, empty }: { entries: LogEntry[]; empty: string }) {
+/** Memo: a new line draws only its own row, not the up to 1000 already shown. */
+const LogRow = memo(function LogRow({ entry: e }: { entry: LogEntry }) {
+  return (
+    <div
+      data-testid="log-entry"
+      data-level={e.level}
+      className="grid grid-cols-[90px_72px_100px_1fr] gap-2 px-2 py-0.5 hover:bg-accent/30 rounded items-start"
+    >
+      <span className="text-muted-foreground-soft">{fmtTs(e.ts)}</span>
+      <span
+        className={cn(
+          "inline-flex items-center justify-center gap-1 rounded border px-1.5 py-0 text-[10px] font-semibold uppercase leading-4",
+          levelBadgeClass(e.level),
+        )}
+      >
+        <span aria-hidden="true">{levelGlyph(e.level)}</span>
+        {e.level}
+      </span>
+      <span className="text-muted-foreground truncate">{e.source}</span>
+      <span className="break-words whitespace-pre-wrap">{e.message}</span>
+    </div>
+  );
+});
+
+/** Memo: both tabs stay mounted, and a line for one must not redraw the other. */
+const LogList = memo(function LogList({ entries, empty }: { entries: LogEntry[]; empty: string }) {
   if (entries.length === 0) {
     return (
       <div className="flex items-center justify-center py-12 text-sm text-muted-foreground">
@@ -72,29 +97,11 @@ function LogList({ entries, empty }: { entries: LogEntry[]; empty: string }) {
   return (
     <div className="font-mono text-xs space-y-0.5 px-2 py-2">
       {entries.map((e) => (
-        <div
-          key={rowKey(e)}
-          data-testid="log-entry"
-          data-level={e.level}
-          className="grid grid-cols-[90px_72px_100px_1fr] gap-2 px-2 py-0.5 hover:bg-accent/30 rounded items-start"
-        >
-          <span className="text-muted-foreground-soft">{fmtTs(e.ts)}</span>
-          <span
-            className={cn(
-              "inline-flex items-center justify-center gap-1 rounded border px-1.5 py-0 text-[10px] font-semibold uppercase leading-4",
-              levelBadgeClass(e.level),
-            )}
-          >
-            <span aria-hidden="true">{levelGlyph(e.level)}</span>
-            {e.level}
-          </span>
-          <span className="text-muted-foreground truncate">{e.source}</span>
-          <span className="break-words whitespace-pre-wrap">{e.message}</span>
-        </div>
+        <LogRow key={rowKey(e)} entry={e} />
       ))}
     </div>
   );
-}
+});
 
 /** What the backend keeps (`logs::MAX_ENTRIES`). */
 const MAX_BACKEND_ENTRIES = 1000;

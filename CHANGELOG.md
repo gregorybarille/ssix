@@ -60,6 +60,17 @@ every commit since the release before it.
 
 ### Fixed
 
+- **Less CPU and memory over a long day.**
+  - An idle terminal wakes about once per keepalive instead of four times a
+    second, and an idle forwarded agent sleeps until it is needed.
+  - A forward with idle clients no longer sends a traffic update every second.
+  - A big paste's memory is given back once it is sent.
+  - The window no longer waits for a save to finish before it can read your
+    connections, credentials, settings, scripts or snippets.
+  - In big lists, only the rows that change are redrawn: an arrow key in the
+    quick-connect picker, a folder listed again after a transfer, dragging in
+    Files or in the folder tree, a new line in Logs, and the terminals when
+    anything else in the window changes.
 - **Reloading the window ends its sessions.** After a reload (F5 on Windows),
   the old terminals, Files sessions and forwards were still connected with
   nothing on screen to reach them, and a forward kept its port. A connection

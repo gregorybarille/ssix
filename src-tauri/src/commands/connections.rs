@@ -149,7 +149,12 @@ pub struct UpdateConnectionInput {
 pub type CloneConnectionInput = UpdateConnectionInput;
 
 #[tauri::command]
-pub fn get_connections() -> Result<Vec<Connection>, String> {
+pub async fn get_connections() -> Result<Vec<Connection>, String> {
+    // Off the main thread: it waits for the data lock, which a save holds through fsync.
+    blocking(get_connections_sync).await
+}
+
+fn get_connections_sync() -> Result<Vec<Connection>, String> {
     let data = load_data()?;
     Ok(data.connections)
 }

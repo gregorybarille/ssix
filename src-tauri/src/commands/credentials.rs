@@ -203,7 +203,12 @@ fn redacted(mut cred: Credential) -> Credential {
 /// `redact_secrets`). The edit form fetches a single credential's secrets
 /// on demand through `get_credential_secrets`.
 #[tauri::command]
-pub fn get_credentials() -> Result<Vec<Credential>, String> {
+pub async fn get_credentials() -> Result<Vec<Credential>, String> {
+    // Off the main thread: it waits for the data lock, which a save holds through fsync.
+    blocking(get_credentials_sync).await
+}
+
+fn get_credentials_sync() -> Result<Vec<Credential>, String> {
     let data = load_data()?;
     Ok(data
         .credentials
@@ -428,7 +433,7 @@ mod tests {
             let added = add("agent", pinned_agent_kind(FINGERPRINT));
             assert_eq!(added.kind, pinned_agent_kind(FINGERPRINT));
             assert_eq!(
-                super::get_credentials().unwrap()[0].kind,
+                super::get_credentials_sync().unwrap()[0].kind,
                 pinned_agent_kind(FINGERPRINT)
             );
 
@@ -653,7 +658,7 @@ mod tests {
                 },
             );
 
-            let listed = super::get_credentials().unwrap();
+            let listed = super::get_credentials_sync().unwrap();
             assert_eq!(listed.len(), 3);
             assert_redacted_password(&listed[0]);
             assert_redacted_ssh_key(&listed[1], None);
@@ -690,7 +695,7 @@ mod tests {
             })
             .unwrap();
 
-            let listed = super::get_credentials().unwrap();
+            let listed = super::get_credentials_sync().unwrap();
             assert_redacted_password(&listed[0]);
             assert_redacted_ssh_key(&listed[1], Some("/k"));
         });
@@ -708,7 +713,7 @@ mod tests {
                 is_private: true,
             })
             .unwrap();
-            assert!(super::get_credentials().unwrap().is_empty());
+            assert!(super::get_credentials_sync().unwrap().is_empty());
         });
     }
 

@@ -90,7 +90,8 @@ their own.
 The frontend hears about a forward in two ways:
 
 - `ssix:forward:status:{id}` events carry the client count, client errors and
-  traffic, with a `traffic` event about once a second while clients are connected
+  traffic, with a `traffic` event about once a second while bytes move, and one
+  at zero when they stop (idle clients send none)
   (`ForwardStatus` in `src-tauri/src/forwards.rs`, mirrored in
   `src/store/usePortForwardsStore.ts`). Events are not buffered, so one sent
   before the store subscribes is missed; the next one corrects the count.

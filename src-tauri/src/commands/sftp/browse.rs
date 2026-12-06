@@ -315,12 +315,8 @@ fn validate_mode(mode: u32) -> Result<(), String> {
 
 fn sort_entries(entries: &mut [FileEntry]) {
     let folder_first = |e: &FileEntry| !(e.kind == FileKind::Dir || e.target_is_dir == Some(true));
-    entries.sort_by(|a, b| {
-        folder_first(a)
-            .cmp(&folder_first(b))
-            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
-            .then_with(|| a.name.cmp(&b.name))
-    });
+    // Cached: lowercasing in the comparator allocates on every comparison.
+    entries.sort_by_cached_key(|e| (folder_first(e), e.name.to_lowercase(), e.name.clone()));
 }
 
 fn finish_listing(

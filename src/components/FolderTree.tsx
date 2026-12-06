@@ -426,6 +426,65 @@ export const FolderTree = React.memo(function FolderTree({
     );
   };
 
+  // Apart from the drag label, which redraws on every pointer move: the rows
+  // change only with the drop target, not with each move.
+  const dropTarget = drag.chip?.target ?? null;
+  const rowElements = React.useMemo(
+    () =>
+      rows.map((row, index) =>
+        row.kind === "folder" ? (
+          <FolderRow
+            key={row.key}
+            {...roving.getItemProps(index)}
+            row={row}
+            isDropTarget={dropTarget === row.path}
+            onToggle={toggleRow}
+            onRename={setRenaming}
+            onDelete={setDeleting}
+            onRowContextMenu={onFolderContextMenu}
+            onRowKeyDown={onFolderKeyDown}
+          />
+        ) : (
+          <ConnectionRow
+            key={row.key}
+            {...roving.getItemProps(index)}
+            onRowContextMenu={onRowContextMenu}
+            onRowKeyDown={onRowKeyDown}
+            onRowMenuButton={onRowMenuButton}
+            menuOpen={menuButtonOpenFor === row.connection.id}
+            role="treeitem"
+            aria-level={row.level}
+            aria-posinset={row.posInSet}
+            aria-setsize={row.setSize}
+            data-drop-folder={row.connection.folder ?? NO_FOLDER}
+            style={indent(row.level)}
+            conn={row.connection}
+            credentials={credentials}
+            actions={actions}
+            actionTabIndex={-1}
+            onActivate={connectRow}
+            onRowPointerDown={pressRow}
+          />
+        ),
+      ),
+    [
+      rows,
+      roving.getItemProps,
+      dropTarget,
+      menuButtonOpenFor,
+      credentials,
+      actions,
+      toggleRow,
+      onFolderContextMenu,
+      onFolderKeyDown,
+      onRowContextMenu,
+      onRowKeyDown,
+      onRowMenuButton,
+      connectRow,
+      pressRow,
+    ],
+  );
+
   if (shells.length === 0) {
     return (
       <EmptyState
@@ -459,42 +518,7 @@ export const FolderTree = React.memo(function FolderTree({
           className="space-y-1 select-none"
           onKeyDown={onTreeKeyDown}
         >
-          {rows.map((row, index) =>
-            row.kind === "folder" ? (
-              <FolderRow
-                key={row.key}
-                {...roving.getItemProps(index)}
-                row={row}
-                isDropTarget={drag.chip?.target === row.path}
-                onToggle={toggleRow}
-                onRename={setRenaming}
-                onDelete={setDeleting}
-                onRowContextMenu={onFolderContextMenu}
-                onRowKeyDown={onFolderKeyDown}
-              />
-            ) : (
-              <ConnectionRow
-                key={row.key}
-                {...roving.getItemProps(index)}
-                onRowContextMenu={onRowContextMenu}
-                onRowKeyDown={onRowKeyDown}
-                onRowMenuButton={onRowMenuButton}
-                menuOpen={menuButtonOpenFor === row.connection.id}
-                role="treeitem"
-                aria-level={row.level}
-                aria-posinset={row.posInSet}
-                aria-setsize={row.setSize}
-                data-drop-folder={row.connection.folder ?? NO_FOLDER}
-                style={indent(row.level)}
-                conn={row.connection}
-                credentials={credentials}
-                actions={actions}
-                actionTabIndex={-1}
-                onActivate={connectRow}
-                onRowPointerDown={pressRow}
-              />
-            ),
-          )}
+          {rowElements}
         </div>
       )}
       {drag.chip && <DragChip chip={drag.chip} testId="folder-drag-chip" />}

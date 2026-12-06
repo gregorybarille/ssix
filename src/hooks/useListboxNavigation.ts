@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 
 interface ListboxNavigationOptions {
   /** How many rows the list shows right now. */
@@ -36,6 +36,11 @@ export function useListboxNavigation({ count, onChoose }: ListboxNavigationOptio
     }
   }, [activeIndex, count]);
 
+  // Stable, so memoized rows can take it.
+  const hover = useCallback((index: number) => {
+    if (pointerMovedRef.current) setActiveIndex(index);
+  }, []);
+
   const move = (e: KeyboardEvent, next: (index: number) => number) => {
     e.preventDefault();
     pointerMovedRef.current = false;
@@ -71,12 +76,12 @@ export function useListboxNavigation({ count, onChoose }: ListboxNavigationOptio
         pointerMovedRef.current = true;
       },
     },
+    /** For a memoized row: call on `pointerenter` with its index (`rowProps` does). */
+    hover,
     /** Spread on each `role="option"` row. */
     rowProps: (index: number) => ({
       "data-index": index,
-      onPointerEnter: () => {
-        if (pointerMovedRef.current) setActiveIndex(index);
-      },
+      onPointerEnter: () => hover(index),
     }),
   };
 }

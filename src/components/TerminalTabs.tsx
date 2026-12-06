@@ -15,6 +15,7 @@ import {
   FolderOpen,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useLatestCallback } from "@/hooks/useLatestCallback";
 import { AppSettings, Connection, OpenMode } from "@/types";
 import { getColorHex } from "@/lib/colors";
 import { isPanelOpen, markArrowed, nobodyTypingElsewhere } from "@/lib/focus";
@@ -99,24 +100,31 @@ function BroadcastFrame() {
   );
 }
 
-function PaneRenderer({
+// Memoized, with handlers that keep their identity: App re-renders often (a tab
+// switch, a dialog, a forward count), and that must not redraw every pane.
+const PaneRenderer = React.memo(function PaneRenderer({
+  tabId,
   session,
   alone,
   isVisible,
-  onClose,
-  onRetry,
-  onEdit,
+  onClosePane,
+  onRetryPane,
+  onEditPane,
   settings,
 }: {
+  tabId: string;
   session: TerminalSession;
   /** The only pane of its tab. */
   alone: boolean;
   isVisible: boolean;
-  onClose: () => void;
-  onRetry: (conn: Connection) => void;
-  onEdit: (conn: Connection) => void;
+  onClosePane: (tabId: string, sessionId: string) => void;
+  onRetryPane: (conn: Connection, sessionId: string) => void;
+  onEditPane: (conn: Connection, sessionId: string) => void;
   settings?: AppSettings;
 }) {
+  const onClose = () => onClosePane(tabId, session.sessionId);
+  const onRetry = (conn: Connection) => onRetryPane(conn, session.sessionId);
+  const onEdit = (conn: Connection) => onEditPane(conn, session.sessionId);
   // A shell that lost its connection keeps its <Terminal> mounted, always at
   // this position in the tree, so its scrollback survives the reconnect.
   const neverConnected = !session.reconnect && (session.error || session.retrying);
@@ -198,7 +206,7 @@ function PaneRenderer({
       )}
     </>
   );
-}
+});
 
 export function TerminalTabs({
   tabs,
@@ -213,6 +221,9 @@ export function TerminalTabs({
   settings,
   hidden = false,
 }: TerminalTabsProps) {
+  const closePane = useLatestCallback(onClosePane);
+  const retryPane = useLatestCallback(onRetry);
+  const editPane = useLatestCallback(onEdit);
   const [menuOpen, setMenuOpen] = useState(false);
   const activeTab = tabs.find((t) => t.id === activeTabId);
   const tabRefs = React.useRef(new Map<string, HTMLButtonElement>());
@@ -518,12 +529,13 @@ export function TerminalTabs({
                     <Panel id={pane.sessionId} minSize="15%">
                       <div className="h-full w-full relative">
                         <PaneRenderer
+                          tabId={tab.id}
                           session={pane}
                           alone={tab.panes.length === 1}
                           isVisible={isActiveTab && !hidden}
-                          onClose={() => onClosePane(tab.id, pane.sessionId)}
-                          onRetry={(c) => onRetry(c, pane.sessionId)}
-                          onEdit={(c) => onEdit(c, pane.sessionId)}
+                          onClosePane={closePane}
+                          onRetryPane={retryPane}
+                          onEditPane={editPane}
                           settings={settings}
                         />
                       </div>
