@@ -51,10 +51,13 @@ export function TitleBar({ onSettings, settingsActive }: TitleBarProps) {
         // double-click on the title bar, OS-level shortcuts (F11 /
         // Win+Up), and window-snapping behaviour that bypasses our
         // toggleMaximize handler.
-        unlisten = await w.onResized(() => {
+        const off = await w.onResized(() => {
           // The resize payload only carries size; re-query the flag.
           refresh();
         });
+        // Unmounted while subscribing: the cleanup has already run.
+        if (cancelled) off();
+        else unlisten = off;
       } catch {
         /* not running under Tauri (jsdom, future web build, etc.) */
       }

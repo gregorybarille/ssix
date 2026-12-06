@@ -309,11 +309,18 @@ impl<R: Read + std::os::fd::AsRawFd> Read for UntilStopped<R> {
     }
 }
 
+/// Longer lines are logged in pieces of this size: a progress bar redrawn
+/// with `\r` never ends its line, and would grow the buffer for good.
+const MAX_LINE: usize = 8 * 1024;
+
 /// Calls `log` with each non-blank line of `reader`, trimmed. A line that is
 /// not UTF-8 is logged as best it can be rather than ending the reading.
 fn for_each_line(mut reader: impl BufRead, mut log: impl FnMut(&str)) {
     let mut buf = Vec::new();
-    while matches!(reader.read_until(b'\n', &mut buf), Ok(n) if n > 0) {
+    while matches!(
+        reader.by_ref().take(MAX_LINE as u64).read_until(b'\n', &mut buf),
+        Ok(n) if n > 0
+    ) {
         let line = String::from_utf8_lossy(&buf);
         if !line.trim().is_empty() {
             log(line.trim());
@@ -325,6 +332,16 @@ fn for_each_line(mut reader: impl BufRead, mut log: impl FnMut(&str)) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_line_with_no_end_is_logged_in_pieces() {
+        // A progress bar redrawn with \r never ends its line.
+        let input = [&b"\r50%".repeat(5_000)[..], b"\ndone\n"].concat();
+        let mut lines = Vec::new();
+        for_each_line(&input[..], |line| lines.push(line.len()));
+        assert!(lines.len() > 2, "{lines:?}");
+        assert!(lines.iter().all(|&len| len <= MAX_LINE), "{lines:?}");
+    }
 
     #[test]
     fn a_line_that_is_not_utf8_does_not_end_the_log() {

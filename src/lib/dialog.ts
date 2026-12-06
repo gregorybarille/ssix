@@ -6,7 +6,7 @@
  * or when the dialog plugin isn't available (non-Tauri context, e.g.
  * Storybook or a future web build).
  */
-export interface PickFileOptions {
+interface PickFileOptions {
   /** Window title for the native dialog. */
   title?: string;
   /** Initial directory (absolute path). When omitted the OS default is used. */

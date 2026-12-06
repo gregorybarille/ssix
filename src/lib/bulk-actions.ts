@@ -61,7 +61,7 @@ export interface BulkScpStep {
   note?: string;
 }
 
-export interface BulkScpUploadInput {
+interface BulkScpUploadInput {
   /** Local file or directory to push to every host. */
   localPath: string;
   /** Optional remote path; same value used for every host. */
@@ -69,7 +69,7 @@ export interface BulkScpUploadInput {
   recursive: boolean;
 }
 
-export interface BulkScpDownloadInput {
+interface BulkScpDownloadInput {
   /** Remote path to fetch — same value used for every host. */
   remotePath: string;
   /** Local DIRECTORY where per-host files will be written. */

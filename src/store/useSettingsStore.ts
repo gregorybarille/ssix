@@ -48,11 +48,14 @@ const DEFAULT_SETTINGS: AppSettings = {
   sidebar_hidden: [],
 };
 
-export const SETTINGS_NOT_LOADED =
+const SETTINGS_NOT_LOADED =
   "Settings are not saved: they were not loaded, and the defaults shown would replace yours. Retry loading them first.";
 
 /** The save last sent; the next waits for it. */
 let lastSave: Promise<unknown> = Promise.resolve();
+
+/** Resolves once every save started so far has finished, failed or not. */
+export const settingsSaved = () => lastSave;
 
 // Audit-4 Dup H1: same async-action pattern as the other stores.
 export const useSettingsStore = create<SettingsState>((set, get) => ({

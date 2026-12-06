@@ -12,7 +12,7 @@
  * the user is mid-typing) and hid out-of-range values. This helper
  * lets callers surface the problem to the user instead.
  */
-export interface ParsedPort {
+interface ParsedPort {
   value: number | null;
   error: string | null;
 }

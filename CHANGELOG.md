@@ -60,6 +60,25 @@ every commit since the release before it.
 
 ### Fixed
 
+- **Reloading the window ends its sessions.** After a reload (F5 on Windows),
+  the old terminals, Files sessions and forwards were still connected with
+  nothing on screen to reach them, and a forward kept its port. A connection
+  still being made when the window reloads is dropped too.
+- **Git Sync's buttons stay off until an action ends.** A status refresh that
+  finished first turned them back on in the middle of an export or a sync.
+- **The Git Sync dot follows a changed repository at once.** Changing the repo
+  path, remote or branch asked for the status before the new settings were
+  saved, so the dot described the old repository.
+- **A failed credential save no longer brings back an old password** that a
+  second open SSIX had saved meanwhile.
+- **A save no longer undoes another open SSIX's change** on a disk whose clock
+  counts whole seconds (FAT, HFS+, some network shares).
+- **Two screenshots in the same millisecond are both kept**, and a screenshot
+  never replaces an earlier file.
+- **A proxy command that never ends its error lines** (a progress bar) no longer
+  makes SSIX's memory grow: its output is logged in 8 KiB pieces.
+- **Test refuses a username that Save refuses** (one starting with `-`, or longer
+  than 256 characters).
 - **Settings › About shows the real version** in every build, not 1.0.0.
 - The arrows of a number field (Keepalive interval, Backups kept) were black on the dark theme. Native controls now follow the theme.
 - A double-click on a connection's Connect button opens one session, not

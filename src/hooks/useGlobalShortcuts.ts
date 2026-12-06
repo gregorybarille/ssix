@@ -27,12 +27,12 @@ import { useTerminalSearchStore } from "@/store/useTerminalSearchStore";
  * other platforms stay out of typing surfaces because Ctrl+K, Ctrl+W
  * and friends are readline bindings inside the terminal.
  */
-export type ShortcutHandler = (e: KeyboardEvent) => void;
-export interface ShortcutBinding {
+type ShortcutHandler = (e: KeyboardEvent) => void;
+interface ShortcutBinding {
   handler: ShortcutHandler;
   allowInTypingSurface?: boolean;
 }
-export type ShortcutMap = Record<string, ShortcutHandler | ShortcutBinding>;
+type ShortcutMap = Record<string, ShortcutHandler | ShortcutBinding>;
 
 const isMac = (() => {
   if (typeof navigator === "undefined") return false;
@@ -48,7 +48,7 @@ export const findCombo = (mac: boolean): string => (mac ? "mod+f" : "mod+shift+f
 export const FIND_COMBO = findCombo(isMac);
 
 /** One row of the shortcut table. */
-export interface ShortcutEntry extends ShortcutBinding {
+interface ShortcutEntry extends ShortcutBinding {
   /** Normalized as described above, e.g. `"mod+shift+n"`. */
   combo: string;
   /** What it does, in a few words. Users learn it from `docs/features.md`: add it there too. */

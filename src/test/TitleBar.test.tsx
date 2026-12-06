@@ -99,6 +99,20 @@ describe("TitleBar maximize subscription (non-macOS)", () => {
     unmount();
     expect(unlisten).toHaveBeenCalled();
   });
+
+  it("unsubscribes when it unmounts while the subscription is still on its way", async () => {
+    const unlisten = vi.fn();
+    let subscribed!: (off: () => void) => void;
+    win.onResized.mockImplementation(() => new Promise((resolve) => (subscribed = resolve)));
+    const { unmount } = render(<TitleBar onSettings={() => {}} settingsActive={false} />);
+    await waitFor(() => expect(win.onResized).toHaveBeenCalled());
+    unmount();
+    await act(async () => {
+      subscribed(unlisten);
+      await Promise.resolve();
+    });
+    expect(unlisten).toHaveBeenCalled();
+  });
 });
 
 describe("TitleBar brand", () => {

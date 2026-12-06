@@ -23,9 +23,9 @@ export type CredentialFieldKey =
  */
 const SHA256_FINGERPRINT = /^SHA256:[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]$/;
 
-export type CredentialFieldErrors = Partial<Record<CredentialFieldKey, string>>;
+type CredentialFieldErrors = Partial<Record<CredentialFieldKey, string>>;
 
-export interface CredentialDraft {
+interface CredentialDraft {
   /** `null` for an unnamed (private) credential, which needs no name. */
   name: string | null;
   username: string;
@@ -39,7 +39,7 @@ export interface CredentialDraft {
   agentKey?: string;
 }
 
-export interface CredentialRules {
+interface CredentialRules {
   /**
    * Reject an empty password. A saved credential may have none, but the
    * connection form's inline password tab exists to collect one.

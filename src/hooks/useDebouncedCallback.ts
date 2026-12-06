@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 
-export interface DebouncedCallback<A extends unknown[]> {
+interface DebouncedCallback<A extends unknown[]> {
   /** Schedule `fn(...args)` after the delay, replacing any pending call. */
   (...args: A): void;
   /** Run the pending call now. No-op when nothing is pending. */
@@ -11,7 +11,7 @@ export interface DebouncedCallback<A extends unknown[]> {
   isPending(): boolean;
 }
 
-export interface UseDebouncedCallbackOptions {
+interface UseDebouncedCallbackOptions {
   /**
    * What happens to a pending call when the component unmounts.
    * `"cancel"` (default) drops it; `"flush"` runs it synchronously in

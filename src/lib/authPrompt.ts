@@ -7,7 +7,7 @@
  * whatever became of it. `useAuthPromptStore` holds the open ones.
  */
 
-export interface AuthPromptField {
+interface AuthPromptField {
   text: string;
   /** Whether the server allows showing the answer as it is typed. */
   echo: boolean;

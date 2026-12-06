@@ -21,7 +21,7 @@ export type ReconnectState =
   | { phase: "stopped"; message: string };
 
 /** How one event changes a pane. `retrying` and `error` drive the same fields as a first connect. */
-export interface ReconnectPaneUpdate {
+interface ReconnectPaneUpdate {
   reconnect: ReconnectState | undefined;
   retrying: boolean;
   error: string | undefined;

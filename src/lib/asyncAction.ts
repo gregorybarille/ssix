@@ -38,6 +38,15 @@ type LoadingErrorPatch = { isLoading?: boolean; error?: string | null };
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type SetLoadingError = (patch: LoadingErrorPatch | ((prev: any) => any)) => void;
 
+/** Actions still running, per store: `isLoading` stays true until the last one ends. */
+const running = new WeakMap<SetLoadingError, number>();
+
+function setLoading(set: SetLoadingError, patch: LoadingErrorPatch & { isLoading: boolean }) {
+  const count = Math.max(0, (running.get(set) ?? 0) + (patch.isLoading ? 1 : -1));
+  running.set(set, count);
+  set({ ...patch, isLoading: count > 0 });
+}
+
 /**
  * Wrap an async store action so loading/error state is managed automatically.
  * Errors are recorded but NOT rethrown — the caller can poll `error`.
@@ -46,18 +55,18 @@ export async function runAsync<T>(
   set: SetLoadingError,
   fn: () => Promise<T>,
 ): Promise<T | undefined> {
-  set({ isLoading: true, error: null });
+  setLoading(set, { isLoading: true, error: null });
   try {
     const result = await fn();
-    set({ isLoading: false });
+    setLoading(set, { isLoading: false });
     return result;
   } catch (err) {
-    set({ error: errorMessage(err), isLoading: false });
+    setLoading(set, { error: errorMessage(err), isLoading: false });
     return undefined;
   }
 }
 
-export interface RethrowOptions {
+interface RethrowOptions {
   /**
    * Record a failure in the store's `error` field (default true). Pass
    * false when the caller shows the error itself, as forms do next to
@@ -76,13 +85,13 @@ export async function runAsyncRethrow<T>(
   fn: () => Promise<T>,
   { recordError = true }: RethrowOptions = {},
 ): Promise<T> {
-  set(recordError ? { isLoading: true, error: null } : { isLoading: true });
+  setLoading(set, recordError ? { isLoading: true, error: null } : { isLoading: true });
   try {
     const result = await fn();
-    set({ isLoading: false });
+    setLoading(set, { isLoading: false });
     return result;
   } catch (err) {
-    set(recordError ? { error: errorMessage(err), isLoading: false } : { isLoading: false });
+    setLoading(set, recordError ? { error: errorMessage(err), isLoading: false } : { isLoading: false });
     throw err;
   }
 }
