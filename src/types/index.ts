@@ -357,6 +357,8 @@ export interface AppSettings {
   sidebar_top: string[];
   /** View ids of the sidebar's bottom group, in order. */
   sidebar_bottom: string[];
+  /** Ask GitHub for a newer stable release when the app starts. */
+  update_check: boolean;
 }
 
 export type BackupReason = "manual" | "automatic" | "before_restore";
@@ -549,6 +551,16 @@ export interface GitSyncCommitInput {
   message: string;
   /** The files the user agreed to lose edits in. Anything else at risk asks again. */
   agreed: string[];
+}
+
+/** `check_for_update`: the latest stable release on GitHub, against this build. */
+export interface UpdateCheck {
+  current: string;
+  latest: string;
+  newer: boolean;
+  /** The release's page on GitHub, never anywhere else. */
+  url: string;
+  notes: string;
 }
 
 export interface ScpResult {

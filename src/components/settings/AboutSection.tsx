@@ -2,6 +2,10 @@ import { useEffect, useState } from "react";
 import { ExternalLink } from "lucide-react";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
+import { Switch } from "../ui/switch";
+import { FieldLabel } from "../ui/field-help";
+import { useUpdateStore } from "@/store/useUpdateStore";
+import type { SettingsSectionProps } from "./section";
 import { errorMessage } from "@/lib/errors";
 import { openExternalUrl } from "@/lib/externalLinks";
 import {
@@ -90,8 +94,83 @@ function ThirdPartyLicenses({ packages }: { packages: ThirdPartyPackage[] }) {
   );
 }
 
+/** Whether a newer stable release is out, and the switch for checking at start. */
+function UpdateCheckRow({
+  checkAtStart,
+  onCheckAtStartChange,
+  onLinkError,
+}: {
+  checkAtStart: boolean;
+  onCheckAtStartChange: (on: boolean) => void;
+  onLinkError: (message: string) => void;
+}) {
+  const { result, checking, error, check } = useUpdateStore();
+  return (
+    <div className="space-y-3" data-testid="about-updates">
+      <div className="flex items-center justify-between gap-4">
+        <FieldLabel
+          htmlFor="update-check"
+          className="cursor-pointer"
+          helpId="update-check-help"
+          help="Asks GitHub for the latest stable release when SSIX starts. Nothing about you or your connections is sent, and nothing is downloaded: you choose whether to install it."
+        >
+          Check for updates at start
+        </FieldLabel>
+        <Switch
+          id="update-check"
+          checked={checkAtStart}
+          onCheckedChange={onCheckAtStartChange}
+          aria-describedby="update-check-help"
+          data-testid="settings-update-check"
+        />
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="min-w-28"
+          onClick={() => void check()}
+          disabled={checking}
+          aria-busy={checking}
+          data-testid="about-check-updates"
+        >
+          {checking ? "Checking…" : "Check now"}
+        </Button>
+        <p aria-live="polite" className="text-sm" data-testid="about-update-status">
+          {error ? (
+            <span className="text-destructive">{error}</span>
+          ) : result?.newer ? (
+            <span>Version {result.latest} is available.</span>
+          ) : result ? (
+            <span className="text-muted-foreground">You have the latest version.</span>
+          ) : null}
+        </p>
+      </div>
+      {result?.newer && (
+        <div className="space-y-2">
+          {result.notes && (
+            <pre
+              className="max-h-48 overflow-y-auto whitespace-pre-wrap rounded-md border bg-muted/30 p-3 font-sans text-xs text-muted-foreground"
+              data-testid="about-update-notes"
+            >
+              {result.notes}
+            </pre>
+          )}
+          <BrowserLink
+            url={result.url}
+            label="Open download page"
+            testId="about-update-download"
+            onError={onLinkError}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** Who makes SSIX, which version this is, and the licences of what it is built from. */
-export function AboutSection() {
+export function AboutSection({ form, applySettings }: Pick<SettingsSectionProps, "form" | "applySettings">) {
   const [version, setVersion] = useState<string | null>(null);
   const [linkError, setLinkError] = useState<string | null>(null);
   const [packages, setPackages] = useState<ThirdPartyPackage[] | null>(null);
@@ -153,6 +232,11 @@ export function AboutSection() {
           />
         </dd>
       </dl>
+      <UpdateCheckRow
+        checkAtStart={form.update_check}
+        onCheckAtStartChange={(update_check) => applySettings({ update_check })}
+        onLinkError={setLinkError}
+      />
       {linkError && (
         <p role="alert" className="text-sm text-destructive">
           {linkError}

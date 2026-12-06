@@ -390,8 +390,18 @@ shown below the panel for the final state of the burst.
 
 The last section of Settings says which version this is, who makes SSIX, where
 the source code is and its licence (MIT). The links open in the default browser.
-A release build's version comes from its tag; other builds show the manifest's
-version.
+The version is the one the repository carries, which a release tag must
+match, so a dev build shows the last release (see `docs/development.md`).
+
+**Updates.** SSIX asks GitHub for its latest stable release
+(`api.github.com/repos/gregorybarille/ssix/releases/latest`) when it starts,
+and when **Check now** is pressed. When that release is newer, a dot marks the
+Settings gear and About shows its notes and **Open download page**. Nothing is
+downloaded or installed: the page opens in the browser. It is the app's only
+request to the internet; it sends the app's name as its user agent and nothing
+about the user, the machine or the connections. **Check for updates at start**
+turns the start-up check off (`update_check` in settings). A failed check is
+only logged, and shown under **Check now** when pressed.
 
 **Show third-party licences** lists what ships inside SSIX with the licence each
 part declares, and filters by name or licence. It gives names and licence

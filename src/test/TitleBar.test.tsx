@@ -3,6 +3,7 @@ import { render, screen, waitFor, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { TitleBar } from "@/components/TitleBar";
+import { useUpdateStore } from "@/store/useUpdateStore";
 
 type WindowMocks = {
   isMaximized: ReturnType<typeof vi.fn>;
@@ -112,3 +113,20 @@ describe("TitleBar brand", () => {
     expect(logo).toHaveAttribute("alt", "");
   });
 });
+
+describe("TitleBar update dot", () => {
+  it("marks the settings gear while a newer release is out, in its name too", () => {
+    useUpdateStore.setState({ result: null });
+    render(<TitleBar onSettings={vi.fn()} settingsActive={false} />);
+    expect(screen.queryByTestId("nav-settings-update-dot")).toBeNull();
+    act(() =>
+      useUpdateStore.setState({
+        result: { current: "1.1.0", latest: "1.2.0", newer: true, url: "u", notes: "" },
+      }),
+    );
+    expect(screen.getByTestId("nav-settings-update-dot")).toBeInTheDocument();
+    expect(screen.getByTestId("nav-settings")).toHaveAccessibleName("Settings, update available");
+    act(() => useUpdateStore.setState({ result: null }));
+  });
+});
+

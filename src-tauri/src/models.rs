@@ -456,6 +456,9 @@ pub struct AppSettings {
     /// View ids of the sidebar's bottom group, in order.
     #[serde(default)]
     pub sidebar_bottom: Vec<String>,
+    /// Ask GitHub for a newer stable release when the app starts.
+    #[serde(default = "default_true")]
+    pub update_check: bool,
 }
 
 fn default_font_size() -> u8 {
@@ -644,6 +647,7 @@ impl Default for AppSettings {
             session_log_dir: None,
             sidebar_top: Vec::new(),
             sidebar_bottom: Vec::new(),
+            update_check: true,
         }
     }
 }
@@ -1507,6 +1511,8 @@ mod tests {
         let data: AppData = serde_json::from_str(PRE_FOUNDATION_DATA).unwrap();
         assert!(data.settings.sidebar_top.is_empty());
         assert!(data.settings.sidebar_bottom.is_empty());
+        // A file from before the update check has it on, like a new install.
+        assert!(data.settings.update_check);
     }
 
     #[test]

@@ -85,7 +85,7 @@ jobs:
 
       - run: npm ci
 
-      - name: Give the build its tag's version
+      - name: Check the tag is the version the files carry
         run: node scripts/release-version.mjs
 
       - name: Build portable executable
@@ -152,7 +152,7 @@ jobs:
 
       - run: npm ci
 
-      - name: Give the build its tag's version
+      - name: Check the tag is the version the files carry
         run: node scripts/release-version.mjs
 
       - name: Build macOS DMG
@@ -205,7 +205,7 @@ jobs:
 
       - run: npm ci
 
-      - name: Give the build its tag's version
+      - name: Check the tag is the version the files carry
         run: node scripts/release-version.mjs
 
       - name: Build .deb, .rpm and AppImage

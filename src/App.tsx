@@ -16,6 +16,7 @@ import { ViewFallback } from "./components/ViewFallback";
 import { useConnectionsStore } from "./store/useConnectionsStore";
 import { useCredentialsStore } from "./store/useCredentialsStore";
 import { useSettingsStore } from "./store/useSettingsStore";
+import { useUpdateStore } from "./store/useUpdateStore";
 import { useGitSyncStore } from "./store/useGitSyncStore";
 import { useViewStore } from "./store/useViewStore";
 import { useDialogsStore } from "./store/useDialogsStore";
@@ -113,6 +114,14 @@ function App() {
       saveSettings: s.saveSettings,
     })),
   );
+  // Once per start, after settings say whether to: a failure is only logged.
+  const settingsLoaded = useSettingsStore((s) => s.loaded);
+  const checkedForUpdate = React.useRef(false);
+  React.useEffect(() => {
+    if (!settingsLoaded || !settings.update_check || checkedForUpdate.current) return;
+    checkedForUpdate.current = true;
+    void useUpdateStore.getState().check();
+  }, [settingsLoaded, settings.update_check]);
   const fetchGitSyncStatus = useGitSyncStore((s) => s.fetchStatus);
   // The flag only: each fetch stores a new status object, and the startup
   // sequence fetches several times.

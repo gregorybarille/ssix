@@ -8,6 +8,11 @@ every commit since the release before it.
 
 ### Added
 
+- **SSIX tells you when a new version is out.** It asks GitHub for the latest
+  stable release at start (Settings › About › Check for updates at start) or
+  on **Check now**; a newer one puts a dot on the Settings gear, with its notes
+  and a link to the download page. Nothing is installed by itself.
+
 - **New credential… in the connection form's credential picker.** It opens
   the Password tab with "Save as a named credential" ticked, so a
   credential can be made without leaving the form.
@@ -34,6 +39,7 @@ every commit since the release before it.
 
 ### Fixed
 
+- **Settings › About shows the real version** in every build, not 1.0.0.
 - A double-click on a connection's Connect button opens one session, not
   two, as a double-click on the row already did.
 - Starting a second SSIX no longer removes an edit-in-place copy that another

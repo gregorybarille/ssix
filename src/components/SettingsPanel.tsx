@@ -220,7 +220,7 @@ export function SettingsPanel({ settings, onSave, onPreview }: SettingsPanelProp
 
       <Separator />
 
-      <AboutSection />
+      <AboutSection {...section} />
 
       {/*
         P2-A11: announce save success to screen readers. role=status
