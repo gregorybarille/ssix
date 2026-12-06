@@ -227,10 +227,12 @@ pub async fn get_credential_secrets(id: String) -> Result<CredentialSecrets, Str
 
 fn get_credential_secrets_sync(id: &str) -> Result<CredentialSecrets, String> {
     let data = load_data()?;
-    if !data.credentials.iter().any(|c| c.id == id) {
-        return Err("Credential not found".to_string());
-    }
-    keychain::snapshot_for_credential(id)
+    let cred = data
+        .credentials
+        .iter()
+        .find(|c| c.id == id)
+        .ok_or_else(|| "Credential not found".to_string())?;
+    keychain::snapshot_of(cred)
 }
 
 /// The keys the SSH agent holds, for the credential form to pin one. Nothing
@@ -271,8 +273,12 @@ fn add_credential_sync(mut input: AddCredentialInput) -> Result<Credential, Stri
                 input.name
             ));
         }
-        keychain::replace_for_credential(&cred_id, &secrets)?;
-        secrets_written = true;
+        // A new id has no entries: with nothing to save (an agent, a key file
+        // without passphrase) the store is not touched, so a lock does not matter.
+        if secrets != CredentialSecrets::default() {
+            keychain::replace_for_credential(&cred_id, &secrets)?;
+            secrets_written = true;
+        }
 
         let credential = Credential {
             id: cred_id.clone(),
@@ -330,7 +336,7 @@ fn update_credential_sync(input: UpdateCredentialInput) -> Result<Credential, St
         // Snapshot the current secrets so a failed save can put them back:
         // otherwise data.json and secrets.json would disagree. Under the
         // data lock, so another instance's change is not undone with ours.
-        let previous = keychain::snapshot_for_credential(&id)?;
+        let previous = keychain::snapshot_of(&data.credentials[idx])?;
         let kind = if keep_secrets {
             merge_previous_secrets(kind, &previous)
         } else {
@@ -1107,5 +1113,52 @@ mod tests {
         let long = "x".repeat(129);
         let err = super::validate_credential_fields(&long, "user", false).unwrap_err();
         assert!(err.contains("128"), "got: {}", err);
+    }
+
+    #[test]
+    fn an_agent_credential_opens_and_renames_while_the_store_is_locked() {
+        with_isolated_data_dir(|| {
+            let agent_kind: CredentialKind =
+                serde_json::from_value(serde_json::json!({"type": "agent"})).unwrap();
+            let agent = add("agent", agent_kind.clone());
+            let pw = add("pw", password_kind());
+            crate::keychain::change_store(
+                crate::secret_store::StoreKind::Password,
+                Some("correct horse"),
+            )
+            .unwrap();
+            crate::secret_store::forget_unlocked();
+
+            assert_eq!(
+                super::get_credential_secrets_sync(&agent.id).unwrap(),
+                CredentialSecrets::default()
+            );
+            let renamed = super::update_credential_sync(UpdateCredentialInput {
+                id: agent.id.clone(),
+                name: "agent renamed".into(),
+                username: "user".into(),
+                kind: agent_kind,
+                keep_secrets: true,
+            })
+            .unwrap();
+            assert_eq!(renamed.name, "agent renamed");
+            let err = super::get_credential_secrets_sync(&pw.id).unwrap_err();
+            assert!(err.starts_with(crate::secret_store::LOCKED), "{err}");
+        });
+    }
+    #[test]
+    fn an_agent_credential_is_created_while_the_store_is_locked() {
+        with_isolated_data_dir(|| {
+            add("pw", password_kind());
+            crate::keychain::change_store(
+                crate::secret_store::StoreKind::Password,
+                Some("correct horse"),
+            )
+            .unwrap();
+            crate::secret_store::forget_unlocked();
+            let agent_kind: CredentialKind =
+                serde_json::from_value(serde_json::json!({"type": "agent"})).unwrap();
+            add("agent", agent_kind);
+        });
     }
 }

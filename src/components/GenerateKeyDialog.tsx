@@ -16,6 +16,7 @@ import {
   DialogFooter,
 } from "./ui/dialog";
 import { FieldLabel } from "./ui/field-help";
+import { errorMessage } from "@/lib/errors";
 
 export type KeyStorageMode = "default" | "custom_path" | "inline";
 
@@ -87,7 +88,7 @@ export function GenerateKeyDialog({
         onOpenChange(false);
         return null;
       } catch (err) {
-        return String(err);
+        return errorMessage(err);
       }
     },
     null,

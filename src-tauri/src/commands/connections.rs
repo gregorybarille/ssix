@@ -582,13 +582,15 @@ fn clone_connection_sync(input: CloneConnectionInput) -> Result<Connection, Stri
         if let Some(orig_cred) = private {
             let new_cred_id = Uuid::new_v4().to_string();
             // Copy every secret in one read and one write.
-            let secrets = crate::keychain::snapshot_for_credential(&orig_cred.id)?;
+            let secrets = crate::keychain::snapshot_of(&orig_cred)?;
             if matches!(orig_cred.kind, CredentialKind::Password { .. })
                 && secrets.password.is_none()
             {
                 return Err("Failed to read password from secrets store while duplicating private credential".to_string());
             }
-            crate::keychain::replace_for_credential(&new_cred_id, &secrets)?;
+            if secrets != crate::models::CredentialSecrets::default() {
+                crate::keychain::replace_for_credential(&new_cred_id, &secrets)?;
+            }
             created_private_credential = Some(new_cred_id.clone());
             let mut copy = Credential {
                 id: new_cred_id.clone(),
@@ -1662,5 +1664,40 @@ mod tests {
         assert!(validate_connection_fields("prod-db", "10.0.0.1", 22).is_ok());
         assert!(validate_connection_fields("a", "x", 1).is_ok());
         assert!(validate_connection_fields("z", "y", 65535).is_ok());
+    }
+    #[test]
+    fn a_connection_with_an_inline_agent_credential_is_cloned_while_locked() {
+        with_isolated_data_dir(|| {
+            let mut cred = password_credential("inline-agent");
+            cred.kind = serde_json::from_value(serde_json::json!({"type": "agent"})).unwrap();
+            cred.is_private = true;
+            store_credential(&cred);
+            let original = add_connection_sync(AddConnectionInput {
+                fields: direct_fields(Some(cred.id.clone())),
+            })
+            .unwrap();
+            crate::keychain::replace_for_credential(
+                "other",
+                &crate::models::CredentialSecrets {
+                    password: Some("x".into()),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            crate::keychain::change_store(
+                crate::secret_store::StoreKind::Password,
+                Some("correct horse"),
+            )
+            .unwrap();
+            crate::secret_store::forget_unlocked();
+
+            let mut fields = direct_fields(Some(cred.id.clone()));
+            fields.name = "web copy".to_string();
+            clone_connection_sync(CloneConnectionInput {
+                id: original.id,
+                fields,
+            })
+            .unwrap();
+        });
     }
 }

@@ -1,13 +1,15 @@
 /// Secret storage for SSIX.
 ///
-/// Secrets (passwords and SSH key passphrases) are stored in
-/// `~/.ssix/secrets.json` with permissions `0600` (owner read/write only).
-/// This avoids macOS Keychain code-signature issues that make the `keyring`
-/// crate unreliable for unsigned development builds.
+/// Secrets (passwords, SSH key passphrases, inline private keys) are stored in
+/// `~/.ssix/secrets.json` with permissions `0600` (owner read/write only),
+/// sealed as `secret_store.rs` describes: under a key kept in the OS keychain,
+/// or one derived from a master password. A file from an older version is a
+/// plain map, read as it is and sealed by `ensure_protected`.
 ///
-/// The file is a flat JSON object mapping a string key to a string secret:
+/// The map is a flat JSON object mapping a string key to a string secret:
 ///   { "<credential_id>": "password", "<credential_id>:passphrase": "pp" }
 use crate::models::{Credential, CredentialKind, CredentialSecrets};
+use crate::secret_store::{self, Seal, StoreKind};
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
@@ -19,50 +21,57 @@ pub(crate) fn secrets_path() -> PathBuf {
     crate::storage::data_dir().join("secrets.json")
 }
 
-/// Read the secrets file. Returns:
-///   * `Ok(map)` on success (or empty map if the file simply doesn't exist).
-///   * `Err(msg)` if the file exists but is unreadable or unparseable.
-///
-/// **Audit-4 C1:** previously this function returned `HashMap::new()` on any
-/// read or parse error, which caused `with_secrets_mut` to atomically
-/// overwrite `~/.ssix/secrets.json` with `{just_one_entry}` — destroying
-/// every other credential's secret on a transient EIO, half-written file
-/// after a crash, or any future format change. Errors are now propagated
-/// so the caller refuses to save and the user sees a real failure.
-fn load_secrets() -> Result<HashMap<String, String>, String> {
+/// The secrets file's bytes, `None` when there is none yet. A read failure is
+/// an error, never "no secrets" (Audit-4 C1): a save after it would replace
+/// every other credential's secret.
+fn read_secrets_file() -> Result<Option<Vec<u8>>, String> {
     let path = secrets_path();
-    let content = match fs::read_to_string(&path) {
-        Err(e) if crate::storage::is_no_file(&path, &e) => return Ok(HashMap::new()),
-        read => read.map_err(|e| {
+    match fs::read(&path) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(e) if crate::storage::is_no_file(&path, &e) => Ok(None),
+        Err(e) => {
             crate::logs::log_local(
                 "error",
                 "secrets",
                 format!("failed to read secrets file: {}", e),
             );
-            format!("failed to read secrets file: {}", e)
-        })?,
-    };
-    serde_json::from_str(&content).map_err(|e| {
-        crate::logs::log_local(
-            "error",
-            "secrets",
-            format!("failed to parse secrets file: {}", e),
-        );
-        format!(
-            "failed to parse secrets file (refusing to save and overwrite existing entries): {}",
+            Err(format!("failed to read secrets file: {}", e))
+        }
+    }
+}
+
+/// Read the secrets, and how to write them back. Fails (rather than returning
+/// an empty map) when the file is unreadable, damaged or locked, so that no
+/// caller saves over it.
+fn load_sealed() -> Result<(HashMap<String, String>, Seal), String> {
+    let bytes = read_secrets_file()?;
+    secret_store::open(bytes.as_deref()).map_err(|e| {
+        if !e.starts_with(secret_store::LOCKED) {
+            crate::logs::log_local(
+                "error",
+                "secrets",
+                format!("failed to open secrets file: {e}"),
+            );
+        }
+        if e.contains("failed to parse") {
+            format!("{e} (refusing to save and overwrite existing entries)")
+        } else {
             e
-        )
+        }
     })
 }
 
-fn save_secrets(secrets: &HashMap<String, String>) -> Result<(), String> {
+fn load_secrets() -> Result<HashMap<String, String>, String> {
+    load_sealed().map(|(map, _)| map)
+}
+
+fn save_secrets(secrets: &HashMap<String, String>, seal: &Seal) -> Result<(), String> {
     let path = secrets_path();
-    let content = serde_json::to_string_pretty(secrets).map_err(|e| e.to_string())?;
+    let content = secret_store::seal(secrets, seal)?;
     // Audit-3 P1#4: route through `atomic_write` so `secrets.json` cannot
     // be torn by a crash mid-write, and so the 0600 mode is applied to
-    // the temp file BEFORE the secret payload is flushed (preventing a
-    // brief world-readable window if a crash leaves the temp behind).
-    crate::storage::atomic_write(&path, content.as_bytes(), Some(0o600))
+    // the temp file BEFORE the secret payload is flushed.
+    crate::storage::atomic_write(&path, &content, Some(0o600))
 }
 
 /// `SECRETS_LOCK`, then the lock another instance of the app takes for the
@@ -102,7 +111,11 @@ fn with_secrets<T>(f: impl FnOnce(&HashMap<String, String>) -> T) -> Result<T, S
 /// credential's secret silently.
 fn with_secrets_mut(f: impl FnOnce(&mut HashMap<String, String>)) -> Result<(), String> {
     let _lock = lock_secrets_for_change();
-    let mut secrets = load_secrets().map_err(|e| {
+    let (mut secrets, seal) = load_sealed().map_err(|e| {
+        // Locked is not damage: say only that, so the app can ask to unlock.
+        if e.starts_with(secret_store::LOCKED) {
+            return e;
+        }
         format!(
             "Refusing to write secrets: prior load failed ({}). The secrets file may be corrupted; \
              back up ~/.ssix/secrets.json and retry. No data was modified.",
@@ -110,7 +123,7 @@ fn with_secrets_mut(f: impl FnOnce(&mut HashMap<String, String>)) -> Result<(), 
         )
     })?;
     f(&mut secrets);
-    save_secrets(&secrets)
+    save_secrets(&secrets, &seal)
 }
 
 fn password_key(credential_id: &str) -> String {
@@ -272,13 +285,151 @@ pub fn delete_all_for_credential(credential_id: &str) {
 /// save is between storing a new credential's secrets and its row.
 pub(crate) fn drop_orphan_secrets(credentials: &[Credential]) -> Result<(), String> {
     let _lock = lock_secrets_for_change();
-    let mut secrets = load_secrets()?;
+    let (mut secrets, seal) = load_sealed()?;
     let before = secrets.len();
     retain_owned_secrets(&mut secrets, credentials);
     if secrets.len() == before {
         return Ok(());
     }
-    save_secrets(&secrets)
+    save_secrets(&secrets, &seal)
+}
+
+/// How the saved secrets are kept, for Settings › Security.
+#[derive(Debug, Clone, serde::Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+pub struct SecretsStatus {
+    pub store: StoreKind,
+    /// A master password protects them and has not been typed in this run.
+    pub locked: bool,
+    pub keychain_available: bool,
+    /// What this system uses for a new data folder.
+    pub default_store: StoreKind,
+    /// Any secret is saved (or cannot be told: locked, or unreadable).
+    pub has_secrets: bool,
+}
+
+/// Seal a plain file (an older version's, or none yet) with the keychain where
+/// that is this system's default and the keychain works. A plain file stays
+/// as it is otherwise: macOS waits for a master password to be chosen.
+pub fn ensure_protected() -> Result<(), String> {
+    let _lock = lock_secrets_for_change();
+    let bytes = read_secrets_file()?;
+    if secret_store::kind_of(bytes.as_deref())? != StoreKind::Plain
+        || secret_store::default_store() != StoreKind::Keychain
+        || !secret_store::keychain_available()
+    {
+        return Ok(());
+    }
+    let (secrets, _) = secret_store::open(bytes.as_deref())?;
+    let seal = match secret_store::keychain_seal() {
+        Ok(seal) => seal,
+        Err(e) => {
+            crate::logs::log_local("warn", "secrets", format!("Secrets stay unsealed: {e}"));
+            // Not again this run: a locked keyring would ask at every status read,
+            // and Settings offers a master password instead.
+            secret_store::note_keychain_refused();
+            return Ok(());
+        }
+    };
+    save_secrets(&secrets, &seal)
+}
+
+pub fn status() -> Result<SecretsStatus, String> {
+    if let Err(e) = ensure_protected() {
+        crate::logs::log_local(
+            "warn",
+            "secrets",
+            format!("Could not seal the secrets: {e}"),
+        );
+    }
+    let _guard = SECRETS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let bytes = read_secrets_file()?;
+    let store = secret_store::kind_of(bytes.as_deref())?;
+    let locked = secret_store::is_locked(bytes.as_deref())?;
+    // Locked: unknown, and a sealed file is there for a reason. Unreadable
+    // (the keychain lost its key): there is something to forget.
+    let has_secrets =
+        locked || secret_store::open(bytes.as_deref()).map_or(true, |(map, _)| !map.is_empty());
+    Ok(SecretsStatus {
+        store,
+        has_secrets,
+        locked,
+        keychain_available: secret_store::keychain_available(),
+        default_store: secret_store::default_store(),
+    })
+}
+
+/// Type the master password: the secrets can be read until the app quits.
+pub fn unlock(password: &str) -> Result<(), String> {
+    let _guard = SECRETS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let bytes = read_secrets_file()?;
+    secret_store::unlock(bytes.as_deref(), password)
+}
+
+/// Seal the secrets in another store. They must be readable now: a locked
+/// store is unlocked first. The keychain key is kept when leaving the
+/// keychain, so backups sealed with it still restore.
+pub fn change_store(target: StoreKind, password: Option<&str>) -> Result<(), String> {
+    let _lock = lock_secrets_for_change();
+    let (secrets, _) = load_sealed()?;
+    let seal = match target {
+        StoreKind::Password => {
+            secret_store::password_seal(password.ok_or("A master password is needed")?)?
+        }
+        // Not where it is not offered: macOS, or a keychain that refused this run.
+        StoreKind::Keychain if !secret_store::keychain_available() => {
+            return Err("The system keychain is not available here".to_string())
+        }
+        StoreKind::Keychain => secret_store::keychain_seal()?,
+        StoreKind::Plain => return Err("Secrets are not saved unprotected".to_string()),
+    };
+    save_secrets(&secrets, &seal)?;
+    // Only now: a failed write leaves the old file, and the key that opens it.
+    secret_store::adopt(&seal);
+    Ok(())
+}
+
+/// Remove every saved secret, for a master password that is lost. The
+/// credentials stay, without their passwords and keys. The keychain key stays:
+/// backups sealed with it must still restore.
+pub fn forget_all() -> Result<(), String> {
+    let newer = || -> Result<(), String> {
+        if read_secrets_file()?.is_some_and(|b| secret_store::from_newer_version(&b)) {
+            return Err("The secrets file was written by a newer version of SSIX: \
+                        use that version, or remove the file yourself"
+                .to_string());
+        }
+        Ok(())
+    };
+    // Before the backup too: this version could not restore that one.
+    newer()?;
+    // A copy first: the key may only be out of reach (another folder path, a
+    // closed keyring). Before the secrets lock: a backup takes the data lock first.
+    if secrets_path().exists() && crate::storage::data_dir().join("data.json").exists() {
+        crate::backup::create(crate::backup::BackupReason::BeforeForget)
+            .map_err(|e| format!("Could not back up the saved passwords first: {e}"))?;
+    }
+    let _lock = lock_secrets_for_change();
+    newer()?;
+    let path = secrets_path();
+    match fs::remove_file(&path) {
+        Ok(()) => {}
+        Err(e) if crate::storage::is_no_file(&path, &e) => {}
+        Err(e) => return Err(format!("Could not remove the secrets file: {e}")),
+    }
+    secret_store::forget_unlocked();
+    Ok(())
+}
+
+/// The seal the live file was written with, for a restore to write under.
+pub(crate) fn live_seal() -> Result<Seal, String> {
+    load_sealed().map(|(_, seal)| seal)
+}
+
+/// Write `secrets` under `seal`; the caller holds the secrets lock.
+pub(crate) fn write_sealed(secrets: &HashMap<String, String>, seal: &Seal) -> Result<(), String> {
+    save_secrets(secrets, seal)
 }
 
 fn enrich_from(cred: &mut Credential, secrets: &HashMap<String, String>) {
@@ -318,7 +469,41 @@ fn apply_secrets(cred: &mut Credential, found: &CredentialSecrets) {
 /// three lookups. Backend-only: the result must never be returned over IPC
 /// (see `commands::credentials::redact_secrets`).
 pub fn enrich_credential(cred: &mut Credential) -> Result<(), String> {
-    with_secrets(|s| enrich_from(cred, s))
+    // An agent login has no secret here: it must not wait for a master password.
+    if matches!(cred.kind, CredentialKind::Agent { .. }) {
+        return Ok(());
+    }
+    match with_secrets(|s| enrich_from(cred, s)) {
+        // A key file with no passphrase needs nothing from the store.
+        Err(e) if e.starts_with(secret_store::LOCKED) && is_unencrypted_key_file(cred) => Ok(()),
+        result => result,
+    }
+}
+
+/// An OpenSSH key file that opens without a passphrase. Other formats (PEM)
+/// count as needing one: they wait for the unlock.
+fn is_unencrypted_key_file(cred: &Credential) -> bool {
+    let CredentialKind::SshKey {
+        private_key_path: Some(path),
+        private_key: None,
+        ..
+    } = &cred.kind
+    else {
+        return false;
+    };
+    fs::read_to_string(crate::ssh_config::expand_home(path))
+        .ok()
+        .and_then(|text| ssh_key::PrivateKey::from_openssh(&text).ok())
+        .is_some_and(|key| !key.is_encrypted())
+}
+
+/// A credential's saved secrets; an agent credential has none, so it is
+/// readable while a master password is not typed.
+pub fn snapshot_of(cred: &Credential) -> Result<CredentialSecrets, String> {
+    if matches!(cred.kind, CredentialKind::Agent { .. }) {
+        return Ok(CredentialSecrets::default());
+    }
+    snapshot_for_credential(&cred.id)
 }
 
 #[cfg(test)]
@@ -362,7 +547,11 @@ mod tests {
                 "the change did not wait"
             );
             // What the other instance saves before it lets go of the lock.
-            save_secrets(&HashMap::from([("theirs".to_string(), "b".to_string())])).unwrap();
+            save_secrets(
+                &HashMap::from([("theirs".to_string(), "b".to_string())]),
+                &Seal::Plain,
+            )
+            .unwrap();
             drop(other_instance);
             finished
                 .recv_timeout(std::time::Duration::from_secs(10))
@@ -615,6 +804,268 @@ mod tests {
             assert!(err.contains("parse"), "got: {}", err);
             let mut cred = make_password_cred("x", "");
             assert!(enrich_credential(&mut cred).is_err());
+        });
+    }
+
+    fn pw(value: &str) -> CredentialSecrets {
+        CredentialSecrets {
+            password: Some(value.into()),
+            ..Default::default()
+        }
+    }
+
+    fn raw() -> String {
+        fs::read_to_string(secrets_path()).unwrap()
+    }
+
+    #[test]
+    fn the_keychain_store_seals_the_file_and_reads_it_back() {
+        with_isolated_data_dir(|| {
+            replace_for_credential("c1", &pw("hunter2")).unwrap();
+            change_store(StoreKind::Keychain, None).unwrap();
+            assert!(!raw().contains("hunter2"), "{}", raw());
+            assert_eq!(status().unwrap().store, StoreKind::Keychain);
+            // A later write keeps the seal.
+            replace_for_credential("c2", &pw("swordfish")).unwrap();
+            assert!(!raw().contains("swordfish"));
+            assert_eq!(snapshot_for_credential("c1").unwrap(), pw("hunter2"));
+            assert_eq!(snapshot_for_credential("c2").unwrap(), pw("swordfish"));
+        });
+    }
+
+    #[test]
+    fn a_master_password_locks_reads_and_writes_until_it_is_typed() {
+        with_isolated_data_dir(|| {
+            replace_for_credential("c1", &pw("hunter2")).unwrap();
+            change_store(StoreKind::Password, Some("correct horse")).unwrap();
+            assert!(!raw().contains("hunter2"));
+            assert!(!status().unwrap().locked, "typed in this run");
+
+            secret_store::forget_unlocked();
+            let sealed = raw();
+            assert!(status().unwrap().locked);
+            let err = snapshot_for_credential("c1").unwrap_err();
+            assert!(err.starts_with(secret_store::LOCKED), "{err}");
+            let err = replace_for_credential("c2", &pw("x")).unwrap_err();
+            assert!(err.starts_with(secret_store::LOCKED), "{err}");
+            assert_eq!(raw(), sealed, "a locked write changes nothing");
+
+            let err = unlock("wrong horse").unwrap_err();
+            assert!(err.contains("not the master password"), "{err}");
+            unlock("correct horse").unwrap();
+            assert_eq!(snapshot_for_credential("c1").unwrap(), pw("hunter2"));
+        });
+    }
+
+    #[test]
+    fn a_short_master_password_is_refused_and_the_file_kept() {
+        with_isolated_data_dir(|| {
+            replace_for_credential("c1", &pw("hunter2")).unwrap();
+            let before = raw();
+            assert!(change_store(StoreKind::Password, Some("short")).is_err());
+            assert_eq!(raw(), before);
+        });
+    }
+
+    #[test]
+    fn an_altered_sealed_file_is_an_error_not_an_empty_store() {
+        with_isolated_data_dir(|| {
+            replace_for_credential("c1", &pw("hunter2")).unwrap();
+            change_store(StoreKind::Keychain, None).unwrap();
+            let mut envelope: serde_json::Value = serde_json::from_str(&raw()).unwrap();
+            let data = envelope["data"].as_str().unwrap().to_string();
+            let flipped = if data.starts_with('A') { "B" } else { "A" };
+            envelope["data"] = format!("{flipped}{}", &data[1..]).into();
+            fs::write(secrets_path(), envelope.to_string()).unwrap();
+            assert!(snapshot_for_credential("c1").is_err());
+            assert!(replace_for_credential("c2", &pw("x")).is_err());
+        });
+    }
+
+    #[test]
+    fn key_settings_a_hand_edit_inflates_are_refused() {
+        with_isolated_data_dir(|| {
+            replace_for_credential("c1", &pw("hunter2")).unwrap();
+            change_store(StoreKind::Password, Some("correct horse")).unwrap();
+            secret_store::forget_unlocked();
+            let mut envelope: serde_json::Value = serde_json::from_str(&raw()).unwrap();
+            envelope["kdf"]["m_cost"] = (64u32 * 1024 * 1024).into();
+            fs::write(secrets_path(), envelope.to_string()).unwrap();
+            let err = unlock("correct horse").unwrap_err();
+            assert!(err.contains("does not accept"), "{err}");
+        });
+    }
+
+    #[test]
+    fn forgetting_removes_the_secrets_and_keeps_the_keychain_key() {
+        with_isolated_data_dir(|| {
+            replace_for_credential("c1", &pw("hunter2")).unwrap();
+            change_store(StoreKind::Keychain, None).unwrap();
+            forget_all().unwrap();
+            assert!(!secrets_path().exists());
+            // Kept: backups sealed with it must still restore.
+            assert!(secret_store::os_keychain::get_key().unwrap().is_some());
+            assert_eq!(
+                snapshot_for_credential("c1").unwrap(),
+                CredentialSecrets::default()
+            );
+        });
+    }
+
+    #[test]
+    fn an_old_plain_file_is_sealed_where_the_keychain_is_the_default() {
+        with_isolated_data_dir(|| {
+            replace_for_credential("c1", &pw("hunter2")).unwrap();
+            ensure_protected().unwrap();
+            let sealed = !raw().contains("hunter2");
+            assert_eq!(sealed, secret_store::default_store() == StoreKind::Keychain);
+            assert_eq!(snapshot_for_credential("c1").unwrap(), pw("hunter2"));
+        });
+    }
+
+    #[test]
+    fn without_a_keychain_an_old_plain_file_stays_readable() {
+        with_isolated_data_dir(|| {
+            replace_for_credential("c1", &pw("hunter2")).unwrap();
+            secret_store::os_keychain::AVAILABLE.store(false, std::sync::atomic::Ordering::SeqCst);
+            ensure_protected().unwrap();
+            assert!(raw().contains("hunter2"));
+            assert!(change_store(StoreKind::Keychain, None).is_err());
+            assert_eq!(snapshot_for_credential("c1").unwrap(), pw("hunter2"));
+        });
+    }
+
+    #[test]
+    fn an_agent_credential_resolves_while_the_store_is_locked() {
+        with_isolated_data_dir(|| {
+            replace_for_credential("c1", &pw("hunter2")).unwrap();
+            change_store(StoreKind::Password, Some("correct horse")).unwrap();
+            secret_store::forget_unlocked();
+            let mut agent = Credential {
+                id: "a1".into(),
+                name: "a1".into(),
+                username: "u".into(),
+                kind: serde_json::from_value(serde_json::json!({"type": "agent"})).unwrap(),
+                is_private: false,
+            };
+            enrich_credential(&mut agent).unwrap();
+            let mut password = Credential {
+                id: "c1".into(),
+                kind: CredentialKind::Password {
+                    password: String::new(),
+                },
+                ..agent
+            };
+            let err = enrich_credential(&mut password).unwrap_err();
+            assert!(err.starts_with(secret_store::LOCKED), "{err}");
+        });
+    }
+
+    fn key_file(passphrase: Option<&str>) -> String {
+        use rand_core::OsRng;
+        let mut key = ssh_key::PrivateKey::random(&mut OsRng, ssh_key::Algorithm::Ed25519).unwrap();
+        if let Some(pp) = passphrase {
+            key = key.encrypt(&mut OsRng, pp).unwrap();
+        }
+        let path = crate::storage::data_dir().join(format!("id-{}", passphrase.is_some()));
+        fs::write(
+            &path,
+            key.to_openssh(ssh_key::LineEnding::LF).unwrap().as_bytes(),
+        )
+        .unwrap();
+        path.display().to_string()
+    }
+
+    #[test]
+    fn an_unencrypted_key_file_resolves_while_locked_and_an_encrypted_one_waits() {
+        with_isolated_data_dir(|| {
+            replace_for_credential("c1", &pw("hunter2")).unwrap();
+            change_store(StoreKind::Password, Some("correct horse")).unwrap();
+            secret_store::forget_unlocked();
+            let cred = |path: String| Credential {
+                id: "k1".into(),
+                name: "k1".into(),
+                username: "u".into(),
+                kind: CredentialKind::SshKey {
+                    private_key_path: Some(path),
+                    private_key: None,
+                    passphrase: None,
+                },
+                is_private: false,
+            };
+            enrich_credential(&mut cred(key_file(None))).unwrap();
+            let err = enrich_credential(&mut cred(key_file(Some("pp")))).unwrap_err();
+            assert!(err.starts_with(secret_store::LOCKED), "{err}");
+        });
+    }
+
+    #[test]
+    fn a_keychain_that_refuses_the_key_is_not_offered_again_this_run() {
+        with_isolated_data_dir(|| {
+            replace_for_credential("c1", &pw("hunter2")).unwrap();
+            secret_store::os_keychain::REFUSE_WRITES
+                .store(true, std::sync::atomic::Ordering::SeqCst);
+            let status = status().unwrap();
+            assert_eq!(status.store, StoreKind::Plain);
+            assert_eq!(snapshot_for_credential("c1").unwrap(), pw("hunter2"));
+            if secret_store::default_store() == StoreKind::Keychain {
+                // The seal at start failed: Settings offers a master password instead.
+                assert!(!status.keychain_available);
+            }
+            assert!(change_store(StoreKind::Keychain, None).is_err());
+            assert!(raw().contains("hunter2"), "a refused move changes nothing");
+        });
+    }
+    #[test]
+    fn the_keychain_store_is_refused_where_it_is_not_offered() {
+        with_isolated_data_dir(|| {
+            replace_for_credential("c1", &pw("hunter2")).unwrap();
+            let before = raw();
+            secret_store::note_keychain_refused();
+            assert!(change_store(StoreKind::Keychain, None).is_err());
+            assert_eq!(raw(), before);
+        });
+    }
+    #[cfg(unix)]
+    #[test]
+    fn a_master_password_change_that_cannot_be_written_keeps_the_store_open() {
+        use std::os::unix::fs::PermissionsExt;
+        with_isolated_data_dir(|| {
+            replace_for_credential("c1", &pw("hunter2")).unwrap();
+            change_store(StoreKind::Password, Some("first password")).unwrap();
+            let dir = crate::storage::data_dir();
+            fs::set_permissions(&dir, fs::Permissions::from_mode(0o500)).unwrap();
+            let failed = change_store(StoreKind::Password, Some("second password"));
+            fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).unwrap();
+            assert!(failed.is_err());
+            assert!(
+                !status().unwrap().locked,
+                "the first password still opens the file"
+            );
+            assert_eq!(snapshot_for_credential("c1").unwrap(), pw("hunter2"));
+        });
+    }
+    #[test]
+    fn forget_leaves_a_file_from_a_newer_version_alone() {
+        with_isolated_data_dir(|| {
+            let newer = r#"{"ssix_secrets":2,"store":"keychain","nonce":"","data":""}"#;
+            fs::create_dir_all(crate::storage::data_dir()).unwrap();
+            fs::write(secrets_path(), newer).unwrap();
+            fs::write(crate::storage::data_dir().join("data.json"), "{}").unwrap();
+            assert!(forget_all().is_err());
+            assert_eq!(fs::read_to_string(secrets_path()).unwrap(), newer);
+            // Refused before any backup: one this version could not restore.
+            assert!(crate::backup::list().unwrap().backups.is_empty());
+        });
+    }
+    #[test]
+    fn a_torn_file_refuses_a_save_and_says_why() {
+        with_isolated_data_dir(|| {
+            fs::create_dir_all(crate::storage::data_dir()).unwrap();
+            fs::write(secrets_path(), r#"{"c1":"pw"#).unwrap();
+            let e = replace_for_credential("c2", &pw("x")).unwrap_err();
+            assert!(e.contains("refusing to save"), "{e}");
+            assert_eq!(fs::read_to_string(secrets_path()).unwrap(), r#"{"c1":"pw"#);
         });
     }
 }

@@ -8,6 +8,17 @@ every commit since the release before it.
 
 ### Added
 
+- **Saved passwords and keys are encrypted.** `secrets.json` is sealed with
+  AES-256-GCM, under a key kept in the system keychain on Linux and Windows,
+  or a master password asked once per start on macOS (and anywhere you choose
+  it, or where there is no keychain). Settings › Security shows and switches
+  the store, changes the master password, and forgets the saved passwords when
+  the master password is lost. Backups keep the secrets encrypted; a backup
+  made under another master password asks for it when restored. An older
+  unencrypted file is sealed at the first start on Linux and Windows; on macOS
+  SSIX offers a master password. An older version cannot read the encrypted
+  file: going back to one needs a backup made before the upgrade. See
+  docs/secrets.md.
 - **SSIX tells you when a new version is out.** It asks GitHub for the latest
   stable release at start (Settings › About › Check for updates at start) or
   on **Check now**; a newer one puts a dot on the Settings gear, with its notes

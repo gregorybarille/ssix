@@ -363,7 +363,7 @@ export interface AppSettings {
   sidebar_hidden: string[];
 }
 
-export type BackupReason = "manual" | "automatic" | "before_restore";
+export type BackupReason = "manual" | "automatic" | "before_restore" | "before_forget";
 
 /** One archive in `~/.ssix/backups` (see `src-tauri/src/backup.rs`). */
 export interface BackupInfo {
@@ -579,6 +579,24 @@ export interface RestoreDiff {
   secrets_changed: string[];
   known_hosts_added: string[];
   known_hosts_removed: string[];
+  /** The backup's secrets are sealed with a keychain key this machine lacks. */
+  secrets_unreadable: boolean;
+  /** The backup's secrets need the master password they were saved under. */
+  secrets_need_password: boolean;
+}
+
+/** Where saved secrets are kept: `plain` is an older version's unencrypted file. */
+export type StoreKind = "plain" | "keychain" | "password";
+
+/** Mirrors `SecretsStatus` in `src-tauri/src/keychain.rs`. */
+export interface SecretsStatus {
+  store: StoreKind;
+  /** A master password protects them and has not been typed in this run. */
+  locked: boolean;
+  keychain_available: boolean;
+  default_store: StoreKind;
+  /** Any secret is saved (or cannot be told: locked, or unreadable). */
+  has_secrets: boolean;
 }
 
 /** `check_for_update`: the latest stable release on GitHub, against this build. */

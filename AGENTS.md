@@ -12,6 +12,7 @@
 > - `docs/forwards.md` — port forwards: kinds, lifecycle, SOCKS replies and limits
 > - `docs/git-sync.md` — git-sync export feature
 > - `docs/roadmap.md` — validated feature roadmap, stream ownership and rules
+> - `docs/secrets.md` — saved passwords encrypted: keychain or master password, locking, backups
 > - `docs/session-resilience.md` — keepalive, auto-reconnect and session logs
 > - `docs/sftp.md` — Files view (SFTP): browsing, transfers, edit in place, and how it differs from SCP
 > - `docs/snippets.md` — snippets, `{{variable}}` prompts and how a paste avoids running anything

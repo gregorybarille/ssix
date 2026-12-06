@@ -67,6 +67,8 @@ jobs:
             librsvg2-dev \
             libsoup-3.0-dev \
             libssl-dev \
+            dbus \
+            gnome-keyring \
             libxdo-dev \
             webkitgtk-webdriver \
             xauth \
@@ -90,7 +92,8 @@ jobs:
         run: npm run tauri build -- --debug --no-bundle
 
       - name: Run E2E suite
-        run: xvfb-run -a npm run e2e:wdio
+        # In an unlocked keyring: the app seals its secrets with the Secret Service.
+        run: e2e/with-keyring.sh xvfb-run -a npm run e2e:wdio
 
       - name: Capture docker-compose logs (always)
         if: always()

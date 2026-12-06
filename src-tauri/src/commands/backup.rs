@@ -16,14 +16,22 @@ pub async fn create_backup() -> Result<BackupInfo, String> {
 /// Returns the backup of the files the restore replaced, when there were
 /// any.
 #[tauri::command]
-pub async fn restore_backup(name: String) -> Result<Option<BackupInfo>, String> {
-    blocking(move || backup::restore(&name)).await
+pub async fn restore_backup(
+    name: String,
+    password: Option<String>,
+    keep_secrets: Option<bool>,
+) -> Result<Option<BackupInfo>, String> {
+    blocking(move || backup::restore(&name, password.as_deref(), keep_secrets.unwrap_or(false)))
+        .await
 }
 
 /// What restoring `name` would change; nothing is changed.
 #[tauri::command]
-pub async fn preview_restore(name: String) -> Result<crate::backup_diff::RestoreDiff, String> {
-    blocking(move || backup::preview(&name)).await
+pub async fn preview_restore(
+    name: String,
+    password: Option<String>,
+) -> Result<crate::backup_diff::RestoreDiff, String> {
+    blocking(move || backup::preview(&name, password.as_deref())).await
 }
 
 #[tauri::command]

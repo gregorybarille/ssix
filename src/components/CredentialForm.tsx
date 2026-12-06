@@ -30,6 +30,7 @@ import { FolderOpen } from "lucide-react";
 import { useOpeningCheck, useOpeningError } from "@/hooks/useOpeningError";
 import { useRevealFirstError } from "@/hooks/useRevealFirstError";
 import { FieldLabel } from "./ui/field-help";
+import { errorMessage } from "@/lib/errors";
 
 interface CredentialFormProps {
   open: boolean;
@@ -199,7 +200,7 @@ export function CredentialForm({
       },
       (err: unknown) => {
         if (cancelled) return;
-        setSecretsError(String(err));
+        setSecretsError(errorMessage(err));
         setSecretsState("error");
       },
     );
@@ -329,7 +330,7 @@ export function CredentialForm({
         if (stillOpen()) onOpenChange(false);
         return { error: null };
       } catch (err) {
-        return { error: stillOpen() ? String(err) : null };
+        return { error: stillOpen() ? errorMessage(err) : null };
       }
     },
     initialSubmitState,

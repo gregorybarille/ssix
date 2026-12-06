@@ -71,6 +71,12 @@ pub struct RestoreDiff {
     pub known_hosts_added: Vec<String>,
     /// And of those it removes.
     pub known_hosts_removed: Vec<String>,
+    /// The backup's secrets are sealed with a keychain key this machine does
+    /// not have: a restore keeps the secrets saved now.
+    pub secrets_unreadable: bool,
+    /// The backup's secrets are sealed with another master password, which a
+    /// restore needs (or it keeps the secrets saved now).
+    pub secrets_need_password: bool,
 }
 
 #[cfg(test)]
@@ -358,6 +364,7 @@ pub fn diff(sides: &Sides) -> RestoreDiff {
             .filter(|(line, _)| !restored_hosts.contains_key(*line))
             .map(|(_, shown)| shown.clone())
             .collect(),
+        ..RestoreDiff::default()
     }
 }
 

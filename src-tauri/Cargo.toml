@@ -37,6 +37,13 @@ sha2 = "0.10"
 # platform's TLS: OpenSSL (already vendored) on Linux, the system's elsewhere.
 ureq = { version = "3", default-features = false, features = ["native-tls"] }
 semver = "1"
+# Secrets at rest (src/secret_store.rs): AES-256-GCM, Argon2id for the master
+# password, and the OS keychain for the key (Secret Service over zbus on Linux,
+# no libdbus).
+aes-gcm = "0.10"
+argon2 = "0.5"
+keyring = "4.2"
+zeroize = "1"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
@@ -54,6 +61,12 @@ ed25519-dalek = "2"
 # vendor/ssh2/README.md.
 [patch.crates-io]
 ssh2 = { path = "vendor/ssh2" }
+
+# Argon2id at 64 MiB takes seconds unoptimised: keep `tauri dev` and the tests quick.
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3
 
 [profile.release]
 panic = "abort"

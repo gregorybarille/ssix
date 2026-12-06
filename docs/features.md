@@ -287,7 +287,9 @@ Settings → **Backups** keeps ZIP copies of `~/.ssix` in `~/.ssix/backups`:
 `data.json` (connections, credentials, settings), `secrets.json`
 (passwords, passphrases and inline keys) and `known_hosts`. Unlike Git
 Sync, a backup holds the secrets, so archives are created readable only by
-you (0600, in a 0700 folder) and never leave the machine.
+you (0600, in a 0700 folder) and never leave the machine. The secrets stay encrypted in
+the archive as they are on disk; restoring them on another computer needs
+the master password they were saved under (see [secrets.md](secrets.md#backups)).
 
 - **Back up automatically** (on by default) checks a minute after launch
   and then every ten minutes, and takes a backup once the chosen
@@ -296,7 +298,8 @@ you (0600, in a 0700 folder) and never leave the machine.
   dated further in the future than that frequency (taken while the clock was
   ahead) is not counted.
 - **Automatic backups kept** (default 10) prunes the oldest automatic
-  backups. Manual and "before restore" backups stay until you delete them.
+  backups. Manual, "before restore" and "before forget" backups stay until you
+  delete them.
 - **Back up now** takes a manual backup.
 - **Restore** first shows what it would change, beside the list: connections,
   credentials, scripts and snippets that come back, go or change (field by

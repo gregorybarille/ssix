@@ -13,4 +13,14 @@ known_hosts_added: Array<string>,
 /**
  * And of those it removes.
  */
-known_hosts_removed: Array<string>, };
+known_hosts_removed: Array<string>, 
+/**
+ * The backup's secrets are sealed with a keychain key this machine does
+ * not have: a restore keeps the secrets saved now.
+ */
+secrets_unreadable: boolean, 
+/**
+ * The backup's secrets are sealed with another master password, which a
+ * restore needs (or it keeps the secrets saved now).
+ */
+secrets_need_password: boolean, };

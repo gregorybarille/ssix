@@ -211,6 +211,18 @@ export const sel = {
 
   // Settings panel
   settingsPanel: '[data-testid="settings-panel"]',
+  secretsStore: '[data-testid="secrets-store"]',
+  secretsUnlock: '[data-testid="secrets-unlock"]',
+  secretsMasterPassword: '[data-testid="secrets-master-password"]',
+  secretsUseKeychain: '[data-testid="secrets-use-keychain"]',
+  secretsForget: '[data-testid="secrets-forget"]',
+  masterPasswordDialog: '[data-testid="master-password-dialog"]',
+  masterPasswordInput: '[data-testid="master-password-password"]',
+  masterPasswordConfirm: '[data-testid="master-password-confirm"]',
+  masterPasswordSubmit: '[data-testid="master-password-submit"]',
+  masterPasswordError: '[data-testid="master-password-password-error"]',
+  masterPasswordConfirmError: '[data-testid="master-password-confirm-error"]',
+  secretsUnlockDialog: '[data-testid="secrets-unlock-dialog"]',
   settingsGitSyncRepoPath: '[data-testid="settings-git-sync-repo-path"]',
   settingsSavedStatus: '[data-testid="settings-saved-status"]',
 
