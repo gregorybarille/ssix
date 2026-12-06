@@ -462,6 +462,15 @@ pub struct AppSettings {
     /// View ids the sidebar shows no button for. Their place in the order is kept.
     #[serde(default)]
     pub sidebar_hidden: Vec<String>,
+    /// Files view: list names that start with a dot.
+    #[serde(default = "default_true")]
+    pub files_show_hidden: bool,
+    /// Files view: the column rows are sorted by, one of `FILES_SORTS`.
+    #[serde(default = "default_files_sort")]
+    pub files_sort: String,
+    /// Files view: sort from the largest, newest or last name first.
+    #[serde(default)]
+    pub files_sort_descending: bool,
 }
 
 fn default_font_size() -> u8 {
@@ -482,6 +491,8 @@ fn default_color_scheme() -> String {
 /// What `save_settings` accepts for the theme, open mode and font size.
 pub const THEMES: [&str; 2] = ["dark", "light"];
 pub const OPEN_MODES: [&str; 3] = ["tab", "split_right", "split_down"];
+/// What the Files view can sort by.
+pub const FILES_SORTS: [&str; 3] = ["name", "size", "modified"];
 pub const FONT_SIZES: std::ops::RangeInclusive<u8> = 8..=32;
 /// What `save_settings` accepts for the reconnect and backup numbers.
 pub const RECONNECT_ATTEMPTS: std::ops::RangeInclusive<u8> = 1..=20;
@@ -501,6 +512,9 @@ pub const LIST_LAYOUTS: [&str; 3] = ["list", "tile", "tags"];
 pub const CONNECTION_LAYOUTS: [&str; 4] = ["list", "tile", "tags", "folders"];
 fn default_open_mode() -> String {
     "tab".to_string()
+}
+fn default_files_sort() -> String {
+    "name".to_string()
 }
 fn default_git_remote() -> String {
     "origin".to_string()
@@ -543,6 +557,7 @@ impl AppSettings {
         reset(&mut self.tunnel_layout, &LIST_LAYOUTS, default_layout);
         reset(&mut self.theme, &THEMES, default_theme);
         reset(&mut self.default_open_mode, &OPEN_MODES, default_open_mode);
+        reset(&mut self.files_sort, &FILES_SORTS, default_files_sort);
         use crate::commands::git_sync::{validate_git_branch, validate_git_remote};
         use crate::commands::settings::{validate_keepalive_interval, validate_session_log_dir};
         let defaults = Self::default();
@@ -657,6 +672,9 @@ impl Default for AppSettings {
             sidebar_bottom: Vec::new(),
             update_check: true,
             sidebar_hidden: Vec::new(),
+            files_show_hidden: true,
+            files_sort: default_files_sort(),
+            files_sort_descending: false,
         }
     }
 }
@@ -1476,6 +1494,21 @@ mod tests {
             ("dark", "tab", 14)
         );
         assert!(!settings.reset_unknown_choices());
+    }
+
+    #[test]
+    fn a_stored_files_sort_the_app_has_not_is_reset_on_load() {
+        let mut settings = AppSettings {
+            files_sort: "type".to_string(),
+            ..AppSettings::default()
+        };
+        assert!(settings.reset_unknown_choices());
+        assert_eq!(settings.files_sort, "name");
+        // An older data.json has none of the Files keys: hidden files stay shown.
+        let old: AppSettings = serde_json::from_str("{}").unwrap();
+        assert!(old.files_show_hidden);
+        assert_eq!(old.files_sort, "name");
+        assert!(!old.files_sort_descending);
     }
 
     #[test]

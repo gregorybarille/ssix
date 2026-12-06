@@ -46,6 +46,9 @@ const DEFAULT_SETTINGS: AppSettings = {
   sidebar_bottom: [],
   update_check: true,
   sidebar_hidden: [],
+  files_show_hidden: true,
+  files_sort: "name",
+  files_sort_descending: false,
 };
 
 const SETTINGS_NOT_LOADED =

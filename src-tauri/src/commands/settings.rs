@@ -1,8 +1,8 @@
 use crate::commands::blocking;
 use crate::commands::git_sync::{validate_git_branch, validate_git_remote};
 use crate::models::{
-    AppSettings, BACKUP_INTERVAL_HOURS, BACKUP_KEEP, FONT_SIZES, OPEN_MODES, RECONNECT_ATTEMPTS,
-    THEMES,
+    AppSettings, BACKUP_INTERVAL_HOURS, BACKUP_KEEP, FILES_SORTS, FONT_SIZES, OPEN_MODES,
+    RECONNECT_ATTEMPTS, THEMES,
 };
 use crate::storage::{load_data, with_data_mut};
 
@@ -104,6 +104,9 @@ fn check_settings(settings: &AppSettings) -> Result<(), String> {
     }
     if !OPEN_MODES.contains(&settings.default_open_mode.as_str()) {
         return Err("Default open mode must be tab, split_right or split_down".to_string());
+    }
+    if !FILES_SORTS.contains(&settings.files_sort.as_str()) {
+        return Err("Files can be sorted by name, size or modified".to_string());
     }
     settings.check_layouts()?;
     settings.check_sidebar_order()?;
@@ -287,6 +290,10 @@ mod tests {
                     default_open_mode: "window".into(),
                     ..AppSettings::default()
                 },
+                AppSettings {
+                    files_sort: "type".into(),
+                    ..AppSettings::default()
+                },
             ] {
                 assert!(save_settings_sync(s, None).is_err());
             }
@@ -294,6 +301,7 @@ mod tests {
                 font_size: 20,
                 theme: "light".into(),
                 default_open_mode: "split_down".into(),
+                files_sort: "modified".into(),
                 ..AppSettings::default()
             })
             .is_ok());

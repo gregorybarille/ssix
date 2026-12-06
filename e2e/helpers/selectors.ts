@@ -410,6 +410,10 @@ export const sel = {
   filesChmod: (side: "local" | "remote") => `[data-testid="files-chmod-${side}"]`,
   filesDelete: (side: "local" | "remote") => `[data-testid="files-delete-${side}"]`,
   filesTransfer: (side: "local" | "remote") => `[data-testid="files-transfer-${side}"]`,
+  filesFilter: (side: "local" | "remote") => `[data-testid="files-filter-${side}"]`,
+  filesHidden: (side: "local" | "remote") => `[data-testid="files-hidden-${side}"]`,
+  filesSort: (column: "name" | "size" | "modified", side: "local" | "remote") =>
+    `[data-testid="files-sort-${column}-${side}"]`,
   fileRow: (side: "local" | "remote", name: string) =>
     `[data-testid="files-pane-${side}"] [data-testid="file-row"][data-name="${name}"]`,
   filesEdit: '[data-testid="files-edit"]',
