@@ -3,6 +3,7 @@ import { Settings, Minus, Square, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { detectPlatform, type Platform } from "@/lib/platform";
 import logoUrl from "../../src-tauri/icons/source/ssix-small.svg";
+import { useUpdateStore } from "@/store/useUpdateStore";
 
 interface TitleBarProps {
   onSettings: () => void;
@@ -16,6 +17,7 @@ export function TitleBar({ onSettings, settingsActive }: TitleBarProps) {
   // onResized on Windows/Linux until something else triggered a re-render.
   const [platform] = useState<Platform>(() => detectPlatform());
   const [maximized, setMaximized] = useState(false);
+  const updateNewer = useUpdateStore((state) => state.result?.newer ?? false);
 
   useEffect(() => {
     if (platform === "macos") return;
@@ -116,12 +118,12 @@ export function TitleBar({ onSettings, settingsActive }: TitleBarProps) {
 
       <button
         onClick={onSettings}
-        title="Settings"
-        aria-label="Settings"
+        title={updateNewer ? "Settings: an update is available" : "Settings"}
+        aria-label={updateNewer ? "Settings, update available" : "Settings"}
         aria-pressed={settingsActive}
         data-testid="nav-settings"
         className={cn(
-          "h-7 w-7 rounded-md flex items-center justify-center transition-colors",
+          "relative h-7 w-7 rounded-md flex items-center justify-center transition-colors",
           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-card",
           platform === "macos" ? "mr-2" : "mr-1",
           settingsActive
@@ -130,6 +132,13 @@ export function TitleBar({ onSettings, settingsActive }: TitleBarProps) {
         )}
       >
         <Settings className="h-4 w-4" aria-hidden="true" />
+        {updateNewer && (
+          <span
+            aria-hidden="true"
+            className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-primary"
+            data-testid="nav-settings-update-dot"
+          />
+        )}
       </button>
 
       {/* Windows/Linux: window control buttons */}

@@ -194,12 +194,7 @@ export function SettingsPanel({ settings, onSave, onPreview }: SettingsPanelProp
 
   return (
     <div className="space-y-6 p-6" data-testid="settings-panel">
-      <div>
-        <h2 className="text-lg font-semibold">Settings</h2>
-        <p className="text-sm text-muted-foreground mt-1">
-          Customize the appearance of SSIX
-        </p>
-      </div>
+      <h2 className="text-lg font-semibold">Settings</h2>
       <Separator />
 
       <AppearanceSection {...section} />
@@ -220,7 +215,7 @@ export function SettingsPanel({ settings, onSave, onPreview }: SettingsPanelProp
 
       <Separator />
 
-      <AboutSection />
+      <AboutSection {...section} />
 
       {/*
         P2-A11: announce save success to screen readers. role=status

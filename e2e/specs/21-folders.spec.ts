@@ -33,6 +33,7 @@ import {
   waitForGone,
   waitForTerminalContains,
   rowAction,
+  reveal,
 } from "../helpers/flows.js";
 import { sel } from "../helpers/selectors.js";
 
@@ -151,9 +152,7 @@ async function chooseMenuItem(selector: string): Promise<void> {
 
 /** Type a path into a folder field that may sit below the fold of the form. */
 async function fillFolderField(path: string): Promise<void> {
-  const field = await browser.$(sel.connectionFormFolder);
-  await field.waitForExist({ timeout: 10_000 });
-  await field.scrollIntoView({ block: "center" });
+  await reveal(sel.connectionFormFolder);
   await fill(sel.connectionFormFolder, path);
 }
 

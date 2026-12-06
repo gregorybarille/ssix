@@ -78,7 +78,8 @@ export function SessionOptions({ advanced, onChange }: ConnectionFormSectionProp
           data-testid="connection-form-keepalive"
         />
       </div>
-      <div className="grid grid-cols-2 gap-3">
+      {/* Stacked: two separate settings, not two parts of one value. */}
+      <div className="space-y-4">
         <OverrideSelect
           id="auto_reconnect"
           label="Auto-reconnect"

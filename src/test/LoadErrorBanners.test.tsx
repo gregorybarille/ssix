@@ -39,6 +39,8 @@ const settings: AppSettings = {
   session_log_enabled: false,
   sidebar_top: [],
   sidebar_bottom: [],
+  update_check: true,
+  sidebar_hidden: [],
 };
 
 const LOAD_ERROR = "/home/u/.ssix/data.json is not valid SSIX data: expected value at line 1";

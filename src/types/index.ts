@@ -357,6 +357,10 @@ export interface AppSettings {
   sidebar_top: string[];
   /** View ids of the sidebar's bottom group, in order. */
   sidebar_bottom: string[];
+  /** Ask GitHub for a newer stable release when the app starts. */
+  update_check: boolean;
+  /** View ids the sidebar shows no button for; their place in the order is kept. */
+  sidebar_hidden: string[];
 }
 
 export type BackupReason = "manual" | "automatic" | "before_restore";
@@ -575,6 +579,42 @@ export interface RestoreDiff {
   secrets_changed: string[];
   known_hosts_added: string[];
   known_hosts_removed: string[];
+}
+
+/** `check_for_update`: the latest stable release on GitHub, against this build. */
+export interface UpdateCheck {
+  current: string;
+  latest: string;
+  newer: boolean;
+  /** The release's page on GitHub, never anywhere else. */
+  url: string;
+  notes: string;
+}
+
+/** How "Test" in the connection form signs in: a saved credential or what the form's tab holds. */
+export type TestAuth =
+  | { type: "credential"; credential_id: string }
+  | { type: "password"; username: string; password: string }
+  | { type: "key"; username: string; key_path: string; passphrase?: string };
+
+export interface TestJumpHost {
+  host: string;
+  port: number;
+  credential_id: string;
+}
+
+/** `ssh_test_connection`'s input: the server signed in to, and how it is reached. */
+export interface TestConnectionInput {
+  host: string;
+  port: number;
+  auth: TestAuth;
+  jump_host?: TestJumpHost;
+  proxy_command?: string;
+  host_key_alias?: string;
+}
+
+export interface TestConnectionResult {
+  elapsed_ms: number;
 }
 
 export interface ScpResult {

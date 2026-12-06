@@ -4,6 +4,7 @@ import App from "@/App";
 import type { ForwardSession } from "@/components/PortForwardsView";
 import { usePortForwardsStore } from "@/store/usePortForwardsStore";
 import { useSettingsStore } from "@/store/useSettingsStore";
+import { useUpdateStore } from "@/store/useUpdateStore";
 import { useViewStore } from "@/store/useViewStore";
 import type { SettingsSaveFailure } from "@/components/Sidebar";
 
@@ -43,6 +44,24 @@ describe("App renders", () => {
 
     act(() => usePortForwardsStore.setState({ sessions: [forward("a", 1024), forward("b")] }));
     expect(sidebar.forwardCount).toBe(2);
+  });
+
+  it("checks for updates once settings load, only when they say so", () => {
+    const check = vi.fn(async () => {});
+    const realCheck = useUpdateStore.getState().check;
+    useUpdateStore.setState({ check });
+    const initial = useSettingsStore.getState();
+    act(() => useSettingsStore.setState({ loaded: false }));
+    const { unmount } = render(<App />);
+    expect(check).not.toHaveBeenCalled();
+    act(() => useSettingsStore.setState({ loaded: true, settings: { ...initial.settings, update_check: false } }));
+    expect(check).not.toHaveBeenCalled();
+    act(() => useSettingsStore.setState({ settings: { ...initial.settings, update_check: true } }));
+    act(() => useSettingsStore.setState({ settings: { ...initial.settings, update_check: true, font_size: 15 } }));
+    expect(check).toHaveBeenCalledTimes(1);
+    unmount();
+    act(() => useSettingsStore.setState({ loaded: initial.loaded, settings: initial.settings }));
+    useUpdateStore.setState({ check: realCheck });
   });
 
   it("says in every view that settings changes are not saved while they failed to load", () => {

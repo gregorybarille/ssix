@@ -205,7 +205,7 @@ export function BulkScpDialog({
             value={localPath}
             onChange={setLocalPath}
             error={localPathError}
-            hint={
+            note={
               mode === "upload"
                 ? "The same file or directory is sent to every host."
                 : "Each download is saved as <basename>-<connection-name> inside this directory."
@@ -296,7 +296,7 @@ export function BulkScpDialog({
           )}
         </div>
 
-        <DialogFooter className="gap-2 sm:[&>button]:min-w-28">
+        <DialogFooter>
           <Button
             type="button"
             variant="outline"

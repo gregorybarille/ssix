@@ -31,6 +31,7 @@ export const sel = {
   // The sidebar's two reorderable groups, and what a drag of one of their buttons shows.
   sidebarGroup: (group: "top" | "bottom") => `[data-testid="sidebar-${group}"]`,
   sidebarDragChip: '[data-testid="sidebar-drag-chip"]',
+  settingsSidebarShow: (view: string) => `[data-testid="sidebar-show-${view.replace("_", "-")}"]`,
   sidebarMenuItem: (name: string) => `//*[@role="menuitem"][normalize-space()="${name}"]`,
   contextMenu: '[role="menu"]',
   screenshotToast: '[data-testid="screenshot-toast"]',
@@ -108,6 +109,9 @@ export const sel = {
   connectionFormExtraArgsError: '[data-testid="connection-form-extra-args-error"]',
   connectionFormSubmit: '[data-testid="connection-form-submit"]',
   connectionFormCancel: '[data-testid="connection-form-cancel"]',
+  connectionFormAdvancedToggle: '[data-testid="conn-advanced-options-toggle"]',
+  connectionFormTest: '[data-testid="connection-form-test"]',
+  connectionFormTestResult: '[data-testid="connection-form-test-result"]',
 
   // Credential list / form
   credentialList: '[data-testid="credential-grid"], [data-testid="credential-list-rows"]',
@@ -216,6 +220,9 @@ export const sel = {
   // Settings → About. License rows carry `data-name`.
   settingsAbout: '[data-testid="settings-about"]',
   aboutVersion: '[data-testid="about-version"]',
+  aboutCheckUpdates: '[data-testid="about-check-updates"]',
+  aboutUpdateStatus: '[data-testid="about-update-status"]',
+  settingsUpdateCheck: '[data-testid="settings-update-check"]',
   aboutAuthor: '[data-testid="about-author"]',
   aboutRepositoryLink: '[data-testid="about-repository-link"]',
   aboutLicenseLink: '[data-testid="about-license-link"]',

@@ -225,7 +225,8 @@ function DialogFooter({
     <div
       data-slot="dialog-footer"
       className={cn(
-        "flex flex-col-reverse gap-2 sm:flex-row sm:justify-end",
+        // Every footer button has the same minimum width, so Cancel and Save line up across forms.
+        "flex flex-col-reverse gap-2 sm:flex-row sm:justify-end sm:[&>button]:min-w-28",
         className,
       )}
       {...props}

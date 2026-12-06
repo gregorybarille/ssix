@@ -97,10 +97,17 @@ A whole-repo audit never comes back empty: it samples the code and fills its rep
 6. Before merging: CI green on the pull request, with the live SSH tests, E2E and Windows jobs. These cannot run on a machine without Docker, and they have caught regressions the local suites passed.
 7. The PR says which fixes were not verified in a running app.
 
+## Versions and releases
+
+- **The repo carries the real version.** `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock` hold the last released version, which Settings › About shows. A release bumps all five in the commit that renames "Unreleased" in `CHANGELOG.md`; the release workflow refuses a tag that differs from them.
+- **Semantic Versioning, decided from "Unreleased".** Only "Fixed" lines → patch; any "Added" or "Changed" line → minor; a change that breaks stored data (`data.json`, backups) or an exported format → major. When asked to release a given number, compute the bump from "Unreleased" first and say so if the number asked for does not match, before tagging.
+
 ## Key Conventions
 
 - **UI primitives**: Always use shared components (`<Input>`, `<NumberInput>`, `<Button>`, `<Checkbox>`, `<PasswordInput>`, `<RadioGroup>`, `<ConfirmDialog>`, `<ContextMenu>`, `<ErrorBanner>`, `<Tooltip>`) — never hand-roll
 - **Accessibility**: Every icon-only button needs `aria-label`; decorative icons need `aria-hidden="true"`; every dialog needs `<DialogDescription>`; required fields need `aria-required="true"`
+- **Button rows**: buttons side by side use one size and `min-w-28` (`DialogFooter` sets it for footers); never size a row's buttons one by one
+- **Side by side fields**: only two parts of one value (Host + Port, Font + Font size); separate settings are stacked
 - **Field help**: the explanation of a form field goes behind the `?` of `<FieldLabel help helpId>` (`src/components/ui/field-help.tsx`), not in a paragraph under the field; only an error or a warning about the value typed shows under it. A long form groups its fields with `<FormSection>`. Placeholders use `placeholder:text-placeholder`
 - **Styling**: Use `text-muted-foreground-soft` for tertiary metadata (not `/70` opacity blends); use `text-destructive` for error text (never `--destructive` or hex)
 - **Forms**: Mount `<ConnectionForm>` / `<CredentialForm>` once, in their view; they open as the right-hand side panel beside the list; use `useUnsavedChangesGuard`; on success close directly (not through `requestClose`), so the save never asks; submit `useActionState` actions with `onSubmit={submitWithoutReset(action)}` (`src/lib/formSubmit.ts`), never `<form action>` (its automatic reset puts Radix Select/Checkbox/RadioGroup back to their initial value after a refused save); keep inline field errors in `useFieldErrors`

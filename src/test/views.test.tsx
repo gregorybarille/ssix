@@ -69,19 +69,20 @@ describe("Sidebar from the view table", () => {
   it("keeps the buttons in place, with a new main view after the existing ones", () => {
     render(<Sidebar active="connections" onNavigate={vi.fn()} terminalCount={1} />);
     const fixed = [
+      "nav-terminals",
       "nav-connections",
       "nav-files",
-      "nav-snippets",
       "nav-forwards",
       "nav-scripts",
-      "nav-terminals",
+      "nav-snippets",
       "nav-credentials",
       "nav-logs",
       "nav-git-sync",
     ];
     const ids = buttonIds();
     expect(ids.filter((id) => fixed.includes(id ?? ""))).toEqual(fixed);
-    expect(ids.indexOf("nav-probe-view")).toBe(ids.indexOf("nav-terminals") - 1);
+    // The end of the top group: after Scripts, before the bottom group's Snippets.
+    expect(ids.indexOf("nav-probe-view")).toBe(ids.indexOf("nav-scripts") + 1);
   });
 
   it("gives Settings no sidebar button: it lives in the title bar", () => {

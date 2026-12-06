@@ -44,6 +44,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   session_log_enabled: false,
   sidebar_top: [],
   sidebar_bottom: [],
+  update_check: true,
+  sidebar_hidden: [],
 };
 
 export const SETTINGS_NOT_LOADED =

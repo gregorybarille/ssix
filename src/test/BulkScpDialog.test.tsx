@@ -162,3 +162,18 @@ describe("BulkScpDialog host key", () => {
     });
   });
 });
+
+describe("BulkScpDialog paths", () => {
+  it("says in sight where each download lands, and describes the field with it", async () => {
+    render(<BulkScpDialog open onOpenChange={vi.fn()} connections={[host("a")]} groupLabel="prod" />);
+    const tab = screen.getByTestId("bulk-scp-mode-download");
+    fireEvent.mouseDown(tab, { button: 0 });
+    fireEvent.click(tab);
+    const note = await screen.findByText(/saved as <basename>-<connection-name>/);
+    expect(note).not.toHaveClass("sr-only");
+    expect(screen.getByTestId("bulk-scp-local-path")).toHaveAccessibleDescription(
+      /saved as <basename>-<connection-name>/,
+    );
+  });
+});
+

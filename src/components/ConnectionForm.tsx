@@ -9,12 +9,17 @@ import {
   Credential,
   ConnectionType,
   OPEN_COLORS,
+  TestAuth,
+  TestConnectionInput,
+  TestConnectionResult,
 } from "@/types";
+import { invoke } from "@/lib/tauri";
+import { ConnectError } from "./HostKeyChanged";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { PasswordInput } from "./ui/password-input";
 import { Label } from "./ui/label";
-import { FieldHelp, FieldLabel, FormSection } from "./ui/field-help";
+import { FieldHelp, FieldLabel, FormFold, FormSection } from "./ui/field-help";
 import {
   Dialog,
   DialogContent,
@@ -158,6 +163,29 @@ const DEFAULT_PORT_INPUTS: PortInputs = {
  * connection, or the saved connection's values when editing / cloning.
  * Pure, so the init effect and the unsaved-changes baseline share it.
  */
+/**
+ * Whether a connection uses anything in the "Advanced options" fold, so the
+ * form opens it to show what is set. A new connection uses nothing.
+ */
+function usesAdvancedOptions(form: ConnectionDraft, advanced: ConnectionAdvanced): boolean {
+  const formSet =
+    (form.tags?.length ?? 0) > 0 ||
+    !!form.color ||
+    !!form.extra_args ||
+    !!form.proxy_command ||
+    !!form.login_command ||
+    !!form.remote_path ||
+    (form.verbosity ?? 0) > 0;
+  const advancedSet = Object.entries(advanced).some(
+    ([key, value]) =>
+      value !== undefined &&
+      value !== null &&
+      value !== "" &&
+      value !== DEFAULT_CONNECTION_ADVANCED[key as keyof ConnectionAdvanced],
+  );
+  return formSet || advancedSet;
+}
+
 function initialFormState(
   connection: Connection | null | undefined,
   isClone: boolean,
@@ -308,6 +336,7 @@ export function ConnectionForm({
   // The per-connection options the section files under `connection-form/`
   // edit; carried as one object through load, dirty-tracking and submit.
   const [advanced, setAdvanced] = useState<ConnectionAdvanced>(DEFAULT_CONNECTION_ADVANCED);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const updateAdvanced = (partial: Partial<ConnectionAdvanced>) =>
     setAdvanced((current) => ({ ...current, ...partial }));
   const firstFieldRef = useRef<HTMLInputElement | null>(null);
@@ -363,6 +392,7 @@ export function ConnectionForm({
     setConnectionType(init.connectionType);
     setAuthMethod(init.authMethod);
     setAdvanced(init.advanced);
+    setAdvancedOpen(usesAdvancedOptions(init.form, init.advanced));
     setPortErrors({});
     setFieldErrors({});
     setInlineUsername(EMPTY_INLINE.inlineUsername);
@@ -454,7 +484,10 @@ export function ConnectionForm({
    * credential must be picked, and an inline one must pass the same checks
    * as the credential form.
    */
-  const authFieldErrors = (credentialId: string | undefined): Partial<Record<FieldKey, string>> => {
+  const authFieldErrors = (
+    credentialId: string | undefined,
+    purpose: CheckPurpose,
+  ): Partial<Record<FieldKey, string>> => {
     if (authMethod === "credential") {
       if (credentialId) return {};
       return {
@@ -466,7 +499,7 @@ export function ConnectionForm({
     }
     const inline = credentialFieldErrors(
       {
-        name: saveCredential ? inlineCredentialName : null,
+        name: saveCredential && purpose === "save" ? inlineCredentialName : null,
         username: inlineUsername,
         type: authMethod,
         password: inlinePassword,
@@ -487,14 +520,16 @@ export function ConnectionForm({
    * `fieldErrors`) stay in plain state — per AGENTS.md / migration plan.
    */
   type SubmitState = { error: string | null };
+  type CheckPurpose = "save" | "test";
   const initialSubmitState: SubmitState = { error: null };
   const opening = open ? `${connection?.id ?? ""}${isClone ? ":clone" : ""}` : null;
   const beginSubmit = useOpeningCheck(opening);
   const formRef = useRef<HTMLFormElement>(null);
-  const [submitState, submitAction, isSubmitting] = useActionState<SubmitState>(
-    async () => {
-      const stillOpen = beginSubmit();
-      try {
+  /**
+   * The form's checks, shared by Save and Test: errors go under their fields
+   * and the call throws. A test saves nothing, so it skips the names.
+   */
+  const checkForm = (purpose: CheckPurpose) => {
         // Validate every port input that is relevant for the active
         // connection type. Empty is allowed for `local_port` only when
         // we're not in port_forward mode (the kind-specific check
@@ -535,14 +570,17 @@ export function ConnectionForm({
         // (which still reads from the closure) by reassigning via setForm
         // and using formWithPorts locally.
         // (We don't await the state update — the local copy is enough.)
-        setForm(formWithPorts);
+        // A test leaves the form as typed, so its result is not cleared as an edit.
+        if (purpose === "save") setForm(formWithPorts);
 
         // Every required field is checked before anything is saved, so the
         // inline credential below is only created for a connection that
         // passes the form's checks. All problems are collected so the user
         // sees them at once instead of one-at-a-time throw cycling.
         const newFieldErrors: Partial<Record<FieldKey, string>> = {};
-        if (!formWithPorts.name.trim()) {
+        if (purpose === "test") {
+          // Nothing is saved: the name can wait.
+        } else if (!formWithPorts.name.trim()) {
           newFieldErrors.name = "Connection name is required";
         } else {
           // A clone is a new connection, so the one it copies holds its name too.
@@ -569,7 +607,7 @@ export function ConnectionForm({
           newFieldErrors.gateway_credential_id = `${terms.hopCredential} is required`;
         }
         if (needsTargetAuth) {
-          Object.assign(newFieldErrors, authFieldErrors(formWithPorts.credential_id));
+          Object.assign(newFieldErrors, authFieldErrors(formWithPorts.credential_id, purpose));
         }
         const listensLocally =
           connectionType === "port_forward" || connectionType === "dynamic_forward";
@@ -590,6 +628,14 @@ export function ConnectionForm({
           setFieldErrors(newFieldErrors);
           throw new Error("Please fix the highlighted fields");
         }
+        return { formWithPorts, hostKeyAlias, parsedFolder };
+  };
+
+  const [submitState, submitAction, isSubmitting] = useActionState<SubmitState>(
+    async () => {
+      const stillOpen = beginSubmit();
+      try {
+        const { formWithPorts, hostKeyAlias, parsedFolder } = checkForm("save");
 
         // A forward has no target credential.
         let credentialId = needsTargetAuth ? formWithPorts.credential_id : undefined;
@@ -713,6 +759,84 @@ export function ConnectionForm({
 
   const visibleError = useOpeningError(opening, submitState);
   useRevealFirstError(formRef, submitState);
+
+  // "Test": sign in with what the form holds, then disconnect; nothing is saved.
+  type TestState = { error: string | null; elapsedMs?: number };
+  const [testState, setTestState] = useState<TestState>({ error: null });
+  // The test running for this opening, if any: one left from before is not.
+  const [testRun, setTestRun] = useState<object | null>(null);
+  const isTesting = testRun !== null;
+  // A result speaks for the values tested: any edit, or another opening, clears it.
+  useEffect(() => setTestState({ error: null }), [opening, currentSnapshot]);
+  useEffect(() => setTestRun(null), [opening]);
+  const snapshotRef = useRef(currentSnapshot);
+  snapshotRef.current = currentSnapshot;
+  useRevealFirstError(formRef, testState);
+  const runTest = async () => {
+    const stillOpen = beginSubmit();
+    setTestState({ error: null });
+    let input: TestConnectionInput;
+    try {
+      input = testInput(checkForm("test").formWithPorts);
+    } catch (err) {
+      setTestState({ error: errorMessage(err) });
+      return;
+    }
+    const run = {};
+    setTestRun(run);
+    const tested = snapshotRef.current;
+    // Shown only for the values tested, in the opening tested.
+    const current = () => stillOpen() && snapshotRef.current === tested;
+    try {
+      const result = await invoke<TestConnectionResult>("ssh_test_connection", { input });
+      if (current()) setTestState({ error: null, elapsedMs: result.elapsed_ms });
+    } catch (err) {
+      if (current()) setTestState({ error: errorMessage(err) });
+    } finally {
+      setTestRun((now) => (now === run ? null : now));
+    }
+  };
+  /** The server a test signs in to, as a session of this kind would. */
+  const testInput = (f: ConnectionDraft): TestConnectionInput => {
+    const route = {
+      proxy_command: f.proxy_command?.trim() || undefined,
+      host_key_alias: trimLikeRust(advanced.host_key_alias ?? "") || undefined,
+    };
+    // A forward signs in to its SSH server only, with that server's credential.
+    if (isForwardType(connectionType)) {
+      return {
+        host: f.gateway_host ?? "",
+        port: f.gateway_port ?? 22,
+        auth: { type: "credential", credential_id: f.gateway_credential_id ?? "" },
+        ...route,
+      };
+    }
+    const auth: TestAuth =
+      authMethod === "credential"
+        ? { type: "credential", credential_id: f.credential_id ?? "" }
+        : authMethod === "password"
+          ? { type: "password", username: inlineUsername, password: inlinePassword }
+          : {
+              type: "key",
+              username: inlineUsername,
+              key_path: inlineKeyPath,
+              passphrase: inlinePassphrase || undefined,
+            };
+    if (connectionType === "jump_shell") {
+      return {
+        host: f.destination_host ?? "",
+        port: f.destination_port ?? 22,
+        auth,
+        jump_host: {
+          host: f.gateway_host ?? "",
+          port: f.gateway_port ?? 22,
+          credential_id: f.gateway_credential_id ?? "",
+        },
+        ...route,
+      };
+    }
+    return { host: f.host ?? "", port: f.port ?? 22, auth, ...route };
+  };
 
   const title = isClone
     ? "Clone Connection"
@@ -1205,6 +1329,12 @@ export function ConnectionForm({
         </div>
       )}
 
+      <FormFold
+        id="conn-advanced-options"
+        title="Advanced options"
+        open={advancedOpen}
+        onOpenChange={setAdvancedOpen}
+      >
       <FormSection id="conn-organize-heading" title="Organize">
       <div className="space-y-2">
         <Label htmlFor="tags">Tags</Label>
@@ -1276,7 +1406,7 @@ export function ConnectionForm({
       </div>
       </FormSection>
 
-      <FormSection id="conn-advanced-heading" title="Advanced">
+      <FormSection id="conn-advanced-heading" title="SSH">
 
       <div className="space-y-2">
         <FieldLabel
@@ -1481,6 +1611,7 @@ export function ConnectionForm({
       {/* Keyed like the tags: a refused keepalive text belongs to this opening. */}
       <SessionOptions key={opening} advanced={advanced} onChange={updateAdvanced} />
       <TerminalOptions advanced={advanced} onChange={updateAdvanced} />
+      </FormFold>
 
     </>
   );
@@ -1499,7 +1630,34 @@ export function ConnectionForm({
           {visibleError}
         </p>
       )}
-      <DialogFooter className="px-6 py-3 border-t bg-background shrink-0 gap-2 sm:[&>button]:min-w-28">
+      {(testState.error || testState.elapsedMs !== undefined) && (
+        <p
+          role={testState.error ? "alert" : "status"}
+          className={cn(
+            "px-6 pt-3 text-sm",
+            testState.error ? "text-destructive" : "text-muted-foreground",
+          )}
+          data-testid="connection-form-test-result"
+          data-outcome={testState.error ? "error" : "ok"}
+        >
+          {testState.error ? (
+            <ConnectError error={testState.error} testId="connection-form-trust-host-key" />
+          ) : (
+            `Connected in ${((testState.elapsedMs ?? 0) / 1000).toFixed(1)} s, then disconnected.`
+          )}
+        </p>
+      )}
+      <DialogFooter className="px-6 py-3 border-t bg-background shrink-0">
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => void runTest()}
+          disabled={isSubmitting || isTesting}
+          aria-busy={isTesting}
+          data-testid="connection-form-test"
+        >
+          {isTesting ? "Testing..." : "Test"}
+        </Button>
         <Button
           type="button"
           variant="outline"

@@ -1,6 +1,6 @@
-import { Label } from "../ui/label";
 import { Switch } from "../ui/switch";
 import type { SettingsSectionProps } from "./section";
+import { FieldLabel } from "../ui/field-help";
 
 /** Terminal behaviour. The terminal-ux stream (roadmap) adds its options here. */
 export function TerminalSection({ form, applySettings }: SettingsSectionProps) {
@@ -22,15 +22,14 @@ export function TerminalSection({ form, applySettings }: SettingsSectionProps) {
       */}
       <div className="flex items-start justify-between gap-4">
         <div className="space-y-1">
-          <Label htmlFor="auto-copy-selection" className="cursor-pointer">
+          <FieldLabel
+            htmlFor="auto-copy-selection"
+            className="cursor-pointer"
+            helpId="auto-copy-selection-description"
+            help="When on, selecting text anywhere in the app, terminals included, copies it immediately. Text in fields you can type in is never copied this way. Off by default — Cmd+C on macOS, or Ctrl+Shift+C in a terminal elsewhere, still copies."
+          >
             Copy selection to clipboard automatically
-          </Label>
-          <p id="auto-copy-selection-description" className="text-xs text-muted-foreground-soft">
-            When on, selecting text anywhere in the app, terminals included,
-            copies it immediately. Text in fields you can type in is never
-            copied this way. Off by default — Cmd+C on macOS, or Ctrl+Shift+C
-            in a terminal elsewhere, still copies.
-          </p>
+          </FieldLabel>
         </div>
         <Switch
           id="auto-copy-selection"

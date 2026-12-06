@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, within, fireEvent } from "@testing-library/react";
 import { ConnectionForm } from "@/components/ConnectionForm";
+import { openAdvancedOptions } from "./connectionForm";
 
 /*
  * Audit-3 follow-up P0#1: the connection-form color picker MUST be
@@ -16,7 +17,7 @@ import { ConnectionForm } from "@/components/ConnectionForm";
  */
 describe("ConnectionForm color picker a11y", () => {
   function renderForm() {
-    return render(
+    const view = render(
       <ConnectionForm
         open
         onOpenChange={vi.fn()}
@@ -24,6 +25,8 @@ describe("ConnectionForm color picker a11y", () => {
         onSubmit={vi.fn().mockResolvedValue(undefined)}
       />,
     );
+    openAdvancedOptions();
+    return view;
   }
 
   it("color section is a radiogroup with a labeled name", () => {

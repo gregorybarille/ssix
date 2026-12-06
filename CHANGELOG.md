@@ -8,6 +8,17 @@ every commit since the release before it.
 
 ### Added
 
+- **SSIX tells you when a new version is out.** It asks GitHub for the latest
+  stable release at start (Settings › About › Check for updates at start) or
+  on **Check now**; a newer one puts a dot on the Settings gear, with its notes
+  and a link to the download page. Nothing is installed by itself.
+- **Hide sidebar buttons** you do not use: **Hide** in a button's right-click
+  menu, or the switches in Settings › Appearance › Sidebar. Connections is
+  always shown.
+- **Test in the connection form.** It signs in with what the form holds,
+  before saving, and disconnects: "Connected in 0.4 s" or why not. A forward
+  tests its SSH server; a server that asks keyboard-interactive questions
+  cannot be tested.
 - **New credential… in the connection form's credential picker.** It opens
   the Password tab with "Save as a named credential" ticked, so a
   credential can be made without leaving the form.
@@ -18,7 +29,18 @@ every commit since the release before it.
 
 ### Changed
 
-- **Forms are easier to read.** The connection form is split into sections (Organize, Advanced, Session, Terminal), and the explanation of an option moved from a paragraph under the field to a **?** beside its label: hover it, or reach it with Tab. A screen reader still hears it with the field. The Tags field lost its hint: its placeholder says how to add one. The snippet form does the same for its `{{variable}}` syntax.
+- **Sidebar order: Terminals first, Snippets above Credentials.** Open
+  terminals show at the top while there are any, and Snippets moved to the
+  bottom group. An order you set yourself is kept.
+- **The connection form shows what a connection needs first.** Folder, tags,
+  color, SSH options, session and terminal overrides are in one **Advanced
+  options** fold, which opens by itself when the connection uses one of them
+  or when a save is refused for a field inside it.
+- **Settings and the other forms explain options behind a ?** too, like the connection form: Sessions, Backups, Git Sync, the terminal copy option, the script interpreter, SCP paths, a generated key's path, a pasted private key and the agent key choice. Warnings stay in sight: a session log holds any secret the remote echoes, Git Sync exports commands as written, and where bulk downloads land. The Settings page lost its outdated subtitle.
+- **Broadcast input is now "Type in both panes"**, shown only on a split tab, where it does something, with a tooltip saying what it does. While on it reads "Typing in 2 of 2 panes".
+- **Buttons in a row have one width**: every dialog footer and the actions of a terminal that failed to connect (Retry, Edit Connection, Dismiss).
+- **Two separate settings no longer share a line**: Auto-reconnect and Session log in the connection form, Frequency and Backups kept in Settings, are stacked. Pairs that are one value (Host and Port, Font and Font size) stay side by side.
+- **Forms are easier to read.** The connection form is split into sections (Organize, SSH, Session, Terminal), and the explanation of an option moved from a paragraph under the field to a **?** beside its label: hover it, or reach it with Tab. A screen reader still hears it with the field. The Tags field lost its hint: its placeholder says how to add one. The snippet form does the same for its `{{variable}}` syntax.
 - **Example text in an empty field is dimmer**, so it no longer reads like a value you typed (dark theme: from 6.8:1 to 4.6:1 against the field, with typed text at 12.6:1). The Tags field has the same look as every other field.
 - **A refused save shows what to fix.** The connection and credential forms
   scroll to the first field that needs fixing and focus it, and the form's
@@ -38,6 +60,8 @@ every commit since the release before it.
 
 ### Fixed
 
+- **Settings › About shows the real version** in every build, not 1.0.0.
+- The arrows of a number field (Keepalive interval, Backups kept) were black on the dark theme. Native controls now follow the theme.
 - A double-click on a connection's Connect button opens one session, not
   two, as a double-click on the row already did.
 - Starting a second SSIX no longer removes an edit-in-place copy that another

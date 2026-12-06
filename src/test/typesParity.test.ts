@@ -36,6 +36,9 @@ import type { GitSyncCommitInput as GenGitSyncCommitInput } from "@/types/genera
 import type { GitSyncDiff as GenGitSyncDiff } from "@/types/generated/GitSyncDiff";
 import type { GitSyncRunInput as GenGitSyncRunInput } from "@/types/generated/GitSyncRunInput";
 import type { GitSyncRunResult as GenGitSyncRunResult } from "@/types/generated/GitSyncRunResult";
+import type { UpdateCheck as GenUpdateCheck } from "@/types/generated/UpdateCheck";
+import type { TestConnectionInput as GenTestConnectionInput } from "@/types/generated/TestConnectionInput";
+import type { TestConnectionResult as GenTestConnectionResult } from "@/types/generated/TestConnectionResult";
 import type { GitSyncSnapshot as GenGitSyncSnapshot } from "@/types/generated/GitSyncSnapshot";
 import type { CredentialSecrets as GenCredentialSecrets } from "@/types/generated/CredentialSecrets";
 import type { Script as GenScript } from "@/types/generated/Script";
@@ -55,6 +58,9 @@ import type {
   Script as HandScript,
   ScriptResult as HandScriptResult,
   Snippet as HandSnippet,
+  UpdateCheck as HandUpdateCheck,
+  TestConnectionInput as HandTestConnectionInput,
+  TestConnectionResult as HandTestConnectionResult,
 } from "@/types";
 
 // Build a fully-populated instance of each generated shape. tsc will
@@ -141,6 +147,8 @@ const genSettings: GenAppSettings = {
   session_log_enabled: false,
   sidebar_top: [],
   sidebar_bottom: [],
+  update_check: true,
+  sidebar_hidden: [],
   session_log_dir: null,
 };
 
@@ -233,6 +241,8 @@ const handSettings: HandAppSettings = {
   session_log_enabled: false,
   sidebar_top: [],
   sidebar_bottom: [],
+  update_check: true,
+  sidebar_hidden: [],
 };
 
 const handScript: HandScript = { id: "id", name: "n", body: "b", platform: "posix", interpreter: "sh -s" };
@@ -360,6 +370,37 @@ describe("Phase 6a — ts-rs parity (Rust models <-> TS index.ts)", () => {
     const handResult = fieldSet(handScriptResult, ["exit_code", "exit_signal"]);
     const resultMissing = [...fieldSet(genScriptResult)].filter((f) => !handResult.has(f));
     expect(resultMissing, `Hand-written ScriptResult is missing: ${resultMissing.join(", ")}`).toEqual([]);
+  });
+
+  it("Update check: the generated and hand-written shapes accept each other", () => {
+    const gen: GenUpdateCheck = { current: "1", latest: "2", newer: true, url: "u", notes: "n" };
+    const hand: HandUpdateCheck = gen;
+    const back: GenUpdateCheck = hand;
+    expect(back).toBe(gen);
+  });
+
+  it("Connection test: the generated and hand-written shapes accept each other", () => {
+    const auths: GenTestConnectionInput["auth"][] = [
+      { type: "credential", credential_id: "c" },
+      { type: "password", username: "u", password: "p" },
+      { type: "key", username: "u", key_path: "k", passphrase: "x" },
+    ];
+    for (const auth of auths) {
+      const gen: GenTestConnectionInput = {
+        host: "h",
+        port: 22,
+        auth,
+        jump_host: { host: "j", port: 22, credential_id: "c" },
+        proxy_command: "p",
+        host_key_alias: "a",
+      };
+      const hand: HandTestConnectionInput = gen;
+      const back: GenTestConnectionInput = hand;
+      expect(back).toBe(gen);
+    }
+    const genResult: GenTestConnectionResult = { elapsed_ms: 1 };
+    const handResult: HandTestConnectionResult = genResult;
+    expect(handResult).toBe(genResult);
   });
 
   it("Git Sync run: the generated and hand-written shapes accept each other", () => {

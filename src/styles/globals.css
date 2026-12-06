@@ -127,6 +127,8 @@
   /* Dark theme — default (no class required) and explicit .dark */
   :root,
   .dark {
+    /* Native parts (number spin buttons, scrollbars, date pickers) drawn for a dark page. */
+    color-scheme: dark;
     /*
      * Dark palette: neutral slate (saturation tuned down from the
      * previous blue-leaning Tailwind defaults). Lightness values are
@@ -199,6 +201,7 @@
 
   /* Light theme */
   .light {
+    color-scheme: light;
     --background: 0 0% 100%;
     --foreground: 222.2 84% 4.9%;
     --card: 0 0% 100%;

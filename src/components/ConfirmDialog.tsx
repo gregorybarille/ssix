@@ -95,7 +95,7 @@ export function ConfirmDialog({
             {error}
           </p>
         )}
-        <DialogFooter className="gap-2 sm:[&>button]:min-w-28">
+        <DialogFooter>
           <Button
             variant="outline"
             autoFocus

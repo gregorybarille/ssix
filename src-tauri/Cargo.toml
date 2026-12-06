@@ -1,6 +1,6 @@
 [package]
 name = "ssix"
-version = "1.0.0"
+version = "1.1.0"
 description = "SSIX SSH Client"
 authors = []
 edition = "2021"
@@ -33,6 +33,10 @@ tauri-plugin-dialog = "2.8"
 dashmap = "6.2"
 zip = { version = "9.1.3", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 sha2 = "0.10"
+# The update check's one HTTPS request (src/commands/update.rs), over the
+# platform's TLS: OpenSSL (already vendored) on Linux, the system's elsewhere.
+ureq = { version = "3", default-features = false, features = ["native-tls"] }
+semver = "1"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

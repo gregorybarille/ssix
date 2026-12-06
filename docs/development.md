@@ -96,15 +96,17 @@ not exist yet, so a re-run never overwrites edited notes.
 "Unreleased" heading to the version and date, add a new empty "Unreleased"
 above it, and update the compare links at the bottom.
 
-The repository stays at `1.0.0` in `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`. Each release build sets both from its tag (`scripts/release-version.mjs`), so a package can upgrade the one before it without an uninstall.
+The repository carries the version of the last release, so Settings › About shows the real number in a dev build too. It is written in `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`; a test (`scripts/release-version.test.mjs`) fails when they disagree or fall behind the last version in `CHANGELOG.md`. Before tagging, set all five to the new version in the same commit as the CHANGELOG heading. The release workflow checks the tag against them (`scripts/release-version.mjs`) and stops when they differ.
+
+The version follows [Semantic Versioning](https://semver.org): only fixes since the last release make a patch (`1.1.0` → `1.1.1`); anything a user can see that is new or changed (an "Added" or "Changed" line) makes a minor (`1.1.0` → `1.2.0`); a change that breaks stored data or a format another tool reads makes a major (`2.0.0`).
 
 Tags are plain numbers, `vMAJOR.MINOR.PATCH`, and each one has to be higher than the last. The script refuses anything else: `rpm` does not accept a `-` in a version, and the `+` it does accept sorts above the final number, so `1.0.2+rc.1` would never upgrade to `1.0.2`. The old betas all installed as `1.0.0`, so a package numbered `1.0.0` would not upgrade them either.
 
 To publish a release, push a Git tag:
 
 ```bash
-git tag v1.0.1
-git push origin v1.0.1
+git tag v1.2.0
+git push origin v1.2.0
 ```
 
 The release workflow can also be started manually from the Actions tab by

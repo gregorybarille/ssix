@@ -10,6 +10,7 @@ import {
 } from "../ui/select";
 import { Switch } from "../ui/switch";
 import type { SettingsSectionProps } from "./section";
+import { FieldLabel, SectionHeading } from "../ui/field-help";
 
 /** How often automatic backups can run, in hours. */
 const BACKUP_INTERVALS = [
@@ -39,21 +40,23 @@ export function BackupsSection({
       aria-labelledby="settings-backups-heading"
       aria-describedby="settings-backups-desc"
     >
-      <h3 id="settings-backups-heading" className="text-sm font-medium">Backups</h3>
-      <p id="settings-backups-desc" className="text-xs text-muted-foreground">
-        ZIP copies of your connections, credentials (with their passwords and
-        keys), settings and known hosts. They stay on this computer, readable
-        only by you.
-      </p>
+      <SectionHeading
+        id="settings-backups-heading"
+        title="Backups"
+        helpId="settings-backups-desc"
+        help="ZIP copies of your connections, credentials (with their passwords and keys), settings and known hosts. They stay on this computer, readable only by you."
+      />
 
       <div className="flex items-start justify-between gap-4">
         <div className="space-y-1">
-          <Label htmlFor="backup-enabled" className="cursor-pointer">
+          <FieldLabel
+            htmlFor="backup-enabled"
+            className="cursor-pointer"
+            helpId="backup-enabled-description"
+            help="Skipped when nothing changed since the last backup."
+          >
             Back up automatically
-          </Label>
-          <p id="backup-enabled-description" className="text-xs text-muted-foreground-soft">
-            Skipped when nothing changed since the last backup.
-          </p>
+          </FieldLabel>
         </div>
         <Switch
           id="backup-enabled"
@@ -64,7 +67,8 @@ export function BackupsSection({
         />
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
+      {/* Stacked: two separate settings, not two parts of one value. */}
+      <div className="space-y-4">
         <div className="space-y-2">
           <Label htmlFor="backup-interval">Frequency</Label>
           <Select

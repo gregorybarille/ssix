@@ -31,6 +31,34 @@ Each shell-capable connection can also define:
 - a host key alias (see [Host-key verification](#host-key-verification) below)
 - SSH agent forwarding (see [Authentication](auth.md), which also covers agent login, keyboard-interactive prompts and FIDO2 keys)
 
+### The connection form
+
+The form shows what a connection needs: its kind, name, hosts and ports, and
+how it signs in. Everything else (folder, tags, color, the SSH options above,
+session and terminal overrides) sits in one **Advanced options** fold under
+them. The fold is closed for a new connection, opens by itself when the
+connection being edited or cloned uses any of its options, and opens when a
+save is refused for a field inside it. Its fields stay in the page while it is
+closed, so nothing typed there is lost.
+
+**Test**, beside Cancel, signs in with what the form holds and disconnects at
+once, without saving. It runs the form's checks first (except the name,
+which a test does not need) and then reports "Connected in 0.4 s" or the
+server's refusal under the fields; a changed host key offers **Trust new host
+key** as a failed connect does. What it signs in to:
+
+- Direct: the host, with the credential or the Password / SSH Key tab.
+- Jump host: the target, through the jump host, as a shell would.
+- A forward: the SSH server only, with its credential; no port is opened.
+
+Limits:
+
+- A server that asks keyboard-interactive questions (one-time codes) cannot be
+  tested: its prompts need a terminal pane. Connect to try it.
+- A host seen for the first time has its key recorded in `known_hosts`, as a
+  first connect would. A key that changed is refused, never trusted silently.
+- A test cannot be stopped; it ends at the connect timeout.
+
 ### Proxy command and WSL
 
 A connection can reach its first hop — the host of a direct connection,
@@ -397,8 +425,18 @@ shown below the panel for the final state of the burst.
 
 The last section of Settings says which version this is, who makes SSIX, where
 the source code is and its licence (MIT). The links open in the default browser.
-A release build's version comes from its tag; other builds show the manifest's
-version.
+The version is the one the repository carries, which a release tag must
+match, so a dev build shows the last release (see `docs/development.md`).
+
+**Updates.** SSIX asks GitHub for its latest stable release
+(`api.github.com/repos/gregorybarille/ssix/releases/latest`) when it starts,
+and when **Check now** is pressed. When that release is newer, a dot marks the
+Settings gear and About shows its notes and **Open download page**. Nothing is
+downloaded or installed: the page opens in the browser. It is the app's only
+request to the internet; it sends the app's name as its user agent and nothing
+about the user, the machine or the connections. **Check for updates at start**
+turns the start-up check off (`update_check` in settings). A failed check is
+only logged, and shown under **Check now** when pressed.
 
 **Show third-party licences** lists what ships inside SSIX with the licence each
 part declares, and filters by name or licence. It gives names and licence
@@ -408,22 +446,27 @@ identifiers, not the full licence texts. The list is the generated file
 ## Sidebar
 
 The left sidebar holds one icon button per view, in two groups. The top group
-is for what you use every day: Connections, Files, Snippets, Port forwards and
-Scripts. The bottom group is for what you use now and then: Credentials, Logs
-and Git Sync. Between them, Terminals shows while any are open. Settings is in
-the title bar.
+is for what you use every day: Connections, Files, Port forwards and Scripts.
+The bottom group is for what you use now and then: Snippets, Credentials, Logs
+and Git Sync. Terminals shows first, above both, while any are open. Settings
+is in the title bar.
 
 To reorder the groups, press and hold a button until it is outlined, then drag
 it: within a group, or to the other one. A line shows where it will land, Escape
 cancels, and letting go outside the sidebar leaves it where it was. A move before
 the outline appears does nothing, and a hold released without moving is a click.
 Right-clicking a button, or pressing `Shift+F10` on it, offers **Move up**,
-**Move down** and **Reset order**; moving down from the end of the top group
+**Move down**, **Hide** and **Reset order**; moving down from the end of the top group
 enters the bottom one. The order is saved in settings. A refused save (or a
 refused layout change) shows a banner with Retry, which makes that one move again
 on the order as it is then; the banner goes once settings reload (a backup
 restore, for instance), and a later save of the other kind leaves it. A view added by a later
 version goes at the end of its group. Terminals does not move.
+
+**Settings › Appearance › Sidebar** has a switch per button to show or hide
+it. Connections is always shown, and so is Terminals while terminals are open.
+A hidden view keeps its data and its place in the order: moves skip over it,
+and shown again it comes back after the button it followed. Hidden views are stored as `sidebar_hidden` in settings.
 
 Hovering a button, or focusing it from the keyboard, shows a
 tooltip on its right with the view's name and one line on what it is for,

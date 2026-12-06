@@ -1,10 +1,10 @@
 import { parseKeepaliveSeconds, parseReconnectAttempts } from "@/lib/reconnect";
 import { FieldError, invalidAria } from "../ConnectionFormFields";
-import { Label } from "../ui/label";
 import { CommitInput, NumberInput } from "../ui/number-input";
 import { Separator } from "../ui/separator";
 import { Switch } from "../ui/switch";
 import type { SettingsSectionProps } from "./section";
+import { FieldLabel, SectionHeading } from "../ui/field-help";
 
 /**
  * Keepalive, auto-reconnect and session logs for shell sessions. A connection
@@ -26,13 +26,21 @@ export function SessionSection({
         aria-labelledby="settings-session-heading"
         aria-describedby="settings-session-desc"
       >
-        <h3 id="settings-session-heading" className="text-sm font-medium">Sessions</h3>
-        <p id="settings-session-desc" className="text-xs text-muted-foreground">
-          How shell sessions deal with a lost connection. Port forwards do not use these.
-        </p>
+        <SectionHeading
+          id="settings-session-heading"
+          title="Sessions"
+          helpId="settings-session-desc"
+          help="How shell sessions deal with a lost connection. Port forwards do not use these."
+        />
 
         <div className="space-y-2">
-          <Label htmlFor="keepalive-interval">Keepalive interval (seconds)</Label>
+          <FieldLabel
+            htmlFor="keepalive-interval"
+            helpId="keepalive-interval-description"
+            help="A session counts as lost after three intervals without an answer from the server. 0 turns keepalives off."
+          >
+            Keepalive interval (seconds)
+          </FieldLabel>
           <NumberInput
             id="keepalive-interval"
             min={0}
@@ -43,21 +51,18 @@ export function SessionSection({
             aria-describedby="keepalive-interval-description"
             data-testid="settings-keepalive-interval"
           />
-          <p id="keepalive-interval-description" className="text-xs text-muted-foreground-soft">
-            A session counts as lost after three intervals without an answer
-            from the server. 0 turns keepalives off.
-          </p>
         </div>
 
         <div className="flex items-start justify-between gap-4">
           <div className="space-y-1">
-            <Label htmlFor="auto-reconnect" className="cursor-pointer">
+            <FieldLabel
+              htmlFor="auto-reconnect"
+              className="cursor-pointer"
+              helpId="auto-reconnect-description"
+              help="Retries with growing delays in the same tab. Never retries a failed login or a changed host key."
+            >
               Reconnect dropped sessions automatically
-            </Label>
-            <p id="auto-reconnect-description" className="text-xs text-muted-foreground-soft">
-              Retries with growing delays in the same tab. Never retries a
-              failed login or a changed host key.
-            </p>
+            </FieldLabel>
           </div>
           <Switch
             id="auto-reconnect"
@@ -69,7 +74,13 @@ export function SessionSection({
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="reconnect-max-attempts">Reconnect attempts</Label>
+          <FieldLabel
+            htmlFor="reconnect-max-attempts"
+            helpId="reconnect-max-attempts-description"
+            help="Connections set to reconnect use this even with the switch above off."
+          >
+            Reconnect attempts
+          </FieldLabel>
           <NumberInput
             id="reconnect-max-attempts"
             min={1}
@@ -80,32 +91,40 @@ export function SessionSection({
             aria-describedby="reconnect-max-attempts-description"
             data-testid="settings-reconnect-max-attempts"
           />
-          <p id="reconnect-max-attempts-description" className="text-xs text-muted-foreground-soft">
-            Connections set to reconnect use this even with the switch above off.
-          </p>
         </div>
 
         <div className="flex items-start justify-between gap-4">
           <div className="space-y-1">
-            <Label htmlFor="session-log-enabled" className="cursor-pointer">
+            <FieldLabel
+              htmlFor="session-log-enabled"
+              className="cursor-pointer"
+              helpId="session-log-enabled-help"
+              help="Applies to sessions opened from now on."
+            >
               Log session output to a file
-            </Label>
+            </FieldLabel>
+            {/* A warning, so in sight: the help behind the ? is only what it does. */}
             <p id="session-log-enabled-description" className="text-xs text-muted-foreground-soft">
-              Applies to sessions opened from now on. A log holds everything the
-              remote prints, including any secret it echoes.
+              A log holds everything the remote prints, including any secret it echoes.
             </p>
           </div>
           <Switch
             id="session-log-enabled"
             checked={form.session_log_enabled}
             onCheckedChange={(v) => applySettings({ session_log_enabled: v })}
-            aria-describedby="session-log-enabled-description"
+            aria-describedby="session-log-enabled-description session-log-enabled-help"
             data-testid="settings-session-log-enabled"
           />
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="session-log-dir">Session log folder</Label>
+          <FieldLabel
+            htmlFor="session-log-dir"
+            helpId="session-log-dir-description"
+            help="An absolute path. Leave empty for the default."
+          >
+            Session log folder
+          </FieldLabel>
           <CommitInput
             id="session-log-dir"
             value={form.session_log_dir ?? ""}
@@ -120,9 +139,6 @@ export function SessionSection({
             data-testid="settings-session-log-dir"
           />
           <FieldError id="session-log-dir-error" message={errors.session_log_dir} />
-          <p id="session-log-dir-description" className="text-xs text-muted-foreground-soft">
-            An absolute path. Leave empty for the default.
-          </p>
         </div>
       </div>
     </>
