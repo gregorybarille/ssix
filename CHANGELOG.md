@@ -8,12 +8,18 @@ every commit since the release before it.
 
 ### Added
 
+- **Hide sidebar buttons** you do not use: **Hide** in a button's right-click
+  menu, or the switches in Settings › Appearance › Sidebar. Connections is
+  always shown.
 - **New credential… in the connection form's credential picker.** It opens
   the Password tab with "Save as a named credential" ticked, so a
   credential can be made without leaving the form.
 
 ### Changed
 
+- **Sidebar order: Terminals first, Snippets above Credentials.** Open
+  terminals show at the top while there are any, and Snippets moved to the
+  bottom group. An order you set yourself is kept.
 - **Settings and the other forms explain options behind a ?** too, like the connection form: Sessions, Backups, Git Sync, the terminal copy option, the script interpreter, SCP paths, a generated key's path, a pasted private key and the agent key choice. Warnings stay in sight: a session log holds any secret the remote echoes, Git Sync exports commands as written, and where bulk downloads land. The Settings page lost its outdated subtitle.
 - **Broadcast input is now "Type in both panes"**, shown only on a split tab, where it does something, with a tooltip saying what it does. While on it reads "Typing in 2 of 2 panes".
 - **Buttons in a row have one width**: every dialog footer and the actions of a terminal that failed to connect (Retry, Edit Connection, Dismiss).

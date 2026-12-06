@@ -357,6 +357,8 @@ export interface AppSettings {
   sidebar_top: string[];
   /** View ids of the sidebar's bottom group, in order. */
   sidebar_bottom: string[];
+  /** View ids the sidebar shows no button for; their place in the order is kept. */
+  sidebar_hidden: string[];
 }
 
 export type BackupReason = "manual" | "automatic" | "before_restore";

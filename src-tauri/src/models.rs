@@ -456,6 +456,9 @@ pub struct AppSettings {
     /// View ids of the sidebar's bottom group, in order.
     #[serde(default)]
     pub sidebar_bottom: Vec<String>,
+    /// View ids the sidebar shows no button for. Their place in the order is kept.
+    #[serde(default)]
+    pub sidebar_hidden: Vec<String>,
 }
 
 fn default_font_size() -> u8 {
@@ -580,7 +583,7 @@ impl AppSettings {
                 && id.len() <= SIDEBAR_VIEW_ID_MAX
                 && id.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
         };
-        for list in [&self.sidebar_top, &self.sidebar_bottom] {
+        for list in [&self.sidebar_top, &self.sidebar_bottom, &self.sidebar_hidden] {
             if list.len() > SIDEBAR_VIEWS_MAX || !list.iter().all(is_view_id) {
                 return Err("The sidebar order is not a list of views".to_string());
             }
@@ -597,6 +600,7 @@ impl AppSettings {
         }
         self.sidebar_top.clear();
         self.sidebar_bottom.clear();
+        self.sidebar_hidden.clear();
         true
     }
 
@@ -644,6 +648,7 @@ impl Default for AppSettings {
             session_log_dir: None,
             sidebar_top: Vec::new(),
             sidebar_bottom: Vec::new(),
+            sidebar_hidden: Vec::new(),
         }
     }
 }
@@ -1507,6 +1512,27 @@ mod tests {
         let data: AppData = serde_json::from_str(PRE_FOUNDATION_DATA).unwrap();
         assert!(data.settings.sidebar_top.is_empty());
         assert!(data.settings.sidebar_bottom.is_empty());
+        assert!(data.settings.sidebar_hidden.is_empty());
+    }
+
+    #[test]
+    fn hidden_sidebar_views_are_checked_like_the_order_and_reset_with_it() {
+        let mut good = AppSettings {
+            sidebar_hidden: vec!["logs".to_string(), "git_sync".to_string()],
+            ..AppSettings::default()
+        };
+        assert!(!good.reset_bad_sidebar_order());
+        assert_eq!(good.sidebar_hidden, ["logs", "git_sync"]);
+
+        let mut bad = AppSettings {
+            sidebar_top: vec!["logs".to_string()],
+            sidebar_hidden: vec!["Not A View".to_string()],
+            ..AppSettings::default()
+        };
+        assert!(bad.check_sidebar_order().is_err());
+        assert!(bad.reset_bad_sidebar_order());
+        assert!(bad.sidebar_top.is_empty());
+        assert!(bad.sidebar_hidden.is_empty());
     }
 
     #[test]

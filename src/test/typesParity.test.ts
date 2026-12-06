@@ -141,6 +141,7 @@ const genSettings: GenAppSettings = {
   session_log_enabled: false,
   sidebar_top: [],
   sidebar_bottom: [],
+  sidebar_hidden: [],
   session_log_dir: null,
 };
 
@@ -233,6 +234,7 @@ const handSettings: HandAppSettings = {
   session_log_enabled: false,
   sidebar_top: [],
   sidebar_bottom: [],
+  sidebar_hidden: [],
 };
 
 const handScript: HandScript = { id: "id", name: "n", body: "b", platform: "posix", interpreter: "sh -s" };
