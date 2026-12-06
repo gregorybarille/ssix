@@ -11,6 +11,10 @@ every commit since the release before it.
 - **New credential… in the connection form's credential picker.** It opens
   the Password tab with "Save as a named credential" ticked, so a
   credential can be made without leaving the form.
+- **See what a restore would change before you confirm it.** Restore in
+  Settings › Backups lists the connections, credentials, scripts, snippets,
+  settings and known hosts that would come back, go or change, field by
+  field. A changed password or key is named, never shown.
 
 ### Changed
 

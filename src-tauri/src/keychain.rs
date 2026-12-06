@@ -199,31 +199,53 @@ fn inline_secrets(kind: &CredentialKind) -> CredentialSecrets {
 /// An entry already in the file wins: it is the same value when an earlier run
 /// crashed before saving the rows, and otherwise it is the newer one.
 pub(crate) fn move_inline_secrets(credentials: &mut [Credential]) -> Result<bool, String> {
-    let mut found = Vec::new();
-    for cred in credentials.iter_mut() {
-        let inline = inline_secrets(&cred.kind);
-        if inline != CredentialSecrets::default() {
-            found.push((cred.id.clone(), inline));
-            crate::commands::credentials::redact_secrets(cred);
-        }
-    }
-    if found.is_empty() {
+    if credentials
+        .iter()
+        .all(|c| inline_secrets(&c.kind) == CredentialSecrets::default())
+    {
         return Ok(false);
     }
-    with_secrets_mut(|s| {
-        for (id, inline) in &found {
-            for (key, value) in entries_of(id, inline) {
-                // The marker leaves the row like a secret, and goes nowhere.
-                if let Some(secret) = value.filter(|v| !v.is_empty() && v != REDACTED) {
-                    let stored = s.entry(key).or_default();
-                    if stored.is_empty() {
-                        *stored = secret;
-                    }
+    with_secrets_mut(|s| take_inline_secrets(credentials, s))?;
+    Ok(true)
+}
+
+/// The in-memory half of `move_inline_secrets`: redact the rows and put their
+/// secrets in `secrets` where its entry is empty. Also used by the restore
+/// preview, on copies.
+pub(crate) fn take_inline_secrets(
+    credentials: &mut [Credential],
+    secrets: &mut HashMap<String, String>,
+) {
+    for cred in credentials.iter_mut() {
+        let inline = inline_secrets(&cred.kind);
+        if inline == CredentialSecrets::default() {
+            continue;
+        }
+        crate::commands::credentials::redact_secrets(cred);
+        for (key, value) in entries_of(&cred.id, &inline) {
+            // The marker leaves the row like a secret, and goes nowhere.
+            if let Some(secret) = value.filter(|v| !v.is_empty() && v != REDACTED) {
+                let stored = secrets.entry(key).or_default();
+                if stored.is_empty() {
+                    *stored = secret;
                 }
             }
         }
-    })?;
-    Ok(true)
+    }
+}
+
+/// Keep only the entries of a credential `credentials` holds.
+pub(crate) fn retain_owned_secrets(
+    secrets: &mut HashMap<String, String>,
+    credentials: &[Credential],
+) {
+    secrets.retain(|key, _| {
+        let id = key
+            .strip_suffix(":passphrase")
+            .or_else(|| key.strip_suffix(":private_key"))
+            .unwrap_or(key);
+        credentials.iter().any(|c| c.id == id)
+    });
 }
 
 /// Delete all secret entries associated with a credential ID. A failure is
@@ -252,13 +274,7 @@ pub(crate) fn drop_orphan_secrets(credentials: &[Credential]) -> Result<(), Stri
     let _lock = lock_secrets_for_change();
     let mut secrets = load_secrets()?;
     let before = secrets.len();
-    secrets.retain(|key, _| {
-        let id = key
-            .strip_suffix(":passphrase")
-            .or_else(|| key.strip_suffix(":private_key"))
-            .unwrap_or(key);
-        credentials.iter().any(|c| c.id == id)
-    });
+    retain_owned_secrets(&mut secrets, credentials);
     if secrets.len() == before {
         return Ok(());
     }

@@ -551,6 +551,32 @@ export interface GitSyncCommitInput {
   agreed: string[];
 }
 
+/** One field of a restore preview. A secret has neither value, only the change. */
+export interface FieldChange {
+  field: string;
+  now?: string;
+  restored?: string;
+  secret: boolean;
+}
+
+/** `added`: the restore brings it back; `removed`: the restore removes it. */
+export type ChangeKind = "added" | "removed" | "changed";
+
+export interface ItemChange {
+  list: string;
+  name: string;
+  change: ChangeKind;
+  fields: FieldChange[];
+}
+
+/** `preview_restore`: what restoring a backup would change. */
+export interface RestoreDiff {
+  items: ItemChange[];
+  secrets_changed: string[];
+  known_hosts_added: string[];
+  known_hosts_removed: string[];
+}
+
 export interface ScpResult {
   local_path: string;
   remote_path: string;

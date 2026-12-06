@@ -3,7 +3,7 @@ import { render, screen, fireEvent, waitFor, within } from "@testing-library/rea
 import { BackupsList } from "@/components/BackupsList";
 import { invoke } from "@/lib/tauri";
 import { useBackupsStore } from "@/store/useBackupsStore";
-import type { BackupInfo } from "@/types";
+import type { BackupInfo, RestoreDiff } from "@/types";
 
 vi.mock("@/lib/tauri", () => ({
   invoke: vi.fn(),
@@ -21,10 +21,17 @@ const backup = (name: string, overrides: Partial<BackupInfo> = {}): BackupInfo =
   ...overrides,
 });
 
+const noChange: RestoreDiff = {
+  items: [],
+  secrets_changed: [],
+  known_hosts_added: [],
+  known_hosts_removed: [],
+};
+
 function respond(handlers: Record<string, (args?: Record<string, unknown>) => unknown>) {
   mockInvoke.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
     const handler = handlers[cmd];
-    if (!handler) return [];
+    if (!handler) return cmd === "preview_restore" ? noChange : [];
     return handler(args);
   });
 }
@@ -76,6 +83,7 @@ describe("BackupsList", () => {
     });
     render(<BackupsList />);
     fireEvent.click(await screen.findByTestId("backup-restore"));
+    fireEvent.click(await screen.findByTestId("restore-preview-restore"));
     expect(mockInvoke).not.toHaveBeenCalledWith("restore_backup", expect.anything());
     fireEvent.click(screen.getByTestId("backup-restore-dialog-confirm"));
     await waitFor(() =>
@@ -96,6 +104,7 @@ describe("BackupsList", () => {
     });
     render(<BackupsList />);
     fireEvent.click(await screen.findByTestId("backup-restore"));
+    fireEvent.click(await screen.findByTestId("restore-preview-restore"));
     fireEvent.click(screen.getByTestId("backup-restore-dialog-confirm"));
     expect(await screen.findByTestId("backup-restore-dialog-error")).toHaveTextContent(
       "does not match its checksum",
@@ -113,5 +122,70 @@ describe("BackupsList", () => {
     expect(await screen.findByText("Not a readable ZIP archive")).toBeInTheDocument();
     expect(screen.queryByTestId("backup-restore")).toBeNull();
     expect(screen.getByTestId("backup-delete")).toBeInTheDocument();
+  });
+
+  it("shows what a restore would change before the confirm, secrets only by name", async () => {
+    respond({
+      list_backups: () => ({ dir: "/d", backups: [backup("ssix-backup-a.zip")] }),
+      preview_restore: (args) => {
+        expect(args).toEqual({ name: "ssix-backup-a.zip" });
+        return {
+          items: [
+            {
+              list: "connections",
+              name: "web",
+              change: "changed",
+              fields: [
+                { field: "host", now: "10.0.0.1", restored: "10.0.0.9", secret: false },
+                { field: "password", secret: true },
+              ],
+            },
+            { list: "connections", name: "old-box", change: "added", fields: [] },
+            { list: "settings", name: "settings", change: "changed", fields: [
+              { field: "theme", now: "dark", restored: "light", secret: false },
+            ] },
+          ],
+          secrets_changed: ["deploy"],
+          known_hosts_added: ["old.example ssh-ed25519"],
+          known_hosts_removed: [],
+        } satisfies RestoreDiff;
+      },
+    });
+    render(<BackupsList />);
+    fireEvent.click(await screen.findByTestId("backup-restore"));
+    const panel = await screen.findByTestId("restore-preview");
+    await within(panel).findByText("web");
+    expect(within(panel).getByText("10.0.0.1")).toBeInTheDocument();
+    expect(within(panel).getByText("10.0.0.9")).toBeInTheDocument();
+    const password = within(panel).getByText("password").closest("div")!;
+    expect(password).toHaveTextContent(/^password\s*changed$/);
+    expect(within(panel).getByText("old-box")).toBeInTheDocument();
+    expect(within(panel).getByText("light")).toBeInTheDocument();
+    expect(within(panel).getByTestId("restore-preview-secrets")).toHaveTextContent("deploy");
+    expect(within(panel).getByTestId("restore-preview-hosts")).toHaveTextContent("old.example ssh-ed25519");
+    expect(screen.queryByTestId("backup-restore-dialog")).toBeNull();
+    expect(mockInvoke).not.toHaveBeenCalledWith("restore_backup", expect.anything());
+  });
+
+  it("says when nothing would change", async () => {
+    respond({ list_backups: () => ({ dir: "/d", backups: [backup("ssix-backup-a.zip")] }) });
+    render(<BackupsList />);
+    fireEvent.click(await screen.findByTestId("backup-restore"));
+    expect(await screen.findByTestId("restore-preview-empty")).toBeInTheDocument();
+  });
+
+  it("still lets a restore go ahead when the preview fails", async () => {
+    respond({
+      list_backups: () => ({ dir: "/d", backups: [backup("ssix-backup-a.zip")] }),
+      preview_restore: () => {
+        throw new Error("data.json is not usable: EOF");
+      },
+    });
+    render(<BackupsList />);
+    fireEvent.click(await screen.findByTestId("backup-restore"));
+    const panel = await screen.findByTestId("restore-preview");
+    expect(await within(panel).findByText(/data.json is not usable/)).toBeInTheDocument();
+    fireEvent.click(within(panel).getByTestId("restore-preview-restore"));
+    expect(await screen.findByTestId("backup-restore-dialog")).toBeInTheDocument();
   });
 });

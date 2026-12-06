@@ -43,6 +43,12 @@ describe("Backups", () => {
     const restore = await row.$(sel.backupRestoreButton);
     await restore.scrollIntoView({ block: "center" });
     await restore.click();
+    // The preview names what the restore takes away before anything changes.
+    await (await browser.$(sel.restorePreviewItem("cred-11-undone", "removed"))).waitForExist({
+      timeout: 10_000,
+    });
+    await click(sel.restorePreviewRestore);
+    await waitForGone(sel.restorePreview);
     await click(sel.backupRestoreConfirm);
     await waitForGone(sel.backupRestoreDialog);
     await (await browser.$(sel.backupRowByReason("before_restore"))).waitForExist({ timeout: 10_000 });

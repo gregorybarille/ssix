@@ -235,6 +235,10 @@ export const sel = {
   backupRestoreButton: '[data-testid="backup-restore"]',
   backupRestoreConfirm: '[data-testid="backup-restore-dialog-confirm"]',
   backupRestoreDialog: '[data-testid="backup-restore-dialog"]',
+  restorePreview: '[data-testid="restore-preview"]',
+  restorePreviewItem: (name: string, change: string) =>
+    `[data-testid="restore-preview-item"][data-name="${name}"][data-change="${change}"]`,
+  restorePreviewRestore: '[data-testid="restore-preview-restore"]',
 
   // Scripts view. Script rows, host checkboxes and result cards carry
   // `data-name` (script or connection name); results also carry

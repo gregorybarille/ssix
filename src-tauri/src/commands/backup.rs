@@ -20,6 +20,12 @@ pub async fn restore_backup(name: String) -> Result<Option<BackupInfo>, String> 
     blocking(move || backup::restore(&name)).await
 }
 
+/// What restoring `name` would change; nothing is changed.
+#[tauri::command]
+pub async fn preview_restore(name: String) -> Result<crate::backup_diff::RestoreDiff, String> {
+    blocking(move || backup::preview(&name)).await
+}
+
 #[tauri::command]
 pub async fn delete_backup(name: String) -> Result<(), String> {
     blocking(move || backup::delete(&name)).await

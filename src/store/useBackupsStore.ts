@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { BackupInfo, BackupList } from "@/types";
+import { BackupInfo, BackupList, RestoreDiff } from "@/types";
 import { invoke } from "@/lib/tauri";
 import { runAsync, runAsyncRethrow } from "@/lib/asyncAction";
 import { useConnectionsStore } from "./useConnectionsStore";
@@ -21,6 +21,8 @@ interface BackupsState {
    */
   restoreBackup: (name: string) => Promise<BackupInfo | null>;
   deleteBackup: (name: string) => Promise<void>;
+  /** What restoring `name` would change; nothing is changed. */
+  previewRestore: (name: string) => Promise<RestoreDiff>;
 }
 
 export const useBackupsStore = create<BackupsState>((set, get) => ({
@@ -54,6 +56,8 @@ export const useBackupsStore = create<BackupsState>((set, get) => ({
       ]);
       return previous;
     }, { recordError: false }),
+
+  previewRestore: (name) => invoke<RestoreDiff>("preview_restore", { name }),
 
   deleteBackup: (name) =>
     runAsyncRethrow(set, async () => {
