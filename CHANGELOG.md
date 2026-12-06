@@ -34,7 +34,9 @@ every commit since the release before it.
   onto the folder you left. The arrows move the selection (Shift stretches
   it, Ctrl or Cmd moves without it), entering the list selects its row when
   nothing is selected, and typing letters jumps to a name, as in the
-  connection tree.
+  connection tree. While you use the keys, a row that ends up under the
+  resting mouse pointer no longer shows the hover gray, which looked like a
+  second selection.
 - **Idle SOCKS and port-forward clients stop polling.** A client with nothing
   to carry used to wake every 10 ms to look at the shared SSH session; it now
   sleeps until another client takes in data for it, and still gets that data

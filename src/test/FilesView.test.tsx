@@ -428,6 +428,18 @@ describe("rows", () => {
       expect(picked()).toEqual(["/work/my folder"]);
     });
 
+    it("drops the hover look while the keys are used, until the pointer moves", async () => {
+      await show();
+      const list = screen.getByTestId("files-list-local");
+      // The rows' hover background is off while the list carries data-keys.
+      expect(row("local", "docs").className).toContain("group-not-data-keys/list:hover:");
+      act(() => row("local", "docs").focus());
+      fireEvent.keyDown(row("local", "docs"), { key: "ArrowDown" });
+      expect(list).toHaveAttribute("data-keys");
+      fireEvent.pointerMove(list);
+      expect(list).not.toHaveAttribute("data-keys");
+    });
+
     it("moves without selecting with Ctrl and an arrow, and Space adds the row", async () => {
       await show();
       act(() => row("local", "docs").focus());

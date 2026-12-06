@@ -124,7 +124,10 @@ const FileRow = memo(function FileRow({
       className={cn(
         "flex cursor-default select-none items-center gap-2 rounded px-2 py-1 text-xs",
         "[content-visibility:auto] [contain-intrinsic-size:auto_26px]",
-        "hover:bg-accent/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        // No hover while the keys are used: a row that comes to sit under a
+        // pointer at rest would look selected (see `onListKeyDownCapture`).
+        "group-not-data-keys/list:hover:bg-accent/50",
+        "focus:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         selected && "bg-accent",
       )}
       data-testid="file-row"
@@ -353,6 +356,8 @@ export function FilePane({ side, title, placeholder }: FilePaneProps) {
   };
   // Heard before the row's own keys, so a space can belong to a name being typed.
   const onListKeyDownCapture = (event: KeyboardEvent<HTMLDivElement>) => {
+    // Set on the element itself, so no row redraws for it; a pointer move clears it.
+    event.currentTarget.dataset.keys = "";
     const index = Number((event.target as HTMLElement).dataset.rovingIndex);
     if (entries[index] === undefined) return;
     const match = typeahead(event, () => entries.map((e) => e.name), index);
@@ -596,7 +601,7 @@ export function FilePane({ side, title, placeholder }: FilePaneProps) {
         <div className="flex-1 overflow-y-auto">{placeholder}</div>
       ) : (
         <div
-          className="min-h-0 flex-1 overflow-y-auto p-1"
+          className="group/list min-h-0 flex-1 overflow-y-auto p-1"
           role="list"
           aria-label={`Files on ${title}`}
           aria-busy={loading}
@@ -606,6 +611,7 @@ export function FilePane({ side, title, placeholder }: FilePaneProps) {
           onKeyDown={onListKeyDown}
           onFocus={onListFocus}
           onPointerDownCapture={onListPointerDown}
+          onPointerMove={(e) => delete e.currentTarget.dataset.keys}
           data-testid={`files-list-${side}`}
         >
           <FileRows
