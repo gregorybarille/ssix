@@ -148,9 +148,9 @@ const TIMING: Timing = Timing {
 pub struct ForwardStatus {
     /// "client_connected" | "client_closed" | "client_error"
     /// (one client could not be served; the forward goes on) | "traffic" (about
-    /// once a second while clients are connected, and once more when the last
-    /// has left) | "error" (the forward ended; the same message follows on the
-    /// output channel).
+    /// once a second while bytes move, and once at zero when they stop or the
+    /// last client has left) | "error" (the forward ended; the same message
+    /// follows on the output channel).
     pub state: &'static str,
     pub message: Option<String>,
     pub active_clients: usize,

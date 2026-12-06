@@ -1806,6 +1806,9 @@ fn run_io_loop<O: ShellOutput>(shell: OpenShell, io: &mut ShellIo<O>) -> ShellEn
         wanted: io.pty_size,
         ..PtyResize::default()
     };
+    // The pump's last pass over a finished agent channel can pull this shell's
+    // next packet into libssh2: a pass after it stopped serving reads that first.
+    let mut pump_was_serving = false;
 
     loop {
         let mut active = false;
@@ -1872,6 +1875,7 @@ fn run_io_loop<O: ShellOutput>(shell: OpenShell, io: &mut ShellIo<O>) -> ShellEn
             }
         }
 
+        let resizing = resize.wanted.is_some();
         if let Err(e) = resize.send(|cols, rows| channel.request_pty_size(cols, rows, None, None)) {
             io.out.warn(format!("resize failed: {}", e));
         }
@@ -1937,11 +1941,11 @@ fn run_io_loop<O: ShellOutput>(shell: OpenShell, io: &mut ShellIo<O>) -> ShellEn
                     continue;
                 }
             }
-            let readers = 1 + usize::from(
-                agent_pump
-                    .as_ref()
-                    .is_some_and(crate::agent::ForwardPump::serving),
-            );
+            let serving = agent_pump
+                .as_ref()
+                .is_some_and(crate::agent::ForwardPump::serving);
+            let readers = 1 + usize::from(serving || pump_was_serving);
+            pump_was_serving = serving;
             // A shut window has to wait for the server: the socket is writable
             // all along, and waiting on that would spin.
             let socket = [fds[0]];
@@ -1955,8 +1959,19 @@ fn run_io_loop<O: ShellOutput>(shell: OpenShell, io: &mut ShellIo<O>) -> ShellEn
             let unread = paused && wake::is_readable(fds[0]) && server_sent_eof(&mut channel);
             let readable = if unread { &fds[1..] } else { &fds[..] };
             // Alone on its session with nothing on its way, every event wakes it:
-            // only the keepalive has a time.
-            let wait = if readers <= 1 && !sending && !send_blocked && !paused {
+            // only the keepalive has a time. Not after a pass that sent a keepalive
+            // or a resize: sending can read the socket (a rekey resumed), and leave
+            // output queued in libssh2 with nothing on the socket to wake this.
+            let keepalive_sent = keepalive_due_in
+                .is_some_and(|due_in| due_in.as_secs() >= u64::from(keepalive_interval));
+            let resized = resizing && resize.wanted.is_none();
+            let wait = if readers <= 1
+                && !sending
+                && !send_blocked
+                && !paused
+                && !keepalive_sent
+                && !resized
+            {
                 quiet_wait(watchdog.enabled().then_some(keepalive_due_in))
             } else {
                 idle_wait(readers)
