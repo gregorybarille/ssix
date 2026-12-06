@@ -11,7 +11,16 @@ import {
   SelectValue,
 } from "../ui/select";
 import { Separator } from "../ui/separator";
+import { Switch } from "../ui/switch";
+import { SectionHeading } from "../ui/field-help";
+import { VIEWS } from "@/lib/views";
+import { ALWAYS_SHOWN } from "@/lib/sidebarOrder";
 import type { SettingsSectionProps } from "./section";
+
+/** The sidebar buttons that can be hidden: the reorderable ones but Connections. */
+const HIDEABLE_VIEWS = VIEWS.filter(
+  (view) => (view.placement === "main" || view.placement === "footer") && view.id !== ALWAYS_SHOWN,
+);
 
 /** Font, colour scheme, theme, list layouts and the default open mode. */
 export function AppearanceSection({ form, applySettings }: SettingsSectionProps) {
@@ -209,6 +218,43 @@ export function AppearanceSection({ form, applySettings }: SettingsSectionProps)
             </SelectContent>
           </Select>
         </div>
+      </div>
+      <Separator />
+
+      <div
+        className="space-y-4"
+        role="group"
+        aria-labelledby="settings-sidebar-heading"
+        aria-describedby="settings-sidebar-desc"
+      >
+        <SectionHeading
+          id="settings-sidebar-heading"
+          title="Sidebar"
+          helpId="settings-sidebar-desc"
+          help="Hold a sidebar button, then drag it to move it. Right-click a button to move it, hide it or reset the order. Connections is always shown."
+        />
+        {HIDEABLE_VIEWS.map((view) => {
+          const id = `sidebar-show-${view.id}`;
+          return (
+            <div key={view.id} className="flex items-center justify-between gap-4">
+              <Label htmlFor={id} className="cursor-pointer">
+                Show {view.label}
+              </Label>
+              <Switch
+                id={id}
+                checked={!form.sidebar_hidden.includes(view.id)}
+                onCheckedChange={(show) =>
+                  applySettings({
+                    sidebar_hidden: show
+                      ? form.sidebar_hidden.filter((other) => other !== view.id)
+                      : [...form.sidebar_hidden, view.id],
+                  })
+                }
+                data-testid={id.replace("_", "-")}
+              />
+            </div>
+          );
+        })}
       </div>
     </>
   );

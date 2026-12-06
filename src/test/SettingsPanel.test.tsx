@@ -39,6 +39,7 @@ const defaults: AppSettings = {
   session_log_enabled: false,
   sidebar_top: [],
   sidebar_bottom: [],
+  sidebar_hidden: [],
 };
 
 describe("SettingsPanel", () => {
@@ -707,6 +708,16 @@ describe("SettingsPanel", () => {
    * Folders is a Connections layout: the other two lists have no tree, and
    * `save_settings` refuses the value for them.
    */
+  it("shows or hides each sidebar button but Connections", () => {
+    const onSave = vi.fn();
+    render(<SettingsPanel settings={{ ...defaults, sidebar_hidden: ["logs"] }} onSave={onSave} />);
+    const sidebar = screen.getByRole("group", { name: /^sidebar$/i });
+    expect(within(sidebar).queryByRole("switch", { name: /connections/i })).toBeNull();
+    expect(within(sidebar).getByRole("switch", { name: "Show Logs" })).not.toBeChecked();
+    expect(within(sidebar).getByRole("switch", { name: "Show Snippets" })).toBeChecked();
+    expect(sidebar).toHaveAccessibleDescription(/drag it to move it/);
+  });
+
   it("offers the Folders layout for connections only", () => {
     // What Radix Select asks of an element, and jsdom does not have.
     Element.prototype.hasPointerCapture = () => false;

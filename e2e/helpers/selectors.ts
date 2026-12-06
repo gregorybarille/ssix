@@ -31,6 +31,7 @@ export const sel = {
   // The sidebar's two reorderable groups, and what a drag of one of their buttons shows.
   sidebarGroup: (group: "top" | "bottom") => `[data-testid="sidebar-${group}"]`,
   sidebarDragChip: '[data-testid="sidebar-drag-chip"]',
+  settingsSidebarShow: (view: string) => `[data-testid="sidebar-show-${view.replace("_", "-")}"]`,
   sidebarMenuItem: (name: string) => `//*[@role="menuitem"][normalize-space()="${name}"]`,
   contextMenu: '[role="menu"]',
   screenshotToast: '[data-testid="screenshot-toast"]',

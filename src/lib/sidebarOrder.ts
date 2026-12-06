@@ -57,6 +57,46 @@ export function arrangeSidebar(views: readonly PlacedView[], stored: SidebarOrde
   };
 }
 
+/** The one view the sidebar always shows: without it there is nothing to connect from. */
+export const ALWAYS_SHOWN = "connections";
+
+/** The buttons shown: `order` without the hidden views. */
+export function shownOrder(order: SidebarOrder, hidden: readonly string[]): SidebarOrder {
+  const shows = (id: string) => id === ALWAYS_SHOWN || !hidden.includes(id);
+  return { top: order.top.filter(shows), bottom: order.bottom.filter(shows) };
+}
+
+/**
+ * The whole order again from the shown one: each hidden view goes back right
+ * after the view it followed in `order` (the first of its group if none of
+ * those is left there), so hiding never moves it.
+ */
+export function withHidden(
+  shown: SidebarOrder,
+  order: SidebarOrder,
+  hidden: readonly string[],
+): SidebarOrder {
+  const isHidden = (id: string) => id !== ALWAYS_SHOWN && hidden.includes(id);
+  const restore = (group: SidebarGroup) => {
+    const out = [...shown[group]];
+    const before = order[group];
+    before.forEach((id, i) => {
+      if (!isHidden(id)) return;
+      let at = 0;
+      for (let j = i - 1; j >= 0; j--) {
+        const k = out.indexOf(before[j]);
+        if (k >= 0) {
+          at = k + 1;
+          break;
+        }
+      }
+      out.splice(at, 0, id);
+    });
+    return out;
+  };
+  return { top: restore("top"), bottom: restore("bottom") };
+}
+
 const sameList = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((id, i) => id === b[i]);
 
@@ -122,8 +162,7 @@ export interface GroupGeometry {
 
 /**
  * The slot under a height on screen. The space between the groups belongs to
- * whichever is nearer, so the terminals button and the empty stretch of the
- * sidebar are no dead zone.
+ * whichever is nearer, so the empty stretch of the sidebar is no dead zone.
  */
 export function dropSlot(y: number, top: GroupGeometry, bottom: GroupGeometry): SidebarSlot {
   const group: SidebarGroup = y < (top.end + bottom.start) / 2 ? "top" : "bottom";

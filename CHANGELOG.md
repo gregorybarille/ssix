@@ -8,6 +8,9 @@ every commit since the release before it.
 
 ### Added
 
+- **Hide sidebar buttons** you do not use: **Hide** in a button's right-click
+  menu, or the switches in Settings › Appearance › Sidebar. Connections is
+  always shown.
 - **Test in the connection form.** It signs in with what the form holds,
   before saving, and disconnects: "Connected in 0.4 s" or why not. A forward
   tests its SSH server; a server that asks keyboard-interactive questions
@@ -18,6 +21,9 @@ every commit since the release before it.
 
 ### Changed
 
+- **Sidebar order: Terminals first, Snippets above Credentials.** Open
+  terminals show at the top while there are any, and Snippets moved to the
+  bottom group. An order you set yourself is kept.
 - **The connection form shows what a connection needs first.** Folder, tags,
   color, SSH options, session and terminal overrides are in one **Advanced
   options** fold, which opens by itself when the connection uses one of them

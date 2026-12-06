@@ -19,8 +19,8 @@ import { Braces } from "lucide-react";
  * Where a view's button starts. `main` is the sidebar's top group, for what is
  * used every day, and `footer` its bottom group, for what is used now and then:
  * the user can reorder these and move a button between them (see
- * `sidebarOrder.ts`). `sessions` shows between them only while terminals are
- * open and stays put, and `titlebar` has no sidebar button.
+ * `sidebarOrder.ts`). `sessions` shows first, above both, only while terminals
+ * are open, and stays put; `titlebar` has no sidebar button.
  */
 export type ViewPlacement = "main" | "sessions" | "footer" | "titlebar";
 
@@ -65,17 +65,6 @@ const VIEW_TABLE = [
       import("@/components/views/FilesView").then((m) => ({ default: m.FilesView })),
     ),
   },
-  // roadmap:snippets
-  {
-    id: "snippets",
-    label: "Snippets",
-    description: "Saved commands to paste into a terminal",
-    icon: Braces,
-    placement: "main",
-    component: lazy(() =>
-      import("@/components/views/SnippetsView").then((m) => ({ default: m.SnippetsView })),
-    ),
-  },
   {
     id: "forwards",
     label: "Port forwards",
@@ -91,6 +80,17 @@ const VIEW_TABLE = [
     placement: "main",
     component: lazy(() =>
       import("@/components/views/ScriptsView").then((m) => ({ default: m.ScriptsView })),
+    ),
+  },
+  // roadmap:snippets
+  {
+    id: "snippets",
+    label: "Snippets",
+    description: "Saved commands to paste into a terminal",
+    icon: Braces,
+    placement: "footer",
+    component: lazy(() =>
+      import("@/components/views/SnippetsView").then((m) => ({ default: m.SnippetsView })),
     ),
   },
   {

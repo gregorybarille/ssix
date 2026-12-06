@@ -76,4 +76,8 @@ sidebar_top: Array<string>,
 /**
  * View ids of the sidebar's bottom group, in order.
  */
-sidebar_bottom: Array<string>, };
+sidebar_bottom: Array<string>, 
+/**
+ * View ids the sidebar shows no button for. Their place in the order is kept.
+ */
+sidebar_hidden: Array<string>, };

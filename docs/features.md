@@ -429,22 +429,27 @@ identifiers, not the full licence texts. The list is the generated file
 ## Sidebar
 
 The left sidebar holds one icon button per view, in two groups. The top group
-is for what you use every day: Connections, Files, Snippets, Port forwards and
-Scripts. The bottom group is for what you use now and then: Credentials, Logs
-and Git Sync. Between them, Terminals shows while any are open. Settings is in
-the title bar.
+is for what you use every day: Connections, Files, Port forwards and Scripts.
+The bottom group is for what you use now and then: Snippets, Credentials, Logs
+and Git Sync. Terminals shows first, above both, while any are open. Settings
+is in the title bar.
 
 To reorder the groups, press and hold a button until it is outlined, then drag
 it: within a group, or to the other one. A line shows where it will land, Escape
 cancels, and letting go outside the sidebar leaves it where it was. A move before
 the outline appears does nothing, and a hold released without moving is a click.
 Right-clicking a button, or pressing `Shift+F10` on it, offers **Move up**,
-**Move down** and **Reset order**; moving down from the end of the top group
+**Move down**, **Hide** and **Reset order**; moving down from the end of the top group
 enters the bottom one. The order is saved in settings. A refused save (or a
 refused layout change) shows a banner with Retry, which makes that one move again
 on the order as it is then; the banner goes once settings reload (a backup
 restore, for instance), and a later save of the other kind leaves it. A view added by a later
 version goes at the end of its group. Terminals does not move.
+
+**Settings › Appearance › Sidebar** has a switch per button to show or hide
+it. Connections is always shown, and so is Terminals while terminals are open.
+A hidden view keeps its data and its place in the order: moves skip over it,
+and shown again it comes back after the button it followed. Hidden views are stored as `sidebar_hidden` in settings.
 
 Hovering a button, or focusing it from the keyboard, shows a
 tooltip on its right with the view's name and one line on what it is for,
