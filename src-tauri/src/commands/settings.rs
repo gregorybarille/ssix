@@ -110,6 +110,7 @@ fn check_settings(settings: &AppSettings) -> Result<(), String> {
     }
     settings.check_layouts()?;
     settings.check_sidebar_order()?;
+    settings.check_highlight_rules()?;
     validate_git_remote(&settings.git_sync_remote)?;
     validate_keepalive_interval(settings.keepalive_interval)?;
     if !RECONNECT_ATTEMPTS.contains(&settings.reconnect_max_attempts) {
@@ -292,6 +293,13 @@ mod tests {
                 },
                 AppSettings {
                     files_sort: "type".into(),
+                    ..AppSettings::default()
+                },
+                AppSettings {
+                    highlight_rules: vec![crate::models::HighlightRule {
+                        word: "error".into(),
+                        color: "orange".into(),
+                    }],
                     ..AppSettings::default()
                 },
             ] {

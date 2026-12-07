@@ -386,6 +386,11 @@ export const sel = {
   settingsReconnectMaxAttempts: '[data-testid="settings-reconnect-max-attempts"]',
   settingsSessionLogEnabled: '[data-testid="settings-session-log-enabled"]',
   settingsSessionLogDir: '[data-testid="settings-session-log-dir"]',
+  settingsHighlightWord: '[data-testid="settings-highlight-word"]',
+  settingsHighlightAdd: '[data-testid="settings-highlight-add"]',
+  settingsHighlightError: '[data-testid="settings-highlight-error"]',
+  settingsHighlightRule: '[data-testid="settings-highlight-rule"]',
+  settingsHighlightRemove: '[data-testid="settings-highlight-remove"]',
   navTerminals: '[data-testid="nav-terminals"]',
   // Whichever terminal tab comes first; its id is generated.
   terminalTabCloseAny: '[data-testid^="close-tab-"]',

@@ -1,7 +1,7 @@
 # Terminal UX
 
-Find in scrollback, copy and paste, clickable links, broadcast input across a tab's panes, a
-look per connection, and terminals that keep their state while another view is
+Find in scrollback, copy and paste, clickable links, broadcast input across a tab's panes,
+highlighted words, a look per connection, and terminals that keep their state while another view is
 on screen. `Mod` is `Cmd` on macOS and `Ctrl` everywhere else.
 
 Everything here is a terminal extension under `src/components/terminal/`,
@@ -179,6 +179,40 @@ to wait in the other pane too:
 
 A pane that has not asked for bracketed paste takes a paste as typed, line breaks
 included, and so does the pane beside it.
+
+## Highlighted words
+
+Settings › Terminal › **Highlighted words** colours words and phrases wherever
+they appear in terminal output: `error`, `denied`, `permission denied`, a host
+name. Type one, pick a colour (red, yellow, green, blue, magenta or cyan, taken
+from the terminal's colour scheme) and press **Add** or Enter. Each word's colour
+can be changed in the list, and **×** removes it. A change applies to open
+terminals at once.
+
+- **Whole words, ignoring case.** `error` colours `Error:` and `ERROR`, not
+  `errors` or `terror`. A letter, digit or `_` on either side means it is part
+  of a longer word.
+- **Plain text only**, no regular expressions: one that backtracks without end
+  could freeze a terminal on a single line of output. `.` or `*` in a word mean
+  themselves.
+- **When two words overlap** at the same place, the one higher in the list wins.
+- **Only the screen changes.** What is sent to the server, copied, and written to
+  session logs is the text as it came.
+- The form refuses an empty word, one longer than 64 characters, one already in
+  the list (in any case), and more than 50 words, under the field before saving;
+  `save_settings` refuses the same (`check_highlight_rules` in `models.rs`). A
+  hand-edited `data.json` loads without the words it would refuse; the others stay.
+- The rules are the same for every connection; there are none of its own.
+
+How it works: `keywordHighlight.ts` adds an xterm decoration over each match,
+which sets the colour of those cells. It looks only at the rows xterm draws,
+when it draws them: a flood of output costs one pass over the screen per frame,
+and a row whose highlights are already in place is not searched again until its
+text changes. Highlights are kept for the rows on screen only, since xterm does
+work for every kept line marker on each line of a flood; a row scrolled back to
+is searched again. A combining accent counts as part of a word. A word that
+wrapping splits over two rows is not found. A full-screen program (`vim`, `tmux`) runs on
+the other screen buffer, and switching drops the highlights of the one left.
 
 ## A connection's look
 

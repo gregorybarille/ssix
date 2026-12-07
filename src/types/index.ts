@@ -367,9 +367,21 @@ export interface AppSettings {
   files_sort: FilesSort;
   /** Files view: largest, newest or last name first. */
   files_sort_descending: boolean;
+  /** Words coloured in terminal output; the first rule that matches wins. */
+  highlight_rules: HighlightRule[];
 }
 
 export type FilesSort = "name" | "size" | "modified";
+
+/** The terminal theme colours a highlighted word can take (`HIGHLIGHT_COLORS` in `models.rs`). */
+export const HIGHLIGHT_COLORS = ["red", "yellow", "green", "blue", "magenta", "cyan"] as const;
+export type HighlightColor = (typeof HIGHLIGHT_COLORS)[number];
+
+/** A word or phrase coloured in terminal output, whole words only, ignoring case. */
+export interface HighlightRule {
+  word: string;
+  color: HighlightColor;
+}
 
 export type BackupReason = "manual" | "automatic" | "before_restore" | "before_forget";
 

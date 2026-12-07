@@ -471,6 +471,42 @@ pub struct AppSettings {
     /// Files view: sort from the largest, newest or last name first.
     #[serde(default)]
     pub files_sort_descending: bool,
+    /// Words coloured in terminal output, in order: the first rule that
+    /// matches a word wins. Display only: what is sent and logged is unchanged.
+    #[serde(default)]
+    pub highlight_rules: Vec<HighlightRule>,
+}
+
+/// A word or phrase coloured wherever it appears in terminal output, whole
+/// words only and ignoring case (`docs/terminal-ux.md`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+pub struct HighlightRule {
+    pub word: String,
+    /// One of `HIGHLIGHT_COLORS`: the terminal theme's colour of that name.
+    pub color: String,
+}
+
+impl HighlightRule {
+    /// Why the settings form could not have made this rule on its own.
+    fn error(&self) -> Option<String> {
+        let word = self.word.as_str();
+        if word.trim().is_empty() || word.trim() != word {
+            return Some(
+                "A highlighted word must not be empty or start or end with a space".to_string(),
+            );
+        }
+        if word.chars().count() > HIGHLIGHT_WORD_MAX || word.chars().any(char::is_control) {
+            return Some(format!(
+                "A highlighted word has at most {HIGHLIGHT_WORD_MAX} characters and no control characters"
+            ));
+        }
+        if !HIGHLIGHT_COLORS.contains(&self.color.as_str()) {
+            return Some(format!("{:?} is not a highlight colour", self.color));
+        }
+        None
+    }
 }
 
 fn default_font_size() -> u8 {
@@ -498,6 +534,10 @@ pub const FONT_SIZES: std::ops::RangeInclusive<u8> = 8..=32;
 pub const RECONNECT_ATTEMPTS: std::ops::RangeInclusive<u8> = 1..=20;
 pub const BACKUP_INTERVAL_HOURS: std::ops::RangeInclusive<u32> = 1..=720;
 pub const BACKUP_KEEP: std::ops::RangeInclusive<u32> = 1..=100;
+/// What `save_settings` accepts for the highlight rules.
+pub const HIGHLIGHT_COLORS: [&str; 6] = ["red", "yellow", "green", "blue", "magenta", "cyan"];
+pub const HIGHLIGHT_RULES_MAX: usize = 50;
+pub const HIGHLIGHT_WORD_MAX: usize = 64;
 
 fn default_theme() -> String {
     "dark".to_string()
@@ -590,6 +630,7 @@ impl AppSettings {
         if refused(validate_session_log_dir(self.session_log_dir.as_deref()).is_err()) {
             self.session_log_dir = None;
         }
+        any |= self.keep_valid_highlight_rules();
         any
     }
 
@@ -624,6 +665,36 @@ impl AppSettings {
         self.sidebar_bottom.clear();
         self.sidebar_hidden.clear();
         true
+    }
+
+    /// Refuse a rule the settings form cannot make (the same rules as
+    /// `highlightWordError` in `src/lib/settingsValidation.ts`).
+    pub fn check_highlight_rules(&self) -> Result<(), String> {
+        if self.highlight_rules.len() > HIGHLIGHT_RULES_MAX {
+            return Err(format!("At most {HIGHLIGHT_RULES_MAX} highlighted words"));
+        }
+        let mut seen = std::collections::HashSet::new();
+        for rule in &self.highlight_rules {
+            if let Some(error) = rule.error() {
+                return Err(error);
+            }
+            if !seen.insert(rule.word.to_lowercase()) {
+                return Err(format!("{:?} is highlighted twice", rule.word));
+            }
+        }
+        Ok(())
+    }
+
+    /// Keep the stored rules that check would accept: the first of a repeated
+    /// word, at most `HIGHLIGHT_RULES_MAX`. A hand edit, or a colour from a
+    /// newer version, costs only its own rule. Returns whether any went.
+    fn keep_valid_highlight_rules(&mut self) -> bool {
+        let before = self.highlight_rules.len();
+        let mut seen = std::collections::HashSet::new();
+        self.highlight_rules
+            .retain(|rule| rule.error().is_none() && seen.insert(rule.word.to_lowercase()));
+        self.highlight_rules.truncate(HIGHLIGHT_RULES_MAX);
+        self.highlight_rules.len() != before
     }
 
     /// Refuse a layout its list cannot show, so it can never be stored.
@@ -675,6 +746,7 @@ impl Default for AppSettings {
             files_show_hidden: true,
             files_sort: default_files_sort(),
             files_sort_descending: false,
+            highlight_rules: Vec::new(),
         }
     }
 }
@@ -1509,6 +1581,55 @@ mod tests {
         assert!(old.files_show_hidden);
         assert_eq!(old.files_sort, "name");
         assert!(!old.files_sort_descending);
+    }
+
+    #[test]
+    fn highlight_rules_the_form_cannot_make_are_refused_and_dropped_on_load() {
+        let rule = |word: &str, color: &str| HighlightRule {
+            word: word.to_string(),
+            color: color.to_string(),
+        };
+        let with = |rules: Vec<HighlightRule>| AppSettings {
+            highlight_rules: rules,
+            ..AppSettings::default()
+        };
+        // An older data.json has none.
+        let old: AppSettings = serde_json::from_str("{}").unwrap();
+        assert!(old.highlight_rules.is_empty());
+
+        let good = with(vec![
+            rule("error", "red"),
+            rule("permission denied", "yellow"),
+        ]);
+        assert_eq!(good.check_highlight_rules(), Ok(()));
+        let long = "x".repeat(HIGHLIGHT_WORD_MAX + 1);
+        let many: Vec<HighlightRule> = (0..=HIGHLIGHT_RULES_MAX)
+            .map(|i| rule(&format!("w{i}"), "red"))
+            .collect();
+        let kept = rule("ok", "green");
+        for bad in [
+            rule("", "red"),
+            rule(" error", "red"),
+            rule(&long, "red"),
+            rule("a\u{7}b", "red"),
+            rule("error", "orange"),
+            rule("OK", "blue"),
+        ] {
+            let mut settings = with(vec![kept.clone(), bad]);
+            assert!(
+                settings.check_highlight_rules().is_err(),
+                "{:?}",
+                settings.highlight_rules
+            );
+            // Only the bad rule goes; the first of a repeated word stays.
+            assert!(settings.reset_unknown_choices());
+            assert_eq!(settings.highlight_rules, std::slice::from_ref(&kept));
+        }
+        let mut settings = with(many.clone());
+        assert!(settings.check_highlight_rules().is_err());
+        assert!(settings.reset_unknown_choices());
+        assert_eq!(settings.highlight_rules, many[..HIGHLIGHT_RULES_MAX]);
+        assert!(!settings.reset_unknown_choices());
     }
 
     #[test]
