@@ -1,11 +1,13 @@
 /**
- * Spec 29: more panes in a tab (L2a in docs/windows.md).
+ * Spec 29: more panes in a tab (L2a in docs/windows.md), and detached windows (L2b).
  *
  *   • Split right and Split down split the pane the keyboard is in, and nest:
  *     a | b, then a split down, gives a over c on the left and b on the right;
  *   • Mod+Alt+Arrow moves the keyboard to the pane that way;
  *   • closing a pane gives its room back and keeps the other terminals, with
- *     their scrollback, as they were.
+ *     their scrollback, as they were;
+ *   • Move to new window puts a tab in a window of its own and Move back returns
+ *     it, with the same session, its scrollback, and typing still reaching it.
  *
  * Exercises `src/lib/paneLayout.ts`, `TabBody` in `TerminalTabs.tsx`,
  * `addSessionToActiveTab` / `closePane` in `useTerminalsStore.ts` and
@@ -18,6 +20,7 @@ import {
   clickDialogFooterButton,
   closeAllTabs,
   connectToConnection,
+  rightClick,
   createDirectConnection,
   createPasswordCredential,
   waitForTerminalContains,
@@ -269,3 +272,68 @@ describe("more panes in a tab", () => {
     for (const button of buttons) expect(button).toEqual({ name: button.name, reached: true });
   });
 });
+
+describe("detached windows", () => {
+  let main = "";
+
+  before(async () => {
+    main = await browser.getWindowHandle();
+  });
+
+  afterEach(async () => {
+    await browser.switchToWindow(main);
+    await closeAllTabs();
+  });
+
+  /** Right-click the only tab of the window in use and pick its move item. */
+  async function moveOnlyTab(): Promise<void> {
+    await rightClick('[role="tab"]');
+    await click(sel.terminalTabMove);
+  }
+
+  it("moves a tab to a new window and back without reconnecting", async () => {
+    await connectToConnection(CONN);
+    await waitForTerminalContains(PROMPT_A);
+    const [{ id }] = await panes();
+    await click(sel.terminalContainerBySession(id));
+    await press("echo before-move-29\n");
+    await waitForText(id, "before-move-29");
+
+    await moveOnlyTab();
+    let detached = "";
+    await browser.waitUntil(
+      async () => {
+        detached = (await browser.getWindowHandles()).find((handle) => handle !== main) ?? "";
+        return !!detached;
+      },
+      { timeout: 30_000, timeoutMsg: "No new window opened" },
+    );
+    await browser.switchToWindow(detached);
+    // The same session, with what it showed before the move.
+    await browser.waitUntil(async () => (await panes()).some((p) => p.id === id), {
+      timeout: 30_000,
+      timeoutMsg: "The new window never showed the tab",
+    });
+    await waitForText(id, "before-move-29");
+    await click(sel.terminalContainerBySession(id));
+    await press("echo in-window-29\n");
+    await waitForText(id, "in-window-29");
+
+    // Moved back: the new window closes, and the main one has the session again.
+    await moveOnlyTab();
+    await browser.waitUntil(async () => (await browser.getWindowHandles()).length === 1, {
+      timeout: 30_000,
+      timeoutMsg: "The detached window did not close",
+    });
+    await browser.switchToWindow(main);
+    await browser.waitUntil(async () => (await panes()).some((p) => p.id === id), {
+      timeout: 30_000,
+      timeoutMsg: "The main window never got the tab back",
+    });
+    await waitForText(id, "in-window-29");
+    await click(sel.terminalContainerBySession(id));
+    await press("echo back-29\n");
+    await waitForText(id, "back-29");
+  });
+});
+

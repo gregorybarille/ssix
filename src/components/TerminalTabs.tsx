@@ -14,6 +14,7 @@ import {
   ChevronDown,
   FolderOpen,
   CircleCheck,
+  AppWindow,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useLatestCallback } from "@/hooks/useLatestCallback";
@@ -30,6 +31,7 @@ import { TerminalLinkConfirm } from "./terminal/TerminalLinkConfirm";
 import { TerminalPaneOverlays } from "./terminal/TerminalPaneOverlays";
 import { shellFolder } from "@/lib/shellMarks";
 import { browseFiles } from "@/store/useSftpStore";
+import { tabMovable } from "@/lib/windowMove";
 import { Group, Panel, Separator as PanelSeparator } from "react-resizable-panels";
 import { layoutOf, MAX_PANES, paneIds, type PaneLayout } from "@/lib/paneLayout";
 import {
@@ -86,9 +88,14 @@ interface TerminalTabsProps {
   /** Several tabs closed with one menu action. */
   onCloseTabs: (tabIds: string[]) => void;
   onClosePane: (tabId: string, sessionId: string) => void;
-  onNewTab: (mode: OpenMode) => void;
+  /** Without it there is no + menu: a detached window opens no connections. */
+  onNewTab?: (mode: OpenMode) => void;
   onRetry: (conn: Connection, sessionId: string) => void;
   onEdit: (conn: Connection, sessionId: string) => void;
+  /** A tab's menu item that moves it to another window, its sessions still connected. */
+  moveTab?: { label: string; onMove: (tabId: string) => void };
+  /** Browse files in a tab's menu: only the main window has the Files view. */
+  browse?: boolean;
   settings?: AppSettings;
   /**
    * Another view is showing. Everything stays mounted, so terminals keep their
@@ -392,6 +399,8 @@ export function TerminalTabs({
   onNewTab,
   onRetry,
   onEdit,
+  moveTab,
+  browse = true,
   settings,
   hidden = false,
 }: TerminalTabsProps) {
@@ -474,13 +483,27 @@ export function TerminalTabs({
     const distinct = servers.filter(
       (server, i) => servers.findIndex((s) => s.connection.id === server.connection.id) === i,
     );
-    const browseItems: ContextMenuItem[] = distinct.map(({ connection, folder }) => ({
+    const browseItems: ContextMenuItem[] = (browse ? distinct : []).map(({ connection, folder }) => ({
       label: distinct.length > 1 ? `Browse files on ${connection.name}` : "Browse files",
       icon: <FolderOpen className="h-3.5 w-3.5" />,
       onClick: () => browseFiles(connection, folder),
       testId: "terminal-tab-browse",
     }));
+    const moveItems: ContextMenuItem[] = moveTab
+      ? [
+          {
+            label: moveTab.label,
+            icon: <AppWindow className="h-3.5 w-3.5" />,
+            // Only live shells move: a pane connecting, failed or asking would lose its state.
+            disabled: !tabMovable(tab),
+            onClick: () => moveTab.onMove(tabId),
+            testId: "terminal-tab-move",
+          },
+          { separator: true as const },
+        ]
+      : [];
     return [
+      ...moveItems,
       ...browseItems,
       ...(browseItems.length > 0 ? [{ separator: true as const }] : []),
       ...broadcastItems(tab),
@@ -694,43 +717,45 @@ export function TerminalTabs({
           );
         })}
 
-        <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-7 w-auto px-1 mx-1 shrink-0"
-              title="Open a new tab or split"
-              aria-label="Open a new tab or split"
-              data-testid="terminal-new-menu"
-            >
-              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              <ChevronDown className="h-3 w-3 ml-0.5" aria-hidden="true" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start">
-            <DropdownMenuItem onClick={() => onNewTab("tab")}>
-              <Plus aria-hidden="true" className="h-3.5 w-3.5 mr-2" />
-              New tab
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={() => onNewTab("split_right")}
-              data-testid="terminal-new-split-right"
-              disabled={!activeTab || activeTab.panes.length >= MAX_PANES}
-            >
-              <SplitSquareHorizontal aria-hidden="true" className="h-3.5 w-3.5 mr-2" />
-              Split right
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={() => onNewTab("split_down")}
-              data-testid="terminal-new-split-down"
-              disabled={!activeTab || activeTab.panes.length >= MAX_PANES}
-            >
-              <SplitSquareVertical aria-hidden="true" className="h-3.5 w-3.5 mr-2" />
-              Split down
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        {onNewTab && (
+          <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-7 w-auto px-1 mx-1 shrink-0"
+                title="Open a new tab or split"
+                aria-label="Open a new tab or split"
+                data-testid="terminal-new-menu"
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                <ChevronDown className="h-3 w-3 ml-0.5" aria-hidden="true" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              <DropdownMenuItem onClick={() => onNewTab("tab")}>
+                <Plus aria-hidden="true" className="h-3.5 w-3.5 mr-2" />
+                New tab
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() => onNewTab("split_right")}
+                data-testid="terminal-new-split-right"
+                disabled={!activeTab || activeTab.panes.length >= MAX_PANES}
+              >
+                <SplitSquareHorizontal aria-hidden="true" className="h-3.5 w-3.5 mr-2" />
+                Split right
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() => onNewTab("split_down")}
+                data-testid="terminal-new-split-down"
+                disabled={!activeTab || activeTab.panes.length >= MAX_PANES}
+              >
+                <SplitSquareVertical aria-hidden="true" className="h-3.5 w-3.5 mr-2" />
+                Split down
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
         {activeTab && <BroadcastToggle tab={activeTab} tabs={tabs} />}
       </div>
 

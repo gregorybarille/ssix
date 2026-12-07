@@ -21,6 +21,7 @@ mod ssh_config;
 mod ssh_debug;
 mod storage;
 mod window_close;
+mod windows;
 
 use ssh::SshState;
 
@@ -73,20 +74,23 @@ pub fn run() {
         }
     });
     builder
-        .on_window_event(|window, event| {
-            if let tauri::WindowEvent::CloseRequested { .. } = event {
-                window_close::requested(window);
-            }
+        .on_window_event(|window, event| match event {
+            tauri::WindowEvent::CloseRequested { .. } => window_close::requested(window),
+            tauri::WindowEvent::Destroyed => windows::destroyed(window),
+            _ => {}
         })
         .on_page_load(|webview, payload| {
             // A reload (F5 in WebView2) starts a page that knows no session:
-            // end the old ones so their ports and connections are freed.
+            // end that window's old ones so their ports and connections are freed.
             if payload.event() == tauri::webview::PageLoadEvent::Started {
                 use tauri::Manager;
                 if let Some(state) = webview.try_state::<SshState>() {
-                    state.disconnect_all();
+                    state.disconnect_window(webview.label());
                 }
-                commands::sftp::browse::disconnect_all();
+                // The Files view lives in the main window only.
+                if webview.label() == ssh::MAIN_WINDOW {
+                    commands::sftp::browse::disconnect_all();
+                }
             }
         })
         .plugin(tauri_plugin_shell::init())
@@ -122,6 +126,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             window_close::window_close_heard,
+            windows::open_detached_window,
             commands::credentials::get_credentials,
             commands::credentials::get_credential_secrets,
             commands::credentials::list_agent_keys,
@@ -154,6 +159,8 @@ pub fn run() {
             commands::ssh::ssh_output_ack,
             commands::ssh::ssh_resize,
             commands::ssh::ssh_disconnect,
+            commands::ssh::ssh_attach_output,
+            commands::ssh::ssh_sessions_elsewhere,
             commands::ssh::ssh_trust_host_key,
             commands::scp::scp_upload,
             commands::scp::scp_download,

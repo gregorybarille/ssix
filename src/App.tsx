@@ -12,6 +12,10 @@ import { ConnectPicker } from "./components/ConnectPicker";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { ScreenshotToast } from "./components/ScreenshotToast";
 import { CloseWindowGuard } from "./components/CloseWindowGuard";
+import { ClosePaneConfirm } from "./components/ClosePaneConfirm";
+import { useTerminalCloseRequests } from "./hooks/useTerminalCloseRequests";
+import { EDIT_CONNECTION_EVENT, moveTab, receiveMovedTabs } from "./lib/windowMove";
+import { useLatestCallback } from "./hooks/useLatestCallback";
 import { ViewFallback } from "./components/ViewFallback";
 import { useConnectionsStore } from "./store/useConnectionsStore";
 import { useCredentialsStore } from "./store/useCredentialsStore";
@@ -152,7 +156,6 @@ function App() {
   const setActiveTabId = useTerminalsStore((s) => s.setActiveTabId);
   const connect = useTerminalsStore((s) => s.connect);
   const closePane = useTerminalsStore((s) => s.closePane);
-  const closeTab = useTerminalsStore((s) => s.closeTab);
   const forwardCount = usePortForwardsStore((s) => runningForwardCount(s.sessions));
   const stopForward = usePortForwardsStore((s) => s.stopForward);
 
@@ -284,58 +287,42 @@ function App() {
     setView("connections");
   };
 
-  /**
-   * Show a confirmation before closing a live (non-failed) pane.
-   * A failed pane, or one still connecting, has no shell, so it closes
-   * without prompting. One whose worker is reconnecting keeps its shell
-   * and asks, as closing its tab does.
-   */
-  const handleClosePaneRequest = (sessionId: string) => {
-    for (const tab of tabs) {
-      const pane = tab.panes.find((p) => p.sessionId === sessionId);
-      if (!pane) continue;
-      if (pane.error || (pane.retrying && !pane.reconnect)) {
-        void closePane(sessionId);
-        return;
-      }
-      dialogs.askClosePane({ kind: "pane", sessionId, name: pane.connectionName });
-      return;
-    }
-  };
-
-  const handleCloseTabRequest = (tabId: string) => {
-    const tab = tabs.find((t) => t.id === tabId);
-    if (!tab) return;
-    // As for one pane: a pane still connecting has no shell yet. One whose
-    // worker is reconnecting keeps its shell, so it still counts.
-    const liveCount = tab.panes.filter((p) => !p.error && !(p.retrying && !p.reconnect)).length;
-    if (liveCount === 0) {
-      void closeTab(tabId);
-      return;
-    }
-    if (tab.panes.length === 1) {
-      dialogs.askClosePane({
-        kind: "pane",
-        sessionId: tab.panes[0].sessionId,
-        name: tab.panes[0].connectionName,
-      });
-      return;
-    }
-    dialogs.askClosePane({
-      kind: "tab",
-      tabId,
-      name: tab.panes.map((p) => p.connectionName).join(" + "),
+  // Tabs moved back from a detached window, and a detached pane's Edit, which
+  // opens the form here: the forms live in this window.
+  const editFromElsewhere = useLatestCallback((conn: Connection) => {
+    dialogs.openEditConnection(connections.find((c) => c.id === conn.id) ?? conn);
+    setView("connections");
+    void import("@tauri-apps/api/window").then(({ getCurrentWindow }) => getCurrentWindow().setFocus());
+  });
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    let cancelled = false;
+    void (async () => {
+      const { getCurrentWebviewWindow } = await import("@tauri-apps/api/webviewWindow");
+      const offEdit = await getCurrentWebviewWindow().listen<{ connection: Connection }>(
+        EDIT_CONNECTION_EVENT,
+        ({ payload }) => editFromElsewhere(payload.connection),
+      );
+      const offMoves = await receiveMovedTabs();
+      stop = () => {
+        offEdit();
+        offMoves();
+      };
+      if (cancelled) stop();
+    })().catch(() => {
+      // Not in the desktop app: no other window.
     });
-  };
+    return () => {
+      cancelled = true;
+      stop?.();
+    };
+  }, [editFromElsewhere]);
 
-  /** Several tabs from one menu action: one question for all that have a shell. */
-  const handleCloseTabsRequest = (tabIds: string[]) => {
-    const asked = tabs.filter((t) => tabIds.includes(t.id));
-    const live = asked.filter((t) => t.panes.some((p) => !p.error && !(p.retrying && !p.reconnect)));
-    for (const tab of asked) if (!live.includes(tab)) void closeTab(tab.id);
-    if (live.length === 1) handleCloseTabRequest(live[0].id);
-    else if (live.length > 1) dialogs.askClosePane({ kind: "tabs", tabIds: live.map((t) => t.id) });
-  };
+  const {
+    closePane: handleClosePaneRequest,
+    closeTab: handleCloseTabRequest,
+    closeTabs: handleCloseTabsRequest,
+  } = useTerminalCloseRequests();
 
   /* ----------------------------- Layout helpers ----------------------------- */
 
@@ -425,6 +412,13 @@ function App() {
                 onNewTab={(mode) => dialogs.openPicker(mode)}
                 onRetry={(conn, replaceSessionId) => void connect(conn, { replaceSessionId })}
                 onEdit={handleEditFromTerminal}
+                moveTab={{
+                  label: "Move to new window",
+                  onMove: (tabId) =>
+                    void moveTab(tabId, "new").catch((err) =>
+                      appLog.error("window", `Could not move the tab: ${errorMessage(err)}`),
+                    ),
+                }}
                 settings={settings}
                 hidden={!terminalsShowing}
               />
@@ -604,37 +598,7 @@ function App() {
           }}
         />
 
-        {/* Each question starts afresh, with the focus on Cancel, not on the Close just pressed. */}
-        <ConfirmDialog
-          key={dialogs.closePaneTurn}
-          open={!!dialogs.confirmClosePane}
-          onOpenChange={(o) => !o && dialogs.closePaneAnswered()}
-          title={
-            dialogs.confirmClosePane?.kind === "tabs"
-              ? `Close ${dialogs.confirmClosePane.tabIds.length} tabs?`
-              : "Close terminal?"
-          }
-          description={
-            dialogs.confirmClosePane?.kind === "tabs" ? (
-              "Their sessions will be disconnected. Any unsaved work in the shells will be lost."
-            ) : dialogs.confirmClosePane ? (
-              <>
-                The session for <strong>{dialogs.confirmClosePane.name}</strong> will
-                be disconnected. Any unsaved work in the shell will be lost.
-              </>
-            ) : null
-          }
-          confirmLabel="Close"
-          variant="destructive"
-          testId="confirm-close-pane"
-          onConfirm={async () => {
-            const target = dialogs.confirmClosePane;
-            if (!target) return;
-            if (target.kind === "tabs") await Promise.all(target.tabIds.map(closeTab));
-            else if (target.kind === "tab") await closeTab(target.tabId);
-            else await closePane(target.sessionId);
-          }}
-        />
+        <ClosePaneConfirm />
 
         {/* Tag-group bulk action confirm (see handleConnectAllInTag). */}
         <ConfirmDialog

@@ -97,6 +97,16 @@ describe("closing the window", () => {
     expect(text).not.toContain("shell");
   });
 
+  it("asks for shells in other windows, which close with the main one", async () => {
+    const { invoke } = await import("@tauri-apps/api/core");
+    vi.mocked(invoke).mockImplementation(async (cmd: string) =>
+      cmd === "ssh_sessions_elsewhere" ? 2 : undefined,
+    );
+    render(<CloseWindowGuard />);
+    expect(await requestClose()).toBe(true);
+    expect(screen.getByTestId("confirm-close-window")).toHaveTextContent("2 shells in other windows");
+  });
+
   it("asks for running port forwards and a running script, not for a forward that failed", async () => {
     const forward = (sessionId: string, more: object = {}) => ({
       sessionId,

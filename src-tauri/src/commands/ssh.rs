@@ -8,7 +8,7 @@ use crate::session_log::SessionLogPlan;
 use crate::ssh::{
     build_startup_command, open_authenticated_session, open_authenticated_session_via,
     open_jump_shell, open_shell, start_shell_session, AuthMethod, Endpoint, OpenShell,
-    SessionContext, SessionMsg, ShellOptions, ShellResilience, SshState,
+    SessionContext, SessionMsg, SessionOutput, ShellOptions, ShellResilience, SshState,
 };
 use crate::storage;
 use tauri::ipc::{Channel, InvokeResponseBody};
@@ -260,7 +260,7 @@ fn reopen_shell(
     connection_id: &str,
     folder: Option<&str>,
     cancelled: std::sync::Arc<std::sync::atomic::AtomicBool>,
-    output: &Channel<InvokeResponseBody>,
+    output: &SessionOutput,
 ) -> Result<OpenShell, String> {
     let _prompts = PromptScope::enter(output, Some(cancelled.clone()));
     let (data, conn) = find_shell_connection(connection_id, folder)?;
@@ -287,7 +287,7 @@ fn shell_resilience(
     folder: Option<String>,
     settings: &AppSettings,
     session_id: &str,
-    output: Channel<InvokeResponseBody>,
+    output: SessionOutput,
 ) -> ShellResilience {
     let (policy_id, reopen_id) = (conn.id.clone(), conn.id.clone());
     let fallback = reconnect_policy(conn, settings);
@@ -314,12 +314,15 @@ fn shell_resilience(
 #[tauri::command]
 pub async fn ssh_connect(
     app: tauri::AppHandle,
+    window: tauri::Window,
     connection_id: String,
     remote_path: Option<String>,
     on_output: Channel<InvokeResponseBody>,
 ) -> Result<String, String> {
     let session_id = uuid::Uuid::new_v4().to_string();
-    let page = tauri::Manager::state::<SshState>(&app).page();
+    // The session belongs to the window that asked, until a move hands it on.
+    let on_output = SessionOutput::new(on_output, window.label());
+    let page = tauri::Manager::state::<SshState>(&app).page(window.label());
     let id = session_id.clone();
 
     // The session registers itself (via `SessionContext::register`) before
@@ -477,6 +480,31 @@ pub fn ssh_resize(
     handle.send(SessionMsg::Resize { cols, rows })
 }
 
+/// Send a session's output to `on_output`, made by the calling window, which
+/// takes the session over: a tab moved to another window keeps its connection.
+/// The old window's channel gets `moved` as its last message.
+#[tauri::command]
+pub fn ssh_attach_output(
+    state: tauri::State<'_, SshState>,
+    window: tauri::Window,
+    session_id: String,
+    on_output: Channel<InvokeResponseBody>,
+) -> Result<(), String> {
+    let handle = state.sessions.get(&session_id).ok_or("Session not found")?;
+    let output = handle
+        .output()
+        .ok_or("This session's output cannot move")?;
+    output.attach(on_output, window.label());
+    Ok(())
+}
+
+/// How many sessions windows other than the calling one hold: closing the main
+/// window ends them too.
+#[tauri::command]
+pub fn ssh_sessions_elsewhere(state: tauri::State<'_, SshState>, window: tauri::Window) -> usize {
+    state.sessions_elsewhere(window.label())
+}
+
 #[tauri::command]
 pub fn ssh_disconnect(state: tauri::State<'_, SshState>, session_id: String) -> Result<(), String> {
     if let Some((_, handle)) = state.sessions.remove(&session_id) {
@@ -514,6 +542,7 @@ pub fn ssh_trust_host_key(host: String, port: u16, fingerprint: String) -> Resul
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ssh::MAIN_WINDOW;
 
     fn direct() -> Connection {
         Connection::new(
@@ -672,7 +701,7 @@ mod tests {
                 Some("/tmp/\u{7}".to_string()),
                 &settings,
                 "s1",
-                Channel::new(|_| Ok(())),
+                SessionOutput::new(Channel::new(|_| Ok(())), MAIN_WINDOW),
             );
             match (resilience.reopen)(Default::default()) {
                 Err(error) => assert!(error.contains("control character"), "{error}"),
@@ -684,7 +713,7 @@ mod tests {
     #[test]
     fn a_deleted_connection_is_not_reopened() {
         crate::storage::test_support::with_isolated_data_dir(|| {
-            let output = Channel::new(|_| Ok(()));
+            let output = SessionOutput::new(Channel::new(|_| Ok(())), MAIN_WINDOW);
             let error = reopen_shell("gone", None, Default::default(), &output)
                 .err()
                 .unwrap();
@@ -706,6 +735,7 @@ mod tests {
 #[cfg(test)]
 mod live {
     use super::*;
+    use crate::ssh::MAIN_WINDOW;
     use crate::auth_prompt;
     use crate::reconnect::is_retryable_connect_error;
     use crate::storage::test_support::with_isolated_data_dir;
@@ -756,10 +786,7 @@ mod live {
     /// prompt's id.
     fn pane(
         respond: impl Fn(String) + Send + Sync + 'static,
-    ) -> (
-        Channel<InvokeResponseBody>,
-        Arc<Mutex<Vec<serde_json::Value>>>,
-    ) {
+    ) -> (SessionOutput, Arc<Mutex<Vec<serde_json::Value>>>) {
         let events = Arc::new(Mutex::new(Vec::new()));
         let seen = events.clone();
         let channel = Channel::new(move |body| {
@@ -772,7 +799,7 @@ mod live {
             }
             Ok(())
         });
-        (channel, events)
+        (SessionOutput::new(channel, MAIN_WINDOW), events)
     }
 
     fn kinds(events: &Mutex<Vec<serde_json::Value>>) -> Vec<String> {

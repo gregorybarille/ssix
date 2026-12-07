@@ -1,0 +1,116 @@
+import { useEffect, useRef } from "react";
+import { TitleBar } from "./components/TitleBar";
+import { TerminalTabs } from "./components/TerminalTabs";
+import { CloseWindowGuard } from "./components/CloseWindowGuard";
+import { ClosePaneConfirm } from "./components/ClosePaneConfirm";
+import { useApplySettings } from "./hooks/useApplySettings";
+import { useCopyOnSelect } from "./hooks/useCopyOnSelect";
+import { FIND_COMBO, TABLE_SHORTCUTS, useGlobalShortcuts } from "./hooks/useGlobalShortcuts";
+import { useTerminalCloseRequests } from "./hooks/useTerminalCloseRequests";
+import { useSettingsStore } from "./store/useSettingsStore";
+import { useTerminalsStore } from "./store/useTerminalsStore";
+import { MAIN_WINDOW } from "./lib/windowLabel";
+import { announceReady, EDIT_CONNECTION_EVENT, moveTab, receiveMovedTabs } from "./lib/windowMove";
+import { errorMessage } from "./lib/errors";
+import { log as appLog } from "./lib/log";
+import type { AppSettings, Connection } from "./types";
+
+/** What a detached window can do from the keyboard: its tabs, and find. */
+const DETACHED_SHORTCUTS = Object.fromEntries(
+  Object.entries(TABLE_SHORTCUTS).filter(([combo]) => /^mod\+\d$/.test(combo) || combo === FIND_COMBO),
+);
+
+/**
+ * A detached window (`docs/windows.md`): terminal tabs moved out of the main
+ * window, with no sidebar and no views. It has no tab until one is moved in,
+ * and closes once its last one is closed or moved back.
+ */
+export function DetachedApp() {
+  const settings = useSettingsStore((s) => s.settings);
+  const tabs = useTerminalsStore((s) => s.tabs);
+  const activeTabId = useTerminalsStore((s) => s.activeTabId);
+  const setActiveTabId = useTerminalsStore((s) => s.setActiveTabId);
+  const connect = useTerminalsStore((s) => s.connect);
+  const closeRequests = useTerminalCloseRequests();
+
+  useApplySettings(settings);
+  useCopyOnSelect();
+
+  useEffect(() => {
+    void useSettingsStore.getState().fetchSettings();
+    let stop: (() => void) | undefined;
+    let cancelled = false;
+    void (async () => {
+      const { listen } = await import("@tauri-apps/api/event");
+      // The main window's Settings changed the look: follow it.
+      const offSettings = await listen<AppSettings>("ssix:settings:changed", ({ payload }) =>
+        useSettingsStore.setState({ settings: payload }),
+      );
+      const offMoves = await receiveMovedTabs();
+      stop = () => {
+        offSettings();
+        offMoves();
+      };
+      if (cancelled) stop();
+      else await announceReady();
+    })().catch((err) => appLog.error("window", `Could not set up the window: ${errorMessage(err)}`));
+    return () => {
+      cancelled = true;
+      stop?.();
+    };
+  }, []);
+
+  // The last tab gone, closed or moved back, the window goes too.
+  const hadTabs = useRef(false);
+  useEffect(() => {
+    if (tabs.length > 0) hadTabs.current = true;
+    else if (hadTabs.current) {
+      void import("@tauri-apps/api/window").then(({ getCurrentWindow }) => getCurrentWindow().destroy());
+    }
+  }, [tabs.length]);
+
+  useGlobalShortcuts({
+    ...DETACHED_SHORTCUTS,
+    "mod+w": () => activeTabId && closeRequests.closeTab(activeTabId),
+  });
+
+  /** A connection's form is in the main window: a failed pane's Edit opens it there. */
+  const editInMain = (conn: Connection, sessionId: string) => {
+    const pane = tabs.flatMap((t) => t.panes).find((p) => p.sessionId === sessionId);
+    if (!pane?.reconnect) void useTerminalsStore.getState().closePane(sessionId);
+    void import("@tauri-apps/api/event").then(({ emitTo }) =>
+      emitTo(MAIN_WINDOW, EDIT_CONNECTION_EVENT, { connection: conn }),
+    );
+  };
+
+  return (
+    <div className="flex flex-col h-screen bg-background text-foreground overflow-hidden">
+      <TitleBar />
+      <main className="flex-1 flex flex-col overflow-hidden min-w-0 min-h-0">
+        {tabs.length > 0 && (
+          <TerminalTabs
+            tabs={tabs}
+            activeTabId={activeTabId}
+            onSelectTab={setActiveTabId}
+            onCloseTab={closeRequests.closeTab}
+            onCloseTabs={closeRequests.closeTabs}
+            onClosePane={(_tabId, sessionId) => closeRequests.closePane(sessionId)}
+            onRetry={(conn, replaceSessionId) => void connect(conn, { replaceSessionId })}
+            onEdit={editInMain}
+            moveTab={{
+              label: "Move back to the main window",
+              onMove: (tabId) =>
+                void moveTab(tabId, MAIN_WINDOW).catch((err) =>
+                  appLog.error("window", `Could not move the tab: ${errorMessage(err)}`),
+                ),
+            }}
+            browse={false}
+            settings={settings}
+          />
+        )}
+      </main>
+      <ClosePaneConfirm />
+      <CloseWindowGuard />
+    </div>
+  );
+}

@@ -18,6 +18,11 @@
  * Those events are for the pane, not the terminal, so the sink hands them to
  * whoever owns the pane (`useTerminalsStore`) instead of its output handler.
  *
+ * A tab moved to another window keeps its sessions (`src/lib/windowMove.ts`):
+ * the new window makes a channel and attaches it (`adoptOutput`), and the old
+ * channel's last message is `moved`. The new window holds the live output back
+ * until the old one has sent the scrollback, which is written first.
+ *
  * Output is flow controlled, because xterm throws away what it is given above
  * 50 MB. The backend stops reading at `OUTPUT_PAUSE_BYTES` unacknowledged, so
  * every byte it sent must end up acknowledged here or the shell goes quiet for
@@ -79,6 +84,13 @@ export class OutputSink {
   private sendAck: ((bytes: number) => void) | null = null;
   private ackable = 0;
   private writing = 0;
+  private moved = false;
+  private movedListener: (() => void) | null = null;
+  /** Live output waits for the scrollback from the window the session came from. */
+  private held = false;
+  private heldHandler: OutputHandler | null = null;
+  /** The scrollback, written before anything else once a terminal attaches. */
+  private prefix: Uint8Array | null = null;
 
   /** Where acknowledgements go. The session id is only known after connecting. */
   ackTo(send: (bytes: number) => void): void {
@@ -95,7 +107,7 @@ export class OutputSink {
   }
 
   push(chunk: Uint8Array): void {
-    const handler = this.handler;
+    const handler = this.held ? null : this.handler;
     if (handler) {
       const size = chunk.byteLength;
       this.writing += size;
@@ -120,7 +132,7 @@ export class OutputSink {
   }
 
   pushEvent(event: OutputEvent): void {
-    if (this.handler) {
+    if (this.handler && !this.held) {
       this.handler.onEvent(event);
       return;
     }
@@ -143,9 +155,44 @@ export class OutputSink {
     for (const event of pending) listener(event);
   }
 
+  /** The output goes to another window from here: everything before has arrived. */
+  pushMoved(): void {
+    this.moved = true;
+    this.movedListener?.();
+  }
+
+  /** Call `listener` once the output has moved, at once if it has. */
+  onMoved(listener: () => void): void {
+    this.movedListener = listener;
+    if (this.moved) listener();
+  }
+
+  /** Keep the output, and any terminal attaching, waiting for `release`. */
+  hold(): void {
+    this.held = true;
+  }
+
+  /** Deliver again, `prefix` first: the scrollback the session's old window had. */
+  release(prefix?: Uint8Array): void {
+    if (!this.held) return;
+    this.held = false;
+    if (prefix && prefix.byteLength > 0) this.prefix = prefix;
+    const waiting = this.heldHandler;
+    this.heldHandler = null;
+    if (waiting) this.attach(waiting);
+  }
+
   /** Start delivering to `handler`, replaying anything buffered so far. */
   attach(handler: OutputHandler): void {
+    if (this.held) {
+      this.heldHandler = handler;
+      return;
+    }
     this.handler = handler;
+    // Not from the backend: nothing to acknowledge.
+    const prefix = this.prefix;
+    this.prefix = null;
+    if (prefix) handler.write(prefix);
     const pending = this.buffered;
     this.buffered = [];
     this.bufferedBytes = 0;
@@ -157,6 +204,7 @@ export class OutputSink {
 
   detach(): void {
     this.handler = null;
+    this.heldHandler = null;
     // A disposed terminal never calls back for what it still had.
     this.ack(this.writing);
     this.writing = 0;
@@ -209,6 +257,10 @@ export function deliverChannelMessage(sink: OutputSink, payload: unknown): void 
   const bytes = toBytes(payload);
   if (bytes) {
     sink.push(bytes);
+    return;
+  }
+  if ((payload as { kind?: unknown } | null)?.kind === "moved") {
+    sink.pushMoved();
     return;
   }
   const event = toEvent(payload);
@@ -273,6 +325,40 @@ export function attachOutput(sessionId: string, handler: OutputHandler): () => v
   return () => {
     if (sinks.get(sessionId) === attached) attached.detach();
   };
+}
+
+/**
+ * Take over a session another window showed: its output comes here from now on,
+ * held until `releaseOutput` gives the scrollback. The sink is registered before
+ * the attach, so a terminal mounting meanwhile finds it.
+ */
+export async function adoptOutput(
+  sessionId: string,
+  onAuthEvent?: (event: AuthEvent) => void,
+): Promise<OutputSink> {
+  const { channel, sink } = await createOutputChannel(onAuthEvent);
+  sink.hold();
+  registerOutputSink(sessionId, sink);
+  try {
+    await invoke("ssh_attach_output", { sessionId, onOutput: channel });
+  } catch (err) {
+    disposeOutput(sessionId);
+    throw err;
+  }
+  return sink;
+}
+
+/** The scrollback of an adopted session has come (or will not): deliver its output. */
+export function releaseOutput(sessionId: string, scrollback?: Uint8Array): void {
+  sinks.get(sessionId)?.release(scrollback);
+}
+
+/** Resolves once a session's output has moved to another window. */
+export function outputMoved(sessionId: string): Promise<void> {
+  return new Promise((resolve) => {
+    const sink = sinks.get(sessionId);
+    if (sink) sink.onMoved(resolve);
+  });
 }
 
 /** Forget a session's sink once the session is closed. */

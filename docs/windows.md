@@ -3,7 +3,7 @@
 Design note for roadmap item L2, written before the code as the roadmap asks.
 It ships in two pull requests: **L2a, more panes** (a tab holds a tree of
 panes) and **L2b, detached windows** (a tab moves into a window of its own).
-Spec `29-windows` covers both; L2a is built, L2b is the next step.
+Spec `29-windows` covers both; both are built.
 
 ## L2a: more panes in a tab
 
@@ -66,18 +66,64 @@ Spec `29-windows` covers both; L2a is built, L2b is the next step.
   loses one, shares its room out again, and so does the split around it when
   the pane closed was the first of a nested split.
 
-## L2b: detached windows (next pull request)
+## L2b: detached windows
 
-Proposed, to be settled before it is built:
+### What the user gets
 
-- **Move to new window** in a tab's menu puts the tab in a window of its own;
-  **Move back** in that window's tab menu returns it. A window holds one or
-  more tabs, has no sidebar, and closes through the same question as closing
-  its tabs.
-- **No reconnect.** The backend swaps the session's output channel for one
-  made in the new window (`ssh_attach_output`); the scrollback travels as
-  text serialized from xterm (`@xterm/addon-serialize`) and is written before
-  the live output resumes.
-- Every window has its own broadcast group, shortcuts and overlays (each
-  document has its own `overlayHost()`); settings and connections are read
-  from the backend in each window and kept in step through an event.
+- **Move to new window** in a terminal tab's menu (right-click the tab) puts
+  the tab in a window of its own; **Move back to the main window** in that
+  window's tab menu returns it, as a new tab at the end. The sessions stay
+  connected, and the scrollback, the screen and the terminal's modes move with
+  them (a program like `vim` or `top` keeps running).
+- Only a tab whose panes all show a live shell moves: the item is greyed out
+  while a pane connects, failed, reconnects, ended or asks a login question.
+- A detached window has the title bar and the terminal tabs, with no sidebar,
+  no Settings and no **+** menu: it opens no connections. Its tab menu has no
+  **Browse files** (the Files view is in the main window), and **Edit** on a
+  failed pane opens the form in the main window.
+- Broadcast, find, highlighted words, the `Mod+1`…`Mod+9` tab keys, `Mod+W`
+  and `Mod+Alt+Arrow` work in each window for its own tabs. Settings saved in
+  the main window change the look of every window.
+- Closing a detached window asks, as closing its tabs does, and ends its
+  sessions. Closing the main window ends the app: its question counts the
+  shells in other windows too. A window whose last tab closes or moves back
+  closes by itself.
+
+### How
+
+- **Each session belongs to a window.** The output of a session goes through
+  `SessionOutput` (`ssh.rs`): the channel of the window showing it and that
+  window's label. A reload ends only the sessions of the window that reloaded
+  (`SshState::disconnect_window`, from `on_page_load`), and a detached window
+  closed ends its own (`windows::destroyed`). A connect begun before a reload
+  is refused per window (`SshState::page(window)`).
+- **No reconnect.** The target window makes a channel and calls
+  `ssh_attach_output`, which swaps it in under the output's lock. The old
+  channel's last message is `moved`, so everything sent before it is in the
+  old window. Login questions and a reconnect go through the same output, so
+  they follow the move.
+- **The hand-over** (`src/lib/windowMove.ts`): the source sends the tab to the
+  target (`ssix:tab:adopt`); the target attaches each session's output, holding
+  what arrives (`OutputSink.hold`), and answers with the sessions it took
+  (`ssix:tab:adopted`). For each, once `moved` has arrived, the source lets its
+  terminal finish parsing, serializes it with `@xterm/addon-serialize` and
+  sends the text (`ssix:tab:scrollback`); the target writes it first, then the
+  held output. A pane the target could not take stays where it was. A new
+  window is opened by `open_detached_window` (label `detached-N`) and says when
+  its page can take a tab (`ssix:window:ready`).
+- `main.tsx` shows `DetachedApp` in a window whose label is not `main`. Each
+  window has its own stores, so its broadcast group, shortcuts and overlays
+  (`overlayHost()` is per document) are its own. `save_settings` emits
+  `ssix:settings:changed` with what was saved, which a detached window takes.
+
+### Limits
+
+- A scrollback that does not arrive within 10 seconds is left out: the
+  terminal goes on with the live output only.
+- The serialized scrollback is what xterm keeps (10 000 lines), sent as one
+  message; a very wide, very colourful scrollback is several megabytes.
+- Connections edited in the main window are not sent to detached windows: a
+  pane there keeps the connection it was opened with, as a pane in the main
+  window does until it reconnects.
+- Detached windows are not restored when the app starts again, and their size
+  and place are not saved.

@@ -7,9 +7,13 @@ import { useSftpStore } from "@/store/useSftpStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { invoke } from "@/lib/tauri";
 import { unsavedFormCount } from "@/hooks/useUnsavedChangesGuard";
+import { isDetachedWindow } from "@/lib/windowLabel";
 
-/** What closing the window now would lose, one phrase each; empty when nothing. */
-function windowCloseRisks(): string[] {
+/**
+ * What closing the window now would lose, one phrase each; empty when nothing.
+ * `elsewhere`: shells in detached windows, which close with the main one.
+ */
+function windowCloseRisks(elsewhere: number): string[] {
   const { edit, transfers } = useSftpStore.getState();
   const risks: string[] = [];
   if (edit?.modified && !edit.missing) risks.push("an edit not uploaded");
@@ -26,6 +30,9 @@ function windowCloseRisks(): string[] {
     .tabs.flatMap((t) => t.panes)
     .filter((p) => !p.error && !p.ended && !(p.retrying && !p.reconnect)).length;
   if (shells > 0) risks.push(shells === 1 ? "an open shell" : `${shells} open shells`);
+  if (elsewhere > 0) {
+    risks.push(elsewhere === 1 ? "a shell in another window" : `${elsewhere} shells in other windows`);
+  }
   // Stopping one forward asks, since it drops its clients: so does stopping them all.
   const forwards = runningForwardCount(usePortForwardsStore.getState().sessions);
   if (forwards > 0) {
@@ -48,6 +55,8 @@ const sentence = (risks: string[]) =>
  */
 export function CloseWindowGuard() {
   const [risks, setRisks] = useState<string[] | null>(null);
+  // A detached window closes alone; the main one takes the app with it.
+  const [detached] = useState(isDetachedWindow);
 
   useEffect(() => {
     let cancelled = false;
@@ -61,7 +70,12 @@ export function CloseWindowGuard() {
           try {
             // The editor may have saved since the last poll, two seconds ago.
             await useSftpStore.getState().pollEdit();
-            const found = windowCloseRisks();
+            // Closing the main window ends the app, and every window with it.
+            // Not known, it is not asked about: the window must still close.
+            const elsewhere = detached
+              ? 0
+              : Number(await invoke<number>("ssh_sessions_elsewhere").catch(() => 0)) || 0;
+            const found = windowCloseRisks(elsewhere);
             if (found.length === 0) return;
             event.preventDefault();
             setRisks(found);
@@ -79,15 +93,19 @@ export function CloseWindowGuard() {
       cancelled = true;
       unlisten?.();
     };
-  }, []);
+  }, [detached]);
 
   return (
     <ConfirmDialog
       open={risks !== null}
       onOpenChange={(open) => !open && setRisks(null)}
-      title="Close SSIX?"
-      description={risks ? `SSIX still has ${sentence(risks)}, lost if the window closes now.` : null}
-      confirmLabel="Close SSIX"
+      title={detached ? "Close window?" : "Close SSIX?"}
+      description={
+        risks
+          ? `${detached ? "This window" : "SSIX"} still has ${sentence(risks)}, lost if the window closes now.`
+          : null
+      }
+      confirmLabel={detached ? "Close window" : "Close SSIX"}
       variant="destructive"
       testId="confirm-close-window"
       onConfirm={async () => {

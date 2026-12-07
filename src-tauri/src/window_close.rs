@@ -4,6 +4,7 @@
 //! heard each request; a second request while an earlier one went unheard for
 //! [`UNHEARD`] closes the window from here.
 
+use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -12,8 +13,8 @@ use std::time::{Duration, Instant};
 /// the close button must still reach its question.
 const UNHEARD: Duration = Duration::from_secs(1);
 
-/// When the oldest request the page has not heard was made.
-static ASKED: Mutex<Option<Instant>> = Mutex::new(None);
+/// For each window, when the oldest request its page has not heard was made.
+static ASKED: Mutex<Option<HashMap<String, Instant>>> = Mutex::new(None);
 
 /// Whether a close request made `now` closes the window without the page.
 fn closes_anyway(asked: &mut Option<Instant>, now: Instant) -> bool {
@@ -29,17 +30,26 @@ fn closes_anyway(asked: &mut Option<Instant>, now: Instant) -> bool {
 
 /// For `on_window_event`: a close request on `window`.
 pub fn requested(window: &tauri::Window) {
-    let mut asked = ASKED.lock().unwrap_or_else(|e| e.into_inner());
-    if closes_anyway(&mut asked, Instant::now()) {
-        *asked = None;
+    let mut all = ASKED.lock().unwrap_or_else(|e| e.into_inner());
+    let windows = all.get_or_insert_with(HashMap::new);
+    let mut asked = windows.get(window.label()).copied();
+    let close = closes_anyway(&mut asked, Instant::now());
+    match asked {
+        Some(at) if !close => windows.insert(window.label().to_string(), at),
+        _ => windows.remove(window.label()),
+    };
+    if close {
         let _ = window.destroy();
     }
 }
 
-/// The page heard the last close request.
+/// The calling window's page heard its last close request.
 #[tauri::command]
-pub fn window_close_heard() {
-    *ASKED.lock().unwrap_or_else(|e| e.into_inner()) = None;
+pub fn window_close_heard(window: tauri::Window) {
+    let mut all = ASKED.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(windows) = all.as_mut() {
+        windows.remove(window.label());
+    }
 }
 
 #[cfg(test)]

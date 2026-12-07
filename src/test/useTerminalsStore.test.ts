@@ -375,3 +375,54 @@ describe("splits", () => {
     expect(store().tabs.map((t) => t.panes.length)).toEqual([MAX_PANES, 1]);
   });
 });
+
+describe("tabs moved between windows", () => {
+  const live = (sessionId: string) => ({ sessionId, connectionName: sessionId, connection: conn });
+
+  it("drops a pane moved away without disconnecting it", async () => {
+    invokeMock.mockReset();
+    useTerminalsStore.setState({
+      tabs: [{ id: "t1", panes: [live("s1")] }, { id: "t2", panes: [live("s2")] }],
+      activeTabId: "t1",
+    });
+    useTerminalsStore.getState().releasePane("s1");
+    expect(useTerminalsStore.getState().tabs.map((t) => t.id)).toEqual(["t2"]);
+    expect(useTerminalsStore.getState().activeTabId).toBe("t2");
+    expect(calls("ssh_disconnect")).toEqual([]);
+  });
+
+  it("takes a moved tab's sessions over, leaving out one that could not be attached", async () => {
+    invokeMock.mockReset();
+    invokeMock.mockImplementation(async (command: string, args?: unknown) => {
+      if (command === "ssh_attach_output" && (args as { sessionId: string }).sessionId === "gone") {
+        throw "Session not found";
+      }
+      return undefined;
+    });
+    useTerminalsStore.setState({ tabs: [], activeTabId: null });
+    const taken = await useTerminalsStore.getState().adoptTab({
+      panes: [live("a"), live("gone")],
+      layout: {
+        kind: "split",
+        direction: "horizontal",
+        children: [
+          { kind: "pane", sessionId: "a" },
+          { kind: "pane", sessionId: "gone" },
+        ],
+      },
+      focusedPaneId: "gone",
+    });
+    expect(taken).toEqual(["a"]);
+    expect(calls("ssh_attach_output").map(([, args]) => (args as { sessionId: string }).sessionId)).toEqual([
+      "a",
+      "gone",
+    ]);
+    const [tab] = useTerminalsStore.getState().tabs;
+    expect(tab.panes.map((p) => p.sessionId)).toEqual(["a"]);
+    expect(tab.layout).toBeUndefined();
+    expect(tab.focusedPaneId).toBeUndefined();
+    expect(useTerminalsStore.getState().activeTabId).toBe(tab.id);
+    expect(hasOutputSink("a")).toBe(true);
+    expect(hasOutputSink("gone")).toBe(false);
+  });
+});

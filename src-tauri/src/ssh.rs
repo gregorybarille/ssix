@@ -158,15 +158,62 @@ pub struct ShellOptions {
     pub agent_forwarding: bool,
 }
 
+/// The window that started a session when it has no other: the main one.
+pub const MAIN_WINDOW: &str = "main";
+
+/// Where a session's output goes: a channel made by the window showing it.
+/// A tab moved to another window swaps the channel ([`SessionOutput::attach`]),
+/// and the session stays connected.
+#[derive(Clone)]
+pub struct SessionOutput(Arc<std::sync::Mutex<OutputTarget>>);
+
+struct OutputTarget {
+    channel: Channel<InvokeResponseBody>,
+    window: String,
+}
+
+impl SessionOutput {
+    pub fn new(channel: Channel<InvokeResponseBody>, window: impl Into<String>) -> Self {
+        Self(Arc::new(std::sync::Mutex::new(OutputTarget {
+            channel,
+            window: window.into(),
+        })))
+    }
+
+    fn target(&self) -> std::sync::MutexGuard<'_, OutputTarget> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub(crate) fn send(&self, body: InvokeResponseBody) {
+        let _ = self.target().channel.send(body);
+    }
+
+    /// The label of the window the output goes to.
+    pub fn window(&self) -> String {
+        self.target().window.clone()
+    }
+
+    /// Send what follows to `channel`, in `window`. The old channel's last
+    /// message is `moved`: everything before it is the old window's to pass on.
+    pub fn attach(&self, channel: Channel<InvokeResponseBody>, window: impl Into<String>) {
+        let mut target = self.target();
+        if let Ok(json) = serde_json::to_string(&OutputEvent::Moved) {
+            let _ = target.channel.send(InvokeResponseBody::Json(json));
+        }
+        target.channel = channel;
+        target.window = window.into();
+    }
+}
+
 /// Everything a worker needs to talk back to the app.
 #[derive(Clone)]
 pub struct SessionContext {
     pub app: AppHandle,
     pub session_id: String,
     /// Raw terminal output. Created by the frontend before `ssh_connect`.
-    pub output: Channel<InvokeResponseBody>,
-    /// `SshState::page` when the connect began: a reload since then means
-    /// nobody is left to use the session.
+    pub output: SessionOutput,
+    /// `SshState::page` of the output's window when the connect began: a
+    /// reload since then means nobody is left to use the session.
     pub page: u64,
 }
 
@@ -196,6 +243,8 @@ pub enum OutputEvent {
     ReconnectStopped {
         message: String,
     },
+    /// The session's output goes to another window from here on.
+    Moved,
 }
 
 impl SessionContext {
@@ -203,12 +252,12 @@ impl SessionContext {
         if bytes.is_empty() {
             return;
         }
-        let _ = self.output.send(InvokeResponseBody::Raw(bytes.to_vec()));
+        self.output.send(InvokeResponseBody::Raw(bytes.to_vec()));
     }
 
     fn send_event(&self, event: OutputEvent) {
         if let Ok(json) = serde_json::to_string(&event) {
-            let _ = self.output.send(InvokeResponseBody::Json(json));
+            self.output.send(InvokeResponseBody::Json(json));
         }
     }
 
@@ -227,7 +276,13 @@ impl SessionContext {
             .app
             .try_state::<SshState>()
             .ok_or_else(|| "SSH state is not managed".to_string())?;
-        state.register(self.session_id.clone(), handle, self.page)
+        let window = self.output.window();
+        state.register(
+            self.session_id.clone(),
+            handle.with_output(self.output.clone()),
+            &window,
+            self.page,
+        )
     }
 
     /// Drop the session from the registry and tell the frontend it is gone.
@@ -259,9 +314,29 @@ pub struct SessionHandle {
     tx: Sender<SessionMsg>,
     waker: Arc<wake::Waker>,
     unacked_output: Arc<AtomicU64>,
+    /// Where the output goes, once registered through a [`SessionContext`].
+    output: Option<SessionOutput>,
 }
 
 impl SessionHandle {
+    pub(crate) fn with_output(self, output: SessionOutput) -> Self {
+        Self {
+            output: Some(output),
+            ..self
+        }
+    }
+
+    /// The window the session belongs to: the one showing its output.
+    pub fn window(&self) -> String {
+        self.output
+            .as_ref()
+            .map_or_else(|| MAIN_WINDOW.to_string(), SessionOutput::window)
+    }
+
+    pub fn output(&self) -> Option<&SessionOutput> {
+        self.output.as_ref()
+    }
+
     pub fn send(&self, msg: SessionMsg) -> Result<(), String> {
         self.tx
             .send(msg)
@@ -299,6 +374,7 @@ pub(crate) fn control_channel() -> Result<(SessionHandle, ControlRx), String> {
             tx,
             waker: Arc::new(waker),
             unacked_output: Arc::clone(&unacked_output),
+            output: None,
         },
         ControlRx {
             rx,
@@ -624,44 +700,63 @@ pub(crate) mod wake {
 /// Workers remove their own entry when they exit.
 pub struct SshState {
     pub sessions: dashmap::DashMap<String, SessionHandle>,
-    /// Counts page loads, so a connect that was still on its way when the
-    /// page reloaded is refused rather than left running.
-    page: AtomicU64,
+    /// Counts each window's page loads, so a connect that was still on its
+    /// way when its page reloaded is refused rather than left running.
+    pages: dashmap::DashMap<String, u64>,
 }
 
 impl SshState {
     pub fn new() -> Self {
         Self {
             sessions: dashmap::DashMap::new(),
-            page: AtomicU64::new(0),
+            pages: dashmap::DashMap::new(),
         }
     }
 
-    pub fn page(&self) -> u64 {
-        self.page.load(Ordering::SeqCst)
+    pub fn page(&self, window: &str) -> u64 {
+        self.pages.get(window).map_or(0, |page| *page)
     }
 
-    /// Add a session begun on page `page`. Inserted before the check, so a
-    /// reload either sees it in the map or is seen here.
-    pub fn register(&self, id: String, handle: SessionHandle, page: u64) -> Result<(), String> {
+    /// Add a session begun on `window`'s page `page`. Inserted before the
+    /// check, so a reload either sees it in the map or is seen here.
+    pub fn register(
+        &self,
+        id: String,
+        handle: SessionHandle,
+        window: &str,
+        page: u64,
+    ) -> Result<(), String> {
         self.sessions.insert(id.clone(), handle);
-        if self.page() != page {
+        if self.page(window) != page {
             self.sessions.remove(&id);
             return Err("The window was reloaded while connecting".to_string());
         }
         Ok(())
     }
 
-    /// End every shell and forward. For a page reload: the new page cannot
-    /// reach them, and a forward would keep its port.
-    pub fn disconnect_all(&self) {
-        self.page.fetch_add(1, Ordering::SeqCst);
-        let ids: Vec<String> = self.sessions.iter().map(|e| e.key().clone()).collect();
+    /// End every shell and forward of `window`. For a page reload or a window
+    /// closed: nothing can reach them any more, and a forward would keep its port.
+    pub fn disconnect_window(&self, window: &str) {
+        *self.pages.entry(window.to_string()).or_insert(0) += 1;
+        let ids: Vec<String> = self
+            .sessions
+            .iter()
+            .filter(|e| e.value().window() == window)
+            .map(|e| e.key().clone())
+            .collect();
         for id in ids {
             if let Some((_, handle)) = self.sessions.remove(&id) {
                 let _ = handle.send(SessionMsg::Disconnect);
             }
         }
+    }
+
+    /// How many sessions belong to windows other than `window`.
+    pub fn sessions_elsewhere(&self, window: &str) -> usize {
+        self.sessions
+            .iter()
+            .filter(|e| e.value().window() != window)
+            .count()
     }
 }
 
@@ -2750,17 +2845,38 @@ mod tests {
         assert!(state.sessions.is_empty());
     }
 
+    /// An output whose messages land in the returned list, as text.
+    fn recorded_output(window: &str) -> (SessionOutput, Arc<std::sync::Mutex<Vec<String>>>) {
+        let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let into = Arc::clone(&seen);
+        let channel = Channel::new(move |body| {
+            let text = match body {
+                InvokeResponseBody::Json(json) => json,
+                InvokeResponseBody::Raw(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
+            };
+            into.lock().unwrap().push(text);
+            Ok(())
+        });
+        (SessionOutput::new(channel, window), seen)
+    }
+
     #[test]
-    fn disconnect_all_ends_every_session() {
+    fn a_window_reloaded_or_closed_ends_only_its_own_sessions() {
         let state = SshState::new();
         let (a, control_a) = control_channel().unwrap();
         let (b, control_b) = control_channel().unwrap();
+        let (detached, control_detached) = control_channel().unwrap();
+        let (output, _) = recorded_output("detached-1");
         state.sessions.insert("a".to_string(), a);
         state.sessions.insert("b".to_string(), b);
+        state
+            .sessions
+            .insert("d".to_string(), detached.with_output(output.clone()));
+        assert_eq!(state.sessions_elsewhere(MAIN_WINDOW), 1);
+        assert_eq!(state.sessions_elsewhere("detached-1"), 2);
 
-        state.disconnect_all();
+        state.disconnect_window(MAIN_WINDOW);
 
-        assert!(state.sessions.is_empty());
         assert!(matches!(
             control_a.rx.recv().unwrap(),
             SessionMsg::Disconnect
@@ -2769,19 +2885,54 @@ mod tests {
             control_b.rx.recv().unwrap(),
             SessionMsg::Disconnect
         ));
+        assert!(state.sessions.contains_key("d"), "another window's session stays");
+        assert!(control_detached.rx.try_recv().is_err());
+
+        // Moved back to the main window, it is the main window's to end.
+        let (channel, _) = recorded_output(MAIN_WINDOW);
+        output.attach(channel.target().channel.clone(), MAIN_WINDOW);
+        state.disconnect_window("detached-1");
+        assert!(state.sessions.contains_key("d"));
+        state.disconnect_window(MAIN_WINDOW);
+        assert!(state.sessions.is_empty());
+        assert!(matches!(
+            control_detached.rx.recv().unwrap(),
+            SessionMsg::Disconnect
+        ));
+    }
+
+    #[test]
+    fn a_moved_output_ends_the_old_channel_with_moved_and_goes_on_in_the_new_one() {
+        let (output, old) = recorded_output(MAIN_WINDOW);
+        output.send(InvokeResponseBody::Raw(b"before".to_vec()));
+        let (next, new) = recorded_output("detached-1");
+        output.attach(next.target().channel.clone(), "detached-1");
+        output.send(InvokeResponseBody::Raw(b"after".to_vec()));
+
+        assert_eq!(*old.lock().unwrap(), vec!["before", r#"{"kind":"moved"}"#]);
+        assert_eq!(*new.lock().unwrap(), vec!["after"]);
+        assert_eq!(output.window(), "detached-1");
     }
 
     #[test]
     fn a_connect_begun_before_a_reload_is_refused() {
         let state = SshState::new();
-        let page = state.page();
-        state.disconnect_all();
+        let page = state.page(MAIN_WINDOW);
+        let other = state.page("detached-1");
+        state.disconnect_window(MAIN_WINDOW);
         let (handle, _control) = control_channel().unwrap();
-        assert!(state.register("late".to_string(), handle, page).is_err());
+        assert!(state
+            .register("late".to_string(), handle, MAIN_WINDOW, page)
+            .is_err());
         assert!(state.sessions.is_empty());
         let (handle, _control) = control_channel().unwrap();
         assert!(state
-            .register("new".to_string(), handle, state.page())
+            .register("new".to_string(), handle, MAIN_WINDOW, state.page(MAIN_WINDOW))
+            .is_ok());
+        // Another window's reload is not this one's.
+        let (handle, _control) = control_channel().unwrap();
+        assert!(state
+            .register("there".to_string(), handle, "detached-1", other)
             .is_ok());
     }
 

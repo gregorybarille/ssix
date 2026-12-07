@@ -4,13 +4,19 @@ import { invoke } from "@/lib/tauri";
 import { log as appLog } from "@/lib/log";
 import { paneUpdateForReconnectEvent } from "@/lib/reconnect";
 import { isForwardConnection } from "@/lib/sshTerms";
-import { createOutputChannel, disposeOutput, registerOutputSink } from "@/lib/terminalOutput";
+import {
+  adoptOutput,
+  createOutputChannel,
+  disposeOutput,
+  registerOutputSink,
+} from "@/lib/terminalOutput";
 import {
   layoutOf,
   MAX_PANES,
   removePane,
   renamePane,
   splitPane,
+  type PaneLayout,
   type SplitDirection,
 } from "@/lib/paneLayout";
 import type { Connection, OpenMode } from "@/types";
@@ -44,6 +50,13 @@ import { useSettingsStore } from "./useSettingsStore";
  * follows along through `reconnect` (see `src/lib/reconnect.ts`).
  */
 const cancelled: Set<string> = new Set();
+
+/** A tab on its way from another window: its live panes, and how they are laid out. */
+export interface MovedTabPanes {
+  panes: TerminalSession[];
+  layout?: PaneLayout;
+  focusedPaneId?: string;
+}
 
 interface TerminalsState {
   tabs: TerminalTab[];
@@ -91,6 +104,15 @@ interface TerminalsState {
 
   /** Close every pane in a tab. */
   closeTab: (tabId: string) => Promise<void>;
+
+  /** A pane moved to another window: drop it here, its session still connected. */
+  releasePane: (sessionId: string) => void;
+
+  /**
+   * Take over a tab another window showed, its sessions still connected. Returns
+   * the sessions taken; one whose output could not be attached is left out.
+   */
+  adoptTab: (moved: MovedTabPanes) => Promise<string[]>;
 
   /** Switch to terminals view and select the Nth (0-indexed) tab, if it exists. */
   selectTabByIndex: (index: number) => void;
@@ -169,6 +191,41 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
     if (pane.retrying && !pane.error && !pane.reconnect) {
       cancelled.add(pane.sessionId);
     }
+  };
+
+  /** Take a pane out of its tab, and the tab out when it was its last pane. */
+  const dropPane = (sessionId: string, tabClosed: string | null, activeTabId: string | null) => {
+    set((state) => {
+      const next = state.tabs
+        .map((t) => {
+          const remainingPanes = t.panes.filter((p) => p.sessionId !== sessionId);
+          if (remainingPanes.length === 0) return null;
+          // Only the tab that held the pane changes; the others keep their broadcast.
+          if (remainingPanes.length === t.panes.length) return t;
+          const single = remainingPanes.length === 1;
+          const layout = removePane(layoutOf(t), sessionId);
+          // Out of the group with one pane left, so what it reaches is chosen again.
+          return {
+            ...t,
+            layout: single || !layout ? undefined : layout,
+            focusedPaneId: t.focusedPaneId === sessionId ? undefined : t.focusedPaneId,
+            panes: remainingPanes,
+            broadcast: !single && t.broadcast,
+          } as TerminalTab;
+        })
+        .filter((t): t is TerminalTab => t !== null);
+
+      let nextActive = state.activeTabId;
+      if (tabClosed && activeTabId === tabClosed) {
+        if (next.length > 0) {
+          nextActive = next[next.length - 1].id;
+        } else {
+          nextActive = null;
+          useViewStore.getState().setView("connections");
+        }
+      }
+      return { tabs: next, activeTabId: nextActive };
+    });
   };
 
   const updateSessionEverywhere = (
@@ -372,39 +429,7 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
         }
       }
       // Remove the pane immediately; the backend teardown runs after.
-      set((state) => {
-        const next = state.tabs
-          .map((t) => {
-            const remainingPanes = t.panes.filter(
-              (p) => p.sessionId !== sessionId,
-            );
-            if (remainingPanes.length === 0) return null;
-            // Only the tab that held the pane changes; the others keep their broadcast.
-            if (remainingPanes.length === t.panes.length) return t;
-            const single = remainingPanes.length === 1;
-            const layout = removePane(layoutOf(t), sessionId);
-            // Out of the group with one pane left, so what it reaches is chosen again.
-            return {
-              ...t,
-              layout: single || !layout ? undefined : layout,
-              focusedPaneId: t.focusedPaneId === sessionId ? undefined : t.focusedPaneId,
-              panes: remainingPanes,
-              broadcast: !single && t.broadcast,
-            } as TerminalTab;
-          })
-          .filter((t): t is TerminalTab => t !== null);
-
-        let nextActive = state.activeTabId;
-        if (tabClosed && activeTabId === tabClosed) {
-          if (next.length > 0) {
-            nextActive = next[next.length - 1].id;
-          } else {
-            nextActive = null;
-            useViewStore.getState().setView("connections");
-          }
-        }
-        return { tabs: next, activeTabId: nextActive };
-      });
+      dropPane(sessionId, tabClosed, activeTabId);
       try {
         await invoke("ssh_disconnect", { sessionId });
       } catch {
@@ -412,6 +437,56 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
       } finally {
         disposeOutput(sessionId);
       }
+    },
+
+    releasePane: (sessionId) => {
+      const { tabs, activeTabId } = get();
+      const tab = tabs.find((t) => t.panes.some((p) => p.sessionId === sessionId));
+      if (!tab) return;
+      dropPane(sessionId, tab.panes.length === 1 ? tab.id : null, activeTabId);
+      disposeOutput(sessionId);
+    },
+
+    adoptTab: async (moved) => {
+      const taken: TerminalSession[] = [];
+      for (const pane of moved.panes) {
+        try {
+          const sink = await adoptOutput(pane.sessionId, (event) => {
+            const prompts = useAuthPromptStore.getState();
+            if (findPane(pane.sessionId)) prompts.receive(pane.sessionId, event);
+            else prompts.refuse(event);
+          });
+          sink.onReconnectEvent((event) =>
+            updateSessionEverywhere(pane.sessionId, paneUpdateForReconnectEvent(event, Date.now())),
+          );
+          taken.push(pane);
+        } catch (err) {
+          appLog.error("ssh", `Could not move ${pane.connectionName}: ${errorMessage(err)}`);
+        }
+      }
+      if (taken.length === 0) return [];
+      // A pane left behind leaves the layout too.
+      let layout = moved.layout;
+      for (const pane of moved.panes) {
+        if (layout && !taken.includes(pane)) layout = removePane(layout, pane.sessionId) ?? undefined;
+      }
+      const tabId = `tab-${++tabSeq}`;
+      set((state) => ({
+        tabs: [
+          ...state.tabs,
+          {
+            id: tabId,
+            panes: taken,
+            layout: taken.length > 1 ? layout : undefined,
+            focusedPaneId: taken.some((p) => p.sessionId === moved.focusedPaneId)
+              ? moved.focusedPaneId
+              : undefined,
+          },
+        ],
+        activeTabId: tabId,
+      }));
+      useViewStore.getState().setView("terminals");
+      return taken.map((p) => p.sessionId);
     },
 
     closeTab: async (tabId) => {

@@ -488,6 +488,38 @@ describe("TerminalTabs", () => {
       });
     });
 
+    describe("Move to another window", () => {
+      const live = (sessionId: string): TerminalSession => ({ sessionId, connectionName: "web", connection: mockConn });
+
+      it("moves a tab of live shells, and not one with a pane that failed", async () => {
+        const onMove = vi.fn();
+        render(
+          <TerminalTabs
+            {...defaultProps}
+            tabs={[tab("t", [live("s1")]), tab("u", [live("s2"), { ...live("s3"), error: "refused" }])]}
+            activeTabId="t"
+            moveTab={{ label: "Move to new window", onMove }}
+          />,
+        );
+        fireEvent.contextMenu(screen.getAllByRole("tab")[1]);
+        expect(screen.getByRole("menuitem", { name: "Move to new window" })).toBeDisabled();
+        fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+        fireEvent.contextMenu(screen.getAllByRole("tab")[0]);
+        await userEvent.click(screen.getByRole("menuitem", { name: "Move to new window" }));
+        expect(onMove).toHaveBeenCalledExactlyOnceWith("t");
+      });
+
+      it("offers neither the move, Browse files nor the new-tab menu where the window has none", () => {
+        render(
+          <TerminalTabs {...defaultProps} onNewTab={undefined} browse={false} tabs={[tab("t", [live("s1")])]} activeTabId="t" />,
+        );
+        expect(screen.queryByTestId("terminal-new-menu")).toBeNull();
+        fireEvent.contextMenu(screen.getByRole("tab"));
+        expect(screen.queryByRole("menuitem", { name: /Move/ })).toBeNull();
+        expect(screen.queryByRole("menuitem", { name: "Browse files" })).toBeNull();
+      });
+    });
+
     describe("Browse files", () => {
       const pane = (sessionId: string, connection?: Connection): TerminalSession => ({
         sessionId,

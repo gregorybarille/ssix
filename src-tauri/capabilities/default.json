@@ -1,7 +1,7 @@
 {
   "identifier": "default",
-  "description": "Default capabilities for the main window",
-  "windows": ["main"],
+  "description": "Default capabilities for the main window and detached terminal windows",
+  "windows": ["main", "detached-*"],
   "permissions": [
     "core:default",
     "shell:allow-open",
@@ -11,6 +11,7 @@
     "core:window:allow-destroy",
     "core:window:allow-start-dragging",
     "core:window:allow-is-maximized",
+    "core:window:allow-set-focus",
     "core:event:default",
     "dialog:allow-open"
   ]

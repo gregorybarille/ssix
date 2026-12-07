@@ -36,7 +36,9 @@ import { assertTauriRuntime } from "./runtime";
 
 type InvokeFn = <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
 
-let _invoke: InvokeFn | null = null;
+// The load, not its result: two first calls at once must not import twice (in
+// vitest, the second import of a mocked module returns the real one).
+let _invoke: Promise<InvokeFn> | null = null;
 
 /**
  * Call a backend command. Outside the desktop runtime (the dev server in a
@@ -45,9 +47,6 @@ let _invoke: InvokeFn | null = null;
  */
 export async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   assertTauriRuntime();
-  if (!_invoke) {
-    const tauri = await import("@tauri-apps/api/core");
-    _invoke = tauri.invoke as InvokeFn;
-  }
-  return _invoke<T>(cmd, args);
+  _invoke ??= import("@tauri-apps/api/core").then((tauri) => tauri.invoke as InvokeFn);
+  return (await _invoke)<T>(cmd, args);
 }

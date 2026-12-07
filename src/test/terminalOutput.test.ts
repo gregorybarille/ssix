@@ -1,7 +1,10 @@
 import { describe, it, expect, vi } from "vitest";
 import {
   OutputSink,
+  adoptOutput,
   attachOutput,
+  outputMoved,
+  releaseOutput,
   deliverChannelMessage,
   disposeOutput,
   hasOutputSink,
@@ -243,3 +246,51 @@ describe("output flow control", () => {
     disposeOutput("flow");
   });
 });
+
+describe("a session moved between windows", () => {
+  it("tells the old window once everything before the move has arrived", async () => {
+    const sink = new OutputSink();
+    registerOutputSink("m1", sink);
+    const { got, handler } = collector();
+    attachOutput("m1", handler);
+    let moved = false;
+    const done = outputMoved("m1").then(() => (moved = true));
+    deliverChannelMessage(sink, bytes("last").buffer);
+    expect(moved).toBe(false);
+    deliverChannelMessage(sink, { kind: "moved" });
+    await done;
+    expect(text(got)).toBe("last");
+    // Not shown as an event: the pane has nothing to say about it.
+    disposeOutput("m1");
+  });
+
+  it("holds the new window's output, and a terminal attaching, until the scrollback is written first", async () => {
+    invoke.mockClear();
+    const sink = await adoptOutput("m2");
+    expect(invoke).toHaveBeenCalledWith("ssh_attach_output", expect.objectContaining({ sessionId: "m2" }));
+    const { got, events, handler } = collector();
+    attachOutput("m2", handler);
+    sink.push(bytes(" live"));
+    sink.pushEvent({ kind: "closed" });
+    expect(got).toEqual([]);
+    expect(events).toEqual([]);
+    releaseOutput("m2", bytes("old"));
+    expect(text(got)).toBe("old live");
+    expect(events).toEqual([{ kind: "closed" }]);
+    sink.push(bytes("!"));
+    expect(text(got)).toBe("old live!");
+    disposeOutput("m2");
+  });
+
+  it("goes on without a scrollback, and gives the sink up when the attach is refused", async () => {
+    const sink = await adoptOutput("m3");
+    sink.push(bytes("live"));
+    releaseOutput("m3");
+    expect(replayedBytes(sink)).toBe(4);
+    disposeOutput("m3");
+    invoke.mockRejectedValueOnce("Session not found");
+    await expect(adoptOutput("m4")).rejects.toBe("Session not found");
+    expect(hasOutputSink("m4")).toBe(false);
+  });
+});
+

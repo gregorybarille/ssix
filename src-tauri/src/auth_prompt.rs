@@ -33,7 +33,9 @@ use std::time::{Duration, Instant};
 use dashmap::DashMap;
 use serde::Serialize;
 use ssh2::{KeyboardInteractivePrompt, Prompt, Session};
-use tauri::ipc::{Channel, InvokeResponseBody};
+use tauri::ipc::InvokeResponseBody;
+
+use crate::ssh::SessionOutput;
 
 use crate::login_wait::{LoginWait, REPLY_STALL, REQUEST_STALL};
 use crate::ssh::{is_eagain, wake, Endpoint};
@@ -116,14 +118,10 @@ thread_local! {
 pub(crate) struct PromptScope(());
 
 impl PromptScope {
-    pub(crate) fn enter(
-        output: &Channel<InvokeResponseBody>,
-        cancelled: Option<Arc<AtomicBool>>,
-    ) -> Self {
+    pub(crate) fn enter(output: &SessionOutput, cancelled: Option<Arc<AtomicBool>>) -> Self {
+        // Through the session's output, so a question asked after a move is asked in its new window.
         let output = output.clone();
-        let sink: Sink = Arc::new(move |json| {
-            let _ = output.send(InvokeResponseBody::Json(json));
-        });
+        let sink: Sink = Arc::new(move |json| output.send(InvokeResponseBody::Json(json)));
         Self::install(Scope { sink, cancelled })
     }
 

@@ -433,6 +433,8 @@ export const sel = {
   filesDisconnect: '[data-testid="files-disconnect"]',
   filesOpenShell: '[data-testid="files-open-shell"]',
   terminalTabBrowse: '[data-testid="terminal-tab-browse"]',
+  /** A tab's Move to new window / Move back to the main window. */
+  terminalTabMove: '[data-testid="terminal-tab-move"]',
   terminalTabCommandFinished: '[data-testid="terminal-tab-command-finished"]',
   filesPane: (side: "local" | "remote") => `[data-testid="files-pane-${side}"]`,
   filesPath: (side: "local" | "remote") => `[data-testid="files-path-${side}"]`,

@@ -8,6 +8,11 @@ every commit since the release before it.
 
 ### Added
 
+- **Detached windows.** **Move to new window** in a terminal tab's menu puts
+  the tab in a window of its own, and **Move back to the main window** returns
+  it. The sessions stay connected, with their scrollback and screen. Closing
+  the main window asks about shells in other windows too. See docs/windows.md.
+
 - **Files: a folder's size, on request.** **Calculate size** in a folder's menu
   adds up the files inside and shows the total in its Size cell, with a "+" when
   some folders inside could not be read. Settings › Files can hide the Size
