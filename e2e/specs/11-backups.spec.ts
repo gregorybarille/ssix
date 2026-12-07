@@ -13,11 +13,18 @@ import { statSync } from "node:fs";
 import { join } from "node:path";
 import { waitForAppReady } from "../helpers/app.js";
 import { currentTestDataDir } from "../helpers/data-dir.js";
-import { click, createPasswordCredential, navigateTo, textContentOf, waitForGone } from "../helpers/flows.js";
+import {
+  click,
+  createPasswordCredential,
+  navigateTo,
+  openSettingsTab,
+  textContentOf,
+  waitForGone,
+} from "../helpers/flows.js";
 import { sel } from "../helpers/selectors.js";
 
 async function openBackups(): Promise<void> {
-  await navigateTo("settings");
+  await openSettingsTab("sync");
   const create = await browser.$(sel.backupCreate);
   await create.waitForExist({ timeout: 10_000 });
   await create.scrollIntoView({ block: "center" });
