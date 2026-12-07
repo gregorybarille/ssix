@@ -52,7 +52,7 @@ const NOT_LIVE: [string, TerminalSession][] = [
 ];
 
 function tabWith(panes: TerminalSession[], broadcast = true): TerminalTab {
-  return { id: "t1", mode: "horizontal", panes, broadcast };
+  return { id: "t1", panes, broadcast };
 }
 
 const fakeTerm = (bracketedPasteMode = false) =>
@@ -157,7 +157,7 @@ describe("broadcastInput", () => {
   });
 
   it("is off by default", () => {
-    setup([{ id: "t1", mode: "horizontal", panes: [live("a"), live("b")] }]);
+    setup([{ id: "t1", panes: [live("a"), live("b")] }]);
     expect(type("a", "ls\r")).toBe("ls\r");
     expect(writes()).toEqual([]);
   });
@@ -165,7 +165,7 @@ describe("broadcastInput", () => {
   it("stays out of a tab without broadcast", () => {
     setup([
       tabWith([live("a"), live("b")]),
-      { id: "t2", mode: "single", panes: [live("elsewhere")] },
+      { id: "t2", panes: [live("elsewhere")] },
     ]);
     type("a", "x");
     expect(writes()).toEqual([{ sessionId: "b", data: "x" }]);
@@ -174,8 +174,8 @@ describe("broadcastInput", () => {
   it("reaches every pane of every tab with broadcast on, from any of them", () => {
     setup([
       tabWith([live("a"), live("b")]),
-      { id: "t2", mode: "single", panes: [live("c")], broadcast: true },
-      { id: "t3", mode: "single", panes: [live("outside")] },
+      { id: "t2", panes: [live("c")], broadcast: true },
+      { id: "t3", panes: [live("outside")] },
     ]);
     type("c", "x");
     expect(writes()).toEqual([
@@ -186,9 +186,9 @@ describe("broadcastInput", () => {
 
   it("sends nothing on from a tab without broadcast, while others have it", () => {
     setup([
-      { id: "t2", mode: "single", panes: [live("outside")] },
-      { id: "t3", mode: "single", panes: [live("c")], broadcast: true },
-      { id: "t4", mode: "single", panes: [live("d")], broadcast: true },
+      { id: "t2", panes: [live("outside")] },
+      { id: "t3", panes: [live("c")], broadcast: true },
+      { id: "t4", panes: [live("d")], broadcast: true },
     ]);
     expect(type("outside", "x")).toBe("x");
     expect(writes()).toEqual([]);
@@ -399,9 +399,9 @@ describe("the broadcast state of a tab", () => {
   it("puts a tab of one pane in the group, and sets the group to exactly the tabs asked for", () => {
     useTerminalsStore.setState({
       tabs: [
-        { id: "t1", mode: "single", panes: [live("a")] },
-        { id: "t2", mode: "single", panes: [live("b")], broadcast: true, broadcastSkipped: ["x"] },
-        { id: "t3", mode: "single", panes: [live("c")] },
+        { id: "t1", panes: [live("a")] },
+        { id: "t2", panes: [live("b")], broadcast: true, broadcastSkipped: ["x"] },
+        { id: "t3", panes: [live("c")] },
       ],
       activeTabId: "t1",
     });
@@ -417,7 +417,6 @@ describe("the broadcast state of a tab", () => {
   it("keeps the other tabs in the group when a pane closes elsewhere", async () => {
     const single = (id: string, session: string, broadcast: boolean): TerminalTab => ({
       id,
-      mode: "single",
       panes: [live(session)],
       broadcast,
     });
@@ -434,9 +433,9 @@ describe("the broadcast state of a tab", () => {
   it("keeps one note of a skipped paste, the last one, and forgets it when the group changes", () => {
     useTerminalsStore.setState({
       tabs: [
-        { id: "t1", mode: "single", panes: [live("a")], broadcast: true },
-        { id: "t2", mode: "single", panes: [live("b")], broadcast: true },
-        { id: "t3", mode: "single", panes: [live("c")], broadcast: true },
+        { id: "t1", panes: [live("a")], broadcast: true },
+        { id: "t2", panes: [live("b")], broadcast: true },
+        { id: "t3", panes: [live("c")], broadcast: true },
       ],
       activeTabId: "t1",
     });
@@ -453,7 +452,7 @@ describe("the broadcast state of a tab", () => {
   it("takes a tab out of the group when it splits, so the new pane does not join unseen", async () => {
     connectGivesSession();
     useTerminalsStore.setState({
-      tabs: [{ id: "t1", mode: "single", panes: [live("a")], broadcast: true }],
+      tabs: [{ id: "t1", panes: [live("a")], broadcast: true }],
       activeTabId: "t1",
     });
     await store().connect(conn, { mode: "split_right" });

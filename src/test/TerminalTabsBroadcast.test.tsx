@@ -32,7 +32,6 @@ const callbacks = terminalTabsCallbacks();
 const live = (sessionId: string): TerminalSession => ({ sessionId, connectionName: sessionId });
 const split = (panes: TerminalSession[], broadcast = false): TerminalTab => ({
   id: "t1",
-  mode: "horizontal",
   panes,
   broadcast,
 });
@@ -60,20 +59,20 @@ describe("the broadcast toggle", () => {
   });
 
   it("is not shown with a single pane open, where it would do nothing", () => {
-    renderTabs([{ id: "t1", mode: "single", panes: [live("a")] }]);
+    renderTabs([{ id: "t1", panes: [live("a")] }]);
     expect(screen.queryByTestId("broadcast-toggle")).toBeNull();
   });
 
   it("stays while on, even with no other pane left, so it can be turned off", () => {
-    renderTabs([{ id: "t1", mode: "single", panes: [live("a")], broadcast: true }]);
+    renderTabs([{ id: "t1", panes: [live("a")], broadcast: true }]);
     expect(toggle()).toHaveAttribute("aria-pressed", "true");
   });
 
   it("shows on a tab of one pane beside another tab, and counts the panes of every tab in the group", () => {
     renderTabs([
-      { id: "t1", mode: "single", panes: [live("a")], broadcast: true },
+      { id: "t1", panes: [live("a")], broadcast: true },
       { ...split([live("b"), { ...live("c"), ended: true }], true), id: "t2" },
-      { id: "t3", mode: "single", panes: [live("d")] },
+      { id: "t3", panes: [live("d")] },
     ]);
     expect(toggle()).toHaveAttribute("aria-pressed", "true");
     expect(toggle()).toHaveTextContent("Typing in 2 of 3 panes");
@@ -84,7 +83,7 @@ describe("the broadcast toggle", () => {
     const plain: Connection = { id: "cq", name: "cq", host: "h", port: 22, type: "direct" };
     renderTabs([
       split([{ ...live("a"), connection: prod }, { ...live("b"), connection: plain }]),
-      { id: "t2", mode: "single", panes: [live("c")], broadcast: true },
+      { id: "t2", panes: [live("c")], broadcast: true },
     ]);
     fireEvent.contextMenu(screen.getAllByRole("tab")[0]);
     expect(screen.getByRole("menuitem", { name: "Broadcast in tabs tagged prod" })).toBeDisabled();
@@ -96,9 +95,9 @@ describe("the broadcast toggle", () => {
     const pane = (sessionId: string, connection: Connection): TerminalSession => ({ ...live(sessionId), connection });
     useTerminalsStore.setState({
       tabs: [
-        { id: "t1", mode: "single", panes: [pane("a", tagged("ca", ["Prod"]))] },
-        { id: "t2", mode: "single", panes: [pane("b", tagged("cb", []))] },
-        { id: "t3", mode: "single", panes: [pane("c", tagged("cc", []))] },
+        { id: "t1", panes: [pane("a", tagged("ca", ["Prod"]))] },
+        { id: "t2", panes: [pane("b", tagged("cb", []))] },
+        { id: "t3", panes: [pane("c", tagged("cc", []))] },
         // Half tagged: the tag would send to its untagged pane too, so it stays out.
         { ...split([pane("d", tagged("ca", [])), pane("e", tagged("cc", []))]), id: "t4" },
       ],
@@ -168,7 +167,7 @@ describe("the broadcast toggle", () => {
 
   it("says so on a broadcasting tab that is not the active one", () => {
     const background = { ...split([live("c"), live("d")], true), id: "t2" };
-    renderTabs([{ id: "t1", mode: "single", panes: [live("a")] }, background]);
+    renderTabs([{ id: "t1", panes: [live("a")] }, background]);
     const [, second] = screen.getAllByRole("tab");
     expect(second.getAttribute("aria-label")).toContain("broadcasting input");
   });
@@ -200,7 +199,7 @@ describe("a pane's look", () => {
 
   it("follows an edit saved after the pane opened", () => {
     useConnectionsStore.setState({ connections: [{ ...opened, color_scheme: "nord" }] });
-    renderTabs([{ id: "t1", mode: "single", panes: [{ ...live("a"), connection: opened }] }]);
+    renderTabs([{ id: "t1", panes: [{ ...live("a"), connection: opened }] }]);
     expect(screen.getByTestId("terminal-a").dataset.scheme).toBe("nord");
   });
 
@@ -208,7 +207,6 @@ describe("a pane's look", () => {
     renderTabs([
       {
         id: "t1",
-        mode: "single",
         panes: [{ ...live("a"), connection: { ...opened, color_scheme: "dracula" } }],
       },
     ]);

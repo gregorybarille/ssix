@@ -56,7 +56,7 @@ describe("closing the window", () => {
 
   it("asks first with a live shell, and closes only on confirm", async () => {
     useTerminalsStore.setState({
-      tabs: [{ id: "t", mode: "single", panes: [{ sessionId: "s", connectionName: "web", connection: conn }] }],
+      tabs: [{ id: "t", panes: [{ sessionId: "s", connectionName: "web", connection: conn }] }],
     });
     render(<CloseWindowGuard />);
     expect(await requestClose()).toBe(true);
@@ -77,7 +77,6 @@ describe("closing the window", () => {
       tabs: [
         {
           id: "t",
-          mode: "single",
           panes: [{ sessionId: "failed-c1-1", connectionName: "web", connection: conn, error: "refused" }],
         },
       ],

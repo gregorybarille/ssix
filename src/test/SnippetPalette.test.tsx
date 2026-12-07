@@ -53,7 +53,6 @@ function activate(...sessionIds: string[]) {
     tabs: [
       {
         id: "t1",
-        mode: sessionIds.length > 1 ? "horizontal" : "single",
         panes: sessionIds.map((sessionId) => ({
           sessionId,
           connectionName: `conn-${sessionId}`,

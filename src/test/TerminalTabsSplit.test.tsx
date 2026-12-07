@@ -1,12 +1,8 @@
 import { render } from "@testing-library/react";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  TerminalTabs,
-  type SplitMode,
-  type TerminalSession,
-  type TerminalTab,
-} from "@/components/TerminalTabs";
+import { TerminalTabs, type TerminalSession, type TerminalTab } from "@/components/TerminalTabs";
+import type { PaneLayout, SplitDirection } from "@/lib/paneLayout";
 import { registerTerminal, unregisterTerminal } from "@/lib/terminalRegistry";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import type { Terminal as XTerm } from "@xterm/xterm";
@@ -29,11 +25,14 @@ vi.mock("@/components/Terminal", () => ({
 
 const callbacks = terminalTabsCallbacks();
 const live = (sessionId: string): TerminalSession => ({ sessionId, connectionName: sessionId });
-const tab = (mode: SplitMode, ...ids: string[]): TerminalTab => ({
-  id: "t1",
-  mode,
-  panes: ids.map(live),
+const tab = (...ids: string[]): TerminalTab => ({ id: "t1", panes: ids.map(live) });
+const pane = (sessionId: string): PaneLayout => ({ kind: "pane", sessionId });
+const split = (direction: SplitDirection, ...children: PaneLayout[]): PaneLayout => ({
+  kind: "split",
+  direction,
+  children,
 });
+const laid = (layout: PaneLayout, ...ids: string[]): TerminalTab => ({ ...tab(...ids), layout });
 const element = (t: TerminalTab) => (
   <TerminalTabs {...callbacks} tabs={[t]} activeTabId={t.id} />
 );
@@ -44,34 +43,47 @@ beforeEach(() => {
 });
 
 describe("a terminal whose tab is split", () => {
-  it.each<[string, SplitMode]>([
+  it.each<[string, SplitDirection]>([
     ["to the right", "horizontal"],
     ["down", "vertical"],
-  ])("stays the same terminal when split %s and when the split closes", (_name, mode) => {
-    const view = render(element(tab("single", "a")));
-    view.rerender(element(tab(mode, "a", "b")));
-    view.rerender(element(tab("single", "a")));
+  ])("stays the same terminal when split %s and when the split closes", (_name, direction) => {
+    const view = render(element(tab("a")));
+    view.rerender(element(laid(split(direction, pane("a"), pane("b")), "a", "b")));
+    view.rerender(element(tab("a")));
     expect(mounts).toEqual(["mount a", "mount b", "unmount b"]);
   });
 
   it("stays the same terminal when the pane that goes is the first one", () => {
-    const view = render(element(tab("horizontal", "a", "b")));
-    view.rerender(element(tab("single", "b")));
+    const view = render(element(tab("a", "b")));
+    view.rerender(element(tab("b")));
     expect(mounts).toEqual(["mount a", "mount b", "unmount a"]);
   });
 
   it("stays the same terminal when the new pane stops being a placeholder", () => {
-    const view = render(element(tab("single", "a")));
-    view.rerender(element(tab("horizontal", "a", "placeholder")));
-    view.rerender(element(tab("horizontal", "a", "b")));
+    const view = render(element(tab("a")));
+    view.rerender(element(tab("a", "placeholder")));
+    view.rerender(element(laid(split("horizontal", pane("a"), pane("b")), "a", "b")));
     expect(mounts.filter((entry) => entry.endsWith(" a"))).toEqual(["mount a"]);
   });
 
-  it("gets a panel to itself, in the tab panel", () => {
-    render(element(tab("single", "a")));
-    const panel = document.querySelector('[data-panel][id="a"]');
-    expect(panel).not.toBeNull();
-    expect(panel?.closest('[role="tabpanel"]')?.id).toBe("terminal-panel-t1");
+  it("keeps every terminal when a split nests and folds again", () => {
+    const view = render(element(tab("a", "b")));
+    // b split down: a | (b / c)
+    view.rerender(element(laid(split("horizontal", pane("a"), split("vertical", pane("b"), pane("c"))), "a", "b", "c")));
+    // b closes: c folds into the row
+    view.rerender(element(tab("a", "c")));
+    expect(mounts).toEqual(["mount a", "mount b", "mount c", "unmount b"]);
+  });
+
+  it("puts one slot per pane in the tab panel, and every terminal over them", () => {
+    render(element(laid(split("horizontal", pane("a"), split("vertical", pane("b"), pane("c"))), "a", "b", "c")));
+    const tabPanel = document.getElementById("terminal-panel-t1")!;
+    expect(tabPanel.querySelectorAll("[data-panel]")).toHaveLength(4);
+    expect(tabPanel.querySelectorAll('[data-testid="terminal-split-separator"]')).toHaveLength(2);
+    const panes = [...tabPanel.querySelectorAll('[data-testid="terminal-pane"]')];
+    expect(panes.map((p) => p.getAttribute("data-session-id"))).toEqual(["a", "b", "c"]);
+    const ids = [...document.querySelectorAll("[id]")].map((el) => el.id);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 });
 
@@ -91,10 +103,10 @@ describe("the keyboard when a split closes", () => {
   const closeSplit = (visible = true) => {
     const hidden = !visible;
     const view = render(
-      <TerminalTabs {...callbacks} tabs={[tab("horizontal", "a", "b")]} activeTabId="t1" hidden={hidden} />,
+      <TerminalTabs {...callbacks} tabs={[tab("a", "b")]} activeTabId="t1" hidden={hidden} />,
     );
     view.rerender(
-      <TerminalTabs {...callbacks} tabs={[tab("single", "a")]} activeTabId="t1" hidden={hidden} />,
+      <TerminalTabs {...callbacks} tabs={[tab("a")]} activeTabId="t1" hidden={hidden} />,
     );
   };
 
@@ -103,8 +115,43 @@ describe("the keyboard when a split closes", () => {
     expect(focus).toHaveBeenCalledOnce();
   });
 
+  it("goes to a pane with a shell, not to the tab's last pane when that one failed", () => {
+    const focusB = vi.fn();
+    registerTerminal("b", { focus: focusB, textarea: null } as unknown as XTerm);
+    const failed: TerminalSession = { sessionId: "c", connectionName: "c", error: "refused" };
+    const view = render(
+      <TerminalTabs {...callbacks} tabs={[{ id: "t1", panes: [live("a"), live("b"), failed] }]} activeTabId="t1" />,
+    );
+    view.rerender(<TerminalTabs {...callbacks} tabs={[{ id: "t1", panes: [live("b"), failed] }]} activeTabId="t1" />);
+    unregisterTerminal("b");
+    expect(focusB).toHaveBeenCalledOnce();
+  });
+
+  it("skips a pane whose shell ended", () => {
+    const focusB = vi.fn();
+    registerTerminal("b", { focus: focusB, textarea: null } as unknown as XTerm);
+    const ended: TerminalSession = { sessionId: "c", connectionName: "c", ended: true };
+    const view = render(
+      <TerminalTabs {...callbacks} tabs={[{ id: "t1", panes: [live("a"), live("b"), ended] }]} activeTabId="t1" />,
+    );
+    view.rerender(<TerminalTabs {...callbacks} tabs={[{ id: "t1", panes: [live("b"), ended] }]} activeTabId="t1" />);
+    unregisterTerminal("b");
+    expect(focusB).toHaveBeenCalledOnce();
+  });
+
+  it("goes to an ended shell rather than to a pane with no terminal", () => {
+    // "a" is registered by beforeEach; "b" is still connecting.
+    const ended: TerminalSession = { sessionId: "a", connectionName: "a", ended: true };
+    const connecting: TerminalSession = { sessionId: "b", connectionName: "b", retrying: true };
+    const view = render(
+      <TerminalTabs {...callbacks} tabs={[{ id: "t1", panes: [ended, connecting, live("c")] }]} activeTabId="t1" />,
+    );
+    view.rerender(<TerminalTabs {...callbacks} tabs={[{ id: "t1", panes: [ended, connecting] }]} activeTabId="t1" />);
+    expect(focus).toHaveBeenCalledOnce();
+  });
+
   it("does not move for a tab that was alone from the start", () => {
-    render(element(tab("single", "a")));
+    render(element(tab("a")));
     expect(focus).not.toHaveBeenCalled();
   });
 

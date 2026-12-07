@@ -178,7 +178,7 @@ describe("Terminal extension hooks", () => {
       );
       useTerminalsStore.setState({
         tabs: [
-          { id: "t1", mode: "single", panes: [{ sessionId: "s1", connectionName: "prod" }] },
+          { id: "t1", panes: [{ sessionId: "s1", connectionName: "prod" }] },
         ],
         activeTabId: "t1",
       });
@@ -452,7 +452,7 @@ describe("Terminal extension hooks", () => {
 
   it("makes a mounted terminal reachable through the registry, until it unmounts", () => {
     useTerminalsStore.setState({
-      tabs: [{ id: "t1", mode: "single", panes: [{ sessionId: "s1", connectionName: "prod" }] }],
+      tabs: [{ id: "t1", panes: [{ sessionId: "s1", connectionName: "prod" }] }],
       activeTabId: "t1",
     });
     const view = mount();

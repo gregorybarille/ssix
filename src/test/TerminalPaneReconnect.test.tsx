@@ -166,7 +166,6 @@ describe("a pane's terminal", () => {
         tabs={[
           {
             id: "t1",
-            mode: "single",
             panes: [{ sessionId: "s1", connectionName: "web", connection: conn, ...pane }],
           },
         ]}

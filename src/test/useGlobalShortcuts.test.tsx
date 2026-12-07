@@ -233,7 +233,7 @@ describe("shortcut table", () => {
   });
 
   it("mod+1 changes no tab behind a form the user keeps editing", () => {
-    const tab = (id: string) => ({ id, mode: "single" as const, panes: [] });
+    const tab = (id: string) => ({ id, panes: [] });
     useTerminalsStore.setState({ tabs: [tab("t1"), tab("t2")], activeTabId: "t1" });
     let leave: (() => void) | null = null;
     useViewStore.setState({ view: "settings", leaveGuard: (proceed) => { leave = proceed; } });

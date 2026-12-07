@@ -1,0 +1,271 @@
+/**
+ * Spec 29: more panes in a tab (L2a in docs/windows.md).
+ *
+ *   • Split right and Split down split the pane the keyboard is in, and nest:
+ *     a | b, then a split down, gives a over c on the left and b on the right;
+ *   • Mod+Alt+Arrow moves the keyboard to the pane that way;
+ *   • closing a pane gives its room back and keeps the other terminals, with
+ *     their scrollback, as they were.
+ *
+ * Exercises `src/lib/paneLayout.ts`, `TabBody` in `TerminalTabs.tsx`,
+ * `addSessionToActiveTab` / `closePane` in `useTerminalsStore.ts` and
+ * `src/components/terminal/paneFocus.ts`.
+ */
+import { waitForAppReady } from "../helpers/app.js";
+import { TARGETS, waitForServers } from "../helpers/docker.js";
+import {
+  click,
+  clickDialogFooterButton,
+  closeAllTabs,
+  connectToConnection,
+  createDirectConnection,
+  createPasswordCredential,
+  waitForTerminalContains,
+} from "../helpers/flows.js";
+import { sel } from "../helpers/selectors.js";
+
+const PROMPT_A = "server-a:~$";
+const CREDENTIAL = "cred-29";
+const CONN = "conn-29";
+/** Refused at once: nothing listens on port 1, and no login is tried. */
+const CONN_REFUSED = "conn-29-refused";
+
+interface Box {
+  id: string;
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/** The panes on screen, in the order the tab keeps them, with their boxes. */
+const panes = () =>
+  browser.execute((selector: string) => {
+    const shown = [...document.querySelectorAll<HTMLElement>(selector)].filter(
+      (pane) => pane.closest<HTMLElement>('[role="tabpanel"]')?.style.display !== "none",
+    );
+    return shown.map((pane) => {
+      const box = pane.getBoundingClientRect();
+      return { id: pane.dataset.sessionId ?? "", left: box.left, top: box.top, right: box.right, bottom: box.bottom };
+    });
+  }, sel.terminalPane) as Promise<Box[]>;
+
+const textOf = (id: string) =>
+  browser.execute((session: string) => window.__ssixTerminalText?.(session) ?? "", id);
+
+const focused = async (id: string) =>
+  !!(await browser.execute((session: string) => window.__ssixTerminalState?.(session) ?? null, id))?.focused;
+
+async function waitForFocus(id: string): Promise<void> {
+  await browser.waitUntil(() => focused(id), { timeout: 10_000, timeoutMsg: `Pane ${id} never got the keyboard` });
+}
+
+async function waitForText(id: string, needle: string): Promise<void> {
+  // A narrow pane wraps the prompt over two rows.
+  await browser.waitUntil(async () => (await textOf(id)).replace(/\n/g, "").includes(needle), {
+    timeout: 30_000,
+    timeoutMsg: `The terminal never showed ${JSON.stringify(needle)}`,
+  });
+}
+
+async function press(text: string): Promise<void> {
+  for (const key of text) await browser.keys([key]);
+}
+
+/** Split the pane the keyboard is in, and give back the new pane once its shell is up. */
+async function split(how: string): Promise<string> {
+  const before = (await panes()).map((p) => p.id);
+  await click(sel.terminalNewMenu);
+  await click(how);
+  await click(sel.connectPickerOption(CONN));
+  // A menu opened while the picker is still closing loses the picker it asks for.
+  await (await browser.$(sel.connectPickerInput)).waitForExist({ reverse: true, timeout: 10_000 });
+  let added = "";
+  await browser.waitUntil(
+    async () => {
+      const now = await panes();
+      added = now.find((p) => !before.includes(p.id) && !p.id.startsWith("failed-"))?.id ?? "";
+      return !!added;
+    },
+    { timeout: 30_000, timeoutMsg: "The split never opened a pane" },
+  );
+  await waitForText(added, PROMPT_A);
+  return added;
+}
+
+const boxOf = async (id: string) => {
+  const box = (await panes()).find((p) => p.id === id);
+  if (!box) throw new Error(`No pane ${id}`);
+  return box;
+};
+const near = (a: number, b: number) => Math.abs(a - b) <= 2;
+
+describe("more panes in a tab", () => {
+  before(async () => {
+    await waitForServers(["a"]);
+    await waitForAppReady();
+    await createPasswordCredential({ name: CREDENTIAL, username: TARGETS.a.user, password: TARGETS.a.password });
+    await createDirectConnection({
+      name: CONN,
+      host: TARGETS.a.host,
+      port: TARGETS.a.sshPort,
+      credentialName: CREDENTIAL,
+    });
+    await createDirectConnection({ name: CONN_REFUSED, host: TARGETS.a.host, port: 1, credentialName: CREDENTIAL });
+  });
+
+  afterEach(async () => {
+    await closeAllTabs();
+  });
+
+  it("nests splits, moves the keyboard between panes and folds back on close", async () => {
+    await connectToConnection(CONN);
+    await waitForTerminalContains(PROMPT_A);
+    const [{ id: a }] = await panes();
+    await click(sel.terminalContainerBySession(a));
+    await press("echo kept-29\n");
+    await waitForText(a, "kept-29");
+
+    // a | b; the new pane has the keyboard.
+    const b = await split(sel.terminalNewSplitRight);
+    await waitForFocus(b);
+    await browser.keys(["Control", "Alt", "ArrowLeft"]);
+    await waitForFocus(a);
+
+    // a split down: (a / c) | b.
+    const c = await split(sel.terminalNewSplitDown);
+    const [boxA, boxB, boxC] = [await boxOf(a), await boxOf(b), await boxOf(c)];
+    expect(near(boxC.left, boxA.left) && near(boxC.right, boxA.right)).toBe(true);
+    expect(near(boxC.top, boxA.bottom)).toBe(true);
+    expect(near(boxB.left, boxA.right)).toBe(true);
+    expect(near(boxB.top, boxA.top) && near(boxB.bottom, boxC.bottom)).toBe(true);
+
+    // From c: down has no pane, so the keyboard stays; up is a, right is b.
+    await waitForFocus(c);
+    await browser.keys(["Control", "Alt", "ArrowDown"]);
+    await browser.pause(300);
+    expect(await focused(c)).toBe(true);
+    await browser.keys(["Control", "Alt", "ArrowUp"]);
+    await waitForFocus(a);
+    await browser.keys(["Control", "Alt", "ArrowRight"]);
+    await waitForFocus(b);
+
+    // b ends: the left column takes the whole tab, a and c as they were.
+    await press("exit\n");
+    await clickDialogFooterButton(sel.confirmClosePaneConfirm);
+    await browser.waitUntil(async () => (await panes()).length === 2, {
+      timeout: 10_000,
+      timeoutMsg: "The pane did not close",
+    });
+    const [afterA, afterC] = [await boxOf(a), await boxOf(c)];
+    expect(near(afterA.right, boxB.right)).toBe(true);
+    expect(near(afterC.top, afterA.bottom)).toBe(true);
+    // Never remounted: the same session, with what it showed before.
+    expect(await textOf(a)).toContain("kept-29");
+  });
+
+  /** Press at (x, y), drag by `dx`, `dy`, and let go. */
+  async function drag(x: number, y: number, dx: number, dy: number): Promise<void> {
+    await browser
+      .action("pointer")
+      .move({ x: Math.round(x), y: Math.round(y) })
+      .down()
+      .move({ x: Math.round(x + dx / 2), y: Math.round(y + dy / 2) })
+      .move({ x: Math.round(x + dx), y: Math.round(y + dy) })
+      .up()
+      .perform();
+    await browser.pause(300);
+  }
+
+  async function openFirst(): Promise<string> {
+    await connectToConnection(CONN);
+    await waitForTerminalContains(PROMPT_A);
+    const [{ id }] = await panes();
+    await click(sel.terminalContainerBySession(id));
+    return id;
+  }
+
+  it("resizes from beside the divider, and keeps the size when a pane beside it splits", async () => {
+    const a = await openFirst();
+    const b = await split(sel.terminalNewSplitRight);
+    const before = await boxOf(a);
+    const line = await browser.execute(
+      (selector: string) => document.querySelector(selector)!.getBoundingClientRect().left,
+      sel.terminalSplitSeparator,
+    );
+    // A few pixels left of the line, over the terminal: still the divider's.
+    await drag(line - 3, (before.top + before.bottom) / 2, -80, 0);
+    const resized = await boxOf(a);
+    expect(Math.round(before.right - resized.right)).toBeGreaterThan(60);
+
+    await click(sel.terminalContainerBySession(a));
+    await waitForFocus(a);
+    await split(sel.terminalNewSplitDown);
+    expect(near((await boxOf(a)).right, resized.right)).toBe(true);
+    expect(near((await boxOf(b)).left, resized.right)).toBe(true);
+  });
+
+  it("resizes a row of 8 panes", async () => {
+    await openFirst();
+    for (let n = 2; n <= 8; n++) await split(sel.terminalNewSplitRight);
+    const [first] = await panes();
+    await drag(first.right, (first.top + first.bottom) / 2, 40, 0);
+    const [after] = await panes();
+    expect(Math.round(after.right - first.right)).toBeGreaterThan(20);
+  });
+
+  it("keeps a failed pane's text inside its pane", async () => {
+    await connectToConnection(CONN_REFUSED);
+    await (await browser.$(sel.failedTerminal)).waitForDisplayed({ timeout: 30_000 });
+    for (let n = 2; n <= 6; n++) await split(sel.terminalNewSplitDown);
+    const spill = await browser.execute((selector: string) => {
+      const failed = document.querySelector<HTMLElement>(selector)!;
+      const pane = failed.closest<HTMLElement>('[data-testid="terminal-pane"]')!.getBoundingClientRect();
+      const content = [...failed.querySelectorAll<HTMLElement>("*")].map((el) => el.getBoundingClientRect());
+      const x = pane.left + pane.width / 2;
+      // Just outside the pane, where its content would show if it were not clipped.
+      // Below, past the divider's grab area, which would hide a spill there.
+      const outside = [pane.top - 3, pane.bottom + 8].map((y) => document.elementFromPoint(x, y));
+      return {
+        pane: [pane.top, pane.bottom],
+        content: [Math.min(...content.map((b) => b.top)), Math.max(...content.map((b) => b.bottom))],
+        spills: outside.some((el) => !!el && failed.contains(el)),
+      };
+    }, sel.failedTerminal);
+    expect(spill.spills).toBe(false);
+
+    // The buttons it cut off are a wheel turn away.
+    const failed = await browser.$(sel.failedTerminal);
+    const at = await browser.execute((el: HTMLElement) => {
+      const box = el.getBoundingClientRect();
+      return { x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2) };
+    }, failed as unknown as HTMLElement);
+    await browser.action("wheel").scroll({ x: at.x, y: at.y, deltaX: 0, deltaY: 400 }).perform();
+    await browser.pause(300);
+    const reachable = await browser.execute((selector: string) => {
+      const retry = document.querySelector<HTMLElement>(selector)!;
+      const box = retry.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      return !!hit && retry.contains(hit);
+    }, sel.failedTerminalRetry);
+    expect(reachable).toBe(true);
+  });
+
+  it("keeps a failed pane's buttons reachable in a narrow pane", async () => {
+    await connectToConnection(CONN_REFUSED);
+    await (await browser.$(sel.failedTerminal)).waitForDisplayed({ timeout: 30_000 });
+    for (let n = 2; n <= 8; n++) await split(sel.terminalNewSplitRight);
+    const buttons = await browser.execute((selector: string) => {
+      const failed = document.querySelector<HTMLElement>(selector)!;
+      const pane = failed.closest<HTMLElement>('[data-testid="terminal-pane"]')!.getBoundingClientRect();
+      return [...failed.querySelectorAll<HTMLButtonElement>("button")].map((button) => {
+        const box = button.getBoundingClientRect();
+        // Its left edge, or the pane's when the pane cuts it (the failed pane is the leftmost).
+        const hit = document.elementFromPoint(Math.max(box.left, pane.left) + 2, box.top + box.height / 2);
+        return { name: button.textContent, reached: !!hit && button.contains(hit) };
+      });
+    }, sel.failedTerminal);
+    expect(buttons.length).toBeGreaterThan(1);
+    for (const button of buttons) expect(button).toEqual({ name: button.name, reached: true });
+  });
+});
