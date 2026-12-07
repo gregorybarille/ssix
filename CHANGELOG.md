@@ -8,6 +8,11 @@ every commit since the release before it.
 
 ### Added
 
+- **Files: a folder's size, on request.** **Calculate size** in a folder's menu
+  adds up the files inside and shows the total in its Size cell, with a "+" when
+  some folders inside could not be read. Settings › Files can hide the Size
+  column.
+
 - **More panes in a tab.** Split right and Split down now split the pane you
   are in, so splits nest, up to 8 panes per tab. `Mod+Alt+Arrow` moves the
   keyboard to the pane that way, and closing a pane gives its room to the

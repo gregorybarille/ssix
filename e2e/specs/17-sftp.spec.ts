@@ -433,6 +433,14 @@ describe("Files view (SFTP)", () => {
     await refreshPane("local");
 
     await copyAndFinish("local", "tree");
+    // Added up on request: inner/deep.txt, as the link was not copied.
+    await pick("remote", "tree");
+    await browser.keys(["Shift", "F10"]);
+    await click(sel.sidebarMenuItem("Calculate size"));
+    await browser.waitUntil(
+      async () => (await textContentOf(await browser.$(sel.fileRowSize("remote", "tree")))) === "5 B",
+      { timeout: 30_000, timeoutMsg: "The folder's size never showed" },
+    );
     await openFolder("remote", "tree");
     const inner = await rowAppears("remote", "inner");
     expect(await rowNames("remote")).toEqual(["inner"]);
@@ -534,6 +542,19 @@ describe("Files view (SFTP)", () => {
     await clearTransfers();
     await rowAppears("remote", "dragged.txt");
     expect((await downloaded("dragged.txt")).toString()).toBe("dragged\n");
+  });
+
+  it("hides the Size column when Settings turns it off", async () => {
+    await navigateTo("settings");
+    await click(sel.settingsFilesShowSize);
+    await click(sel.navFiles);
+    // The view mounts again: nothing missing counts before it is there.
+    await (await browser.$(sel.filesSort("name", "local"))).waitForExist({ timeout: 10_000 });
+    await nothingMatches(sel.filesSort("size", "local"), "The Size column stayed after it was turned off");
+    await navigateTo("settings");
+    await click(sel.settingsFilesShowSize);
+    await click(sel.navFiles);
+    await (await browser.$(sel.filesSort("size", "local"))).waitForExist({ timeout: 10_000 });
   });
 
   it("cancels an upload and leaves nothing on the server", async () => {

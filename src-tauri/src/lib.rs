@@ -190,6 +190,8 @@ pub fn run() {
             commands::sftp::browse::sftp_rename,
             commands::sftp::browse::sftp_delete,
             commands::sftp::browse::sftp_chmod,
+            commands::sftp::browse::sftp_folder_size,
+            commands::sftp::browse::sftp_cancel_sizes,
             commands::sftp::transfer::sftp_start_transfer,
             commands::sftp::transfer::sftp_cancel_transfer,
             commands::sftp::edit::sftp_edit_open,

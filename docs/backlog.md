@@ -65,6 +65,14 @@ Notes left by the review of the Files header (2026-12-07):
 - In an empty folder the **..** row cannot be reached from the keyboard: Up from the first row is the way to it, and there is no row. Backspace still goes up. `FilePane.tsx`.
 - The **..** row takes no drop: files dropped on it go to the folder shown, not to the parent.
 
+Notes left by the folder size review (2026-12-07, not reproduced):
+
+- A cancel sent before a size walk has taken its stop flag (the walk's command body has not started yet) stops nothing, and the walk then holds up the server pane's next listing until it ends. Timing only; a person can hardly hit it. Taking the flag before the command goes async would close it. `browse.rs` `sftp_folder_size`.
+- A server whose listing describes a link to a file by its target gets that target's bytes counted: only links to folders are checked with `lstat`, to keep one round trip per file off the walk. OpenSSH describes the link itself. `browse.rs` `size_remote`.
+- Switching servers just as one folder's size ends and the next goes out: if the backend runs `sftp_disconnect` first, that call answers "connection lost" instead of "Cancelled", and `reconnectIfLost` then connects again to the new server, dropping the login already under way. Reasoned, not reproduced; `if (side === "remote" && shown) reconnectIfLost(message)` in `measureFolders` would close it.
+- A size asked for on a session whose worker has already ended leaves its stop flag in `SIZE_WALKS` until a reload: one small entry per dead session. `browse.rs` `sftp_folder_size`.
+- On Windows, whether `DirEntry::metadata` follows a junction was not checked; a junction followed would be counted in the folder's size. `browse.rs` `size_local`.
+
 ## Storage, import, sync and backups
 
 41. `update_credential`: a crash between the secrets write and the `data.json` write leaves new secrets under the old row. Not reproduced: it needs a crash failpoint. A fix would write old and new secrets together first, save `data.json`, then drop the old ones.

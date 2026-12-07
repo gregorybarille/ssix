@@ -832,6 +832,146 @@ describe("sorting, filtering and hidden files", () => {
   });
 });
 
+describe("folder sizes", () => {
+  const initialSettings = useSettingsStore.getState().settings;
+  const sizeOf = (side: "local" | "remote", name: string) =>
+    within(row(side, name)).queryByTestId("file-size")?.textContent;
+  const calculate = async (side: "local" | "remote", name: string) => {
+    fireEvent.contextMenu(row(side, name));
+    const menu = await screen.findByRole("menu");
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Calculate size" }));
+  };
+
+  beforeEach(() => {
+    useSettingsStore.setState({ settings: initialSettings, loaded: true });
+  });
+
+  it("adds up a folder on request, and forgets it in another folder", async () => {
+    answer({ sftp_folder_size: () => ({ bytes: 2048, files: 3, unreadable: 0 }) });
+    await show();
+    expect(sizeOf("local", "docs")).toBe("");
+    await calculate("local", "docs");
+    await waitFor(() => expect(sizeOf("local", "docs")).toBe("2.0 KB"));
+    expect(calls("sftp_folder_size")).toEqual([{ target: { side: "local" }, path: "/work/docs" }]);
+    // A refresh of the same folder keeps it.
+    await act(() => useSftpStore.getState().refresh("local"));
+    expect(sizeOf("local", "docs")).toBe("2.0 KB");
+    await act(() => useSftpStore.getState().navigate("local", "/"));
+    expect(useSftpStore.getState().local.sizes).toEqual({});
+  });
+
+  it("marks a total missing folders it could not read", async () => {
+    answer({ sftp_folder_size: () => ({ bytes: 10, files: 1, unreadable: 2 }) });
+    await show();
+    await calculate("remote", "site");
+    await waitFor(() => expect(sizeOf("remote", "site")).toBe("10 B+"));
+    expect(within(row("remote", "site")).getByTestId("file-size")).toHaveAttribute(
+      "title",
+      "1 file; 2 could not be read, so it holds more",
+    );
+  });
+
+  it("stops counting when another folder opens, and says nothing of the cancel", async () => {
+    let finish!: (size: unknown) => void;
+    let listRoot!: () => void;
+    answer({
+      sftp_folder_size: () => new Promise((resolve) => (finish = resolve)),
+      sftp_cancel_sizes: () => undefined,
+      sftp_list: (input) =>
+        input.path === "/"
+          ? // The server's listing waits behind the walk until it is cancelled.
+            new Promise((resolve) => (listRoot = () => resolve(listing("/", []))))
+          : (input.target as PaneTarget).side === "remote"
+            ? listing(input.path as string, input.path === "/home/me" ? REMOTE : [])
+            : listing(input.path as string, input.path === "/work" ? LOCAL : []),
+    });
+    await show();
+    await calculate("remote", "site");
+    await waitFor(() => expect(sizeOf("remote", "site")).toBe("…"));
+    const going = act(() => useSftpStore.getState().navigate("remote", "/"));
+    expect(calls("sftp_cancel_sizes")).toEqual([{ target: { side: "remote", session_id: "s1" } }]);
+    await act(async () => {
+      finish(Promise.reject("Cancelled"));
+      await new Promise((r) => setTimeout(r, 10));
+    });
+    expect(useSftpStore.getState().changeError).toBeNull();
+    listRoot();
+    await going;
+  });
+
+  it("keeps a size from the server left behind out of the next one's pane", async () => {
+    let finish!: (size: unknown) => void;
+    answer({ sftp_folder_size: () => new Promise((resolve) => (finish = resolve)) });
+    await show();
+    await calculate("remote", "site");
+    await waitFor(() => expect(sizeOf("remote", "site")).toBe("…"));
+    // Another connection that opens at the same folder, on a session of its own.
+    invokeMock.mockImplementation(async (command: string, args?: unknown) => {
+      if (command === "sftp_connect") return { session_id: "s2", start_path: "/home/me", label: "me@other" } as never;
+      const input = (args ?? {}) as Record<string, unknown>;
+      if (command === "sftp_list") return listing(input.path as string, REMOTE) as never;
+      return undefined as never;
+    });
+    await act(() => useSftpStore.getState().connect("c1"));
+    await waitFor(() => expect(useSftpStore.getState().sessionId).toBe("s2"));
+    await act(async () => finish({ bytes: 99, files: 1, unreadable: 0 }));
+    expect(useSftpStore.getState().remote.sizes).toEqual({});
+  });
+
+  it("stops at a lost connection and says so, not that the rest had no server", async () => {
+    answer({
+      sftp_list: (input) =>
+        (input.target as PaneTarget).side === "remote"
+          ? listing(input.path as string, input.path === "/home/me" ? [...REMOTE, entry("/home/me", "other", { kind: "dir", size: null })] : [])
+          : listing(input.path as string, input.path === "/work" ? LOCAL : []),
+      sftp_folder_size: () => {
+        throw "SFTP_SESSION_LOST\nThe connection to the server was lost (could not read /home/me/site: timed out)";
+      },
+    });
+    await show();
+    await act(() => useSftpStore.getState().measureFolders("remote", ["/home/me/site", "/home/me/other"]));
+    expect(calls("sftp_folder_size")).toHaveLength(1);
+    expect(useSftpStore.getState().changeError).toMatch(/connection to the server was lost/);
+    // The reconnect that follows leaves no size counting on the old session.
+    await waitFor(() => expect(useSftpStore.getState().sessionId).toBe("s1"));
+    await waitFor(() => expect(useSftpStore.getState().remote.loading).toBe(false));
+    expect(useSftpStore.getState().remote.sizes).toEqual({});
+  });
+
+  it("says why a folder could not be added up", async () => {
+    answer({
+      sftp_folder_size: () => {
+        throw "Could not read /work/docs: Permission denied";
+      },
+    });
+    await show();
+    await calculate("local", "docs");
+    await waitFor(() =>
+      expect(useSftpStore.getState().changeError).toBe(
+        "Could not add up docs. Could not read /work/docs: Permission denied",
+      ),
+    );
+    expect(sizeOf("local", "docs")).toBe("");
+  });
+
+  it("hides the Size column, and the way to add up a folder, when turned off", async () => {
+    useSettingsStore.setState({ settings: { ...initialSettings, files_show_size: false } });
+    await show();
+    expect(within(row("local", "a.txt")).queryByTestId("file-size")).toBeNull();
+    expect(screen.queryByTestId("files-sort-size-local")).toBeNull();
+    // Sorted by size, the title stays so the sort can be reversed or changed.
+    act(() =>
+      useSettingsStore.setState({
+        settings: { ...initialSettings, files_show_size: false, files_sort: "size" },
+      }),
+    );
+    expect(screen.getByTestId("files-sort-size-local")).toBeInTheDocument();
+    fireEvent.contextMenu(row("local", "docs"));
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).queryByRole("menuitem", { name: "Calculate size" })).toBeNull();
+  });
+});
+
 describe("changing files", () => {
   it("creates a folder, and keeps the dialog open on a refusal", async () => {
     answer({

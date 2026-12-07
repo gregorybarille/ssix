@@ -13,6 +13,7 @@ import { useShallow } from "zustand/react/shallow";
 import {
   ArrowDown,
   ArrowUp,
+  Sigma,
   CornerLeftUp,
   Eye,
   EyeOff,
@@ -51,7 +52,7 @@ import { log as appLog } from "@/lib/log";
 import { cn } from "@/lib/utils";
 import { useSettingsStore } from "@/store/useSettingsStore";
 import { useSftpStore, visibleEntries, type PaneSide, type SelectMode } from "@/store/useSftpStore";
-import type { FileEntry, FilesSort } from "@/types";
+import type { FileEntry, FilesSort, FolderSize } from "@/types";
 
 function entryIcon(entry: FileEntry): LucideIcon {
   if (entry.kind === "dir") return Folder;
@@ -84,11 +85,15 @@ type RowHandlers = Pick<FileRowProps, "onRowClick" | "onOpen" | "onPress" | "onM
 const FileRows = memo(function FileRows({
   entries,
   selectedPaths,
+  sizes,
+  showSize,
   getItemProps,
   ...handlers
 }: RowHandlers & {
   entries: FileEntry[];
   selectedPaths: Set<string>;
+  sizes: Record<string, FolderSize | null>;
+  showSize: boolean;
   getItemProps: (index: number) => RovingFocusItemProps;
 }) {
   return entries.map((entry, index) => (
@@ -97,10 +102,20 @@ const FileRows = memo(function FileRows({
       {...getItemProps(index)}
       entry={entry}
       selected={selectedPaths.has(entry.path)}
+      folderSize={sizes[entry.path]}
+      showSize={showSize}
       {...handlers}
     />
   ));
 });
+
+/** A file's size, or a folder's once added up: "…" while counting, "+" when some of it could not be read. */
+function sizeText(entry: FileEntry, folderSize: FolderSize | null | undefined): string {
+  if (entry.kind === "file" && entry.size !== null) return formatSize(entry.size);
+  if (folderSize === null) return "…";
+  if (folderSize === undefined) return "";
+  return `${formatSize(folderSize.bytes)}${folderSize.unreadable > 0 ? "+" : ""}`;
+}
 
 function chmodAllowed(entry: FileEntry): boolean {
   return entry.kind !== "symlink" && entry.mode !== null;
@@ -109,6 +124,9 @@ function chmodAllowed(entry: FileEntry): boolean {
 interface FileRowProps extends RovingFocusItemProps {
   entry: FileEntry;
   selected: boolean;
+  /** Added up on request; null while counting. */
+  folderSize: FolderSize | null | undefined;
+  showSize: boolean;
   onRowClick: (event: MouseEvent, entry: FileEntry) => void;
   onOpen: (entry: FileEntry) => void;
   onPress: (event: PointerEvent, entry: FileEntry) => void;
@@ -121,6 +139,8 @@ interface FileRowProps extends RovingFocusItemProps {
 const FileRow = memo(function FileRow({
   entry,
   selected,
+  folderSize,
+  showSize,
   onRowClick,
   onOpen,
   onPress,
@@ -165,9 +185,23 @@ const FileRow = memo(function FileRow({
       <span className="hidden whitespace-nowrap text-muted-foreground-soft lg:inline">
         {formatModified(entry.modified)}
       </span>
-      <span className="w-16 shrink-0 text-right text-muted-foreground">
-        {entry.kind === "file" && entry.size !== null ? formatSize(entry.size) : ""}
-      </span>
+      {showSize && (
+        <span
+          className="w-16 shrink-0 whitespace-nowrap text-right text-muted-foreground"
+          title={
+            folderSize
+              ? `${folderSize.files} ${folderSize.files === 1 ? "file" : "files"}${
+                  folderSize.unreadable > 0
+                    ? `; ${folderSize.unreadable} could not be read, so it holds more`
+                    : ""
+                }`
+              : undefined
+          }
+          data-testid="file-size"
+        >
+          {sizeText(entry, folderSize)}
+        </span>
+      )}
     </div>
   );
 });
@@ -209,6 +243,7 @@ const SORT_COLUMNS: { sort: FilesSort; label: string; className: string }[] = [
 /** Column titles that sort the rows; a second click on one reverses it. */
 function SortHeader({ side }: { side: PaneSide }) {
   const sort = useSettingsStore((s) => s.settings.files_sort);
+  const showSize = useSettingsStore((s) => s.settings.files_show_size);
   const descending = useSettingsStore((s) => s.settings.files_sort_descending);
   const sortBy = (column: FilesSort) => {
     const { settings, saveSettings } = useSettingsStore.getState();
@@ -219,7 +254,8 @@ function SortHeader({ side }: { side: PaneSide }) {
   };
   return (
     <div className="flex items-center gap-2 border-b border-border px-3 py-0.5 text-xs text-muted-foreground">
-      {SORT_COLUMNS.map((column) => {
+      {/* Hidden sizes keep their title while the rows are sorted by them, so it can be undone. */}
+      {SORT_COLUMNS.filter((column) => showSize || column.sort !== "size" || column.sort === sort).map((column) => {
         const active = column.sort === sort;
         const Arrow = descending ? ArrowDown : ArrowUp;
         return (
@@ -318,6 +354,7 @@ export function FilePane({ side, title, subtitle, placeholder }: FilePaneProps) 
     setDialog,
     transfer,
     openEdit,
+    measureFolders,
   } = useSftpStore(
     useShallow((s) => ({
       pane: s[side],
@@ -331,8 +368,10 @@ export function FilePane({ side, title, subtitle, placeholder }: FilePaneProps) 
       setDialog: s.setDialog,
       transfer: s.transfer,
       openEdit: s.openEdit,
+      measureFolders: s.measureFolders,
     })),
   );
+  const showSize = useSettingsStore((s) => s.settings.files_show_size);
   const { path, parent, selected, loading, error, omitted, truncated, filter } = pane;
   const files = useSettingsStore(
     useShallow((s) => ({
@@ -548,6 +587,16 @@ export function FilePane({ side, title, subtitle, placeholder }: FilePaneProps) 
       disabled: !connected || otherPath === "",
       onClick: () => void transfer(side, menuTargets(entry)),
     });
+    const folders = menuTargets(entry).filter((target) => target.kind === "dir");
+    // With the Size column off there is nowhere to show it.
+    if (folders.length > 0 && showSize) {
+      items.push({
+        label: "Calculate size",
+        icon: <Sigma className="h-3.5 w-3.5" />,
+        disabled: !usable,
+        onClick: () => void measureFolders(side, folders.map((folder) => folder.path)),
+      });
+    }
     if (isRemote && editable(entry)) {
       items.push({
         label: "Edit",
@@ -801,6 +850,8 @@ export function FilePane({ side, title, subtitle, placeholder }: FilePaneProps) 
           <FileRows
             entries={entries}
             selectedPaths={selectedPaths}
+            sizes={pane.sizes}
+            showSize={showSize}
             getItemProps={roving.getItemProps}
             onRowClick={onRowClick}
             onOpen={openRow}

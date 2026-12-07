@@ -239,6 +239,7 @@ export const sel = {
   aboutCheckUpdates: '[data-testid="about-check-updates"]',
   aboutUpdateStatus: '[data-testid="about-update-status"]',
   settingsUpdateCheck: '[data-testid="settings-update-check"]',
+  settingsFilesShowSize: '[data-testid="settings-files-show-size"]',
   aboutAuthor: '[data-testid="about-author"]',
   aboutRepositoryLink: '[data-testid="about-repository-link"]',
   aboutLicenseLink: '[data-testid="about-license-link"]',
@@ -448,6 +449,9 @@ export const sel = {
     `[data-testid="files-sort-${column}-${side}"]`,
   fileRow: (side: "local" | "remote", name: string) =>
     `[data-testid="files-pane-${side}"] [data-testid="file-row"][data-name="${name}"]`,
+  /** A row's Size cell: a file's size, or a folder's once added up. */
+  fileRowSize: (side: "local" | "remote", name: string) =>
+    `[data-testid="files-pane-${side}"] [data-testid="file-row"][data-name="${name}"] [data-testid="file-size"]`,
   filesEdit: '[data-testid="files-edit"]',
   filesNameInput: '[data-testid="files-name-input"]',
   filesNameSubmit: '[data-testid="files-name-submit"]',

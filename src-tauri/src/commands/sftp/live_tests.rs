@@ -10,8 +10,8 @@
 //! Windows target, whose paths and permissions these checks do not cover.
 
 use super::browse::{
-    pass_over_a_timeout, sftp_chmod, sftp_connect_sync, sftp_delete, sftp_disconnect, sftp_list,
-    sftp_mkdir, sftp_rename, PaneTarget, TempDir,
+    pass_over_a_timeout, sftp_chmod, sftp_connect_sync, sftp_delete, sftp_disconnect,
+    sftp_folder_size, sftp_list, sftp_mkdir, sftp_rename, FolderSize, PaneTarget, TempDir,
 };
 use super::edit::{
     edit_close, edit_open, edit_save, edit_status, open_sftp, EditSaveOutcome, BEFORE_COMMIT,
@@ -260,6 +260,20 @@ fn live_sftp_browses_and_changes_files() {
         assert!(err.contains("symbolic link"), "{}", err);
         let err = block_on(sftp_chmod(sid(), dir.child("b.txt"), 0o10000)).unwrap_err();
         assert!(err.contains("not a valid file mode"), "{}", err);
+
+        // The link to "sub" is not followed; "sub" holds a file of its own.
+        sh(id, &format!("printf abc > {}", dir.child("sub/c.txt")));
+        let size = block_on(sftp_folder_size(sid(), dir.path.clone())).unwrap();
+        assert_eq!(
+            size,
+            FolderSize {
+                bytes: 8,
+                files: 2,
+                unreadable: 0
+            }
+        );
+        let err = block_on(sftp_folder_size(sid(), dir.child("missing"))).unwrap_err();
+        assert!(!err.starts_with(super::SESSION_LOST), "{}", err);
 
         let err = block_on(sftp_list(sid(), dir.child("missing"))).unwrap_err();
         assert!(err.contains("Could not open"), "{}", err);
