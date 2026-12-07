@@ -633,6 +633,15 @@ describe("Import from SSH config", () => {
     expect(names).not.toContain("e2e19-held-a");
   });
 
+  it("refuses a path that is not a full one under its field", async () => {
+    await openImportOf("config");
+    const error = await browser.$(sel.importPathError);
+    await error.waitForExist({ timeout: 10_000 });
+    expect(await textContentOf(error)).toContain("Enter an absolute path");
+    expect(await (await browser.$(sel.importPath)).getAttribute("aria-invalid")).toBe("true");
+    await closeImport();
+  });
+
   it("reports a missing file and offers nothing to import", async () => {
     const missing = join(dir, "no-such-config");
     await openImportOf(missing);

@@ -5,6 +5,13 @@ import { runAsync, runAsyncRethrow } from "@/lib/asyncAction";
 import { errorMessage } from "@/lib/errors";
 import { scriptStatus, type ScriptRunStep } from "@/lib/scripts";
 
+/**
+ * How many hosts of a run are connected to at the same time; the others wait
+ * their turn. Each takes a thread of the backend's pool for as long as its
+ * script runs.
+ */
+export const SCRIPT_HOSTS_AT_ONCE = 32;
+
 interface ScriptRun {
   scriptId: string;
   /** The backend's number for this run, which `cancel_script_run` takes. */
@@ -26,7 +33,7 @@ interface ScriptsState {
   addScript: (input: ScriptInput) => Promise<Script>;
   updateScript: (id: string, input: ScriptInput) => Promise<Script>;
   deleteScript: (id: string) => Promise<void>;
-  /** Run the script on every step's host at once; resolves when all finish. */
+  /** Run the script on every step's host, `SCRIPT_HOSTS_AT_ONCE` at a time; resolves when all finish. */
   runScript: (scriptId: string, steps: ScriptRunStep[]) => Promise<void>;
   /**
    * Stop every host of the current run that is still going: each gets
@@ -92,7 +99,11 @@ export const useScriptsStore = create<ScriptsState>((set, get) => ({
     set({
       running: true,
       cancelling: false,
-      run: { scriptId, runNumber: null, steps: steps.map((s) => ({ ...s, status: "running" })) },
+      run: {
+        scriptId,
+        runNumber: null,
+        steps: steps.map((s, i) => ({ ...s, status: i < SCRIPT_HOSTS_AT_ONCE ? "running" : "pending" })),
+      },
     });
     try {
       const run = await invoke<number>("begin_script_run");
@@ -100,16 +111,23 @@ export const useScriptsStore = create<ScriptsState>((set, get) => ({
       // The script was deleted while the run was being numbered.
       if (current?.scriptId !== scriptId) return;
       set({ run: { ...current, runNumber: run } });
-      await Promise.all(
-        steps.map(async ({ connectionId }) => {
+      // A few workers, each taking the next host: every host at once would
+      // take a backend thread each, and past its pool every other command waits.
+      // After a cancel the rest still go out, and come back cancelled at once.
+      let next = 0;
+      const worker = async () => {
+        while (next < steps.length) {
+          const { connectionId } = steps[next++];
+          update(connectionId, { status: "running" });
           try {
             const result = await invoke<ScriptResult>("run_script", { scriptId, connectionId, run });
             update(connectionId, { status: scriptStatus(result), result });
           } catch (err) {
             update(connectionId, { status: "error", error: errorMessage(err) });
           }
-        }),
-      );
+        }
+      };
+      await Promise.all(Array.from({ length: SCRIPT_HOSTS_AT_ONCE }, worker));
     } catch (err) {
       // Numbering the run failed, so no host started.
       const error = errorMessage(err);

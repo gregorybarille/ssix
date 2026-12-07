@@ -67,4 +67,23 @@ describe("ConnectionForm Advanced options fold", () => {
     expect(proxy()).toHaveAttribute("aria-invalid", "true");
     expect(onSubmit).not.toHaveBeenCalled();
   });
+  it("opens itself for a refused tag too, and marks the field", async () => {
+    const { onSubmit, toggle } = renderForm();
+    fireEvent.change(screen.getByRole("textbox", { name: /connection name/i }), { target: { value: "lab" } });
+    fireEvent.change(screen.getByRole("textbox", { name: /host \*/i }), { target: { value: "10.0.0.5" } });
+    chooseSelectValue(screen.getByRole("combobox", { name: "Credential" }), "c1");
+    fireEvent.click(toggle());
+    const tags = () => screen.getByRole("textbox", { name: "Tags" });
+    fireEvent.change(tags(), { target: { value: "x".repeat(65) } });
+    fireEvent.keyDown(tags(), { key: "Enter" });
+    fireEvent.click(toggle());
+
+    fireEvent.submit(screen.getByRole("button", { name: /create/i }).closest("form")!);
+
+    await waitFor(() => expect(toggle()).toHaveAttribute("aria-expanded", "true"));
+    await waitFor(() => expect(tags()).toHaveFocus());
+    expect(tags()).toHaveAttribute("aria-invalid", "true");
+    expect(tags()).toHaveAccessibleDescription(/64 characters/);
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
 });

@@ -530,6 +530,7 @@ export const sel = {
   importDialog: '[data-testid="import-dialog"]',
   importPath: '[data-testid="import-path"]',
   importLoad: '[data-testid="import-load"]',
+  importPathError: '[data-testid="import-path-error"]',
   importFiles: '[data-testid="import-files"]',
   importConfirm: '[data-testid="import-confirm"]',
   importClose: '[data-testid="import-close"]',

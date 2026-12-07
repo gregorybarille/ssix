@@ -598,6 +598,18 @@ describe("InstallKeyDialog", () => {
     expect(invoke).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["host key alias", { hostKeyAlias: "prod db" }, /The form's host key alias must be at most 255 characters/],
+    ["proxy command", { proxyCommand: "nc %x" }, /The form's proxy command: Unknown token %x/],
+  ])("refuses a %s the form took a bad value for meanwhile, without calling the backend", async (_name, changed, message) => {
+    const view = render(<InstallKeyDialog {...jumpProps} defaultHost="web.example" />);
+    fireEvent.change(screen.getByLabelText(/One-time Password/i), { target: { value: "x" } });
+    view.rerender(<InstallKeyDialog {...jumpProps} defaultHost="web.example" {...changed} />);
+    fireEvent.click(screen.getByTestId("install-key-submit"));
+    await screen.findByText(message);
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
   it("refuses to follow the form while its port is in error", async () => {
     render(<InstallKeyDialog {...jumpProps} defaultHost="web.example" formPortError="The form's Port: Port is required" />);
     fireEvent.change(screen.getByLabelText(/One-time Password/i), { target: { value: "x" } });

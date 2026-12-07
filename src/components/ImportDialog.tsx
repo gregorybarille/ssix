@@ -13,12 +13,14 @@ import {
   DialogTitle,
 } from "./ui/dialog";
 import { ErrorBanner } from "./ui/error-banner";
+import { FieldError, invalidAria } from "./ConnectionFormFields";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 import { useLatestCallback } from "@/hooks/useLatestCallback";
 import { pickFile } from "@/lib/dialog";
 import { errorMessage } from "@/lib/errors";
 import { submitWithoutReset } from "@/lib/formSubmit";
+import { configPathError } from "@/lib/formRules";
 import { KIND_LABELS } from "@/lib/sshTerms";
 import { useImportStore } from "@/store/useImportStore";
 import type {
@@ -254,6 +256,7 @@ export function ImportDialog({ open, onOpenChange }: ImportDialogProps) {
     })),
   );
   const [path, setPath] = React.useState(DEFAULT_CONFIG_PATH);
+  const [pathError, setPathError] = React.useState<string>();
   // Only what the user changed: every other row keeps the backend's default,
   // and a preview loaded again keeps these.
   const [ticks, setTicks] = React.useState<ReadonlyMap<string, boolean>>(new Map());
@@ -266,6 +269,7 @@ export function ImportDialog({ open, onOpenChange }: ImportDialogProps) {
   React.useEffect(() => {
     if (!open) return;
     setPath(DEFAULT_CONFIG_PATH);
+    setPathError(undefined);
     setTicks(new Map());
     setApplyError(null);
     setResult(null);
@@ -338,17 +342,25 @@ export function ImportDialog({ open, onOpenChange }: ImportDialogProps) {
         </DialogHeader>
         <form
           className="space-y-2"
-          onSubmit={submitWithoutReset(() => load(path))}
+          onSubmit={submitWithoutReset(() => {
+            const problem = configPathError(path);
+            setPathError(problem);
+            if (!problem) load(path);
+          })}
         >
           <Label htmlFor="import-path">Config file</Label>
           <div className="flex gap-2">
             <Input
               id="import-path"
               value={path}
-              onChange={(event) => setPath(event.target.value)}
+              onChange={(event) => {
+                setPath(event.target.value);
+                setPathError(undefined);
+              }}
               placeholder={DEFAULT_CONFIG_PATH}
               spellCheck={false}
               data-testid="import-path"
+              {...invalidAria(pathError, "import-path-error")}
             />
             <Button
               type="button"
@@ -361,6 +373,7 @@ export function ImportDialog({ open, onOpenChange }: ImportDialogProps) {
                 const chosen = await pickFile({ title: "Select an SSH config file" });
                 if (chosen) {
                   setPath(chosen);
+                  setPathError(undefined);
                   load(chosen);
                 }
               }}
@@ -376,6 +389,7 @@ export function ImportDialog({ open, onOpenChange }: ImportDialogProps) {
               Read file
             </Button>
           </div>
+          <FieldError id="import-path-error" message={pathError} testId="import-path-error" />
         </form>
 
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto" data-testid="import-preview">

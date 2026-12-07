@@ -1348,7 +1348,7 @@ export function ConnectionForm({
             clearFieldError("tags");
           }}
           placeholder="Press Enter or comma to add a tag"
-          aria-describedby={fieldErrors.tags ? "tags-error" : undefined}
+          {...invalidAria(fieldErrors.tags, "tags-error")}
         />
         <FieldError id="tags-error" message={fieldErrors.tags} />
       </div>

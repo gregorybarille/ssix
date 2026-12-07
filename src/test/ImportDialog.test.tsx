@@ -129,6 +129,8 @@ describe("ImportDialog", () => {
     vi.mocked(invoke).mockReset();
     vi.mocked(pickFile).mockReset();
     useImportStore.setState({ preview: null, isLoading: false, isApplying: false, error: null });
+    // jsdom's own user agent names the machine the tests run on, and what a full path is follows it.
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (X11; Linux x86_64)");
   });
 
   it("reads ~/.ssh/config on opening and writes nothing", async () => {
@@ -385,6 +387,25 @@ describe("ImportDialog", () => {
     const applied = calls("import_ssh_config_apply")[0][1] as { input: { path: string } };
     expect(applied.input.path).toBe("/work/config");
   });
+
+  it.each(["config", "~", "~bob/.ssh/config"])(
+    "refuses the path %s under its field, without asking the backend",
+    async (bad) => {
+      const user = userEvent.setup();
+      backendWith();
+      await renderLoaded();
+      const before = calls("import_ssh_config_preview").length;
+      const input = screen.getByTestId("import-path");
+      await user.clear(input);
+      await user.type(input, `${bad}{Enter}`);
+      expect(input).toHaveAttribute("aria-invalid", "true");
+      expect(input).toHaveAccessibleDescription("Enter an absolute path, or one that starts with ~/");
+      expect(calls("import_ssh_config_preview")).toHaveLength(before);
+      // Typing again takes the error away.
+      await user.type(input, "x");
+      expect(input).not.toHaveAttribute("aria-invalid");
+    },
+  );
 
   it("treats a blank path as the default", async () => {
     const user = userEvent.setup();
