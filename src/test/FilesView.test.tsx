@@ -513,6 +513,30 @@ describe("rows", () => {
     }
   });
 
+  it("runs no row's action from the parent folder's row, but makes a folder and goes up", async () => {
+    await show();
+    const first = pane("local").getAllByTestId("file-row")[0];
+    act(() => first.focus());
+    fireEvent.keyDown(first, { key: "ArrowUp" });
+    const up = screen.getByTestId("files-up-local");
+    expect(document.activeElement).toBe(up);
+    // The row left stays selected; its actions must not run from "..".
+    expect(useSftpStore.getState().local.selected).not.toEqual([]);
+    for (const key of ["Delete", "F8", "F2", "F5"]) {
+      fireEvent.keyDown(up, { key });
+      expect(useSftpStore.getState().dialog).toBeNull();
+    }
+    await new Promise((r) => setTimeout(r, 20));
+    expect(invokeMock.mock.calls.some(([cmd]) => cmd === "sftp_start_transfer")).toBe(false);
+    fireEvent.keyDown(up, { key: "F7" });
+    expect(useSftpStore.getState().dialog).toMatchObject({ kind: "mkdir", side: "local" });
+    act(() => useSftpStore.getState().setDialog(null));
+    fireEvent.keyDown(up, { key: "Backspace" });
+    await waitFor(() =>
+      expect(screen.getByTestId("files-pane-local")).toHaveAttribute("data-path", "/"),
+    );
+  });
+
   it("goes up one folder for a double click on the parent folder's row", async () => {
     await show();
     // The double click's second click lands after the first one's listing.
