@@ -11,10 +11,10 @@ are not offered.
 **Browse files** shows the server's pane alone, full width. Its row menu then
 offers **Download to…**, which asks for a folder on this computer, and on a
 folder **Upload files here…** and **Upload a folder here…**, which ask for what
-to send; the toolbar's **Upload…** sends files into the folder shown. The
-**Local** button in the header brings this computer's pane back (or hides it
-again). Leaving the view ends this: from the sidebar, both panes show. Files
-dropped from the desktop still go up either way.
+to send; the toolbar's **Upload…** and **Upload folder…** send into the folder
+shown. The **Local** button in the header brings this computer's pane back (or
+hides it again). Leaving the view ends this: opened again from the sidebar, both
+panes show. Files dropped from the desktop still go up either way.
 
 ## What you can do
 
@@ -39,14 +39,14 @@ From the keyboard, a pane's list works like a file manager's:
 | Up on the first row | Reaches the **..** row; Enter on it goes to the parent folder, Down comes back. There F2, F5, F8 and Delete act on several rows picked by hand, not on the row Up came from |
 | Letters | Jump to the next name starting with what is typed; a pause starts a new word |
 | F2 | Renames the selected row, or the focused one when nothing is selected |
-| F5 | Copies the selection (or the focused row) to the other pane. Elsewhere in the app F5 does nothing, so it never reloads the window |
+| F5 | Copies the selection (or the focused row) to the other pane; with the server's pane alone, it asks for a folder on this computer. Elsewhere in the app F5 does nothing, so it never reloads the window |
 | F7 | New folder |
 | F8 or Delete | Deletes the selection (or the focused row), after asking |
 
 | Action | How | Notes |
 |---|---|---|
 | Select | Click, Ctrl/Cmd-click, Shift-click, or the keyboard (below) | |
-| Upload, download | The pane's button, the row's menu (right-click or Shift+F10), or drag rows onto the other pane | Drop on a folder row to copy into it. Escape cancels a drag |
+| Upload, download | The pane's button, the row's menu (right-click or Shift+F10), or drag rows onto the other pane | Drop on a folder row to copy into it. Escape cancels a drag. With the server's pane alone, **Download to…** and **Upload…** ask where on this computer |
 | Upload from the desktop | Drop files on the server's pane | |
 | New folder, rename | Pane toolbar or row menu | A name is taken as typed, spaces at its ends included; a blank one is refused. On Windows, the local pane also refuses what Windows cannot store (`\ : * ? " < > |`, a name ending in a dot or space, `CON`, `nul.txt`). A new folder goes in the folder the dialog names, the one shown when it opened. A name left unchanged renames nothing |
 | Permissions | Pane toolbar or row menu | Three or four octal digits, with a preview. Not available on symlinks, or on systems with no permission bits |

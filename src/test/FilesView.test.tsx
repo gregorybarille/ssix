@@ -1891,6 +1891,17 @@ describe("a server's files alone", () => {
     expect(useSftpStore.getState().remoteOnly).toBe(false);
   });
 
+  it("leaves both panes for the sidebar when an unsaved form keeps the user where they were", async () => {
+    useViewStore.setState({ leaveGuard: () => {} });
+    try {
+      act(() => browseFiles(connections[0]));
+      expect(useViewStore.getState().view).toBe("connections");
+      expect(useSftpStore.getState().remoteOnly).toBe(false);
+    } finally {
+      useViewStore.setState({ leaveGuard: null });
+    }
+  });
+
   it("downloads to a folder picked on this computer, and nothing when the pick is cancelled", async () => {
     act(() => browseFiles(connections[0]));
     renderInPanel(<FilesView />);
@@ -1922,6 +1933,35 @@ describe("a server's files alone", () => {
     fireEvent.click(screen.getByTestId("files-upload-here"));
     await waitFor(() => expect(transfers()).toHaveLength(3));
     expect(transfers()[2]).toEqual({ direction: "upload", source: "/project", target_dir: "/home/me" });
+  });
+
+  it("uploads a folder into the folder shown, asking for a folder", async () => {
+    act(() => browseFiles(connections[0]));
+    renderInPanel(<FilesView />);
+    await waitFor(() => expect(row("remote", "site")).toBeInTheDocument());
+    const { open } = await import("@tauri-apps/plugin-dialog");
+    vi.mocked(open).mockResolvedValueOnce("/project" as never);
+    fireEvent.click(screen.getByTestId("files-upload-folder-here"));
+    await waitFor(() =>
+      expect(transfers()).toEqual([{ direction: "upload", source: "/project", target_dir: "/home/me" }]),
+    );
+    expect(open).toHaveBeenLastCalledWith(expect.objectContaining({ directory: true, multiple: false }));
+  });
+
+  it("sends nothing when another server is opened while the picker is up", async () => {
+    act(() => browseFiles(connections[0]));
+    renderInPanel(<FilesView />);
+    await waitFor(() => expect(row("remote", "conf.txt")).toBeInTheDocument());
+    let answer: (value: string) => void = () => {};
+    const { open } = await import("@tauri-apps/plugin-dialog");
+    vi.mocked(open).mockImplementationOnce(
+      () => new Promise((resolve) => (answer = resolve as (value: string) => void)) as never,
+    );
+    fireEvent.click((await menuOf("conf.txt")).getByRole("menuitem", { name: "Download to…" }));
+    await waitFor(() => expect(open).toHaveBeenCalled());
+    act(() => useSftpStore.setState({ connectionId: "another" }));
+    await act(async () => answer("/picked"));
+    expect(transfers()).toEqual([]);
   });
 
   it("keeps the two-pane copy when both panes show", async () => {

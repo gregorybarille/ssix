@@ -938,8 +938,6 @@ useViewStore.subscribe((state, previous) => {
  */
 export function browseFiles(connection: Connection, path?: string): void {
   const { connectionId, sessionId, connecting, connect, navigate } = useSftpStore.getState();
-  // Opened for one server: its pane alone, until Local is asked for or the view is left.
-  useSftpStore.setState({ remoteOnly: true });
   const same = connectionId === connection.id;
   if (same && sessionId !== null) {
     if (path) void navigate("remote", path);
@@ -947,5 +945,7 @@ export function browseFiles(connection: Connection, path?: string): void {
     // While that same server is still connecting, a second login would replace the first.
     void connect(connection.id, path);
   }
-  useViewStore.getState().setView("files");
+  // Opened for one server: its pane alone, until Local is asked for or the view is
+  // left. Only once the view changed: an unsaved form may keep the user where they are.
+  useViewStore.getState().setView("files", () => useSftpStore.setState({ remoteOnly: true }));
 }

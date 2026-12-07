@@ -437,6 +437,8 @@ export const sel = {
   filesShowLocal: '[data-testid="files-show-local"]',
   /** The server pane's Upload… button, shown when it is alone. */
   filesUploadHere: '[data-testid="files-upload-here"]',
+  /** The server pane's Upload folder… button, shown when it is alone. */
+  filesUploadFolderHere: '[data-testid="files-upload-folder-here"]',
   /** The parent folder's row, at the top of the list. */
   filesUp: (side: "local" | "remote") => `[data-testid="files-up-${side}"]`,
   /** Under the pane's title: where its files are (`user@host:port` for the server). */

@@ -416,18 +416,23 @@ export function FilePane({ side, title, subtitle, placeholder, alone = false }: 
   /** Copy rows to the other side: alone, to a folder of this computer the user picks. */
   const copy = async (targets: FileEntry[]) => {
     if (!alone) return transfer(side, targets);
+    const server = useSftpStore.getState().connectionId;
     const [dir] = await pickPaths({ directory: true, title: "Download to", defaultPath: otherPath || undefined });
-    if (dir) await transfer(side, targets, dir);
+    // The paths picked belong to that server: another one opened meanwhile must not get them.
+    if (dir && useSftpStore.getState().connectionId === server) await transfer(side, targets, dir);
   };
   /** Send files (or a folder) of this computer, picked by the user, into a server folder. */
   const uploadInto = async (dir: string, folder: boolean) => {
+    const server = useSftpStore.getState().connectionId;
     const paths = await pickPaths({
       directory: folder,
       multiple: !folder,
       title: folder ? "Upload a folder" : "Upload files",
       defaultPath: otherPath || undefined,
     });
-    if (paths.length > 0) await uploadPaths(paths, dir);
+    if (paths.length > 0 && useSftpStore.getState().connectionId === server) {
+      await uploadPaths(paths, dir);
+    }
   };
 
   const openEntry = (entry: FileEntry) => {
@@ -772,6 +777,19 @@ export function FilePane({ side, title, subtitle, placeholder, alone = false }: 
           >
             <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
             Upload…
+          </Button>
+        )}
+        {alone && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-7 gap-1 text-xs"
+            disabled={!connected || !path}
+            onClick={() => void uploadInto(path, true)}
+            data-testid="files-upload-folder-here"
+          >
+            <FolderUp className="h-3.5 w-3.5" aria-hidden="true" />
+            Upload folder…
           </Button>
         )}
         {isRemote && (

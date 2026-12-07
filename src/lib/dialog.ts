@@ -19,26 +19,8 @@ interface PickFileOptions {
 }
 
 export async function pickFile(options: PickFileOptions = {}): Promise<string | null> {
-  try {
-    const dialog = await import("@tauri-apps/plugin-dialog");
-    const result = await dialog.open({
-      multiple: false,
-      directory: false,
-      title: options.title,
-      defaultPath: options.defaultPath,
-      filters: options.filters,
-    });
-    if (result === null || result === undefined) return null;
-    // The plugin returns either `string | null` (single) or `string[] | null`
-    // (multiple). We always pass `multiple: false`, so a string is expected,
-    // but we defensively handle the array shape too.
-    if (Array.isArray(result)) return result[0] ?? null;
-    return typeof result === "string" ? result : null;
-  } catch {
-    // Plugin unavailable (non-Tauri context) or the user denied it. Treat as
-    // "no selection" so callers can fall back to manual entry.
-    return null;
-  }
+  const [path] = await pickPaths(options);
+  return path ?? null;
 }
 
 /**
@@ -46,7 +28,7 @@ export async function pickFile(options: PickFileOptions = {}): Promise<string | 
  * `multiple`. An empty list when the user cancels or there is no dialog.
  */
 export async function pickPaths(
-  options: { title?: string; defaultPath?: string; directory?: boolean; multiple?: boolean } = {},
+  options: PickFileOptions & { directory?: boolean; multiple?: boolean } = {},
 ): Promise<string[]> {
   try {
     const dialog = await import("@tauri-apps/plugin-dialog");
@@ -55,10 +37,14 @@ export async function pickPaths(
       directory: options.directory ?? false,
       title: options.title,
       defaultPath: options.defaultPath,
+      filters: options.filters,
     });
+    // Cancel gives null; one path a string, several an array.
     if (Array.isArray(result)) return result.filter((path) => typeof path === "string");
     return typeof result === "string" ? [result] : [];
   } catch {
+    // Plugin unavailable (non-Tauri context) or the user denied it: no selection,
+    // so callers can fall back to manual entry.
     return [];
   }
 }
