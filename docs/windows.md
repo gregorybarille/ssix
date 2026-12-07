@@ -42,7 +42,7 @@ Spec `29-windows` covers both; L2a is built, L2b is the next step.
   React render. Separators and minimum sizes come from
   `react-resizable-panels` as before; since the terminals are not inside the
   panels, each separator carries its own grab area above them, and each pane
-  clips what it shows.
+  clips and scrolls what it shows, as the panel did.
 - **Which pane splits.** The tab remembers the pane last focused in it
   (`focusedPaneId`, not saved); a new tab's only pane, or a closed focused
   pane, falls back to the last pane.

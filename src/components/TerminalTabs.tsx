@@ -206,7 +206,8 @@ const TabBody = React.memo(function TabBody({
             if (el) wrappers.current.set(pane.sessionId, el);
             else wrappers.current.delete(pane.sessionId);
           }}
-          className="absolute inset-0 overflow-hidden"
+          // Clips what the pane shows and scrolls it, as the panel it used to sit in did.
+          className="absolute inset-0 overflow-auto"
           data-testid="terminal-pane"
           data-session-id={pane.sessionId}
           onFocus={() => focusPane(pane.sessionId)}
