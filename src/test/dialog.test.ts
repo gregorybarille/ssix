@@ -58,3 +58,17 @@ describe("pickFile", () => {
     expect(typeof pickFile).toBe("function");
   });
 });
+
+describe("pickPaths", () => {
+  it("asks for folders or several files and returns every path, none on cancel", async () => {
+    const open = vi.fn(async () => ["/a", "/b"]);
+    vi.doMock("@tauri-apps/plugin-dialog", () => ({ open }));
+    const { pickPaths } = await import("@/lib/dialog");
+    expect(await pickPaths({ multiple: true, title: "Upload" })).toEqual(["/a", "/b"]);
+    expect(open).toHaveBeenCalledWith(expect.objectContaining({ multiple: true, directory: false }));
+    open.mockResolvedValueOnce("/only" as never);
+    expect(await pickPaths({ directory: true })).toEqual(["/only"]);
+    open.mockResolvedValueOnce(null as never);
+    expect(await pickPaths()).toEqual([]);
+  });
+});

@@ -4,7 +4,8 @@ import { FilesView } from "@/components/views/FilesView";
 import { invoke } from "@/lib/tauri";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { useSettingsStore } from "@/store/useSettingsStore";
-import { useSftpStore } from "@/store/useSftpStore";
+import { browseFiles, useSftpStore } from "@/store/useSftpStore";
+import { useViewStore } from "@/store/useViewStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import type { Connection, FileEntry, FileListing, PaneTarget } from "@/types";
 import { renderInPanel } from "./panel";
@@ -1848,5 +1849,128 @@ describe("editing in place", () => {
     expect(await screen.findByTestId("files-edit-open-error")).toHaveTextContent("too large");
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     expect(screen.queryByTestId("files-edit-open-error")).not.toBeInTheDocument();
+  });
+});
+
+describe("a server's files alone", () => {
+  const pickNext = async (result: string | string[] | null) => {
+    const { open } = await import("@tauri-apps/plugin-dialog");
+    vi.mocked(open).mockResolvedValueOnce(result as never);
+  };
+  const menuOf = async (name: string) => {
+    fireEvent.contextMenu(row("remote", name));
+    return within(await screen.findByRole("menu"));
+  };
+  const transfers = () =>
+    calls("sftp_start_transfer").map(({ input }: { input: Record<string, unknown> }) => ({
+      direction: input.direction,
+      source: input.source,
+      target_dir: input.target_dir,
+    }));
+
+  beforeEach(() => {
+    useViewStore.setState({ view: "connections" });
+  });
+
+  it("shows only the server's pane when opened for a connection, until Local is asked for", async () => {
+    act(() => browseFiles(connections[0]));
+    expect(useViewStore.getState().view).toBe("files");
+    renderInPanel(<FilesView />);
+    await waitFor(() =>
+      expect(screen.getByTestId("files-pane-remote")).toHaveAttribute("data-path", "/home/me"),
+    );
+    expect(screen.queryByTestId("files-pane-local")).toBeNull();
+    const local = screen.getByTestId("files-show-local");
+    expect(local).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(local);
+    expect(screen.getByTestId("files-pane-local")).toBeInTheDocument();
+    fireEvent.click(local);
+    expect(screen.queryByTestId("files-pane-local")).toBeNull();
+    // Leaving the view ends it: the sidebar opens both panes.
+    act(() => useViewStore.getState().setView("connections"));
+    expect(useSftpStore.getState().remoteOnly).toBe(false);
+  });
+
+  it("leaves both panes for the sidebar when an unsaved form keeps the user where they were", async () => {
+    useViewStore.setState({ leaveGuard: () => {} });
+    try {
+      act(() => browseFiles(connections[0]));
+      expect(useViewStore.getState().view).toBe("connections");
+      expect(useSftpStore.getState().remoteOnly).toBe(false);
+    } finally {
+      useViewStore.setState({ leaveGuard: null });
+    }
+  });
+
+  it("downloads to a folder picked on this computer, and nothing when the pick is cancelled", async () => {
+    act(() => browseFiles(connections[0]));
+    renderInPanel(<FilesView />);
+    await waitFor(() => expect(row("remote", "conf.txt")).toBeInTheDocument());
+    await pickNext(null);
+    fireEvent.click((await menuOf("conf.txt")).getByRole("menuitem", { name: "Download to…" }));
+    await act(async () => {});
+    expect(transfers()).toEqual([]);
+    await pickNext("/picked");
+    fireEvent.click((await menuOf("conf.txt")).getByRole("menuitem", { name: "Download to…" }));
+    await waitFor(() =>
+      expect(transfers()).toEqual([
+        { direction: "download", source: "/home/me/conf.txt", target_dir: "/picked" },
+      ]),
+    );
+  });
+
+  it("uploads files or a folder picked on this computer into a server folder", async () => {
+    act(() => browseFiles(connections[0]));
+    renderInPanel(<FilesView />);
+    await waitFor(() => expect(row("remote", "site")).toBeInTheDocument());
+    expect((await menuOf("conf.txt")).queryByRole("menuitem", { name: "Upload files here…" })).toBeNull();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    await pickNext(["/a.txt", "/b.txt"]);
+    fireEvent.click((await menuOf("site")).getByRole("menuitem", { name: "Upload files here…" }));
+    await waitFor(() => expect(transfers()).toHaveLength(2));
+    expect(transfers()[1]).toEqual({ direction: "upload", source: "/b.txt", target_dir: "/home/me/site" });
+    await pickNext("/project");
+    fireEvent.click(screen.getByTestId("files-upload-here"));
+    await waitFor(() => expect(transfers()).toHaveLength(3));
+    expect(transfers()[2]).toEqual({ direction: "upload", source: "/project", target_dir: "/home/me" });
+  });
+
+  it("uploads a folder into the folder shown, asking for a folder", async () => {
+    act(() => browseFiles(connections[0]));
+    renderInPanel(<FilesView />);
+    await waitFor(() => expect(row("remote", "site")).toBeInTheDocument());
+    const { open } = await import("@tauri-apps/plugin-dialog");
+    vi.mocked(open).mockResolvedValueOnce("/project" as never);
+    fireEvent.click(screen.getByTestId("files-upload-folder-here"));
+    await waitFor(() =>
+      expect(transfers()).toEqual([{ direction: "upload", source: "/project", target_dir: "/home/me" }]),
+    );
+    expect(open).toHaveBeenLastCalledWith(expect.objectContaining({ directory: true, multiple: false }));
+  });
+
+  it("sends nothing when another server is opened while the picker is up", async () => {
+    act(() => browseFiles(connections[0]));
+    renderInPanel(<FilesView />);
+    await waitFor(() => expect(row("remote", "conf.txt")).toBeInTheDocument());
+    let answer: (value: string) => void = () => {};
+    const { open } = await import("@tauri-apps/plugin-dialog");
+    vi.mocked(open).mockImplementationOnce(
+      () => new Promise((resolve) => (answer = resolve as (value: string) => void)) as never,
+    );
+    fireEvent.click((await menuOf("conf.txt")).getByRole("menuitem", { name: "Download to…" }));
+    await waitFor(() => expect(open).toHaveBeenCalled());
+    act(() => useSftpStore.setState({ connectionId: "another" }));
+    await act(async () => answer("/picked"));
+    expect(transfers()).toEqual([]);
+  });
+
+  it("keeps the two-pane copy when both panes show", async () => {
+    await show();
+    fireEvent.contextMenu(row("remote", "site"));
+    const menu = within(await screen.findByRole("menu"));
+    expect(menu.getByRole("menuitem", { name: "Download" })).toBeInTheDocument();
+    expect(menu.queryByRole("menuitem", { name: "Upload files here…" })).toBeNull();
+    expect(screen.queryByTestId("files-upload-here")).toBeNull();
+    expect(screen.queryByTestId("files-upload-folder-here")).toBeNull();
   });
 });

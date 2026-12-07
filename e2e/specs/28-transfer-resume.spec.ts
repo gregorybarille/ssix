@@ -132,6 +132,8 @@ describe("Transfer conflicts and resume", () => {
     await row.waitForExist({ timeout: 10_000 });
     await (await rowAction(row, sel.browseFilesButton)).click();
     home = await panePath("remote");
+    // Browse files opens the server's pane alone; these tests copy from Local.
+    await click(sel.filesShowLocal);
 
     // A folder of the spec's own on the server, made by copying an empty one.
     await goTo("local", workDir);

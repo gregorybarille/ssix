@@ -116,6 +116,9 @@ interface SftpState {
   connectionId: string | null;
   sessionId: string | null;
   label: string | null;
+  /** Only the server's pane shows: the view was opened from a connection, not the sidebar. */
+  remoteOnly: boolean;
+  setRemoteOnly: (remoteOnly: boolean) => void;
   connecting: boolean;
   connectError: string | null;
   local: PaneState;
@@ -472,6 +475,8 @@ export const useSftpStore = create<SftpState>((set, get) => {
     connectionId: null,
     sessionId: null,
     label: null,
+    remoteOnly: false,
+    setRemoteOnly: (remoteOnly) => set({ remoteOnly }),
     connecting: false,
     connectError: null,
     local: emptyPane(),
@@ -920,6 +925,13 @@ export const useSftpStore = create<SftpState>((set, get) => {
   };
 });
 
+// Leaving the Files view ends "this server only": the sidebar opens both panes.
+useViewStore.subscribe((state, previous) => {
+  if (previous.view === "files" && state.view !== "files" && useSftpStore.getState().remoteOnly) {
+    useSftpStore.setState({ remoteOnly: false });
+  }
+});
+
 /**
  * The Browse-files action: show a connection's files in the Files view, at
  * `path` when given (the folder a shell reported), else where it starts.
@@ -933,5 +945,7 @@ export function browseFiles(connection: Connection, path?: string): void {
     // While that same server is still connecting, a second login would replace the first.
     void connect(connection.id, path);
   }
-  useViewStore.getState().setView("files");
+  // Opened for one server: its pane alone, until Local is asked for or the view is
+  // left. Only once the view changed: an unsaved form may keep the user where they are.
+  useViewStore.getState().setView("files", () => useSftpStore.setState({ remoteOnly: true }));
 }

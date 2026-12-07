@@ -234,6 +234,11 @@ describe("Files view (SFTP)", () => {
       async () => (await textContentOf(await browser.$(sel.filesSubtitle("remote")))).includes(`${TARGETS.a.user}@`),
       { timeout: 10_000, timeoutMsg: "Remote never named the server" },
     );
+    // Opened for one server: its pane alone, with Download to… and Upload here… in its menus.
+    await nothingMatches(sel.filesPane("local"), "Browse files showed the Local pane");
+    await (await browser.$(sel.filesUploadHere)).waitForExist({ timeout: 10_000 });
+    await (await browser.$(sel.filesUploadFolderHere)).waitForExist({ timeout: 10_000 });
+    await click(sel.filesShowLocal);
     expect(await panePath("local")).toMatch(/^\//);
   });
 

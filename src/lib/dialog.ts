@@ -11,32 +11,37 @@ interface PickFileOptions {
   title?: string;
   /** Initial directory (absolute path). When omitted the OS default is used. */
   defaultPath?: string;
-  /**
-   * File-extension filters. Pass an empty `extensions` array to allow any
-   * file (the implementation maps that to a permissive single filter).
-   */
+  /** File-extension filters, passed to the native dialog as given. */
   filters?: Array<{ name: string; extensions: string[] }>;
 }
 
 export async function pickFile(options: PickFileOptions = {}): Promise<string | null> {
+  const [path] = await pickPaths(options);
+  return path ?? null;
+}
+
+/**
+ * Pick folders (`directory`) or files on this computer, several when
+ * `multiple`. An empty list when the user cancels or there is no dialog.
+ */
+export async function pickPaths(
+  options: PickFileOptions & { directory?: boolean; multiple?: boolean } = {},
+): Promise<string[]> {
   try {
     const dialog = await import("@tauri-apps/plugin-dialog");
     const result = await dialog.open({
-      multiple: false,
-      directory: false,
+      multiple: options.multiple ?? false,
+      directory: options.directory ?? false,
       title: options.title,
       defaultPath: options.defaultPath,
       filters: options.filters,
     });
-    if (result === null || result === undefined) return null;
-    // The plugin returns either `string | null` (single) or `string[] | null`
-    // (multiple). We always pass `multiple: false`, so a string is expected,
-    // but we defensively handle the array shape too.
-    if (Array.isArray(result)) return result[0] ?? null;
-    return typeof result === "string" ? result : null;
+    // Cancel gives null; one path a string, several an array.
+    if (Array.isArray(result)) return result.filter((path) => typeof path === "string");
+    return typeof result === "string" ? [result] : [];
   } catch {
-    // Plugin unavailable (non-Tauri context) or the user denied it. Treat as
-    // "no selection" so callers can fall back to manual entry.
-    return null;
+    // Plugin unavailable (non-Tauri context) or the user denied it: no selection,
+    // so callers can fall back to manual entry.
+    return [];
   }
 }
