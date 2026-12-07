@@ -95,8 +95,8 @@ every commit since the release before it.
 - **Settings has tabs.** Its options are grouped in tabs down the left side
   (Appearance, Terminal, Sessions, Files, Sync and backups, Security, About)
   instead of one long page, and it opens at the tab it was left on while the app
-  runs. A tab holding a value that was not saved carries a red dot, and About a
-  dot when an update is out.
+  runs. A tab holding a value refused under its field carries a red dot, and About
+  a dot when an update is out.
 
 - **Forwards open to the network are marked where they are listed.** A forward
   saved on an address other machines can reach, such as `0.0.0.0`, is marked

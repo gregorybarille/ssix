@@ -200,19 +200,28 @@ describe("SettingsPanel", () => {
     useUpdateStore.setState({
       result: { current: "1.1.0", latest: "1.2.0", newer: true, url: "https://example.invalid", notes: "" },
     });
-    render(<SettingsPanel settings={defaults} onSave={onSave} />);
-    expect(screen.getByRole("tab", { name: /about, update available/i })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /^sync and backups$/i })).toBeInTheDocument();
-    const remote = screen.getByLabelText(/remote name/i);
-    fireEvent.change(remote, { target: { value: "-evil" } });
-    fireEvent.blur(remote);
-    expect(screen.getByRole("tab", { name: /sync and backups, has an error/i })).toBeInTheDocument();
-    useUpdateStore.setState({ result: null });
+    try {
+      render(<SettingsPanel settings={defaults} onSave={onSave} />);
+      expect(screen.getByRole("tab", { name: /about, update available/i })).toBeInTheDocument();
+      expect(screen.getByRole("tab", { name: /^sync and backups$/i })).toBeInTheDocument();
+      const remote = screen.getByLabelText(/remote name/i);
+      fireEvent.change(remote, { target: { value: "-evil" } });
+      fireEvent.blur(remote);
+      expect(screen.getByRole("tab", { name: /sync and backups, has an error/i })).toBeInTheDocument();
+      // Fixed, the mark goes.
+      fireEvent.change(remote, { target: { value: "origin" } });
+      fireEvent.blur(remote);
+      expect(screen.getByRole("tab", { name: /^sync and backups$/i })).toBeInTheDocument();
+    } finally {
+      useUpdateStore.setState({ result: null });
+    }
   });
 
   it("puts no extra Tab stop on a tab's panel", () => {
     render(<SettingsPanel settings={defaults} onSave={vi.fn()} />);
     expect(screen.getByTestId("settings-panel-appearance")).toHaveAttribute("tabindex", "-1");
+    // About starts with text, not a control: Tab must still reach it.
+    expect(screen.getByTestId("settings-panel-about")).toHaveAttribute("tabindex", "0");
   });
 
   it("turns the Files view's Size column off", async () => {

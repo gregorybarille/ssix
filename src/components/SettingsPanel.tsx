@@ -284,8 +284,9 @@ export function SettingsPanel({ settings, onSave, onPreview }: SettingsPanelProp
             key={id}
             value={id}
             forceMount
-            // Every panel starts with a control of its own: the panel needs no Tab stop.
-            tabIndex={-1}
+            // A panel that starts with a control needs no Tab stop of its own;
+            // About starts with text (version, author), which Tab must reach.
+            tabIndex={id === "about" ? 0 : -1}
             className="min-w-0 space-y-6 data-[state=inactive]:hidden"
             data-testid={`settings-panel-${id}`}
           >

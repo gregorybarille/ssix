@@ -406,8 +406,9 @@ half-written backup in the list.
 Settings is split into tabs, listed down its left side: Appearance, Terminal,
 Sessions, Files, Sync and backups (Git Sync and backups), Security and About.
 One tab shows at a time, and Settings opens at the tab it was left on while
-the app runs. A tab holding a value that was not saved (a Git remote or branch,
-a session log folder) carries a red dot, so the reason under the field is found. Every control auto-saves; there is no Save button. Writes are debounced
+the app runs. A tab holding a value refused under its field (a Git remote or branch,
+a session log folder) carries a red dot, so the reason is found; a save the
+backend refuses shows below the tabs, whichever is open. Every control auto-saves; there is no Save button. Writes are debounced
 (300 ms after the last edit, `SETTINGS_SAVE_DEBOUNCE_MS` in
 `SettingsPanel.tsx`) so toggling several switches or clicking through
 swatches produces a single `save_settings` call carrying the final
