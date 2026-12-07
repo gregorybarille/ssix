@@ -92,6 +92,11 @@ every commit since the release before it.
   **open to the network** on its row in Connections and in Port
   forwards, not only in its form. See docs/forwards.md.
 
+- **Cancel goes back where you were.** A connection edited from a terminal
+  or from Port forwards opens in Connections, as before; Cancel now returns to
+  the view you came from (unless the pane it closed was the last terminal), and
+  a save stays in Connections.
+
 - **The Files view works from the keyboard.** Opening a folder with Enter
   keeps the focus in the list, on its first row, and Backspace goes back up
   onto the folder you left. The arrows move the selection (Shift stretches
