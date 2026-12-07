@@ -163,6 +163,37 @@ describe("SettingsPanel", () => {
     expect(onSave.mock.calls[0][0].auto_copy_selection).toBe(true);
   });
 
+  it("groups the settings in tabs, shows one at a time, and opens at the last one", () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    const { unmount } = render(<SettingsPanel settings={defaults} onSave={onSave} />);
+    const list = screen.getByRole("tablist", { name: "Settings categories" });
+    expect(within(list).getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
+      "Appearance",
+      "Terminal",
+      "Sessions",
+      "Files",
+      "Sync and backups",
+      "Security",
+      "About",
+    ]);
+    const shown = () =>
+      screen
+        .getAllByTestId(/^settings-panel-/)
+        .filter((panel) => panel.dataset.state === "active")
+        .map((panel) => panel.dataset.testid);
+    expect(shown()).toEqual(["settings-panel-appearance"]);
+    // Radix opens a tab on mouse down.
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Files" }), { button: 0 });
+    expect(shown()).toEqual(["settings-panel-files"]);
+    expect(screen.getByTestId("settings-panel-files")).toContainElement(
+      screen.getByRole("switch", { name: /show the size column/i }),
+    );
+    unmount();
+    render(<SettingsPanel settings={defaults} onSave={onSave} />);
+    expect(shown()).toEqual(["settings-panel-files"]);
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Appearance" }), { button: 0 });
+  });
+
   it("turns the Files view's Size column off", async () => {
     const onSave = vi.fn().mockResolvedValue(undefined);
     render(<SettingsPanel settings={defaults} onSave={onSave} />);

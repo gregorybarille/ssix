@@ -87,6 +87,10 @@ every commit since the release before it.
 
 ### Changed
 
+- **Settings has tabs.** Its options are grouped in tabs down the left side
+  (Appearance, Terminal, Sessions, Files, Sync and backups, Security, About)
+  instead of one long page, and it opens at the tab it was left on.
+
 - **Files: Local and Remote, the whole path, and a .. row.** The panes are
   named Local and Remote, with the server's address beside Remote; the
   folder's path has a line of its own under the name; the parent folder is a

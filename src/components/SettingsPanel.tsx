@@ -1,6 +1,7 @@
 import React, { useEffect } from "react";
 import { AppSettings } from "@/types";
 import { Separator } from "./ui/separator";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs";
 import { Check } from "lucide-react";
 import { useDebouncedCallback } from "@/hooks/useDebouncedCallback";
 import { errorMessage } from "@/lib/errors";
@@ -29,7 +30,11 @@ interface SettingsPanelProps {
   onPreview?: (settings: AppSettings) => void;
 }
 
+/** The tab Settings opened at last, while the app runs. */
+let lastTab = "appearance";
+
 export function SettingsPanel({ settings, onSave, onPreview }: SettingsPanelProps) {
+  const [tab, setTab] = React.useState(lastTab);
   const [form, setForm] = React.useState(settings);
   const [savedAt, setSavedAt] = React.useState(0);
   const [saveError, setSaveError] = React.useState<string | null>(null);
@@ -194,36 +199,68 @@ export function SettingsPanel({ settings, onSave, onPreview }: SettingsPanelProp
     },
   };
 
+  const tabs: { id: string; label: string; content: React.ReactNode }[] = [
+    { id: "appearance", label: "Appearance", content: <AppearanceSection {...section} /> },
+    { id: "terminal", label: "Terminal", content: <TerminalSection {...section} /> },
+    { id: "sessions", label: "Sessions", content: <SessionSection {...section} /> },
+    { id: "files", label: "Files", content: <FilesSection {...section} /> },
+    {
+      id: "sync",
+      label: "Sync and backups",
+      content: (
+        <>
+          <GitSyncSection {...section} />
+          <Separator />
+          <BackupsSection {...section} />
+        </>
+      ),
+    },
+    { id: "security", label: "Security", content: <SecuritySection /> },
+    { id: "about", label: "About", content: <AboutSection {...section} /> },
+  ];
+
   return (
     <div className="space-y-6 p-6" data-testid="settings-panel">
       <h2 className="text-lg font-semibold">Settings</h2>
-      <Separator />
-
-      <AppearanceSection {...section} />
-
-      <Separator />
-
-      <TerminalSection {...section} />
-
-      <SessionSection {...section} />
-
-      <FilesSection {...section} />
-
-      <Separator />
-
-      <GitSyncSection {...section} />
-
-      <Separator />
-
-      <SecuritySection />
-
-      <Separator />
-
-      <BackupsSection {...section} />
-
-      <Separator />
-
-      <AboutSection {...section} />
+      <Tabs
+        value={tab}
+        onValueChange={(next) => {
+          lastTab = next;
+          setTab(next);
+        }}
+        orientation="vertical"
+        className="flex-row items-start gap-6"
+      >
+        <TabsList
+          aria-label="Settings categories"
+          className="sticky top-0 w-40 shrink-0 bg-transparent p-0"
+        >
+          {tabs.map(({ id, label }) => (
+            <TabsTrigger
+              key={id}
+              value={id}
+              // A list down the side, not a segmented control: no dividers between tabs.
+              className="h-8 flex-none border! data-[state=inactive]:border-transparent!"
+              data-testid={`settings-tab-${id}`}
+            >
+              {label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        {tabs.map(({ id, content }) => (
+          // Every tab stays mounted, so a field keeps what is typed in it while
+          // another tab is open; only the open one shows.
+          <TabsContent
+            key={id}
+            value={id}
+            forceMount
+            className="min-w-0 space-y-6 data-[state=inactive]:hidden"
+            data-testid={`settings-panel-${id}`}
+          >
+            {content}
+          </TabsContent>
+        ))}
+      </Tabs>
 
       {/*
         P2-A11: announce save success to screen readers. role=status

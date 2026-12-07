@@ -1,7 +1,6 @@
 import { parseKeepaliveSeconds, parseReconnectAttempts } from "@/lib/reconnect";
 import { FieldError, invalidAria } from "../ConnectionFormFields";
 import { CommitInput, NumberInput } from "../ui/number-input";
-import { Separator } from "../ui/separator";
 import { Switch } from "../ui/switch";
 import type { SettingsSectionProps } from "./section";
 import { FieldLabel, SectionHeading } from "../ui/field-help";
@@ -19,7 +18,6 @@ export function SessionSection({
 }: SettingsSectionProps) {
   return (
     <>
-      <Separator />
       <div
         className="space-y-4"
         role="group"

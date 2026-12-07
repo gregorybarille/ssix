@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { waitForAppReady } from "../helpers/app.js";
-import { click, navigateTo, textContentOf } from "../helpers/flows.js";
+import { click, navigateTo, openSettingsTab, textContentOf } from "../helpers/flows.js";
 import { sel } from "../helpers/selectors.js";
 
 /** The version the repository carries, which the app must report. */
@@ -20,7 +20,7 @@ const textOf = async (selector: string) => textContentOf(await browser.$(selecto
 describe("About", () => {
   before(async () => {
     await waitForAppReady();
-    await navigateTo("settings");
+    await openSettingsTab("about");
   });
 
   it("shows the logo beside the name in the title bar, and the image loads", async () => {
@@ -47,6 +47,16 @@ describe("About", () => {
     );
     expect(available).toBeGreaterThan(512);
     expect(width).toBe(available);
+  });
+
+  it("shows one Settings tab at a time, and opens again at the last one", async () => {
+    await openSettingsTab("files");
+    await (await browser.$(sel.settingsFilesShowSize)).waitForDisplayed();
+    expect(await (await browser.$(sel.settingsAbout)).isDisplayed()).toBe(false);
+    await navigateTo("connections");
+    await navigateTo("settings");
+    expect(await (await browser.$(sel.settingsTab("files"))).getAttribute("data-state")).toBe("active");
+    await openSettingsTab("about");
   });
 
   it("names the version and the author, and links to the source and licence", async () => {

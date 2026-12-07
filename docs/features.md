@@ -402,7 +402,10 @@ half-written backup in the list.
 
 ## Settings
 
-Every control auto-saves; there is no Save button. Writes are debounced
+Settings is split into tabs, listed down its left side: Appearance, Terminal,
+Sessions, Files, Sync and backups (Git Sync and backups), Security and About.
+One tab shows at a time, and Settings opens at the tab it was left on while
+the app runs. Every control auto-saves; there is no Save button. Writes are debounced
 (300 ms after the last edit, `SETTINGS_SAVE_DEBOUNCE_MS` in
 `SettingsPanel.tsx`) so toggling several switches or clicking through
 swatches produces a single `save_settings` call carrying the final
