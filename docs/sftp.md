@@ -88,10 +88,25 @@ cancelled. The list keeps the last 200 finished transfers, dropping the oldest a
 new ones finish; failed and cancelled ones stay until you dismiss or clear them.
 
 - **Nothing partial under the real name.** A file is written to a hidden
-  `.ssix-part-<id>` beside its target and renamed when complete. A failed or
-  cancelled copy removes that temporary file and leaves an existing target as it
-  was. This applies to uploads as well as downloads. Quitting the app during a
-  download removes its temporary file too.
+  `.ssix-part-<id>` beside its target and renamed when complete. A cancelled copy
+  removes that temporary file, and so does one that failed while the connection
+  still answered (a full disk, a quota), since a retry would fail the same way;
+  one cut off by a lost connection keeps it for a retry (below). Either way an
+  existing target stays as it was. This applies to uploads as well as
+  downloads. Quitting the app removes a download's temporary files, kept ones
+  included.
+- **Retry goes on where a lost connection stopped.** A failed transfer has a
+  **Retry** button. A file the lost connection cut short carries on from the
+  bytes already copied, if its source still has the size and modification time
+  it had when the copy started; otherwise it is copied again from the start and the old temporary file
+  removed. Files a folder transfer had already finished are left as they are
+  (**Add missing**, below), unless the transfer was a **Replace**. A transfer
+  that failed before it looked at the target's name, on a refused connection
+  say, asks again on a retry if that name is taken. Only the app's
+  own run remembers what can be resumed: after a restart a retry starts over. A
+  cancelled copy cannot be resumed. An upload's kept temporary file stays on the
+  server until a retry finishes it; one never retried has to be deleted by hand
+  (show hidden files to see it). The SCP dialog does not resume.
 - **A downloaded file is flushed to disk before it takes its name**, and each
   folder once the download is complete, so a power cut leaves either the old file
   or the whole new one. On macOS a file is flushed with plain `fsync`, which hands
@@ -101,11 +116,27 @@ new ones finish; failed and cancelled ones stay until you dismiss or clear them.
   once the download is complete (its folders are then flushed with `F_FULLFSYNC`);
   a power cut in the middle can leave a file renamed before its data reached the
   disk.
-- **Replacing asks first.** When the target exists, the transfer stops before
-  writing anything and asks, naming the computer it is on. For a folder, files with
-  the same name are replaced and the others stay; a link to a folder counts as a
-  folder, and its files go into the folder it points to. The question waits for
-  any other dialog to close. An upload whose name something took while it ran,
+- **A name already taken asks first.** When the target exists, the transfer stops
+  before writing anything and asks, naming the computer it is on:
+  - **Skip** (the default, and Escape) copies nothing.
+  - **Keep both** copies it beside, under the first free name: `report (1).txt`,
+    `photos (2)`. The number goes before a file's extension, which starts at the
+    first dot not leading the name (`archive (1).tar.gz`, `.bashrc (1)`); a
+    folder's name keeps its dots (`v1.2 (1)`).
+  - **Add missing**, for a folder, merges into it and copies only the files not
+    there yet; those already there are counted as such when it ends. It never
+    replaces what was there when it looked. An upload also keeps a file that
+    appears while it copies (on OpenSSH, whose rename refuses an existing
+    name); a download does not check again before writing.
+  - **Replace** writes over it. For a folder, files with the same name are
+    replaced and the others stay.
+
+  A link to a folder counts as a folder, and its files go into the folder it
+  points to. With other transfers running or waiting, **Do the same for the
+  others** gives the same answer to the other questions waiting, and to those
+  the transfers already running come to later; a transfer started after it is
+  asked. Escape skips only the question on screen, even with that box ticked.
+  The question waits for any other dialog to close. An upload whose name something took while it ran,
   another upload to the same name say, asks then rather than replacing it (on
   OpenSSH, whose rename refuses an existing name).
 - **A replaced file keeps its permission bits, without setuid, setgid or sticky**,
@@ -243,9 +274,13 @@ off, which the Files view cannot browse. Folders need SFTP.
   belongs to terminals, and transfers open sessions of their own.
 - **Windows** clients and servers are untested. The live tests run only against POSIX
   servers, and the Windows-only code paths are not compiled on other systems.
-- **A connection cut during an upload** can leave a hidden `.ssix-part-*` file on the
-  server, since nothing is left to remove it. A crash of the app during a download
-  leaves one on this computer.
+- **An upload cut by a lost connection** leaves a hidden `.ssix-part-*` file on
+  the server when it is never retried, when the retry finds the file already
+  there, or when the cut came after the copy, while it was being put in place
+  (see "Retry" above). A crash of the app during a download leaves one on
+  this computer.
+- **Keep both after a failed folder copy**: a retry picks the next free name again,
+  so it starts a new copy beside the partial one rather than finishing it.
 - **Uploads need write permission on the target folder** for the temporary file, so
   they fail where only the file itself is writable.
 - **After a crash**, a leftover edit copy is removed at a later launch, once it is

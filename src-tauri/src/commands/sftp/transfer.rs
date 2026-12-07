@@ -33,7 +33,7 @@ use ssh2::{FileStat, OpenFlags, OpenType, Session, Sftp};
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 use std::fs;
-use std::io::{ErrorKind, Read, Write};
+use std::io::{ErrorKind, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 #[cfg(test)]
 use std::sync::atomic::AtomicUsize;
@@ -75,6 +75,54 @@ static TRANSFERS: LazyLock<DashMap<String, Arc<AtomicBool>>> = LazyLock::new(Das
 /// Temporary files of downloads being written, for the exit hook to remove.
 static STAGED: LazyLock<DashSet<PathBuf>> = LazyLock::new(DashSet::new);
 static QUEUE: LazyLock<Mutex<WorkQueue<Queued>>> = LazyLock::new(|| Mutex::new(WorkQueue::new()));
+/// Files a failure cut short, by what they are a copy of, so that the next copy
+/// of the same file to the same place goes on from where it stopped. For the
+/// app's run only: a download's are removed at exit with the other staged files.
+static PARTIALS: LazyLock<DashMap<PartialKey, Partial>> = LazyLock::new(DashMap::new);
+
+/// A source file as it was when a copy of it started. A cut copy is finished
+/// only from a source that still has the same size and modification time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Fingerprint {
+    pub size: u64,
+    pub mtime: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct PartialKey {
+    connection_id: String,
+    upload: bool,
+    source: String,
+    target: String,
+}
+
+#[derive(Debug, Clone)]
+struct Partial {
+    /// The temporary file, a local path for a download, a server path for an upload.
+    staged: String,
+    from: Fingerprint,
+}
+
+/// The partial copy of `key` from `from`, taken out of the list: its staged
+/// file when `from` is the source it was cut from, `Err` with the staged file
+/// to remove when the source has changed since.
+fn take_partial(key: &PartialKey, from: Fingerprint) -> Option<Result<String, String>> {
+    let (_, partial) = PARTIALS.remove(key)?;
+    Some(if partial.from == from {
+        Ok(partial.staged)
+    } else {
+        Err(partial.staged)
+    })
+}
+
+/// Where a copy writes before taking its name: a new temporary file, or one a
+/// failure left `offset` bytes into, to go on with. `keep_on_failure` leaves it
+/// for a next attempt when the copy fails rather than being cancelled.
+pub(super) struct Staging {
+    pub path: String,
+    pub offset: u64,
+    pub keep_on_failure: bool,
+}
 /// Logins made for transfers, for the test that queued ones share them.
 #[cfg(test)]
 pub(super) static LOGINS: AtomicUsize = AtomicUsize::new(0);
@@ -86,6 +134,22 @@ pub enum TransferDirection {
     Download,
 }
 
+/// What to do when something already has the target's name.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OnConflict {
+    /// Stop before writing anything and say so: the user chooses.
+    #[default]
+    Ask,
+    /// Replace it; a folder merges, its files of the same name replaced.
+    Replace,
+    /// Copy beside it, under the first free name of `keep_both_name`.
+    KeepBoth,
+    /// Copy only what is not there yet: a folder merges and keeps its files,
+    /// a file that exists is skipped. A retry finishes a cut copy this way.
+    AddMissing,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 pub struct TransferInput {
     pub connection_id: String,
@@ -94,9 +158,8 @@ pub struct TransferInput {
     pub source: String,
     /// The folder it lands in, a full path on the target side.
     pub target_dir: String,
-    /// Replace what is already there; without this the transfer asks first.
     #[serde(default)]
-    pub overwrite: bool,
+    pub on_conflict: OnConflict,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -131,14 +194,17 @@ pub enum TransferEvent {
         /// Skipped entries past [`MAX_NOTES`] whose line was left out.
         #[cfg_attr(test, ts(type = "number"))]
         notes_dropped: u64,
+        /// Files left as they were because they were already there
+        /// (`OnConflict::AddMissing`); not counted in `skipped`.
+        #[cfg_attr(test, ts(type = "number"))]
+        kept: u64,
         target: String,
     },
     Cancelled {
         id: String,
     },
-    /// Something already has the target's name and `overwrite` was not set.
-    /// Nothing was written; start the transfer again with `overwrite` to
-    /// replace it.
+    /// Something already has the target's name and `on_conflict` was `Ask`.
+    /// Nothing was written; start the transfer again with another choice.
     Conflict {
         id: String,
         target: String,
@@ -396,7 +462,7 @@ fn run_transfer(item: Queued, session: Option<TransferSession>) -> Option<Transf
     } = item;
     let mut run = Run::new(&id, &cancel, emit.clone());
     let (outcome, session) = copy_on_a_session(&input, &mut run, session);
-    let (bytes, files, skipped) = (run.bytes_done, run.files_done, run.skipped);
+    let (bytes, files, skipped, kept) = (run.bytes_done, run.files_done, run.skipped, run.kept);
     let mut notes = std::mem::take(&mut run.notes);
     let notes_dropped = cap_notes(&mut notes);
     TRANSFERS.remove(&id);
@@ -417,6 +483,7 @@ fn run_transfer(item: Queued, session: Option<TransferSession>) -> Option<Transf
                 skipped,
                 notes,
                 notes_dropped,
+                kept,
                 target,
             }
         }
@@ -494,6 +561,8 @@ struct Run<'a> {
     files_done: u64,
     files_total: u64,
     skipped: u64,
+    /// Files already there that `AddMissing` left as they were.
+    kept: u64,
     notes: Vec<String>,
     last_report: Option<Instant>,
 }
@@ -509,6 +578,7 @@ impl<'a> Run<'a> {
             files_done: 0,
             files_total: 0,
             skipped: 0,
+            kept: 0,
             notes: Vec::new(),
             last_report: None,
         }
@@ -556,6 +626,12 @@ impl<'a> Run<'a> {
         self.bytes_done += bytes as u64;
         self.report_when_due();
         self.check()
+    }
+
+    /// A file carried on from a cut copy: what that copy wrote counts as done.
+    fn resume_from(&mut self, bytes: u64) {
+        self.bytes_done += bytes;
+        self.report();
     }
 
     /// A planned file that will not be copied leaves the totals.
@@ -769,21 +845,24 @@ fn enter_folder(
 /// tree or go round in a loop.
 /// Fail now for a source the plan could not read, rather than after asking
 /// whether to replace the target.
-fn readable_local(source: &Path) -> Result<(), String> {
+/// Whether `source` is a folder, once it is known to be readable.
+fn readable_local(source: &Path) -> Result<bool, String> {
     let unreadable = |e: std::io::Error| format!("Could not read {}: {}", source.display(), e);
-    if fs::metadata(source).map_err(unreadable)?.is_dir() {
+    let is_dir = fs::metadata(source).map_err(unreadable)?.is_dir();
+    if is_dir {
         fs::read_dir(source).map_err(unreadable)?;
     }
-    Ok(())
+    Ok(is_dir)
 }
 
 /// [`readable_local`] for a server path.
-fn readable_remote(sftp: &Sftp, source: &str) -> Result<(), String> {
+fn readable_remote(sftp: &Sftp, source: &str) -> Result<bool, String> {
     let unreadable = |e: ssh2::Error| call_error("Could not read", source, &e);
-    if sftp.stat(Path::new(source)).map_err(unreadable)?.is_dir() {
+    let is_dir = sftp.stat(Path::new(source)).map_err(unreadable)?.is_dir();
+    if is_dir {
         sftp.opendir(Path::new(source)).map_err(unreadable)?;
     }
-    Ok(())
+    Ok(is_dir)
 }
 
 fn plan_local(root: &Path, cancel: &AtomicBool) -> Result<Plan, Stop> {
@@ -915,7 +994,7 @@ fn carry_out<'a, P>(
     run: &mut Run<'a>,
     plan: &Plan,
     mut ensure_dir: impl FnMut(&mut Run<'a>, &str, Option<u32>) -> Result<Option<(P, bool)>, Stop>,
-    mut copy_file: impl FnMut(&mut Run<'a>, &str, Option<u32>, Option<u64>) -> Result<bool, Stop>,
+    mut copy_file: impl FnMut(&mut Run<'a>, &str, Option<u32>, Option<u64>, u64) -> Result<bool, Stop>,
     seal: impl Fn(&P, u32) -> Result<(), String>,
 ) -> Result<(), Stop> {
     run.begin(plan);
@@ -947,7 +1026,7 @@ fn carry_out<'a, P>(
                 size,
                 mtime,
             } => {
-                if copy_file(run, rel, *mode, *mtime)? {
+                if copy_file(run, rel, *mode, *mtime, *size)? {
                     run.finish_file();
                 } else {
                     run.leave_out(*size);
@@ -976,14 +1055,22 @@ fn run_upload(
     let source = Path::new(&input.source);
     let name = local_entry_name(source)?;
     validate_name(name)?;
-    let target = join_remote(&input.target_dir, name);
-    readable_local(source)?;
+    let mut target = join_remote(&input.target_dir, name);
+    let is_dir = readable_local(source)?;
 
     // Before the plan: asking costs one call, a folder's plan may cost minutes.
     if let Some(existing) = missing_or(sftp.lstat(Path::new(&target)))
         .map_err(|e| call_error("Could not read", &target, &e))?
     {
-        if !input.overwrite {
+        if input.on_conflict == OnConflict::KeepBoth {
+            target = free_name(name, is_dir, |candidate| {
+                let path = join_remote(&input.target_dir, candidate);
+                missing_or(sftp.lstat(Path::new(&path)))
+                    .map(|found| found.is_some())
+                    .map_err(|e| call_error("Could not read", &path, &e))
+            })
+            .map(|free| join_remote(&input.target_dir, &free))?;
+        } else if input.on_conflict == OnConflict::Ask {
             // A link to a folder takes a folder's files in, as the folder would.
             let target_is_dir = existing.is_dir()
                 || (existing.file_type().is_symlink()
@@ -998,13 +1085,22 @@ fn run_upload(
     }
     let plan = plan_local(source, run.cancel)?;
 
-    let replace = input.overwrite;
-    upload_plan(session, sftp, answers, source, &plan, &target, run, replace)?;
+    upload_plan(
+        session,
+        sftp,
+        answers,
+        source,
+        &plan,
+        &target,
+        run,
+        input.on_conflict,
+        Some(input.connection_id.as_str()),
+    )?;
     Ok(target)
 }
 
-/// `replace` false means `target` was free when asked: what takes the name
-/// meanwhile, another upload to it say, is asked about rather than replaced.
+/// With `Ask` or `KeepBoth`, `target` was free when looked at: what takes the
+/// name meanwhile, another upload to it say, is asked about rather than replaced.
 #[allow(clippy::too_many_arguments)]
 fn upload_plan(
     session: &Session,
@@ -1014,8 +1110,11 @@ fn upload_plan(
     plan: &Plan,
     target: &str,
     run: &mut Run<'_>,
-    replace: bool,
+    on_conflict: OnConflict,
+    resume_for: Option<&str>,
 ) -> Result<(), Stop> {
+    let replace = matches!(on_conflict, OnConflict::Replace | OnConflict::AddMissing);
+    let keep_existing = on_conflict == OnConflict::AddMissing;
     let clashes = RefCell::new(CaseClashes::new(plan));
     let taken = |target_is_dir| Stop::Conflict {
         target: target.to_string(),
@@ -1054,7 +1153,7 @@ fn upload_plan(
             clashes.borrow_mut().record(rel);
             Ok(Some((path, created)))
         },
-        |run, rel, mode, _| {
+        |run, rel, mode, _, size| {
             let local = local_under(source, rel);
             let mut file = fs::File::open(&local)
                 .map_err(|e| format!("Could not read {}: {}", local.display(), e))?;
@@ -1068,10 +1167,35 @@ fn upload_plan(
                 return Ok(false);
             }
             let destination = RemoteTarget::resolve(sftp, &path)?;
-            let place_new = rel.is_empty() && !replace;
+            if keep_existing && destination.existing.is_some() {
+                run.kept += 1;
+                return Ok(false);
+            }
+            // Add missing never replaces: what took the name meanwhile is kept too.
+            let place_new = keep_existing || (rel.is_empty() && !replace);
             if place_new && destination.existing.is_some() {
                 return Err(taken(false));
             }
+            // A copy of this file a failure cut short goes on where it stopped.
+            let resumable = resume_for.zip(file.metadata().ok().as_ref().and_then(fingerprint));
+            let staging = match resumable {
+                Some((connection_id, from)) => {
+                    let key = PartialKey {
+                        connection_id: connection_id.to_string(),
+                        upload: true,
+                        source: local_path_string(&local)?,
+                        target: destination.path.clone(),
+                    };
+                    let staging = resume_upload(sftp, &key, from, &destination.path)?;
+                    if staging.offset > 0 {
+                        file.seek(SeekFrom::Start(staging.offset))
+                            .map_err(|e| format!("Could not read {}: {}", local.display(), e))?;
+                        run.resume_from(staging.offset);
+                    }
+                    Some((key, from, staging))
+                }
+                None => None,
+            };
             let staged = stage_upload(
                 session,
                 sftp,
@@ -1080,11 +1204,29 @@ fn upload_plan(
                 answers,
                 mode,
                 &mut |n| run.on_chunk(n),
-            )?;
+                staging.as_ref().map(|(_, _, staging)| staging),
+            )
+            .inspect_err(|stop| {
+                if let (Stop::Failed(_), Some((key, from, staging))) = (stop, &staging) {
+                    let calls = SessionCalls { session, sftp };
+                    if left_for_retry(&calls, &staging.path) {
+                        remember_partial(key, &staging.path, *from, |old| {
+                            let _ = calls.unlink(old);
+                        });
+                    }
+                }
+            })?;
             keep_times(session, sftp, &staged, &destination.path, times)?;
             if place_new {
                 let calls = SessionCalls { session, sftp };
-                with_finish_limit(session, || place_new_file(&calls, &staged, &path))?;
+                match with_finish_limit(session, || place_new_file(&calls, &staged, &path)) {
+                    Err(Stop::Conflict { .. }) if keep_existing => {
+                        run.bytes_done = run.bytes_done.saturating_sub(size);
+                        run.kept += 1;
+                        return Ok(false);
+                    }
+                    placed => placed?,
+                }
             } else {
                 commit_upload(session, sftp, &staged, &destination)?;
             }
@@ -1210,7 +1352,17 @@ pub(crate) fn upload_unattended(
     unattended(cancel, |run| {
         let plan = plan_local(source, run.cancel)?;
         let answers = &mut SyncAnswers::new();
-        upload_plan(session, sftp, answers, source, &plan, target, run, true)
+        upload_plan(
+            session,
+            sftp,
+            answers,
+            source,
+            &plan,
+            target,
+            run,
+            OnConflict::Replace,
+            None,
+        )
     })
 }
 
@@ -1224,7 +1376,7 @@ pub(crate) fn download_unattended(
 ) -> (Copied, Result<(), Stop>) {
     unattended(cancel, |run| {
         let plan = plan_remote(sftp, source, run.cancel)?;
-        download_plan(session, sftp, source, &plan, target, run)
+        download_plan(session, sftp, source, &plan, target, run, false, None)
     })
 }
 
@@ -1355,8 +1507,11 @@ fn sync_answer(
     Ok(syncs)
 }
 
-/// Copy `source` to a new temporary name beside the target and return that
-/// name. If this fails, the temporary file is gone and the target untouched.
+/// Copy `source` to a temporary file beside the target and return its name:
+/// a new one, or `staging`'s. If this fails, the temporary file is gone, unless
+/// `staging` keeps it for a next attempt, and the target is untouched. With an
+/// offset, `source` must already be at it.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn stage_upload(
     session: &Session,
     sftp: &Sftp,
@@ -1365,24 +1520,32 @@ pub(super) fn stage_upload(
     answers: &mut SyncAnswers,
     mode: Option<u32>,
     on_chunk: &mut dyn FnMut(usize) -> Result<(), Stop>,
+    staging: Option<&Staging>,
 ) -> Result<String, Stop> {
     let dir = remote_parent(&target.path)
         .ok_or_else(|| Stop::Failed(format!("{} has no folder to write in", target.path)))?;
-    let staged = join_remote(&dir, &temp_name());
+    let staged = staging.map_or_else(|| join_remote(&dir, &temp_name()), |s| s.path.clone());
+    let offset = staging.map_or(0, |s| s.offset);
     // A new file takes the source's mode. One replacing another gets the
     // old file's mode in `commit_upload`, and stays private until then.
     let open_mode = match &target.existing {
         Some(_) => 0o600,
         None => mode.unwrap_or(0o644) & 0o777,
     };
+    // A file to go on with is opened as it is; a new one must not be there yet.
+    let flags = if offset > 0 {
+        OpenFlags::WRITE
+    } else {
+        OpenFlags::WRITE | OpenFlags::EXCLUSIVE
+    };
     let mut remote = sftp
-        .open_mode(
-            Path::new(&staged),
-            OpenFlags::WRITE | OpenFlags::EXCLUSIVE,
-            open_mode as i32,
-            OpenType::File,
-        )
+        .open_mode(Path::new(&staged), flags, open_mode as i32, OpenType::File)
         .map_err(|e| call_error("Could not create a temporary file in", &dir, &e))?;
+    if offset > 0 {
+        remote
+            .seek(SeekFrom::Start(offset))
+            .map_err(|e| Stop::Failed(format!("Could not go on writing {}: {}", staged, e)))?;
+    }
     let unfinished =
         |e: &ssh2::Error| Stop::Failed(call_error("Could not finish writing", &target.path, e));
     let written = sync_answer(answers, &dir, || remote.fsync())
@@ -1400,7 +1563,10 @@ pub(super) fn stage_upload(
     if let Err(stop) = written {
         limit_tidying(session);
         drop(remote);
-        let _ = sftp.unlink(Path::new(&staged));
+        let keep = matches!(stop, Stop::Failed(_)) && staging.is_some_and(|s| s.keep_on_failure);
+        if !keep {
+            let _ = sftp.unlink(Path::new(&staged));
+        }
         return Err(stop);
     }
     Ok(staged)
@@ -1711,23 +1877,199 @@ fn run_download(
             name
         )));
     }
-    let target = Path::new(&input.target_dir).join(name);
-    let target_text = local_path_string(&target)?;
-    readable_remote(sftp, &input.source)?;
+    let mut target = Path::new(&input.target_dir).join(name);
+    let is_dir = readable_remote(sftp, &input.source)?;
 
     // Before the plan, which walks the whole remote folder.
-    if fs::symlink_metadata(&target).is_ok() && !input.overwrite {
-        return Err(Stop::Conflict {
-            target_is_dir: target.is_dir(),
-            target: target_text,
-        });
+    if fs::symlink_metadata(&target).is_ok() {
+        match input.on_conflict {
+            OnConflict::Ask => {
+                return Err(Stop::Conflict {
+                    target_is_dir: target.is_dir(),
+                    target: local_path_string(&target)?,
+                })
+            }
+            OnConflict::KeepBoth => {
+                let dir = Path::new(&input.target_dir);
+                target = dir.join(free_name(name, is_dir, |candidate| {
+                    Ok(fs::symlink_metadata(dir.join(candidate)).is_ok())
+                })?);
+            }
+            OnConflict::Replace | OnConflict::AddMissing => {}
+        }
     }
+    let target_text = local_path_string(&target)?;
     let plan = plan_remote(sftp, &input.source, run.cancel)?;
 
-    download_plan(session, sftp, &input.source, &plan, &target, run)?;
+    let keep_existing = input.on_conflict == OnConflict::AddMissing;
+    download_plan(
+        session,
+        sftp,
+        &input.source,
+        &plan,
+        &target,
+        run,
+        keep_existing,
+        Some(input.connection_id.as_str()),
+    )?;
     Ok(target_text)
 }
 
+/// The name a copy kept beside `name` takes: `report (1).txt`, `photos (2)`.
+/// The number goes before a file's extension, which starts at the first dot
+/// not leading the name, as `splitBasename` in `src/lib/tags.ts` cuts it; a
+/// folder has none (`v1.2 (1)`).
+fn keep_both_name(name: &str, is_dir: bool, n: u32) -> String {
+    let split = name
+        .char_indices()
+        .skip(1)
+        .find(|&(_, c)| c == '.' && !is_dir)
+        .map(|(i, _)| i);
+    match split {
+        Some(i) => format!("{} ({}){}", &name[..i], n, &name[i..]),
+        None => format!("{} ({})", name, n),
+    }
+}
+
+/// The first `keep_both_name` that `taken` says is free.
+fn free_name(
+    name: &str,
+    is_dir: bool,
+    mut taken: impl FnMut(&str) -> Result<bool, String>,
+) -> Result<String, Stop> {
+    for n in 1..=999 {
+        let candidate = keep_both_name(name, is_dir, n);
+        if !taken(&candidate)? {
+            return Ok(candidate);
+        }
+    }
+    Err(Stop::Failed(format!(
+        "No free name for a copy of {} beside it",
+        name
+    )))
+}
+
+/// `resume_upload` for a download, whose temporary file is on this computer.
+fn resume_download(key: &PartialKey, from: Fingerprint, target: &Path) -> Result<Staging, Stop> {
+    let dir = target
+        .parent()
+        .ok_or_else(|| Stop::Failed(format!("{} has no folder", target.display())))?;
+    Ok(resume_or_start(
+        key,
+        from,
+        local_path_string(&dir.join(temp_name()))?,
+        |staged| {
+            fs::symlink_metadata(staged)
+                .ok()
+                .filter(|meta| meta.is_file())
+                .map(|meta| meta.len())
+        },
+        forget_staged,
+    ))
+}
+
+/// Remove a download's temporary file kept for a retry.
+fn forget_staged(staged: &str) {
+    let _ = fs::remove_file(staged);
+    STAGED.remove(Path::new(staged));
+}
+
+/// List a cut copy for a retry. One already listed for the same copy, from a
+/// transfer that ran alongside, is removed: only one can be gone on with.
+/// shortcut: an upload's is removed over a link that is gone, so it may stay on
+/// the server; two uploads of one file to one place failing together are rare.
+fn remember_partial(key: &PartialKey, staged: &str, from: Fingerprint, remove: impl Fn(&str)) {
+    let partial = Partial {
+        staged: staged.to_string(),
+        from,
+    };
+    if let Some(old) = PARTIALS.insert(key.clone(), partial) {
+        if old.staged != staged {
+            remove(&old.staged);
+        }
+    }
+}
+
+/// After an upload failed with its temporary file kept: remove the file while
+/// the link still answers, since the failure was something a retry would meet
+/// again (a full disk, a quota), and say whether it stays, the link being gone.
+fn left_for_retry(calls: &dyn ReplaceCalls, staged: &str) -> bool {
+    match calls.unlink(staged) {
+        Ok(()) => false,
+        Err(e) => super::transport_failed(&e),
+    }
+}
+
+/// The cut copy of `key` to go on with, at the size `size_of` gives it, or
+/// `fresh` after `remove`-ing a cut copy that cannot be: its source changed, it
+/// is gone, empty, or longer than the source.
+fn resume_or_start(
+    key: &PartialKey,
+    from: Fingerprint,
+    fresh: String,
+    size_of: impl Fn(&str) -> Option<u64>,
+    remove: impl Fn(&str),
+) -> Staging {
+    let staging = |path, offset| Staging {
+        path,
+        offset,
+        keep_on_failure: true,
+    };
+    let left = match take_partial(key, from) {
+        Some(Ok(staged)) => Some(staged),
+        Some(Err(stale)) => {
+            remove(&stale);
+            None
+        }
+        None => None,
+    };
+    if let Some(staged) = left {
+        // An empty one has nothing to go on from: its writer opens a new file.
+        match size_of(&staged).filter(|&size| size > 0 && size <= from.size) {
+            Some(offset) => return staging(staged, offset),
+            None => remove(&staged),
+        }
+    }
+    staging(fresh, 0)
+}
+
+/// What identifies a source file for `PARTIALS`; `None` without a time to compare.
+fn fingerprint(meta: &fs::Metadata) -> Option<Fingerprint> {
+    let (_, mtime) = source_times(meta)?;
+    Some(Fingerprint {
+        size: meta.len(),
+        mtime,
+    })
+}
+
+/// Where an upload of `key` writes: the file a failure left, when the source
+/// is unchanged and the file is no longer than it, or else a new one, after
+/// removing a left file that cannot be gone on with.
+fn resume_upload(
+    sftp: &Sftp,
+    key: &PartialKey,
+    from: Fingerprint,
+    target: &str,
+) -> Result<Staging, Stop> {
+    let dir = remote_parent(target)
+        .ok_or_else(|| Stop::Failed(format!("{} has no folder to write in", target)))?;
+    Ok(resume_or_start(
+        key,
+        from,
+        join_remote(&dir, &temp_name()),
+        |staged| {
+            sftp.lstat(Path::new(staged))
+                .ok()
+                .filter(|stat| stat.is_file())
+                .and_then(|stat| stat.size)
+        },
+        |staged| {
+            let _ = sftp.unlink(Path::new(staged));
+        },
+    ))
+}
+
+#[allow(clippy::too_many_arguments)]
 fn download_plan(
     session: &Session,
     sftp: &Sftp,
@@ -1735,6 +2077,8 @@ fn download_plan(
     plan: &Plan,
     target: &Path,
     run: &mut Run<'_>,
+    keep_existing: bool,
+    resume_for: Option<&str>,
 ) -> Result<(), Stop> {
     let written = RefCell::new(Written::default());
     carry_out(
@@ -1755,9 +2099,14 @@ fn download_plan(
             written.borrow_mut().record(rel, &path);
             Ok(Some((path, created)))
         },
-        |run, rel, mode, mtime| {
+        |run, rel, mode, mtime, size| {
             let local = local_under(target, rel);
             if written.borrow().left_out(run, rel, &local, false) {
+                return Ok(false);
+            }
+            // A folder in the way is not "already there": the copy says so.
+            if keep_existing && fs::symlink_metadata(&local).is_ok_and(|meta| !meta.is_dir()) {
+                run.kept += 1;
                 return Ok(false);
             }
             let remote_path = remote_under(source, rel);
@@ -1767,13 +2116,47 @@ fn download_plan(
             // From the walk: no extra round trip per file.
             let modified = mtime.map(|secs| UNIX_EPOCH + Duration::from_secs(secs));
             let destination = local_target(&local)?;
+            // A copy of this file a failure cut short goes on where it stopped.
+            let staging = match resume_for.zip(mtime) {
+                Some((connection_id, mtime)) => {
+                    let key = PartialKey {
+                        connection_id: connection_id.to_string(),
+                        upload: false,
+                        source: remote_path.clone(),
+                        target: local_path_string(&destination)?,
+                    };
+                    let from = Fingerprint { size, mtime };
+                    let staging = resume_download(&key, from, &destination)?;
+                    if staging.offset > 0 {
+                        remote
+                            .seek(SeekFrom::Start(staging.offset))
+                            .map_err(|e| format!("Could not read {}: {}", remote_path, e))?;
+                        run.resume_from(staging.offset);
+                    }
+                    Some((key, from, staging))
+                }
+                None => None,
+            };
             // The download syncs its folders once it is complete.
-            let copied = stage_and_rename(&destination, mode, modified, |file| {
-                copy_stream_growing(&mut remote, file, &mut |n| run.on_chunk(n))
-            });
-            // Closing `remote` is the tidying here.
+            let copied = stage_and_rename(
+                &destination,
+                mode,
+                modified,
+                staging.as_ref().map(|(_, _, staging)| staging),
+                |file| copy_stream_growing(&mut remote, file, &mut |n| run.on_chunk(n)),
+            );
+            // Closing `remote` is the tidying here, and the look at the link below.
             if copied.is_err() {
                 limit_tidying(session);
+            }
+            if let (Err(Stop::Failed(_)), Some((key, from, staging))) = (&copied, &staging) {
+                // A failure on a live link, a full disk say, would only recur.
+                let link_gone = matches!(sftp.stat(Path::new(&remote_path)), Err(e) if super::transport_failed(&e));
+                if link_gone {
+                    remember_partial(key, &staging.path, *from, forget_staged);
+                } else {
+                    forget_staged(&staging.path);
+                }
             }
             copied?;
             written.borrow_mut().record(rel, &destination);
@@ -1909,17 +2292,26 @@ impl Written {
 struct RemoveUnlessKept<'a> {
     path: &'a Path,
     keep: bool,
+    /// Left for a next attempt: kept now, and still removed at exit.
+    for_resume: bool,
 }
 
 impl<'a> RemoveUnlessKept<'a> {
     fn new(path: &'a Path) -> Self {
         STAGED.insert(path.to_path_buf());
-        Self { path, keep: false }
+        Self {
+            path,
+            keep: false,
+            for_resume: false,
+        }
     }
 }
 
 impl Drop for RemoveUnlessKept<'_> {
     fn drop(&mut self) {
+        if self.for_resume {
+            return;
+        }
         if !self.keep {
             let _ = fs::remove_file(self.path);
         }
@@ -1948,7 +2340,7 @@ pub(crate) fn write_partial<F>(target: &Path, mode: Option<u32>, fill: F) -> Res
 where
     F: FnOnce(&mut fs::File) -> Result<(), Stop>,
 {
-    stage_and_rename(target, mode, None, fill)?;
+    stage_and_rename(target, mode, None, None, fill)?;
     if let Some(dir) = target.parent() {
         sync_folder(dir);
     }
@@ -1987,10 +2379,14 @@ fn flush_file(file: &fs::File) -> std::io::Result<()> {
 /// [`write_partial`] without syncing the folder, for a caller that syncs it
 /// once for many files. `modified` is the source's modification time, kept
 /// where the system allows it (a refusal leaves the time of the copy).
+/// With `staging`, the temporary file is its path, gone on with from its offset
+/// (where `fill` must start), and kept for a next attempt when the copy fails
+/// rather than being cancelled.
 fn stage_and_rename<F>(
     target: &Path,
     mode: Option<u32>,
     modified: Option<SystemTime>,
+    staging: Option<&Staging>,
     fill: F,
 ) -> Result<(), Stop>
 where
@@ -1999,9 +2395,14 @@ where
     let dir = target
         .parent()
         .ok_or_else(|| Stop::Failed(format!("{} has no folder", target.display())))?;
-    let staged = dir.join(temp_name());
+    let staged = staging.map_or_else(|| dir.join(temp_name()), |s| PathBuf::from(&s.path));
+    let offset = staging.map_or(0, |s| s.offset);
     let mut options = fs::OpenOptions::new();
-    options.write(true).create_new(true);
+    if offset > 0 {
+        options.write(true);
+    } else {
+        options.write(true).create_new(true);
+    }
     #[cfg(unix)]
     if let Some(mode) = mode {
         use std::os::unix::fs::OpenOptionsExt;
@@ -2009,10 +2410,35 @@ where
     }
     #[cfg(not(unix))]
     let _ = mode;
-    let mut file = options
+    let file = options
         .open(&staged)
         .map_err(|e| format!("Could not write in {}: {}", dir.display(), e))?;
     let mut guard = RemoveUnlessKept::new(&staged);
+    let result = fill_and_rename(file, &staged, target, offset, modified, fill);
+    match &result {
+        Ok(()) => guard.keep = true,
+        Err(Stop::Failed(_)) => guard.for_resume = staging.is_some_and(|s| s.keep_on_failure),
+        Err(_) => {}
+    }
+    result
+}
+
+/// The part of `stage_and_rename` after the temporary file is open.
+fn fill_and_rename<F>(
+    mut file: fs::File,
+    staged: &Path,
+    target: &Path,
+    offset: u64,
+    modified: Option<SystemTime>,
+    fill: F,
+) -> Result<(), Stop>
+where
+    F: FnOnce(&mut fs::File) -> Result<(), Stop>,
+{
+    if offset > 0 {
+        file.seek(SeekFrom::Start(offset))
+            .map_err(|e| format!("Could not go on writing {}: {}", staged.display(), e))?;
+    }
 
     if let Ok(existing) = fs::metadata(target) {
         #[cfg_attr(not(unix), allow(unused_mut))]
@@ -2023,7 +2449,7 @@ where
             use std::os::unix::fs::PermissionsExt;
             kept.set_mode(kept.mode() & 0o777);
         }
-        fs::set_permissions(&staged, kept).map_err(|e| {
+        fs::set_permissions(staged, kept).map_err(|e| {
             format!(
                 "Could not keep the permissions of {}: {}",
                 target.display(),
@@ -2037,10 +2463,10 @@ where
     }
     flush_file(&file)
         .map_err(|e| format!("Could not finish writing {}: {}", target.display(), e))?;
+    // Windows cannot rename a file that is open.
     drop(file);
-    fs::rename(&staged, target)
+    fs::rename(staged, target)
         .map_err(|e| format!("Could not write {}: {}", target.display(), e))?;
-    guard.keep = true;
     Ok(())
 }
 
@@ -2052,6 +2478,179 @@ mod tests {
     use std::collections::BTreeSet;
     use std::io::{self, Cursor};
     use std::sync::Mutex;
+
+    fn key(target: &str) -> PartialKey {
+        PartialKey {
+            connection_id: "c1".to_string(),
+            upload: false,
+            source: "/srv/big".to_string(),
+            target: target.to_string(),
+        }
+    }
+
+    #[test]
+    fn a_download_goes_on_from_where_a_failure_left_its_file() {
+        let tmp = TempDir::new("resume");
+        let target = tmp.0.join("big");
+        let from = Fingerprint { size: 10, mtime: 7 };
+        let k = key(&local_path_string(&target).unwrap());
+
+        // The first try fails after five bytes: its file stays, listed for the next.
+        let first = resume_download(&k, from, &target).unwrap();
+        assert_eq!(first.offset, 0);
+        let failed = stage_and_rename(&target, None, None, Some(&first), |file| {
+            file.write_all(b"01234").unwrap();
+            Err(Stop::Failed("link lost".to_string()))
+        });
+        assert!(failed.is_err());
+        assert_eq!(fs::read(&first.path).unwrap(), b"01234");
+        assert!(super::STAGED.contains(Path::new(&first.path)));
+        PARTIALS.insert(
+            k.clone(),
+            Partial {
+                staged: first.path.clone(),
+                from,
+            },
+        );
+
+        // The next starts at five, in the same file, and only writes the rest.
+        let second = resume_download(&k, from, &target).unwrap();
+        assert_eq!(
+            (second.path.as_str(), second.offset),
+            (first.path.as_str(), 5)
+        );
+        stage_and_rename(&target, None, None, Some(&second), |file| {
+            file.write_all(b"56789")
+                .map_err(|e| Stop::Failed(e.to_string()))
+        })
+        .unwrap();
+        assert_eq!(fs::read(&target).unwrap(), b"0123456789");
+        assert!(!Path::new(&first.path).exists());
+        assert!(!super::STAGED.contains(Path::new(&first.path)));
+        assert!(!PARTIALS.contains_key(&k));
+    }
+
+    #[test]
+    fn a_cancelled_copy_leaves_nothing_to_go_on_with() {
+        let tmp = TempDir::new("resume-cancel");
+        let target = tmp.0.join("big");
+        let k = key(&local_path_string(&target).unwrap());
+        let staging = resume_download(&k, Fingerprint { size: 10, mtime: 7 }, &target).unwrap();
+        let _ = stage_and_rename(&target, None, None, Some(&staging), |file| {
+            file.write_all(b"01234").unwrap();
+            Err(Stop::Cancelled)
+        });
+        assert!(!Path::new(&staging.path).exists());
+        assert!(!super::STAGED.contains(Path::new(&staging.path)));
+    }
+
+    #[test]
+    fn an_empty_cut_copy_is_started_over_rather_than_opened_as_new() {
+        let tmp = TempDir::new("resume-empty");
+        let target = tmp.0.join("big");
+        let k = key(&local_path_string(&target).unwrap());
+        let left = tmp.0.join(".ssix-part-empty");
+        fs::write(&left, b"").unwrap();
+        let from = Fingerprint { size: 10, mtime: 7 };
+        PARTIALS.insert(
+            k.clone(),
+            Partial {
+                staged: local_path_string(&left).unwrap(),
+                from,
+            },
+        );
+        let staging = resume_download(&k, from, &target).unwrap();
+        assert_ne!(Path::new(&staging.path), left);
+        assert!(!left.exists());
+        // And the copy, opening a new file, can be made.
+        stage_and_rename(&target, None, None, Some(&staging), |file| {
+            file.write_all(b"0123456789")
+                .map_err(|e| Stop::Failed(e.to_string()))
+        })
+        .unwrap();
+    }
+
+    #[test]
+    fn a_failed_upload_keeps_its_file_only_when_the_link_is_gone() {
+        const PART: &str = "/d/.ssix-part-x";
+        // The link answers: the failure was something else, and the file goes.
+        let live = ScriptedServer::new(&[PART], &[]);
+        assert!(!left_for_retry(&live, PART));
+        assert!(live.files().is_empty());
+        // The link is gone: the file stays for a retry.
+        let mut gone = ScriptedServer::new(&[PART], &[]);
+        gone.unlink_error = Some(ssh2::ErrorCode::Session(-7));
+        assert!(left_for_retry(&gone, PART));
+    }
+
+    #[test]
+    fn a_source_changed_since_the_cut_starts_over_and_drops_the_old_file() {
+        let tmp = TempDir::new("resume-changed");
+        let target = tmp.0.join("big");
+        let k = key(&local_path_string(&target).unwrap());
+        let left = tmp.0.join(".ssix-part-old");
+        fs::write(&left, b"01234").unwrap();
+        let staged = local_path_string(&left).unwrap();
+        let cut = Fingerprint { size: 10, mtime: 7 };
+
+        // Rewritten on the server since: same size, another time.
+        PARTIALS.insert(
+            k.clone(),
+            Partial {
+                staged: staged.clone(),
+                from: cut,
+            },
+        );
+        let fresh = resume_download(&k, Fingerprint { size: 10, mtime: 8 }, &target).unwrap();
+        assert_eq!(fresh.offset, 0);
+        assert_ne!(fresh.path, staged);
+        assert!(!left.exists());
+
+        // A left file longer than the source is not gone on with either.
+        fs::write(&left, b"0123456789AB").unwrap();
+        PARTIALS.insert(
+            k.clone(),
+            Partial {
+                staged: staged.clone(),
+                from: cut,
+            },
+        );
+        let fresh = resume_download(&k, cut, &target).unwrap();
+        assert_eq!(fresh.offset, 0);
+        assert!(!left.exists());
+    }
+
+    #[test]
+    fn a_copy_kept_beside_takes_a_number_before_its_extension() {
+        assert_eq!(keep_both_name("report.txt", false, 1), "report (1).txt");
+        assert_eq!(
+            keep_both_name("archive.tar.gz", false, 2),
+            "archive (2).tar.gz"
+        );
+        assert_eq!(keep_both_name("photos", false, 1), "photos (1)");
+        assert_eq!(keep_both_name(".bashrc", false, 1), ".bashrc (1)");
+        assert_eq!(keep_both_name(".config.json", false, 3), ".config (3).json");
+        assert_eq!(keep_both_name("café.md", false, 1), "café (1).md");
+        // A folder's dot is part of its name.
+        assert_eq!(keep_both_name("v1.2", true, 1), "v1.2 (1)");
+    }
+
+    #[test]
+    fn the_first_free_name_is_taken_and_a_lookup_error_stops() {
+        let taken = ["a (1).txt", "a (2).txt"];
+        assert_eq!(
+            free_name("a.txt", false, |c| Ok(taken.contains(&c))).unwrap(),
+            "a (3).txt"
+        );
+        assert!(matches!(
+            free_name("a.txt", false, |_| Err("gone".to_string())),
+            Err(Stop::Failed(e)) if e == "gone"
+        ));
+        assert!(matches!(
+            free_name("a.txt", false, |_| Ok(true)),
+            Err(Stop::Failed(_))
+        ));
+    }
 
     #[test]
     fn a_refused_time_keeps_the_upload_and_a_lost_connection_ends_it() {
@@ -2084,7 +2683,7 @@ mod tests {
         let tmp = TempDir::new("keep-mtime");
         let target = tmp.0.join("f");
         let when = UNIX_EPOCH + Duration::from_secs(1_000_000_000);
-        stage_and_rename(&target, None, Some(when), |file| {
+        stage_and_rename(&target, None, Some(when), None, |file| {
             file.write_all(b"data")
                 .map_err(|e| Stop::Failed(e.to_string()))
         })
@@ -2298,7 +2897,7 @@ mod tests {
                 seen.borrow_mut().push(rel.to_string());
                 Ok((rel != "Foo").then_some(((), false)))
             },
-            |_, rel, _, _| {
+            |_, rel, _, _, _| {
                 seen.borrow_mut().push(rel.to_string());
                 Ok(true)
             },
@@ -2340,7 +2939,7 @@ mod tests {
             &mut run,
             &plan,
             |_, rel, _| Ok((rel != "Foo").then_some(((), false))),
-            |run, rel, _, _| {
+            |run, rel, _, _, _| {
                 if rel == "twin" {
                     return Ok(false);
                 }
@@ -2978,7 +3577,7 @@ mod tests {
                             direction: TransferDirection::Download,
                             source: format!("/some/file{}", i),
                             target_dir: tmp.0.to_str().unwrap().into(),
-                            overwrite: false,
+                            on_conflict: OnConflict::Ask,
                         },
                         emit.clone(),
                     )
@@ -3032,7 +3631,7 @@ mod tests {
                     direction: TransferDirection::Download,
                     source: "/some/file".into(),
                     target_dir: tmp.0.to_str().unwrap().into(),
-                    overwrite: false,
+                    on_conflict: OnConflict::Ask,
                 },
                 emit,
             )
@@ -3073,7 +3672,7 @@ mod tests {
                     direction: TransferDirection::Upload,
                     source: std::env::temp_dir().to_string_lossy().into_owned(),
                     target_dir: "/b".into(),
-                    overwrite: false,
+                    on_conflict: OnConflict::Ask,
                 },
                 emit,
             )

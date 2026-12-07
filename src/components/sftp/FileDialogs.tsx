@@ -1,5 +1,6 @@
 import { useShallow } from "zustand/react/shallow";
 import { ConfirmDialog } from "../ConfirmDialog";
+import { ConflictDialog } from "./ConflictDialog";
 import { SingleFieldDialog } from "../ui/single-field-dialog";
 import { detectPlatform } from "@/lib/platform";
 import { formatModeOctal, formatModeSymbolic, parseMode } from "@/lib/sftp";
@@ -68,6 +69,11 @@ export function FileDialogs() {
   );
   // One question at a time: answering this one brings up the next.
   const conflicted = useSftpStore((s) => s.transfers.find((t) => t.status === "conflict"));
+  const othersPending = useSftpStore((s) =>
+    s.transfers.some(
+      (t) => t !== conflicted && (t.status === "running" || t.status === "conflict"),
+    ),
+  );
   const connections = useConnectionsStore((s) => s.connections);
   const close = () => setDialog(null);
   // Where what would be replaced is: the transfer's own server, not the one shown now.
@@ -136,22 +142,12 @@ export function FileDialogs() {
       )}
       {/* Never over another dialog: a click meant for it could land on Replace. */}
       {conflicted?.conflict && !dialog && (
-        <ConfirmDialog
+        <ConflictDialog
           key={conflicted.id}
-          open
-          onOpenChange={(open) => {
-            if (!open) void resolveConflict(conflicted.id, false);
-          }}
-          title={`Replace ${conflicted.name}?`}
-          description={
-            conflicted.conflict.targetIsDir
-              ? `The folder ${conflicted.conflict.target} already exists on ${conflictPlace}. Files with the same name are replaced; the others stay.`
-              : `${conflicted.conflict.target} already exists on ${conflictPlace} and is replaced by this copy.`
-          }
-          confirmLabel="Replace"
-          variant="destructive"
-          onConfirm={() => resolveConflict(conflicted.id, true)}
-          testId="files-overwrite-confirm"
+          transfer={{ ...conflicted, conflict: conflicted.conflict }}
+          place={conflictPlace}
+          othersPending={othersPending}
+          onAnswer={(answer, forOthers) => void resolveConflict(conflicted.id, answer, forOthers)}
         />
       )}
     </>

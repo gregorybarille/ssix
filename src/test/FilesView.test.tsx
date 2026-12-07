@@ -1047,7 +1047,7 @@ describe("transfers", () => {
         files: 3,
         skipped: 1,
         notes: [],
-        notes_dropped: 0,
+        notes_dropped: 0, kept: 0,
         target: "/home/me/a",
       }),
     );
@@ -1069,7 +1069,7 @@ describe("transfers", () => {
         files: 1,
         skipped: 1,
         notes: [note],
-        notes_dropped: 0,
+        notes_dropped: 0, kept: 0,
         target: "/home/me/a",
       }),
     );
@@ -1086,7 +1086,7 @@ describe("transfers", () => {
         files: 1,
         skipped: 4,
         notes: ["a was skipped: its name cannot be used on the server"],
-        notes_dropped: 2,
+        notes_dropped: 2, kept: 0,
         target: "/home/me/a",
       }),
     );
@@ -1101,21 +1101,37 @@ describe("transfers", () => {
     expect(screen.getByTestId("files-transfer-status")).toHaveTextContent("No space left");
   });
 
-  it("asks before replacing, and starts again only on yes", async () => {
+  it.each([
+    ["files-conflict-replace", "replace"],
+    ["files-conflict-keep-both", "keep_both"],
+  ])("asks what to do with a file, and %s starts it again so", async (button, answer) => {
     await uploading();
     act(() =>
       onEvent()({ type: "conflict", id: "t1", target: "/home/me/a.txt", target_is_dir: false }),
     );
-    const dialog = await screen.findByTestId("files-overwrite-confirm");
-    expect(dialog).toHaveTextContent("Replace a.txt?");
-    expect(dialog).toHaveTextContent("/home/me/a.txt already exists");
-    fireEvent.click(screen.getByTestId("files-overwrite-confirm-confirm"));
+    const dialog = await screen.findByTestId("files-conflict");
+    expect(dialog).toHaveTextContent("a.txt already exists");
+    expect(dialog).toHaveTextContent("/home/me/a.txt is already on");
+    // A file has nothing to add: no Add missing, and Skip has the focus.
+    expect(screen.queryByTestId("files-conflict-add-missing")).not.toBeInTheDocument();
+    expect(screen.getByTestId("files-conflict-skip")).toHaveFocus();
+    // Nothing else is running: nothing for "the others" to mean.
+    expect(screen.queryByTestId("files-conflict-for-others")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId(button));
     await waitFor(() => expect(calls("sftp_start_transfer")).toHaveLength(2));
-    const [, second] = calls("sftp_start_transfer") as { input: { overwrite: boolean } }[];
-    expect(second.input.overwrite).toBe(true);
-    await waitFor(() =>
-      expect(screen.queryByTestId("files-overwrite-confirm")).not.toBeInTheDocument(),
+    const [, second] = calls("sftp_start_transfer") as { input: { on_conflict: string } }[];
+    expect(second.input.on_conflict).toBe(answer);
+    await waitFor(() => expect(screen.queryByTestId("files-conflict")).not.toBeInTheDocument());
+  });
+
+  it("skips on Escape", async () => {
+    await uploading();
+    act(() =>
+      onEvent()({ type: "conflict", id: "t1", target: "/home/me/a.txt", target_is_dir: false }),
     );
+    fireEvent.keyDown(await screen.findByTestId("files-conflict"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByTestId("files-transfer")).not.toBeInTheDocument());
+    expect(calls("sftp_start_transfer")).toHaveLength(1);
   });
 
   it("names the computer that holds what would be replaced", async () => {
@@ -1123,20 +1139,18 @@ describe("transfers", () => {
     act(() =>
       onEvent()({ type: "conflict", id: "t1", target: "/home/me/a.txt", target_is_dir: false }),
     );
-    expect(await screen.findByTestId("files-overwrite-confirm")).toHaveTextContent(
-      "/home/me/a.txt already exists on web",
+    expect(await screen.findByTestId("files-conflict")).toHaveTextContent(
+      "/home/me/a.txt is already on web",
     );
-    fireEvent.click(screen.getByTestId("files-overwrite-confirm-cancel"));
-    await waitFor(() =>
-      expect(screen.queryByTestId("files-overwrite-confirm")).not.toBeInTheDocument(),
-    );
+    fireEvent.click(screen.getByTestId("files-conflict-skip"));
+    await waitFor(() => expect(screen.queryByTestId("files-conflict")).not.toBeInTheDocument());
 
     fireEvent.click(row("remote", "site"));
     fireEvent.click(screen.getByTestId("files-transfer-remote"));
     await waitFor(() => expect(calls("sftp_start_transfer")).toHaveLength(2));
     act(() => onEvent()({ type: "conflict", id: "t1", target: "/work/site", target_is_dir: true }));
-    expect(await screen.findByTestId("files-overwrite-confirm")).toHaveTextContent(
-      "The folder /work/site already exists on this computer",
+    expect(await screen.findByTestId("files-conflict")).toHaveTextContent(
+      "The folder /work/site is already on this computer",
     );
   });
 
@@ -1148,21 +1162,72 @@ describe("transfers", () => {
     act(() =>
       onEvent()({ type: "conflict", id: "t1", target: "/home/me/a.txt", target_is_dir: false }),
     );
-    expect(screen.queryByTestId("files-overwrite-confirm")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("files-conflict")).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId("files-delete-confirm-cancel"));
-    expect(await screen.findByTestId("files-overwrite-confirm")).toBeInTheDocument();
+    expect(await screen.findByTestId("files-conflict")).toBeInTheDocument();
   });
 
-  it("explains that a folder is merged, and no means nothing is written", async () => {
+  it("offers to add what a folder lacks, and skip writes nothing", async () => {
     await uploading();
     act(() =>
       onEvent()({ type: "conflict", id: "t1", target: "/home/me/a", target_is_dir: true }),
     );
-    const dialog = await screen.findByTestId("files-overwrite-confirm");
-    expect(dialog).toHaveTextContent("Files with the same name are replaced; the others stay");
-    fireEvent.click(screen.getByTestId("files-overwrite-confirm-cancel"));
+    const dialog = await screen.findByTestId("files-conflict");
+    expect(dialog).toHaveTextContent("Add missing copies only what is not there yet");
+    expect(screen.getByTestId("files-conflict-add-missing")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("files-conflict-skip"));
     await waitFor(() => expect(screen.queryByTestId("files-transfer")).not.toBeInTheDocument());
     expect(calls("sftp_start_transfer")).toHaveLength(1);
+  });
+
+  it("adds what a folder lacks when asked", async () => {
+    await uploading();
+    act(() =>
+      onEvent()({ type: "conflict", id: "t1", target: "/home/me/a", target_is_dir: true }),
+    );
+    fireEvent.click(await screen.findByTestId("files-conflict-add-missing"));
+    await waitFor(() => expect(calls("sftp_start_transfer")).toHaveLength(2));
+    const [, second] = calls("sftp_start_transfer") as { input: { on_conflict: string } }[];
+    expect(second.input.on_conflict).toBe("add_missing");
+  });
+
+  it("retries a failed transfer from its row", async () => {
+    await uploading();
+    act(() =>
+      onEvent()({
+        type: "progress",
+        id: "t1",
+        bytes_done: 5,
+        bytes_total: 10,
+        files_done: 0,
+        files_total: 1,
+      }),
+    );
+    act(() => onEvent()({ type: "failed", id: "t1", error: "Connection lost" }));
+    fireEvent.click(screen.getByTestId("files-transfer-retry"));
+    await waitFor(() => expect(calls("sftp_start_transfer")).toHaveLength(2));
+    const [, second] = calls("sftp_start_transfer") as { input: { on_conflict: string } }[];
+    expect(second.input.on_conflict).toBe("add_missing");
+  });
+
+  it("says how many files were already there", async () => {
+    await uploading();
+    act(() =>
+      onEvent()({
+        type: "done",
+        id: "t1",
+        bytes: 10,
+        files: 1,
+        skipped: 0,
+        notes: [],
+        notes_dropped: 0,
+        kept: 3,
+        target: "/home/me/a",
+      }),
+    );
+    expect(screen.getByTestId("files-transfer-status")).toHaveTextContent(
+      "1 file, 10 B, 3 already there",
+    );
   });
 
   it("asks about one conflict at a time", async () => {
@@ -1191,11 +1256,54 @@ describe("transfers", () => {
         target_is_dir: false,
       });
     });
-    expect(await screen.findByTestId("files-overwrite-confirm")).toHaveTextContent("a.txt");
-    fireEvent.click(screen.getByTestId("files-overwrite-confirm-cancel"));
-    await waitFor(() =>
-      expect(screen.getByTestId("files-overwrite-confirm")).toHaveTextContent("b.txt"),
-    );
+    expect(await screen.findByTestId("files-conflict")).toHaveTextContent("a.txt");
+    fireEvent.click(screen.getByTestId("files-conflict-skip"));
+    await waitFor(() => expect(screen.getByTestId("files-conflict")).toHaveTextContent("b.txt"));
+  });
+
+  it("skips only the question on screen on Escape, even with the box ticked", async () => {
+    await show();
+    let id = 0;
+    answer({ sftp_start_transfer: () => `t${++id}` });
+    fireEvent.click(row("local", "a.txt"));
+    fireEvent.click(row("local", "b.txt"), { ctrlKey: true });
+    fireEvent.click(screen.getByTestId("files-transfer-local"));
+    await waitFor(() => expect(calls("sftp_start_transfer")).toHaveLength(2));
+    const channels = calls("sftp_start_transfer") as {
+      onEvent: { onmessage: (e: unknown) => void };
+    }[];
+    act(() => {
+      channels[0].onEvent.onmessage({ type: "conflict", id: "t1", target: "/home/me/a.txt", target_is_dir: false });
+      channels[1].onEvent.onmessage({ type: "conflict", id: "t2", target: "/home/me/b.txt", target_is_dir: false });
+    });
+    fireEvent.click(await screen.findByTestId("files-conflict-for-others"));
+    fireEvent.keyDown(screen.getByTestId("files-conflict"), { key: "Escape" });
+    await waitFor(() => expect(screen.getByTestId("files-conflict")).toHaveTextContent("b.txt"));
+  });
+
+  it("answers the others the same when asked to", async () => {
+    await show();
+    let id = 0;
+    answer({ sftp_start_transfer: () => `t${++id}` });
+    fireEvent.click(row("local", "a.txt"));
+    fireEvent.click(row("local", "b.txt"), { ctrlKey: true });
+    fireEvent.click(screen.getByTestId("files-transfer-local"));
+    await waitFor(() => expect(calls("sftp_start_transfer")).toHaveLength(2));
+    const channels = calls("sftp_start_transfer") as {
+      onEvent: { onmessage: (e: unknown) => void };
+    }[];
+    act(() => {
+      channels[0].onEvent.onmessage({ type: "conflict", id: "t1", target: "/home/me/a.txt", target_is_dir: false });
+      channels[1].onEvent.onmessage({ type: "conflict", id: "t2", target: "/home/me/b.txt", target_is_dir: false });
+    });
+    fireEvent.click(await screen.findByTestId("files-conflict-for-others"));
+    fireEvent.click(screen.getByTestId("files-conflict-keep-both"));
+    await waitFor(() => expect(calls("sftp_start_transfer")).toHaveLength(4));
+    const answers = (calls("sftp_start_transfer") as { input: { on_conflict: string } }[])
+      .slice(2)
+      .map((c) => c.input.on_conflict);
+    expect(answers).toEqual(["keep_both", "keep_both"]);
+    expect(screen.queryByTestId("files-conflict")).not.toBeInTheDocument();
   });
 });
 

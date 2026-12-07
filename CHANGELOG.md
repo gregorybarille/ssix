@@ -13,6 +13,14 @@ every commit since the release before it.
   keyboard to the pane that way, and closing a pane gives its room to the
   panes beside it. See docs/windows.md.
 
+- **Retry a failed transfer, and choose what to do with a name already taken.**
+  A failed transfer in the Files view has a **Retry** button, and a file a
+  lost connection cut short carries on from where it stopped when its source
+  has not changed. When the target exists, the question now offers **Skip**, **Keep
+  both** (saves `name (1).ext`), **Add missing** for a folder and **Replace**,
+  with **Do the same for the others** when several transfers wait. See
+  docs/sftp.md.
+
 - **Shell integration.** A shell set up with the one line given in
   docs/terminal-ux.md for bash or zsh reports its folder and its prompts:
   **Browse files** in a tab's menu then opens at the shell's folder,

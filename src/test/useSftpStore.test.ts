@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { invoke } from "@/lib/tauri";
 import { browseFiles, useSftpStore, type FileDialog } from "@/store/useSftpStore";
 import { useViewStore } from "@/store/useViewStore";
-import type { Connection, FileEntry, FileListing, TransferEvent, TransferInput } from "@/types";
+import type { Connection, FileEntry, FileListing, OnConflict, TransferEvent, TransferInput } from "@/types";
 
 vi.mock("@/lib/tauri", () => ({ invoke: vi.fn() }));
 const invokeMock = vi.mocked(invoke);
@@ -662,7 +662,7 @@ describe("transfers", () => {
       direction: "upload",
       source: "/work/a.txt",
       target_dir: "/home/me",
-      overwrite: false,
+      on_conflict: "ask",
     });
     expect(row()?.status).toBe("running");
     expect(row()?.name).toBe("a.txt");
@@ -719,7 +719,7 @@ describe("transfers", () => {
         files: 1,
         skipped: 0,
         notes: [] as string[],
-        notes_dropped: 0,
+        notes_dropped: 0, kept: 0,
         target: "/home/me/x",
       }) as const;
 
@@ -767,7 +767,7 @@ describe("transfers", () => {
       files: 1,
       skipped: 2,
       notes: [],
-      notes_dropped: 0,
+      notes_dropped: 0, kept: 0,
       target: "/home/me/a",
     });
     await flush();
@@ -793,7 +793,7 @@ describe("transfers", () => {
       files: 1,
       skipped: 0,
       notes: [],
-      notes_dropped: 0,
+      notes_dropped: 0, kept: 0,
       target: "/home/me/a",
     });
     await flush();
@@ -819,7 +819,7 @@ describe("transfers", () => {
       files: 1,
       skipped: 0,
       notes: [],
-      notes_dropped: 0,
+      notes_dropped: 0, kept: 0,
       target: "/home/me/a",
     });
     const { transfers } = useSftpStore.getState();
@@ -872,7 +872,19 @@ describe("transfers", () => {
     expect(row()?.status).toBe("cancelled");
   });
 
-  it("starts again with overwrite once a conflict is answered yes", async () => {
+  it.each(["replace", "keep_both", "add_missing"] as const)(
+    "starts again with the answer %s",
+    async (answer) => {
+      await ready();
+      await useSftpStore.getState().transfer("local", [file("/work/a")]);
+      event(started()[0].onEvent, { type: "conflict", id: "t1", target: "/home/me/a", target_is_dir: true });
+      invokeMock.mockClear();
+      await useSftpStore.getState().resolveConflict("t1", answer);
+      expect(started()[0].input.on_conflict).toBe(answer);
+    },
+  );
+
+  it("starts again with replace once a conflict is answered so", async () => {
     await ready();
     await useSftpStore.getState().transfer("local", [file("/work/a")]);
     event(started()[0].onEvent, {
@@ -886,11 +898,11 @@ describe("transfers", () => {
       conflict: { target: "/home/me/a", targetIsDir: false },
     });
     invokeMock.mockClear();
-    await useSftpStore.getState().resolveConflict("t1", true);
-    expect(started()[0].input.overwrite).toBe(true);
+    await useSftpStore.getState().resolveConflict("t1", "replace");
+    expect(started()[0].input.on_conflict).toBe("replace");
   });
 
-  it("answering no writes nothing and removes the row", async () => {
+  it("answering skip writes nothing and removes the row", async () => {
     await ready();
     await useSftpStore.getState().transfer("local", [file("/work/a")]);
     event(started()[0].onEvent, {
@@ -900,9 +912,167 @@ describe("transfers", () => {
       target_is_dir: false,
     });
     invokeMock.mockClear();
-    await useSftpStore.getState().resolveConflict("t1", false);
+    await useSftpStore.getState().resolveConflict("t1", "skip");
     expect(started()).toEqual([]);
     expect(row()).toBeUndefined();
+  });
+
+  /** Three uploads started, each with its own id: t1, t2, t3. */
+  async function threeStarted() {
+    await ready();
+    let n = 0;
+    backend({
+      sftp_list: ({ path }) => listing(path as string),
+      sftp_start_transfer: () => `t${++n}`,
+    });
+    await useSftpStore.getState().transfer("local", [file("/work/a"), file("/work/b"), file("/work/c")]);
+    const channels = started().map((call) => call.onEvent);
+    invokeMock.mockClear();
+    return channels;
+  }
+  const conflict = (id: string) =>
+    ({ type: "conflict", id, target: `/home/me/${id}`, target_is_dir: false }) as const;
+  const done = (id: string) =>
+    ({ type: "done", id, bytes: 1, files: 1, skipped: 0, notes: [], notes_dropped: 0, kept: 0, target: "/x" }) satisfies TransferEvent;
+
+  it("gives the same answer to the others waiting and to those still to come, while any is left", async () => {
+    const [one, two, three] = await threeStarted();
+    event(one, conflict("t1"));
+    event(two, conflict("t2"));
+    await useSftpStore.getState().resolveConflict("t1", "keep_both", true);
+    expect(started().map((c) => [c.input.source, c.input.on_conflict])).toEqual([
+      ["/work/a", "keep_both"],
+      ["/work/b", "keep_both"],
+    ]);
+    expect(useSftpStore.getState().transfers.some((t) => t.status === "conflict")).toBe(false);
+
+    // The third, still running, meets a conflict later: answered the same, unasked.
+    invokeMock.mockClear();
+    event(three, conflict("t3"));
+    await flush();
+    expect(started().map((c) => c.input.source)).toEqual(["/work/c"]);
+    expect(row("t3")).toBeUndefined();
+  });
+
+  it("forgets the answer for the others once nothing is running or waiting", async () => {
+    const [one, two, three] = await threeStarted();
+    event(one, conflict("t1"));
+    await useSftpStore.getState().resolveConflict("t1", "skip", true);
+    expect(useSftpStore.getState().conflictAnswer?.answer).toBe("skip");
+    event(two, done("t2"));
+    expect(useSftpStore.getState().conflictAnswer?.answer).toBe("skip");
+    event(three, done("t3"));
+    expect(useSftpStore.getState().conflictAnswer).toBeNull();
+  });
+
+  it("forgets a skip for the others once the last one it answered is gone", async () => {
+    const [one, two, three] = await threeStarted();
+    event(three, done("t3"));
+    event(one, conflict("t1"));
+    await useSftpStore.getState().resolveConflict("t1", "skip", true);
+    event(two, conflict("t2"));
+    await flush();
+    expect(row("t2")).toBeUndefined();
+    // Nothing is left running: a later transfer must be asked, not skipped.
+    expect(useSftpStore.getState().conflictAnswer).toBeNull();
+  });
+
+  it("asks a transfer started after the answer for the others was given", async () => {
+    const [one] = await threeStarted();
+    event(one, conflict("t1"));
+    await useSftpStore.getState().resolveConflict("t1", "replace", true);
+    // t2 and t3 still run; a new upload starts now.
+    let n = 10;
+    backend({ sftp_list: ({ path }) => listing(path as string), sftp_start_transfer: () => `t${++n}` });
+    await useSftpStore.getState().transfer("local", [file("/work/d")]);
+    const [later] = started().slice(-1);
+    invokeMock.mockClear();
+    event(later.onEvent, conflict("t11"));
+    await flush();
+    expect(row("t11")?.status).toBe("conflict");
+    expect(started()).toEqual([]);
+  });
+
+  it("takes every answered question down before starting any of them", async () => {
+    const [one, two] = await threeStarted();
+    event(one, conflict("t1"));
+    event(two, conflict("t2"));
+    invokeMock.mockImplementation(async (command: string) =>
+      command === "sftp_start_transfer" ? (new Promise(() => {}) as never) : (undefined as never),
+    );
+    void useSftpStore.getState().resolveConflict("t1", "replace", true);
+    await flush();
+    // The first start is still waiting: the second question must not show meanwhile.
+    expect(useSftpStore.getState().transfers.some((t) => t.status === "conflict")).toBe(false);
+  });
+
+  it("asks about each conflict when the answer was for this one only", async () => {
+    const [one, two] = await threeStarted();
+    event(one, conflict("t1"));
+    event(two, conflict("t2"));
+    await useSftpStore.getState().resolveConflict("t1", "replace");
+    expect(started()).toHaveLength(1);
+    expect(row("t2")?.status).toBe("conflict");
+    expect(useSftpStore.getState().conflictAnswer).toBeNull();
+  });
+
+  it("retries a failed transfer, adding what the first try did not copy", async () => {
+    await ready();
+    await useSftpStore.getState().transfer("local", [file("/work/a")]);
+    // Its plan was made, so the name was looked at: what is there now came from it.
+    event(started()[0].onEvent, {
+      type: "progress",
+      id: "t1",
+      bytes_done: 5,
+      bytes_total: 10,
+      files_done: 0,
+      files_total: 1,
+    });
+    event(started()[0].onEvent, { type: "failed", id: "t1", error: "Connection lost" });
+    invokeMock.mockClear();
+    await useSftpStore.getState().retryTransfer("t1");
+    expect(started()[0].input).toMatchObject({ source: "/work/a", on_conflict: "add_missing" });
+    expect(row()?.status).toBe("running");
+  });
+
+  it("adds to its own folder on a retry when that folder holds no files", async () => {
+    await ready();
+    await useSftpStore.getState().transfer("local", [file("/work/empty-tree")]);
+    event(started()[0].onEvent, {
+      type: "progress",
+      id: "t1",
+      bytes_done: 0,
+      bytes_total: 0,
+      files_done: 0,
+      files_total: 0,
+    });
+    event(started()[0].onEvent, { type: "failed", id: "t1", error: "Connection lost" });
+    invokeMock.mockClear();
+    await useSftpStore.getState().retryTransfer("t1");
+    expect(started()[0].input.on_conflict).toBe("add_missing");
+  });
+
+  it("asks again on a retry when the first try failed before looking at the name", async () => {
+    await ready();
+    await useSftpStore.getState().transfer("local", [file("/work/a")]);
+    event(started()[0].onEvent, { type: "failed", id: "t1", error: "Connection refused" });
+    invokeMock.mockClear();
+    await useSftpStore.getState().retryTransfer("t1");
+    expect(started()[0].input.on_conflict).toBe("ask");
+  });
+
+  it("retries with the answer the transfer was given, and only a failed one", async () => {
+    await ready();
+    useSftpStore.setState({
+      transfers: [
+        { ...baseTransfer, id: "f", status: "failed", input: { ...baseTransfer.input, on_conflict: "keep_both" } },
+        { ...baseTransfer, id: "d", status: "done" },
+      ],
+    });
+    await useSftpStore.getState().retryTransfer("d");
+    expect(started()).toEqual([]);
+    await useSftpStore.getState().retryTransfer("f");
+    expect(started()[0].input.on_conflict).toBe("keep_both");
   });
 
   it("clearing finished leaves what is running or waiting", async () => {
@@ -922,7 +1092,7 @@ describe("transfers", () => {
       direction: "upload" as const,
       source: "/a",
       target_dir: "/b",
-      overwrite: false,
+      on_conflict: "ask" as OnConflict,
     },
     name: "a",
     cancelling: false,
@@ -931,6 +1101,8 @@ describe("transfers", () => {
     filesDone: 0,
     filesTotal: 0,
     skipped: 0,
+    kept: 0,
+    planned: false,
     notes: [],
     notesDropped: 0,
     error: null,

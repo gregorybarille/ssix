@@ -14,4 +14,9 @@ notes: Array<string>,
 /**
  * Skipped entries past [`MAX_NOTES`] whose line was left out.
  */
-notes_dropped: number, target: string, } | { "type": "cancelled", id: string, } | { "type": "conflict", id: string, target: string, target_is_dir: boolean, } | { "type": "failed", id: string, error: string, };
+notes_dropped: number, 
+/**
+ * Files left as they were because they were already there
+ * (`OnConflict::AddMissing`); not counted in `skipped`.
+ */
+kept: number, target: string, } | { "type": "cancelled", id: string, } | { "type": "conflict", id: string, target: string, target_is_dir: boolean, } | { "type": "failed", id: string, error: string, };
