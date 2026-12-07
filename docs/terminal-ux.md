@@ -133,22 +133,37 @@ A hyperlink with another scheme is not offered as a link at all.
 
 ## Broadcast input
 
-**Type in both panes** in the tab bar sends what you type in one pane of the active
-tab to its other pane too, for example to run the same command on two servers. It
-belongs to the tab and is off by default. While on, the tab has a red frame around
-its panes and an icon on its tab, and the button says how many panes are
-receiving, as in **Typing in 1 of 2 panes**. Hovering or focusing it explains it.
+Broadcast sends what you type in one pane to other panes too, for example to run
+the same command on several servers. It works on a **group of tabs**: what you
+type in any pane of a tab in the group goes to every pane of every tab in it,
+split tabs included. Nothing is in the group at first.
 
-A tab holds at most two panes, so the button shows only on a split tab.
+- **Broadcast** in the tab bar puts the tab on screen in the group, or takes it
+  out. It shows while there is another pane anywhere to reach, and always while
+  the tab is in the group, so it can be turned off.
+- A tab's right-click menu has **Broadcast in this tab** (or **Stop broadcasting
+  in this tab**), **Broadcast in all tabs**, **Broadcast in tabs tagged** each tag
+  of that tab's connections, and **Stop broadcast in every tab**. All tabs and a
+  tag make the group exactly those tabs. A tag picks a tab only when every pane
+  in it carries the tag, so a split tab with an untagged pane stays out. A tag is
+  matched ignoring case, on the connection as it is saved now.
+
+**Which tabs are in the group shows** on each of them: a red frame around its
+panes, a red icon on its tab, and "broadcasting input" in its name for a screen
+reader. A tab without them is outside: what you type there stays there, and it
+receives nothing. While the tab on screen is in the group, the button says how
+many panes of the whole group are receiving, as in **Typing in 3 of 4 panes**.
+Hovering or focusing it explains it.
 
 **Which panes receive:** those showing a live shell. A pane that is connecting,
 answering a login prompt, reconnecting, stopped, failed, or whose shell ended
 receives nothing, and typing in one of those mirrors nothing. A pane that comes
 back receives only what is typed from then on: nothing is queued for it.
 
-**A new pane never joins.** Broadcast goes off when closing a pane leaves one, and
-stays off when a split adds one back, so you turn it on knowing what it reaches. A
-new tab starts off.
+**A new pane never joins.** Splitting a tab takes it out of the group, and so
+does closing one pane of a split tab, so you put it back knowing what it reaches.
+The other tabs of the group stay in it.
+A new tab starts outside the group.
 
 **What is mirrored:** keys and pastes, a paste [cleaned](#copy-and-paste) first.
 
@@ -164,21 +179,21 @@ new tab starts off.
   report.
 - Anything sent to a session without typing it: a snippet from the palette goes
   through `writeToSession`, which runs no input hooks, and stays in its own pane.
-  Paste it, or type it, to send it to both.
+  Paste it, or type it, to send it to the group.
 
-**A paste runs nothing in the other pane.** When the program in the pane you paste
+**A paste runs nothing in the other panes.** When the program in the pane you paste
 into has asked for bracketed paste, the text waits there for your Enter, so it has
-to wait in the other pane too:
+to wait in every other pane of the group too:
 
 - A pane whose program also asked for it gets the paste as it is.
 - Any other pane gets the text alone if that is one line with no tab, under the
   rules for [pasting a snippet](snippets.md).
 - With several lines or a tab, it gets nothing, since each line break there would
-  press Enter. The tab bar says **Paste not sent to** that pane until your next
-  paste, or until broadcast goes off.
+  press Enter. On the tab you pasted in, the tab bar says **Paste not sent to**
+  those panes until the next paste in the group, or until the group changes.
 
 A pane that has not asked for bracketed paste takes a paste as typed, line breaks
-included, and so does the pane beside it.
+included, and so do the other panes of the group.
 
 ## Highlighted words
 

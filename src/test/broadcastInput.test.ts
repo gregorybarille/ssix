@@ -162,13 +162,36 @@ describe("broadcastInput", () => {
     expect(writes()).toEqual([]);
   });
 
-  it("stays inside its tab", () => {
+  it("stays out of a tab without broadcast", () => {
     setup([
       tabWith([live("a"), live("b")]),
       { id: "t2", mode: "single", panes: [live("elsewhere")] },
     ]);
     type("a", "x");
     expect(writes()).toEqual([{ sessionId: "b", data: "x" }]);
+  });
+
+  it("reaches every pane of every tab with broadcast on, from any of them", () => {
+    setup([
+      tabWith([live("a"), live("b")]),
+      { id: "t2", mode: "single", panes: [live("c")], broadcast: true },
+      { id: "t3", mode: "single", panes: [live("outside")] },
+    ]);
+    type("c", "x");
+    expect(writes()).toEqual([
+      { sessionId: "a", data: "x" },
+      { sessionId: "b", data: "x" },
+    ]);
+  });
+
+  it("sends nothing on from a tab without broadcast, while others have it", () => {
+    setup([
+      { id: "t2", mode: "single", panes: [live("outside")] },
+      { id: "t3", mode: "single", panes: [live("c")], broadcast: true },
+      { id: "t4", mode: "single", panes: [live("d")], broadcast: true },
+    ]);
+    expect(type("outside", "x")).toBe("x");
+    expect(writes()).toEqual([]);
   });
 
   it.each(NOT_LIVE)("sends nothing to a pane that %s", (_name, pane) => {
@@ -373,13 +396,69 @@ describe("the broadcast state of a tab", () => {
       command === "ssh_connect" ? "new-session" : undefined,
     );
 
-  it("needs two panes to turn on", () => {
+  it("puts a tab of one pane in the group, and sets the group to exactly the tabs asked for", () => {
     useTerminalsStore.setState({
-      tabs: [{ id: "t1", mode: "single", panes: [live("a")] }],
+      tabs: [
+        { id: "t1", mode: "single", panes: [live("a")] },
+        { id: "t2", mode: "single", panes: [live("b")], broadcast: true, broadcastSkipped: ["x"] },
+        { id: "t3", mode: "single", panes: [live("c")] },
+      ],
       activeTabId: "t1",
     });
     store().toggleBroadcast("t1");
-    expect(tab().broadcast).toBeFalsy();
+    expect(store().tabs.map((t) => !!t.broadcast)).toEqual([true, true, false]);
+    store().setBroadcast(["t1", "t3"]);
+    expect(store().tabs.map((t) => !!t.broadcast)).toEqual([true, false, true]);
+    expect(store().tabs[1].broadcastSkipped).toBeUndefined();
+    store().setBroadcast([]);
+    expect(store().tabs.some((t) => t.broadcast)).toBe(false);
+  });
+
+  it("keeps the other tabs in the group when a pane closes elsewhere", async () => {
+    const single = (id: string, session: string, broadcast: boolean): TerminalTab => ({
+      id,
+      mode: "single",
+      panes: [live(session)],
+      broadcast,
+    });
+    useTerminalsStore.setState({
+      tabs: [single("t1", "a", true), single("t2", "b", true), single("t3", "c", true), single("t4", "d", false)],
+      activeTabId: "t1",
+    });
+    await store().closePane("d");
+    expect(store().tabs.map((t) => !!t.broadcast)).toEqual([true, true, true]);
+    await store().closePane("c");
+    expect(store().tabs.map((t) => !!t.broadcast)).toEqual([true, true]);
+  });
+
+  it("keeps one note of a skipped paste, the last one, and forgets it when the group changes", () => {
+    useTerminalsStore.setState({
+      tabs: [
+        { id: "t1", mode: "single", panes: [live("a")], broadcast: true },
+        { id: "t2", mode: "single", panes: [live("b")], broadcast: true },
+        { id: "t3", mode: "single", panes: [live("c")], broadcast: true },
+      ],
+      activeTabId: "t1",
+    });
+    store().noteBroadcastSkipped("t1", ["b"]);
+    store().noteBroadcastSkipped("t2", ["a"]);
+    expect(store().tabs.map((t) => t.broadcastSkipped)).toEqual([undefined, ["a"], undefined]);
+    store().toggleBroadcast("t3");
+    expect(store().tabs.map((t) => t.broadcastSkipped)).toEqual([undefined, undefined, undefined]);
+    store().noteBroadcastSkipped("t1", ["b"]);
+    store().setBroadcast(["t1", "t2"]);
+    expect(store().tabs[0].broadcastSkipped).toBeUndefined();
+  });
+
+  it("takes a tab out of the group when it splits, so the new pane does not join unseen", async () => {
+    connectGivesSession();
+    useTerminalsStore.setState({
+      tabs: [{ id: "t1", mode: "single", panes: [live("a")], broadcast: true }],
+      activeTabId: "t1",
+    });
+    await store().connect(conn, { mode: "split_right" });
+    expect(tab().panes).toHaveLength(2);
+    expect(tab().broadcast).toBe(false);
   });
 
   it("turns on and off for the one tab", () => {

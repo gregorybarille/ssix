@@ -8,6 +8,13 @@ every commit since the release before it.
 
 ### Added
 
+- **Type into many tabs at once.** Broadcast input now works on a group of tabs,
+  not only the two panes of a split: **Broadcast** in the tab bar puts the tab on
+  screen in the group, and a tab's right-click menu broadcasts in all tabs, in the
+  tabs of one of its tags, or stops it everywhere. Each tab in the group shows a
+  red frame and icon; the button counts the panes receiving. Pastes follow the
+  same rules as before in every pane. See docs/terminal-ux.md.
+
 - **Highlighted words** in Settings › Terminal: words and phrases such as
   `error` or `permission denied` are coloured wherever they appear in terminal
   output, as whole words and ignoring case, in a colour of the terminal's
