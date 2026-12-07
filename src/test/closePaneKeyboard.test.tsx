@@ -33,7 +33,7 @@ const handlers = {
 const stays = { sessionId: "stays", connectionName: "stays" };
 const goes = { sessionId: "goes", connectionName: "goes" };
 const withPanes = (panes: TerminalTab["panes"]): TerminalTab[] => [
-  { id: "tab", mode: "single", panes },
+  { id: "tab", panes },
 ];
 
 function renderSplit() {

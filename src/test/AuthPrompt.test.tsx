@@ -255,7 +255,6 @@ describe("a prompt out of view", () => {
   const connection = { id: "c1", name: "otp", host: "h", port: 22, type: "direct" as const };
   const tabWith = (id: string, sessionId: string) => ({
     id,
-    mode: "single" as const,
     panes: [{ sessionId, connectionName: id, connection, retrying: true }],
   });
 
@@ -306,7 +305,6 @@ describe("a prompt out of view", () => {
         tabs={[
           {
             id: "t1",
-            mode: "horizontal",
             panes: [
               { sessionId: "a", connectionName: "a", connection, retrying: true },
               { sessionId: "b", connectionName: "b", connection },
@@ -361,7 +359,6 @@ describe("a terminal pane with a prompt", () => {
         tabs={[
           {
             id: "t1",
-            mode: "single",
             panes: [{ sessionId: "pane", connectionName: "otp", connection, retrying: true }],
           },
         ]}
