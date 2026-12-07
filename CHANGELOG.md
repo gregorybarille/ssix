@@ -11,7 +11,10 @@ every commit since the release before it.
 - **Highlighted words** in Settings › Terminal: words and phrases such as
   `error` or `permission denied` are coloured wherever they appear in terminal
   output, as whole words and ignoring case, in a colour of the terminal's
-  scheme. Only the screen changes: what is sent and logged stays as it was. See
+  scheme. The list starts with log levels and failure words (`error`, `fatal`,
+  `failed`, `denied`, `refused`, `warning`, …), and **Colour timestamps**
+  colours dates and times such as `2026-12-07T10:15:00Z` or `Dec  7 10:15:00`.
+  Only the screen changes: what is sent and logged stays as it was. See
   docs/terminal-ux.md.
 - **Keep with tmux**, beside a connection's Login Command, fills in
   `tmux new-session -A -s ssix`: programs run in the server's tmux session,

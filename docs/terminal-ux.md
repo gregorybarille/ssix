@@ -189,6 +189,24 @@ from the terminal's colour scheme) and press **Add** or Enter. Each word's colou
 can be changed in the list, and **×** removes it. A change applies to open
 terminals at once.
 
+**The list starts with log levels and failure words**: `error`, `fatal`,
+`critical`, `panic`, `failed`, `failure`, `denied` and `refused` in red,
+`warning` and `warn` in yellow. `info`, `debug` and `trace` are left out: they are
+on nearly every line of a verbose log, and `info` is also a folder name. Remove
+any you do not want; an emptied list stays empty. **Add the default words**,
+under the list while some are missing, adds those back and keeps your own. The
+list is `src/lib/defaultHighlightRules.json`, which `models.rs` reads too. A
+program that colours its own output (journalctl, docker logs) loses its colour
+on these words to the highlight.
+
+**Colour timestamps** (on by default) colours dates and times in blue:
+`2026-12-07T10:15:00.123Z`, `2026-12-07 10:15:00+01:00`, `2026-12-07`, syslog's
+`Dec  7 10:15:00`, and a bare `10:15:00`. These are fixed patterns written in the
+app, not ones you type. A time with another `:` next to it, as at either end of
+a MAC or IPv6 address (`00:1a:2b:12:34:56`, `fe80::12:34:56`), is not one, and an
+offset after a space (`10:15:00 +01:00`) is left out. A duration such as
+`00:05:12` looks like a time and is coloured too.
+
 - **Whole words, ignoring case.** `error` colours `Error:` and `ERROR`, not
   `errors` or `terror`. A letter, digit or `_` on either side means it is part
   of a longer word.
