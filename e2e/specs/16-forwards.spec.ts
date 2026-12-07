@@ -51,6 +51,8 @@ const ALIAS_SOCKS_PORT = 23679;
 const RELAYED_SOCKS_PORT = 23664;
 const DELETED_SOCKS_PORT = 23665;
 const BIND_PORT = 23666;
+/** Saved, edited and never started. */
+const EDITED_PORT = 23681;
 const TRAFFIC_PORT = 23667;
 const SLOW_CLIENT_PORT = 23668;
 /** On server-a, not on this machine. */
@@ -573,6 +575,40 @@ describe("Remote and dynamic forwards", () => {
     await stopForward("forward-16-bind");
     await client.waitForClose(10_000);
     await waitUntilRefused("127.0.0.2", BIND_PORT, "The bound port");
+  });
+
+  it("goes back to Port forwards when an edit begun there is cancelled, and stays in Connections when saved", async () => {
+    await createForward({
+      name: "forward-16-edited",
+      kind: sel.connectionFormKindLocalForward,
+      portField: sel.connectionFormLocalPort,
+      port: EDITED_PORT,
+      target: { host: "server-c", port: 22 },
+    });
+    const current = async (view: string) =>
+      (await (await browser.$(view)).getAttribute("aria-current")) === "page";
+    const editFromForwards = async () => {
+      await navigateTo("forwards");
+      const row = await rowOf("forward-16-edited");
+      await (await row.$("button[aria-expanded]")).click();
+      const edit = await row.$('[data-testid^="forward-edit-"]');
+      await edit.waitForClickable({ timeout: 10_000 });
+      await edit.click();
+      await (await browser.$(sel.connectionFormCancel)).waitForDisplayed();
+      expect(await current(sel.navConnections)).toBe(true);
+    };
+
+    await editFromForwards();
+    await clickDialogFooterButton(sel.connectionFormCancel);
+    await browser.waitUntil(() => current(sel.navForwards), {
+      timeout: 5_000,
+      timeoutMsg: "Cancel did not go back to Port forwards",
+    });
+
+    await editFromForwards();
+    await saveConnectionForm();
+    await browser.pause(300);
+    expect(await current(sel.navConnections)).toBe(true);
   });
 
   it("shows an idle forward as lost when its session dies, and starts again", async () => {

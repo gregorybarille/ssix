@@ -2,6 +2,8 @@ import { useEffect } from "react";
 import { create } from "zustand";
 import type { Connection, Credential, OpenMode } from "@/types";
 import { useTerminalsStore } from "./useTerminalsStore";
+import type { NavItem } from "@/lib/views";
+import { useViewStore } from "./useViewStore";
 
 export interface ScreenshotToast {
   kind: "success" | "error";
@@ -67,6 +69,8 @@ interface DialogsState {
   credFormGuard: FormSwitchGuard | null;
   setConnFormGuard: (guard: FormSwitchGuard | null) => void;
   setCredFormGuard: (guard: FormSwitchGuard | null) => void;
+  /** Where the connection form goes back to when closed without a save; see `openEditConnection`. */
+  connFormFrom: NavItem | null;
   editingConn: Connection | null;
   cloningConn: Connection | null;
 
@@ -122,8 +126,14 @@ interface DialogsState {
 
   // Mutators
   openNewConnection: () => void;
-  openEditConnection: (conn: Connection) => void;
-  openCloneConnection: (conn: Connection) => void;
+  /**
+   * `from`: the view the form was opened from, outside Connections. Closing it
+   * without a save goes back there; a save stays in Connections.
+   */
+  openEditConnection: (conn: Connection, from?: NavItem) => void;
+  openCloneConnection: (conn: Connection, from?: NavItem) => void;
+  /** The connection form saved: closing it now stays in Connections. */
+  connFormSaved: () => void;
   setConnFormOpen: (open: boolean) => void;
 
   openNewCredential: () => void;
@@ -167,6 +177,7 @@ export const useDialogsStore = create<DialogsState>((set, get) => ({
   setCredFormGuard: (guard) => set({ credFormGuard: guard }),
   connFormOpen: false,
   editingConn: null,
+  connFormFrom: null,
   cloningConn: null,
   credFormOpen: false,
   editingCred: null,
@@ -189,22 +200,28 @@ export const useDialogsStore = create<DialogsState>((set, get) => ({
 
   openNewConnection: () =>
     guarded(get().connFormOpen, get().connFormGuard, () =>
-      set({ editingConn: null, cloningConn: null, connFormOpen: true }),
+      set({ editingConn: null, cloningConn: null, connFormOpen: true, connFormFrom: null }),
     ),
-  openEditConnection: (conn) =>
+  openEditConnection: (conn, from) =>
     guarded(get().connFormOpen, get().connFormGuard, () =>
-      set({ editingConn: conn, cloningConn: null, connFormOpen: true }),
+      set({ editingConn: conn, cloningConn: null, connFormOpen: true, connFormFrom: from ?? null }),
     ),
-  openCloneConnection: (conn) =>
+  openCloneConnection: (conn, from) =>
     guarded(get().connFormOpen, get().connFormGuard, () =>
-      set({ cloningConn: conn, editingConn: null, connFormOpen: true }),
+      set({ cloningConn: conn, editingConn: null, connFormOpen: true, connFormFrom: from ?? null }),
     ),
-  setConnFormOpen: (open) =>
-    set(
-      open
-        ? { connFormOpen: true }
-        : { connFormOpen: false, editingConn: null, cloningConn: null },
-    ),
+  connFormSaved: () => set({ connFormFrom: null }),
+  setConnFormOpen: (open) => {
+    if (open) {
+      set({ connFormOpen: true });
+      return;
+    }
+    const from = get().connFormFrom;
+    set({ connFormOpen: false, editingConn: null, cloningConn: null, connFormFrom: null });
+    // Straight to it: the form is closing, so its leave guard has nothing to ask.
+    // A view the user picked meanwhile is set after this, and wins.
+    if (from) useViewStore.setState({ view: from });
+  },
 
   openNewCredential: () =>
     guarded(get().credFormOpen, get().credFormGuard, () =>
