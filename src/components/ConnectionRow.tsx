@@ -21,6 +21,8 @@ import { buildSshCommand } from "@/lib/ssh-command";
 import { cn } from "@/lib/utils";
 import type { Connection, Credential } from "@/types";
 import { Badge } from "./ui/badge";
+import { OpenForwardBadge } from "./OpenForwardBadge";
+import { isOpenToNetwork } from "@/lib/bindAddress";
 import { Button } from "./ui/button";
 import { ContextMenu, isContextMenuKey, useContextMenu, type ContextMenuItem } from "./ContextMenu";
 
@@ -390,7 +392,7 @@ export const ConnectionRow = React.memo(function ConnectionRow({
       {...rowProps}
       data-testid={`connection-row-${conn.id}`}
       data-name={conn.name}
-      aria-label={`${conn.name}${conn.tags && conn.tags.length > 0 ? `, tagged ${conn.tags.join(", ")}` : ""}`}
+      aria-label={`${conn.name}${isOpenToNetwork(conn) ? ", open to the network" : ""}${conn.tags && conn.tags.length > 0 ? `, tagged ${conn.tags.join(", ")}` : ""}`}
       className={cn(
         "group rounded-lg cursor-pointer transition-colors hover:bg-accent",
         // Rows off screen skip layout and paint, as in the Files view.
@@ -426,6 +428,7 @@ export const ConnectionRow = React.memo(function ConnectionRow({
           {/* Always rendered (empty when untagged) so the action row
               sits on the same baseline across every tile. */}
           <div className="flex flex-wrap gap-1 min-h-[18px]">
+            <OpenForwardBadge conn={conn} />
             <TagBadges tags={conn.tags} />
           </div>
           <div className="flex items-center justify-start mt-auto">
@@ -448,6 +451,7 @@ export const ConnectionRow = React.memo(function ConnectionRow({
             <div className="flex items-center gap-2 flex-wrap">
               <span className="font-medium text-sm truncate">{conn.name}</span>
               <TypeBadge conn={conn} />
+              <OpenForwardBadge conn={conn} />
               <TagBadges tags={conn.tags} />
             </div>
             <p className="text-xs text-muted-foreground truncate">

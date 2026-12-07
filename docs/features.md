@@ -144,12 +144,13 @@ changes, because the unsaved-changes baseline follows the fetched values.
 ## Terminals
 
 - tabbed shell sessions
-- split right
-- split down
-- a split's divider keeps each pane at 15% of the tab or more
-- closing a split pane gives the keyboard to the pane that stays, once any question about it is answered
+- split right and split down, up to 8 panes per tab: each split splits the pane the keyboard was last in, so splits nest (see [More panes](windows.md))
+- a split's divider keeps each pane at 15% of its split or more (less once more than 6 sit side by side)
+- `Mod+Alt+Arrow` moves the keyboard to the pane that way
+- closing a pane gives its room to the other panes of its split, and the keyboard to the tab's last pane with a shell once any question about it is answered
 - retry failed sessions
 - edit source connection from failure UI
+- a connection edited from a terminal or from Port forwards opens in Connections; Cancel goes back to that view (not to the terminals when the pane it closed was the last one), a save stays in Connections. Only the view comes back: Port forwards shows its rows folded
 - GPU-accelerated rendering (xterm WebGL addon) when the WebView supports it, 10 000 lines of scrollback
 - right-click pastes into the terminal under the cursor only
 - keepalive, auto-reconnect in the same tab and session logs: see [Session resilience](session-resilience.md)
@@ -824,6 +825,7 @@ macOS and `Ctrl` everywhere else.
 | `Cmd+C` on macOS, `Ctrl+Shift+C` elsewhere | Copy the terminal's selection: see [Terminal UX](terminal-ux.md#copy-and-paste) |
 | `Cmd+V` on macOS, `Ctrl+Shift+V` elsewhere | Paste into the terminal. Plain `Ctrl+C` and `Ctrl+V` always go to the program |
 | `Mod+Shift+Up`, `Mod+Shift+Down` | Scroll the focused terminal to the prompt above or below, when its shell marks them: see [Terminal UX](terminal-ux.md#shell-integration) |
+| `Mod+Alt+Left/Right/Up/Down` | From a terminal, move the keyboard to the pane that way in its tab: see [More panes](windows.md) |
 
 On macOS the shortcuts work everywhere, including while a terminal
 has focus: `Cmd+K`, `Cmd+W` or `Cmd+1` are never consumed by the shell

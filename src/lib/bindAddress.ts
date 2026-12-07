@@ -42,3 +42,14 @@ export function hostPort(host: string, port?: number): string {
 export function listenAddress(conn: { bind_address?: string; local_port: number }): string {
   return hostPort(conn.bind_address || DEFAULT_BIND_ADDRESS, conn.local_port);
 }
+
+/**
+ * Whether a saved forward listens where other machines can reach it (`0.0.0.0`,
+ * a LAN address): anyone who can reach this computer there can use it, with no
+ * password. Only local and dynamic forwards listen on this computer.
+ */
+export function isOpenToNetwork(conn: { type: string; bind_address?: string }): boolean {
+  if (conn.type !== "port_forward" && conn.type !== "dynamic_forward") return false;
+  const address = conn.bind_address ?? "";
+  return !bindAddressError(address) && !isLoopbackAddress(address);
+}

@@ -28,7 +28,9 @@ The SSH server can be an alias from `~/.ssh/config`, as for any connection (see
   the start with the system's error.
 - A forward has no password of its own, so anyone who can reach its address can
   use it, and a SOCKS forward becomes an open proxy to whatever the SSH server can
-  reach. The form warns about any address that is not loopback. There is no list
+  reach. The form warns about any address that is not loopback, and once saved
+  the forward carries an **open to the network** mark on its row in Connections
+  and in Port forwards. There is no list
   of this computer's addresses to choose from: type the one you want.
 - A remote forward asks the server for `localhost`, which is what `ssh -R`
   sends when it is given no address. The port is on the server's loopback

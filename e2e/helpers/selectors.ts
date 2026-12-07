@@ -95,6 +95,8 @@ export const sel = {
   connectionFormLocalPort: '[data-testid="connection-form-local-port"]',
   connectionFormBindAddress: '[data-testid="connection-form-bind-address"]',
   connectionFormBindWarning: '[data-testid="connection-form-bind-warning"]',
+  /** On a saved forward's row, wherever it is listed: it listens where other machines reach it. */
+  openForwardBadge: '[data-testid="open-forward-badge"]',
   connectionFormVerbosity: '[data-testid="connection-form-verbosity"]',
   connectionFormProxyCommand: '[data-testid="connection-form-proxy-command"]',
   connectionFormProxyCommandError: '[data-testid="connection-form-proxy-command-error"]',
@@ -171,6 +173,8 @@ export const sel = {
   // Port forwards
   // "Start" a forward = clicking Connect on its forward connection
   // row, so the button is the same as the generic connect button.
+  /** Scoped under a forward's row, once it is expanded. */
+  forwardEditButton: '[data-testid^="forward-edit-"]',
   forwardRowByName: (name: string) =>
     `[data-testid^="forward-row-"][data-name="${name}"]`,
   forwardStartButton: (id: string) => `[data-testid="connect-button-${id}"]`,
@@ -371,6 +375,8 @@ export const sel = {
   terminalNewSplitRight: '[data-testid="terminal-new-split-right"]',
   terminalNewSplitDown: '[data-testid="terminal-new-split-down"]',
   terminalSplitSeparator: '[data-testid="terminal-split-separator"]',
+  /** One pane of a tab, placed over its slot of the layout; carries `data-session-id`. */
+  terminalPane: '[data-testid="terminal-pane"]',
   connectPickerInput: '[data-testid="connect-picker-input"]',
   // roadmap:resilience
   // The status view of a shell that lost its connection (phase: waiting | stopped).

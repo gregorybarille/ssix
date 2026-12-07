@@ -278,7 +278,6 @@ describe("planPaste and the registry", () => {
       tabs: [
         {
           id: "t1",
-          mode: "single",
           panes: sessionIds.map((sessionId) => ({ sessionId, connectionName: sessionId })),
         },
       ],

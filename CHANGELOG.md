@@ -13,6 +13,11 @@ every commit since the release before it.
   some folders inside could not be read. Settings › Files can hide the Size
   column.
 
+- **More panes in a tab.** Split right and Split down now split the pane you
+  are in, so splits nest, up to 8 panes per tab. `Mod+Alt+Arrow` moves the
+  keyboard to the pane that way, and closing a pane gives its room to the
+  other panes of its split. See docs/windows.md.
+
 - **Retry a failed transfer, and choose what to do with a name already taken.**
   A failed transfer in the Files view has a **Retry** button, and a file a
   lost connection cut short carries on from where it stopped when its source
@@ -90,6 +95,16 @@ every commit since the release before it.
 - **Settings has tabs.** Its options are grouped in tabs down the left side
   (Appearance, Terminal, Sessions, Files, Sync and backups, Security, About)
   instead of one long page, and it opens at the tab it was left on.
+
+- **Forwards open to the network are marked where they are listed.** A forward
+  saved on an address other machines can reach, such as `0.0.0.0`, is marked
+  **open to the network** on its row in Connections and in Port
+  forwards, not only in its form. See docs/forwards.md.
+
+- **Cancel goes back where you were.** A connection edited from a terminal
+  or from Port forwards opens in Connections, as before; Cancel now returns to
+  the view you came from (unless the pane it closed was the last terminal), and
+  a save stays in Connections.
 
 - **Files: Local and Remote, the whole path, and a .. row.** The panes are
   named Local and Remote, with the server's address beside Remote; the

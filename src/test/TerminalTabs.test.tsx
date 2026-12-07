@@ -6,6 +6,7 @@ import {
   TerminalSession,
   TerminalTab,
 } from "@/components/TerminalTabs";
+import { MAX_PANES } from "@/lib/paneLayout";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { shellMarks, type ShellMarks } from "@/lib/shellMarks";
 import { Connection } from "@/types";
@@ -50,7 +51,6 @@ const defaultProps = {
 
 const tab = (id: string, panes: TerminalSession[]): TerminalTab => ({
   id,
-  mode: "single",
   panes,
 });
 
@@ -309,7 +309,6 @@ describe("TerminalTabs", () => {
   it("shows error indicator when only the second pane has an error", () => {
     const splitTab: TerminalTab = {
       id: "st1",
-      mode: "horizontal",
       panes: [
         { sessionId: "ok-pane", connectionName: "prod-server" },
         {
@@ -431,27 +430,22 @@ describe("TerminalTabs", () => {
     for (const panel of panels) expect(panel).toHaveAttribute("data-min-size", "15%");
   });
 
-  it("disables Split items when the active tab already has 2 panes", async () => {
+  it.each([
+    [MAX_PANES - 1, false],
+    [MAX_PANES, true],
+  ])("with %i panes in the active tab, the Split items are disabled: %s", async (count, disabled) => {
     const splitTab: TerminalTab = {
       id: "st1",
-      mode: "horizontal",
-      panes: [
-        { sessionId: "p1", connectionName: "A" },
-        { sessionId: "p2", connectionName: "B" },
-      ],
+      panes: Array.from({ length: count }, (_, i) => ({ sessionId: `p${i}`, connectionName: `P${i}` })),
     };
     const user = userEvent.setup();
-    render(
-      <TerminalTabs
-        {...defaultProps}
-        tabs={[splitTab]}
-        activeTabId="st1"
-      />,
-    );
+    render(<TerminalTabs {...defaultProps} tabs={[splitTab]} activeTabId="st1" />);
     await user.click(screen.getByRole("button", { name: "Open a new tab or split" }));
     await waitFor(() => screen.getByText("Split right"));
-    expect(screen.getByText("Split right")).toHaveAttribute("data-disabled");
-    expect(screen.getByText("Split down")).toHaveAttribute("data-disabled");
+    for (const item of ["Split right", "Split down"]) {
+      if (disabled) expect(screen.getByText(item)).toHaveAttribute("data-disabled");
+      else expect(screen.getByText(item)).not.toHaveAttribute("data-disabled");
+    }
   });
 
   describe("right-click context menu", () => {

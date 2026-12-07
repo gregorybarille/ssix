@@ -29,7 +29,6 @@ function liveTerminal(sessionId: string): { focus: () => void } {
 function tab(id: string, ...sessionIds: string[]): TerminalTab {
   return {
     id,
-    mode: sessionIds.length > 1 ? "horizontal" : "single",
     panes: sessionIds.map((sessionId) => ({ sessionId, connectionName: sessionId })),
   };
 }
