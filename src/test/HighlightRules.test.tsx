@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeAll } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HighlightRules } from "@/components/settings/HighlightRules";
-import { HIGHLIGHT_RULES_MAX, highlightWordError } from "@/lib/settingsValidation";
+import { DEFAULT_HIGHLIGHT_RULES, HIGHLIGHT_RULES_MAX, highlightWordError } from "@/lib/settingsValidation";
 import { useSettingsStore } from "@/store/useSettingsStore";
 import type { AppSettings, HighlightRule } from "@/types";
 
@@ -84,7 +84,29 @@ describe("Settings › Highlighted words", () => {
     expect(applySettings).toHaveBeenLastCalledWith({ highlight_rules: [{ word: "ok", color: "green" }] });
   });
 
-  // The cases of `highlight_rules_the_form_cannot_make_are_refused_and_cleared_on_load`.
+  it("adds back only the default words the list lacks, then hides the button", async () => {
+    const user = userEvent.setup();
+    const kept = { word: "ERROR", color: "blue" as const };
+    const applySettings = setup([kept]);
+    await user.click(screen.getByTestId("settings-highlight-defaults"));
+    const saved = applySettings.mock.calls[0][0].highlight_rules as HighlightRule[];
+    expect(saved[0]).toEqual(kept);
+    expect(saved.slice(1)).toEqual(DEFAULT_HIGHLIGHT_RULES.filter((r) => r.word !== "error"));
+  });
+
+  it("offers no default words when the list has them all", () => {
+    setup(DEFAULT_HIGHLIGHT_RULES);
+    expect(screen.queryByTestId("settings-highlight-defaults")).toBeNull();
+  });
+
+  it("turns timestamps off", async () => {
+    const user = userEvent.setup();
+    const applySettings = setup([]);
+    await user.click(screen.getByTestId("settings-highlight-timestamps"));
+    expect(applySettings).toHaveBeenCalledWith({ highlight_timestamps: false });
+  });
+
+  // The cases of `highlight_rules_the_form_cannot_make_are_refused_and_dropped_on_load`.
   it("refuses what the backend refuses", () => {
     expect(highlightWordError("error", [])).toBeUndefined();
     expect(highlightWordError("x".repeat(64), [])).toBeUndefined();

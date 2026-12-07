@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { AppSettings } from "@/types";
 import { invoke } from "@/lib/tauri";
+import { DEFAULT_HIGHLIGHT_RULES } from "@/lib/settingsValidation";
 import { runAsync, runAsyncRethrow } from "@/lib/asyncAction";
 
 interface SettingsState {
@@ -49,7 +50,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   files_show_hidden: true,
   files_sort: "name",
   files_sort_descending: false,
-  highlight_rules: [],
+  highlight_rules: DEFAULT_HIGHLIGHT_RULES,
+  highlight_timestamps: true,
 };
 
 const SETTINGS_NOT_LOADED =

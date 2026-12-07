@@ -391,6 +391,8 @@ export const sel = {
   settingsHighlightError: '[data-testid="settings-highlight-error"]',
   settingsHighlightRule: '[data-testid="settings-highlight-rule"]',
   settingsHighlightRemove: '[data-testid="settings-highlight-remove"]',
+  settingsHighlightDefaults: '[data-testid="settings-highlight-defaults"]',
+  settingsHighlightTimestamps: '[data-testid="settings-highlight-timestamps"]',
   navTerminals: '[data-testid="nav-terminals"]',
   // Whichever terminal tab comes first; its id is generated.
   terminalTabCloseAny: '[data-testid^="close-tab-"]',

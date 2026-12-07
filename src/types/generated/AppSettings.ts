@@ -101,5 +101,11 @@ files_sort_descending: boolean,
 /**
  * Words coloured in terminal output, in order: the first rule that
  * matches a word wins. Display only: what is sent and logged is unchanged.
+ * Missing from a file written before the setting existed: the defaults.
  */
-highlight_rules: Array<HighlightRule>, };
+highlight_rules: Array<HighlightRule>, 
+/**
+ * Colour dates and times in terminal output (`timestampPattern` in
+ * `src/components/terminal/keywordHighlight.ts`).
+ */
+highlight_timestamps: boolean, };

@@ -157,6 +157,7 @@ const genSettings: GenAppSettings = {
   files_sort: "name",
   files_sort_descending: false,
   highlight_rules: [],
+  highlight_timestamps: true,
   session_log_dir: null,
 };
 
@@ -275,6 +276,7 @@ const handSettings: HandAppSettings = {
   files_sort: "name",
   files_sort_descending: false,
   highlight_rules: [],
+  highlight_timestamps: true,
 };
 
 const handScript: HandScript = { id: "id", name: "n", body: "b", platform: "posix", interpreter: "sh -s" };
