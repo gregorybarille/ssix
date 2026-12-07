@@ -471,6 +471,9 @@ pub struct AppSettings {
     /// Files view: sort from the largest, newest or last name first.
     #[serde(default)]
     pub files_sort_descending: bool,
+    /// Files view: show the Size column.
+    #[serde(default = "default_true")]
+    pub files_show_size: bool,
     /// Words coloured in terminal output, in order: the first rule that
     /// matches a word wins. Display only: what is sent and logged is unchanged.
     /// Missing from a file written before the setting existed: the defaults.
@@ -757,6 +760,7 @@ impl Default for AppSettings {
             files_show_hidden: true,
             files_sort: default_files_sort(),
             files_sort_descending: false,
+            files_show_size: true,
             highlight_rules: default_highlight_rules(),
             highlight_timestamps: true,
         }
@@ -1593,6 +1597,7 @@ mod tests {
         assert!(old.files_show_hidden);
         assert_eq!(old.files_sort, "name");
         assert!(!old.files_sort_descending);
+        assert!(old.files_show_size);
     }
 
     #[test]

@@ -18,6 +18,7 @@ import type {
   EditStatus,
   FileEntry,
   FileListing,
+  FolderSize,
   PaneTarget,
   SftpSessionInfo,
   TransferDirection,
@@ -43,6 +44,8 @@ interface PaneState {
   truncated: boolean;
   /** Typed in the pane's filter; cleared when another folder opens. */
   filter: string;
+  /** Folder sizes asked for, by path: null while counting. Cleared when another folder opens. */
+  sizes: Record<string, FolderSize | null>;
 }
 
 type FilesSettings = Pick<AppSettings, "files_show_hidden" | "files_sort" | "files_sort_descending">;
@@ -142,6 +145,8 @@ interface SftpState {
   refresh: (side: PaneSide) => Promise<void>;
   setFilter: (side: PaneSide, filter: string) => void;
   select: (side: PaneSide, path: string, mode: SelectMode) => void;
+  /** Add up what these folders hold, one after the other; shown in their Size cells. */
+  measureFolders: (side: PaneSide, paths: string[]) => Promise<void>;
   setDialog: (dialog: FileDialog | null) => void;
   mkdir: (side: PaneSide, dir: string, name: string) => Promise<void>;
   rename: (side: PaneSide, entry: FileEntry, newName: string) => Promise<void>;
@@ -188,6 +193,7 @@ const emptyPane = (): PaneState => ({
   omitted: 0,
   truncated: false,
   filter: "",
+  sizes: {},
 });
 
 // A newer request replaces an older one: an answer that arrives after it is
@@ -296,6 +302,13 @@ export const useSftpStore = create<SftpState>((set, get) => {
     }
     justReconnected = true;
     void get().connect(connectionId, remote.path);
+  };
+
+  /** Stop a pane's folder sizes still counting: a server's walk holds up its next listing. */
+  const stopMeasuring = (side: PaneSide) => {
+    const counting = Object.values(get()[side].sizes).some((size) => size === null);
+    if (!counting || (side === "remote" && !get().sessionId)) return;
+    invoke("sftp_cancel_sizes", { target: paneTarget(side) }).catch(() => {});
   };
 
   /** Run a change made through a dialog: its error is the dialog's to show. */
@@ -554,7 +567,8 @@ export const useSftpStore = create<SftpState>((set, get) => {
       const leaving = path !== (pendingPaths[side] ?? get()[side].path);
       if (leaving && pendingPaths[side] === null) listedFilter[side] = get()[side].filter;
       pendingPaths[side] = path;
-      patchPane(side, { loading: true, error: null, ...(leaving && { filter: "" }) });
+      if (leaving) stopMeasuring(side);
+      patchPane(side, { loading: true, error: null, ...(leaving && { filter: "", sizes: {} }) });
       try {
         const listing = await invoke<FileListing>("sftp_list", {
           target: paneTarget(side),
@@ -576,6 +590,9 @@ export const useSftpStore = create<SftpState>((set, get) => {
           omitted: listing.omitted,
           truncated: listing.truncated,
           selected: stay ? pane.selected.filter((p) => exists.has(p)) : [],
+          sizes: stay
+            ? Object.fromEntries(Object.entries(pane.sizes).filter(([p]) => exists.has(p)))
+            : {},
           anchor: stay ? pane.anchor : null,
           filter,
           loading: false,
@@ -601,6 +618,32 @@ export const useSftpStore = create<SftpState>((set, get) => {
     setFilter: (side, filter) => {
       patchPane(side, { filter });
       keepVisibleSelection(side);
+    },
+
+    measureFolders: async (side, paths) => {
+      const folder = get()[side].path;
+      const setSize = (path: string, size: FolderSize | null | undefined) => {
+        // Sizes belong to the folder they were asked in.
+        if (get()[side].path !== folder) return;
+        const { [path]: _, ...rest } = get()[side].sizes;
+        patchPane(side, { sizes: size === undefined ? rest : { ...rest, [path]: size } });
+      };
+      const fresh = paths.filter((path) => get()[side].sizes[path] !== null);
+      for (const path of fresh) setSize(path, null);
+      for (const path of fresh) {
+        if (get()[side].path !== folder || get()[side].sizes[path] !== null) return;
+        try {
+          setSize(path, await invoke<FolderSize>("sftp_folder_size", { target: paneTarget(side), path }));
+        } catch (err) {
+          setSize(path, undefined);
+          const message = errorMessage(err);
+          if (message === "Cancelled") return;
+          if (side === "remote") reconnectIfLost(message);
+          if (get()[side].path === folder) {
+            set({ changeError: `Could not add up ${baseName(path)}. ${readableSftpError(message)}` });
+          }
+        }
+      }
     },
 
     select: (side, path, mode) => {

@@ -430,6 +430,7 @@ shown below the panel for the final state of the burst.
 - default terminal open mode
 - copy selection to clipboard automatically (off by default; the whole app, not
   from anything editable: see [Terminal UX](terminal-ux.md#copy-and-paste))
+- Files: show the Size column (on by default; see [Files (SFTP)](sftp.md))
 - Git Sync repository settings
 
 ### About

@@ -45,6 +45,7 @@ const defaults: AppSettings = {
   files_show_hidden: true,
   files_sort: "name",
   files_sort_descending: false,
+  files_show_size: true,
   highlight_rules: [],
   highlight_timestamps: true,
 };
@@ -160,6 +161,16 @@ describe("SettingsPanel", () => {
     expect(toggle).toHaveAttribute("aria-checked", "true");
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
     expect(onSave.mock.calls[0][0].auto_copy_selection).toBe(true);
+  });
+
+  it("turns the Files view's Size column off", async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    render(<SettingsPanel settings={defaults} onSave={onSave} />);
+    const toggle = screen.getByRole("switch", { name: /show the size column/i });
+    expect(toggle).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(toggle);
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onSave.mock.calls[0][0].files_show_size).toBe(false);
   });
 
   /*

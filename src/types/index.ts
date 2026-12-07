@@ -367,6 +367,8 @@ export interface AppSettings {
   files_sort: FilesSort;
   /** Files view: largest, newest or last name first. */
   files_sort_descending: boolean;
+  /** Files view: show the Size column. */
+  files_show_size: boolean;
   /** Words coloured in terminal output; the first rule that matches wins. */
   highlight_rules: HighlightRule[];
   /** Colour dates and times in terminal output. */
@@ -736,6 +738,14 @@ export interface SftpSessionInfo {
   session_id: string;
   start_path: string;
   label: string;
+}
+
+/** What a folder holds: its files' bytes, links not followed. */
+export interface FolderSize {
+  bytes: number;
+  files: number;
+  /** Folders inside that could not be read, so `bytes` is a lower bound. */
+  unreadable: number;
 }
 
 /**

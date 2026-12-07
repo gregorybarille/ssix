@@ -44,6 +44,7 @@ const settings: AppSettings = {
   files_show_hidden: true,
   files_sort: "name",
   files_sort_descending: false,
+  files_show_size: true,
   highlight_rules: [],
   highlight_timestamps: true,
 };

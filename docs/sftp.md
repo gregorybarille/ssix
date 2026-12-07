@@ -46,6 +46,8 @@ From the keyboard, a pane's list works like a file manager's:
 | Edit | The server pane's **Edit** button or the row menu | See [Edit in place](#edit-in-place) |
 | Sort | Click a column title: Name, Modified or Size; again to reverse | Folders stay first. A row with no size or date goes last either way. Saved, and the same in both panes. The Modified title shows only in a wide window, or while the rows are sorted by it. |
 | Filter | Type in the pane's **Filter** box | Shows the names that contain the text, in any case. Escape clears it, Down moves into the rows. Each pane has its own. It clears when another folder is opened, and comes back if that folder does not open |
+| Folder size | **Calculate size** in a folder's menu (several folders picked: all of them) | Adds up the files inside, one folder after another; the Size cell shows "…" meanwhile. Links are not followed. A "+" after the total means some folders inside could not be read, so it holds more (the cell's tooltip says how many). Not done for every folder by itself: on a server it walks the whole tree, and the pane waits for it. Opening another folder stops it and forgets the sizes; a refresh keeps them |
+| Size column | Settings › Files › **Show the Size column** | Off hides the sizes and the Size title; **Calculate size** goes with them |
 | Hidden files | The eye button | Shows or hides names that start with a dot (on Windows too: its hidden attribute is not read). Saved, and the same in both panes |
 | Open a shell | **Open shell here** in the header | A new terminal tab on the server, at the folder on screen. See [Shell integration](terminal-ux.md#shell-integration), which also opens this view at a shell's folder |
 

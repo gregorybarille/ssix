@@ -8,6 +8,11 @@ every commit since the release before it.
 
 ### Added
 
+- **Files: a folder's size, on request.** **Calculate size** in a folder's menu
+  adds up the files inside and shows the total in its Size cell, with a "+" when
+  some folders inside could not be read. Settings › Files can hide the Size
+  column.
+
 - **Retry a failed transfer, and choose what to do with a name already taken.**
   A failed transfer in the Files view has a **Retry** button, and a file a
   lost connection cut short carries on from where it stopped when its source

@@ -21,7 +21,8 @@ use std::cell::Cell;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
-use std::sync::LazyLock;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, LazyLock};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 #[cfg(test)]
@@ -303,6 +304,145 @@ pub async fn sftp_chmod(target: PaneTarget, path: String, mode: u32) -> Result<(
         }
     })
     .await
+}
+
+/// What a folder holds: the bytes of its files, links not followed.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[cfg_attr(test, derive(TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+pub struct FolderSize {
+    #[cfg_attr(test, ts(type = "number"))]
+    pub bytes: u64,
+    #[cfg_attr(test, ts(type = "number"))]
+    pub files: u64,
+    /// Folders inside it that could not be read, so `bytes` is a lower bound.
+    #[cfg_attr(test, ts(type = "number"))]
+    pub unreadable: u64,
+}
+
+/// The stop flag of each side's size walks: `sftp_cancel_sizes` raises it,
+/// and a walk asked for after that gets a fresh one.
+static SIZE_WALKS: LazyLock<DashMap<String, Arc<AtomicBool>>> = LazyLock::new(DashMap::new);
+
+const SIZE_CANCELLED: &str = "Cancelled";
+
+fn size_walk_key(target: &PaneTarget) -> String {
+    match target {
+        PaneTarget::Local => String::new(),
+        PaneTarget::Remote { session_id } => session_id.clone(),
+    }
+}
+
+/// Add up a folder's files. A server's folders are walked one at a time on the
+/// session's own thread, so its pane waits for this: the Files view cancels it
+/// when another folder is asked for.
+#[tauri::command]
+pub async fn sftp_folder_size(target: PaneTarget, path: String) -> Result<FolderSize, String> {
+    let cancel = SIZE_WALKS
+        .entry(size_walk_key(&target))
+        .or_insert_with(|| Arc::new(AtomicBool::new(false)))
+        .clone();
+    blocking(move || match target {
+        PaneTarget::Remote { session_id } => with_browser(&session_id, move |b| {
+            check_remote_path(&path)?;
+            let mut size = FolderSize::default();
+            size_remote(&b.sftp, &path, &mut size, &cancel, 0)?;
+            Ok(size)
+        }),
+        PaneTarget::Local => {
+            check_local_path(&path)?;
+            let mut size = FolderSize::default();
+            size_local(Path::new(&path), &mut size, &cancel, 0)?;
+            Ok(size)
+        }
+    })
+    .await
+}
+
+/// Stop the size walks of a side, those running and those waiting their turn.
+#[tauri::command]
+pub fn sftp_cancel_sizes(target: PaneTarget) {
+    if let Some((_, cancel)) = SIZE_WALKS.remove(&size_walk_key(&target)) {
+        cancel.store(true, Ordering::SeqCst);
+    }
+}
+
+fn size_local(dir: &Path, size: &mut FolderSize, cancel: &AtomicBool, depth: usize) -> Result<(), String> {
+    if cancel.load(Ordering::SeqCst) {
+        return Err(SIZE_CANCELLED.to_string());
+    }
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) if depth <= MAX_DEPTH => entries,
+        // Only the folder asked about must be readable; one inside counts as unread.
+        Err(e) if depth == 0 => return Err(format!("Could not read {}: {}", dir.display(), e)),
+        _ => {
+            size.unreadable += 1;
+            return Ok(());
+        }
+    };
+    for entry in entries {
+        let Ok(entry) = entry else {
+            size.unreadable += 1;
+            continue;
+        };
+        // `DirEntry::metadata` describes a symlink itself, so none is followed.
+        match entry.metadata() {
+            Ok(meta) if meta.is_dir() => size_local(&entry.path(), size, cancel, depth + 1)?,
+            Ok(meta) if meta.is_file() => {
+                size.bytes += meta.len();
+                size.files += 1;
+            }
+            Ok(_) => {}
+            Err(_) => size.unreadable += 1,
+        }
+    }
+    Ok(())
+}
+
+fn size_remote(
+    sftp: &Sftp,
+    dir: &str,
+    size: &mut FolderSize,
+    cancel: &AtomicBool,
+    depth: usize,
+) -> Result<(), String> {
+    if cancel.load(Ordering::SeqCst) {
+        return Err(SIZE_CANCELLED.to_string());
+    }
+    if depth > MAX_DEPTH {
+        size.unreadable += 1;
+        return Ok(());
+    }
+    let entries = match read_remote_dir(sftp, dir) {
+        Ok(entries) => entries,
+        // A lost connection is never passed over (see `transport_failed`).
+        Err(e) if depth == 0 || transport_failed(&e) => return Err(call_error("Could not read", dir, &e)),
+        Err(_) => {
+            size.unreadable += 1;
+            return Ok(());
+        }
+    };
+    for (name, stat) in entries {
+        let Some(name) = name.to_str().filter(|n| validate_name(n).is_ok()) else {
+            size.unreadable += 1;
+            continue;
+        };
+        let child = join_remote(dir, name);
+        if stat.is_dir() {
+            // As in `delete_remote_tree`: a server may describe a link by its
+            // target in a listing, and following one could loop.
+            match sftp.lstat(Path::new(&child)) {
+                Ok(own) if own.is_dir() => size_remote(sftp, &child, size, cancel, depth + 1)?,
+                Ok(_) => {}
+                Err(e) if transport_failed(&e) => return Err(call_error("Could not read", &child, &e)),
+                Err(_) => size.unreadable += 1,
+            }
+        } else if stat.is_file() {
+            size.bytes += stat.size.unwrap_or(0);
+            size.files += 1;
+        }
+    }
+    Ok(())
 }
 
 /// `chmod` takes the permission bits and nothing else.
@@ -948,6 +1088,59 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn a_folder_size_adds_up_files_inside_without_following_links() {
+        use tauri::async_runtime::block_on;
+        let dir = TempDir::new("size");
+        fs::create_dir_all(dir.0.join("a/b")).unwrap();
+        fs::write(dir.0.join("one.txt"), "12345").unwrap();
+        fs::write(dir.0.join("a/b/two.txt"), "123").unwrap();
+        let outside = TempDir::new("size-outside");
+        fs::write(outside.0.join("big.bin"), vec![0u8; 4096]).unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&outside.0, dir.0.join("link")).unwrap();
+        let size = || block_on(sftp_folder_size(PaneTarget::Local, dir.0.to_str().unwrap().to_string()));
+        assert_eq!(
+            size().unwrap(),
+            FolderSize { bytes: 8, files: 2, unreadable: 0 }
+        );
+        // The folder asked about must exist; nothing is counted otherwise.
+        let err = block_on(sftp_folder_size(PaneTarget::Local, dir.path("missing"))).unwrap_err();
+        assert!(err.contains("Could not read"), "{}", err);
+        // A folder inside that cannot be read leaves the total a lower bound.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let locked = dir.0.join("a/b");
+            fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+            let readable = fs::read_dir(&locked).is_ok(); // root reads it anyway
+            let got = size();
+            fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+            if !readable {
+                assert_eq!(got.unwrap(), FolderSize { bytes: 5, files: 1, unreadable: 1 });
+            }
+        }
+    }
+
+    #[test]
+    fn cancelling_stops_size_walks_and_a_later_one_runs() {
+        use tauri::async_runtime::block_on;
+        let dir = TempDir::new("size-cancel");
+        fs::write(dir.0.join("f"), "x").unwrap();
+        let key = size_walk_key(&PaneTarget::Local);
+        let cancel = SIZE_WALKS
+            .entry(key.clone())
+            .or_insert_with(|| Arc::new(AtomicBool::new(false)))
+            .clone();
+        sftp_cancel_sizes(PaneTarget::Local);
+        assert!(cancel.load(Ordering::SeqCst));
+        let mut size = FolderSize::default();
+        let err = size_local(&dir.0, &mut size, &cancel, 0).unwrap_err();
+        assert_eq!(err, SIZE_CANCELLED);
+        let size = block_on(sftp_folder_size(PaneTarget::Local, dir.0.to_str().unwrap().to_string())).unwrap();
+        assert_eq!(size.files, 1);
     }
 
     fn names(listing: &FileListing) -> Vec<&str> {

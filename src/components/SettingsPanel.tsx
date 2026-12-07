@@ -11,6 +11,7 @@ import { BackupsSection } from "./settings/BackupsSection";
 import { GitSyncSection } from "./settings/GitSyncSection";
 import { SecuritySection } from "./settings/SecuritySection";
 import { SessionSection } from "./settings/SessionSection";
+import { FilesSection } from "./settings/FilesSection";
 import { TerminalSection } from "./settings/TerminalSection";
 import type { SettingsSectionProps } from "./settings/section";
 
@@ -205,6 +206,8 @@ export function SettingsPanel({ settings, onSave, onPreview }: SettingsPanelProp
       <TerminalSection {...section} />
 
       <SessionSection {...section} />
+
+      <FilesSection {...section} />
 
       <Separator />
 

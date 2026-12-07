@@ -50,6 +50,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   files_show_hidden: true,
   files_sort: "name",
   files_sort_descending: false,
+  files_show_size: true,
   highlight_rules: DEFAULT_HIGHLIGHT_RULES,
   highlight_timestamps: true,
 };

@@ -99,6 +99,10 @@ files_sort: string,
  */
 files_sort_descending: boolean, 
 /**
+ * Files view: show the Size column.
+ */
+files_show_size: boolean, 
+/**
  * Words coloured in terminal output, in order: the first rule that
  * matches a word wins. Display only: what is sent and logged is unchanged.
  * Missing from a file written before the setting existed: the defaults.
