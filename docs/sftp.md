@@ -117,7 +117,10 @@ new ones finish; failed and cancelled ones stay until you dismiss or clear them.
   that failed before it looked at the target's name, on a refused connection
   say, asks again on a retry if that name is taken. Only the app's
   own run remembers what can be resumed: after a restart a retry starts over. A
-  cancelled copy cannot be resumed. An upload's kept temporary file stays on the
+  cancelled copy cannot be resumed, and neither can one whose temporary file
+  is read-only, which cannot be opened again: a new file copied from a
+  read-only one, or a download over a read-only file. It is copied
+  from the start. An upload's kept temporary file stays on the
   server until a retry finishes it; one never retried has to be deleted by hand
   (show hidden files to see it). The SCP dialog does not resume.
 - **A downloaded file is flushed to disk before it takes its name**, and each

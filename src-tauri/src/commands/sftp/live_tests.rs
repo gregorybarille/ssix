@@ -1405,6 +1405,41 @@ fn live_sftp_a_failed_upload_goes_on_from_where_it_stopped() {
     });
 }
 
+/// A read-only source gives a temporary file the server will not open again
+/// to go on with: the retry starts over rather than fail on it.
+#[cfg(unix)]
+#[test]
+#[ignore]
+fn live_sftp_a_read_only_upload_cut_short_starts_over_on_retry() {
+    use std::os::unix::fs::PermissionsExt;
+    with_connection(|id| {
+        let dir = RemoteDir::new(id);
+        let local = TempDir::new("live-resume-read-only");
+        let source = local.0.join("big.bin");
+        let payload = patterned(&source, 24 * 1024 * 1024);
+        fs::set_permissions(&source, fs::Permissions::from_mode(0o444)).unwrap();
+        let input = || TransferInput {
+            connection_id: id.to_string(),
+            direction: TransferDirection::Upload,
+            source: source.to_str().unwrap().to_string(),
+            target_dir: dir.path.clone(),
+            on_conflict: OnConflict::Ask,
+        };
+
+        let last = cut_after_a_megabyte(id, input());
+        assert!(matches!(last, TransferEvent::Failed { .. }), "{:?}", last);
+        let part = the_part_file(&remote_names(id, &dir.path));
+        let left = remote_size(id, &dir.child(&part));
+        let (last, start) = transfer_noting_start(input());
+        let (bytes, files, _) = assert_done(last);
+        assert_eq!((bytes, files), (payload.len() as u64, 1));
+        assert_ne!(start, left, "a read-only cut copy is not gone on with");
+        assert_eq!(remote_names(id, &dir.path), ["big.bin"]);
+        let remote = sh(id, &format!("sha256sum {}", dir.child("big.bin")));
+        assert!(remote.starts_with(&format!("{:x}", Sha256::digest(&payload))));
+    });
+}
+
 #[test]
 #[ignore]
 fn live_sftp_a_failed_download_goes_on_from_where_it_stopped() {

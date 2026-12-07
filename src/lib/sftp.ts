@@ -45,7 +45,8 @@ const modifiedFormat = new Intl.DateTimeFormat(undefined, {
 });
 
 export function formatModified(seconds: number | null): string {
-  return seconds === null ? "" : modifiedFormat.format(seconds * 1000);
+  // Past what a Date can hold (±8.64e15 ms), `format` throws.
+  return seconds === null || Math.abs(seconds) > 8.64e12 ? "" : modifiedFormat.format(seconds * 1000);
 }
 
 /** A mode typed in octal (`644`, `0755`), or null if it is not one. */
