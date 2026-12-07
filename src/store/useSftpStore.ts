@@ -446,8 +446,10 @@ export const useSftpStore = create<SftpState>((set, get) => {
         // A server dialog holds paths from the session this one replaces.
         dialog: localDialog(),
         changeError: null,
-        // Reconnecting to the same folder keeps the rows until the new ones arrive.
-        remote: path ? { ...get().remote, error: null } : emptyPane(),
+        // Reconnecting to the same server keeps the rows until the new ones arrive;
+        // another server's rows would be acted on with its names.
+        remote:
+          path && connectionId === get().connectionId ? { ...get().remote, error: null } : emptyPane(),
       });
       try {
         const info = await invoke<SftpSessionInfo>("sftp_connect", { connectionId });
@@ -793,10 +795,18 @@ export const useSftpStore = create<SftpState>((set, get) => {
   };
 });
 
-/** The Browse-files row action: show a connection's files in the Files view. */
-export function browseFiles(connection: Connection): void {
-  const { connectionId, sessionId, connecting, connect } = useSftpStore.getState();
-  const alreadyOpen = connectionId === connection.id && (sessionId !== null || connecting);
-  if (!alreadyOpen) void connect(connection.id);
+/**
+ * The Browse-files action: show a connection's files in the Files view, at
+ * `path` when given (the folder a shell reported), else where it starts.
+ */
+export function browseFiles(connection: Connection, path?: string): void {
+  const { connectionId, sessionId, connecting, connect, navigate } = useSftpStore.getState();
+  const same = connectionId === connection.id;
+  if (same && sessionId !== null) {
+    if (path) void navigate("remote", path);
+  } else if (!same || !connecting) {
+    // While that same server is still connecting, a second login would replace the first.
+    void connect(connection.id, path);
+  }
   useViewStore.getState().setView("files");
 }

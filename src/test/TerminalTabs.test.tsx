@@ -6,6 +6,8 @@ import {
   TerminalSession,
   TerminalTab,
 } from "@/components/TerminalTabs";
+import { useTerminalsStore } from "@/store/useTerminalsStore";
+import { shellMarks, type ShellMarks } from "@/lib/shellMarks";
 import { Connection } from "@/types";
 
 const { browseFiles } = vi.hoisted(() => ({ browseFiles: vi.fn() }));
@@ -470,6 +472,28 @@ describe("TerminalTabs", () => {
       ).toBeInTheDocument();
     });
 
+    describe("a long command that finished", () => {
+      const finishedTabs = (): TerminalTab[] => [
+        tab("t1", [{ sessionId: "s1", connectionName: "web" }]),
+        tab("t2", [{ sessionId: "s2", connectionName: "db", commandFinished: true }]),
+      ];
+      const marks = () => screen.queryAllByTestId("terminal-tab-command-finished");
+
+      it("marks its tab while another tab or view is on screen, and is cleared once it shows", () => {
+        useTerminalsStore.setState({ tabs: finishedTabs(), activeTabId: "t1" });
+        const { rerender } = render(<TerminalTabs {...defaultProps} tabs={finishedTabs()} activeTabId="t1" />);
+        expect(marks()).toHaveLength(1);
+        expect(screen.getByRole("tab", { name: /^Terminal db/ }).getAttribute("aria-label")).toContain(
+          "command finished",
+        );
+        // Its tab, but behind another view: not seen yet.
+        rerender(<TerminalTabs {...defaultProps} tabs={finishedTabs()} activeTabId="t2" hidden />);
+        expect(useTerminalsStore.getState().tabs[1].panes[0].commandFinished).toBe(true);
+        rerender(<TerminalTabs {...defaultProps} tabs={finishedTabs()} activeTabId="t2" />);
+        expect(useTerminalsStore.getState().tabs[1].panes[0].commandFinished).toBeUndefined();
+      });
+    });
+
     describe("Browse files", () => {
       const pane = (sessionId: string, connection?: Connection): TerminalSession => ({
         sessionId,
@@ -486,16 +510,30 @@ describe("TerminalTabs", () => {
       it("opens the tab's server in the Files view", async () => {
         openMenu([pane("s1", mockConn)]);
         await userEvent.click(screen.getByRole("menuitem", { name: "Browse files" }));
-        expect(browseFiles).toHaveBeenCalledExactlyOnceWith(mockConn);
+        expect(browseFiles).toHaveBeenCalledExactlyOnceWith(mockConn, undefined);
       });
 
       it("names each server on a split between two", async () => {
         openMenu([pane("s1", mockConn), pane("s2", other)]);
         expect(screen.queryByRole("menuitem", { name: "Browse files" })).toBeNull();
         await userEvent.click(screen.getByRole("menuitem", { name: "Browse files on db-server" }));
-        expect(browseFiles).toHaveBeenCalledExactlyOnceWith(other);
+        expect(browseFiles).toHaveBeenCalledExactlyOnceWith(other, undefined);
         fireEvent.contextMenu(screen.getByRole("tab"));
         expect(screen.getByRole("menuitem", { name: "Browse files on prod-server" })).toBeInTheDocument();
+      });
+
+      it("opens at the folder the tab's shell reported, the first pane's on a split of one server", async () => {
+        const reported = (sessionId: string, folder: string) =>
+          shellMarks.set(sessionId, { folder, prompts: [] } as unknown as ShellMarks);
+        reported("s1", "/var/log");
+        reported("s2", "/etc");
+        try {
+          openMenu([pane("s1", mockConn), pane("s2", mockConn)]);
+          await userEvent.click(screen.getByRole("menuitem", { name: "Browse files" }));
+          expect(browseFiles).toHaveBeenCalledExactlyOnceWith(mockConn, "/var/log");
+        } finally {
+          shellMarks.clear();
+        }
       });
 
       it("offers one item when both panes of a split are the same server", () => {

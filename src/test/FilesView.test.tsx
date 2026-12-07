@@ -5,6 +5,7 @@ import { invoke } from "@/lib/tauri";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { useSettingsStore } from "@/store/useSettingsStore";
 import { useSftpStore } from "@/store/useSftpStore";
+import { useTerminalsStore } from "@/store/useTerminalsStore";
 import type { Connection, FileEntry, FileListing, PaneTarget } from "@/types";
 import { renderInPanel } from "./panel";
 import { withPointerCoordinates } from "./pointerEvents";
@@ -213,6 +214,28 @@ describe("FilesView", () => {
       { host: "web", port: 22, fingerprint: "SHA256:new" },
     ]);
     expect(screen.queryByTestId("files-connect-error")).not.toBeInTheDocument();
+  });
+
+  it("opens a shell in a new tab at the folder on screen, once connected", async () => {
+    const connect = vi.spyOn(useTerminalsStore.getState(), "connect").mockResolvedValue();
+    await show({ connect: false });
+    expect(screen.getByTestId("files-open-shell")).toBeDisabled();
+    await act(() => useSftpStore.getState().connect("c1"));
+    await waitFor(() => expect(screen.getByTestId("files-open-shell")).toBeEnabled());
+    fireEvent.click(screen.getByTestId("files-open-shell"));
+    expect(connect).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: "c1" }),
+      { mode: "tab", remotePath: "/home/me" },
+    );
+  });
+
+  it("does not open a shell at a folder whose name the shell's cd cannot take", async () => {
+    await show();
+    await act(() => useSftpStore.getState().navigate("remote", "/tmp/a\nb"));
+    await waitFor(() => expect(screen.getByTestId("files-open-shell")).toBeDisabled());
+    expect(screen.getByTestId("files-open-shell-refused")).toHaveTextContent(
+      "No shell here: the folder name holds a control character",
+    );
   });
 
   it("disconnects from the header", async () => {

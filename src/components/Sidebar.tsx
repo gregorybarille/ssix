@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, EyeOff, KeyRound, RotateCcw } from "lucide-react";
+import { ArrowDown, ArrowUp, CircleCheck, EyeOff, KeyRound, RotateCcw } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { errorMessage } from "@/lib/errors";
 import { log as appLog } from "@/lib/log";
@@ -26,6 +26,7 @@ import { DragChip } from "@/components/ui/drag-chip";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useAuthPromptStore } from "@/store/useAuthPromptStore";
 import { useSettingsStore } from "@/store/useSettingsStore";
+import { useTerminalsStore } from "@/store/useTerminalsStore";
 
 interface SidebarProps {
   active: NavItem;
@@ -56,6 +57,7 @@ function NavButton({
   badge,
   dot,
   waiting,
+  finished,
   testId,
   buttonRef,
   onPointerDown,
@@ -74,6 +76,8 @@ function NavButton({
   dot?: boolean;
   /** What is waiting for the user behind this button, in words. */
   waiting?: string;
+  /** Something the user started ended behind this button, in words. */
+  finished?: string;
   testId?: string;
   buttonRef?: (element: HTMLButtonElement | null) => void;
   onPointerDown?: (event: React.PointerEvent) => void;
@@ -99,6 +103,7 @@ function NavButton({
     badge !== undefined && badge > 0 ? `${badge} active` : null,
     dot ? "pending changes" : null,
     waiting ?? null,
+    finished ?? null,
   ]
     .filter(Boolean)
     .join(", ");
@@ -165,6 +170,15 @@ function NavButton({
               <KeyRound className="h-2.5 w-2.5" />
             </span>
           )}
+          {finished && (
+            <span
+              className="absolute -bottom-0.5 -left-0.5 rounded-full p-0.5 bg-primary text-primary-foreground"
+              aria-hidden="true"
+              data-testid={testId ? `${testId}-finished` : undefined}
+            >
+              <CircleCheck className="h-2.5 w-2.5" />
+            </span>
+          )}
         </button>
       </TooltipTrigger>
       <TooltipContent side="right" data-testid={testId ? `${testId}-tooltip` : undefined}>
@@ -193,6 +207,9 @@ export function Sidebar({
   onSettingsSaved,
 }: SidebarProps) {
   const promptWaiting = useAuthPromptStore((state) => Object.keys(state.prompts).length > 0);
+  const commandFinished = useTerminalsStore((state) =>
+    state.tabs.some((tab) => tab.panes.some((pane) => pane.commandFinished)),
+  );
   const storedTop = useSettingsStore((state) => state.settings.sidebar_top);
   const storedBottom = useSettingsStore((state) => state.settings.sidebar_bottom);
   const hidden = useSettingsStore((state) => state.settings.sidebar_hidden);
@@ -212,6 +229,9 @@ export function Sidebar({
   const dots: Partial<Record<NavItem, boolean>> = { git_sync: gitPending };
   const waiting: Partial<Record<NavItem, string>> = {
     terminals: promptWaiting ? "login prompt waiting" : undefined,
+  };
+  const finished: Partial<Record<NavItem, string>> = {
+    terminals: commandFinished ? "command finished" : undefined,
   };
 
   const [announcement, setAnnouncement] = useState("");
@@ -397,6 +417,7 @@ export function Sidebar({
       badge={badges[view.id]}
       dot={dots[view.id]}
       waiting={waiting[view.id]}
+      finished={finished[view.id]}
       testId={testIdOf(view.id)}
       {...(movable && {
         buttonRef: (element: HTMLButtonElement | null) => {

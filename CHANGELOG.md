@@ -8,6 +8,14 @@ every commit since the release before it.
 
 ### Added
 
+- **Shell integration.** A shell set up with the one line given in
+  docs/terminal-ux.md for bash or zsh reports its folder and its prompts:
+  **Browse files** in a tab's menu then opens at the shell's folder,
+  `Mod+Shift+Up` and `Mod+Shift+Down` jump between prompts, and a command of
+  10 seconds or more that ends off screen marks its tab and the Terminals
+  button. **Open shell here** in the Files view opens a terminal at the
+  folder on screen, with any shell.
+
 - **Type into many tabs at once.** Broadcast input now works on a group of tabs,
   not only the two panes of a split: **Broadcast** in the tab bar puts the tab on
   screen in the group, and a tab's right-click menu broadcasts in all tabs, in the

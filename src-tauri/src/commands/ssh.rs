@@ -92,6 +92,27 @@ pub(crate) fn find_connection(
     Ok((data, conn))
 }
 
+/// `find_connection`, with the folder a shell opened from the Files view starts
+/// in instead of the connection's own. The folder goes through
+/// `build_startup_command`, which quotes it; a line break in it would end that
+/// command line early, so it is refused.
+fn find_shell_connection(
+    connection_id: &str,
+    folder: Option<&str>,
+) -> Result<(crate::models::AppData, Connection), String> {
+    let (data, mut conn) = find_connection(connection_id)?;
+    if let Some(folder) = folder {
+        if folder.chars().any(char::is_control) {
+            return Err(
+                "A folder whose name holds a control character cannot be opened in a shell"
+                    .to_string(),
+            );
+        }
+        conn.remote_path = Some(folder.to_string());
+    }
+    Ok((data, conn))
+}
+
 /// The endpoint of a direct connection, through its proxy command if any.
 fn direct_target(data: &AppData, conn: &Connection) -> Result<Endpoint, String> {
     let cred_id = conn
@@ -237,11 +258,12 @@ fn reconnect_policy(conn: &Connection, settings: &AppSettings) -> ReconnectPolic
 /// for this attempt, and `cancelled` ends it.
 fn reopen_shell(
     connection_id: &str,
+    folder: Option<&str>,
     cancelled: std::sync::Arc<std::sync::atomic::AtomicBool>,
     output: &Channel<InvokeResponseBody>,
 ) -> Result<OpenShell, String> {
     let _prompts = PromptScope::enter(output, Some(cancelled.clone()));
-    let (data, conn) = find_connection(connection_id)?;
+    let (data, conn) = find_shell_connection(connection_id, folder)?;
     let opts = ShellOptions {
         cancelled: Some(cancelled),
         ..shell_options(&conn, &data.settings)
@@ -262,6 +284,7 @@ fn reopen_shell(
 /// What a shell session of `conn` does beyond its first connection.
 fn shell_resilience(
     conn: &Connection,
+    folder: Option<String>,
     settings: &AppSettings,
     session_id: &str,
     output: Channel<InvokeResponseBody>,
@@ -273,7 +296,10 @@ fn shell_resilience(
             Ok((data, conn)) => reconnect_policy(&conn, &data.settings),
             Err(_) => fallback,
         }),
-        reopen: std::sync::Arc::new(move |cancelled| reopen_shell(&reopen_id, cancelled, &output)),
+        // A shell opened at a folder comes back there.
+        reopen: std::sync::Arc::new(move |cancelled| {
+            reopen_shell(&reopen_id, folder.as_deref(), cancelled, &output)
+        }),
         log: SessionLogPlan::resolve(conn, settings, session_id),
     }
 }
@@ -289,6 +315,7 @@ fn shell_resilience(
 pub async fn ssh_connect(
     app: tauri::AppHandle,
     connection_id: String,
+    remote_path: Option<String>,
     on_output: Channel<InvokeResponseBody>,
 ) -> Result<String, String> {
     let session_id = uuid::Uuid::new_v4().to_string();
@@ -299,9 +326,10 @@ pub async fn ssh_connect(
     // its worker thread starts, so nothing is inserted here. The data is read
     // in here too: loading waits for the data lock.
     blocking(move || {
-        let (data, conn) = find_connection(&connection_id)?;
+        let (data, conn) = find_shell_connection(&connection_id, remote_path.as_deref())?;
         let opts = shell_options(&conn, &data.settings);
-        let resilience = shell_resilience(&conn, &data.settings, &id, on_output.clone());
+        let resilience =
+            shell_resilience(&conn, remote_path, &data.settings, &id, on_output.clone());
         let ctx = SessionContext {
             app,
             session_id: id,
@@ -600,10 +628,64 @@ mod tests {
     }
 
     #[test]
+    fn a_shell_opened_at_a_folder_starts_there_and_refuses_a_control_character() {
+        crate::storage::test_support::with_isolated_data_dir(|| {
+            let mut conn = direct();
+            conn.remote_path = Some("/srv/saved".to_string());
+            conn.login_command = Some("tmux".to_string());
+            let id = conn.id.clone();
+            crate::storage::with_data_mut(|data| {
+                data.connections.push(conn);
+                Ok(())
+            })
+            .unwrap();
+            let start = |folder: Option<&str>| {
+                let (data, conn) = find_shell_connection(&id, folder)?;
+                Ok::<_, String>(shell_options(&conn, &data.settings).startup_command)
+            };
+            assert_eq!(
+                start(None).unwrap().as_deref(),
+                Some("cd '/srv/saved' && tmux")
+            );
+            assert_eq!(
+                start(Some("/var/log/it's here")).unwrap().as_deref(),
+                Some("cd '/var/log/it'\\''s here' && tmux")
+            );
+            assert!(start(Some("/tmp/a\nrm -rf ~")).is_err());
+            assert!(start(Some("/tmp/\u{1b}[2J")).is_err());
+        });
+    }
+
+    #[test]
+    fn a_reconnect_goes_back_to_the_folder_the_shell_was_opened_at() {
+        crate::storage::test_support::with_isolated_data_dir(|| {
+            let conn = direct();
+            crate::storage::with_data_mut(|data| {
+                data.connections.push(conn.clone());
+                Ok(())
+            })
+            .unwrap();
+            let settings = AppSettings::default();
+            // Only the folder check refuses this one, so its message shows the folder reached the reopen.
+            let resilience = shell_resilience(
+                &conn,
+                Some("/tmp/\u{7}".to_string()),
+                &settings,
+                "s1",
+                Channel::new(|_| Ok(())),
+            );
+            match (resilience.reopen)(Default::default()) {
+                Err(error) => assert!(error.contains("control character"), "{error}"),
+                Ok(_) => panic!("reopened"),
+            }
+        });
+    }
+
+    #[test]
     fn a_deleted_connection_is_not_reopened() {
         crate::storage::test_support::with_isolated_data_dir(|| {
             let output = Channel::new(|_| Ok(()));
-            let error = reopen_shell("gone", Default::default(), &output)
+            let error = reopen_shell("gone", None, Default::default(), &output)
                 .err()
                 .unwrap();
             assert_eq!(error, "Connection not found");
@@ -718,9 +800,10 @@ mod live {
                     auth_prompt::answer(&prompt_id, vec![answer]).unwrap();
                 });
             });
-            let shell = std::thread::spawn(move || reopen_shell(&id, Default::default(), &output))
-                .join()
-                .unwrap();
+            let shell =
+                std::thread::spawn(move || reopen_shell(&id, None, Default::default(), &output))
+                    .join()
+                    .unwrap();
             assert!(shell.is_ok(), "{:?}", shell.err());
             assert_eq!(kinds(&events), ["auth_prompt", "auth_prompt_closed"]);
         });
@@ -740,7 +823,7 @@ mod live {
             let flag = cancelled.clone();
             let (output, events) = pane(move |_| flag.store(true, Ordering::SeqCst));
             let started = Instant::now();
-            let error = std::thread::spawn(move || reopen_shell(&id, cancelled, &output))
+            let error = std::thread::spawn(move || reopen_shell(&id, None, cancelled, &output))
                 .join()
                 .unwrap()
                 .err()
@@ -764,12 +847,13 @@ mod live {
             let id = save_connection(host, port, username);
             let (output, _) = pane(|prompt_id| auth_prompt::cancel(&prompt_id));
             let cancel_id = id.clone();
-            let error =
-                std::thread::spawn(move || reopen_shell(&cancel_id, Default::default(), &output))
-                    .join()
-                    .unwrap()
-                    .err()
-                    .expect("cancelled");
+            let error = std::thread::spawn(move || {
+                reopen_shell(&cancel_id, None, Default::default(), &output)
+            })
+            .join()
+            .unwrap()
+            .err()
+            .expect("cancelled");
             assert_eq!(error, auth_prompt::CANCELLED);
 
             let (output, _) = pane(|prompt_id| {
@@ -777,11 +861,12 @@ mod live {
                     auth_prompt::answer(&prompt_id, vec!["wrong".to_string()]).unwrap();
                 });
             });
-            let error = std::thread::spawn(move || reopen_shell(&id, Default::default(), &output))
-                .join()
-                .unwrap()
-                .err()
-                .expect("refused");
+            let error =
+                std::thread::spawn(move || reopen_shell(&id, None, Default::default(), &output))
+                    .join()
+                    .unwrap()
+                    .err()
+                    .expect("refused");
             assert!(error.to_lowercase().contains("auth"), "{error}");
             assert!(!is_retryable_connect_error(&error), "{error}");
         });

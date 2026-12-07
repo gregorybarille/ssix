@@ -13,6 +13,7 @@ import {
   SplitSquareVertical,
   ChevronDown,
   FolderOpen,
+  CircleCheck,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useLatestCallback } from "@/hooks/useLatestCallback";
@@ -27,6 +28,7 @@ import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { BroadcastToggle } from "./terminal/BroadcastToggle";
 import { TerminalLinkConfirm } from "./terminal/TerminalLinkConfirm";
 import { TerminalPaneOverlays } from "./terminal/TerminalPaneOverlays";
+import { shellFolder } from "@/lib/shellMarks";
 import { browseFiles } from "@/store/useSftpStore";
 import { Group, Panel, Separator as PanelSeparator } from "react-resizable-panels";
 import {
@@ -56,6 +58,10 @@ export interface TerminalSession {
   ended?: boolean;
   /** The originating Connection, kept so Retry / Edit can reuse it. */
   connection?: Connection;
+  /** The folder it was opened at from the Files view, instead of the connection's own; a retry keeps it. */
+  remotePath?: string;
+  /** A long command ended while the pane was not on screen; cleared when it is. */
+  commandFinished?: boolean;
 }
 
 export type SplitMode = "single" | "horizontal" | "vertical";
@@ -292,15 +298,19 @@ export function TerminalTabs({
     if (!tab) return [];
     const otherTabs = tabs.filter((t) => t.id !== tabId);
     const tabsToRight = tabs.slice(idx + 1);
-    // One item per server: a split can hold two, or the same one twice.
-    const servers = tab.panes.flatMap((pane) => (pane.connection ? [pane.connection] : []));
-    const distinct = servers.filter(
-      (connection, i) => servers.findIndex((c) => c.id === connection.id) === i,
+    // One item per server: a split can hold two, or the same one twice. At
+    // the folder its shell reported, when it did (the first pane's, for two).
+    const servers = tab.panes.flatMap((pane) =>
+      pane.connection ? [{ connection: pane.connection, folder: shellFolder(pane.sessionId) }] : [],
     );
-    const browseItems: ContextMenuItem[] = distinct.map((connection) => ({
+    const distinct = servers.filter(
+      (server, i) => servers.findIndex((s) => s.connection.id === server.connection.id) === i,
+    );
+    const browseItems: ContextMenuItem[] = distinct.map(({ connection, folder }) => ({
       label: distinct.length > 1 ? `Browse files on ${connection.name}` : "Browse files",
       icon: <FolderOpen className="h-3.5 w-3.5" />,
-      onClick: () => browseFiles(connection),
+      onClick: () => browseFiles(connection, folder),
+      testId: "terminal-tab-browse",
     }));
     return [
       ...browseItems,
@@ -335,6 +345,13 @@ export function TerminalTabs({
       if (hidden || id !== activeTabId) markArrowed(el, false);
     });
   }, [activeTabId, hidden]);
+  // The tab on screen: a command that ended in it has been seen.
+  const activeFinished = !!activeTab?.panes.some((p) => p.commandFinished);
+  React.useEffect(() => {
+    if (!hidden && activeFinished && activeTabId) {
+      useTerminalsStore.getState().clearCommandFinished(activeTabId);
+    }
+  }, [hidden, activeFinished, activeTabId]);
 
   const focusTabAt = (index: number) => {
     const wrapped = (index + tabs.length) % tabs.length;
@@ -426,6 +443,8 @@ export function TerminalTabs({
             ? " — press Delete to close"
             : "";
           const broadcastSuffix = tab.broadcast ? " — broadcasting input" : "";
+          const finished = tab.panes.some((p) => p.commandFinished);
+          const finishedSuffix = finished ? " — command finished" : "";
           return (
             <button
               key={tab.id}
@@ -438,7 +457,7 @@ export function TerminalTabs({
               id={`terminal-tab-${tab.id}`}
               aria-controls={`terminal-panel-${tab.id}`}
               aria-selected={isActive}
-              aria-label={`Terminal ${label}${splitSuffix}${failureSuffix}${promptSuffix}${broadcastSuffix}${closeHintSuffix}`}
+              aria-label={`Terminal ${label}${splitSuffix}${failureSuffix}${promptSuffix}${broadcastSuffix}${finishedSuffix}${closeHintSuffix}`}
               tabIndex={isActive ? 0 : -1}
               className={cn(
                 "group flex items-center gap-1.5 px-3 py-1.5 text-xs cursor-pointer border-r border-border/80 shadow-[inset_-1px_0_0_hsl(var(--border))] shrink-0 max-w-[200px] transition-colors text-left",
@@ -472,6 +491,11 @@ export function TerminalTabs({
               )}
               {tab.broadcast && (
                 <Radio aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-destructive" />
+              )}
+              {finished && (
+                <span title="A long command finished" aria-hidden="true" data-testid="terminal-tab-command-finished">
+                  <CircleCheck className="h-3 w-3 shrink-0 text-primary" />
+                </span>
               )}
               <span className="truncate">{label}</span>
               {tab.mode !== "single" && (

@@ -44,6 +44,7 @@ From the keyboard, a pane's list works like a file manager's:
 | Sort | Click a column title: Name, Modified or Size; again to reverse | Folders stay first. A row with no size or date goes last either way. Saved, and the same in both panes. The Modified title shows only in a wide window, or while the rows are sorted by it. |
 | Filter | Type in the pane's **Filter** box | Shows the names that contain the text, in any case. Escape clears it, Down moves into the rows. Each pane has its own. It clears when another folder is opened, and comes back if that folder does not open |
 | Hidden files | The eye button | Shows or hides names that start with a dot (on Windows too: its hidden attribute is not read). Saved, and the same in both panes |
+| Open a shell | **Open shell here** in the header | A new terminal tab on the server, at the folder on screen. See [Shell integration](terminal-ux.md#shell-integration), which also opens this view at a shell's folder |
 
 Rows that the filter or the hidden-files button leave out are never part of a
 selection: they are unpicked when they go, so no action reaches a row you cannot
