@@ -19,6 +19,7 @@
 > - `docs/ssh-config-import.md` — import from `~/.ssh/config`: mapping, skips and dedupe
 > - `docs/terminal-ux.md` — find, links, broadcast input, highlighted words, per-connection look, terminals off screen
 > - `docs/troubleshooting.md` — common failure modes and fixes
+> - `docs/windows.md` — more panes in a tab (layout tree), and the design of detached windows
 
 ## Build & Test
 

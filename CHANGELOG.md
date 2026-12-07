@@ -8,6 +8,11 @@ every commit since the release before it.
 
 ### Added
 
+- **More panes in a tab.** Split right and Split down now split the pane you
+  are in, so splits nest, up to 8 panes per tab. `Mod+Alt+Arrow` moves the
+  keyboard to the pane that way, and closing a pane gives its room to the
+  panes beside it. See docs/windows.md.
+
 - **Shell integration.** A shell set up with the one line given in
   docs/terminal-ux.md for bash or zsh reports its folder and its prompts:
   **Browse files** in a tab's menu then opens at the shell's folder,

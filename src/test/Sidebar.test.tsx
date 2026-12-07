@@ -54,7 +54,7 @@ describe("Sidebar", () => {
 
   it("shows from any view that a long command finished, until its tab is seen", () => {
     useTerminalsStore.setState({
-      tabs: [{ id: "t1", mode: "single", panes: [{ sessionId: "s1", connectionName: "web" }] }],
+      tabs: [{ id: "t1", panes: [{ sessionId: "s1", connectionName: "web" }] }],
       activeTabId: "t1",
     });
     render(<Sidebar active="connections" onNavigate={vi.fn()} terminalCount={1} />);

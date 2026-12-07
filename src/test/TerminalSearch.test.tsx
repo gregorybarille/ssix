@@ -76,13 +76,12 @@ beforeEach(() => {
     tabs: [
       {
         id: "t1",
-        mode: "horizontal",
         panes: [
           { sessionId: "s1", connectionName: "a" },
           { sessionId: "s2", connectionName: "b" },
         ],
       },
-      { id: "t2", mode: "single", panes: [{ sessionId: "elsewhere", connectionName: "c" }] },
+      { id: "t2", panes: [{ sessionId: "elsewhere", connectionName: "c" }] },
     ],
     activeTabId: "t1",
   });
@@ -120,7 +119,7 @@ describe("opening the find bar", () => {
 
   it("does nothing when the visible tab has no live terminal", () => {
     useTerminalsStore.setState({
-      tabs: [{ id: "t9", mode: "single", panes: [{ sessionId: "failed", connectionName: "x", error: "no" }] }],
+      tabs: [{ id: "t9", panes: [{ sessionId: "failed", connectionName: "x", error: "no" }] }],
       activeTabId: "t9",
     });
     search().open();

@@ -31,6 +31,7 @@ import { TerminalPaneOverlays } from "./terminal/TerminalPaneOverlays";
 import { shellFolder } from "@/lib/shellMarks";
 import { browseFiles } from "@/store/useSftpStore";
 import { Group, Panel, Separator as PanelSeparator } from "react-resizable-panels";
+import { layoutOf, MAX_PANES, paneIds, type PaneLayout } from "@/lib/paneLayout";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -64,12 +65,13 @@ export interface TerminalSession {
   commandFinished?: boolean;
 }
 
-export type SplitMode = "single" | "horizontal" | "vertical";
-
 export interface TerminalTab {
   id: string;
-  mode: SplitMode;
-  panes: TerminalSession[]; // length 1 or 2
+  /** Where the panes are; none means one row of them. See `src/lib/paneLayout.ts`. */
+  layout?: PaneLayout;
+  /** The pane the keyboard was last in: the next split splits it. Not saved. */
+  focusedPaneId?: string;
+  panes: TerminalSession[];
   /** What is typed in one pane also goes to the others. See `terminal/broadcastInput.ts`. */
   broadcast?: boolean;
   /** The panes the last broadcast paste could not safely go to, by connection name. */
@@ -108,10 +110,171 @@ function BroadcastFrame() {
 
 // Memoized, with handlers that keep their identity: App re-renders often (a tab
 // switch, a dialog, a forward count), and that must not redraw every pane.
+/** What a pane can ask of its tab bar, passed down unchanged. */
+interface PaneActions {
+  onClosePane: (tabId: string, sessionId: string) => void;
+  onRetryPane: (conn: Connection, sessionId: string) => void;
+  onEditPane: (conn: Connection, sessionId: string) => void;
+  settings?: AppSettings;
+}
+
+/**
+ * A tab's panes: the layout's empty slots, and its terminals over them. The
+ * terminals sit flat, in an order that never changes, so splitting a pane or
+ * closing one never remounts a terminal, which would lose its scrollback; each
+ * one is placed over its slot as the slots move. See "L2a" in docs/windows.md.
+ */
+const TabBody = React.memo(function TabBody({
+  tab,
+  isActiveTab,
+  hidden,
+  onClosePane,
+  onRetryPane,
+  onEditPane,
+  settings,
+}: {
+  tab: TerminalTab;
+  isActiveTab: boolean;
+  hidden: boolean;
+} & PaneActions) {
+  const bodyRef = React.useRef<HTMLDivElement>(null);
+  const slots = React.useRef(new Map<string, HTMLElement>());
+  const wrappers = React.useRef(new Map<string, HTMLElement>());
+  const focusPane = useTerminalsStore((s) => s.focusPane);
+
+  // Each wrapper takes its slot's box, written to the DOM without a render.
+  const place = React.useCallback(() => {
+    const body = bodyRef.current?.getBoundingClientRect();
+    // A tab off screen has no boxes: its terminals keep their last place.
+    if (!body || body.width === 0) return;
+    for (const [sessionId, slot] of slots.current) {
+      const wrapper = wrappers.current.get(sessionId);
+      if (!wrapper) continue;
+      const box = slot.getBoundingClientRect();
+      Object.assign(wrapper.style, {
+        left: `${box.left - body.left}px`,
+        top: `${box.top - body.top}px`,
+        width: `${box.width}px`,
+        height: `${box.height}px`,
+      });
+    }
+  }, []);
+  const observer = React.useMemo(
+    () => (typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place)),
+    [place],
+  );
+  React.useEffect(() => () => observer?.disconnect(), [observer]);
+  const onSlot = React.useCallback(
+    (sessionId: string, slot: HTMLElement | null) => {
+      const before = slots.current.get(sessionId);
+      if (before && before !== slot) observer?.unobserve(before);
+      if (slot) {
+        slots.current.set(sessionId, slot);
+        observer?.observe(slot);
+      } else if (before) {
+        slots.current.delete(sessionId);
+      }
+    },
+    [observer],
+  );
+  // A split or a close moves slots that kept their size.
+  React.useLayoutEffect(place, [place, tab.layout, tab.panes.length, isActiveTab, hidden]);
+
+  const layout = layoutOf(tab);
+  // The last pane with a terminal to type in; the last pane when none has one.
+  const heir = (
+    [...tab.panes].reverse().find((p) => p.reconnect || !(p.error || p.retrying)) ??
+    tab.panes[tab.panes.length - 1]
+  )?.sessionId;
+  return (
+    <div
+      ref={bodyRef}
+      role="tabpanel"
+      id={`terminal-panel-${tab.id}`}
+      aria-labelledby={`terminal-tab-${tab.id}`}
+      className="absolute inset-0"
+      style={{ display: isActiveTab ? "block" : "none" }}
+    >
+      {tab.broadcast && <BroadcastFrame />}
+      <LayoutSlots node={layout} onSlot={onSlot} />
+      {tab.panes.map((pane) => (
+        <div
+          key={pane.sessionId}
+          ref={(el) => {
+            if (el) wrappers.current.set(pane.sessionId, el);
+            else wrappers.current.delete(pane.sessionId);
+          }}
+          className="absolute inset-0 overflow-hidden"
+          data-testid="terminal-pane"
+          data-session-id={pane.sessionId}
+          onFocus={() => focusPane(pane.sessionId)}
+        >
+          <div className="h-full w-full relative">
+            <PaneRenderer
+              tabId={tab.id}
+              session={pane}
+              paneCount={tab.panes.length}
+              heir={pane.sessionId === heir}
+              isVisible={isActiveTab && !hidden}
+              onClosePane={onClosePane}
+              onRetryPane={onRetryPane}
+              onEditPane={onEditPane}
+              settings={settings}
+            />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+});
+
+/** The empty slots of a layout, with the separators that resize them. */
+function LayoutSlots({
+  node,
+  onSlot,
+}: {
+  node: PaneLayout;
+  onSlot: (sessionId: string, slot: HTMLElement | null) => void;
+}) {
+  if (node.kind === "pane") {
+    return <div ref={(el) => onSlot(node.sessionId, el)} className="h-full w-full" />;
+  }
+  return (
+    <Group orientation={node.direction} className="h-full">
+      {node.children.map((child, idx) => {
+        // A pane split in place keeps its id, so the split it sits in keeps its sizes.
+        const key = paneIds(child)[0];
+        return (
+          <React.Fragment key={key}>
+            {idx > 0 && (
+              <PanelSeparator
+                data-testid="terminal-split-separator"
+                // Above the terminals, with a grab area wider than the line: the
+                // terminals are not inside the Group, so a press on one is not the divider's.
+                className={cn(
+                  "relative z-10 bg-border hover:bg-primary/30 transition-colors before:absolute",
+                  node.direction === "horizontal"
+                    ? "w-px before:inset-y-0 before:-inset-x-1"
+                    : "h-px before:inset-x-0 before:-inset-y-1",
+                )}
+              />
+            )}
+            {/* 15%, or less once that many no longer fit in the split. */}
+            <Panel id={key} minSize={`${Math.min(15, 90 / node.children.length)}%`}>
+              <LayoutSlots node={child} onSlot={onSlot} />
+            </Panel>
+          </React.Fragment>
+        );
+      })}
+    </Group>
+  );
+}
+
 const PaneRenderer = React.memo(function PaneRenderer({
   tabId,
   session,
-  alone,
+  paneCount,
+  heir,
   isVisible,
   onClosePane,
   onRetryPane,
@@ -120,14 +283,12 @@ const PaneRenderer = React.memo(function PaneRenderer({
 }: {
   tabId: string;
   session: TerminalSession;
-  /** The only pane of its tab. */
-  alone: boolean;
+  /** How many panes its tab has. */
+  paneCount: number;
+  /** The pane that takes the keyboard when another of its tab closes. */
+  heir: boolean;
   isVisible: boolean;
-  onClosePane: (tabId: string, sessionId: string) => void;
-  onRetryPane: (conn: Connection, sessionId: string) => void;
-  onEditPane: (conn: Connection, sessionId: string) => void;
-  settings?: AppSettings;
-}) {
+} & PaneActions) {
   const onClose = () => onClosePane(tabId, session.sessionId);
   const onRetry = (conn: Connection) => onRetryPane(conn, session.sessionId);
   const onEdit = (conn: Connection) => onEditPane(conn, session.sessionId);
@@ -139,21 +300,22 @@ const PaneRenderer = React.memo(function PaneRenderer({
   const saved = useConnectionsStore((s) =>
     s.connections.find((c) => c.id === session.connection?.id),
   );
-  // Closing a split leaves this terminal as it was, and the keyboard with a pane
-  // that is gone: it comes here, unless a panel or someone typing has it. The
-  // question that closed the pane is still open then, so it waits for the answer.
+  // Closing a pane leaves this terminal as it was, and the keyboard with a pane
+  // that is gone: it comes to the heir, unless a panel or someone typing (in
+  // another pane, say) has it. The question that closed the pane is still open
+  // then, so it waits for the answer.
   const askingToClose = useDialogsStore((state) => state.confirmClosePane !== null);
-  const wasAlone = React.useRef(alone);
+  const paneCountBefore = React.useRef(paneCount);
   const keyboardOwed = React.useRef(false);
   React.useEffect(() => {
-    if (alone && !wasAlone.current) keyboardOwed.current = true;
-    wasAlone.current = alone;
+    if (paneCount < paneCountBefore.current && heir) keyboardOwed.current = true;
+    paneCountBefore.current = paneCount;
     if (!keyboardOwed.current || askingToClose) return;
     keyboardOwed.current = false;
     if (isVisible && !isPanelOpen() && nobodyTypingElsewhere(null)) {
       focusSession(session.sessionId);
     }
-  }, [alone, askingToClose, isVisible, session.sessionId]);
+  }, [paneCount, heir, askingToClose, isVisible, session.sessionId]);
   // A login prompt has the whole pane until it closes, also over a shell that is
   // reconnecting. Its terminal stays where it is underneath, inert: it keeps its
   // scrollback, and cannot take the focus and an answer with it from the prompt.
@@ -298,8 +460,8 @@ export function TerminalTabs({
     if (!tab) return [];
     const otherTabs = tabs.filter((t) => t.id !== tabId);
     const tabsToRight = tabs.slice(idx + 1);
-    // One item per server: a split can hold two, or the same one twice. At
-    // the folder its shell reported, when it did (the first pane's, for two).
+    // One item per server: a split can hold several, or the same one more than
+    // once. At the folder its shell reported, when it did (the first such pane's).
     const servers = tab.panes.flatMap((pane) =>
       pane.connection ? [{ connection: pane.connection, folder: shellFolder(pane.sessionId) }] : [],
     );
@@ -424,8 +586,7 @@ export function TerminalTabs({
            * is aria-hidden because it's a decorative glyph.
            */
           const hasFailure = tab.panes.some((p) => p.error);
-          const splitSuffix =
-            tab.mode !== "single" ? ` (${tab.mode} split)` : "";
+          const splitSuffix = tab.panes.length > 1 ? ` (${tab.panes.length} panes)` : "";
           const failureSuffix = hasFailure ? " — connection failed" : "";
           const promptWaiting = tab.panes.some((p) => prompts[p.sessionId]);
           const promptSuffix = promptWaiting ? " — login prompt waiting" : "";
@@ -498,12 +659,12 @@ export function TerminalTabs({
                 </span>
               )}
               <span className="truncate">{label}</span>
-              {tab.mode !== "single" && (
+              {tab.panes.length > 1 && (
                 <span
                   className="text-muted-foreground-soft text-[10px] shrink-0"
                   aria-hidden="true"
                 >
-                  ({tab.mode === "horizontal" ? "⇆" : "⇅"})
+                  ({tab.panes.length})
                 </span>
               )}
               {/*
@@ -549,10 +710,7 @@ export function TerminalTabs({
             <DropdownMenuItem
               onClick={() => onNewTab("split_right")}
               data-testid="terminal-new-split-right"
-              disabled={
-                !activeTabId ||
-                (tabs.find((t) => t.id === activeTabId)?.panes.length ?? 0) >= 2
-              }
+              disabled={!activeTab || activeTab.panes.length >= MAX_PANES}
             >
               <SplitSquareHorizontal aria-hidden="true" className="h-3.5 w-3.5 mr-2" />
               Split right
@@ -560,10 +718,7 @@ export function TerminalTabs({
             <DropdownMenuItem
               onClick={() => onNewTab("split_down")}
               data-testid="terminal-new-split-down"
-              disabled={
-                !activeTabId ||
-                (tabs.find((t) => t.id === activeTabId)?.panes.length ?? 0) >= 2
-              }
+              disabled={!activeTab || activeTab.panes.length >= MAX_PANES}
             >
               <SplitSquareVertical aria-hidden="true" className="h-3.5 w-3.5 mr-2" />
               Split down
@@ -575,53 +730,18 @@ export function TerminalTabs({
 
       {/* Tab bodies — all mounted, only active is visible */}
       <div className="flex-1 min-h-0 relative">
-        {tabs.map((tab) => {
-          const isActiveTab = tab.id === activeTabId;
-          // One tree whatever the number of panes: splitting a tab or closing a
-          // split changes the Panels beside a terminal, and never the terminal.
-          const direction = tab.mode === "vertical" ? "vertical" : "horizontal";
-          return (
-            <div
-              key={tab.id}
-              role="tabpanel"
-              id={`terminal-panel-${tab.id}`}
-              aria-labelledby={`terminal-tab-${tab.id}`}
-              className="absolute inset-0"
-              style={{ display: isActiveTab ? "block" : "none" }}
-            >
-              {tab.broadcast && <BroadcastFrame />}
-              <Group orientation={direction} className="h-full">
-                {tab.panes.map((pane, idx) => (
-                  <React.Fragment key={pane.sessionId}>
-                    {idx > 0 && (
-                      <PanelSeparator
-                        data-testid="terminal-split-separator"
-                        className={cn(
-                          "bg-border hover:bg-primary/30 transition-colors",
-                          direction === "horizontal" ? "w-px" : "h-px",
-                        )}
-                      />
-                    )}
-                    <Panel id={pane.sessionId} minSize="15%">
-                      <div className="h-full w-full relative">
-                        <PaneRenderer
-                          tabId={tab.id}
-                          session={pane}
-                          alone={tab.panes.length === 1}
-                          isVisible={isActiveTab && !hidden}
-                          onClosePane={closePane}
-                          onRetryPane={retryPane}
-                          onEditPane={editPane}
-                          settings={settings}
-                        />
-                      </div>
-                    </Panel>
-                  </React.Fragment>
-                ))}
-              </Group>
-            </div>
-          );
-        })}
+        {tabs.map((tab) => (
+          <TabBody
+            key={tab.id}
+            tab={tab}
+            isActiveTab={tab.id === activeTabId}
+            hidden={hidden}
+            onClosePane={closePane}
+            onRetryPane={retryPane}
+            onEditPane={editPane}
+            settings={settings}
+          />
+        ))}
       </div>
       {ctx.state && ctxTabId && (
         <ContextMenu
