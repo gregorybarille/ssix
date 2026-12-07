@@ -133,6 +133,11 @@ every commit since the release before it.
   connection tree. While you use the keys, a row that ends up under the
   resting mouse pointer no longer shows the hover gray, which looked like a
   second selection.
+- **A script on many hosts starts on 32 at a time.** It used to start on every
+  picked host at once, and with several hundred hosts every other action
+  (saving a connection, opening a terminal) waited until they were done. A
+  host past the first 32 starts as another finishes; its card says "waiting
+  for its turn…" until then.
 - **Idle SOCKS and port-forward clients stop polling.** A client with nothing
   to carry used to wake every 10 ms to look at the shared SSH session; it now
   sleeps until another client takes in data for it, and still gets that data
@@ -220,6 +225,21 @@ every commit since the release before it.
   like `CON` and `NUL` already were.
 - Arch and CachyOS: `makepkg` no longer builds an empty `ssix-bin-debug`
   package from the release `PKGBUILD`.
+- Settings added since 1.1.0 (the update check, hidden sidebar buttons, the
+  Files view's sort and columns, highlighted words) went back to their
+  defaults if SSIX 1.1.0 or older saved the same data folder afterwards. The
+  file's schema version is now 3, so versions 1.0.1 to 1.1.0 open it read-only.
+- Files: a file whose date is beyond what a date can show (possible on btrfs,
+  ZFS and network shares) no longer blanks the window; its Modified cell is
+  empty.
+- A tag refused when saving a connection (longer than 64 characters, or more
+  than 64 tags) opens Advanced options and marks the Tags field, instead of
+  "Please fix the highlighted fields" with nothing highlighted.
+- Install key checks the form's Host Key Alias and proxy command again when
+  it is sent: a bad value typed while the panel was open is named there,
+  not refused by the backend.
+- Import from SSH config: a config file path that is neither a full path nor
+  one starting with `~/` is refused under the field before anything is read.
 
 ## [1.1.0] - 2026-12-04
 
