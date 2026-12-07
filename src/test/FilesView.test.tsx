@@ -501,6 +501,33 @@ describe("rows", () => {
     expect(pane("local").queryByTestId("files-up-local")).toBeNull();
   });
 
+  it("lets the app's shortcuts through from the parent folder's row", async () => {
+    await show();
+    const heard = vi.fn();
+    window.addEventListener("keydown", heard);
+    try {
+      fireEvent.keyDown(screen.getByTestId("files-up-local"), { key: "k", ctrlKey: true });
+      expect(heard).toHaveBeenCalledOnce();
+    } finally {
+      window.removeEventListener("keydown", heard);
+    }
+  });
+
+  it("goes up one folder for a double click on the parent folder's row", async () => {
+    await show();
+    // The double click's second click lands after the first one's listing.
+    fireEvent.click(screen.getByTestId("files-up-local"), { detail: 1 });
+    await waitFor(() =>
+      expect(screen.getByTestId("files-pane-local")).toHaveAttribute("data-path", "/"),
+    );
+    const listed = invokeMock.mock.calls.filter(([cmd]) => cmd === "sftp_list").length;
+    useSftpStore.setState((s) => ({ local: { ...s.local, parent: "/up" } }));
+    fireEvent.click(await screen.findByTestId("files-up-local"), { detail: 2 });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(invokeMock.mock.calls.filter(([cmd]) => cmd === "sftp_list").length).toBe(listed);
+    expect(screen.getByTestId("files-pane-local")).toHaveAttribute("data-path", "/");
+  });
+
   it("names each side, with the server's address under Remote once connected", async () => {
     await show({ connect: false });
     expect(screen.getByTestId("files-pane-local")).toHaveAccessibleName("Local");

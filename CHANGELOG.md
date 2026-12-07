@@ -83,7 +83,7 @@ every commit since the release before it.
 ### Changed
 
 - **Files: Local and Remote, the whole path, and a .. row.** The panes are
-  named Local and Remote, with the server's `user@host:port` beside Remote; the
+  named Local and Remote, with the server's address beside Remote; the
   folder's path has a line of its own under the name; the parent folder is a
   **..** row at the top of the list, reached with Up from the first row, instead
   of a button beside the path.

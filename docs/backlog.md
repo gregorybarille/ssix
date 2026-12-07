@@ -49,6 +49,11 @@ Notes left by the secret store reviews of 2026-12-07 (not reproduced, traced onl
 - A restore with "keep the secrets saved now" still stops when the backup's own secrets fail to derive or parse (`backup.rs` `restored_secrets`), instead of restoring the rest.
 - On macOS, restoring an unencrypted backup over a damaged live file writes the backup's secrets unencrypted (they were unencrypted in the backup); the next start offers a master password again.
 
+Notes left by the review of the Files header (2026-12-07):
+
+- In an empty folder the **..** row cannot be reached from the keyboard: Up from the first row is the way to it, and there is no row. Backspace still goes up. `FilePane.tsx`.
+- The **..** row takes no drop: files dropped on it go to the folder shown, not to the parent.
+
 ## Storage, import, sync and backups
 
 41. `update_credential`: a crash between the secrets write and the `data.json` write leaves new secrets under the old row. Not reproduced: it needs a crash failpoint. A fix would write old and new secrets together first, save `data.json`, then drop the old ones.

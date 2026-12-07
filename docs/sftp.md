@@ -2,7 +2,7 @@
 
 The **Files** view (sidebar) shows this computer on the left (**Local**) and a
 connection's files on the right (**Remote**, with the server's `user@host:port`
-beside it), with what is being copied between them underneath. Open it
+beside it, and the jump host after it when there is one), with what is being copied between them underneath. Open it
 from the sidebar and pick a connection, use **Browse files** in a connection
 row's ⋯ menu, or right-click a terminal tab and choose **Browse files** to see the server
 you are logged in to. Local forwards have no shell or files of their own, so they

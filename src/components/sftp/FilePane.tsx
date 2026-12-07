@@ -618,6 +618,7 @@ export function FilePane({ side, title, subtitle, placeholder }: FilePaneProps) 
     <section
       className="flex min-h-0 min-w-0 flex-col rounded-md border border-border"
       aria-label={title}
+      aria-describedby={subtitle ? `files-subtitle-${side}` : undefined}
       data-testid={`files-pane-${side}`}
       data-path={path}
       data-drop-side={side}
@@ -629,6 +630,7 @@ export function FilePane({ side, title, subtitle, placeholder }: FilePaneProps) 
           {subtitle && (
             <span
               className="min-w-0 truncate text-xs text-muted-foreground"
+              id={`files-subtitle-${side}`}
               title={subtitle}
               data-testid={`files-subtitle-${side}`}
             >
@@ -769,19 +771,22 @@ export function FilePane({ side, title, subtitle, placeholder }: FilePaneProps) 
               aria-label="Parent folder"
               className={cn(
                 "flex cursor-default select-none items-center gap-2 rounded px-2 py-1 text-xs",
-                "hover:bg-accent focus-visible:bg-accent focus-visible:outline-none",
+                "group-not-data-keys/list:hover:bg-accent/50",
+                "focus:outline-none focus-visible:ring-2 focus-visible:ring-ring",
               )}
-              onClick={() => void navigate(side, parent)}
+              // A double click is the habit from the rows below: its second click goes nowhere.
+              onClick={(event) => event.detail <= 1 && void navigate(side, parent)}
               onKeyDown={(event) => {
+                // Only the keys it answers stop here; the rest reach the list and the app.
                 if (event.key === "Enter" || event.key === " ") {
                   event.preventDefault();
+                  event.stopPropagation();
                   openFromKeyboard(parent, path);
                 } else if (event.key === "ArrowDown" && entries.length > 0) {
                   event.preventDefault();
+                  event.stopPropagation();
                   moveFocusTo(0);
                 }
-                // Its keys are its own, not the rows' (typeahead, Commander keys).
-                event.stopPropagation();
               }}
               data-testid={`files-up-${side}`}
             >
