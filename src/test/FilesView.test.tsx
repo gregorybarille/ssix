@@ -483,6 +483,96 @@ describe("rows", () => {
     );
   });
 
+  it("reaches the parent folder above the first row from the keyboard", async () => {
+    await show();
+    const up = screen.getByTestId("files-up-local");
+    const first = pane("local").getAllByTestId("file-row")[0];
+    first.focus();
+    fireEvent.keyDown(first, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(up);
+    fireEvent.keyDown(up, { key: "ArrowDown" });
+    await waitFor(() => expect(document.activeElement).toBe(first));
+    fireEvent.keyDown(first, { key: "ArrowUp" });
+    fireEvent.keyDown(up, { key: "Enter" });
+    await waitFor(() =>
+      expect(screen.getByTestId("files-pane-local")).toHaveAttribute("data-path", "/"),
+    );
+    // At the top there is nothing above.
+    expect(pane("local").queryByTestId("files-up-local")).toBeNull();
+  });
+
+  it("lets the app's shortcuts through from the parent folder's row", async () => {
+    await show();
+    const heard = vi.fn();
+    window.addEventListener("keydown", heard);
+    try {
+      fireEvent.keyDown(screen.getByTestId("files-up-local"), { key: "k", ctrlKey: true });
+      expect(heard).toHaveBeenCalledOnce();
+    } finally {
+      window.removeEventListener("keydown", heard);
+    }
+  });
+
+  it("runs no row's action from the parent folder's row, but makes a folder and goes up", async () => {
+    await show();
+    const first = pane("local").getAllByTestId("file-row")[0];
+    act(() => first.focus());
+    fireEvent.keyDown(first, { key: "ArrowUp" });
+    const up = screen.getByTestId("files-up-local");
+    expect(document.activeElement).toBe(up);
+    // The row left stays selected; its actions must not run from "..".
+    expect(useSftpStore.getState().local.selected).not.toEqual([]);
+    for (const key of ["Delete", "F8", "F2", "F5"]) {
+      fireEvent.keyDown(up, { key });
+      expect(useSftpStore.getState().dialog).toBeNull();
+    }
+    await new Promise((r) => setTimeout(r, 20));
+    expect(invokeMock.mock.calls.some(([cmd]) => cmd === "sftp_start_transfer")).toBe(false);
+    fireEvent.keyDown(up, { key: "F7" });
+    expect(useSftpStore.getState().dialog).toMatchObject({ kind: "mkdir", side: "local" });
+    act(() => useSftpStore.getState().setDialog(null));
+    fireEvent.keyDown(up, { key: "Backspace" });
+    await waitFor(() =>
+      expect(screen.getByTestId("files-pane-local")).toHaveAttribute("data-path", "/"),
+    );
+  });
+
+  it("acts from the parent folder's row on a selection made on purpose", async () => {
+    await show();
+    const rows = pane("local").getAllByTestId("file-row");
+    fireEvent.click(rows[2], { ctrlKey: true });
+    fireEvent.click(rows[0], { ctrlKey: true });
+    act(() => rows[0].focus());
+    fireEvent.keyDown(rows[0], { key: "ArrowUp" });
+    fireEvent.keyDown(screen.getByTestId("files-up-local"), { key: "F8" });
+    expect(useSftpStore.getState().dialog).toMatchObject({ kind: "delete", side: "local" });
+    expect((useSftpStore.getState().dialog as { entries: unknown[] }).entries).toHaveLength(2);
+  });
+
+  it("goes up one folder for a double click on the parent folder's row", async () => {
+    await show();
+    // The double click's second click lands after the first one's listing.
+    fireEvent.click(screen.getByTestId("files-up-local"), { detail: 1 });
+    await waitFor(() =>
+      expect(screen.getByTestId("files-pane-local")).toHaveAttribute("data-path", "/"),
+    );
+    const listed = invokeMock.mock.calls.filter(([cmd]) => cmd === "sftp_list").length;
+    useSftpStore.setState((s) => ({ local: { ...s.local, parent: "/up" } }));
+    fireEvent.click(await screen.findByTestId("files-up-local"), { detail: 2 });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(invokeMock.mock.calls.filter(([cmd]) => cmd === "sftp_list").length).toBe(listed);
+    expect(screen.getByTestId("files-pane-local")).toHaveAttribute("data-path", "/");
+  });
+
+  it("names each side, with the server's address under Remote once connected", async () => {
+    await show({ connect: false });
+    expect(screen.getByTestId("files-pane-local")).toHaveAccessibleName("Local");
+    expect(screen.getByTestId("files-pane-remote")).toHaveAccessibleName("Remote");
+    expect(screen.queryByTestId("files-subtitle-remote")).toBeNull();
+    await act(() => useSftpStore.getState().connect("c1"));
+    expect(await screen.findByTestId("files-subtitle-remote")).toHaveTextContent("me@web");
+  });
+
   it("puts the folder shown back in the path field when a typed one fails", async () => {
     await show();
     answer({

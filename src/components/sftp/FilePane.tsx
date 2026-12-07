@@ -298,12 +298,14 @@ function PathField({ side, title, path, error, disabled, onGo }: PathFieldProps)
 interface FilePaneProps {
   side: PaneSide;
   title: string;
+  /** Under the title: where the files are, such as the server's `user@host:port`. */
+  subtitle?: string;
   /** Shown instead of the rows while the pane has nothing to list. */
   placeholder?: React.ReactNode;
 }
 
 /** One side of the Files view: a folder's rows, and what can be done with them. */
-export function FilePane({ side, title, placeholder }: FilePaneProps) {
+export function FilePane({ side, title, subtitle, placeholder }: FilePaneProps) {
   const {
     pane,
     otherPath,
@@ -373,6 +375,7 @@ export function FilePane({ side, title, placeholder }: FilePaneProps) {
   // that had it is gone. The selection follows a keyboard move, and the row
   // the list is entered on is selected when nothing else is.
   const listRef = useRef<HTMLDivElement>(null);
+  const parentRowRef = useRef<HTMLDivElement>(null);
   const focusAfterLoad = useRef<{ from: string; target: string | null } | null>(null);
   const keyMove = useRef<{ extend: boolean } | null>(null);
   const pointerFocus = useRef(false);
@@ -464,6 +467,10 @@ export function FilePane({ side, title, placeholder }: FilePaneProps) {
       event.preventDefault();
       // A held key repeats: one copy or dialog per press.
       if (!usable || event.repeat) return;
+      // On "..", the first row Up left selected is not what the keys are about;
+      // a selection made on purpose still is, as in Commander-style tools.
+      const leftBehind = chosen.length === 1 && chosen[0] === entries[0];
+      if (event.target === parentRowRef.current && leftBehind && action !== "mkdir") return;
       const targets = chosen.length > 0 ? chosen : onRow ? [entries[index]] : [];
       if (action === "mkdir") {
         if (path) setDialog({ kind: "mkdir", side, dir: path });
@@ -479,6 +486,12 @@ export function FilePane({ side, title, placeholder }: FilePaneProps) {
     if (event.key === "Backspace" && parent && !modified && !event.shiftKey) {
       event.preventDefault();
       openFromKeyboard(parent, path);
+      return;
+    }
+    // Above the first row: the parent folder's.
+    if (onRow && index === 0 && event.key === "ArrowUp" && !modified && !event.shiftKey && parentRowRef.current) {
+      event.preventDefault();
+      parentRowRef.current.focus();
       return;
     }
     // With Ctrl (or Cmd) held, a move leaves the selection as it is, for Space to add to.
@@ -609,21 +622,34 @@ export function FilePane({ side, title, placeholder }: FilePaneProps) {
     <section
       className="flex min-h-0 min-w-0 flex-col rounded-md border border-border"
       aria-label={title}
+      aria-describedby={subtitle ? `files-subtitle-${side}` : undefined}
       data-testid={`files-pane-${side}`}
       data-path={path}
       data-drop-side={side}
     >
-      <header className="flex items-center gap-1 border-b border-border px-2 py-1.5">
-        <h2 className="max-w-32 shrink-0 truncate pl-1 pr-2 text-xs font-semibold" title={title}>
-          {title}
-        </h2>
-        <ToolButton
-          label="Parent folder"
-          icon={CornerLeftUp}
-          testId={`files-up-${side}`}
-          disabled={!usable || !parent}
-          onClick={() => parent && void navigate(side, parent)}
-        />
+      {/* The side on top, and the whole path below it, where it has room. */}
+      <header className="flex flex-col gap-1 border-b border-border px-2 py-1.5">
+        <div className="flex min-w-0 items-center gap-2 pl-1">
+          <h2 className="shrink-0 text-xs font-semibold">{title}</h2>
+          {subtitle && (
+            <span
+              className="min-w-0 truncate text-xs text-muted-foreground"
+              id={`files-subtitle-${side}`}
+              title={subtitle}
+              data-testid={`files-subtitle-${side}`}
+            >
+              {subtitle}
+            </span>
+          )}
+          <div className="flex-1" />
+          <ToolButton
+            label="Refresh"
+            icon={RefreshCw}
+            testId={`files-refresh-${side}`}
+            disabled={!usable || !path}
+            onClick={() => void refresh(side)}
+          />
+        </div>
         <PathField
           side={side}
           title={title}
@@ -631,13 +657,6 @@ export function FilePane({ side, title, placeholder }: FilePaneProps) {
           error={error}
           disabled={!usable}
           onGo={(typed) => void navigate(side, typed)}
-        />
-        <ToolButton
-          label="Refresh"
-          icon={RefreshCw}
-          testId={`files-refresh-${side}`}
-          disabled={!usable || !path}
-          onClick={() => void refresh(side)}
         />
       </header>
       <div className="flex items-center gap-1 border-b border-border px-2 py-1">
@@ -748,6 +767,37 @@ export function FilePane({ side, title, placeholder }: FilePaneProps) {
           onPointerMove={(e) => delete e.currentTarget.dataset.keys}
           data-testid={`files-list-${side}`}
         >
+          {parent && (
+            <div
+              ref={parentRowRef}
+              role="listitem"
+              tabIndex={-1}
+              aria-label="Parent folder"
+              className={cn(
+                "flex cursor-default select-none items-center gap-2 rounded px-2 py-1 text-xs",
+                "group-not-data-keys/list:hover:bg-accent/50",
+                "focus:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              )}
+              // A double click is the habit from the rows below: its second click goes nowhere.
+              onClick={(event) => event.detail <= 1 && void navigate(side, parent)}
+              onKeyDown={(event) => {
+                // Only the keys it answers stop here; the rest reach the list and the app.
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  openFromKeyboard(parent, path);
+                } else if (event.key === "ArrowDown" && entries.length > 0) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  moveFocusTo(0);
+                }
+              }}
+              data-testid={`files-up-${side}`}
+            >
+              <CornerLeftUp className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <span className="font-mono">..</span>
+            </div>
+          )}
           <FileRows
             entries={entries}
             selectedPaths={selectedPaths}

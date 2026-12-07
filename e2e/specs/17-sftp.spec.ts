@@ -230,6 +230,10 @@ describe("Files view (SFTP)", () => {
     });
     remoteHome = await panePath("remote");
     expect(remoteHome).toBe(`/home/${TARGETS.a.user}`);
+    await browser.waitUntil(
+      async () => (await textContentOf(await browser.$(sel.filesSubtitle("remote")))).includes(`${TARGETS.a.user}@`),
+      { timeout: 10_000, timeoutMsg: "Remote never named the server" },
+    );
     expect(await panePath("local")).toMatch(/^\//);
   });
 
@@ -444,6 +448,16 @@ describe("Files view (SFTP)", () => {
     await browser.keys(["Backspace"]);
     await focusIsOn("inner");
     await browser.keys(["Backspace"]);
+    await focusIsOn("tree");
+    // Above the first row, the parent folder: Up, then Enter.
+    await openFolder("remote", "tree");
+    await focusIsOn("inner");
+    await browser.keys(["ArrowUp"]);
+    await browser.waitUntil(
+      async () => (await browser.execute(() => document.activeElement?.getAttribute("data-testid"))) === "files-up-remote",
+      { timeout: 5_000, timeoutMsg: "Up from the first row did not reach the parent folder's row" },
+    );
+    await browser.keys(["Enter"]);
     await focusIsOn("tree");
 
     // And back again: a private folder stays private on this side too.

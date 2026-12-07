@@ -92,6 +92,12 @@ every commit since the release before it.
   the view you came from (unless the pane it closed was the last terminal), and
   a save stays in Connections.
 
+- **Files: Local and Remote, the whole path, and a .. row.** The panes are
+  named Local and Remote, with the server's address beside Remote; the
+  folder's path has a line of its own under the name; the parent folder is a
+  **..** row at the top of the list, reached with Up from the first row, instead
+  of a button beside the path.
+
 - **The Files view works from the keyboard.** Opening a folder with Enter
   keeps the focus in the list, on its first row, and Backspace goes back up
   onto the folder you left. The arrows move the selection (Shift stretches

@@ -56,6 +56,11 @@ Notes left by the more-panes work of 2026-12-07:
 - A failure view taller or wider than its pane (8 panes stacked, or a long connection name with no break in a narrow pane) has its top or left edge cut where scrolling cannot reach: it is centred with `items-center justify-center`, and a scroll box only scrolls toward the bottom and right. Same as on main, where panes were bigger. Suggested: `items-center-safe justify-center-safe` on its root. An earlier attempt with a scroll box inside the view (`max-h-full overflow-y-auto`) broke buttons in narrow panes, so test a narrow and a short pane in spec 29. Not reproduced. `FailedTerminal.tsx`.
 - Not reproduced, traced only: while a divider is dragged, a pane two levels deep may show a scrollbar for one frame on WebViews with classic scrollbars (Windows), because the ResizeObserver delivers the slot before the terminal; `overflow-hidden` on the terminal container in `Terminal.tsx` would avoid it. The divider's grab area also covers the outer 4px of such a scrollbar.
 
+Notes left by the review of the Files header (2026-12-07):
+
+- In an empty folder the **..** row cannot be reached from the keyboard: Up from the first row is the way to it, and there is no row. Backspace still goes up. `FilePane.tsx`.
+- The **..** row takes no drop: files dropped on it go to the folder shown, not to the parent.
+
 ## Storage, import, sync and backups
 
 41. `update_credential`: a crash between the secrets write and the `data.json` write leaves new secrets under the old row. Not reproduced: it needs a crash failpoint. A fix would write old and new secrets together first, save `data.json`, then drop the old ones.
