@@ -82,8 +82,9 @@ every commit since the release before it.
 
 ### Changed
 
-- A forward saved on an address other machines can reach, such as `0.0.0.0`,
-  is marked **open to the network** on its row in Connections and in Port
+- **Forwards open to the network are marked where they are listed.** A forward
+  saved on an address other machines can reach, such as `0.0.0.0`, is marked
+  **open to the network** on its row in Connections and in Port
   forwards, not only in its form. See docs/forwards.md.
 
 - **The Files view works from the keyboard.** Opening a folder with Enter

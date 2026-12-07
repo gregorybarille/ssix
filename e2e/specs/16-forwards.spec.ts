@@ -592,7 +592,9 @@ describe("Remote and dynamic forwards", () => {
     await fill(sel.connectionSearchInput, "forward-16-open");
     const inConnections = await (await browser.$(sel.connectionRowByName("forward-16-open"))).$(sel.openForwardBadge);
     await inConnections.waitForDisplayed({ timeoutMsg: "No warning on the connection's row" });
-    expect(await inConnections.getAttribute("aria-label")).toContain(`0.0.0.0:${OPEN_PORT}`);
+    expect(await (await browser.$(sel.connectionRowByName("forward-16-open"))).getAttribute("aria-label")).toContain(
+      "open to the network",
+    );
     await click(sel.connectionSearchClear);
 
     await navigateTo("forwards");

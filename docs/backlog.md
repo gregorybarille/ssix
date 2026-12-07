@@ -49,6 +49,10 @@ Notes left by the secret store reviews of 2026-12-07 (not reproduced, traced onl
 - A restore with "keep the secrets saved now" still stops when the backup's own secrets fail to derive or parse (`backup.rs` `restored_secrets`), instead of restoring the rest.
 - On macOS, restoring an unencrypted backup over a damaged live file writes the backup's secrets unencrypted (they were unencrypted in the backup); the next start offers a master password again.
 
+Notes left by the open-forward mark review of 2026-12-07:
+
+- An IPv4-mapped loopback bind address (`::ffff:127.0.0.1`) counts as open to the network: the form warns and the row is marked, though only this machine can connect. `isLoopbackAddress` in `src/lib/bindAddress.ts` checks a `127.` prefix and `::1` only; Rust's `Ipv6Addr::is_loopback()` in `import_config.rs` agrees with it. Shown when not needed, never missing.
+
 ## Storage, import, sync and backups
 
 41. `update_credential`: a crash between the secrets write and the `data.json` write leaves new secrets under the old row. Not reproduced: it needs a crash failpoint. A fix would write old and new secrets together first, save `data.json`, then drop the old ones.

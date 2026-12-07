@@ -79,7 +79,10 @@ describe("ConnectionList", () => {
       );
       const badges = screen.getAllByTestId("open-forward-badge");
       expect(badges).toHaveLength(1);
-      expect(badges[0]).toHaveAccessibleName(/0\.0\.0\.0:9000 can use the forward, with no password/);
+      expect(badges[0]).toHaveAccessibleName("Open to the network");
+      // The row's own name stands in for its content, so it has to say it too.
+      expect(screen.getByTestId("connection-row-4")).toHaveAccessibleName(/open to the network/);
+      expect(screen.getByTestId("connection-row-3")).not.toHaveAccessibleName(/open to the network/);
       view.unmount();
     }
   });
