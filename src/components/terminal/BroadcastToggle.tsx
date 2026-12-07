@@ -6,20 +6,25 @@ import { Button } from "../ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../ui/tooltip";
 
 /**
- * Turns broadcast input on and off for the active tab: typing in one pane types
- * in both. Off by default, and shown only on a split tab, the one place it does
- * anything. While on it says so in words, and how many panes are
- * actually receiving: a pane that lost its connection gets nothing. A paste that
- * would have run in the other pane is not sent there, and this says that too.
- * Sticky, so that it stays in view when many tabs make the tab bar scroll.
+ * Puts the active tab in the broadcast group, or takes it out: what is typed in
+ * any pane of the group goes to all of its panes, across tabs. Off by default,
+ * and shown while there is another pane to reach, or while on, so it can be turned off. While on it says so in
+ * words, and how many panes of the group are actually receiving: a pane that
+ * lost its connection gets nothing. A paste that would have run in another pane
+ * is not sent there, and this says that too. The tab's menu sets the group to
+ * every tab or to the tabs of a tag. Sticky, so that it stays in view when many
+ * tabs make the tab bar scroll.
  */
-export function BroadcastToggle({ tab }: { tab: TerminalTab }) {
+export function BroadcastToggle({ tab, tabs }: { tab: TerminalTab; tabs: TerminalTab[] }) {
   const toggleBroadcast = useTerminalsStore((s) => s.toggleBroadcast);
   const on = !!tab.broadcast;
-  const live = tab.panes.filter(isLiveShell).length;
-  const label = on ? `Typing in ${live} of ${tab.panes.length} panes` : "Type in both panes";
+  const group = tabs.filter((t) => t.broadcast);
+  const panes = group.flatMap((t) => t.panes);
+  const live = panes.filter(isLiveShell).length;
+  const label = on ? `Typing in ${live} of ${panes.length} panes` : "Broadcast";
   const skipped = on ? (tab.broadcastSkipped ?? []) : [];
-  if (tab.panes.length < 2) return null;
+  // While on it stays, so it can always be turned off.
+  if (!on && tabs.reduce((n, t) => n + t.panes.length, 0) < 2) return null;
   return (
     <div className="sticky right-0 ml-auto flex shrink-0 items-center bg-card px-1">
       <span
@@ -48,8 +53,8 @@ export function BroadcastToggle({ tab }: { tab: TerminalTab }) {
           </TooltipTrigger>
           <TooltipContent side="bottom" align="end" data-testid="broadcast-toggle-tooltip">
             {on
-              ? "What you type in one pane is also typed in the other. Click to stop."
-              : "Send what you type in one pane to the other one too, for example to run the same command on two servers."}
+              ? `What you type here also goes to every pane of the ${group.length === 1 ? "tab" : `${group.length} tabs`} with broadcast on. Click to take this tab out.`
+              : "Send what you type in this tab to every tab with broadcast on, and theirs here, for example to run the same command on several servers. Right-click a tab for all tabs or the tabs of a tag."}
           </TooltipContent>
         </Tooltip>
       </TooltipProvider>

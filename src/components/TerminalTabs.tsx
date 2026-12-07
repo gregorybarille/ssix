@@ -236,6 +236,56 @@ export function TerminalTabs({
     setCtxTabId(tabId);
     ctx.open(e);
   };
+  const { toggleBroadcast, setBroadcast } = useTerminalsStore.getState();
+  /** Who receives what is typed: this tab, every tab, the tabs of a tag, or none. */
+  const broadcastItems = (tab: TerminalTab): ContextMenuItem[] => {
+    const connections = useConnectionsStore.getState().connections;
+    // Tags as the connection has them now, not as it was when the tab opened.
+    const tagsOf = (pane: TerminalSession) =>
+      (connections.find((c) => c.id === pane.connection?.id) ?? pane.connection)?.tags ?? [];
+    // Tags compare ignoring case, as everywhere else.
+    const tags = new Map<string, string>();
+    for (const tag of tab.panes.flatMap(tagsOf)) {
+      if (!tags.has(tag.toLowerCase())) tags.set(tag.toLowerCase(), tag);
+    }
+    const icon = <Radio className="h-3.5 w-3.5" />;
+    return [
+      {
+        label: tab.broadcast ? "Stop broadcasting in this tab" : "Broadcast in this tab",
+        icon,
+        onClick: () => toggleBroadcast(tab.id),
+        testId: "terminal-tab-broadcast",
+      },
+      {
+        label: "Broadcast in all tabs",
+        icon,
+        disabled: tabs.every((t) => t.broadcast),
+        onClick: () => setBroadcast(tabs.map((t) => t.id)),
+        testId: "terminal-tab-broadcast-all",
+      },
+      ...[...tags].map(([key, tag]) => {
+        // Every pane must carry it: a split tab with an untagged pane would send there too.
+        const tagged = tabs
+          .filter((t) => t.panes.every((pane) => tagsOf(pane).some((x) => x.toLowerCase() === key)))
+          .map((t) => t.id);
+        return {
+          label: `Broadcast in tabs tagged ${tag}`,
+          icon,
+          // No tab picked would quietly stop broadcast everywhere.
+          disabled: tagged.length === 0,
+          onClick: () => setBroadcast(tagged),
+          testId: "terminal-tab-broadcast-tag",
+        };
+      }),
+      {
+        label: "Stop broadcast in every tab",
+        icon: <X className="h-3.5 w-3.5" />,
+        disabled: !tabs.some((t) => t.broadcast),
+        onClick: () => setBroadcast([]),
+        testId: "terminal-tab-broadcast-stop",
+      },
+    ];
+  };
   const buildTabItems = (tabId: string): ContextMenuItem[] => {
     const idx = tabs.findIndex((t) => t.id === tabId);
     const tab = tabs[idx];
@@ -255,6 +305,8 @@ export function TerminalTabs({
     return [
       ...browseItems,
       ...(browseItems.length > 0 ? [{ separator: true as const }] : []),
+      ...broadcastItems(tab),
+      { separator: true as const },
       {
         label: "Close tab",
         icon: <X className="h-3.5 w-3.5" />,
@@ -494,7 +546,7 @@ export function TerminalTabs({
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
-        {activeTab && <BroadcastToggle tab={activeTab} />}
+        {activeTab && <BroadcastToggle tab={activeTab} tabs={tabs} />}
       </div>
 
       {/* Tab bodies — all mounted, only active is visible */}
