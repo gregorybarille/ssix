@@ -239,8 +239,13 @@ export function FilesView() {
         />
       )}
       <div className="grid min-h-0 flex-1 grid-cols-2 gap-3 p-3">
-        <FilePane side="local" title="This computer" />
-        <FilePane side="remote" title={label ?? "Server"} placeholder={placeholder} />
+        <FilePane side="local" title="Local" />
+        <FilePane
+          side="remote"
+          title="Remote"
+          subtitle={connected ? (label ?? undefined) : undefined}
+          placeholder={placeholder}
+        />
       </div>
       <TransferList />
       <FileDialogs />

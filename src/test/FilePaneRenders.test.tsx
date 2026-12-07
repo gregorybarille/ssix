@@ -33,7 +33,7 @@ beforeEach(() => {
 
 describe("FilePane renders", () => {
   it("leaves the rows alone while a path is typed", () => {
-    render(<FilePane side="local" title="This computer" />);
+    render(<FilePane side="local" title="Local" />);
     const rendered = rowRenders.mock.calls.length;
     expect(rendered).toBeGreaterThanOrEqual(entries.length);
 
@@ -46,7 +46,7 @@ describe("FilePane renders", () => {
   });
 
   it("redraws only the row a selection changes", () => {
-    render(<FilePane side="local" title="This computer" />);
+    render(<FilePane side="local" title="Local" />);
     const rendered = rowRenders.mock.calls.length;
     act(() => useSftpStore.getState().select("local", "/work/b.txt", "replace"));
     expect(screen.getAllByTestId("file-row")[1]).toHaveAttribute("aria-current", "true");
@@ -54,7 +54,7 @@ describe("FilePane renders", () => {
   });
 
   it("shows the folder the pane moves to, over what was typed", () => {
-    render(<FilePane side="local" title="This computer" />);
+    render(<FilePane side="local" title="Local" />);
     const field = screen.getByTestId("files-path-local");
     fireEvent.change(field, { target: { value: "/somewhere" } });
     act(() => useSftpStore.setState((s) => ({ local: { ...s.local, path: "/elsewhere" } })));

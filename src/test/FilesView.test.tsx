@@ -483,6 +483,33 @@ describe("rows", () => {
     );
   });
 
+  it("reaches the parent folder above the first row from the keyboard", async () => {
+    await show();
+    const up = screen.getByTestId("files-up-local");
+    const first = pane("local").getAllByTestId("file-row")[0];
+    first.focus();
+    fireEvent.keyDown(first, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(up);
+    fireEvent.keyDown(up, { key: "ArrowDown" });
+    await waitFor(() => expect(document.activeElement).toBe(first));
+    fireEvent.keyDown(first, { key: "ArrowUp" });
+    fireEvent.keyDown(up, { key: "Enter" });
+    await waitFor(() =>
+      expect(screen.getByTestId("files-pane-local")).toHaveAttribute("data-path", "/"),
+    );
+    // At the top there is nothing above.
+    expect(pane("local").queryByTestId("files-up-local")).toBeNull();
+  });
+
+  it("names each side, with the server's address under Remote once connected", async () => {
+    await show({ connect: false });
+    expect(screen.getByTestId("files-pane-local")).toHaveAccessibleName("Local");
+    expect(screen.getByTestId("files-pane-remote")).toHaveAccessibleName("Remote");
+    expect(screen.queryByTestId("files-subtitle-remote")).toBeNull();
+    await act(() => useSftpStore.getState().connect("c1"));
+    expect(await screen.findByTestId("files-subtitle-remote")).toHaveTextContent("me@web");
+  });
+
   it("puts the folder shown back in the path field when a typed one fails", async () => {
     await show();
     answer({

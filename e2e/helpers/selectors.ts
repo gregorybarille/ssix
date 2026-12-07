@@ -426,7 +426,10 @@ export const sel = {
   terminalTabCommandFinished: '[data-testid="terminal-tab-command-finished"]',
   filesPane: (side: "local" | "remote") => `[data-testid="files-pane-${side}"]`,
   filesPath: (side: "local" | "remote") => `[data-testid="files-path-${side}"]`,
+  /** The parent folder's row, at the top of the list. */
   filesUp: (side: "local" | "remote") => `[data-testid="files-up-${side}"]`,
+  /** Under the pane's title: where its files are (`user@host:port` for the server). */
+  filesSubtitle: (side: "local" | "remote") => `[data-testid="files-subtitle-${side}"]`,
   filesRefresh: (side: "local" | "remote") => `[data-testid="files-refresh-${side}"]`,
   filesMkdir: (side: "local" | "remote") => `[data-testid="files-mkdir-${side}"]`,
   filesRename: (side: "local" | "remote") => `[data-testid="files-rename-${side}"]`,

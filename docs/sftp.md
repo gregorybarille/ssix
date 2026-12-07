@@ -1,7 +1,8 @@
 # Files (SFTP)
 
-The **Files** view (sidebar) shows this computer on the left and a connection's
-files on the right, with what is being copied between them underneath. Open it
+The **Files** view (sidebar) shows this computer on the left (**Local**) and a
+connection's files on the right (**Remote**, with the server's `user@host:port`
+beside it), with what is being copied between them underneath. Open it
 from the sidebar and pick a connection, use **Browse files** in a connection
 row's ⋯ menu, or right-click a terminal tab and choose **Browse files** to see the server
 you are logged in to. Local forwards have no shell or files of their own, so they
@@ -9,9 +10,10 @@ are not offered.
 
 ## What you can do
 
-Each pane lists one folder. Type a path and press Enter (spaces before it are
-dropped, one at its end is kept, since a folder's name can end with one), go to the parent folder,
-or open a folder by double-clicking it or pressing Enter on it. A typed folder that
+Each pane lists one folder, with its path under the pane's name. Type a path and
+press Enter (spaces before it are dropped, one at its end is kept, since a folder's
+name can end with one), click the **..** row at the top of the list to go to the
+parent folder, or open a folder by double-clicking it or pressing Enter on it. A typed folder that
 does not open leaves the field showing the folder still listed, which is where new
 folders and drops go.
 
@@ -26,6 +28,7 @@ From the keyboard, a pane's list works like a file manager's:
 | Space | Adds the focused row to the selection, or takes it out |
 | Enter | Opens a folder; the focus stays in the list, on its first row |
 | Backspace | Goes to the parent folder, with the focus on the folder just left |
+| Up on the first row | Reaches the **..** row; Enter on it goes to the parent folder, Down comes back |
 | Letters | Jump to the next name starting with what is typed; a pause starts a new word |
 | F2 | Renames the selected row, or the focused one when nothing is selected |
 | F5 | Copies the selection (or the focused row) to the other pane. Elsewhere in the app F5 does nothing, so it never reloads the window |

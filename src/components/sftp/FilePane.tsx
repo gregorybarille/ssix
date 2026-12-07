@@ -298,12 +298,14 @@ function PathField({ side, title, path, error, disabled, onGo }: PathFieldProps)
 interface FilePaneProps {
   side: PaneSide;
   title: string;
+  /** Under the title: where the files are, such as the server's `user@host:port`. */
+  subtitle?: string;
   /** Shown instead of the rows while the pane has nothing to list. */
   placeholder?: React.ReactNode;
 }
 
 /** One side of the Files view: a folder's rows, and what can be done with them. */
-export function FilePane({ side, title, placeholder }: FilePaneProps) {
+export function FilePane({ side, title, subtitle, placeholder }: FilePaneProps) {
   const {
     pane,
     otherPath,
@@ -373,6 +375,7 @@ export function FilePane({ side, title, placeholder }: FilePaneProps) {
   // that had it is gone. The selection follows a keyboard move, and the row
   // the list is entered on is selected when nothing else is.
   const listRef = useRef<HTMLDivElement>(null);
+  const parentRowRef = useRef<HTMLDivElement>(null);
   const focusAfterLoad = useRef<{ from: string; target: string | null } | null>(null);
   const keyMove = useRef<{ extend: boolean } | null>(null);
   const pointerFocus = useRef(false);
@@ -479,6 +482,12 @@ export function FilePane({ side, title, placeholder }: FilePaneProps) {
     if (event.key === "Backspace" && parent && !modified && !event.shiftKey) {
       event.preventDefault();
       openFromKeyboard(parent, path);
+      return;
+    }
+    // Above the first row: the parent folder's.
+    if (onRow && index === 0 && event.key === "ArrowUp" && !modified && !event.shiftKey && parentRowRef.current) {
+      event.preventDefault();
+      parentRowRef.current.focus();
       return;
     }
     // With Ctrl (or Cmd) held, a move leaves the selection as it is, for Space to add to.
@@ -613,17 +622,28 @@ export function FilePane({ side, title, placeholder }: FilePaneProps) {
       data-path={path}
       data-drop-side={side}
     >
-      <header className="flex items-center gap-1 border-b border-border px-2 py-1.5">
-        <h2 className="max-w-32 shrink-0 truncate pl-1 pr-2 text-xs font-semibold" title={title}>
-          {title}
-        </h2>
-        <ToolButton
-          label="Parent folder"
-          icon={CornerLeftUp}
-          testId={`files-up-${side}`}
-          disabled={!usable || !parent}
-          onClick={() => parent && void navigate(side, parent)}
-        />
+      {/* The side on top, and the whole path below it, where it has room. */}
+      <header className="flex flex-col gap-1 border-b border-border px-2 py-1.5">
+        <div className="flex min-w-0 items-center gap-2 pl-1">
+          <h2 className="shrink-0 text-xs font-semibold">{title}</h2>
+          {subtitle && (
+            <span
+              className="min-w-0 truncate text-xs text-muted-foreground"
+              title={subtitle}
+              data-testid={`files-subtitle-${side}`}
+            >
+              {subtitle}
+            </span>
+          )}
+          <div className="flex-1" />
+          <ToolButton
+            label="Refresh"
+            icon={RefreshCw}
+            testId={`files-refresh-${side}`}
+            disabled={!usable || !path}
+            onClick={() => void refresh(side)}
+          />
+        </div>
         <PathField
           side={side}
           title={title}
@@ -631,13 +651,6 @@ export function FilePane({ side, title, placeholder }: FilePaneProps) {
           error={error}
           disabled={!usable}
           onGo={(typed) => void navigate(side, typed)}
-        />
-        <ToolButton
-          label="Refresh"
-          icon={RefreshCw}
-          testId={`files-refresh-${side}`}
-          disabled={!usable || !path}
-          onClick={() => void refresh(side)}
         />
       </header>
       <div className="flex items-center gap-1 border-b border-border px-2 py-1">
@@ -748,6 +761,34 @@ export function FilePane({ side, title, placeholder }: FilePaneProps) {
           onPointerMove={(e) => delete e.currentTarget.dataset.keys}
           data-testid={`files-list-${side}`}
         >
+          {parent && (
+            <div
+              ref={parentRowRef}
+              role="listitem"
+              tabIndex={-1}
+              aria-label="Parent folder"
+              className={cn(
+                "flex cursor-default select-none items-center gap-2 rounded px-2 py-1 text-xs",
+                "hover:bg-accent focus-visible:bg-accent focus-visible:outline-none",
+              )}
+              onClick={() => void navigate(side, parent)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  openFromKeyboard(parent, path);
+                } else if (event.key === "ArrowDown" && entries.length > 0) {
+                  event.preventDefault();
+                  moveFocusTo(0);
+                }
+                // Its keys are its own, not the rows' (typeahead, Commander keys).
+                event.stopPropagation();
+              }}
+              data-testid={`files-up-${side}`}
+            >
+              <CornerLeftUp className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <span className="font-mono">..</span>
+            </div>
+          )}
           <FileRows
             entries={entries}
             selectedPaths={selectedPaths}
