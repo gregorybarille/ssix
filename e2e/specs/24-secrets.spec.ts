@@ -19,6 +19,7 @@ import {
   createDirectConnection,
   createPasswordCredential,
   navigateTo,
+  openSettingsTab,
   textContentOf,
   waitForTerminalContains,
 } from "../helpers/flows.js";
@@ -59,7 +60,7 @@ describe("Saved passwords", () => {
   });
 
   it("keeps them encrypted with a key in the system keychain on Linux", async () => {
-    await navigateTo("settings");
+    await openSettingsTab("security");
     await (await browser.$(sel.secretsStore)).waitForDisplayed();
     expect(await storeOf()).toBe("keychain");
     expect(secretsFile()).not.toContain(TARGETS.b.password);
@@ -67,7 +68,7 @@ describe("Saved passwords", () => {
   });
 
   it("moves them under a master password, checked in the form first", async () => {
-    await navigateTo("settings");
+    await openSettingsTab("security");
     await click(sel.secretsMasterPassword);
     const password = await browser.$(sel.masterPasswordInput);
     await password.waitForDisplayed();
@@ -94,7 +95,7 @@ describe("Saved passwords", () => {
   });
 
   it("moves them back to the keychain", async () => {
-    await navigateTo("settings");
+    await openSettingsTab("security");
     await click(sel.secretsUseKeychain);
     await waitForStore("keychain");
     await connectAgain();

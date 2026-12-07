@@ -28,6 +28,7 @@ import {
   createPasswordCredential,
   createDirectConnection,
   navigateTo,
+  openSettingsTab,
 } from "../helpers/flows.js";
 import { sel } from "../helpers/selectors.js";
 
@@ -87,7 +88,7 @@ describe("Git sync export", () => {
     // for the "Settings saved!" confirmation before leaving the panel:
     // GitSyncView fetches status on mount and would otherwise race the
     // flush that leaving the panel triggers.
-    await navigateTo("settings");
+    await openSettingsTab("sync");
     const repoInput = await browser.$(sel.settingsGitSyncRepoPath);
     await repoInput.waitForExist({ timeout: 10_000 });
     await repoInput.setValue(repo);

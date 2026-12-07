@@ -403,7 +403,12 @@ half-written backup in the list.
 
 ## Settings
 
-Every control auto-saves; there is no Save button. Writes are debounced
+Settings is split into tabs, listed down its left side: Appearance, Terminal,
+Sessions, Files, Sync and backups (Git Sync and backups), Security and About.
+One tab shows at a time, and Settings opens at the tab it was left on while
+the app runs. A tab holding a value refused under its field (a Git remote or branch,
+a session log folder) carries a red dot, so the reason is found; a save the
+backend refuses shows below the tabs, whichever is open. Every control auto-saves; there is no Save button. Writes are debounced
 (300 ms after the last edit, `SETTINGS_SAVE_DEBOUNCE_MS` in
 `SettingsPanel.tsx`) so toggling several switches or clicking through
 swatches produces a single `save_settings` call carrying the final
@@ -436,7 +441,7 @@ shown below the panel for the final state of the burst.
 
 ### About
 
-The last section of Settings says which version this is, who makes SSIX, where
+The About tab of Settings says which version this is, who makes SSIX, where
 the source code is and its licence (MIT). The links open in the default browser.
 The version is the one the repository carries, which a release tag must
 match, so a dev build shows the last release (see `docs/development.md`).
@@ -444,7 +449,7 @@ match, so a dev build shows the last release (see `docs/development.md`).
 **Updates.** SSIX asks GitHub for its latest stable release
 (`api.github.com/repos/gregorybarille/ssix/releases/latest`) when it starts,
 and when **Check now** is pressed. When that release is newer, a dot marks the
-Settings gear and About shows its notes and **Open download page**. Nothing is
+Settings gear and the About tab, which shows its notes and **Open download page**. Nothing is
 downloaded or installed: the page opens in the browser. It is the app's only
 request to the internet; it sends the app's name as its user agent and nothing
 about the user, the machine or the connections. **Check for updates at start**

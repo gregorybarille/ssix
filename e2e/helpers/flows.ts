@@ -10,7 +10,8 @@ import { sel } from "./selectors.js";
 
 /**
  * Open the closed fold (`FormFold`, e.g. the connection form's "Advanced
- * options") that holds the element, as a person would before using it.
+ * options") or the Settings tab that holds the element, as a person would
+ * before using it.
  */
 export async function openFoldFor(selector: string): Promise<void> {
   const el = await browser.$(selector);
@@ -18,7 +19,12 @@ export async function openFoldFor(selector: string): Promise<void> {
   // An XPath selector names nothing in a fold, and querySelector would throw on it.
   if (selector.startsWith("/") || selector.startsWith("(")) return;
   await browser.execute((target: string) => {
-    const fold = document.querySelector(target)?.closest<HTMLElement>("[data-fold-content][hidden]");
+    const element = document.querySelector(target);
+    // A settings tab not open (every tab stays mounted): Radix opens one on mouse down.
+    const panel = element?.closest<HTMLElement>('[role="tabpanel"][data-state="inactive"]');
+    const tab = panel && document.getElementById(panel.getAttribute("aria-labelledby") ?? "");
+    tab?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }));
+    const fold = element?.closest<HTMLElement>("[data-fold-content][hidden]");
     if (fold) document.getElementById(fold.id.replace(/-content$/, "-toggle"))?.click();
   }, selector);
 }
@@ -116,6 +122,18 @@ export async function navigateTo(
     logs: sel.navLogs,
   } as const;
   await click(map[view]);
+}
+
+/** Open Settings at one of its tabs. */
+export async function openSettingsTab(
+  id: "appearance" | "terminal" | "sessions" | "files" | "sync" | "security" | "about",
+): Promise<void> {
+  await navigateTo("settings");
+  await click(sel.settingsTab(id));
+  await browser.waitUntil(
+    async () => (await (await browser.$(sel.settingsTab(id))).getAttribute("data-state")) === "active",
+    { timeout: 5_000, timeoutMsg: `The ${id} tab of Settings never opened` },
+  );
 }
 
 export interface PasswordCredentialInput {

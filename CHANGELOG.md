@@ -94,9 +94,15 @@ every commit since the release before it.
 
 - **Browse files shows the server alone.** Opened from a connection or a
   terminal tab, the Files view shows only the server's pane, with **Download
-  to…** and **Upload files here…** (or a folder) in its menus, which ask where
-  on this computer. The **Local** button brings both panes back; from the
+  to…** and **Upload files here…** (or a folder) in its menus and toolbar, which
+  ask where on this computer. The **Local** button brings both panes back; from the
   sidebar both show as before.
+
+- **Settings has tabs.** Its options are grouped in tabs down the left side
+  (Appearance, Terminal, Sessions, Files, Sync and backups, Security, About)
+  instead of one long page, and it opens at the tab it was left on while the app
+  runs. A tab holding a value refused under its field carries a red dot, and About
+  a dot when an update is out.
 
 - **Forwards open to the network are marked where they are listed.** A forward
   saved on an address other machines can reach, such as `0.0.0.0`, is marked

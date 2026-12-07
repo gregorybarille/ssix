@@ -1,4 +1,3 @@
-import { Separator } from "../ui/separator";
 import { Switch } from "../ui/switch";
 import type { SettingsSectionProps } from "./section";
 import { FieldLabel, SectionHeading } from "../ui/field-help";
@@ -7,7 +6,6 @@ import { FieldLabel, SectionHeading } from "../ui/field-help";
 export function FilesSection({ form, applySettings }: SettingsSectionProps) {
   return (
     <>
-      <Separator />
       <div
         className="space-y-4"
         role="group"

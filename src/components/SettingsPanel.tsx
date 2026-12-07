@@ -1,7 +1,10 @@
 import React, { useEffect } from "react";
 import { AppSettings } from "@/types";
 import { Separator } from "./ui/separator";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs";
 import { Check } from "lucide-react";
+import { useUpdateStore } from "@/store/useUpdateStore";
+import { cn } from "@/lib/utils";
 import { useDebouncedCallback } from "@/hooks/useDebouncedCallback";
 import { errorMessage } from "@/lib/errors";
 import { settingErrors } from "@/lib/settingsValidation";
@@ -29,7 +32,19 @@ interface SettingsPanelProps {
   onPreview?: (settings: AppSettings) => void;
 }
 
+/** The tab Settings opened at last, while the app runs. */
+let lastTab = "appearance";
+
+/** The tab each key `settingErrors` can refuse is set in. */
+const ERROR_TABS: Partial<Record<keyof AppSettings, string>> = {
+  git_sync_remote: "sync",
+  git_sync_branch: "sync",
+  session_log_dir: "sessions",
+};
+
 export function SettingsPanel({ settings, onSave, onPreview }: SettingsPanelProps) {
+  const [tab, setTab] = React.useState(lastTab);
+  const updateNewer = useUpdateStore((s) => s.result?.newer === true);
   const [form, setForm] = React.useState(settings);
   const [savedAt, setSavedAt] = React.useState(0);
   const [saveError, setSaveError] = React.useState<string | null>(null);
@@ -194,36 +209,91 @@ export function SettingsPanel({ settings, onSave, onPreview }: SettingsPanelProp
     },
   };
 
+  // A refused value stays under its field, which may be in a tab not open: the tab says so.
+  const refused = new Set(
+    (Object.keys(fieldErrors) as (keyof AppSettings)[]).map((key) => ERROR_TABS[key]),
+  );
+  const tabs: { id: string; label: string; content: React.ReactNode }[] = [
+    { id: "appearance", label: "Appearance", content: <AppearanceSection {...section} /> },
+    { id: "terminal", label: "Terminal", content: <TerminalSection {...section} /> },
+    { id: "sessions", label: "Sessions", content: <SessionSection {...section} /> },
+    { id: "files", label: "Files", content: <FilesSection {...section} /> },
+    {
+      id: "sync",
+      label: "Sync and backups",
+      content: (
+        <>
+          <GitSyncSection {...section} />
+          <Separator />
+          <BackupsSection {...section} />
+        </>
+      ),
+    },
+    { id: "security", label: "Security", content: <SecuritySection /> },
+    { id: "about", label: "About", content: <AboutSection {...section} /> },
+  ];
+
   return (
     <div className="space-y-6 p-6" data-testid="settings-panel">
       <h2 className="text-lg font-semibold">Settings</h2>
-      <Separator />
-
-      <AppearanceSection {...section} />
-
-      <Separator />
-
-      <TerminalSection {...section} />
-
-      <SessionSection {...section} />
-
-      <FilesSection {...section} />
-
-      <Separator />
-
-      <GitSyncSection {...section} />
-
-      <Separator />
-
-      <SecuritySection />
-
-      <Separator />
-
-      <BackupsSection {...section} />
-
-      <Separator />
-
-      <AboutSection {...section} />
+      <Tabs
+        value={tab}
+        onValueChange={(next) => {
+          lastTab = next;
+          setTab(next);
+        }}
+        orientation="vertical"
+        className="flex-row items-start gap-6"
+      >
+        <TabsList
+          aria-label="Settings categories"
+          className="sticky top-0 w-40 shrink-0 bg-transparent p-0"
+        >
+          {tabs.map(({ id, label }) => {
+            const error = refused.has(id);
+            const update = id === "about" && updateNewer;
+            return (
+              <TabsTrigger
+                key={id}
+                value={id}
+                // A list down the side, not a segmented control: no dividers between tabs.
+                className={cn(
+                  "h-8 flex-none border! data-[state=inactive]:border-transparent!",
+                  "data-[state=active]:border-primary/60!",
+                )}
+                data-testid={`settings-tab-${id}`}
+              >
+                {label}
+                {(error || update) && (
+                  <span
+                    aria-hidden="true"
+                    className={cn("h-1.5 w-1.5 rounded-full", error ? "bg-destructive" : "bg-primary")}
+                    data-testid={`settings-tab-${id}-mark`}
+                  />
+                )}
+                {error && <span className="sr-only">, has an error</span>}
+                {update && <span className="sr-only">, update available</span>}
+              </TabsTrigger>
+            );
+          })}
+        </TabsList>
+        {tabs.map(({ id, content }) => (
+          // Every tab stays mounted, so a field keeps what is typed in it while
+          // another tab is open; only the open one shows.
+          <TabsContent
+            key={id}
+            value={id}
+            forceMount
+            // A panel that starts with a control needs no Tab stop of its own;
+            // About starts with text (version, author), which Tab must reach.
+            tabIndex={id === "about" ? 0 : -1}
+            className="min-w-0 space-y-6 data-[state=inactive]:hidden"
+            data-testid={`settings-panel-${id}`}
+          >
+            {content}
+          </TabsContent>
+        ))}
+      </Tabs>
 
       {/*
         P2-A11: announce save success to screen readers. role=status
