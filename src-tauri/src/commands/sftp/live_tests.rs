@@ -18,7 +18,8 @@ use super::edit::{
 };
 use super::transfer::{
     commit_upload, limit_tidying, sftp_cancel_transfer, stage_upload, start_transfer, Emit,
-    RemoteTarget, Stop, TransferDirection, TransferEvent, TransferInput, LOGINS, MAX_ACTIVE,
+    OnConflict, RemoteTarget, Stop, TransferDirection, TransferEvent, TransferInput, LOGINS,
+    MAX_ACTIVE,
 };
 use super::FileKind;
 use crate::commands::ssh::{connect_session, find_connection};
@@ -146,13 +147,18 @@ fn cancel_at_first_bytes(input: TransferInput) -> TransferEvent {
     })
 }
 
-fn upload(connection_id: &str, source: &Path, target_dir: &str, overwrite: bool) -> TransferEvent {
+fn upload(
+    connection_id: &str,
+    source: &Path,
+    target_dir: &str,
+    on_conflict: OnConflict,
+) -> TransferEvent {
     transfer(TransferInput {
         connection_id: connection_id.to_string(),
         direction: TransferDirection::Upload,
         source: source.to_str().unwrap().to_string(),
         target_dir: target_dir.to_string(),
-        overwrite,
+        on_conflict,
     })
 }
 
@@ -160,14 +166,14 @@ fn download(
     connection_id: &str,
     source: &str,
     target_dir: &Path,
-    overwrite: bool,
+    on_conflict: OnConflict,
 ) -> TransferEvent {
     transfer(TransferInput {
         connection_id: connection_id.to_string(),
         direction: TransferDirection::Download,
         source: source.to_string(),
         target_dir: target_dir.to_str().unwrap().to_string(),
-        overwrite,
+        on_conflict,
     })
 }
 
@@ -177,8 +183,22 @@ fn assert_done(event: TransferEvent) -> (u64, u64, u64) {
             bytes,
             files,
             skipped,
+            kept: 0,
             ..
         } => (bytes, files, skipped),
+        other => panic!("expected the transfer to finish, got {:?}", other),
+    }
+}
+
+/// Files copied, entries skipped and files kept as they were, of a finished transfer.
+fn assert_kept(event: TransferEvent) -> (u64, u64, u64) {
+    match event {
+        TransferEvent::Done {
+            files,
+            skipped,
+            kept,
+            ..
+        } => (files, skipped, kept),
         other => panic!("expected the transfer to finish, got {:?}", other),
     }
 }
@@ -341,7 +361,7 @@ fn live_sftp_round_trips_a_file_and_asks_before_replacing() {
         let source = local.0.join("data.bin");
         fs::write(&source, &payload).unwrap();
 
-        let (bytes, files, _) = assert_done(upload(id, &source, &dir.path, false));
+        let (bytes, files, _) = assert_done(upload(id, &source, &dir.path, OnConflict::Ask));
         assert_eq!(bytes, payload.len() as u64);
         assert_eq!(files, 1);
         assert_eq!(
@@ -352,7 +372,7 @@ fn live_sftp_round_trips_a_file_and_asks_before_replacing() {
 
         // A second upload stops at the existing file and writes nothing.
         fs::write(&source, b"replacement").unwrap();
-        match upload(id, &source, &dir.path, false) {
+        match upload(id, &source, &dir.path, OnConflict::Ask) {
             TransferEvent::Conflict {
                 target,
                 target_is_dir,
@@ -366,11 +386,16 @@ fn live_sftp_round_trips_a_file_and_asks_before_replacing() {
         sh(id, &format!("chmod 640 {}", dir.child("data.bin")));
 
         let down = TempDir::new("live-down");
-        assert_done(download(id, &dir.child("data.bin"), &down.0, false));
+        assert_done(download(
+            id,
+            &dir.child("data.bin"),
+            &down.0,
+            OnConflict::Ask,
+        ));
         assert_eq!(fs::read(down.0.join("data.bin")).unwrap(), payload);
 
         // Asked and answered: the file is replaced, and keeps its mode.
-        assert_done(upload(id, &source, &dir.path, true));
+        assert_done(upload(id, &source, &dir.path, OnConflict::Replace));
         assert_eq!(
             remote_names(id, &dir.path),
             ["data.bin"],
@@ -385,11 +410,16 @@ fn live_sftp_round_trips_a_file_and_asks_before_replacing() {
 
         // The local side asks too, then replaces.
         assert!(matches!(
-            download(id, &dir.child("data.bin"), &down.0, false),
+            download(id, &dir.child("data.bin"), &down.0, OnConflict::Ask),
             TransferEvent::Conflict { .. }
         ));
         assert_eq!(fs::read(down.0.join("data.bin")).unwrap(), payload);
-        assert_done(download(id, &dir.child("data.bin"), &down.0, true));
+        assert_done(download(
+            id,
+            &dir.child("data.bin"),
+            &down.0,
+            OnConflict::Replace,
+        ));
         assert_eq!(fs::read(down.0.join("data.bin")).unwrap(), b"replacement");
     });
 }
@@ -410,11 +440,11 @@ fn live_sftp_keeps_modification_times_both_ways() {
             .set_modified(when)
             .unwrap();
 
-        assert_done(upload(id, &source, &dir.path, false));
+        assert_done(upload(id, &source, &dir.path, OnConflict::Ask));
         let remote_mtime = sh(id, &format!("stat -c %Y {}", dir.child("old.txt")));
         assert_eq!(remote_mtime.trim(), "1000000000");
         // Replacing keeps the new source's time too.
-        assert_done(upload(id, &source, &dir.path, true));
+        assert_done(upload(id, &source, &dir.path, OnConflict::Replace));
         let remote_mtime = sh(id, &format!("stat -c %Y {}", dir.child("old.txt")));
         assert_eq!(remote_mtime.trim(), "1000000000");
 
@@ -423,7 +453,12 @@ fn live_sftp_keeps_modification_times_both_ways() {
             &format!("touch -d @1100000000 {}", dir.child("old.txt")),
         );
         let down = TempDir::new("live-mtime-down");
-        assert_done(download(id, &dir.child("old.txt"), &down.0, false));
+        assert_done(download(
+            id,
+            &dir.child("old.txt"),
+            &down.0,
+            OnConflict::Ask,
+        ));
         let got = fs::metadata(down.0.join("old.txt"))
             .unwrap()
             .modified()
@@ -451,7 +486,7 @@ fn live_sftp_writes_through_a_symlink_instead_of_replacing_it() {
         let local = TempDir::new("live-link");
         let source = local.0.join("link.txt");
         fs::write(&source, b"new").unwrap();
-        assert_done(upload(id, &source, &dir.path, true));
+        assert_done(upload(id, &source, &dir.path, OnConflict::Replace));
         assert_eq!(sh(id, &format!("cat {}", dir.child("real.txt"))), "new");
         let kind = sh(id, &format!("stat -c %F {}", dir.child("link.txt")));
         assert!(kind.contains("symbolic link"), "{}", kind);
@@ -473,7 +508,7 @@ fn live_sftp_a_folder_download_ends_with_every_file() {
             ),
         );
         let down = TempDir::new("live-many-down");
-        let (_, files, _) = assert_done(download(id, &tree, &down.0, false));
+        let (_, files, _) = assert_done(download(id, &tree, &down.0, OnConflict::Ask));
         assert_eq!(files, 15);
         for d in ["a", "a/b", "c"] {
             for f in 1..=5 {
@@ -505,7 +540,7 @@ fn live_sftp_a_download_skips_a_file_and_a_folder_that_differ_only_by_case() {
         let probe = down.0.join("probe");
         fs::write(&probe, "").unwrap();
         let folds_case = down.0.join("PROBE").exists();
-        let event = download(id, &tree, &down.0, false);
+        let event = download(id, &tree, &down.0, OnConflict::Ask);
         let TransferEvent::Done { skipped, notes, .. } = &event else {
             panic!("expected the download to finish, got {event:?}");
         };
@@ -540,7 +575,7 @@ fn live_sftp_round_trips_a_folder_without_following_links() {
         #[cfg(unix)]
         std::os::unix::fs::symlink(local.0.join("outside.txt"), tree.join("escape")).unwrap();
 
-        let (bytes, files, skipped) = assert_done(upload(id, &tree, &dir.path, false));
+        let (bytes, files, skipped) = assert_done(upload(id, &tree, &dir.path, OnConflict::Ask));
         assert_eq!((bytes, files), (6, 2));
         assert_eq!(skipped, 1, "the symlink");
         assert_eq!(
@@ -548,7 +583,7 @@ fn live_sftp_round_trips_a_folder_without_following_links() {
             "low"
         );
         assert!(matches!(
-            upload(id, &tree, &dir.path, false),
+            upload(id, &tree, &dir.path, OnConflict::Ask),
             TransferEvent::Conflict {
                 target_is_dir: true,
                 ..
@@ -560,7 +595,8 @@ fn live_sftp_round_trips_a_folder_without_following_links() {
             &format!("ln -s /etc/passwd {}/passwd-link", dir.child("tree")),
         );
         let down = TempDir::new("live-tree-down");
-        let (_, files, skipped) = assert_done(download(id, &dir.child("tree"), &down.0, false));
+        let (_, files, skipped) =
+            assert_done(download(id, &dir.child("tree"), &down.0, OnConflict::Ask));
         assert_eq!((files, skipped), (2, 1));
         let got = down.0.join("tree");
         assert_eq!(fs::read_to_string(got.join("top.txt")).unwrap(), "top");
@@ -593,7 +629,7 @@ fn live_sftp_carries_folder_modes_both_ways() {
         set_mode(&tree.join("private"), 0o700);
         set_mode(&tree.join("sealed"), 0o500);
 
-        assert_done(upload(id, &tree, &dir.path, false));
+        assert_done(upload(id, &tree, &dir.path, OnConflict::Ask));
         let up = dir.child("tree");
         let remote_mode = |path: &str| {
             sh(id, &format!("stat -c %a {}", path))
@@ -606,7 +642,7 @@ fn live_sftp_carries_folder_modes_both_ways() {
         assert_eq!(sh(id, &format!("cat {}/sealed/f.txt", up)), "y");
 
         let down = TempDir::new("live-modes-down");
-        assert_done(download(id, &up, &down.0, false));
+        assert_done(download(id, &up, &down.0, OnConflict::Ask));
         let got = down.0.join("tree");
         assert_eq!(local_mode(&got), 0o750);
         assert_eq!(local_mode(&got.join("private")), 0o700);
@@ -617,9 +653,9 @@ fn live_sftp_carries_folder_modes_both_ways() {
         sh(id, &format!("chmod -R u+w {up} && chmod 755 {up}/private"));
         set_mode(&got.join("sealed"), 0o700);
         set_mode(&got.join("private"), 0o755);
-        assert_done(upload(id, &tree, &dir.path, true));
+        assert_done(upload(id, &tree, &dir.path, OnConflict::Replace));
         assert_eq!(remote_mode(&format!("{}/private", up)), "755");
-        assert_done(download(id, &up, &down.0, true));
+        assert_done(download(id, &up, &down.0, OnConflict::Replace));
         assert_eq!(local_mode(&got.join("private")), 0o755);
 
         // Both temporary folders can be removed again.
@@ -653,7 +689,7 @@ fn live_sftp_queued_transfers_share_their_logins() {
                     direction: TransferDirection::Upload,
                     source: source.to_str().unwrap().to_string(),
                     target_dir: dir.path.clone(),
-                    overwrite: false,
+                    on_conflict: OnConflict::Ask,
                 };
                 start_transfer(input, emit.clone()).unwrap();
             }
@@ -715,7 +751,7 @@ fn live_sftp_transfers_and_browsing_at_once_keep_every_byte() {
             .iter()
             .map(|(name, _)| {
                 let (id, source, target) = (id.to_string(), up.0.join(name), dir.path.clone());
-                thread::spawn(move || upload(&id, &source, &target, false))
+                thread::spawn(move || upload(&id, &source, &target, OnConflict::Ask))
             })
             .collect();
         for running in uploads {
@@ -725,7 +761,7 @@ fn live_sftp_transfers_and_browsing_at_once_keep_every_byte() {
             .iter()
             .map(|(name, _)| {
                 let (id, source, target) = (id.to_string(), dir.child(name), down.0.clone());
-                thread::spawn(move || download(&id, &source, &target, false))
+                thread::spawn(move || download(&id, &source, &target, OnConflict::Ask))
             })
             .collect();
         for running in downloads {
@@ -769,7 +805,7 @@ fn live_sftp_cancelled_transfers_leave_no_partial_file() {
             direction: TransferDirection::Upload,
             source: big.to_str().unwrap().to_string(),
             target_dir: dir.path.clone(),
-            overwrite: false,
+            on_conflict: OnConflict::Ask,
         });
         assert!(
             matches!(last, TransferEvent::Cancelled { .. }),
@@ -795,7 +831,7 @@ fn live_sftp_cancelled_transfers_leave_no_partial_file() {
             direction: TransferDirection::Download,
             source: dir.child("big.remote"),
             target_dir: down.0.to_str().unwrap().to_string(),
-            overwrite: true,
+            on_conflict: OnConflict::Replace,
         });
         assert!(
             matches!(last, TransferEvent::Cancelled { .. }),
@@ -973,6 +1009,7 @@ fn live_sftp_tidying_after_other_failures_keeps_its_limit() {
             &mut super::transfer::SyncAnswers::new(),
             None,
             &mut |_| Ok(()),
+            None,
         );
         assert!(matches!(result, Err(Stop::Failed(_))), "{:?}", result);
         assert_eq!(session.timeout(), limit);
@@ -1017,7 +1054,7 @@ fn live_sftp_refuses_a_changed_host_key_on_every_path() {
         let err = edit_open(id, "/etc/hostname").unwrap_err();
         assert!(err.contains(marker), "{}", err);
         let local = TempDir::new("live-hostkey");
-        match download(id, "/etc/hostname", &local.0, false) {
+        match download(id, "/etc/hostname", &local.0, OnConflict::Ask) {
             TransferEvent::Failed { error, .. } => assert!(error.contains(marker), "{}", error),
             other => panic!("expected a refusal, got {:?}", other),
         }
@@ -1036,12 +1073,14 @@ fn base64_blob() -> impl Fn(&str) -> String {
     }
 }
 
-/// Upload `source` with `overwrite` off, calling `meanwhile` at its first
-/// progress report that `starts` accepts, and return how it ended.
+/// Upload `source` answering a conflict with `on_conflict`, calling
+/// `meanwhile` at its first progress report that `starts` accepts, and return
+/// how it ended.
 fn upload_meanwhile(
     connection_id: &str,
     source: &Path,
     target_dir: &str,
+    on_conflict: OnConflict,
     starts: fn(u64) -> bool,
     meanwhile: impl Fn() + Send + Sync + 'static,
 ) -> (TransferEvent, bool) {
@@ -1053,7 +1092,7 @@ fn upload_meanwhile(
             direction: TransferDirection::Upload,
             source: source.to_str().unwrap().to_string(),
             target_dir: target_dir.to_string(),
-            overwrite: false,
+            on_conflict,
         },
         move |_, bytes| {
             if starts(bytes) && !seen.swap(true, Ordering::SeqCst) {
@@ -1080,6 +1119,7 @@ fn live_sftp_an_upload_whose_name_was_taken_meanwhile_asks() {
             id,
             &source,
             &dir.path,
+            OnConflict::Ask,
             |b| b > 0,
             move || {
                 sh(&conn, &format!("printf first > {}", target));
@@ -1093,6 +1133,24 @@ fn live_sftp_an_upload_whose_name_was_taken_meanwhile_asks() {
         assert_eq!(sh(id, &format!("cat {}", dir.child("f.bin"))), "first");
         assert_eq!(remote_names(id, &dir.path), ["f.bin"], "no temporary left");
 
+        // Add missing, as a retry uses, keeps a file made meanwhile too.
+        sh(id, &format!("rm {}", dir.child("f.bin")));
+        let (conn, target) = (id.to_string(), dir.child("f.bin"));
+        let (event, called) = upload_meanwhile(
+            id,
+            &source,
+            &dir.path,
+            OnConflict::AddMissing,
+            |b| b > 0,
+            move || {
+                sh(&conn, &format!("printf first > {}", target));
+            },
+        );
+        assert!(called, "the copy ended before its first report");
+        assert_eq!(assert_kept(event), (0, 0, 1));
+        assert_eq!(sh(id, &format!("cat {}", dir.child("f.bin"))), "first");
+        assert_eq!(remote_names(id, &dir.path), ["f.bin"], "no temporary left");
+
         // A folder made meanwhile asks too, rather than taking the files in.
         let tree = local.0.join("tree");
         fs::create_dir(&tree).unwrap();
@@ -1102,6 +1160,7 @@ fn live_sftp_an_upload_whose_name_was_taken_meanwhile_asks() {
             id,
             &tree,
             &dir.path,
+            OnConflict::Ask,
             |_| true,
             move || {
                 sh(&conn, &format!("mkdir {}", target));
@@ -1134,11 +1193,11 @@ fn live_sftp_a_folder_upload_onto_a_link_to_a_folder_asks_about_a_folder() {
         let source = local.0.join("site");
         fs::create_dir(&source).unwrap();
         fs::write(source.join("a.txt"), "a").unwrap();
-        match upload(id, &source, &dir.path, false) {
+        match upload(id, &source, &dir.path, OnConflict::Ask) {
             TransferEvent::Conflict { target_is_dir, .. } => assert!(target_is_dir),
             other => panic!("expected a conflict, got {:?}", other),
         }
-        assert_done(upload(id, &source, &dir.path, true));
+        assert_done(upload(id, &source, &dir.path, OnConflict::Replace));
         assert_eq!(sh(id, &format!("cat {}/a.txt", dir.child("real"))), "a");
         sh(id, &format!("test -L {}", dir.child("site")));
     });
@@ -1157,7 +1216,7 @@ fn live_sftp_a_replaced_file_keeps_its_mode_without_setuid() {
         let local = TempDir::new("live-setuid");
         let source = local.0.join("tool");
         fs::write(&source, b"new").unwrap();
-        assert_done(upload(id, &source, &dir.path, true));
+        assert_done(upload(id, &source, &dir.path, OnConflict::Replace));
         let (_session, sftp) = open_sftp(id).unwrap();
         let stat = sftp.stat(Path::new(&dir.child("tool"))).unwrap();
         assert_eq!(stat.perm.unwrap() & 0o7777, 0o755);
@@ -1200,6 +1259,7 @@ fn live_sftp_a_replaced_file_keeps_its_group_when_its_owner_cannot_be_kept() {
             &mut super::transfer::SyncAnswers::new(),
             None,
             &mut |_| Ok(()),
+            None,
         )
         .unwrap();
         commit_upload(&session, &sftp, &staged, &target).unwrap();
@@ -1224,5 +1284,227 @@ fn live_sftp_an_edit_closed_before_its_upload_is_placed_uploads_nothing() {
         assert!(saved.is_err(), "{:?}", saved);
         assert_eq!(sh(id, &format!("cat {}", dir.child("f"))), "old");
         assert_eq!(remote_names(id, &dir.path), ["f"], "no temporary left");
+    });
+}
+
+/// A file whose bytes all differ from their neighbours', so a resumed copy
+/// written at the wrong offset cannot match.
+fn patterned(path: &Path, len: usize) -> Vec<u8> {
+    let payload: Vec<u8> = (0..len).map(|i| (i % 251) as u8).collect();
+    fs::write(path, &payload).unwrap();
+    payload
+}
+
+/// Run a transfer, ending its server session once a megabyte has moved, as a
+/// dropped link would. The server runs SFTP inside sshd, so every sshd of the
+/// user but the one running this command goes. Returns its last event.
+fn cut_after_a_megabyte(connection_id: &str, input: TransferInput) -> TransferEvent {
+    let id = connection_id.to_string();
+    let cut = AtomicBool::new(false);
+    transfer_with(input, move |_, bytes| {
+        if bytes > 1024 * 1024 && !cut.swap(true, Ordering::SeqCst) {
+            sh(
+                &id,
+                r#"for p in $(pgrep -u "$(id -u)" sshd); do [ "$p" = "$PPID" ] || kill "$p"; done; true"#,
+            );
+        }
+    })
+}
+
+/// As `transfer`, also returning the bytes of its first progress report past
+/// zero: a resumed copy reports what it carries on from before copying more.
+fn transfer_noting_start(input: TransferInput) -> (TransferEvent, u64) {
+    let first = Arc::new(std::sync::Mutex::new(None));
+    let seen = first.clone();
+    let last = transfer_with(input, move |_, bytes| {
+        if bytes > 0 {
+            seen.lock().unwrap().get_or_insert(bytes);
+        }
+    });
+    let start = first.lock().unwrap().unwrap_or(0);
+    (last, start)
+}
+
+use sha2::{Digest, Sha256};
+
+/// The one temporary file in `names`, which must hold exactly one.
+fn the_part_file(names: &[String]) -> String {
+    let parts: Vec<_> = names
+        .iter()
+        .filter(|n| n.starts_with(".ssix-part-"))
+        .collect();
+    assert_eq!(parts.len(), 1, "the cut copy stays: {:?}", names);
+    parts[0].clone()
+}
+
+fn remote_size(connection_id: &str, path: &str) -> u64 {
+    sh(connection_id, &format!("stat -c %s '{}'", path))
+        .trim()
+        .parse()
+        .unwrap()
+}
+
+#[test]
+#[ignore]
+fn live_sftp_a_failed_upload_goes_on_from_where_it_stopped() {
+    with_connection(|id| {
+        let dir = RemoteDir::new(id);
+        let local = TempDir::new("live-resume-up");
+        let source = local.0.join("big.bin");
+        let payload = patterned(&source, 24 * 1024 * 1024);
+        let input = || TransferInput {
+            connection_id: id.to_string(),
+            direction: TransferDirection::Upload,
+            source: source.to_str().unwrap().to_string(),
+            target_dir: dir.path.clone(),
+            on_conflict: OnConflict::Ask,
+        };
+
+        let last = cut_after_a_megabyte(id, input());
+        assert!(matches!(last, TransferEvent::Failed { .. }), "{:?}", last);
+        let part = the_part_file(&remote_names(id, &dir.path));
+        let left = remote_size(id, &dir.child(&part));
+        assert!(left > 0 && left < payload.len() as u64, "{}", left);
+
+        let (last, start) = transfer_noting_start(input());
+        let (bytes, files, _) = assert_done(last);
+        assert_eq!((bytes, files), (payload.len() as u64, 1));
+        assert_eq!(start, left, "the retry carries on from the cut copy");
+        assert_eq!(remote_names(id, &dir.path), ["big.bin"]);
+        let remote = sh(id, &format!("sha256sum {}", dir.child("big.bin")));
+        let expected = format!("{:x}", Sha256::digest(&payload));
+        assert!(remote.starts_with(&expected), "{} vs {}", remote, expected);
+
+        // A source changed since the cut starts over, and drops the old copy.
+        sh(id, &format!("rm {}", dir.child("big.bin")));
+        let last = cut_after_a_megabyte(id, input());
+        assert!(matches!(last, TransferEvent::Failed { .. }), "{:?}", last);
+        let part = the_part_file(&remote_names(id, &dir.path));
+        let left = remote_size(id, &dir.child(&part));
+        let changed = patterned(&source, 3 * 1024 * 1024 + 7);
+        let (last, start) = transfer_noting_start(input());
+        assert_done(last);
+        assert_ne!(start, left, "a changed source is copied from its start");
+        assert_eq!(remote_names(id, &dir.path), ["big.bin"]);
+        let remote = sh(id, &format!("sha256sum {}", dir.child("big.bin")));
+        assert!(remote.starts_with(&format!("{:x}", Sha256::digest(&changed))));
+    });
+}
+
+#[test]
+#[ignore]
+fn live_sftp_a_failed_download_goes_on_from_where_it_stopped() {
+    with_connection(|id| {
+        let dir = RemoteDir::new(id);
+        let up = TempDir::new("live-resume-src");
+        let payload = patterned(&up.0.join("big.bin"), 24 * 1024 * 1024);
+        assert_done(upload(
+            id,
+            &up.0.join("big.bin"),
+            &dir.path,
+            OnConflict::Ask,
+        ));
+
+        let down = TempDir::new("live-resume-down");
+        let input = || TransferInput {
+            connection_id: id.to_string(),
+            direction: TransferDirection::Download,
+            source: dir.child("big.bin"),
+            target_dir: down.0.to_str().unwrap().to_string(),
+            on_conflict: OnConflict::Ask,
+        };
+        let local_names = || -> Vec<String> {
+            fs::read_dir(&down.0)
+                .unwrap()
+                .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+                .collect()
+        };
+
+        let last = cut_after_a_megabyte(id, input());
+        assert!(matches!(last, TransferEvent::Failed { .. }), "{:?}", last);
+        let part = the_part_file(&local_names());
+        let left = fs::metadata(down.0.join(&part)).unwrap().len();
+        assert!(left > 0 && left < payload.len() as u64, "{}", left);
+
+        let (last, start) = transfer_noting_start(input());
+        assert_eq!(assert_done(last).0, payload.len() as u64);
+        assert_eq!(start, left, "the retry carries on from the cut copy");
+        assert_eq!(local_names(), ["big.bin"]);
+        assert!(fs::read(down.0.join("big.bin")).unwrap() == payload);
+    });
+}
+
+#[test]
+#[ignore]
+fn live_sftp_keeps_both_or_adds_only_what_is_missing() {
+    with_connection(|id| {
+        let dir = RemoteDir::new(id);
+        let local = TempDir::new("live-keep-both");
+        let file = local.0.join("notes.txt");
+        fs::write(&file, "new").unwrap();
+        sh(id, &format!("echo -n old > {}", dir.child("notes.txt")));
+        sh(
+            id,
+            &format!("echo -n other > '{}'", dir.child("notes (1).txt")),
+        );
+
+        // Keep both: the first free number, beside the old file.
+        assert_done(upload(id, &file, &dir.path, OnConflict::KeepBoth));
+        assert_eq!(sh(id, &format!("cat {}", dir.child("notes.txt"))), "old");
+        assert_eq!(
+            sh(id, &format!("cat '{}'", dir.child("notes (2).txt"))),
+            "new"
+        );
+
+        // Add missing, a file: what is there stays.
+        let kept = assert_kept(upload(id, &file, &dir.path, OnConflict::AddMissing));
+        assert_eq!(kept, (0, 0, 1));
+        assert_eq!(sh(id, &format!("cat {}", dir.child("notes.txt"))), "old");
+
+        // Add missing, a folder: merged, its existing files kept.
+        let tree = local.0.join("tree");
+        fs::create_dir_all(tree.join("sub")).unwrap();
+        fs::write(tree.join("a"), "new a").unwrap();
+        fs::write(tree.join("sub/b"), "new b").unwrap();
+        sh(
+            id,
+            &format!("mkdir {0} && echo -n old a > {0}/a", dir.child("tree")),
+        );
+        let kept = assert_kept(upload(id, &tree, &dir.path, OnConflict::AddMissing));
+        assert_eq!(kept, (1, 0, 1));
+        assert_eq!(sh(id, &format!("cat {}/a", dir.child("tree"))), "old a");
+        assert_eq!(sh(id, &format!("cat {}/sub/b", dir.child("tree"))), "new b");
+
+        // The same both ways down.
+        let down = TempDir::new("live-keep-both-down");
+        fs::write(down.0.join("notes.txt"), "mine").unwrap();
+        assert_done(download(
+            id,
+            &dir.child("notes.txt"),
+            &down.0,
+            OnConflict::KeepBoth,
+        ));
+        assert_eq!(
+            fs::read_to_string(down.0.join("notes.txt")).unwrap(),
+            "mine"
+        );
+        assert_eq!(
+            fs::read_to_string(down.0.join("notes (1).txt")).unwrap(),
+            "old"
+        );
+        fs::create_dir(down.0.join("tree")).unwrap();
+        fs::write(down.0.join("tree/a"), "mine a").unwrap();
+        let kept = assert_kept(download(
+            id,
+            &dir.child("tree"),
+            &down.0,
+            OnConflict::AddMissing,
+        ));
+        assert_eq!(kept, (1, 0, 1));
+        assert_eq!(fs::read_to_string(down.0.join("tree/a")).unwrap(), "mine a");
+        assert_eq!(
+            fs::read_to_string(down.0.join("tree/sub/b")).unwrap(),
+            "new b"
+        );
     });
 }

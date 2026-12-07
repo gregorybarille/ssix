@@ -1,5 +1,5 @@
 import { memo } from "react";
-import { ArrowDown, ArrowUp, X } from "lucide-react";
+import { ArrowDown, ArrowUp, RotateCw, X } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { Button } from "../ui/button";
 import { formatSize } from "@/lib/sftp";
@@ -31,10 +31,11 @@ function statusText(transfer: Transfer): string {
       const copied = `${plural(transfer.filesDone, "file")}, ${formatSize(transfer.bytesDone)}`;
       // Notes explain their own skips; the rest are links and special files.
       const unexplained = transfer.skipped - transfer.notes.length - transfer.notesDropped;
+      const kept = transfer.kept > 0 ? `${copied}, ${transfer.kept} already there` : copied;
       return [
         unexplained > 0
-          ? `${copied}, ${unexplained} skipped (symbolic links and special files)`
-          : copied,
+          ? `${kept}, ${unexplained} skipped (symbolic links and special files)`
+          : kept,
         ...transfer.notes,
         ...(transfer.notesDropped > 0 ? [`${transfer.notesDropped} more skipped`] : []),
       ].join(". ");
@@ -44,10 +45,11 @@ function statusText(transfer: Transfer): string {
 
 // Memoized: with thousands of rows, each event only changes one of them.
 const TransferRow = memo(function TransferRow({ transfer }: { transfer: Transfer }) {
-  const { cancelTransfer, dismissTransfer } = useSftpStore(
+  const { cancelTransfer, dismissTransfer, retryTransfer } = useSftpStore(
     useShallow((s) => ({
       cancelTransfer: s.cancelTransfer,
       dismissTransfer: s.dismissTransfer,
+      retryTransfer: s.retryTransfer,
     })),
   );
   const Icon = transfer.input.direction === "upload" ? ArrowUp : ArrowDown;
@@ -87,6 +89,18 @@ const TransferRow = memo(function TransferRow({ transfer }: { transfer: Transfer
           </div>
         )}
       </div>
+      {transfer.status === "failed" && (
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-6 w-6 shrink-0"
+          onClick={() => void retryTransfer(transfer.id)}
+          aria-label={`Retry copying ${transfer.name}`}
+          data-testid="files-transfer-retry"
+        >
+          <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
+        </Button>
+      )}
       {transfer.status === "running" ? (
         <Button
           variant="ghost"

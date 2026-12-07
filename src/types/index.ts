@@ -746,12 +746,18 @@ export type PaneTarget = { side: "local" } | { side: "remote"; session_id: strin
 
 export type TransferDirection = "upload" | "download";
 
+/**
+ * What a transfer does when its target's name is taken. Mirrors `OnConflict`
+ * in `src-tauri/src/commands/sftp/transfer.rs`: `ask` stops with a conflict.
+ */
+export type OnConflict = "ask" | "replace" | "keep_both" | "add_missing";
+
 export interface TransferInput {
   connection_id: string;
   direction: TransferDirection;
   source: string;
   target_dir: string;
-  overwrite: boolean;
+  on_conflict: OnConflict;
 }
 
 export type TransferEvent =
@@ -773,6 +779,8 @@ export type TransferEvent =
       notes: string[];
       /** Skipped entries past the cap whose line was left out. */
       notes_dropped: number;
+      /** Files already there that `add_missing` left as they were. */
+      kept: number;
       target: string;
     }
   | { type: "cancelled"; id: string }

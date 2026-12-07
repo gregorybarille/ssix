@@ -600,6 +600,7 @@ pub(super) fn edit_save(edit_id: &str, force: bool) -> Result<EditSaveOutcome, S
         &mut super::transfer::SyncAnswers::new(),
         None,
         &mut |_| Ok(()),
+        None,
     )
     .map_err(Stop::into_message)?;
     let digest: Digest256 = hashing.hasher.finalize().into();
