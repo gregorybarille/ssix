@@ -22,6 +22,7 @@ import type {
   SftpSessionInfo,
   TransferDirection,
   TransferEvent,
+  OnConflict,
   TransferInput,
 } from "@/types";
 
@@ -72,11 +73,17 @@ export interface Transfer {
   filesDone: number;
   filesTotal: number;
   skipped: number;
+  kept: number;
+  /** It reported progress: past its plan, so past the check of its target's name. */
+  planned: boolean;
   notes: string[];
   notesDropped: number;
   error: string | null;
   conflict: { target: string; targetIsDir: boolean } | null;
 }
+
+/** The answer to a transfer's conflict: `skip` leaves it out. */
+export type ConflictAnswer = "skip" | Exclude<OnConflict, "ask">;
 
 export interface EditState {
   session: EditSession;
@@ -111,6 +118,11 @@ interface SftpState {
   local: PaneState;
   remote: PaneState;
   transfers: Transfer[];
+  /**
+   * "Do the same for the others": the answer, and the transfers running when it
+   * was given, whose later conflicts it answers. A transfer started after is asked.
+   */
+  conflictAnswer: { answer: ConflictAnswer; for: string[] } | null;
   edit: EditState | null;
   editOpening: boolean;
   editError: string | null;
@@ -145,8 +157,14 @@ interface SftpState {
   cancelTransfer: (id: string) => Promise<void>;
   dismissTransfer: (id: string) => void;
   clearFinished: () => void;
-  /** Answer a transfer's "replace it?": `overwrite` starts it again. */
-  resolveConflict: (id: string, overwrite: boolean) => Promise<void>;
+  /**
+   * Answer a transfer's conflict: anything but `skip` starts it again with that
+   * answer. `forOthers` gives the same answer to every other conflict waiting,
+   * and to those the transfers running now meet later.
+   */
+  resolveConflict: (id: string, answer: ConflictAnswer, forOthers?: boolean) => Promise<void>;
+  /** Start a failed transfer again; a file a failure cut short goes on where it stopped. */
+  retryTransfer: (id: string) => Promise<void>;
   openEdit: (entry: FileEntry) => Promise<void>;
   launchEditor: () => Promise<void>;
   pollEdit: () => Promise<void>;
@@ -341,24 +359,31 @@ export const useSftpStore = create<SftpState>((set, get) => {
     switch (event.type) {
       case "progress":
         patchTransfer(id, base, {
+          planned: true,
           bytesDone: event.bytes_done,
           bytesTotal: event.bytes_total,
           filesDone: event.files_done,
           filesTotal: event.files_total,
         });
         return;
-      case "conflict":
+      case "conflict": {
         patchTransfer(id, base, {
           status: "conflict",
           conflict: { target: event.target, targetIsDir: event.target_is_dir },
         });
+        const remembered = get().conflictAnswer;
+        if (remembered?.for.includes(id)) {
+          void answerConflict({ ...base, id }, remembered.answer).then(forgetAnswerWhenIdle);
+        }
         return;
+      }
       case "done":
         patchTransfer(id, base, {
           status: "done",
           bytesDone: event.bytes,
           filesDone: event.files,
           skipped: event.skipped,
+          kept: event.kept,
           notes: event.notes,
           notesDropped: event.notes_dropped,
         });
@@ -373,6 +398,22 @@ export const useSftpStore = create<SftpState>((set, get) => {
     }
     // Finished one way or another: a folder may be partly there.
     refreshTargetOf(base);
+    forgetAnswerWhenIdle();
+  };
+
+  /** The answer for the others lasts while a transfer it is for still runs. */
+  const forgetAnswerWhenIdle = () => {
+    const remembered = get().conflictAnswer;
+    if (!remembered) return;
+    const running = get().transfers.some(
+      (t) => t.status === "running" && remembered.for.includes(t.id),
+    );
+    if (!running) set({ conflictAnswer: null });
+  };
+
+  const answerConflict = async (transfer: Transfer, answer: ConflictAnswer) => {
+    get().dismissTransfer(transfer.id);
+    if (answer !== "skip") await startTransfer({ ...transfer.input, on_conflict: answer });
   };
 
   const startTransfer = async (input: TransferInput) => {
@@ -387,6 +428,8 @@ export const useSftpStore = create<SftpState>((set, get) => {
       filesDone: 0,
       filesTotal: 0,
       skipped: 0,
+      kept: 0,
+      planned: false,
       notes: [],
       notesDropped: 0,
       error: null,
@@ -415,6 +458,7 @@ export const useSftpStore = create<SftpState>((set, get) => {
     local: emptyPane(),
     remote: emptyPane(),
     transfers: [],
+    conflictAnswer: null,
     edit: null,
     editOpening: false,
     editError: null,
@@ -639,7 +683,7 @@ export const useSftpStore = create<SftpState>((set, get) => {
           direction,
           source: path,
           target_dir,
-          overwrite: false,
+          on_conflict: "ask",
         });
       }
     },
@@ -668,11 +712,37 @@ export const useSftpStore = create<SftpState>((set, get) => {
         ),
       })),
 
-    resolveConflict: async (id, overwrite) => {
-      const transfer = get().transfers.find((t) => t.id === id);
+    resolveConflict: async (id, answer, forOthers = false) => {
+      const { transfers } = get();
+      const transfer = transfers.find((t) => t.id === id && t.status === "conflict");
+      if (!transfer) return;
+      const answered = forOthers
+        ? [transfer, ...transfers.filter((t) => t.status === "conflict" && t !== transfer)]
+        : [transfer];
+      if (forOthers) {
+        const running = transfers.filter((t) => t.status === "running").map((t) => t.id);
+        set({ conflictAnswer: { answer, for: running } });
+      }
+      // Every answered row goes first: one left waiting while another starts
+      // would show its question again, and a click on it would start it twice.
+      set((state) => ({ transfers: state.transfers.filter((t) => !answered.includes(t)) }));
+      if (answer !== "skip") {
+        for (const t of answered) await startTransfer({ ...t.input, on_conflict: answer });
+      }
+      forgetAnswerWhenIdle();
+    },
+
+    retryTransfer: async (id) => {
+      const transfer = get().transfers.find((t) => t.id === id && t.status === "failed");
       if (!transfer) return;
       get().dismissTransfer(id);
-      if (overwrite) await startTransfer({ ...transfer.input, overwrite: true });
+      // Past its plan, the first try had found the name free, and what is there
+      // now is its own: keep it and add the rest. Failed before, it must ask.
+      const { on_conflict } = transfer.input;
+      await startTransfer({
+        ...transfer.input,
+        on_conflict: on_conflict === "ask" && transfer.planned ? "add_missing" : on_conflict,
+      });
     },
 
     openEdit: async (entry) => {
