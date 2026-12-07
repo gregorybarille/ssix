@@ -87,6 +87,11 @@ every commit since the release before it.
 
 ### Changed
 
+- **Cancel goes back where you were.** A connection edited from a terminal
+  or from Port forwards opens in Connections, as before; Cancel now returns to
+  the view you came from (unless the pane it closed was the last terminal), and
+  a save stays in Connections.
+
 - **Files: Local and Remote, the whole path, and a .. row.** The panes are
   named Local and Remote, with the server's address beside Remote; the
   folder's path has a line of its own under the name; the parent folder is a

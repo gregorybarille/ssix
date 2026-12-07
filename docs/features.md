@@ -150,6 +150,7 @@ changes, because the unsaved-changes baseline follows the fetched values.
 - closing a pane gives its room to the other panes of its split, and the keyboard to the tab's last pane with a shell once any question about it is answered
 - retry failed sessions
 - edit source connection from failure UI
+- a connection edited from a terminal or from Port forwards opens in Connections; Cancel goes back to that view (not to the terminals when the pane it closed was the last one), a save stays in Connections. Only the view comes back: Port forwards shows its rows folded
 - GPU-accelerated rendering (xterm WebGL addon) when the WebView supports it, 10 000 lines of scrollback
 - right-click pastes into the terminal under the cursor only
 - keepalive, auto-reconnect in the same tab and session logs: see [Session resilience](session-resilience.md)

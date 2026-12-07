@@ -345,7 +345,12 @@ export function PortForwardsView({
                         )}
                       </dl>
                       <div className="mt-3 flex flex-wrap gap-2">
-                        <Button variant="outline" size="sm" onClick={() => onEdit(conn)}>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => onEdit(conn)}
+                          data-testid={`forward-edit-${conn.id}`}
+                        >
                           <Pencil className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
                           Edit
                         </Button>

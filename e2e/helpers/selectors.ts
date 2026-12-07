@@ -171,6 +171,8 @@ export const sel = {
   // Port forwards
   // "Start" a forward = clicking Connect on its forward connection
   // row, so the button is the same as the generic connect button.
+  /** Scoped under a forward's row, once it is expanded. */
+  forwardEditButton: '[data-testid^="forward-edit-"]',
   forwardRowByName: (name: string) =>
     `[data-testid^="forward-row-"][data-name="${name}"]`,
   forwardStartButton: (id: string) => `[data-testid="connect-button-${id}"]`,
