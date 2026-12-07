@@ -178,6 +178,31 @@ describe("moving a tab to another window", () => {
     disposeOutput("e1");
   });
 
+  it("leaves a window that may have taken sessions when it answers too late", async () => {
+    shown("f1");
+    useTerminalsStore.setState({ tabs: [{ id: "t7", panes: [live("f1")] }], activeTabId: "t7" });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      vi.mocked(invoke).mockImplementation(async (cmd: string) => {
+        if (cmd !== "open_detached_window") return undefined;
+        setTimeout(() => hear(bus.global, "ssix:window:ready", { label: "detached-9" }), 5);
+        return "detached-9";
+      });
+      // The page is slow to answer: it may already have attached some sessions.
+      const move = moveTab("t7", "new");
+      const failed = expect(move).rejects.toThrow("did not take");
+      await vi.advanceTimersByTimeAsync(10);
+      await vi.advanceTimersByTimeAsync(20_000);
+      await failed;
+      // Destroyed, it would end the sessions it took (`windows::destroyed`).
+      expect(destroyed).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+      unregisterTerminal("f1");
+      disposeOutput("f1");
+    }
+  });
+
   it("moves only tabs whose panes are all live shells", async () => {
     expect(tabMovable({ id: "t", panes: [live("x")] })).toBe(true);
     expect(tabMovable({ id: "t", panes: [live("x"), { ...live("y"), error: "refused" }] })).toBe(false);

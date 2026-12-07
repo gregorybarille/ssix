@@ -124,6 +124,9 @@ Spec `29-windows` covers both; both are built.
 
 - A scrollback that does not arrive within 10 seconds is left out: the
   terminal goes on with the live output only.
+- A window that answers a move after 20 seconds keeps what it took, and the
+  window the tab came from reports the move failed and keeps a copy of the tab
+  that no longer receives output; closing that copy ends the session.
 - The serialized scrollback is what xterm keeps (10 000 lines), sent as one
   message; a very wide, very colourful scrollback is several megabytes.
 - Connections edited in the main window are not sent to detached windows: a

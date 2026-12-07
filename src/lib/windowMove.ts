@@ -95,14 +95,18 @@ export async function moveTab(tabId: string, target: string | "new"): Promise<vo
   const tab = useTerminalsStore.getState().tabs.find((t) => t.id === tabId);
   if (!tab || !tabMovable(tab)) return;
   moving.add(tabId);
-  let opened: string | null = null;
+  // The window opened for the tab, while none of the tab can be in it: closing
+  // one that may have taken sessions would end them (`windows::destroyed`).
+  const empty: { window: string | null } = { window: null };
   try {
-    await handOver(tab, target, (label) => (opened = label));
+    await handOver(tab, target, empty);
   } catch (err) {
     // A window opened for the tab and left without it would stay empty.
-    if (opened) {
+    if (empty.window) {
       const { WebviewWindow } = await import("@tauri-apps/api/webviewWindow");
-      await (await WebviewWindow.getByLabel(opened))?.destroy().catch(() => {});
+      await (await WebviewWindow.getByLabel(empty.window).catch(() => null))
+        ?.destroy()
+        .catch(() => {});
     }
     throw err;
   } finally {
@@ -113,7 +117,7 @@ export async function moveTab(tabId: string, target: string | "new"): Promise<vo
 async function handOver(
   tab: TerminalTab,
   target: string | "new",
-  onOpened: (label: string) => void,
+  empty: { window: string | null },
 ): Promise<void> {
   const { emitTo, listen } = await import("@tauri-apps/api/event");
   const { getCurrentWebviewWindow } = await import("@tauri-apps/api/webviewWindow");
@@ -131,7 +135,7 @@ async function handOver(
     });
     try {
       to = await invoke<string>("open_detached_window");
-      onOpened(to);
+      empty.window = to;
       await within(
         new Promise<void>((resolve) => {
           heard = () => ready.has(to) && resolve();
@@ -160,8 +164,12 @@ async function handOver(
       layout: tab.layout,
       focusedPaneId: tab.focusedPaneId,
     };
+    // From here the window may take sessions, until it says which.
+    const opened = empty.window;
+    empty.window = null;
     await emitTo(to, EVENTS.adopt, message);
     sessionIds = await within(adopted, ANSWER_MS, "The window did not take the tab");
+    if (sessionIds.length === 0) empty.window = opened;
   } finally {
     offAdopted();
   }
