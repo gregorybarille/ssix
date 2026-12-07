@@ -17,7 +17,7 @@
 > - `docs/sftp.md` — Files view (SFTP): browsing, transfers, edit in place, and how it differs from SCP
 > - `docs/snippets.md` — snippets, `{{variable}}` prompts and how a paste avoids running anything
 > - `docs/ssh-config-import.md` — import from `~/.ssh/config`: mapping, skips and dedupe
-> - `docs/terminal-ux.md` — find, links, broadcast input, per-connection look, terminals off screen
+> - `docs/terminal-ux.md` — find, links, broadcast input, highlighted words, per-connection look, terminals off screen
 > - `docs/troubleshooting.md` — common failure modes and fixes
 
 ## Build & Test

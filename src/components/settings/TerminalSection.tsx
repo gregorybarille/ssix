@@ -1,9 +1,11 @@
 import { Switch } from "../ui/switch";
 import type { SettingsSectionProps } from "./section";
 import { FieldLabel } from "../ui/field-help";
+import { HighlightRules } from "./HighlightRules";
 
 /** Terminal behaviour. The terminal-ux stream (roadmap) adds its options here. */
-export function TerminalSection({ form, applySettings }: SettingsSectionProps) {
+export function TerminalSection(props: SettingsSectionProps) {
+  const { form, applySettings } = props;
   return (
     <div
       className="space-y-4"
@@ -38,6 +40,7 @@ export function TerminalSection({ form, applySettings }: SettingsSectionProps) {
           aria-describedby="auto-copy-selection-description"
         />
       </div>
+      <HighlightRules {...props} />
     </div>
   );
 }

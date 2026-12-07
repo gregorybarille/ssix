@@ -1,4 +1,4 @@
-import type { AppSettings } from "@/types";
+import type { AppSettings, HighlightRule } from "@/types";
 import { detectPlatform } from "@/lib/platform";
 
 // Same rules and words as `save_settings` (`commands/settings.rs`,
@@ -38,6 +38,21 @@ function branchError(value: string | undefined): string | undefined {
 function logDirError(value: string | undefined): string | undefined {
   const v = (value ?? "").trim();
   return v && !absolute(v) ? "The session log folder must be an absolute path" : undefined;
+}
+
+/** What `check_highlight_rules` in `models.rs` accepts. */
+export const HIGHLIGHT_RULES_MAX = 50;
+export const HIGHLIGHT_WORD_MAX = 64;
+
+/** Why `word` cannot be added to `rules`, as `check_highlight_rules` would refuse it. */
+export function highlightWordError(word: string, rules: readonly HighlightRule[]): string | undefined {
+  const w = word.trim();
+  if (!w) return "Type a word to highlight.";
+  if ([...w].length > HIGHLIGHT_WORD_MAX) return `A highlighted word has at most ${HIGHLIGHT_WORD_MAX} characters.`;
+  if (CONTROL.test(w)) return "A highlighted word must not contain control characters.";
+  if (rules.some((rule) => rule.word.toLowerCase() === w.toLowerCase())) return `"${w}" is already highlighted.`;
+  if (rules.length >= HIGHLIGHT_RULES_MAX) return `At most ${HIGHLIGHT_RULES_MAX} highlighted words.`;
+  return undefined;
 }
 
 /** Why the backend would refuse each key of `partial` that it checks. */

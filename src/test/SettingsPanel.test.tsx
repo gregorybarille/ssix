@@ -45,6 +45,7 @@ const defaults: AppSettings = {
   files_show_hidden: true,
   files_sort: "name",
   files_sort_descending: false,
+  highlight_rules: [],
 };
 
 describe("SettingsPanel", () => {

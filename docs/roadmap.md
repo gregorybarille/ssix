@@ -105,20 +105,20 @@ Notes the foundation review left for the streams:
 | **E Terminal UX** | Scrollback kept across views, search (`Cmd+F`, `Ctrl+Shift+F` elsewhere), clickable URLs, broadcast input to every pane in a tab, per-connection font/size/scheme overrides, extra palettes | B | extension files under `components/terminal/`, `TerminalTabs` broadcast toggle, `terminalTheme.ts`, `TerminalOptions` | `20-terminal-ux` |
 | **H Folders** | Folders layout with a tree, drag to folder, folder picker in the form | D, G | `FolderTree.tsx`, `src/lib/folders.ts`, layout toggle, `ConnectionList` grouping | `21-folders` |
 
-## Wave 3: planned 2026-12-06, not started
+## Wave 3: planned 2026-12-06
 
 Chosen from the feature research of 2026-12-06 (the private report "SSH
 client feature gaps"). Its quick wins shipped first: the encrypted secret
 store (`docs/secrets.md`), Files sort / filter / hidden files and commander
-keys, kept modification times, and the **Keep with tmux** login command. The
-items below are planned, not started; each is one branch and one PR, under
+keys, kept modification times, and the **Keep with tmux** login command. M2
+below has shipped; the other items are planned, not started; each is one branch and one PR, under
 the rules below. Not picked, so not to be built unasked: choosing the SSH agent
 socket, proxy presets, a password-manager command, certificate host keys and
 serial.
 
 | Item | Scope | Lands in | Open decisions | E2E spec |
 |---|---|---|---|---|
-| **M2 Keyword highlighting** | Colour the words and patterns a rule names (`error`, `denied`, an address) in terminal output, without changing what is sent or logged | A `TerminalExtension` under `components/terminal/` using xterm decorations; rules in settings, with a section under `components/settings/` | Global rules only, or per connection too; plain words or regular expressions (a pattern that never ends must not stall output); a default set or none | `25-highlight` |
+| **M2 Keyword highlighting** (shipped, see `docs/terminal-ux.md`) | Colour the words a rule names (`error`, `denied`) in terminal output, without changing what is sent or logged | `components/terminal/keywordHighlight.ts` using xterm decorations; rules in Settings › Terminal (`components/settings/HighlightRules.tsx`) | Decided: global rules only; plain words, whole words ignoring case, no regular expressions; no default set | `25-highlight` |
 | **M3 Type into many sessions** | Broadcast typed input to a chosen set of tabs or to every tab of a tag, not only the two panes of one tab | Extends `broadcastInput.ts` and `BroadcastToggle.tsx`; the set lives in `useTerminalsStore` | How the set is picked (tabs ticked in the tab bar, or a tag); how a tab outside the set is shown; whether a paste follows into many shells as it does into the second pane today (under the snippet palette's rules) | `26-broadcast` |
 | **M4 Shell integration** | Read OSC 7 (the shell's folder) and OSC 133 (prompt and command marks): open Files at the shell's folder, open a shell at the browsed folder, jump between prompts, notice when a long command ends | A `TerminalExtension` registering xterm OSC handlers; the Browse-files row action and `FilesView` take a starting path | Only works where the remote shell emits the sequences: document the one-line setup for bash and zsh, never edit the server's files; whether a command end notifies outside the app | `27-shell-integration` |
 | **M5 Transfer resume and conflicts** | Resume a cut file transfer from where it stopped; retry; on a name that exists, choose replace, skip, rename or apply to all | `commands/sftp/transfer.rs` (open at an offset, check size and time before appending), the overwrite question in `components/sftp/` | How a partial copy is recognised as safe to append to (size and modification time, now kept, or a checksum); what legacy SCP does (no resume) | `28-transfer-resume` |

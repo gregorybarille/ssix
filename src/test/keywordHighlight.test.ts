@@ -1,0 +1,226 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import type { IDecorationOptions } from "@xterm/xterm";
+import type { TerminalExtensionContext } from "@/components/terminal/extensions";
+import { highlightPattern, keywordHighlight } from "@/components/terminal/keywordHighlight";
+import { useSettingsStore } from "@/store/useSettingsStore";
+import type { AppSettings, HighlightRule } from "@/types";
+
+/** A cell per character; CJK takes two, the second empty, as in xterm. */
+function cellsOf(text: string) {
+  const cells: { chars: string; width: number }[] = [];
+  for (const ch of text) {
+    if (/[　-鿿]/.test(ch)) cells.push({ chars: ch, width: 2 }, { chars: "", width: 0 });
+    else cells.push({ chars: ch, width: 1 });
+  }
+  return cells;
+}
+
+/** A stand-in for xterm with the parts the extension uses: lines, markers, decorations, renders. */
+function fakeTerminal(
+  lines: string[],
+  theme: Record<string, string> = { red: "#ff0000", blue: "#0000ff" },
+  view: { rows?: number; baseY?: number; viewportY?: number } = {},
+) {
+  const rowsShown = view.rows ?? lines.length;
+  const rows = lines.map(cellsOf);
+  const decorations: (IDecorationOptions & { disposed: boolean })[] = [];
+  let render: (e: { start: number; end: number }) => void = () => {};
+  let bufferChange: () => void = () => {};
+  const refresh = vi.fn();
+  const term = {
+    rows: rowsShown,
+    options: { theme: theme as Record<string, string>, allowProposedApi: false },
+    buffer: {
+      onBufferChange: (listener: () => void) => {
+        bufferChange = listener;
+        return { dispose: () => {} };
+      },
+      active: {
+        viewportY: view.viewportY ?? 0,
+        baseY: view.baseY ?? 0,
+        // The cursor on the last line.
+        cursorY: lines.length - 1 - (view.baseY ?? 0),
+        getNullCell: () => {
+          let current = { chars: "", width: 1 };
+          return {
+            set: (c: typeof current) => (current = c),
+            getChars: () => current.chars,
+            getWidth: () => current.width,
+          };
+        },
+        getLine: (y: number) => {
+          const row = rows[y];
+          if (!row) return undefined;
+          return {
+            length: row.length,
+            getCell: (x: number, cell: { set: (c: (typeof row)[number]) => void }) => {
+              cell.set(row[x]);
+              return cell;
+            },
+            translateToString: () => row.map((c) => c.chars).join("").trimEnd(),
+          };
+        },
+      },
+    },
+    registerMarker: (offset: number) => {
+      const active = term.buffer.active;
+      const marker = {
+        line: active.baseY + active.cursorY + offset,
+        isDisposed: false,
+        dispose: () => (marker.isDisposed = true),
+      };
+      return marker;
+    },
+    registerDecoration: (options: IDecorationOptions) => {
+      const decoration = { ...options, disposed: false };
+      decorations.push(decoration);
+      return { dispose: () => (decoration.disposed = true) };
+    },
+    onRender: (listener: typeof render) => {
+      render = listener;
+      return { dispose: () => {} };
+    },
+    refresh,
+  };
+  return {
+    term,
+    decorations,
+    live: () => decorations.filter((d) => !d.disposed),
+    setLine: (y: number, text: string) => (rows[y] = cellsOf(text)),
+    renderAll: () => render({ start: 0, end: rowsShown - 1 }),
+    switchBuffer: () => bufferChange(),
+    refresh,
+  };
+}
+
+function mount(fake: ReturnType<typeof fakeTerminal>, settings: { current: Partial<AppSettings> }) {
+  const ctx = {
+    term: fake.term,
+    sessionId: "s1",
+    get settings() {
+      return settings.current as AppSettings;
+    },
+  } as unknown as TerminalExtensionContext;
+  return keywordHighlight.onCreate!(ctx) as () => void;
+}
+
+const rules = (...list: [string, HighlightRule["color"]][]): HighlightRule[] =>
+  list.map(([word, color]) => ({ word, color }));
+
+describe("keyword highlighting", () => {
+  beforeEach(() => {
+    useSettingsStore.setState({ settings: { ...useSettingsStore.getState().settings, highlight_rules: [] } });
+  });
+
+  it("colours whole words in the theme's colour, ignoring case, at their cells", () => {
+    const fake = fakeTerminal(["日本 Error: x", "errors and terror", "a denied b"]);
+    mount(fake, { current: { highlight_rules: rules(["error", "red"], ["denied", "blue"]) } });
+    fake.renderAll(); // the first render picks up the rules and draws again
+    fake.renderAll();
+    const found = fake.live().map(({ marker, x, width, foregroundColor }) => [marker.line, x, width, foregroundColor]);
+    // 日 and 本 take two cells each.
+    expect(found).toEqual([
+      [0, 5, 5, "#ff0000"],
+      [2, 2, 6, "#0000ff"],
+    ]);
+  });
+
+  it("looks again only at a line whose text changed", () => {
+    const fake = fakeTerminal(["error", "ok"]);
+    mount(fake, { current: { highlight_rules: rules(["error", "red"]) } });
+    fake.renderAll();
+    fake.renderAll();
+    expect(fake.decorations).toHaveLength(1);
+    // Registering a decoration draws its row again: that must not add another.
+    fake.renderAll();
+    expect(fake.decorations).toHaveLength(1);
+    fake.setLine(0, "no problem");
+    fake.renderAll();
+    expect(fake.live()).toHaveLength(0);
+  });
+
+  it("matches a word with pattern characters as plain text", () => {
+    const pattern = highlightPattern(rules(["a.b", "red"], ["(x+)+y", "red"]))!;
+    const words = (text: string) => [...text.matchAll(pattern)].map((m) => m[0].slice(m[1].length));
+    expect(words("axb (xxxx")).toEqual([]);
+    expect(words("a.b and (x+)+y,a.b")).toEqual(["a.b", "(x+)+y", "a.b"]);
+    expect(highlightPattern([])).toBeNull();
+    // WebKit before Safari 16.4 throws on a lookbehind.
+    expect(pattern.source).not.toContain("(?<");
+  });
+
+  it("finds words that touch each other", () => {
+    const fake = fakeTerminal(["[ERROR][WARN] :):( [ERROR][ERROR]"]);
+    mount(fake, { current: { highlight_rules: rules(["[ERROR]", "red"], ["[WARN]", "blue"], [":)", "red"], [":(", "red"]) } });
+    fake.renderAll();
+    fake.renderAll();
+    expect(fake.live().map(({ x, width }) => [x, width])).toEqual([
+      [0, 7],
+      [7, 6],
+      [14, 2],
+      [16, 2],
+      [19, 7],
+      [26, 7],
+    ]);
+  });
+
+  it("counts a combining mark as part of the word", () => {
+    // `cafe` + U+0301 is café, decomposed.
+    const fake = fakeTerminal(["cafe\u0301 cafe"]);
+    mount(fake, { current: { highlight_rules: rules(["cafe", "red"]) } });
+    fake.renderAll();
+    fake.renderAll();
+    expect(fake.live().map(({ x, width }) => [x, width])).toEqual([[6, 4]]);
+  });
+
+  it("puts highlights on the right line below scrollback, and keeps only the rows on screen", () => {
+    // Ten lines, five on screen, scrolled back by two: rows show lines 3-7.
+    const lines = ["error 0", "x", "x", "error 3", "x", "x", "error 6", "x", "x", "x"];
+    const fake = fakeTerminal(lines, undefined, { rows: 5, baseY: 5, viewportY: 3 });
+    mount(fake, { current: { highlight_rules: rules(["error", "red"]) } });
+    fake.renderAll();
+    fake.renderAll();
+    expect(fake.live().map((d) => d.marker.line)).toEqual([3, 6]);
+
+    // Scrolled to the bottom: line 3 left the screen and lets go of its marker.
+    fake.term.buffer.active.viewportY = 5;
+    fake.renderAll();
+    expect(fake.live().map((d) => d.marker.line)).toEqual([6]);
+  });
+
+  it("starts over in the new colours when the theme changes", () => {
+    const fake = fakeTerminal(["error"]);
+    mount(fake, { current: { highlight_rules: rules(["error", "red"]) } });
+    fake.renderAll();
+    fake.renderAll();
+    fake.term.options.theme = { red: "#aa0000" };
+    fake.renderAll();
+    expect(fake.live()).toHaveLength(0);
+    fake.renderAll();
+    expect(fake.live().map((d) => d.foregroundColor)).toEqual(["#aa0000"]);
+  });
+
+  it("follows a rule saved while no output arrives, and drops highlights on a buffer switch", async () => {
+    const fake = fakeTerminal(["warning here"]);
+    const settings = { current: { highlight_rules: [] as HighlightRule[] } };
+    const unmount = mount(fake, settings);
+    fake.renderAll();
+    expect(fake.live()).toHaveLength(0);
+
+    const saved = rules(["warning", "red"]);
+    settings.current = { highlight_rules: saved };
+    useSettingsStore.setState({ settings: { ...useSettingsStore.getState().settings, highlight_rules: saved } });
+    expect(fake.refresh).not.toHaveBeenCalled();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(fake.refresh).toHaveBeenCalledWith(0, 0);
+    fake.renderAll();
+    expect(fake.live()).toHaveLength(1);
+
+    fake.switchBuffer();
+    expect(fake.live()).toHaveLength(0);
+    fake.renderAll();
+    expect(fake.live()).toHaveLength(1);
+    unmount();
+    expect(fake.live()).toHaveLength(0);
+  });
+});

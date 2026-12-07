@@ -8,6 +8,11 @@ every commit since the release before it.
 
 ### Added
 
+- **Highlighted words** in Settings › Terminal: words and phrases such as
+  `error` or `permission denied` are coloured wherever they appear in terminal
+  output, as whole words and ignoring case, in a colour of the terminal's
+  scheme. Only the screen changes: what is sent and logged stays as it was. See
+  docs/terminal-ux.md.
 - **Keep with tmux**, beside a connection's Login Command, fills in
   `tmux new-session -A -s ssix`: programs run in the server's tmux session,
   and a reconnect joins it again, so they survive a dropped connection.
