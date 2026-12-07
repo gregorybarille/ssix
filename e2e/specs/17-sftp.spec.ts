@@ -548,6 +548,8 @@ describe("Files view (SFTP)", () => {
     await navigateTo("settings");
     await click(sel.settingsFilesShowSize);
     await click(sel.navFiles);
+    // The view mounts again: nothing missing counts before it is there.
+    await (await browser.$(sel.filesSort("name", "local"))).waitForExist({ timeout: 10_000 });
     await nothingMatches(sel.filesSort("size", "local"), "The Size column stayed after it was turned off");
     await navigateTo("settings");
     await click(sel.settingsFilesShowSize);

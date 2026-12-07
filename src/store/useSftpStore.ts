@@ -304,6 +304,12 @@ export const useSftpStore = create<SftpState>((set, get) => {
     void get().connect(connectionId, remote.path);
   };
 
+  /** The sizes of rows still listed; the same object when none went, so no row list redraws. */
+  const keepSizes = (sizes: PaneState["sizes"], exists: Set<string>) => {
+    const kept = Object.entries(sizes).filter(([path]) => exists.has(path));
+    return kept.length === Object.keys(sizes).length ? sizes : Object.fromEntries(kept);
+  };
+
   /** Stop a pane's folder sizes still counting: a server's walk holds up its next listing. */
   const stopMeasuring = (side: PaneSide) => {
     const counting = Object.values(get()[side].sizes).some((size) => size === null);
@@ -506,7 +512,10 @@ export const useSftpStore = create<SftpState>((set, get) => {
         // Reconnecting to the same server keeps the rows until the new ones arrive;
         // another server's rows would be acted on with its names.
         remote:
-          path && connectionId === get().connectionId ? { ...get().remote, error: null } : emptyPane(),
+          // Sizes counted on the old session would never settle.
+          path && connectionId === get().connectionId
+            ? { ...get().remote, error: null, sizes: {} }
+            : emptyPane(),
       });
       try {
         const info = await invoke<SftpSessionInfo>("sftp_connect", { connectionId });
@@ -590,9 +599,7 @@ export const useSftpStore = create<SftpState>((set, get) => {
           omitted: listing.omitted,
           truncated: listing.truncated,
           selected: stay ? pane.selected.filter((p) => exists.has(p)) : [],
-          sizes: stay
-            ? Object.fromEntries(Object.entries(pane.sizes).filter(([p]) => exists.has(p)))
-            : {},
+          sizes: stay ? keepSizes(pane.sizes, exists) : {},
           anchor: stay ? pane.anchor : null,
           filter,
           loading: false,
@@ -622,26 +629,32 @@ export const useSftpStore = create<SftpState>((set, get) => {
 
     measureFolders: async (side, paths) => {
       const folder = get()[side].path;
+      const session = get().sessionId;
+      // Sizes belong to the folder, and the server, they were asked in.
+      const still = () =>
+        get()[side].path === folder && (side === "local" || get().sessionId === session);
       const setSize = (path: string, size: FolderSize | null | undefined) => {
-        // Sizes belong to the folder they were asked in.
-        if (get()[side].path !== folder) return;
+        if (!still()) return;
         const { [path]: _, ...rest } = get()[side].sizes;
         patchPane(side, { sizes: size === undefined ? rest : { ...rest, [path]: size } });
       };
       const fresh = paths.filter((path) => get()[side].sizes[path] !== null);
       for (const path of fresh) setSize(path, null);
       for (const path of fresh) {
-        if (get()[side].path !== folder || get()[side].sizes[path] !== null) return;
+        if (!still() || get()[side].sizes[path] !== null) return;
         try {
           setSize(path, await invoke<FolderSize>("sftp_folder_size", { target: paneTarget(side), path }));
         } catch (err) {
           setSize(path, undefined);
           const message = errorMessage(err);
           if (message === "Cancelled") return;
+          // Checked before a lost connection clears the session: that is the error to show.
+          const shown = still();
           if (side === "remote") reconnectIfLost(message);
-          if (get()[side].path === folder) {
+          if (shown) {
             set({ changeError: `Could not add up ${baseName(path)}. ${readableSftpError(message)}` });
           }
+          if (!still()) return;
         }
       }
     },

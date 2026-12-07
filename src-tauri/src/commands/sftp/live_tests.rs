@@ -264,7 +264,14 @@ fn live_sftp_browses_and_changes_files() {
         // The link to "sub" is not followed; "sub" holds a file of its own.
         sh(id, &format!("printf abc > {}", dir.child("sub/c.txt")));
         let size = block_on(sftp_folder_size(sid(), dir.path.clone())).unwrap();
-        assert_eq!(size, FolderSize { bytes: 8, files: 2, unreadable: 0 });
+        assert_eq!(
+            size,
+            FolderSize {
+                bytes: 8,
+                files: 2,
+                unreadable: 0
+            }
+        );
         let err = block_on(sftp_folder_size(sid(), dir.child("missing"))).unwrap_err();
         assert!(!err.starts_with(super::SESSION_LOST), "{}", err);
 

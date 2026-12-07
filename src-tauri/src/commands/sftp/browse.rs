@@ -20,8 +20,8 @@ use ssh2::{ErrorCode, FileStat, Session, Sftp};
 use std::cell::Cell;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, LazyLock};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -147,6 +147,7 @@ fn run_worker(mut browser: Browser, jobs: Receiver<Job>, session_id: String, kee
         }
     }
     SESSIONS.remove(&session_id);
+    SIZE_WALKS.remove(&session_id);
     let Browser { session, sftp, .. } = browser;
     drop(sftp);
     let _ = session.disconnect(None, "Files view closed", None);
@@ -225,13 +226,20 @@ fn start_folder(sftp: &Sftp, home: &str, remote_path: Option<&str>) -> Result<St
 /// End a remote pane's session. Transfers have their own and carry on.
 #[tauri::command]
 pub fn sftp_disconnect(session_id: String) {
-    // The worker ends when the last sender goes.
+    // The worker ends when the last sender goes, once its job is done: a size
+    // walk must not keep it, and the session, busy for minutes.
     SESSIONS.remove(&session_id);
+    sftp_cancel_sizes(PaneTarget::Remote { session_id });
 }
 
 /// End every remote pane's session, for a page reload.
 pub(crate) fn disconnect_all() {
     SESSIONS.clear();
+    // This computer's walks too: the page that asked for them is gone.
+    for walk in SIZE_WALKS.iter() {
+        walk.value().store(true, Ordering::SeqCst);
+    }
+    SIZE_WALKS.clear();
 }
 
 /// The home folder, where the local pane opens.
@@ -367,7 +375,12 @@ pub fn sftp_cancel_sizes(target: PaneTarget) {
     }
 }
 
-fn size_local(dir: &Path, size: &mut FolderSize, cancel: &AtomicBool, depth: usize) -> Result<(), String> {
+fn size_local(
+    dir: &Path,
+    size: &mut FolderSize,
+    cancel: &AtomicBool,
+    depth: usize,
+) -> Result<(), String> {
     if cancel.load(Ordering::SeqCst) {
         return Err(SIZE_CANCELLED.to_string());
     }
@@ -416,7 +429,9 @@ fn size_remote(
     let entries = match read_remote_dir(sftp, dir) {
         Ok(entries) => entries,
         // A lost connection is never passed over (see `transport_failed`).
-        Err(e) if depth == 0 || transport_failed(&e) => return Err(call_error("Could not read", dir, &e)),
+        Err(e) if depth == 0 || transport_failed(&e) => {
+            return Err(call_error("Could not read", dir, &e))
+        }
         Err(_) => {
             size.unreadable += 1;
             return Ok(());
@@ -434,7 +449,9 @@ fn size_remote(
             match sftp.lstat(Path::new(&child)) {
                 Ok(own) if own.is_dir() => size_remote(sftp, &child, size, cancel, depth + 1)?,
                 Ok(_) => {}
-                Err(e) if transport_failed(&e) => return Err(call_error("Could not read", &child, &e)),
+                Err(e) if transport_failed(&e) => {
+                    return Err(call_error("Could not read", &child, &e))
+                }
                 Err(_) => size.unreadable += 1,
             }
         } else if stat.is_file() {
@@ -1101,10 +1118,19 @@ mod tests {
         fs::write(outside.0.join("big.bin"), vec![0u8; 4096]).unwrap();
         #[cfg(unix)]
         std::os::unix::fs::symlink(&outside.0, dir.0.join("link")).unwrap();
-        let size = || block_on(sftp_folder_size(PaneTarget::Local, dir.0.to_str().unwrap().to_string()));
+        let size = || {
+            block_on(sftp_folder_size(
+                PaneTarget::Local,
+                dir.0.to_str().unwrap().to_string(),
+            ))
+        };
         assert_eq!(
             size().unwrap(),
-            FolderSize { bytes: 8, files: 2, unreadable: 0 }
+            FolderSize {
+                bytes: 8,
+                files: 2,
+                unreadable: 0
+            }
         );
         // The folder asked about must exist; nothing is counted otherwise.
         let err = block_on(sftp_folder_size(PaneTarget::Local, dir.path("missing"))).unwrap_err();
@@ -1119,7 +1145,14 @@ mod tests {
             let got = size();
             fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
             if !readable {
-                assert_eq!(got.unwrap(), FolderSize { bytes: 5, files: 1, unreadable: 1 });
+                assert_eq!(
+                    got.unwrap(),
+                    FolderSize {
+                        bytes: 5,
+                        files: 1,
+                        unreadable: 1
+                    }
+                );
             }
         }
     }
@@ -1129,18 +1162,37 @@ mod tests {
         use tauri::async_runtime::block_on;
         let dir = TempDir::new("size-cancel");
         fs::write(dir.0.join("f"), "x").unwrap();
-        let key = size_walk_key(&PaneTarget::Local);
+        // A key of its own: tests that walk this computer run alongside.
+        let target = || PaneTarget::Remote {
+            session_id: "size-cancel-test".into(),
+        };
         let cancel = SIZE_WALKS
-            .entry(key.clone())
+            .entry(size_walk_key(&target()))
             .or_insert_with(|| Arc::new(AtomicBool::new(false)))
             .clone();
-        sftp_cancel_sizes(PaneTarget::Local);
+        sftp_cancel_sizes(target());
         assert!(cancel.load(Ordering::SeqCst));
         let mut size = FolderSize::default();
         let err = size_local(&dir.0, &mut size, &cancel, 0).unwrap_err();
         assert_eq!(err, SIZE_CANCELLED);
-        let size = block_on(sftp_folder_size(PaneTarget::Local, dir.0.to_str().unwrap().to_string())).unwrap();
+        let size = block_on(sftp_folder_size(
+            PaneTarget::Local,
+            dir.0.to_str().unwrap().to_string(),
+        ))
+        .unwrap();
         assert_eq!(size.files, 1);
+    }
+
+    #[test]
+    fn closing_a_server_pane_stops_its_size_walk() {
+        let session_id = "size-disconnect-test".to_string();
+        let cancel = SIZE_WALKS
+            .entry(session_id.clone())
+            .or_insert_with(|| Arc::new(AtomicBool::new(false)))
+            .clone();
+        sftp_disconnect(session_id.clone());
+        assert!(cancel.load(Ordering::SeqCst));
+        assert!(!SIZE_WALKS.contains_key(&session_id));
     }
 
     fn names(listing: &FileListing) -> Vec<&str> {

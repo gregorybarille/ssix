@@ -254,7 +254,8 @@ function SortHeader({ side }: { side: PaneSide }) {
   };
   return (
     <div className="flex items-center gap-2 border-b border-border px-3 py-0.5 text-xs text-muted-foreground">
-      {SORT_COLUMNS.filter((column) => showSize || column.sort !== "size").map((column) => {
+      {/* Hidden sizes keep their title while the rows are sorted by them, so it can be undone. */}
+      {SORT_COLUMNS.filter((column) => showSize || column.sort !== "size" || column.sort === sort).map((column) => {
         const active = column.sort === sort;
         const Arrow = descending ? ArrowDown : ArrowUp;
         return (
