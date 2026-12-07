@@ -124,7 +124,8 @@ Spec `29-windows` covers both; both are built.
 
 - A scrollback that does not arrive within 10 seconds is left out: the
   terminal goes on with the live output only.
-- A window that answers a move after 20 seconds keeps what it took, and the
+- A window that does not answer a move within 20 seconds is left open, since
+  it may have taken sessions: empty if it took none. If it took some, the
   window the tab came from reports the move failed and keeps a copy of the tab
   that no longer receives output; closing that copy ends the session.
 - The serialized scrollback is what xterm keeps (10 000 lines), sent as one

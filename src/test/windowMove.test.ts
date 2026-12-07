@@ -178,7 +178,24 @@ describe("moving a tab to another window", () => {
     disposeOutput("e1");
   });
 
-  it("leaves a window that may have taken sessions when it answers too late", async () => {
+  it("closes a window it opened when the tab could not even be sent to it", async () => {
+    shown("g1");
+    useTerminalsStore.setState({ tabs: [{ id: "t8", panes: [live("g1")] }], activeTabId: "t8" });
+    vi.mocked(invoke).mockImplementation(async (cmd: string) => {
+      if (cmd !== "open_detached_window") return undefined;
+      setTimeout(() => hear(bus.global, "ssix:window:ready", { label: "detached-10" }), 5);
+      return "detached-10";
+    });
+    bus.answer = (_to, event) => {
+      if (event === "ssix:tab:adopt") throw new Error("not delivered");
+    };
+    await expect(moveTab("t8", "new")).rejects.toThrow("not delivered");
+    expect(destroyed).toEqual(["detached-10"]);
+    unregisterTerminal("g1");
+    disposeOutput("g1");
+  });
+
+  it("leaves a window that may have taken sessions when it does not answer in time", async () => {
     shown("f1");
     useTerminalsStore.setState({ tabs: [{ id: "t7", panes: [live("f1")] }], activeTabId: "t7" });
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });

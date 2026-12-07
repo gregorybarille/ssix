@@ -167,7 +167,11 @@ async function handOver(
     // From here the window may take sessions, until it says which.
     const opened = empty.window;
     empty.window = null;
-    await emitTo(to, EVENTS.adopt, message);
+    await emitTo(to, EVENTS.adopt, message).catch((err: unknown) => {
+      // Not sent, so nothing was taken.
+      empty.window = opened;
+      throw err;
+    });
     sessionIds = await within(adopted, ANSWER_MS, "The window did not take the tab");
     if (sessionIds.length === 0) empty.window = opened;
   } finally {
