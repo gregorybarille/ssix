@@ -64,6 +64,26 @@ describe("ConnectionList", () => {
     expect(screen.getByText("api-tunnel")).toBeInTheDocument();
   });
 
+  it("marks a forward open to the network, in a list and in tiles", () => {
+    const open = { ...mockConnections[2], id: "4", name: "open-tunnel", bind_address: "0.0.0.0" } as Connection;
+    for (const layout of ["list", "tile"] as const) {
+      const view = render(
+        <ConnectionList
+          connections={[...mockConnections, open]}
+          credentials={mockCredentials}
+          layout={layout}
+          onEdit={vi.fn()}
+          onDelete={vi.fn()}
+          onClone={vi.fn()}
+        />,
+      );
+      const badges = screen.getAllByTestId("open-forward-badge");
+      expect(badges).toHaveLength(1);
+      expect(badges[0]).toHaveAccessibleName(/0\.0\.0\.0:9000 can use the forward, with no password/);
+      view.unmount();
+    }
+  });
+
   it("shows badges for the two-hop kinds", () => {
     render(
       <ConnectionList

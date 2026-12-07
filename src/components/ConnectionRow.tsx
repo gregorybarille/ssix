@@ -21,6 +21,7 @@ import { buildSshCommand } from "@/lib/ssh-command";
 import { cn } from "@/lib/utils";
 import type { Connection, Credential } from "@/types";
 import { Badge } from "./ui/badge";
+import { OpenForwardBadge } from "./OpenForwardBadge";
 import { Button } from "./ui/button";
 import { ContextMenu, isContextMenuKey, useContextMenu, type ContextMenuItem } from "./ContextMenu";
 
@@ -426,6 +427,7 @@ export const ConnectionRow = React.memo(function ConnectionRow({
           {/* Always rendered (empty when untagged) so the action row
               sits on the same baseline across every tile. */}
           <div className="flex flex-wrap gap-1 min-h-[18px]">
+            <OpenForwardBadge conn={conn} />
             <TagBadges tags={conn.tags} />
           </div>
           <div className="flex items-center justify-start mt-auto">
@@ -448,6 +450,7 @@ export const ConnectionRow = React.memo(function ConnectionRow({
             <div className="flex items-center gap-2 flex-wrap">
               <span className="font-medium text-sm truncate">{conn.name}</span>
               <TypeBadge conn={conn} />
+              <OpenForwardBadge conn={conn} />
               <TagBadges tags={conn.tags} />
             </div>
             <p className="text-xs text-muted-foreground truncate">

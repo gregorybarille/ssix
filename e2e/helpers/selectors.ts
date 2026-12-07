@@ -95,6 +95,8 @@ export const sel = {
   connectionFormLocalPort: '[data-testid="connection-form-local-port"]',
   connectionFormBindAddress: '[data-testid="connection-form-bind-address"]',
   connectionFormBindWarning: '[data-testid="connection-form-bind-warning"]',
+  /** On a saved forward's row, wherever it is listed: it listens where other machines reach it. */
+  openForwardBadge: '[data-testid="open-forward-badge"]',
   connectionFormVerbosity: '[data-testid="connection-form-verbosity"]',
   connectionFormProxyCommand: '[data-testid="connection-form-proxy-command"]',
   connectionFormProxyCommandError: '[data-testid="connection-form-proxy-command-error"]',

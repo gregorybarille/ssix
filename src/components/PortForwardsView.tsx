@@ -4,6 +4,7 @@ import { DEFAULT_BIND_ADDRESS } from "@/lib/bindAddress";
 import { parseHostKeyMismatch } from "@/lib/hostKey";
 import { formatSize } from "@/lib/sftp";
 import { forwardEndpoint, hopTerms, isForwardConnection } from "@/lib/sshTerms";
+import { OpenForwardBadge } from "./OpenForwardBadge";
 import { usePortForwardsStore } from "@/store/usePortForwardsStore";
 import { Button } from "./ui/button";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -222,6 +223,7 @@ export function PortForwardsView({
                         <span className="block truncate text-xs text-muted-foreground">
                           {forwardEndpoint(conn)}
                         </span>
+                        <OpenForwardBadge conn={conn} />
                         {status === "connecting" && (
                           <span
                             className="block truncate text-xs text-amber-600 dark:text-amber-400"

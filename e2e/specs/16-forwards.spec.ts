@@ -51,6 +51,8 @@ const ALIAS_SOCKS_PORT = 23679;
 const RELAYED_SOCKS_PORT = 23664;
 const DELETED_SOCKS_PORT = 23665;
 const BIND_PORT = 23666;
+/** Saved on 0.0.0.0 and never started. */
+const OPEN_PORT = 23680;
 const TRAFFIC_PORT = 23667;
 const SLOW_CLIENT_PORT = 23668;
 /** On server-a, not on this machine. */
@@ -573,6 +575,31 @@ describe("Remote and dynamic forwards", () => {
     await stopForward("forward-16-bind");
     await client.waitForClose(10_000);
     await waitUntilRefused("127.0.0.2", BIND_PORT, "The bound port");
+  });
+
+  it("marks a saved forward open to the network wherever it is listed", async () => {
+    await fillForwardForm({
+      name: "forward-16-open",
+      kind: sel.connectionFormKindLocalForward,
+      portField: sel.connectionFormLocalPort,
+      port: OPEN_PORT,
+      target: { host: "server-c", port: 22 },
+    });
+    await fill(sel.connectionFormBindAddress, "0.0.0.0");
+    await saveConnectionForm();
+
+    // The list is long by now; only the rows on screen are drawn.
+    await fill(sel.connectionSearchInput, "forward-16-open");
+    const inConnections = await (await browser.$(sel.connectionRowByName("forward-16-open"))).$(sel.openForwardBadge);
+    await inConnections.waitForDisplayed({ timeoutMsg: "No warning on the connection's row" });
+    expect(await inConnections.getAttribute("aria-label")).toContain(`0.0.0.0:${OPEN_PORT}`);
+    await click(sel.connectionSearchClear);
+
+    await navigateTo("forwards");
+    const inForwards = await (await rowOf("forward-16-open")).$(sel.openForwardBadge);
+    await inForwards.waitForDisplayed({ timeoutMsg: "No warning on the forward's row" });
+    // The forward on loopback has none.
+    expect(await (await (await rowOf("forward-16-bind")).$(sel.openForwardBadge)).isExisting()).toBe(false);
   });
 
   it("shows an idle forward as lost when its session dies, and starts again", async () => {
