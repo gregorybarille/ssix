@@ -275,7 +275,12 @@ function App() {
   const handleEditFromTerminal = (conn: Connection, failedSessionId: string) => {
     const pane = tabs.flatMap((t) => t.panes).find((p) => p.sessionId === failedSessionId);
     if (!pane?.reconnect) void closePane(failedSessionId);
-    dialogs.openEditConnection(connections.find((c) => c.id === conn.id) ?? conn);
+    // Cancel goes back to the terminals, unless closing this pane left none.
+    const terminalsLeft = !!pane?.reconnect || tabs.some((t) => t.panes.some((p) => p.sessionId !== failedSessionId));
+    dialogs.openEditConnection(
+      connections.find((c) => c.id === conn.id) ?? conn,
+      terminalsLeft ? "terminals" : undefined,
+    );
     setView("connections");
   };
 
@@ -477,12 +482,12 @@ function App() {
                     onCloseSession={stopForward}
                     onConnect={(c) => void connect(c)}
                     onEdit={(conn) => {
-                      dialogs.openEditConnection(conn);
+                      dialogs.openEditConnection(conn, "forwards");
                       setView("connections");
                     }}
                     onDelete={handleDeleteConnection}
                     onClone={(conn) => {
-                      dialogs.openCloneConnection(conn);
+                      dialogs.openCloneConnection(conn, "forwards");
                       setView("connections");
                     }}
                   />
