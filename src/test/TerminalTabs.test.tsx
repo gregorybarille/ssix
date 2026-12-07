@@ -545,7 +545,9 @@ describe("TerminalTabs", () => {
       it("is not offered, nor its separator, for a pane with no connection", () => {
         openMenu([pane("s1")]);
         expect(screen.queryByRole("menuitem", { name: /^Browse files/ })).toBeNull();
-        expect(screen.queryByRole("separator")).toBeNull();
+        // The menu opens on the broadcast items: no separator above them.
+        expect(screen.getAllByRole("menuitem")[0]).toHaveTextContent("Broadcast in this tab");
+        expect(screen.getAllByRole("separator")).toHaveLength(1);
       });
     });
 

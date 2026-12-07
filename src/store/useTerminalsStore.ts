@@ -64,8 +64,10 @@ interface TerminalsState {
   /** Stop a dropped shell's automatic reconnect. Its pane stays, ready to retry. */
   cancelReconnect: (sessionId: string) => Promise<void>;
 
-  /** Turn broadcast input on or off for a tab with several panes. */
+  /** Put a tab in the broadcast group, or take it out. */
   toggleBroadcast: (tabId: string) => void;
+  /** Make the broadcast group exactly these tabs; an empty list ends broadcast. */
+  setBroadcast: (tabIds: string[]) => void;
 
   /** Which panes the last broadcast paste left out. Turning broadcast on or off forgets it. */
   noteBroadcastSkipped: (tabId: string, names: string[]) => void;
@@ -112,7 +114,8 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
     set((state) => ({
       tabs: state.tabs.map((t) =>
         t.id === activeTabId
-          ? { ...t, mode: splitMode, panes: [...t.panes, session] }
+          ? // Out of the broadcast group, so the new pane does not join it unseen.
+            { ...t, mode: splitMode, panes: [...t.panes, session], broadcast: false, broadcastSkipped: undefined }
           : t,
       ),
     }));
@@ -287,18 +290,32 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
     },
 
     toggleBroadcast: (tabId) => {
+      const group = get().tabs.filter((t) => !!t.broadcast !== (t.id === tabId)).map((t) => t.id);
+      get().setBroadcast(group);
+    },
+
+    // A change of the group forgets every note of a skipped paste: it was about the old one.
+    setBroadcast: (tabIds) => {
       set((state) => ({
-        tabs: state.tabs.map((t) =>
-          t.id === tabId && t.panes.length >= 2
-            ? { ...t, broadcast: !t.broadcast, broadcastSkipped: undefined }
-            : t,
-        ),
+        tabs: state.tabs.map((t) => {
+          const broadcast = tabIds.includes(t.id);
+          return broadcast === !!t.broadcast && !t.broadcastSkipped
+            ? t
+            : { ...t, broadcast, broadcastSkipped: undefined };
+        }),
       }));
     },
 
+    // One note for the group, on the tab the paste came from: the last paste's.
     noteBroadcastSkipped: (tabId, names) => {
       set((state) => ({
-        tabs: state.tabs.map((t) => (t.id === tabId ? { ...t, broadcastSkipped: names } : t)),
+        tabs: state.tabs.map((t) =>
+          t.id === tabId
+            ? { ...t, broadcastSkipped: names }
+            : t.broadcastSkipped
+              ? { ...t, broadcastSkipped: undefined }
+              : t,
+        ),
       }));
     },
 
@@ -326,8 +343,10 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
               (p) => p.sessionId !== sessionId,
             );
             if (remainingPanes.length === 0) return null;
+            // Only the tab that held the pane changes; the others keep their broadcast.
+            if (remainingPanes.length === t.panes.length) return t;
             const single = remainingPanes.length === 1;
-            // Off with one pane left, so a pane split in later does not inherit it.
+            // Out of the group with one pane left, so what it reaches is chosen again.
             return {
               ...t,
               mode: single ? "single" : t.mode,

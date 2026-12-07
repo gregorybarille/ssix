@@ -45,6 +45,7 @@ const settings: AppSettings = {
   files_sort: "name",
   files_sort_descending: false,
   highlight_rules: [],
+  highlight_timestamps: true,
 };
 
 const LOAD_ERROR = "/home/u/.ssix/data.json is not valid SSIX data: expected value at line 1";

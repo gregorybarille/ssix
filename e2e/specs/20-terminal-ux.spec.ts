@@ -1036,7 +1036,7 @@ describe("Terminal UX", () => {
       await echoFrom(b, "FROM-B", a, true);
 
       await toggle();
-      await waitForToggleLabel("Type in both panes");
+      await waitForToggleLabel("Broadcast");
       await toggleState("false", false);
       await echoFrom(a, "SOLO-AGAIN", b, false);
     });

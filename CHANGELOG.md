@@ -16,10 +16,20 @@ every commit since the release before it.
   button. **Open shell here** in the Files view opens a terminal at the
   folder on screen, with any shell.
 
+- **Type into many tabs at once.** Broadcast input now works on a group of tabs,
+  not only the two panes of a split: **Broadcast** in the tab bar puts the tab on
+  screen in the group, and a tab's right-click menu broadcasts in all tabs, in the
+  tabs of one of its tags, or stops it everywhere. Each tab in the group shows a
+  red frame and icon; the button counts the panes receiving. Pastes follow the
+  same rules as before in every pane. See docs/terminal-ux.md.
+
 - **Highlighted words** in Settings › Terminal: words and phrases such as
   `error` or `permission denied` are coloured wherever they appear in terminal
   output, as whole words and ignoring case, in a colour of the terminal's
-  scheme. Only the screen changes: what is sent and logged stays as it was. See
+  scheme. The list starts with log levels and failure words (`error`, `fatal`,
+  `failed`, `denied`, `refused`, `warning`, …), and **Colour timestamps**
+  colours dates and times such as `2026-12-07T10:15:00Z` or `Dec  7 10:15:00`.
+  Only the screen changes: what is sent and logged stays as it was. See
   docs/terminal-ux.md.
 - **Keep with tmux**, beside a connection's Login Command, fills in
   `tmux new-session -A -s ssix`: programs run in the server's tmux session,

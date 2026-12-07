@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   TerminalTabs,
@@ -53,22 +53,82 @@ describe("the broadcast toggle", () => {
   it("is off by default, with nothing telling otherwise", () => {
     renderTabs([split([live("a"), live("b")])]);
     expect(toggle()).toHaveAttribute("aria-pressed", "false");
-    expect(toggle()).toHaveTextContent("Type in both panes");
+    expect(toggle()).toHaveTextContent("Broadcast");
     expect(toggle()).toBeEnabled();
     expect(screen.queryByTestId("broadcast-indicator")).toBeNull();
     expect(screen.getByRole("tab").getAttribute("aria-label")).not.toContain("broadcasting");
   });
 
-  it("is not shown on a tab with a single pane, where it would do nothing", () => {
+  it("is not shown with a single pane open, where it would do nothing", () => {
     renderTabs([{ id: "t1", mode: "single", panes: [live("a")] }]);
     expect(screen.queryByTestId("broadcast-toggle")).toBeNull();
+  });
+
+  it("stays while on, even with no other pane left, so it can be turned off", () => {
+    renderTabs([{ id: "t1", mode: "single", panes: [live("a")], broadcast: true }]);
+    expect(toggle()).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("shows on a tab of one pane beside another tab, and counts the panes of every tab in the group", () => {
+    renderTabs([
+      { id: "t1", mode: "single", panes: [live("a")], broadcast: true },
+      { ...split([live("b"), { ...live("c"), ended: true }], true), id: "t2" },
+      { id: "t3", mode: "single", panes: [live("d")] },
+    ]);
+    expect(toggle()).toHaveAttribute("aria-pressed", "true");
+    expect(toggle()).toHaveTextContent("Typing in 2 of 3 panes");
+  });
+
+  it("does not offer a tag that no tab carries in every pane, which would quietly stop broadcast", () => {
+    const prod: Connection = { id: "cp", name: "cp", host: "h", port: 22, type: "direct", tags: ["prod"] };
+    const plain: Connection = { id: "cq", name: "cq", host: "h", port: 22, type: "direct" };
+    renderTabs([
+      split([{ ...live("a"), connection: prod }, { ...live("b"), connection: plain }]),
+      { id: "t2", mode: "single", panes: [live("c")], broadcast: true },
+    ]);
+    fireEvent.contextMenu(screen.getAllByRole("tab")[0]);
+    expect(screen.getByRole("menuitem", { name: "Broadcast in tabs tagged prod" })).toBeDisabled();
+  });
+
+  it("sets the group from a tab's menu: all tabs, the tabs of a tag, or none", async () => {
+    const tagged = (id: string, tags: string[]): Connection => ({ id, name: id, host: "h", port: 22, type: "direct", tags });
+    useConnectionsStore.setState({ connections: [tagged("ca", ["Prod"]), tagged("cb", ["prod", "eu"]), tagged("cc", [])] });
+    const pane = (sessionId: string, connection: Connection): TerminalSession => ({ ...live(sessionId), connection });
+    useTerminalsStore.setState({
+      tabs: [
+        { id: "t1", mode: "single", panes: [pane("a", tagged("ca", ["Prod"]))] },
+        { id: "t2", mode: "single", panes: [pane("b", tagged("cb", []))] },
+        { id: "t3", mode: "single", panes: [pane("c", tagged("cc", []))] },
+        // Half tagged: the tag would send to its untagged pane too, so it stays out.
+        { ...split([pane("d", tagged("ca", [])), pane("e", tagged("cc", []))]), id: "t4" },
+      ],
+      activeTabId: "t1",
+    });
+    // As the app has it: the tabs come from the store, so the menu sees each change.
+    function FromStore() {
+      const tabs = useTerminalsStore((state) => state.tabs);
+      return <TerminalTabs {...callbacks} tabs={tabs} activeTabId="t1" />;
+    }
+    render(<FromStore />);
+    const group = () => useTerminalsStore.getState().tabs.filter((t) => t.broadcast).map((t) => t.id);
+    const menu = async (index: number, name: string, expected: string[]) => {
+      fireEvent.contextMenu(screen.getAllByRole("tab")[index]);
+      fireEvent.click(screen.getByRole("menuitem", { name }));
+      await waitFor(() => expect(group()).toEqual(expected));
+    };
+
+    // The tag as the connection has it now, matched ignoring case.
+    await menu(0, "Broadcast in tabs tagged Prod", ["t1", "t2"]);
+    await menu(2, "Broadcast in all tabs", ["t1", "t2", "t3", "t4"]);
+    await menu(2, "Stop broadcasting in this tab", ["t1", "t2", "t4"]);
+    await menu(1, "Stop broadcast in every tab", []);
   });
 
   it("explains itself on focus", async () => {
     renderTabs([split([live("a"), live("b")])]);
     fireEvent.focus(toggle());
     expect(await screen.findByTestId("broadcast-toggle-tooltip")).toHaveTextContent(
-      "Send what you type in one pane to the other one too",
+      "Send what you type in this tab to every tab with broadcast on",
     );
   });
 

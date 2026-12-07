@@ -16,17 +16,44 @@ const FALLBACK: Record<HighlightColor, string> = {
 /** Part of a word: a letter, a digit, `_` or a combining mark. */
 const WORD = "\\p{L}\\p{N}_\\p{M}";
 
+const MONTH = "(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)";
+const FRACTION = "(?:[.,]\\d{1,9})?";
 /**
- * One pattern for every rule, whole words only. Group 1 is what comes before
- * the word (no lookbehind: WebKit before Safari 16.4 cannot parse one), then a
- * group per rule, so a match says which rule it is. Literal words only: a
- * regular expression from settings could backtrack for ever on one line of
- * output and freeze the terminal.
+ * Dates and times: syslog's `Dec  7 10:15:00`, ISO 8601's `2026-12-07`,
+ * `2026-12-07T10:15:00.123Z` or `2026-12-07 10:15:00+01:00`, and a bare
+ * `10:15:00`, with no other `:` next to it (the end of a MAC or IPv6 address;
+ * `lineHighlights` drops one that follows a `:`). Fixed lengths throughout, so
+ * it cannot backtrack far on any line.
  */
-export function highlightPattern(rules: readonly HighlightRule[]): RegExp | null {
-  if (rules.length === 0) return null;
-  const words = rules.map((rule) => `(${rule.word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`);
-  return new RegExp(`(^|[^${WORD}])(?:${words.join("|")})(?![${WORD}])`, "giu");
+const TIMESTAMP = [
+  `${MONTH} [ \\d]\\d \\d{2}:\\d{2}:\\d{2}`,
+  `\\d{4}-\\d{2}-\\d{2}(?:[T ]\\d{2}:\\d{2}(?::\\d{2}${FRACTION})?(?:Z|[+-]\\d{2}(?::?\\d{2})?)?)?`,
+  `\\d{2}:\\d{2}:\\d{2}${FRACTION}(?!:)`,
+].join("|");
+
+/** The colour timestamps take. */
+export const TIMESTAMP_COLOR: HighlightColor = "blue";
+
+/**
+ * One pattern for every rule, whole words only, then timestamps when asked.
+ * Group 1 is what comes before the word (no lookbehind: WebKit before Safari
+ * 16.4 cannot parse one), then a group per rule and one for timestamps, so a
+ * match says what it is. Literal words only: a regular expression from
+ * settings could backtrack for ever on one line of output and freeze the
+ * terminal.
+ */
+export function highlightPattern(rules: readonly HighlightRule[], timestamps = false): RegExp | null {
+  const groups = rules.map((rule) => `(${rule.word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`);
+  if (timestamps) groups.push(`(${TIMESTAMP})`);
+  if (groups.length === 0) return null;
+  return new RegExp(`(^|[^${WORD}])(?:${groups.join("|")})(?![${WORD}])`, "giu");
+}
+
+/** The colour of each group of `highlightPattern`, in order. */
+export function highlightColors(rules: readonly HighlightRule[], timestamps: boolean): HighlightColor[] {
+  const colors = rules.map((rule) => rule.color);
+  if (timestamps) colors.push(TIMESTAMP_COLOR);
+  return colors;
 }
 
 export interface Highlight {
@@ -44,7 +71,9 @@ export function lineHighlights(
   line: IBufferLine,
   cell: IBufferCell,
   pattern: RegExp,
-  rules: readonly HighlightRule[],
+  colors: readonly HighlightColor[],
+  /** The group of timestamps in `pattern`, -1 for none. */
+  timestampGroup = -1,
 ): Highlight[] {
   let text = "";
   const cellOf: number[] = [];
@@ -63,11 +92,13 @@ export function lineHighlights(
   const found: Highlight[] = [];
   pattern.lastIndex = 0;
   for (let match = pattern.exec(text); match; match = pattern.exec(text)) {
-    const rule = match.findIndex((group, i) => i > 1 && group !== undefined) - 2;
+    const group = match.findIndex((text, i) => i > 1 && text !== undefined) - 2;
     const start = match.index + match[1].length;
     const end = match.index + match[0].length;
     const x = cellOf[start];
-    found.push({ x, width: cellOf[end] - x, color: rules[rule].color });
+    if (group !== timestampGroup || match[1] !== ":") {
+      found.push({ x, width: cellOf[end] - x, color: colors[group] });
+    }
     // Group 1 takes the character before a word: give back this word's last
     // one, so `[ERROR][WARN]` finds both. Always forward, so `^` cannot repeat.
     pattern.lastIndex = Math.max(end - 1, match.index + 1);
@@ -84,8 +115,9 @@ interface LitLine {
 }
 
 /**
- * Colours the words of `settings.highlight_rules` in terminal output, through
- * xterm decorations: what is sent and logged stays as it was.
+ * Colours the words of `settings.highlight_rules`, and timestamps with
+ * `settings.highlight_timestamps`, in terminal output, through xterm
+ * decorations: what is sent and logged stays as it was.
  *
  * Only rows xterm draws are looked at, when it draws them, so a flood costs
  * one pass over the screen per frame, not one over every line. Highlights are
@@ -102,8 +134,10 @@ export const keywordHighlight: TerminalExtension = {
     term.options.allowProposedApi = true;
     let lit: LitLine[] = [];
     let rules: readonly HighlightRule[] = [];
-    let rulesKey = "[]";
+    let timestamps = false;
+    let key = "[[],false]";
     let pattern: RegExp | null = null;
+    let colors: HighlightColor[] = [];
     let theme: ITheme | undefined = term.options.theme;
 
     const drop = (line: LitLine) => {
@@ -117,12 +151,15 @@ export const keywordHighlight: TerminalExtension = {
     /** Start over when the rules or the colours changed, and draw the screen again. */
     const follow = (): boolean => {
       const next = ctx.settings?.highlight_rules ?? [];
-      if (next !== rules) {
+      const nextTimestamps = ctx.settings?.highlight_timestamps ?? false;
+      if (next !== rules || nextTimestamps !== timestamps) {
         rules = next;
-        const key = JSON.stringify(next);
-        if (key === rulesKey && term.options.theme === theme) return false;
-        rulesKey = key;
-        pattern = highlightPattern(next);
+        timestamps = nextTimestamps;
+        const nextKey = JSON.stringify([next, nextTimestamps]);
+        if (nextKey === key && term.options.theme === theme) return false;
+        key = nextKey;
+        pattern = highlightPattern(next, nextTimestamps);
+        colors = highlightColors(next, nextTimestamps);
       } else if (term.options.theme === theme) {
         return false;
       }
@@ -157,7 +194,8 @@ export const keywordHighlight: TerminalExtension = {
         }
         pattern.lastIndex = 0;
         if (!pattern.test(text)) continue;
-        const found = lineHighlights(line, cell, pattern, rules);
+        const found = lineHighlights(line, cell, pattern, colors, timestamps ? rules.length : -1);
+        if (found.length === 0) continue;
         const marker = term.registerMarker(y - buffer.baseY - buffer.cursorY);
         if (!marker) continue;
         const decorations: IDecoration[] = [];
@@ -181,7 +219,13 @@ export const keywordHighlight: TerminalExtension = {
     // After a tick, once the terminal's settings have caught up with the store.
     let timer: ReturnType<typeof setTimeout> | undefined;
     const saved = useSettingsStore.subscribe((state, before) => {
-      if (state.settings.highlight_rules === before.settings.highlight_rules) return;
+      const { highlight_rules, highlight_timestamps } = state.settings;
+      if (
+        highlight_rules === before.settings.highlight_rules &&
+        highlight_timestamps === before.settings.highlight_timestamps
+      ) {
+        return;
+      }
       clearTimeout(timer);
       timer = setTimeout(follow, 0);
     });

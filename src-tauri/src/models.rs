@@ -473,8 +473,13 @@ pub struct AppSettings {
     pub files_sort_descending: bool,
     /// Words coloured in terminal output, in order: the first rule that
     /// matches a word wins. Display only: what is sent and logged is unchanged.
-    #[serde(default)]
+    /// Missing from a file written before the setting existed: the defaults.
+    #[serde(default = "default_highlight_rules")]
     pub highlight_rules: Vec<HighlightRule>,
+    /// Colour dates and times in terminal output (`timestampPattern` in
+    /// `src/components/terminal/keywordHighlight.ts`).
+    #[serde(default = "default_true")]
+    pub highlight_timestamps: bool,
 }
 
 /// A word or phrase coloured wherever it appears in terminal output, whole
@@ -552,6 +557,12 @@ pub const LIST_LAYOUTS: [&str; 3] = ["list", "tile", "tags"];
 pub const CONNECTION_LAYOUTS: [&str; 4] = ["list", "tile", "tags", "folders"];
 fn default_open_mode() -> String {
     "tab".to_string()
+}
+/// The log levels and failure words a new list starts with; the settings form
+/// reads the same file to add them back.
+pub fn default_highlight_rules() -> Vec<HighlightRule> {
+    serde_json::from_str(include_str!("../../src/lib/defaultHighlightRules.json"))
+        .expect("defaultHighlightRules.json is a list of highlight rules")
 }
 fn default_files_sort() -> String {
     "name".to_string()
@@ -746,7 +757,8 @@ impl Default for AppSettings {
             files_show_hidden: true,
             files_sort: default_files_sort(),
             files_sort_descending: false,
-            highlight_rules: Vec::new(),
+            highlight_rules: default_highlight_rules(),
+            highlight_timestamps: true,
         }
     }
 }
@@ -1593,9 +1605,15 @@ mod tests {
             highlight_rules: rules,
             ..AppSettings::default()
         };
-        // An older data.json has none.
+        // An older data.json gets the defaults, which the check accepts; a
+        // list the user emptied stays empty.
         let old: AppSettings = serde_json::from_str("{}").unwrap();
-        assert!(old.highlight_rules.is_empty());
+        assert_eq!(old.highlight_rules, default_highlight_rules());
+        assert!(old.highlight_rules.iter().any(|r| r.word == "error"));
+        assert!(old.highlight_timestamps);
+        assert_eq!(old.check_highlight_rules(), Ok(()));
+        let emptied: AppSettings = serde_json::from_str(r#"{"highlight_rules":[]}"#).unwrap();
+        assert!(emptied.highlight_rules.is_empty());
 
         let good = with(vec![
             rule("error", "red"),

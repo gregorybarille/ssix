@@ -1,4 +1,5 @@
 import type { AppSettings, HighlightRule } from "@/types";
+import defaultHighlightRules from "./defaultHighlightRules.json";
 import { detectPlatform } from "@/lib/platform";
 
 // Same rules and words as `save_settings` (`commands/settings.rs`,
@@ -43,6 +44,8 @@ function logDirError(value: string | undefined): string | undefined {
 /** What `check_highlight_rules` in `models.rs` accepts. */
 export const HIGHLIGHT_RULES_MAX = 50;
 export const HIGHLIGHT_WORD_MAX = 64;
+/** The words a new list starts with; `default_highlight_rules` in `models.rs` reads the same file. */
+export const DEFAULT_HIGHLIGHT_RULES = defaultHighlightRules as HighlightRule[];
 
 /** Why `word` cannot be added to `rules`, as `check_highlight_rules` would refuse it. */
 export function highlightWordError(word: string, rules: readonly HighlightRule[]): string | undefined {

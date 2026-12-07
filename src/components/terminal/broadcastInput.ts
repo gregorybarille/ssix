@@ -41,24 +41,24 @@ function pasteFor(sessionId: string, paste: string, text: string): string | null
 }
 
 /**
- * Broadcast input: what is typed or pasted in one pane of a tab with broadcast
- * on also goes to the tab's other live panes. `writeToSession` runs no `onData`
+ * Broadcast input: what is typed or pasted in a pane of a tab in the broadcast
+ * group (every tab with `broadcast` on) also goes to every other live pane of
+ * the group, in that tab and the others. `writeToSession` runs no `onData`
  * hooks, so this cannot loop. It also means text sent that way, such as a
  * pasted snippet, is not mirrored: see `docs/terminal-ux.md`.
  */
 export const broadcastInput: TerminalExtension = {
   id: "broadcast-input",
   onData({ sessionId }, data) {
-    const tab = useTerminalsStore
-      .getState()
-      .tabs.find((candidate) => candidate.panes.some((pane) => pane.sessionId === sessionId));
-    if (!tab?.broadcast || !isTypedInput(data)) return data;
+    const group = useTerminalsStore.getState().tabs.filter((tab) => tab.broadcast);
+    const tab = group.find((candidate) => candidate.panes.some((pane) => pane.sessionId === sessionId));
+    if (!tab || !isTypedInput(data)) return data;
     const source = tab.panes.find((pane) => pane.sessionId === sessionId);
     // Keys typed in a pane that lost its connection are dropped, not sent elsewhere.
     if (!source || !isLiveShell(source)) return data;
     const paste = BRACKETED_PASTE.exec(data);
     const skipped: string[] = [];
-    for (const pane of tab.panes) {
+    for (const pane of group.flatMap((member) => member.panes)) {
       if (pane === source || !isLiveShell(pane)) continue;
       const text = paste ? pasteFor(pane.sessionId, data, paste[1]) : data;
       if (text === null) skipped.push(pane.connectionName);

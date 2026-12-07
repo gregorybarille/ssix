@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { X } from "lucide-react";
 import type { ITheme } from "@xterm/xterm";
-import { highlightWordError } from "@/lib/settingsValidation";
+import { DEFAULT_HIGHLIGHT_RULES, HIGHLIGHT_RULES_MAX, highlightWordError } from "@/lib/settingsValidation";
 import { terminalTheme } from "@/lib/terminalTheme";
 import { HIGHLIGHT_COLORS, type HighlightColor, type HighlightRule } from "@/types";
 import { FieldError, invalidAria } from "../ConnectionFormFields";
@@ -9,6 +9,7 @@ import { Button } from "../ui/button";
 import { FieldLabel } from "../ui/field-help";
 import { Input } from "../ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
+import { Switch } from "../ui/switch";
 import type { SettingsSectionProps } from "./section";
 
 const COLOR_LABELS: Record<HighlightColor, string> = {
@@ -74,12 +75,19 @@ export function HighlightRules({ form, applySettings }: SettingsSectionProps) {
     setWord("");
   };
 
+  const has = (word: string) => rules.some((rule) => rule.word.toLowerCase() === word.toLowerCase());
+  const missingDefaults = DEFAULT_HIGHLIGHT_RULES.filter((rule) => !has(rule.word));
+  const addDefaults = () => {
+    setError(undefined);
+    save([...rules, ...missingDefaults].slice(0, HIGHLIGHT_RULES_MAX));
+  };
+
   return (
     <div className="space-y-2" data-testid="settings-highlight">
       <FieldLabel
         htmlFor="highlight-word"
         helpId="highlight-word-description"
-        help="Coloured wherever they appear in terminal output, as whole words and ignoring case. Only the screen changes: what is sent to the server and written to session logs stays as it was. When two words overlap, the one higher in the list wins."
+        help="Coloured wherever they appear in terminal output, as whole words and ignoring case. Only the screen changes: what is sent to the server and written to session logs stays as it was. When two words overlap, the one higher in the list wins. The list starts with log levels and failure words."
       >
         Highlighted words
       </FieldLabel>
@@ -128,7 +136,7 @@ export function HighlightRules({ form, applySettings }: SettingsSectionProps) {
         <Input
           id="highlight-word"
           value={word}
-          placeholder="error"
+          placeholder="timeout"
           className="placeholder:text-placeholder"
           aria-describedby={error ? "highlight-word-error" : "highlight-word-description"}
           {...invalidAria(error, "highlight-word-error")}
@@ -158,6 +166,34 @@ export function HighlightRules({ form, applySettings }: SettingsSectionProps) {
         </Button>
       </div>
       <FieldError id="highlight-word-error" message={error} testId="settings-highlight-error" />
+      {missingDefaults.length > 0 && rules.length < HIGHLIGHT_RULES_MAX && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={addDefaults}
+          data-testid="settings-highlight-defaults"
+        >
+          Add the default words
+        </Button>
+      )}
+      <div className="flex items-start justify-between gap-4 pt-2">
+        <FieldLabel
+          htmlFor="highlight-timestamps"
+          className="cursor-pointer"
+          helpId="highlight-timestamps-description"
+          help="Colours dates and times in terminal output, in blue: 2026-12-07T10:15:00Z, 2026-12-07 10:15:00, Dec  7 10:15:00 and 10:15:00."
+        >
+          Colour timestamps
+        </FieldLabel>
+        <Switch
+          id="highlight-timestamps"
+          checked={form.highlight_timestamps}
+          onCheckedChange={(v) => applySettings({ highlight_timestamps: v })}
+          aria-describedby="highlight-timestamps-description"
+          data-testid="settings-highlight-timestamps"
+        />
+      </div>
     </div>
   );
 }
