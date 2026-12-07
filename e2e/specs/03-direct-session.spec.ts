@@ -170,6 +170,29 @@ describe("Direct SSH session", () => {
     await waitForTerminalContains("TILDE-42", 30_000);
   });
 
+  it("keeps the shell in the tmux session the preset names", async () => {
+    await createDirectConnection({
+      name: "conn-03-tmux",
+      host: TARGETS.a.host,
+      port: TARGETS.a.sshPort,
+      credentialName: "cred-03-a",
+      beforeSave: async () => {
+        await reveal(sel.connectionFormLoginCommand);
+        await click(sel.connectionFormLoginTmux);
+      },
+    });
+    // Typing goes to the one open terminal.
+    await closeAllTabs();
+    await navigateTo("connections");
+    await connectToConnection("conn-03-tmux");
+    // tmux's status line names the session once it has the screen.
+    await waitForTerminalContains("[ssix]", 30_000);
+    // Only a shell inside tmux has $TMUX set; the typed line says ${TMUX:+tmux}.
+    await typeIntoTerminal("echo in-${TMUX:+tmux}\n");
+    await waitForTerminalContains("in-tmux", 30_000);
+    await typeIntoTerminal("tmux kill-session -t ssix\n");
+  });
+
   it("takes a paste bigger than the server holds, under a program not reading it", async () => {
     await openLoadShell("conn-03-paste");
     // Reads nothing for longer than a write was once given. The arithmetic keeps

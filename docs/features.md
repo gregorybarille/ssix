@@ -21,7 +21,15 @@ maps each kind to the words the UI shows.
 
 Each shell-capable connection can also define:
 
-- `login_command`
+- `login_command`. **Keep with tmux** beside it fills in
+  `tmux new-session -A -s ssix`, which starts the server's tmux session `ssix`
+  or joins it if it runs, so programs survive a dropped connection (see
+  [Session resilience](session-resilience.md)). The server needs tmux. The
+  name is fixed: every tab, and every connection using it for the same account
+  on that server, joins one session, which keeps the folder it started in (a
+  second connection's remote path does not move it). Typing `exit` or
+  detaching returns to the login shell rather than closing the tab. With
+  broadcast input on, two panes in that session get each key twice.
 - `remote_path`, the folder a shell starts in (`~` and `~/...` are the login folder) before `login_command` runs
 - tags, at most 64 of 64 characters each
 - color accent

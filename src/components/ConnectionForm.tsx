@@ -68,7 +68,7 @@ import { parseFolderPath } from "@/lib/folders";
 import { hostError, trimLikeRust } from "@/lib/host";
 import { nameError, proxyCommandError } from "@/lib/formRules";
 import { parsePort } from "@/lib/port";
-import { detectPlatform, WSL_PROXY_COMMAND } from "@/lib/platform";
+import { detectPlatform, TMUX_LOGIN_COMMAND, WSL_PROXY_COMMAND } from "@/lib/platform";
 import { UploadCloud } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { submitWithoutReset } from "@/lib/formSubmit";
@@ -1534,13 +1534,39 @@ export function ConnectionForm({
       </div>
 
       <div className="space-y-2">
-        <FieldLabel
-          htmlFor="login_command"
-          helpId="login_command-hint"
-          help="Runs after login, for example to switch user."
-        >
-          Login Command
-        </FieldLabel>
+        <div className="flex items-center justify-between gap-2">
+          <FieldLabel
+            htmlFor="login_command"
+            helpId="login_command-hint"
+            help={
+              <>
+                Runs after login, for example to switch user.
+                {!isForwardType(connectionType) && (
+                  <>
+                    {" "}
+                    <strong>Keep with tmux</strong> starts the server&apos;s tmux session{" "}
+                    <code>ssix</code>, or joins it if it runs: programs survive a dropped
+                    connection, and a reconnect comes back to them. The server needs tmux, and
+                    every connection using it for the same account shares that one session.
+                  </>
+                )}
+              </>
+            }
+          >
+            Login Command
+          </FieldLabel>
+          {!isForwardType(connectionType) && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              data-testid="connection-form-login-tmux"
+              onClick={() => setForm({ ...form, login_command: TMUX_LOGIN_COMMAND })}
+            >
+              Keep with tmux
+            </Button>
+          )}
+        </div>
         <Input
           id="login_command"
           data-testid="connection-form-login-command"

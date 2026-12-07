@@ -401,6 +401,7 @@ export const sel = {
   connectionFormKindDynamicForward: 'Dynamic forward (-D)',
   connectionFormRemotePort: '[data-testid="connection-form-remote-port"]',
   connectionFormLoginCommand: '[data-testid="connection-form-login-command"]',
+  connectionFormLoginTmux: '[data-testid="connection-form-login-tmux"]',
   connectionFormRemotePath: '[data-testid="connection-form-remote-path"]',
   connectionFormSocksPort: '[data-testid="connection-form-socks-port"]',
   confirmStopForwardConfirm: '[data-testid="confirm-stop-forward-confirm"]',
