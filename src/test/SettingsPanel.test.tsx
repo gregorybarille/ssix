@@ -46,6 +46,7 @@ const defaults: AppSettings = {
   files_sort: "name",
   files_sort_descending: false,
   highlight_rules: [],
+  highlight_timestamps: true,
 };
 
 describe("SettingsPanel", () => {

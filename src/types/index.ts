@@ -369,6 +369,8 @@ export interface AppSettings {
   files_sort_descending: boolean;
   /** Words coloured in terminal output; the first rule that matches wins. */
   highlight_rules: HighlightRule[];
+  /** Colour dates and times in terminal output. */
+  highlight_timestamps: boolean;
 }
 
 export type FilesSort = "name" | "size" | "modified";

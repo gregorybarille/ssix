@@ -164,6 +164,45 @@ describe("keyword highlighting", () => {
     ]);
   });
 
+  it("finds timestamps when asked, in their own colour", () => {
+    const pattern = highlightPattern([], true)!;
+    const found = (text: string) => [...text.matchAll(pattern)].map((m) => m[0].slice(m[1].length));
+    expect(found("2026-12-07T10:15:00.123Z GET /")).toEqual(["2026-12-07T10:15:00.123Z"]);
+    // An offset after a space is not part of it.
+    expect(found("[2026-12-07 10:15:00,5 +01:00]")).toEqual(["2026-12-07 10:15:00,5"]);
+    expect(found("at 2026-12-07T10:15:00+0100 ok")).toEqual(["2026-12-07T10:15:00+0100"]);
+    expect(found("Dec  7 10:15:00 host sshd[1]: x")).toEqual(["Dec  7 10:15:00"]);
+    expect(found("took 10:15:00.5 then 23:59:59")).toEqual(["10:15:00.5", "23:59:59"]);
+    expect(found("on 2026-12-07.")).toEqual(["2026-12-07"]);
+    // Not times: part of a longer number or word, a MAC address, a version.
+    expect(found("id 12026-12-07 v1.2.3 x10:15:00 aa:12:34:56:78:9a 10:15")).toEqual([]);
+    expect(highlightPattern([], false)).toBeNull();
+
+    // The end of a MAC or IPv6 address is not a time either.
+    const macs = fakeTerminal(["link/ether 00:1a:2b:12:34:56 fe80::12:34:56 00:11:22:33:44:55"]);
+    mount(macs, { current: { highlight_rules: [], highlight_timestamps: true } });
+    macs.renderAll();
+    macs.renderAll();
+    expect(macs.live()).toHaveLength(0);
+
+    const fake = fakeTerminal(["error at 10:15:00"]);
+    mount(fake, { current: { highlight_rules: rules(["error", "red"]), highlight_timestamps: true } });
+    fake.renderAll();
+    fake.renderAll();
+    expect(fake.live().map(({ x, width, foregroundColor }) => [x, width, foregroundColor])).toEqual([
+      [0, 5, "#ff0000"],
+      [9, 8, "#0000ff"],
+    ]);
+  });
+
+  it("keeps a long line of digits and colons quick", () => {
+    const pattern = highlightPattern(rules(["error", "red"]), true)!;
+    const lines = ["9".repeat(5000), "12:".repeat(2000), "2026-12-07T".repeat(500), "10:15:00.".repeat(600)];
+    const started = performance.now();
+    for (const line of lines) [...line.matchAll(pattern)];
+    expect(performance.now() - started).toBeLessThan(200);
+  });
+
   it("counts a combining mark as part of the word", () => {
     // `cafe` + U+0301 is café, decomposed.
     const fake = fakeTerminal(["cafe\u0301 cafe"]);

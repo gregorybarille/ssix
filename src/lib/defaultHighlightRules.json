@@ -1,0 +1,12 @@
+[
+  { "word": "error", "color": "red" },
+  { "word": "fatal", "color": "red" },
+  { "word": "critical", "color": "red" },
+  { "word": "panic", "color": "red" },
+  { "word": "failed", "color": "red" },
+  { "word": "failure", "color": "red" },
+  { "word": "denied", "color": "red" },
+  { "word": "refused", "color": "red" },
+  { "word": "warning", "color": "yellow" },
+  { "word": "warn", "color": "yellow" }
+]
