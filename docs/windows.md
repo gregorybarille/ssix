@@ -14,7 +14,7 @@ Spec `29-windows` covers both; L2a is built, L2b is the next step.
   nest: a pane split right, then the right one split down, gives one pane on
   the left and two stacked on the right.
 - A tab holds up to **8 panes**. At 8, the split items are disabled.
-- **Closing a pane** gives its room to the panes beside it; a split left with
+- **Closing a pane** gives its room to the other panes of its split; a split left with
   one pane is folded into its parent.
 - **`Mod+Alt+Arrow`** moves the keyboard to the nearest pane in that
   direction, from a terminal. When there is no pane that way, a tab of one
@@ -58,9 +58,12 @@ Spec `29-windows` covers both; L2a is built, L2b is the next step.
 - A pane cannot be dragged to another place or tab; it is closed and opened
   again.
 - On Linux desktops that switch workspaces with `Ctrl+Alt+Arrow` (GNOME, for
-  one), the desktop takes the key first. `Mod+Alt+Arrow` works from a terminal. From a pane that failed to connect, or
+  one), the desktop takes the key first.
+- `Mod+Alt+Arrow` works from a terminal. From a pane that failed to connect, or
   one showing a login prompt, the keyboard moves with `Tab` as usual.
-- The sizes dragged with a divider are not saved.
+- The sizes dragged with a divider are not saved. A pane split in place keeps
+  the sizes around it; a split that gains a pane beside an existing one, or
+  loses one, shares its room out again.
 
 ## L2b: detached windows (next pull request)
 

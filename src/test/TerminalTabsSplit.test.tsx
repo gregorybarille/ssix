@@ -82,6 +82,8 @@ describe("a terminal whose tab is split", () => {
     expect(tabPanel.querySelectorAll('[data-testid="terminal-split-separator"]')).toHaveLength(2);
     const panes = [...tabPanel.querySelectorAll('[data-testid="terminal-pane"]')];
     expect(panes.map((p) => p.getAttribute("data-session-id"))).toEqual(["a", "b", "c"]);
+    const ids = [...document.querySelectorAll("[id]")].map((el) => el.id);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 });
 
@@ -121,6 +123,18 @@ describe("the keyboard when a split closes", () => {
       <TerminalTabs {...callbacks} tabs={[{ id: "t1", panes: [live("a"), live("b"), failed] }]} activeTabId="t1" />,
     );
     view.rerender(<TerminalTabs {...callbacks} tabs={[{ id: "t1", panes: [live("b"), failed] }]} activeTabId="t1" />);
+    unregisterTerminal("b");
+    expect(focusB).toHaveBeenCalledOnce();
+  });
+
+  it("skips a pane whose shell ended", () => {
+    const focusB = vi.fn();
+    registerTerminal("b", { focus: focusB, textarea: null } as unknown as XTerm);
+    const ended: TerminalSession = { sessionId: "c", connectionName: "c", ended: true };
+    const view = render(
+      <TerminalTabs {...callbacks} tabs={[{ id: "t1", panes: [live("a"), live("b"), ended] }]} activeTabId="t1" />,
+    );
+    view.rerender(<TerminalTabs {...callbacks} tabs={[{ id: "t1", panes: [live("b"), ended] }]} activeTabId="t1" />);
     unregisterTerminal("b");
     expect(focusB).toHaveBeenCalledOnce();
   });

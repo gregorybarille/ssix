@@ -108,8 +108,6 @@ function BroadcastFrame() {
   );
 }
 
-// Memoized, with handlers that keep their identity: App re-renders often (a tab
-// switch, a dialog, a forward count), and that must not redraw every pane.
 /** What a pane can ask of its tab bar, passed down unchanged. */
 interface PaneActions {
   onClosePane: (tabId: string, sessionId: string) => void;
@@ -183,7 +181,7 @@ const TabBody = React.memo(function TabBody({
   const layout = layoutOf(tab);
   // The last pane with a terminal to type in; the last pane when none has one.
   const heir = (
-    [...tab.panes].reverse().find((p) => p.reconnect || !(p.error || p.retrying)) ??
+    [...tab.panes].reverse().find((p) => !p.ended && (p.reconnect || !(p.error || p.retrying))) ??
     tab.panes[tab.panes.length - 1]
   )?.sessionId;
   return (
@@ -260,7 +258,8 @@ function LayoutSlots({
               />
             )}
             {/* 15%, or less once that many no longer fit in the split. */}
-            <Panel id={key} minSize={`${Math.min(15, 90 / node.children.length)}%`}>
+            {/* No id: a split keeps its first pane's key, and two Panels would share a DOM id. */}
+            <Panel minSize={`${Math.min(15, 90 / node.children.length)}%`}>
               <LayoutSlots node={child} onSlot={onSlot} />
             </Panel>
           </React.Fragment>
@@ -270,6 +269,8 @@ function LayoutSlots({
   );
 }
 
+// Memoized, with handlers that keep their identity: App re-renders often (a tab
+// switch, a dialog, a forward count), and that must not redraw every pane.
 const PaneRenderer = React.memo(function PaneRenderer({
   tabId,
   session,

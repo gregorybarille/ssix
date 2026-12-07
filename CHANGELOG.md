@@ -11,7 +11,7 @@ every commit since the release before it.
 - **More panes in a tab.** Split right and Split down now split the pane you
   are in, so splits nest, up to 8 panes per tab. `Mod+Alt+Arrow` moves the
   keyboard to the pane that way, and closing a pane gives its room to the
-  panes beside it. See docs/windows.md.
+  other panes of its split. See docs/windows.md.
 
 - **Retry a failed transfer, and choose what to do with a name already taken.**
   A failed transfer in the Files view has a **Retry** button, and a file a

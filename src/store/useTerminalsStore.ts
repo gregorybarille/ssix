@@ -150,7 +150,7 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
       return {
         ...t,
         panes: t.panes.map((p) => (p === pane ? next : p)),
-        layout: t.layout && renamePane(t.layout, from, to),
+        layout: t.layout && from !== to ? renamePane(t.layout, from, to) : t.layout,
         focusedPaneId: t.focusedPaneId === from ? to : t.focusedPaneId,
       };
     });

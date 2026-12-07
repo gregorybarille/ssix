@@ -140,8 +140,11 @@ describe("more panes in a tab", () => {
     expect(near(boxB.left, boxA.right)).toBe(true);
     expect(near(boxB.top, boxA.top) && near(boxB.bottom, boxC.bottom)).toBe(true);
 
-    // From c: up is a, right is b, and down leaves the key to the shell.
+    // From c: down leaves the key to the shell, up is a, right is b.
     await waitForFocus(c);
+    await browser.keys(["Control", "Alt", "ArrowDown"]);
+    await browser.pause(300);
+    expect(await focused(c)).toBe(true);
     await browser.keys(["Control", "Alt", "ArrowUp"]);
     await waitForFocus(a);
     await browser.keys(["Control", "Alt", "ArrowRight"]);
@@ -193,7 +196,6 @@ describe("more panes in a tab", () => {
     // A few pixels left of the line, over the terminal: still the divider's.
     await drag(line - 3, (before.top + before.bottom) / 2, -80, 0);
     const resized = await boxOf(a);
-    console.log("drag beside", JSON.stringify({ line, before: before.right, after: resized.right }));
     expect(Math.round(before.right - resized.right)).toBeGreaterThan(60);
 
     await click(sel.terminalContainerBySession(a));
@@ -222,14 +224,30 @@ describe("more panes in a tab", () => {
       const content = [...failed.querySelectorAll<HTMLElement>("*")].map((el) => el.getBoundingClientRect());
       const x = pane.left + pane.width / 2;
       // Just outside the pane, where its content would show if it were not clipped.
-      const outside = [pane.top - 3, pane.bottom + 3].map((y) => document.elementFromPoint(x, y));
+      // Below, past the divider's grab area, which would hide a spill there.
+      const outside = [pane.top - 3, pane.bottom + 8].map((y) => document.elementFromPoint(x, y));
       return {
         pane: [pane.top, pane.bottom],
         content: [Math.min(...content.map((b) => b.top)), Math.max(...content.map((b) => b.bottom))],
         spills: outside.some((el) => !!el && failed.contains(el)),
       };
     }, sel.failedTerminal);
-    console.log("failed pane", JSON.stringify(spill));
     expect(spill.spills).toBe(false);
+
+    // The buttons it cut off are a wheel turn away.
+    const failed = await browser.$(sel.failedTerminal);
+    const at = await browser.execute((el: HTMLElement) => {
+      const box = el.getBoundingClientRect();
+      return { x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2) };
+    }, failed as unknown as HTMLElement);
+    await browser.action("wheel").scroll({ x: at.x, y: at.y, deltaX: 0, deltaY: 400 }).perform();
+    await browser.pause(300);
+    const reachable = await browser.execute((selector: string) => {
+      const retry = document.querySelector<HTMLElement>(selector)!;
+      const box = retry.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      return !!hit && retry.contains(hit);
+    }, sel.failedTerminalRetry);
+    expect(reachable).toBe(true);
   });
 });

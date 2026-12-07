@@ -71,7 +71,8 @@ export function FailedTerminal({
       data-reconnect-attempt={waiting?.attempt}
     >
       <div
-        className={`flex flex-col items-center max-w-md w-full mx-6 text-center ${reconnect ? "gap-2" : "gap-4"}`}
+        // Scrolls in a pane too short for it, as the login prompt does.
+        className={`flex flex-col items-center max-w-md max-h-full overflow-y-auto w-full mx-6 text-center ${reconnect ? "gap-2" : "gap-4"}`}
       >
         <AlertCircle
           aria-hidden="true"
