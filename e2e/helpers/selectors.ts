@@ -240,6 +240,9 @@ export const sel = {
   aboutUpdateStatus: '[data-testid="about-update-status"]',
   settingsUpdateCheck: '[data-testid="settings-update-check"]',
   settingsFilesShowSize: '[data-testid="settings-files-show-size"]',
+  /** One of the tabs down the left of Settings. */
+  settingsTab: (id: "appearance" | "terminal" | "sessions" | "files" | "sync" | "security" | "about") =>
+    `[data-testid="settings-tab-${id}"]`,
   aboutAuthor: '[data-testid="about-author"]',
   aboutRepositoryLink: '[data-testid="about-repository-link"]',
   aboutLicenseLink: '[data-testid="about-license-link"]',

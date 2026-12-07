@@ -21,6 +21,7 @@ import {
   createDirectConnection,
   createPasswordCredential,
   navigateTo,
+  openSettingsTab,
   rightClick,
   textContentOf,
   waitForGone,
@@ -225,7 +226,7 @@ describe("Sidebar order", () => {
       timeoutMsg: `data.json never hid Logs; it holds ${JSON.stringify(storedHidden())}`,
     });
 
-    await navigateTo("settings");
+    await openSettingsTab("appearance");
     const show = await browser.$(sel.settingsSidebarShow("logs"));
     await show.waitForExist({ timeout: 10_000 });
     await show.scrollIntoView({ block: "center" });

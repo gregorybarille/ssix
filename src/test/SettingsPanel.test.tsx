@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { SettingsPanel } from "@/components/SettingsPanel";
 import type { AppSettings } from "@/types";
+import { useUpdateStore } from "@/store/useUpdateStore";
 
 // The backups list has its own store and tests (BackupsList.test.tsx).
 vi.mock("@/components/BackupsList", () => ({ BackupsList: () => null }));
@@ -161,6 +162,66 @@ describe("SettingsPanel", () => {
     expect(toggle).toHaveAttribute("aria-checked", "true");
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
     expect(onSave.mock.calls[0][0].auto_copy_selection).toBe(true);
+  });
+
+  it("groups the settings in tabs, shows one at a time, and opens at the last one", () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    const { unmount } = render(<SettingsPanel settings={defaults} onSave={onSave} />);
+    const list = screen.getByRole("tablist", { name: "Settings categories" });
+    expect(within(list).getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
+      "Appearance",
+      "Terminal",
+      "Sessions",
+      "Files",
+      "Sync and backups",
+      "Security",
+      "About",
+    ]);
+    const shown = () =>
+      screen
+        .getAllByTestId(/^settings-panel-/)
+        .filter((panel) => panel.dataset.state === "active")
+        .map((panel) => panel.dataset.testid);
+    expect(shown()).toEqual(["settings-panel-appearance"]);
+    // Radix opens a tab on mouse down.
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Files" }), { button: 0 });
+    expect(shown()).toEqual(["settings-panel-files"]);
+    expect(screen.getByTestId("settings-panel-files")).toContainElement(
+      screen.getByRole("switch", { name: /show the size column/i }),
+    );
+    unmount();
+    render(<SettingsPanel settings={defaults} onSave={onSave} />);
+    expect(shown()).toEqual(["settings-panel-files"]);
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Appearance" }), { button: 0 });
+  });
+
+  it("marks the tab holding a refused value, and About when an update is out", async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    useUpdateStore.setState({
+      result: { current: "1.1.0", latest: "1.2.0", newer: true, url: "https://example.invalid", notes: "" },
+    });
+    try {
+      render(<SettingsPanel settings={defaults} onSave={onSave} />);
+      expect(screen.getByRole("tab", { name: /about, update available/i })).toBeInTheDocument();
+      expect(screen.getByRole("tab", { name: /^sync and backups$/i })).toBeInTheDocument();
+      const remote = screen.getByLabelText(/remote name/i);
+      fireEvent.change(remote, { target: { value: "-evil" } });
+      fireEvent.blur(remote);
+      expect(screen.getByRole("tab", { name: /sync and backups, has an error/i })).toBeInTheDocument();
+      // Fixed, the mark goes.
+      fireEvent.change(remote, { target: { value: "origin" } });
+      fireEvent.blur(remote);
+      expect(screen.getByRole("tab", { name: /^sync and backups$/i })).toBeInTheDocument();
+    } finally {
+      useUpdateStore.setState({ result: null });
+    }
+  });
+
+  it("puts no extra Tab stop on a tab's panel", () => {
+    render(<SettingsPanel settings={defaults} onSave={vi.fn()} />);
+    expect(screen.getByTestId("settings-panel-appearance")).toHaveAttribute("tabindex", "-1");
+    // About starts with text, not a control: Tab must still reach it.
+    expect(screen.getByTestId("settings-panel-about")).toHaveAttribute("tabindex", "0");
   });
 
   it("turns the Files view's Size column off", async () => {

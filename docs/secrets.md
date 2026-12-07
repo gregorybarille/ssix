@@ -69,7 +69,7 @@ and **Not now** leaves it locked. While it is locked:
 A wrong password changes nothing. A lost one cannot be recovered:
 **Forget saved passwords…** deletes the secrets file. The credentials and
 connections stay, without their passwords: type them again. A backup is
-taken first ("Before forget" in Settings › Backups), so a Forget can be undone
+taken first ("Before forget" in Settings › Sync and backups), so a Forget can be undone
 if the key or password turns up. The keychain key stays, so backups sealed
 with it still restore. On Linux and Windows the next
 secrets are sealed with the keychain again; where there is none, and on macOS,
@@ -83,7 +83,7 @@ seals it with the keychain at the first start. On macOS, or where there is no
 keychain, it stays readable as it was, and SSIX offers to choose a master
 password at each start until one is chosen. Nothing is lost if you decline.
 Backups made before the upgrade keep the plain file they copied: delete them
-in Settings › Backups once newer ones exist, if that matters.
+in Settings › Sync and backups once newer ones exist, if that matters.
 
 An older version cannot read the encrypted file: going back to one shows
 "failed to parse secrets file" and saves nothing over it. Restore a backup
