@@ -70,7 +70,8 @@ fn split_secrets(kind: &CredentialKind) -> Result<(CredentialKind, CredentialSec
                 password: String::new(),
             },
             CredentialSecrets {
-                password: Some(password.clone()),
+                // A blank password is no secret: nothing to store, lock or not.
+                password: Some(password.clone()).filter(|p| !p.is_empty()),
                 ..CredentialSecrets::default()
             },
         )),
@@ -1159,6 +1160,37 @@ mod tests {
             let agent_kind: CredentialKind =
                 serde_json::from_value(serde_json::json!({"type": "agent"})).unwrap();
             add("agent", agent_kind);
+        });
+    }
+
+    #[test]
+    fn a_blank_password_is_nothing_to_store() {
+        with_isolated_data_dir(|| {
+            add("pw", password_kind());
+            let blank = || CredentialKind::Password {
+                password: String::new(),
+            };
+            let cred = add("blank", blank());
+            crate::keychain::change_store(
+                crate::secret_store::StoreKind::Password,
+                Some("correct horse"),
+            )
+            .unwrap();
+            // A rename writes no secret: the file is not sealed again.
+            let sealed = std::fs::read(crate::keychain::secrets_path()).unwrap();
+            super::update_credential_sync(UpdateCredentialInput {
+                id: cred.id,
+                name: "renamed".into(),
+                username: "user".into(),
+                kind: blank(),
+                keep_secrets: false,
+            })
+            .unwrap();
+            let after = std::fs::read(crate::keychain::secrets_path()).unwrap();
+            assert!(after == sealed, "the secrets file was written again");
+
+            crate::secret_store::forget_unlocked();
+            add("blank while locked", blank());
         });
     }
 }

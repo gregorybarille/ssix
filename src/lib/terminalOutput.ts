@@ -172,6 +172,10 @@ export class OutputSink {
     this.held = true;
   }
 
+  get isHeld(): boolean {
+    return this.held;
+  }
+
   /** Deliver again, `prefix` first: the scrollback the session's old window had. */
   release(prefix?: Uint8Array): void {
     if (!this.held) return;
@@ -362,6 +366,11 @@ export async function adoptOutput(
 /** The scrollback of an adopted session has come (or will not): deliver its output. */
 export function releaseOutput(sessionId: string, scrollback?: Uint8Array): void {
   sinks.get(sessionId)?.release(scrollback);
+}
+
+/** Whether a session moved here still waits for its scrollback: its terminal has no modes yet. */
+export function outputHeld(sessionId: string): boolean {
+  return sinks.get(sessionId)?.isHeld ?? false;
 }
 
 /** Resolves once a session's output has moved to another window. */

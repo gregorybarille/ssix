@@ -326,7 +326,9 @@ function ScriptResultCard({ step }: { step: ScriptRunStep }) {
     ? `${result.end} · ${formatDuration(result.duration_ms)}`
     : step.status === "running"
       ? "running…"
-      : null;
+      : step.status === "pending"
+        ? "waiting for its turn…"
+        : null;
   return (
     <article
       className="rounded-md border min-w-0 flex flex-col"

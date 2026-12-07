@@ -594,13 +594,29 @@ fn free_service_port() -> u16 {
 /// A tunnel to `port` on the server's loopback: the client's end and the thread
 /// forwarding it.
 fn open_tunnel(target: &Target, port: u16) -> (TcpStream, thread::JoinHandle<()>) {
+    open_tunnel_beside(target, port, None)
+}
+
+/// [`open_tunnel`] with `neighbour` running on the same session, its output
+/// read by nobody: packets that are not the tunnel's keep coming.
+fn open_tunnel_beside(
+    target: &Target,
+    port: u16,
+    neighbour: Option<&str>,
+) -> (TcpStream, thread::JoinHandle<()>) {
     let session = open_authenticated_session(&target.endpoint, 0, None).unwrap();
     let channel = session
         .channel_direct_tcpip("127.0.0.1", port, None)
         .unwrap();
+    let neighbour = neighbour.map(|command| {
+        let mut channel = session.channel_session().unwrap();
+        channel.exec(command).unwrap();
+        channel
+    });
     session.set_blocking(false);
     let (client, far) = crate::proxy::loopback_pair().unwrap();
     let forwarder = thread::spawn(move || {
+        let _neighbour = neighbour;
         forward_bidi(
             far,
             channel,
@@ -656,6 +672,41 @@ fn live_a_client_that_stops_reading_keeps_its_tunnel() {
         eprintln!("all {total} bytes arrived after the stall");
 
         drop(client);
+        assert_ends(forwarder);
+    });
+}
+
+/// The far end has sent everything and ended, and the client reads none of it
+/// yet (a download piped into a pager). Other packets still come on the
+/// session; waiting for the client has to cost nothing all the same.
+#[test]
+#[ignore]
+fn live_a_tunnel_whose_far_end_is_done_waits_for_its_client_at_no_cost() {
+    let target = Target::from_env();
+    with_isolated_data_dir(|| {
+        let port = free_service_port();
+        // Under the channel's window, so the end arrives while data waits.
+        let size = 1_500_000;
+        let _service = run_service(
+            &target,
+            &format!("head -c {size} /dev/zero | nc -l -p {port}"),
+        );
+        let (mut client, forwarder) =
+            open_tunnel_beside(&target, port, Some("while :; do echo x; sleep 0.1; done"));
+        shrink_buffers(&client);
+
+        thread::sleep(Duration::from_secs(3));
+        assert_idle(
+            "a tunnel whose far end is done and whose client reads nothing",
+            Duration::from_secs(5),
+        );
+
+        client
+            .set_read_timeout(Some(Duration::from_secs(10)))
+            .unwrap();
+        let mut all = Vec::new();
+        client.read_to_end(&mut all).unwrap();
+        assert_eq!(all.len(), size);
         assert_ends(forwarder);
     });
 }

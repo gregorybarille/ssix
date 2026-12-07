@@ -217,7 +217,6 @@ fn parse_map(bytes: &[u8]) -> Result<HashMap<String, String>, String> {
         .map_err(|e| format!("{UNREADABLE}: failed to parse secrets file: {e}"))
 }
 
-/// The envelope, if `bytes` is one; `None` for the legacy plain map.
 /// A file that cannot be read, so a restore may replace it.
 fn damaged(part: &str) -> String {
     format!("{UNREADABLE}: The secrets file is damaged ({part})")
@@ -231,6 +230,7 @@ pub(crate) fn from_newer_version(bytes: &[u8]) -> bool {
         .is_some_and(|format| format > u64::from(FORMAT))
 }
 
+/// The envelope, if `bytes` is one; `None` for the legacy plain map.
 fn envelope_of(bytes: &[u8]) -> Result<Option<Envelope>, String> {
     let value: serde_json::Value = serde_json::from_slice(bytes)
         .map_err(|e| format!("{UNREADABLE}: failed to parse secrets file: {e}"))?;

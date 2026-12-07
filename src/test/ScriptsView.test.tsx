@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { ScriptsView } from "@/components/views/ScriptsView";
 import { invoke } from "@/lib/tauri";
-import { useScriptsStore } from "@/store/useScriptsStore";
+import { SCRIPT_HOSTS_AT_ONCE, useScriptsStore } from "@/store/useScriptsStore";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { useViewStore } from "@/store/useViewStore";
 import type { Connection, Script, ScriptResult } from "@/types";
@@ -392,6 +392,38 @@ describe("ScriptsView", () => {
     expect(mockInvoke).toHaveBeenCalledWith("cancel_script_run", { run: 7 });
     expect(useScriptsStore.getState().run).toBeNull();
     void running;
+  });
+
+  it("starts a limited number of hosts at once, and the next as one finishes", async () => {
+    const finish: Record<string, (r: ScriptResult) => void> = {};
+    respond({
+      get_scripts: () => [script],
+      begin_script_run: () => 7,
+      run_script: (args) => new Promise((resolve) => (finish[args!.connectionId as string] = resolve)),
+    });
+    await useScriptsStore.getState().fetchScripts();
+    const steps = Array.from({ length: SCRIPT_HOSTS_AT_ONCE + 8 }, (_, i) => ({
+      connectionId: `h${i}`,
+      connectionName: `host ${i}`,
+      status: "pending" as const,
+    }));
+    const running = useScriptsStore.getState().runScript("s1", steps);
+    const started = () => mockInvoke.mock.calls.filter(([cmd]) => cmd === "run_script").length;
+    await waitFor(() => expect(started()).toBe(SCRIPT_HOSTS_AT_ONCE));
+    const statuses = () => useScriptsStore.getState().run!.steps.map((s) => s.status);
+    expect(statuses().filter((status) => status === "pending")).toHaveLength(8);
+
+    finish.h0(ok(""));
+    await waitFor(() => expect(started()).toBe(SCRIPT_HOSTS_AT_ONCE + 1));
+    expect(statuses().filter((status) => status === "pending")).toHaveLength(7);
+
+    // Every host gets its turn.
+    for (let i = 1; i < steps.length; i++) {
+      await waitFor(() => expect(finish[`h${i}`]).toBeDefined());
+      finish[`h${i}`](ok(""));
+    }
+    await running;
+    expect(statuses().every((status) => status === "success")).toBe(true);
   });
 
   it("starts no host when the script is deleted before the run is numbered", async () => {

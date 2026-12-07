@@ -805,7 +805,10 @@ pub struct AppData {
 ///   `key_comment`) and connections can hold a `host_key_alias`. No
 ///   migration: a v1 file is v2 as it stands. Raised so builds at 1 open
 ///   a file holding these read-only rather than save over it without them.
-pub const CURRENT_SCHEMA_VERSION: u32 = 2;
+/// - 3 — settings gained the update check, hidden sidebar views, the Files
+///   view's sort and columns, and highlighted words. No migration; raised for
+///   the same reason (1.1.0 would save the settings without them).
+pub const CURRENT_SCHEMA_VERSION: u32 = 3;
 
 impl Default for AppData {
     fn default() -> Self {
@@ -1429,6 +1432,40 @@ mod tests {
     fn test_app_data_default_stamps_current_schema_version() {
         let data = AppData::default();
         assert_eq!(data.schema_version, CURRENT_SCHEMA_VERSION);
+    }
+
+    /// A stored key an older build does not know is dropped when that build
+    /// saves, unless the version tells it to open the file read-only. A new
+    /// key fails here until the version is raised with it.
+    #[test]
+    fn a_new_stored_settings_key_comes_with_a_schema_version() {
+        let all = AppSettings {
+            session_log_dir: Some("/logs".into()),
+            ..AppSettings::default()
+        };
+        let stored = serde_json::to_value(all).unwrap();
+        let mut keys: Vec<&str> = stored
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        keys.sort_unstable();
+        assert_eq!(
+            (CURRENT_SCHEMA_VERSION, keys.join(" ")),
+            (
+                3,
+                "auto_copy_selection auto_reconnect backup_enabled backup_interval_hours \
+                 backup_keep color_scheme connection_layout credential_layout \
+                 default_open_mode files_show_hidden files_show_size files_sort \
+                 files_sort_descending font_family font_size git_sync_branch \
+                 git_sync_remote git_sync_repo_path highlight_rules highlight_timestamps \
+                 keepalive_interval reconnect_max_attempts session_log_dir \
+                 session_log_enabled sidebar_bottom sidebar_hidden sidebar_top theme \
+                 tunnel_layout update_check"
+                    .to_string()
+            )
+        );
     }
 
     #[test]

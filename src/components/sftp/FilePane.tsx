@@ -413,11 +413,8 @@ export function FilePane({ side, title, subtitle, placeholder, alone = false }: 
   );
   const single = chosen.length === 1 ? chosen[0] : null;
   const canCopy = connected && (alone || otherPath !== "") && chosen.length > 0;
-  /** Still the server the picker was opened for; none (connection lost) still copies by id. */
-  const sameServer = (server: string | null) => {
-    const now = useSftpStore.getState().connectionId;
-    return now === server || now === null;
-  };
+  /** Still the server the picker was opened for (a lost connection keeps its id). */
+  const sameServer = (server: string | null) => useSftpStore.getState().connectionId === server;
   /** Copy rows to the other side: alone, to a folder of this computer the user picks. */
   const copy = async (targets: FileEntry[]) => {
     if (!alone) return transfer(side, targets);

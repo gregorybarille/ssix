@@ -2304,10 +2304,23 @@ pub(crate) fn forward_bidi(
             return;
         }
 
+        // The far end is done and the client has not taken everything yet.
+        // libssh2 reads nothing more for a channel at its end, so this tunnel
+        // can no longer take packets in for the others: it must not be the one
+        // watching the socket, or one packet left there wakes it for ever.
+        // Unless it has data to send: a write takes in what is on the socket
+        // first, and needs waking for the server opening its window again.
+        let done_reading = !down.is_empty()
+            && (up.is_empty() || send_blocked_on_socket(session))
+            && server_sent_eof(&mut channel);
+
         // The watcher with output still to give its client does not read its
         // channel, but goes on taking packets in for the others. Its own are
         // bounded by its window.
         if let Some(seat) = &seat {
+            if done_reading {
+                readers.give_up_watch(seat.id);
+            }
             let watching_blocked = !down.is_empty() && readers.is_watcher(seat.id);
             if watching_blocked && wake::is_readable(session_fd) && take_in(&mut channel).is_err() {
                 let _ = local.shutdown(Shutdown::Both);
@@ -2323,7 +2336,7 @@ pub(crate) fn forward_bidi(
             if !idle || socket_had_input || readers.is_watcher(seat.id) {
                 readers.wake_waiting(Some(seat.id));
             }
-            if !idle {
+            if !idle && !done_reading {
                 readers.take_watch(seat.id);
             }
         }
@@ -2365,7 +2378,7 @@ pub(crate) fn forward_bidi(
             // Only the watcher sleeps on the socket.
             let watching = match &seat {
                 None => down.is_empty(),
-                Some(seat) => readers.watch(seat.id),
+                Some(seat) => !done_reading && readers.watch(seat.id),
             };
             let wanted = |fd: wake::Fd, yes: bool| yes.then_some(fd);
             let readable: Vec<_> = [
@@ -2406,7 +2419,6 @@ pub(crate) fn forward_bidi(
 /// another tunnel and leave nothing on the socket to wake it. Each thread that
 /// read wakes the tunnels with data now waiting ([`Self::wake_waiting`]), so an
 /// idle tunnel sleeps instead of polling the session every few milliseconds.
-#[derive(Default)]
 pub(crate) struct SessionReaders {
     /// Everyone reading, tunnels included: see [`idle_wait`], for a tunnel
     /// that could not get a wake pipe.

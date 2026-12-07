@@ -8,7 +8,7 @@ import type { TerminalExtension } from "./extensions";
 export const LONG_COMMAND_MS = 10_000;
 
 /** The keys that jump to the prompt above and below; see docs/features.md. */
-export const PROMPT_KEYS: Record<string, -1 | 1> = {
+const PROMPT_KEYS: Record<string, -1 | 1> = {
   "mod+shift+arrowup": -1,
   "mod+shift+arrowdown": 1,
 };

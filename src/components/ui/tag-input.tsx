@@ -10,11 +10,11 @@ interface TagInputProps {
   id?: string;
   className?: string;
   /**
-   * Forwarded to the inner <input> so callers can wire helper text
-   * via aria-describedby — same contract as the shared <Input>
-   * primitive. AGENTS.md / Audit-3 follow-up P2#6.
+   * Forwarded to the inner <input> so callers can wire an error
+   * (`invalidAria`) — same contract as the shared <Input> primitive.
    */
   "aria-describedby"?: string;
+  "aria-invalid"?: boolean;
 }
 
 /**
@@ -35,6 +35,7 @@ export function TagInput({
   id,
   className,
   "aria-describedby": ariaDescribedBy,
+  "aria-invalid": ariaInvalid,
 }: TagInputProps) {
   const [draft, setDraft] = useState("");
 
@@ -69,6 +70,8 @@ export function TagInput({
       className={cn(
         // The same box as `<Input>`: fill, padding, shadow and focus ring.
         "flex flex-wrap gap-1.5 items-center rounded-md border border-input bg-transparent px-3 py-1 min-h-9 shadow-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 dark:bg-input/30",
+        // As `<Input>` marks a refused value.
+        ariaInvalid && "border-destructive ring-destructive/20 dark:ring-destructive/40",
         className,
       )}
     >
@@ -102,6 +105,7 @@ export function TagInput({
         autoComplete="off"
         autoCorrect="off"
         aria-describedby={ariaDescribedBy}
+        aria-invalid={ariaInvalid}
         spellCheck={false}
         className="flex-1 min-w-[80px] bg-transparent outline-none text-base md:text-sm placeholder:text-placeholder"
       />

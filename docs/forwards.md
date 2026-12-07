@@ -169,7 +169,8 @@ it does not read the connection's keepalive setting.
 - **A stalled tunnel waits, as with `ssh -L`.** A client that stops reading, such
   as a paused download or `curl --limit-rate`, slows the server down through the
   SSH window for as long as it likes, at no CPU cost, and neither direction holds
-  up the other. Only the forward's probes judge the session. So a client that
+  up the other. Waiting costs nothing either once the server side has sent
+  everything and ended while the client still has data to take. Only the forward's probes judge the session. So a client that
   closes normally while nothing on the server takes its last bytes keeps its
   tunnel, and its count in the view, until the server takes them or the forward
   stops. A client that aborts ends it at once. Stopping a forward can take up to

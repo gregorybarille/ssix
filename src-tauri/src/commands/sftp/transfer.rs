@@ -115,13 +115,12 @@ fn take_partial(key: &PartialKey, from: Fingerprint) -> Option<Result<String, St
     })
 }
 
-/// Where a copy writes before taking its name: a new temporary file, or one a
-/// failure left `offset` bytes into, to go on with. `keep_on_failure` leaves it
-/// for a next attempt when the copy fails rather than being cancelled.
+/// Where a copy that can be gone on with writes before taking its name: a new
+/// temporary file, or one a failure left `offset` bytes into. It is left for a
+/// next attempt when the copy fails rather than being cancelled.
 pub(super) struct Staging {
     pub path: String,
     pub offset: u64,
-    pub keep_on_failure: bool,
 }
 /// Logins made for transfers, for the test that queued ones share them.
 #[cfg(test)]
@@ -1563,7 +1562,7 @@ pub(super) fn stage_upload(
     if let Err(stop) = written {
         limit_tidying(session);
         drop(remote);
-        let keep = matches!(stop, Stop::Failed(_)) && staging.is_some_and(|s| s.keep_on_failure);
+        let keep = matches!(stop, Stop::Failed(_)) && staging.is_some();
         if !keep {
             let _ = sftp.unlink(Path::new(&staged));
         }
@@ -1954,18 +1953,20 @@ fn resume_download(key: &PartialKey, from: Fingerprint, target: &Path) -> Result
     let dir = target
         .parent()
         .ok_or_else(|| Stop::Failed(format!("{} has no folder", target.display())))?;
-    Ok(resume_or_start(
+    resume_or_start(
         key,
         from,
         local_path_string(&dir.join(temp_name()))?,
         |staged| {
-            fs::symlink_metadata(staged)
+            // Read-only (its source is, or the file it replaces): it cannot be
+            // opened to go on with, so the copy starts over.
+            Ok(fs::symlink_metadata(staged)
                 .ok()
-                .filter(|meta| meta.is_file())
-                .map(|meta| meta.len())
+                .filter(|meta| meta.is_file() && !meta.permissions().readonly())
+                .map(|meta| meta.len()))
         },
         forget_staged,
-    ))
+    )
 }
 
 /// Remove a download's temporary file kept for a retry.
@@ -2002,19 +2003,16 @@ fn left_for_retry(calls: &dyn ReplaceCalls, staged: &str) -> bool {
 
 /// The cut copy of `key` to go on with, at the size `size_of` gives it, or
 /// `fresh` after `remove`-ing a cut copy that cannot be: its source changed, it
-/// is gone, empty, or longer than the source.
+/// is gone, empty, or longer than the source. When `size_of` fails (the link
+/// is gone again) the cut copy stays listed for the next attempt.
 fn resume_or_start(
     key: &PartialKey,
     from: Fingerprint,
     fresh: String,
-    size_of: impl Fn(&str) -> Option<u64>,
+    size_of: impl Fn(&str) -> Result<Option<u64>, Stop>,
     remove: impl Fn(&str),
-) -> Staging {
-    let staging = |path, offset| Staging {
-        path,
-        offset,
-        keep_on_failure: true,
-    };
+) -> Result<Staging, Stop> {
+    let staging = |path, offset| Staging { path, offset };
     let left = match take_partial(key, from) {
         Some(Ok(staged)) => Some(staged),
         Some(Err(stale)) => {
@@ -2025,12 +2023,16 @@ fn resume_or_start(
     };
     if let Some(staged) = left {
         // An empty one has nothing to go on from: its writer opens a new file.
-        match size_of(&staged).filter(|&size| size > 0 && size <= from.size) {
-            Some(offset) => return staging(staged, offset),
+        let size = size_of(&staged).inspect_err(|_| {
+            let staged = staged.clone();
+            PARTIALS.insert(key.clone(), Partial { staged, from });
+        })?;
+        match size.filter(|&size| size > 0 && size <= from.size) {
+            Some(offset) => return Ok(staging(staged, offset)),
             None => remove(&staged),
         }
     }
-    staging(fresh, 0)
+    Ok(staging(fresh, 0))
 }
 
 /// What identifies a source file for `PARTIALS`; `None` without a time to compare.
@@ -2053,20 +2055,25 @@ fn resume_upload(
 ) -> Result<Staging, Stop> {
     let dir = remote_parent(target)
         .ok_or_else(|| Stop::Failed(format!("{} has no folder to write in", target)))?;
-    Ok(resume_or_start(
+    resume_or_start(
         key,
         from,
         join_remote(&dir, &temp_name()),
-        |staged| {
-            sftp.lstat(Path::new(staged))
-                .ok()
-                .filter(|stat| stat.is_file())
-                .and_then(|stat| stat.size)
+        |staged| match sftp.lstat(Path::new(staged)) {
+            // Without owner write (its source has none) it cannot be opened to
+            // go on with: the copy starts over.
+            Ok(stat) => Ok(Some(stat)
+                .filter(|stat| stat.is_file() && stat.perm.is_none_or(|p| p & 0o200 != 0))
+                .and_then(|stat| stat.size)),
+            Err(e) if super::transport_failed(&e) => {
+                Err(call_error("Could not go on writing", staged, &e).into())
+            }
+            Err(_) => Ok(None),
         },
         |staged| {
             let _ = sftp.unlink(Path::new(staged));
         },
-    ))
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2417,7 +2424,7 @@ where
     let result = fill_and_rename(file, &staged, target, offset, modified, fill);
     match &result {
         Ok(()) => guard.keep = true,
-        Err(Stop::Failed(_)) => guard.for_resume = staging.is_some_and(|s| s.keep_on_failure),
+        Err(Stop::Failed(_)) => guard.for_resume = staging.is_some(),
         Err(_) => {}
     }
     result
@@ -2528,6 +2535,72 @@ mod tests {
         assert!(!Path::new(&first.path).exists());
         assert!(!super::STAGED.contains(Path::new(&first.path)));
         assert!(!PARTIALS.contains_key(&k));
+    }
+
+    /// A read-only source gives a read-only temporary file, which cannot be
+    /// opened to go on with: the retry starts over rather than fail on it.
+    #[cfg(unix)]
+    #[test]
+    fn a_read_only_file_cut_short_starts_over_on_retry() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = TempDir::new("resume-read-only");
+        let target = tmp.0.join("big");
+        let from = Fingerprint { size: 10, mtime: 7 };
+        let k = key(&local_path_string(&target).unwrap());
+
+        let first = resume_download(&k, from, &target).unwrap();
+        let failed = stage_and_rename(&target, Some(0o444), None, Some(&first), |file| {
+            file.write_all(b"01234").unwrap();
+            Err(Stop::Failed("link lost".to_string()))
+        });
+        assert!(failed.is_err());
+        if fs::OpenOptions::new().write(true).open(&first.path).is_ok() {
+            return; // root writes to anything
+        }
+        PARTIALS.insert(
+            k.clone(),
+            Partial {
+                staged: first.path.clone(),
+                from,
+            },
+        );
+
+        let second = resume_download(&k, from, &target).unwrap();
+        assert_eq!(second.offset, 0);
+        assert!(!Path::new(&first.path).exists());
+        stage_and_rename(&target, Some(0o444), None, Some(&second), |file| {
+            file.write_all(b"0123456789")
+                .map_err(|e| Stop::Failed(e.to_string()))
+        })
+        .unwrap();
+        assert_eq!(fs::read(&target).unwrap(), b"0123456789");
+        assert_eq!(
+            fs::metadata(&target).unwrap().permissions().mode() & 0o777,
+            0o444
+        );
+    }
+
+    #[test]
+    fn a_link_lost_while_looking_at_a_cut_copy_keeps_it_for_the_next_retry() {
+        let k = key("/srv/big-lost-again");
+        let from = Fingerprint { size: 10, mtime: 7 };
+        let cut = Partial {
+            staged: "/srv/.ssix-part-cut".to_string(),
+            from,
+        };
+        PARTIALS.insert(k.clone(), cut);
+        let removed = std::cell::Cell::new(false);
+        let result = resume_or_start(
+            &k,
+            from,
+            "/srv/.ssix-part-new".to_string(),
+            |_| Err(Stop::Failed("link lost".to_string())),
+            |_| removed.set(true),
+        );
+        assert!(result.is_err());
+        assert!(!removed.get(), "the cut copy was removed");
+        assert_eq!(PARTIALS.get(&k).unwrap().staged, "/srv/.ssix-part-cut");
+        PARTIALS.remove(&k);
     }
 
     #[test]

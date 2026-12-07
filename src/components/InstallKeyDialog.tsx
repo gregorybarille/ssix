@@ -14,6 +14,7 @@ import {
 } from "./ui/dialog";
 import { parsePort } from "@/lib/port";
 import { hostError } from "@/lib/host";
+import { proxyCommandError } from "@/lib/formRules";
 import { cn } from "@/lib/utils";
 import { submitWithoutReset } from "@/lib/formSubmit";
 import { ConnectError } from "./HostKeyChanged";
@@ -159,12 +160,18 @@ export function InstallKeyDialog({
     setAttempt(attempt + 1);
     const hostCheck = hostError("Host", host);
     setHostProblem(hostCheck);
-    // A kept panel can outlive the form's jump host: never sent empty.
+    // A kept panel can outlive the form's jump host: never sent empty. The
+    // form's alias and proxy command were checked when the panel opened, and
+    // can have changed since.
+    const alias = liveRoute.hostKeyAlias?.trim();
+    const proxyProblem = proxyCommandError(liveRoute.proxyCommand ?? "");
     const formProblem =
       (followsForm && formPortError) ||
       (liveRoute.jumpHost &&
         (hostError("The form's jump host", liveRoute.jumpHost.host) ||
           (!liveRoute.jumpHost.credentialId && "The form's jump host has no credential: pick one there"))) ||
+      (alias && hostError("The form's host key alias", alias)) ||
+      (proxyProblem && `The form's proxy command: ${proxyProblem}`) ||
       (!username.trim() ? "Username is required" : !password ? "Password is required" : null);
     setCheckError(formProblem);
     if (portError || hostCheck || formProblem) return;

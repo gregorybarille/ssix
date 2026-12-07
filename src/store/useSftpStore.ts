@@ -646,7 +646,9 @@ export const useSftpStore = create<SftpState>((set, get) => {
       const fresh = paths.filter((path) => get()[side].sizes[path] !== null);
       for (const path of fresh) setSize(path, null);
       for (const path of fresh) {
-        if (!still() || get()[side].sizes[path] !== null) return;
+        if (!still()) return;
+        // No longer asked for: cancelled, or gone from the listing meanwhile.
+        if (get()[side].sizes[path] !== null) continue;
         try {
           setSize(path, await invoke<FolderSize>("sftp_folder_size", { target: paneTarget(side), path }));
         } catch (err) {

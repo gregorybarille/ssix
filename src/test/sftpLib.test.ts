@@ -66,6 +66,12 @@ describe("formatModified", () => {
     expect(formatModified(null)).toBe("");
   });
 
+  it("is empty for a time no date can hold, rather than throwing", () => {
+    // A disk can hold such a time (btrfs, ZFS, NFS): one row must not take the view down.
+    expect(formatModified(1e14)).toBe("");
+    expect(formatModified(-1e14)).toBe("");
+  });
+
   it("reads seconds, not milliseconds", () => {
     expect(formatModified(86_400)).toBe(new Date(86_400_000).toLocaleString());
   });

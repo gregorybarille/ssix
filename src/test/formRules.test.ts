@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  configPathError,
   interpreterError,
   localPathError,
   nameError,
@@ -63,6 +64,19 @@ describe("the backend's rules, checked in the forms", () => {
     for (const bad of ["x", "./x", "../x", "/a/../b", "~/../x", "~other/x", " /tmp/a"]) {
       expect(localPathError(bad)).toBe(`${bad} is not a full path`);
     }
+  });
+
+  it("takes a config file to import from the home folder or in full", () => {
+    on("Mozilla/5.0 (X11; Linux x86_64)");
+    for (const ok of ["", "  ", "~/.ssh/config", "/etc/ssh/ssh_config", " /work/config "]) {
+      expect(configPathError(ok)).toBeUndefined();
+    }
+    for (const bad of ["config", "./config", "~", "~bob/.ssh/config", "C:\\Users\\me\\config"]) {
+      expect(configPathError(bad)).toBe("Enter an absolute path, or one that starts with ~/");
+    }
+    on("Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
+    expect(configPathError("C:\\Users\\me\\.ssh\\config")).toBeUndefined();
+    expect(configPathError("/etc/ssh/ssh_config")).toBeDefined();
   });
 
   it("reads a full path as Windows does there", () => {

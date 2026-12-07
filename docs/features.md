@@ -259,7 +259,9 @@ once.
 - Select a script to see its body and the hosts it can run on: every
   direct and jump host connection (port forwards cannot run scripts).
   Tick hosts, or **All hosts**, and **Run on N hosts**.
-- The script starts on every picked host at the same time. Each host
+- The script starts on the picked hosts at the same time, up to 32 of
+  them; past that, a host starts as another finishes, and its card says
+  **waiting for its turn…** until then. Each host
   gets its own card as it finishes: success when it exits 0, otherwise
   the exit code, the signal that killed it, or the connection error, plus
   how long it took, its standard output and its standard error.

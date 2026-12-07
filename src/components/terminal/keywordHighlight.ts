@@ -32,7 +32,7 @@ const TIMESTAMP = [
 ].join("|");
 
 /** The colour timestamps take. */
-export const TIMESTAMP_COLOR: HighlightColor = "blue";
+const TIMESTAMP_COLOR: HighlightColor = "blue";
 
 /**
  * One pattern for every rule, whole words only, then timestamps when asked.
@@ -50,7 +50,7 @@ export function highlightPattern(rules: readonly HighlightRule[], timestamps = f
 }
 
 /** The colour of each group of `highlightPattern`, in order. */
-export function highlightColors(rules: readonly HighlightRule[], timestamps: boolean): HighlightColor[] {
+function highlightColors(rules: readonly HighlightRule[], timestamps: boolean): HighlightColor[] {
   const colors = rules.map((rule) => rule.color);
   if (timestamps) colors.push(TIMESTAMP_COLOR);
   return colors;
@@ -100,8 +100,12 @@ export function lineHighlights(
       found.push({ x, width: cellOf[end] - x, color: colors[group] });
     }
     // Group 1 takes the character before a word: give back this word's last
-    // one, so `[ERROR][WARN]` finds both. Always forward, so `^` cannot repeat.
-    pattern.lastIndex = Math.max(end - 1, match.index + 1);
+    // one, so `[ERROR][WARN]` finds both. A whole character (an emoji is two
+    // units, and a search started inside one steps back to its start), and
+    // none when it is all there was, so `^` cannot find the same match again.
+    const last = text.charCodeAt(end - 1);
+    const from = end - (last >= 0xdc00 && last <= 0xdfff ? 2 : 1);
+    pattern.lastIndex = from > match.index ? from : end;
   }
   return found;
 }

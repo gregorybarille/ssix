@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Terminal } from "@xterm/xterm";
+import { serializeTerminal } from "@/lib/windowMove";
 
 /**
  * What `Terminal.tsx` relies on: xterm sends a mouse report in the classic
@@ -8,8 +9,7 @@ import { Terminal } from "@xterm/xterm";
  * asked for the mouse (`CSI ? 1000 h`) but not for SGR reports (`CSI ? 1006 h`).
  */
 describe("xterm's classic mouse report", () => {
-  const click = async (modes: string) => {
-    const term = new Terminal({ cols: 200, rows: 50 });
+  const click = async (modes: string, term = new Terminal({ cols: 200, rows: 50 })) => {
     const data: string[] = [];
     const binary: string[] = [];
     term.onData((sent) => data.push(sent));
@@ -34,5 +34,21 @@ describe("xterm's classic mouse report", () => {
     const { data, binary } = await click("\x1b[?1000h\x1b[?1006h");
     expect(binary).toEqual([]);
     expect(data).toEqual(["\x1b[<0;150;4M"]);
+  });
+
+  it("keeps its SGR form, and a hidden cursor, in a terminal moved to another window", async () => {
+    // What tmux with the mouse on, htop or mc ask for.
+    const source = new Terminal({ cols: 200, rows: 50, allowProposedApi: true });
+    await new Promise<void>((done) => source.write("top\x1b[?1000h\x1b[?1006h\x1b[?25l", done));
+    const moved = await serializeTerminal(source);
+    source.dispose();
+
+    const target = new Terminal({ cols: 200, rows: 50 });
+    const hidden = () =>
+      (target as unknown as { _core: { coreService: { isCursorHidden: boolean } } })._core.coreService.isCursorHidden;
+    const { data, binary } = await click(moved, target);
+    expect(binary).toEqual([]);
+    expect(data).toEqual(["\x1b[<0;150;4M"]);
+    expect(hidden()).toBe(true);
   });
 });

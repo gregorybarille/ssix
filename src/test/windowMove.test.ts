@@ -178,6 +178,26 @@ describe("moving a tab to another window", () => {
     disposeOutput("e1");
   });
 
+  it("does not move a tab whose shell dropped while its new window opened", async () => {
+    shown("h1");
+    useTerminalsStore.setState({ tabs: [{ id: "t9", panes: [live("h1")] }], activeTabId: "t9" });
+    vi.mocked(invoke).mockImplementation(async (cmd: string) => {
+      if (cmd !== "open_detached_window") return undefined;
+      // The connection drops before the window is ready: the pane's state would not travel.
+      useTerminalsStore.setState({
+        tabs: [{ id: "t9", panes: [{ ...live("h1"), reconnect: { phase: "stopped", message: "lost" } }] }],
+      });
+      setTimeout(() => hear(bus.global, "ssix:window:ready", { label: "detached-11" }), 5);
+      return "detached-11";
+    });
+    await expect(moveTab("t9", "new")).rejects.toThrow("no longer");
+    expect(bus.sent).toEqual([]);
+    expect(destroyed).toEqual(["detached-11"]);
+    expect(useTerminalsStore.getState().tabs[0].panes[0].sessionId).toBe("h1");
+    unregisterTerminal("h1");
+    disposeOutput("h1");
+  });
+
   it("closes a window it opened when the tab could not even be sent to it", async () => {
     shown("g1");
     useTerminalsStore.setState({ tabs: [{ id: "t8", panes: [live("g1")] }], activeTabId: "t8" });

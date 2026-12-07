@@ -1,6 +1,6 @@
 # Backlog
 
-Lesser notes left by the audit rounds of 2026-11-29 and 2026-12-01. The backlog was gone through item by item on 2026-12-02: what is fixed or found wrong is gone, and the numbers of what is left are kept. None is a confirmed "Must fix" under the stop rule in `AGENTS.md`; they are fixed when asked, not as a reason for a new audit.
+Lesser notes left by the audit rounds since 2026-11-29. The backlog was gone through item by item on 2026-12-02: what is fixed or found wrong is gone, and the numbers of what is left are kept. None is a confirmed "Must fix" under the stop rule in `AGENTS.md`; they are fixed when asked, not as a reason for a new audit.
 
 - **Reproduced** means someone ran code that showed it. Everything else was found by reading and must be reproduced, or shown by a test, before the code is changed.
 - Line numbers drift; search for the names given.
@@ -72,6 +72,16 @@ Notes left by the folder size review (2026-12-07, not reproduced):
 - Switching servers just as one folder's size ends and the next goes out: if the backend runs `sftp_disconnect` first, that call answers "connection lost" instead of "Cancelled", and `reconnectIfLost` then connects again to the new server, dropping the login already under way. Reasoned, not reproduced; `if (side === "remote" && shown) reconnectIfLost(message)` in `measureFolders` would close it.
 - A size asked for on a session whose worker has already ended leaves its stop flag in `SIZE_WALKS` until a reload: one small entry per dead session. `browse.rs` `sftp_folder_size`.
 - On Windows, whether `DirEntry::metadata` follows a junction was not checked; a junction followed would be counted in the folder's size. `browse.rs` `size_local`.
+
+Notes left by the audit of 2026-12-07:
+
+- A tunnel whose far end is done, and whose client has data left to take, no longer watches the session socket (it could not read it, and span a CPU core). When it is the session's only tunnel and it has nothing to send, packets that come meanwhile (a server's keepalive, say) wait until the client reads on or the forward's next probe, 30 s at most. While its client drains, each refill takes the watch and gives it up again, which wakes the session's other tunnels (about 32 times at most). Not taking the watch at all once the far end is done would end that. Two rarer cases cost a tunnel one 250 ms wait: the look at the far end's close reads the socket, and a packet it takes in for another tunnel on an idle pass is not announced; and another tunnel's send filling the socket makes a tunnel waiting on its window give up the watch for one pass. `ssh.rs` `forward_bidi`, `done_reading`.
+- A cut copy whose temporary file is read-only (a new file copied from a read-only one, or a download over a read-only file) starts over on Retry instead of going on: the file cannot be opened again. Root could open it, and starts over too. Staging with owner write and setting the mode before the rename would keep the resume. `transfer.rs` `resume_download`, `resume_upload`.
+- A terminal moved to another window does not keep a scroll region a program set (`CSI r`): `@xterm/addon-serialize` leaves it out, and xterm's public API does not tell it. Not reproduced with a program: full-screen programs redraw on the resize that comes with the move. `windowMove.ts` `modesLeftOut`.
+- Keys typed in the moment a moved terminal waits for its scrollback are dropped, not kept for later. `pasteGuard.ts`.
+- Not reproduced, traced only: **Edit** on a failed pane in a detached window opens the connection form in the main window before the main window's unsaved-changes question is answered; the form then shows on the next visit to Connections. `App.tsx`.
+- A forward carrying under 1 byte a second sends no traffic update, so its totals lag by those bytes until the next one. `forwards.rs` `TrafficMeter::sample`.
+- After Cancel on a script run with hosts still waiting for their turn, each of them is still asked of the backend (which answers "cancelled" at once), 32 at a time. `useScriptsStore.ts` `runScript`.
 
 ## Storage, import, sync and backups
 

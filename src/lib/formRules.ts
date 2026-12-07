@@ -64,6 +64,14 @@ export function proxyCommandError(command: string): string | undefined {
   return undefined;
 }
 
+/** `config_path` in `commands/import_config.rs`. Blank is `~/.ssh/config`. */
+export function configPathError(path: string): string | undefined {
+  const p = trimLikeRust(path);
+  return p === "" || p.startsWith("~/") || (!p.startsWith("~") && absolute(p))
+    ? undefined
+    : "Enter an absolute path, or one that starts with ~/";
+}
+
 /**
  * `full_local_path` in `commands/scp.rs`: a local path is `~`, `~/…` or a full
  * path with no `..`, so a copy cannot land in the folder the app runs in.

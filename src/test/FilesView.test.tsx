@@ -939,6 +939,36 @@ describe("folder sizes", () => {
     expect(useSftpStore.getState().remote.sizes).toEqual({});
   });
 
+  it("goes on to the next folder when one is gone from the listing meanwhile", async () => {
+    const dir = (name: string) => entry("/work", name, { kind: "dir", size: null });
+    let folders = [dir("one"), dir("two"), dir("three")];
+    let finish!: (size: unknown) => void;
+    answer({
+      sftp_list: (input) =>
+        (input.target as PaneTarget).side === "remote"
+          ? listing(input.path as string, input.path === "/home/me" ? REMOTE : [])
+          : listing(input.path as string, input.path === "/work" ? folders : []),
+      sftp_folder_size: (input) =>
+        input.path === "/work/one"
+          ? new Promise((resolve) => (finish = resolve))
+          : { bytes: 7, files: 1, unreadable: 0 },
+    });
+    await show();
+    const counting = act(() =>
+      useSftpStore.getState().measureFolders("local", ["/work/one", "/work/two", "/work/three"]),
+    );
+    await waitFor(() => expect(calls("sftp_folder_size")).toHaveLength(1));
+    // "two" is deleted while "one" is counted.
+    folders = [dir("one"), dir("three")];
+    await act(() => useSftpStore.getState().refresh("local"));
+    await act(async () => finish({ bytes: 5, files: 1, unreadable: 0 }));
+    await counting;
+    expect(useSftpStore.getState().local.sizes).toEqual({
+      "/work/one": { bytes: 5, files: 1, unreadable: 0 },
+      "/work/three": { bytes: 7, files: 1, unreadable: 0 },
+    });
+  });
+
   it("says why a folder could not be added up", async () => {
     answer({
       sftp_folder_size: () => {

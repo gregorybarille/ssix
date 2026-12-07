@@ -34,6 +34,9 @@ master password, seals the file again under the new key.
 - **Linux without a keyring** (no Secret Service on the session bus, or a
   locked collection that will not take the key) falls back to a master password.
   A keyring that refuses the key is not asked again until the next start.
+- While the key cannot be had (the keychain is not running, or its entry is
+  gone), connections that use an SSH agent credential, or an OpenSSH key file
+  without a passphrase, still work: they need nothing from the file.
 - A key read from the keychain is kept in memory until SSIX quits. A keyring
   that could not be reached at all stays unreachable until SSIX restarts. A keyring that asks to be unlocked
   holds every connect and save until its prompt is answered or dismissed.
