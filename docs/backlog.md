@@ -49,6 +49,10 @@ Notes left by the secret store reviews of 2026-12-07 (not reproduced, traced onl
 - A restore with "keep the secrets saved now" still stops when the backup's own secrets fail to derive or parse (`backup.rs` `restored_secrets`), instead of restoring the rest.
 - On macOS, restoring an unencrypted backup over a damaged live file writes the backup's secrets unencrypted (they were unencrypted in the backup); the next start offers a master password again.
 
+Notes left by the open-forward mark review of 2026-12-07:
+
+- An IPv4-mapped loopback bind address (`::ffff:127.0.0.1`) counts as open to the network: the form warns and the row is marked, though only this machine can connect. `isLoopbackAddress` in `src/lib/bindAddress.ts` checks a `127.` prefix and `::1` only; Rust's `Ipv6Addr::is_loopback()` in `import_config.rs` agrees with it. Shown when not needed, never missing.
+
 Notes left by the more-panes work of 2026-12-07:
 
 - Opening the tab bar's New menu and choosing a split while the connect picker is still fading out from the last choice opens no picker: seen in E2E spec 29 (`e2e/specs/29-windows.spec.ts`, which now waits for the picker to go). Two quick New tab choices should do the same, so it is not from the layout tree. `useDialogsStore` `openPicker`, `ConnectPicker.tsx`.

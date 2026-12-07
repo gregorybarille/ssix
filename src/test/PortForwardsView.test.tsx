@@ -87,6 +87,13 @@ describe("PortForwardsView", () => {
     );
   });
 
+  it("marks a forward open to the network, and only that one", () => {
+    const open = { ...portForwardConn, id: "pf-open", name: "open-tunnel", bind_address: "0.0.0.0" } as Connection;
+    render(<PortForwardsView {...defaultProps} connections={[portForwardConn, open]} />);
+    expect(within(screen.getByTestId("forward-row-pf-open")).getByTestId("open-forward-badge")).toBeVisible();
+    expect(within(screen.getByTestId("forward-row-pf-1")).queryByTestId("open-forward-badge")).toBeNull();
+  });
+
   it("renders active session names", () => {
     const sessions: ForwardSession[] = [
       {

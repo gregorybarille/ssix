@@ -87,6 +87,11 @@ every commit since the release before it.
 
 ### Changed
 
+- **Forwards open to the network are marked where they are listed.** A forward
+  saved on an address other machines can reach, such as `0.0.0.0`, is marked
+  **open to the network** on its row in Connections and in Port
+  forwards, not only in its form. See docs/forwards.md.
+
 - **Cancel goes back where you were.** A connection edited from a terminal
   or from Port forwards opens in Connections, as before; Cancel now returns to
   the view you came from (unless the pane it closed was the last terminal), and
