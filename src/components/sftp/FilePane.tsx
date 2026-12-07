@@ -467,8 +467,10 @@ export function FilePane({ side, title, subtitle, placeholder }: FilePaneProps) 
       event.preventDefault();
       // A held key repeats: one copy or dialog per press.
       if (!usable || event.repeat) return;
-      // On "..", the selection left behind is not what the keys are about.
-      if (event.target === parentRowRef.current && action !== "mkdir") return;
+      // On "..", the first row Up left selected is not what the keys are about;
+      // a selection made on purpose still is, as in Commander-style tools.
+      const leftBehind = chosen.length === 1 && chosen[0] === entries[0];
+      if (event.target === parentRowRef.current && leftBehind && action !== "mkdir") return;
       const targets = chosen.length > 0 ? chosen : onRow ? [entries[index]] : [];
       if (action === "mkdir") {
         if (path) setDialog({ kind: "mkdir", side, dir: path });

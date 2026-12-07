@@ -28,7 +28,7 @@ From the keyboard, a pane's list works like a file manager's:
 | Space | Adds the focused row to the selection, or takes it out |
 | Enter | Opens a folder; the focus stays in the list, on its first row |
 | Backspace | Goes to the parent folder, with the focus on the folder just left |
-| Up on the first row | Reaches the **..** row; Enter on it goes to the parent folder, Down comes back |
+| Up on the first row | Reaches the **..** row; Enter on it goes to the parent folder, Down comes back. There F2, F5, F8 and Delete act on several rows picked by hand, not on the row Up came from |
 | Letters | Jump to the next name starting with what is typed; a pause starts a new word |
 | F2 | Renames the selected row, or the focused one when nothing is selected |
 | F5 | Copies the selection (or the focused row) to the other pane. Elsewhere in the app F5 does nothing, so it never reloads the window |

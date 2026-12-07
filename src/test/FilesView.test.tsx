@@ -537,6 +537,18 @@ describe("rows", () => {
     );
   });
 
+  it("acts from the parent folder's row on a selection made on purpose", async () => {
+    await show();
+    const rows = pane("local").getAllByTestId("file-row");
+    fireEvent.click(rows[2], { ctrlKey: true });
+    fireEvent.click(rows[0], { ctrlKey: true });
+    act(() => rows[0].focus());
+    fireEvent.keyDown(rows[0], { key: "ArrowUp" });
+    fireEvent.keyDown(screen.getByTestId("files-up-local"), { key: "F8" });
+    expect(useSftpStore.getState().dialog).toMatchObject({ kind: "delete", side: "local" });
+    expect((useSftpStore.getState().dialog as { entries: unknown[] }).entries).toHaveLength(2);
+  });
+
   it("goes up one folder for a double click on the parent folder's row", async () => {
     await show();
     // The double click's second click lands after the first one's listing.
