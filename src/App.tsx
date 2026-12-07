@@ -17,6 +17,8 @@ import { useConnectionsStore } from "./store/useConnectionsStore";
 import { useCredentialsStore } from "./store/useCredentialsStore";
 import { useSettingsStore } from "./store/useSettingsStore";
 import { useUpdateStore } from "./store/useUpdateStore";
+import { useSecretsStore } from "./store/useSecretsStore";
+import { SecretsDialogs } from "./components/secrets/SecretsDialogs";
 import { useGitSyncStore } from "./store/useGitSyncStore";
 import { useViewStore } from "./store/useViewStore";
 import { useDialogsStore } from "./store/useDialogsStore";
@@ -123,6 +125,11 @@ function App() {
     checkedForUpdate.current = true;
     void useUpdateStore.getState().check();
   }, [settingsLoaded, settings.update_check]);
+  // Ask for the master password at start, and offer one for secrets in an
+  // unencrypted file: at start, or when the first one is saved. Once per run.
+  React.useEffect(() => {
+    void useSecretsStore.getState().checkProtection();
+  }, [credentials]);
   // The flag only: each fetch stores a new status object, and the startup
   // sequence fetches several times.
   const gitPending = useGitSyncStore(
@@ -545,6 +552,7 @@ function App() {
 
         <ScreenshotToast />
         <CloseWindowGuard />
+        <SecretsDialogs />
 
         <ConfirmDialog
           open={!!dialogs.confirmDeleteConn}

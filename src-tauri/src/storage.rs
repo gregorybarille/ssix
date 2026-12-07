@@ -107,7 +107,11 @@ pub(crate) mod test_support {
         let prev = std::env::var("SSIX_DATA_DIR").ok();
         let dir = tmp_dir();
         std::env::set_var("SSIX_DATA_DIR", &dir);
+        // Before and after: a test that panicked must not leave a key or a
+        // refused keychain behind for the next one.
+        crate::secret_store::reset();
         test();
+        crate::secret_store::reset();
         match prev {
             Some(v) => std::env::set_var("SSIX_DATA_DIR", v),
             None => std::env::remove_var("SSIX_DATA_DIR"),
@@ -352,9 +356,20 @@ pub fn persist_migrations() -> Result<bool, String> {
     }
     // Secrets first: a crash before the save below leaves them in both files
     // and the next launch finishes the job; the other order would lose them.
-    let moved = crate::keychain::move_inline_secrets(&mut data.credentials)?;
+    // Locked (a master password not typed yet): the rows keep their secrets
+    // inline until the unlock runs this again.
+    let moved = match crate::keychain::move_inline_secrets(&mut data.credentials) {
+        Err(e) if e.starts_with(crate::secret_store::LOCKED) => false,
+        moved => moved?,
+    };
     let migrated = data.migrate_to_current();
-    if let Err(e) = crate::keychain::drop_orphan_secrets(&data.credentials) {
+    if let Err(e) = crate::keychain::drop_orphan_secrets(&data.credentials).or_else(|e| {
+        if e.starts_with(crate::secret_store::LOCKED) {
+            Ok(())
+        } else {
+            Err(e)
+        }
+    }) {
         crate::logs::log_local(
             "warn",
             "secrets",
@@ -620,6 +635,53 @@ mod tests {
                 .unwrap()
                 .contains("deleted-credential"));
             assert!(!persist_migrations().unwrap());
+        });
+    }
+
+    /// While a master password is not typed, a row holding its secret inline
+    /// keeps it: the secret cannot be stored yet, so it must not be blanked.
+    /// The unlock runs the migration again.
+    #[test]
+    fn a_locked_store_leaves_inline_secrets_in_place_until_unlocked() {
+        test_support::with_isolated_data_dir(|| {
+            let empty = crate::models::CredentialSecrets::default();
+            crate::keychain::replace_for_credential("other", &empty).unwrap();
+            crate::keychain::change_store(
+                crate::secret_store::StoreKind::Password,
+                Some("correct horse"),
+            )
+            .unwrap();
+            crate::secret_store::forget_unlocked();
+
+            let mut data = AppData::default();
+            data.credentials.push(crate::models::Credential {
+                id: "c1".into(),
+                name: "c1".into(),
+                username: "u".into(),
+                kind: crate::models::CredentialKind::Password {
+                    password: "inline-pw".into(),
+                },
+                is_private: false,
+            });
+            write_raw(&data);
+
+            persist_migrations().unwrap();
+            assert!(fs::read_to_string(get_data_path())
+                .unwrap()
+                .contains("inline-pw"));
+
+            crate::keychain::unlock("correct horse").unwrap();
+            assert!(persist_migrations().unwrap());
+            assert!(!fs::read_to_string(get_data_path())
+                .unwrap()
+                .contains("inline-pw"));
+            assert_eq!(
+                crate::keychain::snapshot_for_credential("c1")
+                    .unwrap()
+                    .password
+                    .as_deref(),
+                Some("inline-pw")
+            );
         });
     }
 

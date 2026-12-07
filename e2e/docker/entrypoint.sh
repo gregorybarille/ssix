@@ -31,7 +31,6 @@ export DISPLAY=:99
 # Default command runs the wdio suite; passing args overrides this so
 # `docker compose run e2e-runner bash` drops into a shell.
 if [[ $# -eq 0 ]]; then
-  exec npx wdio run e2e/wdio.conf.ts
-else
-  exec "$@"
+  set -- npx wdio run e2e/wdio.conf.ts
 fi
+exec /workspace/e2e/with-keyring.sh "$@"

@@ -17,6 +17,7 @@ import { hostError } from "@/lib/host";
 import { cn } from "@/lib/utils";
 import { submitWithoutReset } from "@/lib/formSubmit";
 import { ConnectError } from "./HostKeyChanged";
+import { errorMessage } from "@/lib/errors";
 
 interface InstallKeyDialogProps {
   open: boolean;
@@ -143,7 +144,7 @@ export function InstallKeyDialog({
         // announcing it. The user closes via "Close" or "Done".
         return { error: null, successEpoch: prevState.successEpoch + 1, attempt };
       } catch (err) {
-        return { error: String(err), successEpoch: prevState.successEpoch, attempt };
+        return { error: errorMessage(err), successEpoch: prevState.successEpoch, attempt };
       }
     }, initialInstallState);
   const error = errorAttempt === attempt ? lastError : null;

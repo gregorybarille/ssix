@@ -13,6 +13,7 @@ const REASON_LABELS: Record<BackupReason, string> = {
   manual: "Manual",
   automatic: "Automatic",
   before_restore: "Before restore",
+  before_forget: "Before forget",
 };
 
 function formatDate(ms: number): string {
@@ -30,7 +31,12 @@ export function BackupsList() {
   const [busy, setBusy] = React.useState(false);
   const [notice, setNotice] = React.useState<string | null>(null);
   const [actionError, setActionError] = React.useState<string | null>(null);
-  const [restoring, setRestoring] = React.useState<BackupInfo | null>(null);
+  // With what the preview settled about the backup's secrets.
+  const [restoring, setRestoring] = React.useState<
+    (BackupInfo & { password?: string; keepSecrets: boolean }) | null
+  >(null);
+  // The backup's master password, once the preview accepted it.
+  const [backupPassword, setBackupPassword] = React.useState<string | undefined>(undefined);
   const [deleting, setDeleting] = React.useState<BackupInfo | null>(null);
   const [previewing, setPreviewing] = React.useState<BackupInfo | null>(null);
   const [diff, setDiff] = React.useState<RestoreDiff | null>(null);
@@ -39,6 +45,7 @@ export function BackupsList() {
   useEffect(() => {
     setDiff(null);
     setDiffError(null);
+    setBackupPassword(undefined);
     if (!previewing) return;
     let current = true;
     previewRestore(previewing.name).then(
@@ -70,7 +77,10 @@ export function BackupsList() {
 
   const confirmRestore = async () => {
     if (!restoring) return;
-    const previous = await restoreBackup(restoring.name);
+    const previous = await restoreBackup(restoring.name, {
+      password: restoring.password,
+      keepSecrets: restoring.keepSecrets,
+    });
     setActionError(null);
     setNotice(
       previous
@@ -176,8 +186,19 @@ export function BackupsList() {
         diff={diff}
         error={diffError}
         onOpenChange={(open) => !open && setPreviewing(null)}
+        onCheckPassword={async (password) => {
+          if (!previewing) return;
+          const checked = await previewRestore(previewing.name, password);
+          setBackupPassword(password);
+          setDiff(checked);
+        }}
         onRestore={() => {
-          setRestoring(previewing);
+          if (!previewing) return;
+          setRestoring({
+            ...previewing,
+            password: backupPassword,
+            keepSecrets: !!diff?.secrets_need_password,
+          });
           setPreviewing(null);
         }}
       />

@@ -5,6 +5,7 @@ import type { AppSettings } from "@/types";
 
 // The backups list has its own store and tests (BackupsList.test.tsx).
 vi.mock("@/components/BackupsList", () => ({ BackupsList: () => null }));
+vi.mock("@/components/settings/SecuritySection", () => ({ SecuritySection: () => null }));
 
 /** Must match SETTINGS_SAVE_DEBOUNCE_MS in SettingsPanel.tsx. */
 const DEBOUNCE_MS = 300;

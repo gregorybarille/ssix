@@ -43,6 +43,8 @@ import type { GitSyncSnapshot as GenGitSyncSnapshot } from "@/types/generated/Gi
 import type { CredentialSecrets as GenCredentialSecrets } from "@/types/generated/CredentialSecrets";
 import type { Script as GenScript } from "@/types/generated/Script";
 import type { ScriptResult as GenScriptResult } from "@/types/generated/ScriptResult";
+import type { SecretsStatus as GenSecretsStatus } from "@/types/generated/SecretsStatus";
+import type { RestoreDiff as GenRestoreDiff } from "@/types/generated/RestoreDiff";
 import type { Snippet as GenSnippet } from "@/types/generated/Snippet";
 import type {
   AgentKey as HandAgentKey,
@@ -57,6 +59,8 @@ import type {
   GitSyncSnapshot as HandGitSyncSnapshot,
   Script as HandScript,
   ScriptResult as HandScriptResult,
+  SecretsStatus as HandSecretsStatus,
+  RestoreDiff as HandRestoreDiff,
   Snippet as HandSnippet,
   UpdateCheck as HandUpdateCheck,
   TestConnectionInput as HandTestConnectionInput,
@@ -158,6 +162,26 @@ const genSettings: GenAppSettings = {
 const genScript: GenScript = { id: "id", name: "n", body: "b", platform: "posix", interpreter: "sh -s" };
 
 const genSnippet: GenSnippet = { id: "s", name: "n", command: "ls", tags: [] };
+
+const secretsStatus = {
+  store: "password",
+  locked: true,
+  keychain_available: false,
+  default_store: "keychain",
+  has_secrets: true,
+} as const;
+const genSecretsStatus: GenSecretsStatus = secretsStatus;
+const handSecretsStatus: HandSecretsStatus = secretsStatus;
+const restoreDiff = {
+  items: [],
+  secrets_changed: [],
+  known_hosts_added: [],
+  known_hosts_removed: [],
+  secrets_unreadable: false,
+  secrets_need_password: true,
+};
+const genRestoreDiff: GenRestoreDiff = restoreDiff;
+const handRestoreDiff: HandRestoreDiff = restoreDiff;
 
 const genScriptResult: GenScriptResult = {
   stdout: "",
@@ -368,6 +392,11 @@ describe("Phase 6a — ts-rs parity (Rust models <-> TS index.ts)", () => {
     const genFields = fieldSet(genSettings);
     const missing = [...genFields].filter((f) => !handAllFields.has(f));
     expect(missing, `Hand-written AppSettings is missing: ${missing.join(", ")}`).toEqual([]);
+  });
+
+  it("SecretsStatus and RestoreDiff: the hand-written shapes match the generated ones", () => {
+    expect(fieldSet(handSecretsStatus)).toEqual(fieldSet(genSecretsStatus));
+    expect(fieldSet(handRestoreDiff)).toEqual(fieldSet(genRestoreDiff));
   });
 
   it("Script and ScriptResult: every generated field exists on the hand-written interfaces", () => {

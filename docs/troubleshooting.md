@@ -99,6 +99,10 @@ Older builds showed this as `TypeError: ... window.__TAURI_INTERNALS__ is undefi
 ## Credentials Seem Missing
 
 - Remember that secrets are stored separately from `data.json`.
+- "Saved passwords and keys are locked": a master password protects them and has not been typed since SSIX started. Unlock in Settings › Security. A lost master password cannot be recovered: **Forget saved passwords…** there removes them so you can type them again (see [secrets.md](secrets.md)).
+- "The key of the saved secrets is missing from the system keychain": the keychain entry `ssix` / `secrets-key <data folder>` was removed, the data folder moved, or it was copied from another computer. Move the folder back if it moved. Otherwise the file cannot be decrypted: backups sealed with the keychain here use the same lost key, so restore one made under a master password or before the upgrade (the restore replaces the unreadable file), or forget the saved passwords. Forget takes a backup first, so it can be undone if the key comes back.
+- "That is not the master password, or the file was damaged": encryption cannot tell the two apart. If the password is right, forget the saved passwords, then restore a backup.
+- On Linux, a keyring that refuses the key (a locked collection) leaves the old unencrypted file as it is. SSIX does not ask the keyring again until the next start, and Settings › Security offers a master password.
 - "could not be read" or "failed to read secrets file" means the file is there but SSIX cannot read it, for example because of its permissions, a failing disk, or a link to a volume that is not mounted. SSIX shows the error instead of an empty list and saves nothing over the file: fix the cause and try again.
-- If testing manually, inspect `~/.ssix/secrets.json` rather than expecting password material in `~/.ssix/data.json`.
+- `~/.ssix/secrets.json` is encrypted: the passwords cannot be read from it by hand, and none are in `~/.ssix/data.json`.
 - A secret from an old `data.json` moves to `secrets.json` the next time SSIX starts. If `secrets.json` is corrupt, the move waits and the Logs view has a `migration` warning: fix or restore the file, then restart.

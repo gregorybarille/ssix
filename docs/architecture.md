@@ -25,7 +25,7 @@ SSIX is a Tauri v2 desktop application with a React frontend and a Rust backend.
 - `src-tauri/src/lib.rs` builds the Tauri app and registers commands.
 - `src-tauri/src/models.rs` defines shared persisted models.
 - `src-tauri/src/storage.rs` loads and saves `~/.ssix/data.json`.
-- `src-tauri/src/keychain.rs` stores secret material in `~/.ssix/secrets.json`.
+- `src-tauri/src/keychain.rs` stores secret material in `~/.ssix/secrets.json`, encrypted by `secret_store.rs` under a key from the OS keychain or a master password (see [secrets.md](secrets.md)).
 - `src-tauri/src/commands/` contains domain-specific Tauri commands.
 - `src-tauri/src/ssh.rs` handles shell sessions, authentication, jump host bridging (`ssh -J`), and SSH I/O loops.
 - `src-tauri/vendor/ssh2` is the `ssh2` crate, 0.9.6, with one function changed (`[patch.crates-io]` in `Cargo.toml`): upstream panics on Windows when an SFTP server sends a name that is not UTF-8, which closes the app (`panic = "abort"`). Its `README.md` says what differs and how to update it. `cargo update` does not move it and `cargo audit` does not look at it.

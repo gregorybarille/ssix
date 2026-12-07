@@ -152,6 +152,15 @@ describe("CredentialForm — fetch-on-edit secrets", () => {
     });
   });
 
+  it("shows a locked store's message without its marker", async () => {
+    vi.mocked(invoke).mockRejectedValueOnce("SECRETS_LOCKED: Saved passwords and keys are locked");
+    render(<CredentialForm open onOpenChange={vi.fn()} credential={passwordCred} onSubmit={vi.fn()} />);
+    await waitFor(() => expect(secretsState()).toBe("error"));
+    const alert = screen.getByTestId("credential-form-secrets-error");
+    expect(alert).toHaveTextContent(/Saved passwords and keys are locked/);
+    expect(alert).not.toHaveTextContent(/SECRETS_LOCKED/);
+  });
+
   it("prefers the inline key when a legacy row holds both a path and an inline key", async () => {
     vi.mocked(invoke).mockResolvedValueOnce({ private_key: "INLINE" });
     render(

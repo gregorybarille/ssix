@@ -14,6 +14,7 @@ import { localPathError as localPathRuleError } from "@/lib/formRules";
 import { submitWithoutReset } from "@/lib/formSubmit";
 import { useHoldScpTarget } from "@/store/useDialogsStore";
 import { ConnectError } from "./HostKeyChanged";
+import { errorMessage } from "@/lib/errors";
 
 interface ScpDialogProps {
   open: boolean;
@@ -87,7 +88,7 @@ export function ScpDialog({ open, onOpenChange, connection }: ScpDialogProps) {
               });
         return { error: null, result: next, mode, opening };
       } catch (err) {
-        return { error: String(err), result: null, mode, opening };
+        return { error: errorMessage(err), result: null, mode, opening };
       }
     }, initialScpState);
   // Only surface the outcome of the transfer kind currently selected, from

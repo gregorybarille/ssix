@@ -43,6 +43,12 @@ Notes left by the audit of 2026-12-04:
 
 - A shell's keepalive asks for a reply, and libssh2 keeps every reply (a 1-byte `REQUEST_FAILURE`) in the session's packet list until the session ends: `_libssh2_channel_read` skips them without freeing them, and `channel_eof`, `channel_read` and `window_read` walk the whole list on each call. Reproduced on 2026-12-04 against server-b: after about 120 replies, one `channel.eof()` took 152 ns instead of 24 ns (about 1 ns per reply kept); without keepalives it stayed at 25 ns. At the default 30 s that is about 3 µs per call after a day and 20 µs after a week, per open tab, plus a small allocation per reply (worst at the 2 s minimum: 43,200 a day). Left out of the fix batch because the only ways round it change how every shell notices a dead server: send keepalives without a reply and prove liveness by opening a channel of an unknown type inside the shell's non-blocking loop (as `forwards.rs` `Uplink::probe` does), or patch libssh2 to drop an unawaited reply (which means vendoring `libssh2-sys`). `ssh.rs` `start_shell`, `run_io_loop`.
 
+Notes left by the secret store reviews of 2026-12-07 (not reproduced, traced only):
+
+- Settings › Security says "Encrypted, with the key in the system keychain" when that key is missing (or on macOS for a folder sealed on Linux): `SecretsStatus` has no unreadable flag. The error appears as soon as a credential is opened.
+- A restore with "keep the secrets saved now" still stops when the backup's own secrets fail to derive or parse (`backup.rs` `restored_secrets`), instead of restoring the rest.
+- On macOS, restoring an unencrypted backup over a damaged live file writes the backup's secrets unencrypted (they were unencrypted in the backup); the next start offers a master password again.
+
 ## Storage, import, sync and backups
 
 41. `update_credential`: a crash between the secrets write and the `data.json` write leaves new secrets under the old row. Not reproduced: it needs a crash failpoint. A fix would write old and new secrets together first, save `data.json`, then drop the old ones.

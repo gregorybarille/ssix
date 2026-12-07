@@ -25,7 +25,7 @@ const noChange: RestoreDiff = {
   items: [],
   secrets_changed: [],
   known_hosts_added: [],
-  known_hosts_removed: [],
+  known_hosts_removed: [], secrets_unreadable: false, secrets_need_password: false,
 };
 
 function respond(handlers: Record<string, (args?: Record<string, unknown>) => unknown>) {
@@ -87,8 +87,13 @@ describe("BackupsList", () => {
     expect(mockInvoke).not.toHaveBeenCalledWith("restore_backup", expect.anything());
     fireEvent.click(screen.getByTestId("backup-restore-dialog-confirm"));
     await waitFor(() =>
-      expect(mockInvoke).toHaveBeenCalledWith("restore_backup", { name: "ssix-backup-a.zip" }),
+      expect(mockInvoke).toHaveBeenCalledWith("restore_backup", {
+        name: "ssix-backup-a.zip",
+        password: null,
+        keepSecrets: false,
+      }),
     );
+    expect(mockInvoke).toHaveBeenCalledWith("secrets_status");
     for (const cmd of ["get_connections", "get_credentials", "get_settings", "get_scripts"]) {
       await waitFor(() => expect(mockInvoke).toHaveBeenCalledWith(cmd));
     }
@@ -128,7 +133,7 @@ describe("BackupsList", () => {
     respond({
       list_backups: () => ({ dir: "/d", backups: [backup("ssix-backup-a.zip")] }),
       preview_restore: (args) => {
-        expect(args).toEqual({ name: "ssix-backup-a.zip" });
+        expect(args).toEqual({ name: "ssix-backup-a.zip", password: null });
         return {
           items: [
             {
@@ -147,7 +152,7 @@ describe("BackupsList", () => {
           ],
           secrets_changed: ["deploy"],
           known_hosts_added: ["old.example ssh-ed25519"],
-          known_hosts_removed: [],
+          known_hosts_removed: [], secrets_unreadable: false, secrets_need_password: false,
         } satisfies RestoreDiff;
       },
     });
@@ -187,5 +192,93 @@ describe("BackupsList", () => {
     expect(await within(panel).findByText(/data.json is not usable/)).toBeInTheDocument();
     fireEvent.click(within(panel).getByTestId("restore-preview-restore"));
     expect(await screen.findByTestId("backup-restore-dialog")).toBeInTheDocument();
+  });
+
+  it("restores a backup under another master password with it, once checked", async () => {
+    respond({
+      list_backups: () => ({ dir: "/d", backups: [backup("ssix-backup-a.zip")] }),
+      preview_restore: (args) => {
+        if (args?.password === null) return { ...noChange, secrets_need_password: true };
+        if (args?.password !== "first password") throw "That is not the master password of this backup";
+        return { ...noChange, secrets_changed: ["deploy"] };
+      },
+      restore_backup: () => null,
+    });
+    render(<BackupsList />);
+    fireEvent.click(await screen.findByTestId("backup-restore"));
+    const panel = await screen.findByTestId("restore-preview");
+    expect(await within(panel).findByTestId("restore-preview-secrets-locked")).toBeInTheDocument();
+
+    fireEvent.click(within(panel).getByTestId("restore-backup-password-check"));
+    expect(await within(panel).findByTestId("restore-backup-password-error")).toHaveTextContent(
+      "Type the backup's master password.",
+    );
+    fireEvent.change(within(panel).getByTestId("restore-backup-password"), { target: { value: "wrong" } });
+    fireEvent.click(within(panel).getByTestId("restore-backup-password-check"));
+    expect(await within(panel).findByTestId("restore-backup-password-error")).toHaveTextContent(
+      "That is not the master password of this backup",
+    );
+    fireEvent.change(within(panel).getByTestId("restore-backup-password"), {
+      target: { value: "first password" },
+    });
+    fireEvent.click(within(panel).getByTestId("restore-backup-password-check"));
+    expect(await within(panel).findByTestId("restore-preview-secrets")).toHaveTextContent("deploy");
+
+    fireEvent.click(within(panel).getByTestId("restore-preview-restore"));
+    fireEvent.click(await screen.findByTestId("backup-restore-dialog-confirm"));
+    await waitFor(() =>
+      expect(mockInvoke).toHaveBeenCalledWith("restore_backup", {
+        name: "ssix-backup-a.zip",
+        password: "first password",
+        keepSecrets: false,
+      }),
+    );
+  });
+
+  it("restores without a backup's locked secrets when no password is typed", async () => {
+    respond({
+      list_backups: () => ({ dir: "/d", backups: [backup("ssix-backup-a.zip")] }),
+      preview_restore: () => ({ ...noChange, secrets_need_password: true }),
+      restore_backup: () => null,
+    });
+    render(<BackupsList />);
+    fireEvent.click(await screen.findByTestId("backup-restore"));
+    fireEvent.click(await screen.findByTestId("restore-preview-restore"));
+    fireEvent.click(await screen.findByTestId("backup-restore-dialog-confirm"));
+    await waitFor(() =>
+      expect(mockInvoke).toHaveBeenCalledWith("restore_backup", {
+        name: "ssix-backup-a.zip",
+        password: null,
+        keepSecrets: true,
+      }),
+    );
+  });
+
+  it("says when a backup's secrets belong to another computer's keychain", async () => {
+    respond({
+      list_backups: () => ({ dir: "/d", backups: [backup("ssix-backup-a.zip")] }),
+      preview_restore: () => ({ ...noChange, secrets_unreadable: true }),
+    });
+    render(<BackupsList />);
+    fireEvent.click(await screen.findByTestId("backup-restore"));
+    expect(await screen.findByTestId("restore-preview-secrets-unreadable")).toBeInTheDocument();
+    expect(screen.queryByTestId("restore-preview-empty")).toBeNull();
+  });
+
+  it("holds the restore while a typed backup password is not checked", async () => {
+    respond({
+      list_backups: () => ({ dir: "/d", backups: [backup("ssix-backup-a.zip")] }),
+      preview_restore: () => ({ ...noChange, secrets_need_password: true }),
+    });
+    render(<BackupsList />);
+    fireEvent.click(await screen.findByTestId("backup-restore"));
+    const panel = await screen.findByTestId("restore-preview");
+    const field = await within(panel).findByTestId("restore-backup-password");
+    expect(within(panel).getByTestId("restore-preview-restore")).toBeEnabled();
+    fireEvent.change(field, { target: { value: "first password" } });
+    expect(within(panel).getByTestId("restore-preview-restore")).toBeDisabled();
+    expect(within(panel).getByTestId("restore-preview-unchecked")).toBeInTheDocument();
+    fireEvent.change(field, { target: { value: "" } });
+    expect(within(panel).getByTestId("restore-preview-restore")).toBeEnabled();
   });
 });

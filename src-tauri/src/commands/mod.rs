@@ -8,6 +8,7 @@ pub mod import_config;
 pub mod scp;
 pub mod screenshot;
 pub mod scripts;
+pub mod secrets;
 pub mod settings;
 pub mod sftp;
 pub mod snippets;

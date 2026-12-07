@@ -14,6 +14,7 @@ mod models;
 mod proxy;
 mod reconnect;
 mod remote_script;
+mod secret_store;
 mod session_log;
 mod ssh;
 mod ssh_config;
@@ -100,6 +101,15 @@ pub fn run() {
             // Write any load-time repair once, off the UI thread.
             tauri::async_runtime::spawn_blocking(|| {
                 storage::restrict_data_dir();
+                // Seal an older version's plain secrets with the keychain, where
+                // that is the default; macOS asks for a master password instead.
+                if let Err(e) = keychain::ensure_protected() {
+                    logs::log_local(
+                        "warn",
+                        "secrets",
+                        format!("Could not seal the secrets: {e}"),
+                    );
+                }
                 if let Err(e) = storage::persist_migrations() {
                     logs::log_local(
                         "warn",
@@ -128,6 +138,10 @@ pub fn run() {
             commands::backup::restore_backup,
             commands::backup::preview_restore,
             commands::backup::delete_backup,
+            commands::secrets::secrets_status,
+            commands::secrets::secrets_unlock,
+            commands::secrets::secrets_change_store,
+            commands::secrets::secrets_forget_all,
             commands::settings::get_settings,
             commands::settings::save_settings,
             commands::git_sync::git_sync_status,

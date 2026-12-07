@@ -5,6 +5,7 @@ import { runAsync, runAsyncRethrow } from "@/lib/asyncAction";
 import { useConnectionsStore } from "./useConnectionsStore";
 import { useCredentialsStore } from "./useCredentialsStore";
 import { useScriptsStore } from "./useScriptsStore";
+import { useSecretsStore } from "./useSecretsStore";
 import { useSettingsStore } from "./useSettingsStore";
 
 interface BackupsState {
@@ -19,10 +20,17 @@ interface BackupsState {
    * Replace `~/.ssix` with the backup, then reload everything shown from
    * it. Resolves to the backup of the files it replaced, if any.
    */
-  restoreBackup: (name: string) => Promise<BackupInfo | null>;
+  /**
+   * `password`: the master password the backup's secrets were saved under;
+   * `keepSecrets`: restore without them, keeping the secrets saved now.
+   */
+  restoreBackup: (
+    name: string,
+    options?: { password?: string; keepSecrets?: boolean },
+  ) => Promise<BackupInfo | null>;
   deleteBackup: (name: string) => Promise<void>;
   /** What restoring `name` would change; nothing is changed. */
-  previewRestore: (name: string) => Promise<RestoreDiff>;
+  previewRestore: (name: string, password?: string) => Promise<RestoreDiff>;
 }
 
 export const useBackupsStore = create<BackupsState>((set, get) => ({
@@ -44,20 +52,27 @@ export const useBackupsStore = create<BackupsState>((set, get) => ({
       return created;
     }, { recordError: false }),
 
-  restoreBackup: (name) =>
+  restoreBackup: (name, options = {}) =>
     runAsyncRethrow(set, async () => {
-      const previous = await invoke<BackupInfo | null>("restore_backup", { name });
+      const previous = await invoke<BackupInfo | null>("restore_backup", {
+        name,
+        password: options.password ?? null,
+        keepSecrets: options.keepSecrets ?? false,
+      });
       await Promise.all([
         get().fetchBackups(),
         useConnectionsStore.getState().fetchConnections(),
         useCredentialsStore.getState().fetchCredentials(),
         useSettingsStore.getState().fetchSettings(),
         useScriptsStore.getState().fetchScripts(),
+        // A restore can bring a sealed store into a plain one.
+        useSecretsStore.getState().fetchStatus(),
       ]);
       return previous;
     }, { recordError: false }),
 
-  previewRestore: (name) => invoke<RestoreDiff>("preview_restore", { name }),
+  previewRestore: (name, password) =>
+    invoke<RestoreDiff>("preview_restore", { name, password: password ?? null }),
 
   deleteBackup: (name) =>
     runAsyncRethrow(set, async () => {
