@@ -26,7 +26,6 @@ describe("closing a terminal tab", () => {
       tabs: [
         {
           id: "tab",
-          mode: "single",
           panes: [{ sessionId: "failed-c1-1", connectionName: "web", connection: conn, retrying: true }],
         },
       ],
@@ -43,7 +42,6 @@ describe("closing a terminal tab", () => {
   it("asks once for the tabs a menu action closes together, and closes them all on Close", async () => {
     const tab = (id: string, live: boolean) => ({
       id,
-      mode: "single" as const,
       panes: [{ sessionId: `s-${id}`, connectionName: id, connection: conn, ...(live ? {} : { error: "down" }) }],
     });
     useDialogsStore.setState({ confirmClosePane: null, closePaneQueue: [] });

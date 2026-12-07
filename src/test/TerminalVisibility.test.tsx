@@ -154,7 +154,7 @@ describe("a terminal off screen", () => {
     onDisconnect.mockClear();
     useViewStore.setState({ view: "terminals" });
     useTerminalsStore.setState({
-      tabs: [{ id: "t1", mode: "single", panes: [{ sessionId: "s1", connectionName: "prod" }] }],
+      tabs: [{ id: "t1", panes: [{ sessionId: "s1", connectionName: "prod" }] }],
       activeTabId: "t1",
     });
     stubPaneSize(800, 600);
@@ -252,7 +252,6 @@ describe("a terminal off screen", () => {
       tabs: [
         {
           id: "t1",
-          mode: "horizontal",
           panes: [
             { sessionId: "s1", connectionName: "a" },
             { sessionId: "s2", connectionName: "b" },

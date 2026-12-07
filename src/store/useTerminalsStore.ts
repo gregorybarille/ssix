@@ -5,6 +5,14 @@ import { log as appLog } from "@/lib/log";
 import { paneUpdateForReconnectEvent } from "@/lib/reconnect";
 import { isForwardConnection } from "@/lib/sshTerms";
 import { createOutputChannel, disposeOutput, registerOutputSink } from "@/lib/terminalOutput";
+import {
+  layoutOf,
+  MAX_PANES,
+  removePane,
+  renamePane,
+  splitPane,
+  type SplitDirection,
+} from "@/lib/paneLayout";
 import type { Connection, OpenMode } from "@/types";
 import type {
   TerminalTab,
@@ -19,7 +27,7 @@ import { useSettingsStore } from "./useSettingsStore";
  * Audit-4 Phase 5d: terminal pane/tab lifecycle extracted from
  * App.tsx. The store owns:
  *
- *  - the list of `tabs` (each with up to 2 panes — the split flow)
+ *  - the list of `tabs` (each with up to `MAX_PANES` panes in a layout tree — the split flow)
  *  - the `activeTabId`
  *  - a non-reactive `cancelled` set used to handle the race where
  *    the user closes a placeholder pane *before* the underlying
@@ -75,6 +83,9 @@ interface TerminalsState {
   /** The session's shell ended by itself: its pane stays, but nothing can reach it any more. */
   markSessionEnded: (sessionId: string) => void;
 
+  /** The keyboard went into this pane: the next split of its tab splits it. */
+  focusPane: (sessionId: string) => void;
+
   /** Close one pane. If it's the only pane in its tab, the tab closes too. */
   closePane: (sessionId: string) => Promise<void>;
 
@@ -93,33 +104,56 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
   const addSessionToNewTab = (session: TerminalSession): string => {
     const tabId = `tab-${++tabSeq}`;
     set((state) => ({
-      tabs: [...state.tabs, { id: tabId, mode: "single", panes: [session] }],
+      tabs: [...state.tabs, { id: tabId, panes: [session] }],
       activeTabId: tabId,
     }));
     return tabId;
   };
 
-  const addSessionToActiveTab = (
-    session: TerminalSession,
-    splitMode: "horizontal" | "vertical",
-  ) => {
+  /** Split the pane last focused in the active tab; a new tab when there is none, or it is full. */
+  const addSessionToActiveTab = (session: TerminalSession, direction: SplitDirection) => {
     const { tabs, activeTabId } = get();
     const activeTab = tabs.find((t) => t.id === activeTabId);
-    // Fall back to a fresh tab if there is no active tab or the
-    // active tab is already showing two panes (the maximum split).
-    if (!activeTabId || !activeTab || activeTab.panes.length >= 2) {
+    if (!activeTabId || !activeTab || activeTab.panes.length >= MAX_PANES) {
       addSessionToNewTab(session);
       return;
     }
+    const focused = activeTab.panes.some((p) => p.sessionId === activeTab.focusedPaneId);
+    const target = focused ? activeTab.focusedPaneId! : activeTab.panes[activeTab.panes.length - 1].sessionId;
     set((state) => ({
       tabs: state.tabs.map((t) =>
         t.id === activeTabId
-          ? // Out of the broadcast group, so the new pane does not join it unseen.
-            { ...t, mode: splitMode, panes: [...t.panes, session], broadcast: false, broadcastSkipped: undefined }
+          ? {
+              ...t,
+              layout: splitPane(layoutOf(t), target, session.sessionId, direction),
+              panes: [...t.panes, session],
+              // Out of the broadcast group, so the new pane does not join it unseen.
+              broadcast: false,
+              broadcastSkipped: undefined,
+            }
           : t,
       ),
     }));
   };
+
+  /** The tabs with the pane of session `from` made `update(pane)`, its layout following a new id. */
+  const updatePane = (
+    tabs: TerminalTab[],
+    from: string,
+    update: (pane: TerminalSession) => TerminalSession,
+  ) =>
+    tabs.map((t) => {
+      const pane = t.panes.find((p) => p.sessionId === from);
+      if (!pane) return t;
+      const next = update(pane);
+      const to = next.sessionId;
+      return {
+        ...t,
+        panes: t.panes.map((p) => (p === pane ? next : p)),
+        layout: t.layout && from !== to ? renamePane(t.layout, from, to) : t.layout,
+        focusedPaneId: t.focusedPaneId === from ? to : t.focusedPaneId,
+      };
+    });
 
   const findPane = (sessionId: string): TerminalSession | undefined =>
     get()
@@ -142,12 +176,7 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
     next: Partial<TerminalSession> & { sessionId?: string },
   ) => {
     set((state) => ({
-      tabs: state.tabs.map((t) => ({
-        ...t,
-        panes: t.panes.map((p) =>
-          p.sessionId === placeholderId ? { ...p, ...next } : p,
-        ),
-      })),
+      tabs: updatePane(state.tabs, placeholderId, (p) => ({ ...p, ...next })),
     }));
   };
 
@@ -239,13 +268,11 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
         paneId = sessionId;
         // Replace placeholder identity in-place so the pane keeps its slot.
         set((state) => ({
-          tabs: state.tabs.map((t) => ({
-            ...t,
-            panes: t.panes.map((p) =>
-              p.sessionId === placeholderId
-                ? { sessionId, connectionName: conn.name, connection: conn, remotePath }
-                : p,
-            ),
+          tabs: updatePane(state.tabs, placeholderId, () => ({
+            sessionId,
+            connectionName: conn.name,
+            connection: conn,
+            remotePath,
           })),
         }));
         sink.onReconnectEvent((event) =>
@@ -321,6 +348,15 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
 
     markSessionEnded: (sessionId) => updateSessionEverywhere(sessionId, { ended: true }),
 
+    focusPane: (sessionId) => {
+      const tab = get().tabs.find((t) => t.panes.some((p) => p.sessionId === sessionId));
+      // Every keystroke's focus would otherwise redraw the tab bar.
+      if (!tab || tab.focusedPaneId === sessionId) return;
+      set((state) => ({
+        tabs: state.tabs.map((t) => (t.id === tab.id ? { ...t, focusedPaneId: sessionId } : t)),
+      }));
+    },
+
     closePane: async (sessionId) => {
       const { tabs, activeTabId } = get();
       useAuthPromptStore.getState().cancel(sessionId);
@@ -346,10 +382,12 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
             // Only the tab that held the pane changes; the others keep their broadcast.
             if (remainingPanes.length === t.panes.length) return t;
             const single = remainingPanes.length === 1;
+            const layout = removePane(layoutOf(t), sessionId);
             // Out of the group with one pane left, so what it reaches is chosen again.
             return {
               ...t,
-              mode: single ? "single" : t.mode,
+              layout: single || !layout ? undefined : layout,
+              focusedPaneId: t.focusedPaneId === sessionId ? undefined : t.focusedPaneId,
               panes: remainingPanes,
               broadcast: !single && t.broadcast,
             } as TerminalTab;

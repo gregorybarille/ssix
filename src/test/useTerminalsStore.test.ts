@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@/lib/tauri";
 import { deliverChannelMessage, hasOutputSink, OutputSink } from "@/lib/terminalOutput";
+import { MAX_PANES } from "@/lib/paneLayout";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import type { Connection } from "@/types";
 
@@ -276,7 +277,7 @@ describe("tab ids", () => {
 describe("selectTabByIndex behind a form", () => {
   it("selects no tab that closed while the discard prompt was open", async () => {
     const { useViewStore } = await import("@/store/useViewStore");
-    const tab = (id: string) => ({ id, mode: "single" as const, panes: [] });
+    const tab = (id: string) => ({ id, panes: [] });
     useTerminalsStore.setState({ tabs: [tab("t1"), tab("t2")], activeTabId: "t1" });
     let leave: (() => void) | null = null;
     useViewStore.setState({ view: "settings", leaveGuard: (proceed) => { leave = proceed; } });
@@ -290,5 +291,87 @@ describe("selectTabByIndex behind a form", () => {
       useViewStore.setState({ view: "connections", leaveGuard: null });
       useTerminalsStore.setState({ tabs: [], activeTabId: null });
     }
+  });
+});
+
+describe("splits", () => {
+  let next = 0;
+  beforeEach(() => {
+    next = 0;
+    invokeMock.mockImplementation(async (command: string) =>
+      command === "ssh_connect" ? `s${++next}` : undefined,
+    );
+  });
+  const store = () => useTerminalsStore.getState();
+  const tab = () => store().tabs[0];
+
+  it("split the pane last focused, nesting across and joining along", async () => {
+    await store().connect(conn); // s1
+    await store().connect(conn, { mode: "split_right" }); // s1 | s2
+    store().focusPane("s1");
+    await store().connect(conn, { mode: "split_down" }); // (s1 / s3) | s2
+    store().focusPane("s2");
+    await store().connect(conn, { mode: "split_right" }); // (s1 / s3) | s2 | s4
+    expect(tab().layout).toEqual({
+      kind: "split",
+      direction: "horizontal",
+      children: [
+        {
+          kind: "split",
+          direction: "vertical",
+          children: [
+            { kind: "pane", sessionId: "s1" },
+            { kind: "pane", sessionId: "s3" },
+          ],
+        },
+        { kind: "pane", sessionId: "s2" },
+        { kind: "pane", sessionId: "s4" },
+      ],
+    });
+    expect(tab().panes.map((p) => p.sessionId)).toEqual(["s1", "s2", "s3", "s4"]);
+  });
+
+  it("follow a placeholder's new session id in the layout and the focus", async () => {
+    await store().connect(conn);
+    let release!: (id: string) => void;
+    invokeMock.mockImplementation((command: string) =>
+      command === "ssh_connect" ? new Promise((resolve) => (release = resolve)) : Promise.resolve(undefined),
+    );
+    const opening = store().connect(conn, { mode: "split_down" });
+    await vi.waitFor(() => expect(release).toBeDefined());
+    const placeholder = tab().panes[1].sessionId;
+    store().focusPane(placeholder);
+    release("s9");
+    await opening;
+    expect(tab().focusedPaneId).toBe("s9");
+    expect(JSON.stringify(tab().layout)).toContain('"s9"');
+    expect(JSON.stringify(tab().layout)).not.toContain(placeholder);
+  });
+
+  it("fold when a pane closes, and drop the layout at one pane", async () => {
+    await store().connect(conn);
+    await store().connect(conn, { mode: "split_right" });
+    store().focusPane("s2");
+    await store().connect(conn, { mode: "split_down" }); // s1 | (s2 / s3)
+    await store().closePane("s2");
+    expect(tab().layout).toEqual({
+      kind: "split",
+      direction: "horizontal",
+      children: [
+        { kind: "pane", sessionId: "s1" },
+        { kind: "pane", sessionId: "s3" },
+      ],
+    });
+    await store().closePane("s1");
+    expect(tab().layout).toBeUndefined();
+    expect(tab().panes.map((p) => p.sessionId)).toEqual(["s3"]);
+  });
+
+  it("open a new tab once the tab is full", async () => {
+    await store().connect(conn);
+    for (let i = 1; i < MAX_PANES; i++) await store().connect(conn, { mode: "split_right" });
+    expect(store().tabs).toHaveLength(1);
+    await store().connect(conn, { mode: "split_right" });
+    expect(store().tabs.map((t) => t.panes.length)).toEqual([MAX_PANES, 1]);
   });
 });

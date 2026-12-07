@@ -5,7 +5,6 @@ import { useTerminalsStore } from "@/store/useTerminalsStore";
 
 const split = (id: string, ...sessionIds: string[]): TerminalTab => ({
   id,
-  mode: "horizontal",
   panes: sessionIds.map((sessionId) => ({ sessionId, connectionName: sessionId })),
 });
 const pane = (sessionId: string): ClosePaneTarget => ({ kind: "pane", sessionId, name: sessionId });

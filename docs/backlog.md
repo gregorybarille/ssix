@@ -49,6 +49,13 @@ Notes left by the secret store reviews of 2026-12-07 (not reproduced, traced onl
 - A restore with "keep the secrets saved now" still stops when the backup's own secrets fail to derive or parse (`backup.rs` `restored_secrets`), instead of restoring the rest.
 - On macOS, restoring an unencrypted backup over a damaged live file writes the backup's secrets unencrypted (they were unencrypted in the backup); the next start offers a master password again.
 
+Notes left by the more-panes work of 2026-12-07:
+
+- Opening the tab bar's New menu and choosing a split while the connect picker is still fading out from the last choice opens no picker: seen in E2E spec 29 (`e2e/specs/29-windows.spec.ts`, which now waits for the picker to go). Two quick New tab choices should do the same, so it is not from the layout tree. `useDialogsStore` `openPicker`, `ConnectPicker.tsx`.
+- Browse files in a tab's menu opens at the folder of the first pane on that server, not the pane the keyboard is in; with up to 8 panes that is more often the wrong one. `buildTabItems` in `TerminalTabs.tsx`.
+- A failure view taller or wider than its pane (8 panes stacked, or a long connection name with no break in a narrow pane) has its top or left edge cut where scrolling cannot reach: it is centred with `items-center justify-center`, and a scroll box only scrolls toward the bottom and right. Same as on main, where panes were bigger. Suggested: `items-center-safe justify-center-safe` on its root. An earlier attempt with a scroll box inside the view (`max-h-full overflow-y-auto`) broke buttons in narrow panes, so test a narrow and a short pane in spec 29. Not reproduced. `FailedTerminal.tsx`.
+- Not reproduced, traced only: while a divider is dragged, a pane two levels deep may show a scrollbar for one frame on WebViews with classic scrollbars (Windows), because the ResizeObserver delivers the slot before the terminal; `overflow-hidden` on the terminal container in `Terminal.tsx` would avoid it. The divider's grab area also covers the outer 4px of such a scrollbar.
+
 ## Storage, import, sync and backups
 
 41. `update_credential`: a crash between the secrets write and the `data.json` write leaves new secrets under the old row. Not reproduced: it needs a crash failpoint. A fix would write old and new secrets together first, save `data.json`, then drop the old ones.

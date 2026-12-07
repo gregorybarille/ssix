@@ -25,21 +25,21 @@ come back.
 - It holds no keyboard. Keys typed in the view that replaced it stay there, and
   shortcuts do not reach it.
 - When it comes back it takes the keyboard again, unless a side panel has it or a
-  login prompt in the other pane just took it. In a split tab that is the pane
+  login prompt in another pane just took it. In a split tab that is the pane
   that last had it.
 - Dropped connections keep reconnecting, and the status is there on return. See
   [Session resilience](session-resilience.md).
 - A shell that ends off screen does not interrupt you. The terminal asks about
   closing it when it is next shown. This also goes for a tab in the background.
-- Both shells of a split can end while it is off screen. Each gets its question, one
+- Several shells of a split can end while it is off screen. Each gets its question, one
   after the other, and neither replaces a question already open.
 
 A terminal that just opened takes the keyboard too, unless a side panel has it or
 you are typing somewhere else by the time it connects. In a split, that puts it in
 the new pane unless you have gone back to typing in the old one.
 
-Splitting a tab, or closing a split back to one pane, leaves the terminal that
-stays as it is: same scrollback, same screen, and it remembers what the program in
+Splitting a pane, or closing one, leaves every other terminal of the tab as it
+is, however the splits nest or fold (see [More panes](windows.md)): same scrollback, same screen, and it remembers what the program in
 it asked for. Only its size changes. Dismissing a pane that failed gives that
 terminal the keyboard, unless a side panel has it or you are typing somewhere else.
 
