@@ -65,7 +65,8 @@ fn load_secrets() -> Result<HashMap<String, String>, String> {
     load_sealed().map(|(map, _)| map)
 }
 
-fn save_secrets(secrets: &HashMap<String, String>, seal: &Seal) -> Result<(), String> {
+/// Write `secrets` under `seal`; the caller holds the secrets lock.
+pub(crate) fn save_secrets(secrets: &HashMap<String, String>, seal: &Seal) -> Result<(), String> {
     let path = secrets_path();
     let content = secret_store::seal(secrets, seal)?;
     // Audit-3 P1#4: route through `atomic_write` so `secrets.json` cannot
@@ -427,11 +428,6 @@ pub(crate) fn live_seal() -> Result<Seal, String> {
     load_sealed().map(|(_, seal)| seal)
 }
 
-/// Write `secrets` under `seal`; the caller holds the secrets lock.
-pub(crate) fn write_sealed(secrets: &HashMap<String, String>, seal: &Seal) -> Result<(), String> {
-    save_secrets(secrets, seal)
-}
-
 fn enrich_from(cred: &mut Credential, secrets: &HashMap<String, String>) {
     apply_secrets(cred, &secrets_of(secrets, &cred.id));
 }
@@ -474,8 +470,9 @@ pub fn enrich_credential(cred: &mut Credential) -> Result<(), String> {
         return Ok(());
     }
     match with_secrets(|s| enrich_from(cred, s)) {
-        // A key file with no passphrase needs nothing from the store.
-        Err(e) if e.starts_with(secret_store::LOCKED) && is_unencrypted_key_file(cred) => Ok(()),
+        // A key file with no passphrase needs nothing from the store, whether
+        // it is locked or cannot be read (its keychain key gone).
+        Err(_) if is_unencrypted_key_file(cred) => Ok(()),
         result => result,
     }
 }
@@ -996,6 +993,38 @@ mod tests {
             enrich_credential(&mut cred(key_file(None))).unwrap();
             let err = enrich_credential(&mut cred(key_file(Some("pp")))).unwrap_err();
             assert!(err.starts_with(secret_store::LOCKED), "{err}");
+        });
+    }
+
+    #[test]
+    fn an_unencrypted_key_file_resolves_when_the_keychain_key_cannot_be_had() {
+        let cred = |path: String| Credential {
+            id: "k1".into(),
+            name: "k1".into(),
+            username: "u".into(),
+            kind: CredentialKind::SshKey {
+                private_key_path: Some(path),
+                private_key: None,
+                passphrase: None,
+            },
+            is_private: false,
+        };
+        // The keychain is gone (no Secret Service in this session).
+        with_isolated_data_dir(|| {
+            replace_for_credential("c1", &pw("hunter2")).unwrap();
+            change_store(StoreKind::Keychain, None).unwrap();
+            secret_store::reset(); // a new start, which holds no key yet
+            secret_store::os_keychain::AVAILABLE.store(false, std::sync::atomic::Ordering::SeqCst);
+            enrich_credential(&mut cred(key_file(None))).unwrap();
+            assert!(enrich_credential(&mut cred(key_file(Some("pp")))).is_err());
+        });
+        // The keychain answers, without the key (a keyring that was reset).
+        with_isolated_data_dir(|| {
+            replace_for_credential("c1", &pw("hunter2")).unwrap();
+            change_store(StoreKind::Keychain, None).unwrap();
+            secret_store::os_keychain::delete_key().unwrap();
+            enrich_credential(&mut cred(key_file(None))).unwrap();
+            assert!(enrich_credential(&mut cred(key_file(Some("pp")))).is_err());
         });
     }
 

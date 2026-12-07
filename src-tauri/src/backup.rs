@@ -5,9 +5,9 @@
 //!
 //! An archive holds `manifest.json` (format, app version, reason and a
 //! SHA-256 per file) plus `data.json`, `secrets.json` and `known_hosts` as
-//! they were on disk. `secrets.json` keeps passwords and private keys in
-//! clear, as it does in the data directory, so archives are written 0600
-//! inside a 0700 directory and never leave the machine.
+//! they were on disk: `secrets.json` is as sealed, or not, as it is in the
+//! data directory (`docs/secrets.md`). Archives are written 0600 inside a
+//! 0700 directory and never leave the machine.
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -427,8 +427,6 @@ pub fn create(reason: BackupReason) -> Result<BackupInfo, String> {
     write_archive(&backups_dir(), &files, reason, now_ms())
 }
 
-/// What `restore(name)` would change, from the same checked archive, without
-/// changing anything. Secrets are named, never shown (see `backup_diff`).
 /// What a restore would do with a backup's secrets.
 enum RestoredSecrets {
     /// Readable, with the seal the backup was made with (see `restore_seal`).
@@ -487,6 +485,8 @@ fn restore_seal(
     })
 }
 
+/// What `restore(name)` would change, from the same checked archive, without
+/// changing anything. Secrets are named, never shown (see `backup_diff`).
 pub fn preview(
     name: &str,
     password: Option<&str>,
@@ -519,16 +519,18 @@ pub fn preview(
     let side = |files: &Files,
                 mut secrets: HashMap<String, String>|
      -> Result<(serde_json::Value, HashMap<String, String>), String> {
-        let Some(bytes) = file(files, "data.json") else {
+        // Read as the app reads it (rows a newer build added are left out). A
+        // live file that does not parse counts as empty, as a missing one does:
+        // it is what a restore replaces (the backup's own was checked on read).
+        let parsed = file(files, "data.json").and_then(|bytes| {
+            let text = String::from_utf8_lossy(&bytes);
+            serde_json::from_str::<crate::models::AppData>(&text)
+                .ok()
+                .or_else(|| crate::storage::newer_file_without_unknown_rows(&text))
+        });
+        let Some(mut data) = parsed else {
             return Ok((serde_json::Value::Null, secrets));
         };
-        // Read as the app reads it (rows a newer build added are left out), and
-        // without serde's message, which can quote a value from the file.
-        let text = String::from_utf8_lossy(&bytes);
-        let mut data: crate::models::AppData = serde_json::from_str(&text)
-            .ok()
-            .or_else(|| crate::storage::newer_file_without_unknown_rows(&text))
-            .ok_or_else(|| "data.json is not usable".to_string())?;
         if data.schema_version <= crate::models::CURRENT_SCHEMA_VERSION {
             crate::keychain::take_inline_secrets(&mut data.credentials, &mut secrets);
             data.migrate_to_current();
@@ -616,7 +618,7 @@ pub fn restore(
             let path = data_dir.join(target);
             if target == "secrets.json" {
                 if let Some((map, seal)) = &secrets {
-                    crate::keychain::write_sealed(map, seal).map_err(keep_note)?;
+                    crate::keychain::save_secrets(map, seal).map_err(keep_note)?;
                 }
                 continue;
             }
@@ -949,7 +951,7 @@ mod tests {
     }
 
     #[test]
-    fn a_preview_error_never_quotes_the_data() {
+    fn a_live_file_that_does_not_parse_previews_as_empty() {
         crate::storage::test_support::with_isolated_data_dir(|| {
             write_live("data.json", &data_json(14));
             let backup = create(BackupReason::Manual).unwrap();
@@ -957,8 +959,8 @@ mod tests {
                 "data.json",
                 r#"{"credentials":[{"id":"c","name":"c","username":"u","type":"password","password":987654}]}"#,
             );
-            let err = preview(&backup.name, None).unwrap_err();
-            assert!(!err.contains("987654"), "{}", err);
+            let diff = preview(&backup.name, None).unwrap();
+            assert!(!format!("{diff:?}").contains("987654"), "{diff:?}");
         });
     }
 
@@ -1358,6 +1360,26 @@ mod tests {
         });
     }
 
+    /// The preview is where the backup's password is typed: it must come up
+    /// when the live file is the broken one a restore is for.
+    #[test]
+    fn a_broken_live_file_still_previews_a_backup_that_needs_its_password() {
+        with_isolated_data_dir(|| {
+            use crate::secret_store::StoreKind;
+            write_live("data.json", &data_json(15));
+            set_live_secret("old-secret");
+            crate::keychain::change_store(StoreKind::Password, Some("first password")).unwrap();
+            let backup = create(BackupReason::Manual).unwrap();
+            crate::keychain::change_store(StoreKind::Password, Some("second password")).unwrap();
+            write_live("data.json", "{ not json");
+
+            let diff = preview(&backup.name, None).unwrap();
+            assert!(diff.secrets_need_password, "{diff:?}");
+            restore(&backup.name, Some("first password"), false).unwrap();
+            assert_eq!(live_secret("c1").as_deref(), Some("old-secret"));
+        });
+    }
+
     #[test]
     fn a_backup_sealed_with_a_keychain_key_this_machine_lacks_keeps_the_live_secrets() {
         with_isolated_data_dir(|| {
@@ -1415,6 +1437,28 @@ mod tests {
             restore(&backup.name, None, false).unwrap();
             assert_eq!(live_secret("c1").as_deref(), Some("saved"));
         });
+    }
+
+    #[test]
+    fn an_unencrypted_backup_restored_into_an_encrypted_store_stays_encrypted() {
+        use crate::secret_store::StoreKind;
+        for (store, password) in [
+            (StoreKind::Keychain, None),
+            (StoreKind::Password, Some("correct horse")),
+        ] {
+            with_isolated_data_dir(|| {
+                write_live("data.json", &data_json(15));
+                set_live_secret("from-backup");
+                let backup = create(BackupReason::Manual).unwrap();
+                crate::keychain::change_store(store, password).unwrap();
+                set_live_secret("newer");
+
+                restore(&backup.name, None, false).unwrap();
+                assert_eq!(live_secret("c1").as_deref(), Some("from-backup"));
+                assert!(!live("secrets.json").unwrap().contains("from-backup"));
+                assert_eq!(crate::keychain::status().unwrap().store, store);
+            });
+        }
     }
 
     #[test]
