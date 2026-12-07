@@ -654,7 +654,6 @@ export const useSftpStore = create<SftpState>((set, get) => {
           if (shown) {
             set({ changeError: `Could not add up ${baseName(path)}. ${readableSftpError(message)}` });
           }
-          if (!still()) return;
         }
       }
     },

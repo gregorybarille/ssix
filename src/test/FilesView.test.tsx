@@ -931,7 +931,11 @@ describe("folder sizes", () => {
     await show();
     await act(() => useSftpStore.getState().measureFolders("remote", ["/home/me/site", "/home/me/other"]));
     expect(calls("sftp_folder_size")).toHaveLength(1);
-    expect(useSftpStore.getState().changeError).not.toMatch(/not connected/);
+    expect(useSftpStore.getState().changeError).toMatch(/connection to the server was lost/);
+    // The reconnect that follows leaves no size counting on the old session.
+    await waitFor(() => expect(useSftpStore.getState().sessionId).toBe("s1"));
+    await waitFor(() => expect(useSftpStore.getState().remote.loading).toBe(false));
+    expect(useSftpStore.getState().remote.sizes).toEqual({});
   });
 
   it("says why a folder could not be added up", async () => {
