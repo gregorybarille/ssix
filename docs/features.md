@@ -545,11 +545,12 @@ SSIX shows an in-app confirmation before any destructive action:
 - closing a live terminal pane
 - closing a tab whose panes still hold a live SSH session
 - closing the window (its close button, Alt+F4, Cmd+W, or Cmd+Q on macOS)
-  while an edit is not uploaded, a transfer runs, a shell is open, a port
-  forward runs or is starting, a script is running, or a connection,
-  credential, script or snippet form has unsaved changes. The
-  question names what would be lost; with none of these the window closes at
-  once. On macOS the app menu's Quit asks the window to close instead of
+  while an edit is not uploaded, a transfer runs, a shell is open (in this
+  window or a [detached one](windows.md)), a port forward runs or is starting,
+  a script is running, or a connection, credential, script or snippet form has
+  unsaved changes. The question names what would be lost; with none of these
+  the window closes at once. Closing a detached window asks only about its own
+  shells, and ends only them. On macOS the app menu's Quit asks the window to close instead of
   ending the app directly, so Cmd+Q goes through the same question. If the
   app's page is frozen and does not answer, closing again a second or more
   later closes the window anyway
