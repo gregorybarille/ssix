@@ -74,11 +74,15 @@ Spec `29-windows` covers both; both are built.
   the tab in a window of its own; **Move back to the main window** in that
   window's tab menu returns it, as a new tab at the end. The sessions stay
   connected, and the scrollback, the screen and the terminal's modes move with
-  them (a program like `vim` or `top` keeps running).
+  them (a program like `vim` or `top` keeps running; a program that asked for
+  mouse reports keeps getting them in the form it asked for).
+  The moved terminal takes no keys and no paste for the moment it waits for
+  its scrollback: until then it does not know what the shell asked for.
 - Only a tab whose panes all show a live shell moves: the item is greyed out
   while a pane connects, failed, reconnects, ended or asks a login question,
-  and while the tab is already on its way. A new window that ends up with none
-  of the tab is closed again.
+  and while the tab is already on its way. A tab whose shell drops, or asks a
+  question, while its new window opens stays where it is. A new window that
+  ends up with none of the tab is closed again.
 - A detached window has the title bar and the terminal tabs, with no sidebar,
   no Settings and no **+** menu: it opens no connections. Its tab menu has no
   **Browse files** (the Files view is in the main window), and **Edit** on a
@@ -108,7 +112,8 @@ Spec `29-windows` covers both; both are built.
   target (`ssix:tab:adopt`); the target attaches each session's output, holding
   what arrives (`OutputSink.hold`), and answers with the sessions it took
   (`ssix:tab:adopted`). For each, once `moved` has arrived, the source lets its
-  terminal finish parsing, serializes it with `@xterm/addon-serialize` and
+  terminal finish parsing, serializes it with `@xterm/addon-serialize` (plus
+  the mouse report encoding and a hidden cursor, which the addon leaves out) and
   sends the text (`ssix:tab:scrollback`); the target writes it first, then the
   held output. The source acknowledges every byte its terminal took before it
   forgets the session (`handOverOutput`): left owed, each move would bring the

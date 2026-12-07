@@ -164,6 +164,20 @@ describe("keyword highlighting", () => {
     ]);
   });
 
+  it("finds a word that is one emoji, at the start of a line too", () => {
+    // Two UTF-16 units: the search must go on past both, or it finds the first for ever.
+    const fake = fakeTerminal(["🔥 deploy failed", "x 🔥🔥 y", "🔥"]);
+    mount(fake, { current: { highlight_rules: rules(["🔥", "red"]) } });
+    fake.renderAll();
+    fake.renderAll();
+    expect(fake.live().map(({ marker, x, width }) => [marker.line, x, width])).toEqual([
+      [0, 0, 1],
+      [1, 2, 1],
+      [1, 3, 1],
+      [2, 0, 1],
+    ]);
+  });
+
   it("finds timestamps when asked, in their own colour", () => {
     const pattern = highlightPattern([], true)!;
     const found = (text: string) => [...text.matchAll(pattern)].map((m) => m[0].slice(m[1].length));

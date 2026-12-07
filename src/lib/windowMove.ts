@@ -12,6 +12,7 @@
  * 4. The source drops those panes without disconnecting them.
  */
 
+import type { Terminal } from "@xterm/xterm";
 import { invoke } from "./tauri";
 import { windowLabel } from "./windowLabel";
 import { log as appLog } from "./log";
@@ -69,16 +70,33 @@ function within<T>(wait: Promise<T>, ms: number, message: string): Promise<T> {
   });
 }
 
-/** A session's scrollback and modes, once its terminal has parsed everything it was given. */
-async function serializeTerminal(sessionId: string): Promise<string> {
-  const term = registeredTerminal(sessionId);
-  if (!term) return "";
+/**
+ * The modes `SerializeAddon` leaves out and a program on screen relies on: how
+ * mouse reports are encoded (tmux, htop and mc ask for SGR) and a hidden
+ * cursor. xterm's public API tells neither; `xtermMouseReport.test.ts` runs
+ * this against the real xterm, so an upgrade that moves them fails there.
+ */
+function modesLeftOut(term: Terminal): string {
+  const core = (
+    term as unknown as {
+      _core?: { coreMouseService?: { activeEncoding?: string }; coreService?: { isCursorHidden?: boolean } };
+    }
+  )._core;
+  const encoding = core?.coreMouseService?.activeEncoding;
+  return (
+    (encoding === "SGR" ? "\x1b[?1006h" : encoding === "SGR_PIXELS" ? "\x1b[?1016h" : "") +
+    (core?.coreService?.isCursorHidden ? "\x1b[?25l" : "")
+  );
+}
+
+/** A terminal's scrollback and modes, once it has parsed everything it was given. */
+export async function serializeTerminal(term: Terminal): Promise<string> {
   await new Promise<void>((resolve) => term.write("", resolve));
   const { SerializeAddon } = await import("@xterm/addon-serialize");
   const addon = new SerializeAddon();
   term.loadAddon(addon);
   try {
-    return addon.serialize();
+    return addon.serialize() + modesLeftOut(term);
   } finally {
     addon.dispose();
   }
@@ -115,7 +133,7 @@ export async function moveTab(tabId: string, target: string | "new"): Promise<vo
 }
 
 async function handOver(
-  tab: TerminalTab,
+  { id: tabId }: TerminalTab,
   target: string | "new",
   empty: { window: string | null },
 ): Promise<void> {
@@ -147,6 +165,13 @@ async function handOver(
     } finally {
       offReady();
     }
+  }
+
+  // As it is now: a new window takes long enough to open for a shell to drop
+  // or ask a login question, and that state would not travel.
+  const tab = useTerminalsStore.getState().tabs.find((t) => t.id === tabId);
+  if (!tab || !tab.panes.every(isLiveShell)) {
+    throw new Error("The tab is no longer made of live shells, so it stays here");
   }
 
   let answered: (ids: string[]) => void = () => {};
@@ -183,7 +208,8 @@ async function handOver(
     let data = "";
     try {
       await within(outputMoved(sessionId), SCROLLBACK_MS, "The output did not move");
-      data = await serializeTerminal(sessionId);
+      const term = registeredTerminal(sessionId);
+      if (term) data = await serializeTerminal(term);
     } catch (err) {
       appLog.warn("terminal", `Scrollback not moved: ${errorMessage(err)}`);
     }

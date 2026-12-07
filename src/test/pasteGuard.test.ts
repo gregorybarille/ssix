@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Terminal as XTerm } from "@xterm/xterm";
 import type { TerminalExtensionContext } from "@/components/terminal/extensions";
 import { pasteGuard } from "@/components/terminal/pasteGuard";
+import { OutputSink, disposeOutput, registerOutputSink, releaseOutput } from "@/lib/terminalOutput";
 
 const BEGIN = "\x1b[200~";
 const END = "\x1b[201~";
@@ -45,6 +46,19 @@ describe("pasteGuard", () => {
     ["an emoji", "😀"],
   ])("leaves %s alone", (_name, data) => {
     expect(guard(data)).toBe(data);
+  });
+
+  it("takes no input for a terminal moved here until its scrollback, and so its modes, have come", () => {
+    // Before them the terminal does not know the shell asked for bracketed paste:
+    // a paste of several lines would go out bare and run.
+    const sink = new OutputSink();
+    sink.hold();
+    registerOutputSink("moved", sink);
+    const typed = (data: string) => pasteGuard.onData?.({ sessionId: "moved" } as TerminalExtensionContext, data);
+    expect(typed("a\rb\r")).toBeNull();
+    releaseOutput("moved");
+    expect(typed("a\rb\r")).toBe("a\rb\r");
+    disposeOutput("moved");
   });
 
   it("cleans a paste from a real xterm, end to end", async () => {
