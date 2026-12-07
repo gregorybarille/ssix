@@ -98,5 +98,22 @@ describe("a connection edited from another view", () => {
     await screen.findByTestId("connection-form-cancel");
     act(() => useViewStore.getState().setView("snippets"));
     await waitFor(() => expect(useViewStore.getState().view).toBe("snippets"));
+    expect(useDialogsStore.getState().connFormOpen).toBe(false);
+  });
+
+  it("keeps a newer form's way back when an older save ends late", async () => {
+    let finish!: () => void;
+    onSubmit.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
+    renderView();
+    editFrom("forwards");
+    fireEvent.click(await screen.findByTestId("connection-form-submit"));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce());
+    // The user leaves meanwhile, then edits from Port forwards again.
+    act(() => useDialogsStore.getState().setConnFormOpen(false));
+    act(() => useViewStore.setState({ view: "forwards" }));
+    editFrom("forwards");
+    await act(async () => finish());
+    fireEvent.click(await screen.findByTestId("connection-form-cancel"));
+    await waitFor(() => expect(useViewStore.getState().view).toBe("forwards"));
   });
 });

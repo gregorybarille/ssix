@@ -591,7 +591,7 @@ describe("Remote and dynamic forwards", () => {
       await navigateTo("forwards");
       const row = await rowOf("forward-16-edited");
       await (await row.$("button[aria-expanded]")).click();
-      const edit = await row.$('[data-testid^="forward-edit-"]');
+      const edit = await row.$(sel.forwardEditButton);
       await edit.waitForClickable({ timeout: 10_000 });
       await edit.click();
       await (await browser.$(sel.connectionFormCancel)).waitForDisplayed();

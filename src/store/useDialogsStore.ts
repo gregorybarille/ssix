@@ -71,6 +71,8 @@ interface DialogsState {
   setCredFormGuard: (guard: FormSwitchGuard | null) => void;
   /** Where the connection form goes back to when closed without a save; see `openEditConnection`. */
   connFormFrom: NavItem | null;
+  /** Counts the connection form's openings, so a late save touches only its own. */
+  connFormOpening: number;
   editingConn: Connection | null;
   cloningConn: Connection | null;
 
@@ -132,8 +134,8 @@ interface DialogsState {
    */
   openEditConnection: (conn: Connection, from?: NavItem) => void;
   openCloneConnection: (conn: Connection, from?: NavItem) => void;
-  /** The connection form saved: closing it now stays in Connections. */
-  connFormSaved: () => void;
+  /** The form opened as `opening` saved: closing it now stays in Connections. */
+  connFormSaved: (opening: number) => void;
   setConnFormOpen: (open: boolean) => void;
 
   openNewCredential: () => void;
@@ -178,6 +180,7 @@ export const useDialogsStore = create<DialogsState>((set, get) => ({
   connFormOpen: false,
   editingConn: null,
   connFormFrom: null,
+  connFormOpening: 0,
   cloningConn: null,
   credFormOpen: false,
   editingCred: null,
@@ -200,17 +203,37 @@ export const useDialogsStore = create<DialogsState>((set, get) => ({
 
   openNewConnection: () =>
     guarded(get().connFormOpen, get().connFormGuard, () =>
-      set({ editingConn: null, cloningConn: null, connFormOpen: true, connFormFrom: null }),
+      set((s) => ({
+        editingConn: null,
+        cloningConn: null,
+        connFormOpen: true,
+        connFormFrom: null,
+        connFormOpening: s.connFormOpening + 1,
+      })),
     ),
   openEditConnection: (conn, from) =>
     guarded(get().connFormOpen, get().connFormGuard, () =>
-      set({ editingConn: conn, cloningConn: null, connFormOpen: true, connFormFrom: from ?? null }),
+      set((s) => ({
+        editingConn: conn,
+        cloningConn: null,
+        connFormOpen: true,
+        connFormFrom: from ?? null,
+        connFormOpening: s.connFormOpening + 1,
+      })),
     ),
   openCloneConnection: (conn, from) =>
     guarded(get().connFormOpen, get().connFormGuard, () =>
-      set({ cloningConn: conn, editingConn: null, connFormOpen: true, connFormFrom: from ?? null }),
+      set((s) => ({
+        cloningConn: conn,
+        editingConn: null,
+        connFormOpen: true,
+        connFormFrom: from ?? null,
+        connFormOpening: s.connFormOpening + 1,
+      })),
     ),
-  connFormSaved: () => set({ connFormFrom: null }),
+  connFormSaved: (opening) => {
+    if (get().connFormOpening === opening) set({ connFormFrom: null });
+  },
   setConnFormOpen: (open) => {
     if (open) {
       set({ connFormOpen: true });

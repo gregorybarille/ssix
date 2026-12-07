@@ -178,8 +178,9 @@ export function ConnectionsView({
         connection={dialogs.cloningConn ?? dialogs.editingConn}
         credentials={credentials}
         onSubmit={async (data) => {
+          const { connFormOpening, connFormSaved } = useDialogsStore.getState();
           await (dialogs.cloningConn ? onCloneSubmit : onSubmit)(data);
-          useDialogsStore.getState().connFormSaved();
+          connFormSaved(connFormOpening);
         }}
         onCreateCredential={onCreateCredential}
         onDiscardCredential={onDiscardCredential}
