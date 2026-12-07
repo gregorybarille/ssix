@@ -108,9 +108,10 @@ closes the port so nobody new arrives, shuts down every client's socket so they
 stop tunnelling, gives them up to 3 s to close their channels, closes the
 session, and reports.
 
-Reloading the window (F5 on Windows) ends every forward, as it ends every
-terminal and Files session: the new page knows none of them, and a forward
-would keep its port.
+Reloading the main window (F5 on Windows) ends every forward, as it ends its
+terminals and every Files session: the new page knows none of them, and a
+forward would keep its port. Forwards belong to the main window; a detached
+window reloading leaves them running.
 
 While no client is connected nothing else reads the session, so the supervisor
 watches its socket:

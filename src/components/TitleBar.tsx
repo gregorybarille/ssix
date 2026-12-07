@@ -6,8 +6,9 @@ import logoUrl from "../../src-tauri/icons/source/ssix-small.svg";
 import { useUpdateStore } from "@/store/useUpdateStore";
 
 interface TitleBarProps {
-  onSettings: () => void;
-  settingsActive: boolean;
+  /** Without it there is no Settings button: a detached window has no Settings. */
+  onSettings?: () => void;
+  settingsActive?: boolean;
 }
 
 export function TitleBar({ onSettings, settingsActive }: TitleBarProps) {
@@ -119,30 +120,32 @@ export function TitleBar({ onSettings, settingsActive }: TitleBarProps) {
         ssix
       </span>
 
-      <button
-        onClick={onSettings}
-        title={updateNewer ? "Settings: an update is available" : "Settings"}
-        aria-label={updateNewer ? "Settings, update available" : "Settings"}
-        aria-pressed={settingsActive}
-        data-testid="nav-settings"
-        className={cn(
-          "relative h-7 w-7 rounded-md flex items-center justify-center transition-colors",
-          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-card",
-          platform === "macos" ? "mr-2" : "mr-1",
-          settingsActive
-            ? "bg-accent text-foreground"
-            : "text-muted-foreground hover:text-foreground hover:bg-accent/50"
-        )}
-      >
-        <Settings className="h-4 w-4" aria-hidden="true" />
-        {updateNewer && (
-          <span
-            aria-hidden="true"
-            className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-primary"
-            data-testid="nav-settings-update-dot"
-          />
-        )}
-      </button>
+      {onSettings && (
+        <button
+          onClick={onSettings}
+          title={updateNewer ? "Settings: an update is available" : "Settings"}
+          aria-label={updateNewer ? "Settings, update available" : "Settings"}
+          aria-pressed={settingsActive}
+          data-testid="nav-settings"
+          className={cn(
+            "relative h-7 w-7 rounded-md flex items-center justify-center transition-colors",
+            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-card",
+            platform === "macos" ? "mr-2" : "mr-1",
+            settingsActive
+              ? "bg-accent text-foreground"
+              : "text-muted-foreground hover:text-foreground hover:bg-accent/50"
+          )}
+        >
+          <Settings className="h-4 w-4" aria-hidden="true" />
+          {updateNewer && (
+            <span
+              aria-hidden="true"
+              className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-primary"
+              data-testid="nav-settings-update-dot"
+            />
+          )}
+        </button>
+      )}
 
       {/* Windows/Linux: window control buttons */}
       {platform !== "macos" && (

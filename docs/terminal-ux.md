@@ -136,7 +136,9 @@ A hyperlink with another scheme is not offered as a link at all.
 Broadcast sends what you type in one pane to other panes too, for example to run
 the same command on several servers. It works on a **group of tabs**: what you
 type in any pane of a tab in the group goes to every pane of every tab in it,
-split tabs included. Nothing is in the group at first.
+split tabs included. Nothing is in the group at first. Each window has its own
+group: a [detached window](windows.md)'s tabs neither send to nor receive from
+the main window's.
 
 - **Broadcast** in the tab bar puts the tab on screen in the group, or takes it
   out. It shows while there is another pane anywhere to reach, and always while

@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@/lib/tauri";
-import { deliverChannelMessage, hasOutputSink, OutputSink } from "@/lib/terminalOutput";
+import {
+  attachOutput,
+  deliverChannelMessage,
+  hasOutputSink,
+  OutputSink,
+  registerOutputSink,
+} from "@/lib/terminalOutput";
 import { MAX_PANES } from "@/lib/paneLayout";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import type { Connection } from "@/types";
@@ -373,5 +379,74 @@ describe("splits", () => {
     expect(store().tabs).toHaveLength(1);
     await store().connect(conn, { mode: "split_right" });
     expect(store().tabs.map((t) => t.panes.length)).toEqual([MAX_PANES, 1]);
+  });
+});
+
+describe("tabs moved between windows", () => {
+  const live = (sessionId: string) => ({ sessionId, connectionName: sessionId, connection: conn });
+
+  it("drops a pane moved away without disconnecting it", async () => {
+    invokeMock.mockReset();
+    useTerminalsStore.setState({
+      tabs: [{ id: "t1", panes: [live("s1")] }, { id: "t2", panes: [live("s2")] }],
+      activeTabId: "t1",
+    });
+    useTerminalsStore.getState().releasePane("s1");
+    expect(useTerminalsStore.getState().tabs.map((t) => t.id)).toEqual(["t2"]);
+    expect(useTerminalsStore.getState().activeTabId).toBe("t2");
+    expect(calls("ssh_disconnect")).toEqual([]);
+  });
+
+  it("acknowledges every byte the moved pane's terminal took, so the shell never waits for it", async () => {
+    invokeMock.mockReset();
+    invokeMock.mockResolvedValue(undefined);
+    const sink = new OutputSink();
+    registerOutputSink("s1", sink);
+    // Parsed at once, but under one lump of acknowledgements: still owed.
+    attachOutput("s1", { write: (_chunk, done) => done?.(), onEvent: () => {} });
+    sink.push(new Uint8Array(200 * 1024));
+    // A chunk the terminal still had when it went is owed too.
+    attachOutput("s1", { write: () => {}, onEvent: () => {} });
+    sink.push(new Uint8Array(4 * 1024));
+    useTerminalsStore.setState({ tabs: [{ id: "t1", panes: [live("s1")] }], activeTabId: "t1" });
+    useTerminalsStore.getState().releasePane("s1");
+    const acked = calls("ssh_output_ack").reduce((sum, [, args]) => sum + (args as { bytes: number }).bytes, 0);
+    expect(acked).toBe(204 * 1024);
+    expect(hasOutputSink("s1")).toBe(false);
+  });
+
+  it("takes a moved tab's sessions over, leaving out one that could not be attached", async () => {
+    invokeMock.mockReset();
+    invokeMock.mockImplementation(async (command: string, args?: unknown) => {
+      if (command === "ssh_attach_output" && (args as { sessionId: string }).sessionId === "gone") {
+        throw "Session not found";
+      }
+      return undefined;
+    });
+    useTerminalsStore.setState({ tabs: [], activeTabId: null });
+    const taken = await useTerminalsStore.getState().adoptTab({
+      panes: [live("a"), live("gone")],
+      layout: {
+        kind: "split",
+        direction: "horizontal",
+        children: [
+          { kind: "pane", sessionId: "a" },
+          { kind: "pane", sessionId: "gone" },
+        ],
+      },
+      focusedPaneId: "gone",
+    });
+    expect(taken).toEqual(["a"]);
+    expect(calls("ssh_attach_output").map(([, args]) => (args as { sessionId: string }).sessionId)).toEqual([
+      "a",
+      "gone",
+    ]);
+    const [tab] = useTerminalsStore.getState().tabs;
+    expect(tab.panes.map((p) => p.sessionId)).toEqual(["a"]);
+    expect(tab.layout).toBeUndefined();
+    expect(tab.focusedPaneId).toBeUndefined();
+    expect(useTerminalsStore.getState().activeTabId).toBe(tab.id);
+    expect(hasOutputSink("a")).toBe(true);
+    expect(hasOutputSink("gone")).toBe(false);
   });
 });

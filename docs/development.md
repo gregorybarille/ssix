@@ -29,8 +29,9 @@ cd src-tauri && cargo test
 ```
 
 In `npm run tauri dev`, an edit that makes Vite reload the whole page (a store
-or any module that is not a component) ends every open terminal, Files session
-and forward, as a reload does in a release build.
+or any module that is not a component) ends every terminal of that window, and
+in the main window every Files session and forward too, as a reload does in a
+release build.
 
 `.cargo/config.toml` at the repo root sets `HOST_CFLAGS` and `TARGET_CFLAGS` to
 `-DLIBSSH2_*_ENABLE` defines for every cargo run in the repo, `npm run tauri`

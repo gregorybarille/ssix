@@ -43,7 +43,10 @@ describe("App shell structure", () => {
   });
 
   it("routes the close-terminal confirm by a typed target, not a string sentinel", () => {
-    expect(app).not.toContain("__tab__");
-    expect(app).toMatch(/target\.kind === "tab"/);
+    // The question is shared with detached windows (`ClosePaneConfirm`).
+    const confirm = read("components/ClosePaneConfirm.tsx");
+    expect(app).toContain("<ClosePaneConfirm />");
+    expect(confirm).not.toContain("__tab__");
+    expect(confirm).toMatch(/target\.kind === "tab"/);
   });
 });

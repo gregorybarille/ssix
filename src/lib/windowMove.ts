@@ -1,0 +1,244 @@
+/**
+ * Moving a terminal tab to another window without reconnecting (`docs/windows.md`).
+ *
+ * 1. For a new window, `open_detached_window`, then wait for its page to say
+ *    it is ready.
+ * 2. `adopt` goes to the target with the tab. The target attaches each
+ *    session's output (`adoptOutput`) and answers `adopted` with the sessions
+ *    it took.
+ * 3. Each attach ends the old channel with `moved`: the source then lets its
+ *    terminal finish what it was given, serializes the scrollback and sends it
+ *    (`scrollback`). The target writes it before the live output it held.
+ * 4. The source drops those panes without disconnecting them.
+ */
+
+import { invoke } from "./tauri";
+import { windowLabel } from "./windowLabel";
+import { log as appLog } from "./log";
+import { errorMessage } from "./errors";
+import { isLiveShell, registeredTerminal } from "./terminalRegistry";
+import { outputMoved, releaseOutput } from "./terminalOutput";
+import { useTerminalsStore, type MovedTabPanes } from "@/store/useTerminalsStore";
+import type { TerminalTab } from "@/components/TerminalTabs";
+
+const EVENTS = {
+  ready: "ssix:window:ready",
+  adopt: "ssix:tab:adopt",
+  adopted: "ssix:tab:adopted",
+  scrollback: "ssix:tab:scrollback",
+} as const;
+
+/** Asks the main window to open a connection's form: the forms live there (`App.tsx` listens). */
+export const EDIT_CONNECTION_EVENT = "ssix:connection:edit";
+
+/** How long a new window may take to load, or a target to answer. */
+const ANSWER_MS = 20_000;
+/** How long an adopted terminal waits for its scrollback before going on without it. */
+const SCROLLBACK_MS = 10_000;
+
+interface AdoptMessage extends MovedTabPanes {
+  moveId: string;
+  from: string;
+}
+
+/** Tabs on their way out: a second move would give the same sessions to two windows. */
+const moving = new Set<string>();
+
+/**
+ * Only live shells move: a pane connecting, failed, reconnecting or asking a
+ * question would lose its state. Nor does a tab already moving.
+ */
+export function tabMovable(tab: TerminalTab): boolean {
+  return !moving.has(tab.id) && tab.panes.length > 0 && tab.panes.every(isLiveShell);
+}
+
+/** Resolves when `wait` resolves, or rejects with `message` after `ms`. */
+function within<T>(wait: Promise<T>, ms: number, message: string): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(message)), ms);
+    wait.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      },
+    );
+  });
+}
+
+/** A session's scrollback and modes, once its terminal has parsed everything it was given. */
+async function serializeTerminal(sessionId: string): Promise<string> {
+  const term = registeredTerminal(sessionId);
+  if (!term) return "";
+  await new Promise<void>((resolve) => term.write("", resolve));
+  const { SerializeAddon } = await import("@xterm/addon-serialize");
+  const addon = new SerializeAddon();
+  term.loadAddon(addon);
+  try {
+    return addon.serialize();
+  } finally {
+    addon.dispose();
+  }
+}
+
+let moveSeq = 0;
+
+/**
+ * Move a tab to the window labelled `target`, or to a new one. Its sessions
+ * stay connected. Throws when the target did not take it; panes it did not
+ * take stay here.
+ */
+export async function moveTab(tabId: string, target: string | "new"): Promise<void> {
+  const tab = useTerminalsStore.getState().tabs.find((t) => t.id === tabId);
+  if (!tab || !tabMovable(tab)) return;
+  moving.add(tabId);
+  // The window opened for the tab, while none of the tab can be in it: closing
+  // one that may have taken sessions would end them (`windows::destroyed`).
+  const empty: { window: string | null } = { window: null };
+  try {
+    await handOver(tab, target, empty);
+  } catch (err) {
+    // A window opened for the tab and left without it would stay empty.
+    if (empty.window) {
+      const { WebviewWindow } = await import("@tauri-apps/api/webviewWindow");
+      await (await WebviewWindow.getByLabel(empty.window).catch(() => null))
+        ?.destroy()
+        .catch(() => {});
+    }
+    throw err;
+  } finally {
+    moving.delete(tabId);
+  }
+}
+
+async function handOver(
+  tab: TerminalTab,
+  target: string | "new",
+  empty: { window: string | null },
+): Promise<void> {
+  const { emitTo, listen } = await import("@tauri-apps/api/event");
+  const { getCurrentWebviewWindow } = await import("@tauri-apps/api/webviewWindow");
+  const from = windowLabel();
+  const moveId = `${from}:${++moveSeq}`;
+
+  let to = target;
+  if (target === "new") {
+    // Listening first: the page may load before the label comes back.
+    const ready = new Set<string>();
+    let heard: (() => void) | null = null;
+    const offReady = await listen<{ label: string }>(EVENTS.ready, ({ payload }) => {
+      ready.add(payload.label);
+      heard?.();
+    });
+    try {
+      to = await invoke<string>("open_detached_window");
+      empty.window = to;
+      await within(
+        new Promise<void>((resolve) => {
+          heard = () => ready.has(to) && resolve();
+          heard();
+        }),
+        ANSWER_MS,
+        "The new window did not open",
+      );
+    } finally {
+      offReady();
+    }
+  }
+
+  let answered: (ids: string[]) => void = () => {};
+  const adopted = new Promise<string[]>((resolve) => (answered = resolve));
+  const offAdopted = await getCurrentWebviewWindow().listen<{ moveId: string; sessionIds: string[] }>(
+    EVENTS.adopted,
+    ({ payload }) => payload.moveId === moveId && answered(payload.sessionIds),
+  );
+  let sessionIds: string[];
+  try {
+    const message: AdoptMessage = {
+      moveId,
+      from,
+      panes: tab.panes.map((pane) => ({ ...pane, commandFinished: undefined })),
+      layout: tab.layout,
+      focusedPaneId: tab.focusedPaneId,
+    };
+    // From here the window may take sessions, until it says which.
+    const opened = empty.window;
+    empty.window = null;
+    await emitTo(to, EVENTS.adopt, message).catch((err: unknown) => {
+      // Not sent, so nothing was taken.
+      empty.window = opened;
+      throw err;
+    });
+    sessionIds = await within(adopted, ANSWER_MS, "The window did not take the tab");
+    if (sessionIds.length === 0) empty.window = opened;
+  } finally {
+    offAdopted();
+  }
+  if (sessionIds.length === 0) throw new Error("The window took none of the tab's panes");
+
+  for (const sessionId of sessionIds) {
+    let data = "";
+    try {
+      await within(outputMoved(sessionId), SCROLLBACK_MS, "The output did not move");
+      data = await serializeTerminal(sessionId);
+    } catch (err) {
+      appLog.warn("terminal", `Scrollback not moved: ${errorMessage(err)}`);
+    }
+    await emitTo(to, EVENTS.scrollback, { sessionId, data });
+    useTerminalsStore.getState().releasePane(sessionId);
+  }
+}
+
+/**
+ * Take tabs that other windows move here. Every window runs this once; a
+ * detached window says it is ready afterwards (`announceReady`).
+ */
+export async function receiveMovedTabs(): Promise<() => void> {
+  const { emitTo } = await import("@tauri-apps/api/event");
+  const { getCurrentWebviewWindow } = await import("@tauri-apps/api/webviewWindow");
+  const here = getCurrentWebviewWindow();
+  const encoder = new TextEncoder();
+  // One per session waiting for its scrollback: an earlier move's must not end a later wait.
+  const waits = new Map<string, ReturnType<typeof setTimeout>>();
+  const stopWaiting = (id: string) => {
+    clearTimeout(waits.get(id));
+    waits.delete(id);
+  };
+  const offAdopt = await here.listen<AdoptMessage>(EVENTS.adopt, async ({ payload }) => {
+    const sessionIds = await useTerminalsStore.getState().adoptTab(payload);
+    // A scrollback that never comes must not keep its terminal waiting.
+    for (const id of sessionIds) {
+      stopWaiting(id);
+      waits.set(
+        id,
+        setTimeout(() => {
+          waits.delete(id);
+          releaseOutput(id);
+        }, SCROLLBACK_MS),
+      );
+    }
+    await emitTo(payload.from, EVENTS.adopted, { moveId: payload.moveId, sessionIds });
+    if (sessionIds.length > 0) void here.setFocus().catch(() => {});
+  });
+  const offScrollback = await here.listen<{ sessionId: string; data: string }>(
+    EVENTS.scrollback,
+    ({ payload }) => {
+      stopWaiting(payload.sessionId);
+      releaseOutput(payload.sessionId, encoder.encode(payload.data));
+    },
+  );
+  return () => {
+    offAdopt();
+    offScrollback();
+    for (const id of [...waits.keys()]) stopWaiting(id);
+  };
+}
+
+/** A detached window's page can take its tab now. */
+export async function announceReady(): Promise<void> {
+  const { emit } = await import("@tauri-apps/api/event");
+  await emit(EVENTS.ready, { label: windowLabel() });
+}

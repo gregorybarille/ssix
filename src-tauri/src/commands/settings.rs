@@ -20,12 +20,19 @@ fn get_settings_sync() -> Result<AppSettings, String> {
 /// `base` is the settings the caller's change started from. With it, only the
 /// keys the caller changed are written, so another instance's changes since
 /// then are kept; without it, `settings` replaces what is stored.
+/// Every window hears what was saved: a detached window shows terminals in the
+/// look the main window's Settings chose.
+pub const SETTINGS_CHANGED_EVENT: &str = "ssix:settings:changed";
+
 #[tauri::command]
 pub async fn save_settings(
+    app: tauri::AppHandle,
     settings: AppSettings,
     base: Option<AppSettings>,
 ) -> Result<AppSettings, String> {
-    blocking(move || save_settings_sync(settings, base)).await
+    let saved = blocking(move || save_settings_sync(settings, base)).await?;
+    let _ = tauri::Emitter::emit(&app, SETTINGS_CHANGED_EVENT, &saved);
+    Ok(saved)
 }
 
 /// 0 turns keepalive off, as with OpenSSH's `ServerAliveInterval`.

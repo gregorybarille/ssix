@@ -147,6 +147,7 @@ changes, because the unsaved-changes baseline follows the fetched values.
 - split right and split down, up to 8 panes per tab: each split splits the pane the keyboard was last in, so splits nest (see [More panes](windows.md))
 - a split's divider keeps each pane at 15% of its split or more (less once more than 6 sit side by side)
 - `Mod+Alt+Arrow` moves the keyboard to the pane that way
+- **Move to new window** (a tab's right-click menu) puts a tab of live shells in a window of its own without reconnecting, and **Move back to the main window** returns it (see [Detached windows](windows.md#l2b-detached-windows))
 - closing a pane gives its room to the other panes of its split, and the keyboard to the tab's last pane with a shell once any question about it is answered
 - retry failed sessions
 - edit source connection from failure UI
@@ -544,11 +545,12 @@ SSIX shows an in-app confirmation before any destructive action:
 - closing a live terminal pane
 - closing a tab whose panes still hold a live SSH session
 - closing the window (its close button, Alt+F4, Cmd+W, or Cmd+Q on macOS)
-  while an edit is not uploaded, a transfer runs, a shell is open, a port
-  forward runs or is starting, a script is running, or a connection,
-  credential, script or snippet form has unsaved changes. The
-  question names what would be lost; with none of these the window closes at
-  once. On macOS the app menu's Quit asks the window to close instead of
+  while an edit is not uploaded, a transfer runs, a shell is open (in this
+  window or a [detached one](windows.md)), a port forward runs or is starting,
+  a script is running, or a connection, credential, script or snippet form has
+  unsaved changes. The question names what would be lost; with none of these
+  the window closes at once. Closing a detached window asks only about its own
+  shells, and ends only them. On macOS the app menu's Quit asks the window to close instead of
   ending the app directly, so Cmd+Q goes through the same question. If the
   app's page is frozen and does not answer, closing again a second or more
   later closes the window anyway
