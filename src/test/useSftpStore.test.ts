@@ -148,6 +148,43 @@ describe("connecting", () => {
     expect(calls("sftp_connect")).toHaveLength(2);
     await flush();
   });
+
+  it("shows none of the last server's rows while opening another at a folder, even one that does not open", async () => {
+    await connected();
+    backend({
+      sftp_connect: () => ({ session_id: "s2", start_path: "/root", label: "root@db" }),
+      sftp_list: () => {
+        throw "permission denied";
+      },
+    });
+    browseFiles({ id: "c2", name: "db" } as Connection, "/root/secret");
+    expect(useSftpStore.getState().remote.entries).toEqual([]);
+    await flush();
+    const { connectionId, remote } = useSftpStore.getState();
+    expect(connectionId).toBe("c2");
+    expect(remote.path).not.toBe("/home/me");
+    expect(remote.entries).toEqual([]);
+  });
+
+  it("does not log in again while the same server is still connecting", async () => {
+    backend({ sftp_connect: () => new Promise(() => {}) });
+    void useSftpStore.getState().connect("c1");
+    browseFiles({ id: "c1", name: "web" } as Connection, "/var/log");
+    expect(calls("sftp_connect")).toHaveLength(1);
+  });
+
+  it("opens at the folder a shell reported: in the session already open, or a new one", async () => {
+    await connected();
+    browseFiles({ id: "c1", name: "web" } as Connection, "/var/log");
+    await flush();
+    expect(calls("sftp_connect")).toHaveLength(1);
+    expect(useSftpStore.getState().remote.path).toBe("/var/log");
+
+    browseFiles({ id: "c2", name: "db" } as Connection, "/srv");
+    await flush();
+    expect(calls("sftp_connect")).toHaveLength(2);
+    expect(useSftpStore.getState().remote.path).toBe("/srv");
+  });
 });
 
 describe("listing", () => {

@@ -3,6 +3,7 @@ import { broadcastInput } from "./broadcastInput";
 import { registerTerminalExtension } from "./extensions";
 import { keywordHighlight } from "./keywordHighlight";
 import { pasteGuard } from "./pasteGuard";
+import { shellIntegration } from "./shellIntegration";
 import { terminalLinks } from "./terminalLinks";
 import { terminalSearch } from "./terminalSearch";
 
@@ -15,6 +16,7 @@ registerTerminalExtension(autoCopySelection);
 registerTerminalExtension(terminalSearch);
 registerTerminalExtension(terminalLinks);
 registerTerminalExtension(keywordHighlight);
+registerTerminalExtension(shellIntegration);
 // Before broadcast, so the other pane gets the cleaned text too.
 registerTerminalExtension(pasteGuard);
 registerTerminalExtension(broadcastInput);

@@ -58,6 +58,45 @@ beforeEach(() => {
   useTerminalsStore.setState({ tabs: [], activeTabId: null });
 });
 
+describe("a shell opened at a folder", () => {
+  it("asks the backend to start there, and a retry of the failed pane asks again", async () => {
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === "ssh_connect") throw "refused";
+      return undefined;
+    });
+    await useTerminalsStore.getState().connect(conn, { mode: "tab", remotePath: "/var/www" });
+    expect(calls("ssh_connect").map(([, args]) => (args as { remotePath: unknown }).remotePath)).toEqual(["/var/www"]);
+    expect(pane()).toMatchObject({ error: "refused", remotePath: "/var/www" });
+
+    invokeMock.mockImplementation(async (command: string) =>
+      command === "ssh_connect" ? "session-1" : undefined,
+    );
+    await useTerminalsStore.getState().connect(conn, { replaceSessionId: pane()!.sessionId });
+    expect((calls("ssh_connect")[1][1] as { remotePath: unknown }).remotePath).toBe("/var/www");
+    expect(pane()).toMatchObject({ sessionId: "session-1", remotePath: "/var/www" });
+  });
+
+  it("is not asked for otherwise", async () => {
+    await connectLive();
+    expect((calls("ssh_connect")[0][1] as { remotePath: unknown }).remotePath).toBeNull();
+  });
+});
+
+describe("a long command that ended off screen", () => {
+  it("marks the pane until its tab is shown", async () => {
+    await connectLive();
+    useTerminalsStore.getState().noteCommandFinished("session-1");
+    expect(pane()?.commandFinished).toBe(true);
+    useTerminalsStore.getState().clearCommandFinished(useTerminalsStore.getState().tabs[0].id);
+    expect(pane()?.commandFinished).toBeUndefined();
+  });
+
+  it("marks nothing for a pane closed meanwhile", () => {
+    useTerminalsStore.getState().noteCommandFinished("gone");
+    expect(useTerminalsStore.getState().tabs).toEqual([]);
+  });
+});
+
 describe("a shell that lost its connection", () => {
   it("stays in its pane under the same session while its worker reconnects", async () => {
     await connectLive();

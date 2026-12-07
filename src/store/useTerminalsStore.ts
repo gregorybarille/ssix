@@ -52,8 +52,14 @@ interface TerminalsState {
    */
   connect: (
     conn: Connection,
-    options?: { mode?: OpenMode; replaceSessionId?: string },
+    options?: { mode?: OpenMode; replaceSessionId?: string; remotePath?: string },
   ) => Promise<void>;
+
+  /** A long command ended in a session that was not on screen: its tab says so. */
+  noteCommandFinished: (sessionId: string) => void;
+
+  /** The tab is on screen: forget the commands that ended in it. */
+  clearCommandFinished: (tabId: string) => void;
 
   /** Stop a dropped shell's automatic reconnect. Its pane stays, ready to retry. */
   cancelReconnect: (sessionId: string) => Promise<void>;
@@ -159,12 +165,15 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
       const replaceSessionId = options?.replaceSessionId;
       // A retry from a pane closed since would open a session with no pane.
       if (replaceSessionId && !findPane(replaceSessionId)) return;
+      const remotePath =
+        options?.remotePath ?? (replaceSessionId ? findPane(replaceSessionId)?.remotePath : undefined);
       const placeholderId =
         replaceSessionId ?? `failed-${conn.id}-${++placeholderSeq}`;
       const placeholder: TerminalSession = {
         sessionId: placeholderId,
         connectionName: conn.name,
         connection: conn,
+        remotePath,
         retrying: true,
       };
 
@@ -213,6 +222,7 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
         });
         const sessionId = await invoke<string>("ssh_connect", {
           connectionId: conn.id,
+          remotePath: remotePath ?? null,
           onOutput: channel,
         });
         if (cancelled.has(placeholderId)) {
@@ -230,7 +240,7 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
             ...t,
             panes: t.panes.map((p) =>
               p.sessionId === placeholderId
-                ? { sessionId, connectionName: conn.name, connection: conn }
+                ? { sessionId, connectionName: conn.name, connection: conn, remotePath }
                 : p,
             ),
           })),
@@ -250,6 +260,21 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
         });
         appLog.error("ssh", `Connect failed for ${conn.name}: ${errorMessage(err)}`);
       }
+    },
+
+    noteCommandFinished: (sessionId) => {
+      if (!findPane(sessionId)) return;
+      updateSessionEverywhere(sessionId, { commandFinished: true });
+    },
+
+    clearCommandFinished: (tabId) => {
+      set((state) => ({
+        tabs: state.tabs.map((t) =>
+          t.id === tabId && t.panes.some((p) => p.commandFinished)
+            ? { ...t, panes: t.panes.map((p) => ({ ...p, commandFinished: undefined })) }
+            : t,
+        ),
+      }));
     },
 
     cancelReconnect: async (sessionId) => {

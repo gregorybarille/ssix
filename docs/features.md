@@ -153,7 +153,7 @@ changes, because the unsaved-changes baseline follows the fetched values.
 - GPU-accelerated rendering (xterm WebGL addon) when the WebView supports it, 10 000 lines of scrollback
 - right-click pastes into the terminal under the cursor only
 - keepalive, auto-reconnect in the same tab and session logs: see [Session resilience](session-resilience.md)
-- find in scrollback, clickable links, broadcast input, highlighted words, a look per connection, and terminals that keep their state across views: see [Terminal UX](terminal-ux.md)
+- find in scrollback, clickable links, broadcast input, highlighted words, shell integration (Browse files at the shell's folder, jump between prompts, a long command's end), a look per connection, and terminals that keep their state across views: see [Terminal UX](terminal-ux.md)
 
 ### Host-key verification
 
@@ -819,6 +819,7 @@ macOS and `Ctrl` everywhere else.
 | `Cmd+F` on macOS, `Ctrl+Shift+F` elsewhere | Find in the visible terminal: see [Terminal UX](terminal-ux.md#find) |
 | `Cmd+C` on macOS, `Ctrl+Shift+C` elsewhere | Copy the terminal's selection: see [Terminal UX](terminal-ux.md#copy-and-paste) |
 | `Cmd+V` on macOS, `Ctrl+Shift+V` elsewhere | Paste into the terminal. Plain `Ctrl+C` and `Ctrl+V` always go to the program |
+| `Mod+Shift+Up`, `Mod+Shift+Down` | Scroll the focused terminal to the prompt above or below, when its shell marks them: see [Terminal UX](terminal-ux.md#shell-integration) |
 
 On macOS the shortcuts work everywhere, including while a terminal
 has focus: `Cmd+K`, `Cmd+W` or `Cmd+1` are never consumed by the shell

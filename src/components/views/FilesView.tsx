@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { FolderOpen, Square } from "lucide-react";
+import { FolderOpen, Square, SquareTerminal } from "lucide-react";
 import { Button } from "../ui/button";
 import { EmptyState } from "../ui/EmptyState";
 import { ErrorBanner } from "../ui/error-banner";
@@ -16,6 +16,7 @@ import { readableSftpError } from "@/lib/sftp";
 import { isForwardConnection } from "@/lib/sshTerms";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { useSftpStore } from "@/store/useSftpStore";
+import { useTerminalsStore } from "@/store/useTerminalsStore";
 
 function ConnectFailure({ error }: { error: string }) {
   const trustHostKey = useSftpStore((s) => s.trustHostKey);
@@ -88,6 +89,7 @@ export function FilesView() {
     connected,
     connecting,
     connectError,
+    remotePath,
     editOpening,
     editError,
     changeError,
@@ -104,6 +106,7 @@ export function FilesView() {
       connected: s.sessionId !== null,
       connecting: s.connecting,
       connectError: s.connectError,
+      remotePath: s.remote.path,
       editOpening: s.editOpening,
       editError: s.editError,
       changeError: s.changeError,
@@ -116,6 +119,10 @@ export function FilesView() {
     })),
   );
   const connections = useConnectionsStore((s) => s.connections);
+  const connection = connections.find((c) => c.id === connectionId);
+  // The backend refuses these too (`find_shell_connection`): the `cd` it types is one line.
+  // eslint-disable-next-line no-control-regex
+  const unshellable = /[\u0000-\u001f\u007f-\u009f]/.test(remotePath);
   const browsable = useMemo(
     () => connections.filter((c) => !isForwardConnection(c)),
     [connections],
@@ -160,6 +167,12 @@ export function FilesView() {
         >
           {connected ? label : connecting ? "Connecting…" : ""}
         </span>
+        {/* A disabled button takes no hover or focus: the reason is said beside it. */}
+        {connected && unshellable && (
+          <span className="text-xs text-destructive" data-testid="files-open-shell-refused">
+            No shell here: the folder name holds a control character
+          </span>
+        )}
         <Select value={connectionId ?? ""} onValueChange={(id) => void connect(id)}>
           <SelectTrigger
             size="sm"
@@ -177,6 +190,21 @@ export function FilesView() {
             ))}
           </SelectContent>
         </Select>
+        <Button
+          variant="outline"
+          size="sm"
+          className="shrink-0"
+          disabled={!connected || !remotePath || !connection || unshellable}
+          onClick={() => {
+            if (connection) {
+              void useTerminalsStore.getState().connect(connection, { mode: "tab", remotePath });
+            }
+          }}
+          data-testid="files-open-shell"
+        >
+          <SquareTerminal className="h-4 w-4" aria-hidden="true" />
+          Open shell here
+        </Button>
         <Button
           variant="ghost"
           size="icon"

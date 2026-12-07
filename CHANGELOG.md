@@ -8,6 +8,14 @@ every commit since the release before it.
 
 ### Added
 
+- **Shell integration.** A shell set up with the one line given in
+  docs/terminal-ux.md for bash or zsh reports its folder and its prompts:
+  **Browse files** in a tab's menu then opens at the shell's folder,
+  `Mod+Shift+Up` and `Mod+Shift+Down` jump between prompts, and a command of
+  10 seconds or more that ends off screen marks its tab and the Terminals
+  button. **Open shell here** in the Files view opens a terminal at the
+  folder on screen, with any shell.
+
 - **Highlighted words** in Settings › Terminal: words and phrases such as
   `error` or `permission denied` are coloured wherever they appear in terminal
   output, as whole words and ignoring case, in a colour of the terminal's

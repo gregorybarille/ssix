@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { act, render, screen, fireEvent, within } from "@testing-library/react";
 import { Sidebar } from "@/components/Sidebar";
+import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { useAuthPromptStore } from "@/store/useAuthPromptStore";
 
 describe("Sidebar", () => {
@@ -49,6 +50,20 @@ describe("Sidebar", () => {
       useAuthPromptStore.getState().receive("pane", { kind: "auth_prompt_closed", prompt_id: "p1" }),
     );
     expect(screen.queryByTestId("nav-terminals-waiting")).toBeNull();
+  });
+
+  it("shows from any view that a long command finished, until its tab is seen", () => {
+    useTerminalsStore.setState({
+      tabs: [{ id: "t1", mode: "single", panes: [{ sessionId: "s1", connectionName: "web" }] }],
+      activeTabId: "t1",
+    });
+    render(<Sidebar active="connections" onNavigate={vi.fn()} terminalCount={1} />);
+    expect(screen.queryByTestId("nav-terminals-finished")).toBeNull();
+    act(() => useTerminalsStore.getState().noteCommandFinished("s1"));
+    expect(screen.getByTestId("nav-terminals-finished")).toBeInTheDocument();
+    expect(screen.getByTestId("nav-terminals")).toHaveAccessibleName("Terminals, 1 active, command finished");
+    act(() => useTerminalsStore.getState().clearCommandFinished("t1"));
+    expect(screen.queryByTestId("nav-terminals-finished")).toBeNull();
   });
 
   it("does not show terminal icon when terminalCount is 0", () => {

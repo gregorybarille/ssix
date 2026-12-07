@@ -1,7 +1,7 @@
 # Terminal UX
 
-Find in scrollback, copy and paste, clickable links, broadcast input across a tab's panes,
-highlighted words, a look per connection, and terminals that keep their state while another view is
+Find in scrollback, copy and paste, clickable links, broadcast input across tabs,
+highlighted words, shell integration, a look per connection, and terminals that keep their state while another view is
 on screen. `Mod` is `Cmd` on macOS and `Ctrl` everywhere else.
 
 Everything here is a terminal extension under `src/components/terminal/`,
@@ -213,6 +213,68 @@ work for every kept line marker on each line of a flood; a row scrolled back to
 is searched again. A combining accent counts as part of a word. A word that
 wrapping splits over two rows is not found. A full-screen program (`vim`, `tmux`) runs on
 the other screen buffer, and switching drops the highlights of the one left.
+
+## Shell integration
+
+A shell set up for it tells the terminal its folder and where each prompt and
+command starts and ends, through escape sequences it prints with its prompt
+(OSC 7 for the folder, OSC 133 for the marks). SSIX reads them, and never writes
+to the server's files: add the line for your shell at the end of `~/.bashrc` or
+`~/.zshrc` on the server.
+
+bash (4.4 or later):
+
+```bash
+PS0='\e]133;C\a'; PROMPT_COMMAND='printf "\e]133;D;%s\a\e]7;file://%s%s\a" "$?" "$HOSTNAME" "$PWD"'; PS1="\[\e]133;A\a\]$PS1\[\e]133;B\a\]"
+```
+
+zsh:
+
+```zsh
+precmd() { printf '\e]133;D;%s\a\e]7;file://%s%s\a' "$?" "$HOST" "$PWD" }; preexec() { printf '\e]133;C\a' }; PS1=$'%{\e]133;A\a%}'"$PS1"$'%{\e]133;B\a%}'
+```
+
+Each replaces what the shell had in `PROMPT_COMMAND`, or in `precmd` and
+`preexec`; merge them by hand if you use those already. Fedora's and Ubuntu's
+`vte.sh` reports the folder only in a local VTE terminal, not over SSH, so the
+line is needed there too.
+
+**Inside tmux none of this works**, the **Keep with tmux** login command
+included: tmux does not pass these sequences on, so a shell in tmux reports
+nothing.
+
+With it:
+
+- **Browse files** in a tab's right-click menu opens the Files view at the
+  shell's folder rather than where the connection starts. On a split with the
+  same server twice, it is the first pane's folder. A shell that reported nothing,
+  or whose last report came from another host (`ssh` to another server from it),
+  opens where the connection starts. The folder is read as a `file://` URL: a
+  `%` followed by two hex digits is a character written in `%XX`, so a folder
+  really named `a%20b` opens as `a b` (and fails). A name with a `%` that is not
+  followed by two hex digits is taken whole, as sent.
+- **`Mod+Shift+Up` and `Mod+Shift+Down`** scroll the terminal to the prompt above
+  or below the top of the screen; past the last one, back to the bottom. They act
+  on the focused terminal and do not reach the shell. With no prompt marked yet,
+  or a full-screen program up (`vim`), they go to the program as before. The last
+  200 prompts are kept.
+- **A command that ran 10 seconds or more and ends while its tab is not on
+  screen**, or while another view is, marks its tab with a check, and the
+  Terminals button in the sidebar too. Both go once the tab is on screen. Only
+  inside the app: no system notification. A command whose connection dropped
+  while it ran is not counted: the shell that comes back is a new one.
+
+Without the setup none of this shows, and nothing else changes.
+
+The other way, **Open shell here** in the Files view opens a new terminal tab on
+the server being browsed, at the folder on screen. It works on any shell: SSIX
+types `cd` to that folder before the connection's login command, as for the
+connection's own remote path. A reconnect or a retry goes back to that folder; if the folder is gone by then,
+the `cd` fails and the login command is not run, as with a connection's own remote
+path. A login command that joins a running tmux session lands in that session's
+folder instead. A folder whose name holds a line break or another control
+character cannot be opened this way: the button is off, and the header says why. Spaces at the
+ends of a folder name are dropped, as for the connection's own remote path.
 
 ## A connection's look
 
