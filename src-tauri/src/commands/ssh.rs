@@ -491,9 +491,7 @@ pub fn ssh_attach_output(
     on_output: Channel<InvokeResponseBody>,
 ) -> Result<(), String> {
     let handle = state.sessions.get(&session_id).ok_or("Session not found")?;
-    let output = handle
-        .output()
-        .ok_or("This session's output cannot move")?;
+    let output = handle.output().ok_or("This session's output cannot move")?;
     output.attach(on_output, window.label());
     Ok(())
 }
@@ -735,9 +733,9 @@ mod tests {
 #[cfg(test)]
 mod live {
     use super::*;
-    use crate::ssh::MAIN_WINDOW;
     use crate::auth_prompt;
     use crate::reconnect::is_retryable_connect_error;
+    use crate::ssh::MAIN_WINDOW;
     use crate::storage::test_support::with_isolated_data_dir;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Mutex};

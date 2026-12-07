@@ -2885,7 +2885,10 @@ mod tests {
             control_b.rx.recv().unwrap(),
             SessionMsg::Disconnect
         ));
-        assert!(state.sessions.contains_key("d"), "another window's session stays");
+        assert!(
+            state.sessions.contains_key("d"),
+            "another window's session stays"
+        );
         assert!(control_detached.rx.try_recv().is_err());
 
         // Moved back to the main window, it is the main window's to end.
@@ -2927,7 +2930,12 @@ mod tests {
         assert!(state.sessions.is_empty());
         let (handle, _control) = control_channel().unwrap();
         assert!(state
-            .register("new".to_string(), handle, MAIN_WINDOW, state.page(MAIN_WINDOW))
+            .register(
+                "new".to_string(),
+                handle,
+                MAIN_WINDOW,
+                state.page(MAIN_WINDOW)
+            )
             .is_ok());
         // Another window's reload is not this one's.
         let (handle, _control) = control_channel().unwrap();
