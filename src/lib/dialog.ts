@@ -11,10 +11,7 @@ interface PickFileOptions {
   title?: string;
   /** Initial directory (absolute path). When omitted the OS default is used. */
   defaultPath?: string;
-  /**
-   * File-extension filters. Pass an empty `extensions` array to allow any
-   * file (the implementation maps that to a permissive single filter).
-   */
+  /** File-extension filters, passed to the native dialog as given. */
   filters?: Array<{ name: string; extensions: string[] }>;
 }
 

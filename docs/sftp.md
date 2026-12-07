@@ -46,7 +46,7 @@ From the keyboard, a pane's list works like a file manager's:
 | Action | How | Notes |
 |---|---|---|
 | Select | Click, Ctrl/Cmd-click, Shift-click, or the keyboard (below) | |
-| Upload, download | The pane's button, the row's menu (right-click or Shift+F10), or drag rows onto the other pane | Drop on a folder row to copy into it. Escape cancels a drag. With the server's pane alone, **Download to…** and **Upload…** ask where on this computer |
+| Upload, download | The pane's button, the row's menu (right-click or Shift+F10), or drag rows onto the other pane | Drop on a folder row to copy into it. Escape cancels a drag. With the server's pane alone, **Download to…**, **Upload…** and **Upload folder…** ask where on this computer |
 | Upload from the desktop | Drop files on the server's pane | |
 | New folder, rename | Pane toolbar or row menu | A name is taken as typed, spaces at its ends included; a blank one is refused. On Windows, the local pane also refuses what Windows cannot store (`\ : * ? " < > |`, a name ending in a dot or space, `CON`, `nul.txt`). A new folder goes in the folder the dialog names, the one shown when it opened. A name left unchanged renames nothing |
 | Permissions | Pane toolbar or row menu | Three or four octal digits, with a preview. Not available on symlinks, or on systems with no permission bits |

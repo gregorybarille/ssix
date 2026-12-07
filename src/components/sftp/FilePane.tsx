@@ -413,13 +413,18 @@ export function FilePane({ side, title, subtitle, placeholder, alone = false }: 
   );
   const single = chosen.length === 1 ? chosen[0] : null;
   const canCopy = connected && (alone || otherPath !== "") && chosen.length > 0;
+  /** Still the server the picker was opened for; none (connection lost) still copies by id. */
+  const sameServer = (server: string | null) => {
+    const now = useSftpStore.getState().connectionId;
+    return now === server || now === null;
+  };
   /** Copy rows to the other side: alone, to a folder of this computer the user picks. */
   const copy = async (targets: FileEntry[]) => {
     if (!alone) return transfer(side, targets);
     const server = useSftpStore.getState().connectionId;
     const [dir] = await pickPaths({ directory: true, title: "Download to", defaultPath: otherPath || undefined });
     // The paths picked belong to that server: another one opened meanwhile must not get them.
-    if (dir && useSftpStore.getState().connectionId === server) await transfer(side, targets, dir);
+    if (dir && sameServer(server)) await transfer(side, targets, dir);
   };
   /** Send files (or a folder) of this computer, picked by the user, into a server folder. */
   const uploadInto = async (dir: string, folder: boolean) => {
@@ -430,7 +435,7 @@ export function FilePane({ side, title, subtitle, placeholder, alone = false }: 
       title: folder ? "Upload a folder" : "Upload files",
       defaultPath: otherPath || undefined,
     });
-    if (paths.length > 0 && useSftpStore.getState().connectionId === server) {
+    if (paths.length > 0 && sameServer(server)) {
       await uploadPaths(paths, dir);
     }
   };

@@ -1970,5 +1970,7 @@ describe("a server's files alone", () => {
     const menu = within(await screen.findByRole("menu"));
     expect(menu.getByRole("menuitem", { name: "Download" })).toBeInTheDocument();
     expect(menu.queryByRole("menuitem", { name: "Upload files here…" })).toBeNull();
+    expect(screen.queryByTestId("files-upload-here")).toBeNull();
+    expect(screen.queryByTestId("files-upload-folder-here")).toBeNull();
   });
 });
