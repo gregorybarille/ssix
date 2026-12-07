@@ -137,8 +137,10 @@ choice of whether to reconnect and how many times is read when the session
 drops.
 
 The new shell is a **new login**: nothing that ran in the old one comes back,
-and the connection's remote path and login command run again. Use `tmux` or
-`screen` on the server to keep programs across a drop.
+and the connection's remote path and login command run again. To keep
+programs across a drop, run them in `tmux` or `screen` on the server: **Keep
+with tmux** beside the connection's Login Command fills in
+`tmux new-session -A -s ssix`, so each reconnect joins the session it left.
 
 **Keystrokes typed while disconnected are discarded**, because replaying them
 into a new shell could run something you no longer want. The terminal is reset

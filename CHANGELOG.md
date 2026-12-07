@@ -8,6 +8,9 @@ every commit since the release before it.
 
 ### Added
 
+- **Keep with tmux**, beside a connection's Login Command, fills in
+  `tmux new-session -A -s ssix`: programs run in the server's tmux session,
+  and a reconnect joins it again, so they survive a dropped connection.
 - **Saved passwords and keys are encrypted.** `secrets.json` is sealed with
   AES-256-GCM, under a key kept in the system keychain on Linux and Windows,
   or a master password asked once per start on macOS (and anywhere you choose

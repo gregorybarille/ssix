@@ -14,3 +14,6 @@ export function detectPlatform(): Platform {
  * running there). `-e` runs `nc` directly, without a WSL shell.
  */
 export const WSL_PROXY_COMMAND = "wsl.exe -e nc %h %p";
+
+/** Starts the server's tmux session `ssix`, or re-attaches it after a reconnect. */
+export const TMUX_LOGIN_COMMAND = "tmux new-session -A -s ssix";

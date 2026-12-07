@@ -8,8 +8,9 @@ FROM alpine:3.21
 # (libssh2 reports the channel write as success even though the file
 # is silently discarded; sftp.stat returns "no such file"). bash is not
 # the login shell: it is there for tests needing a shell that honours
-# bracketed paste, which BusyBox ash does not.
-RUN apk add --no-cache openssh-server openssh-sftp-server openssh bash && \
+# bracketed paste, which BusyBox ash does not. tmux is there for the
+# connection form's "Keep with tmux" preset.
+RUN apk add --no-cache openssh-server openssh-sftp-server openssh bash tmux && \
     ssh-keygen -A && \
     echo "PermitRootLogin no" >> /etc/ssh/sshd_config && \
     echo "PasswordAuthentication yes" >> /etc/ssh/sshd_config && \
