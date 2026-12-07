@@ -29,8 +29,8 @@ const write = (text: string) => new Promise<void>((done) => term!.write(text, do
 beforeEach(() => {
   useTerminalsStore.setState({
     tabs: [
-      { id: "t1", mode: "single", panes: [{ sessionId: "s1", connectionName: "web" }] },
-      { id: "t2", mode: "single", panes: [{ sessionId: "other", connectionName: "db" }] },
+      { id: "t1", panes: [{ sessionId: "s1", connectionName: "web" }] },
+      { id: "t2", panes: [{ sessionId: "other", connectionName: "db" }] },
     ],
     activeTabId: "t1",
   });

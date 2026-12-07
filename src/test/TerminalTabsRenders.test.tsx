@@ -17,7 +17,6 @@ vi.mock("react-resizable-panels", () => ({
 
 const TABS: TerminalTab[] = Array.from({ length: 10 }, (_, i) => ({
   id: `t${i}`,
-  mode: "single",
   panes: [{ sessionId: `s${i}`, connectionName: `host-${i}` }],
 }));
 

@@ -17,7 +17,7 @@ const input = { name: "disk", command: "df -h", tags: [] };
 const store = () => useSnippetsStore.getState();
 
 const oneTab = {
-  tabs: [{ id: "t1", mode: "single" as const, panes: [{ sessionId: "s", connectionName: "c" }] }],
+  tabs: [{ id: "t1", panes: [{ sessionId: "s", connectionName: "c" }] }],
   activeTabId: "t1",
 };
 
