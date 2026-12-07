@@ -140,7 +140,7 @@ describe("more panes in a tab", () => {
     expect(near(boxB.left, boxA.right)).toBe(true);
     expect(near(boxB.top, boxA.top) && near(boxB.bottom, boxC.bottom)).toBe(true);
 
-    // From c: down leaves the key to the shell, up is a, right is b.
+    // From c: down has no pane, so the keyboard stays; up is a, right is b.
     await waitForFocus(c);
     await browser.keys(["Control", "Alt", "ArrowDown"]);
     await browser.pause(300);
@@ -249,5 +249,30 @@ describe("more panes in a tab", () => {
       return !!hit && retry.contains(hit);
     }, sel.failedTerminalRetry);
     expect(reachable).toBe(true);
+  });
+
+  it("keeps a failed pane's buttons whole in a narrow pane", async () => {
+    await connectToConnection(CONN_REFUSED);
+    await (await browser.$(sel.failedTerminal)).waitForDisplayed({ timeout: 30_000 });
+    for (let n = 2; n <= 8; n++) await split(sel.terminalNewSplitRight);
+    const buttons = await browser.execute((selector: string) => {
+      const failed = document.querySelector<HTMLElement>(selector)!;
+      const pane = failed.closest<HTMLElement>('[data-testid="terminal-pane"]')!.getBoundingClientRect();
+      return [...failed.querySelectorAll<HTMLButtonElement>("button")].map((button) => {
+        const box = button.getBoundingClientRect();
+        // Its left edge, or the pane's when the pane cuts it, is the button.
+        const x = Math.max(box.left, pane.left) + 2;
+        const hit = document.elementFromPoint(x, box.top + box.height / 2);
+        // The focus ring (3px) is not cut off below by the box that scrolls.
+        let scroller = button.parentElement;
+        while (scroller && scroller !== failed && getComputedStyle(scroller).overflowY === "visible") {
+          scroller = scroller.parentElement;
+        }
+        const clipBottom = scroller && scroller !== failed ? scroller.getBoundingClientRect().bottom : Infinity;
+        return { name: button.textContent, reached: !!hit && button.contains(hit), ring: box.bottom + 3 <= clipBottom };
+      });
+    }, sel.failedTerminal);
+    expect(buttons.length).toBeGreaterThan(1);
+    for (const button of buttons) expect(button).toEqual({ name: button.name, reached: true, ring: true });
   });
 });

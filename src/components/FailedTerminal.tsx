@@ -71,8 +71,10 @@ export function FailedTerminal({
       data-reconnect-attempt={waiting?.attempt}
     >
       <div
-        // Scrolls in a pane too short for it, as the login prompt does.
-        className={`flex flex-col items-center max-w-md max-h-full overflow-y-auto w-full mx-6 text-center ${reconnect ? "gap-2" : "gap-4"}`}
+        // Scrolls in a pane too short for it, as the login prompt does; never
+        // narrower than its widest button, which scrolling would otherwise allow;
+        // the padding keeps the buttons' focus ring inside what it clips.
+        className={`flex flex-col items-center max-w-md max-h-full overflow-y-auto min-w-min p-1 w-full mx-6 text-center ${reconnect ? "gap-2" : "gap-4"}`}
       >
         <AlertCircle
           aria-hidden="true"

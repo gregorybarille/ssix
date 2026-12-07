@@ -179,10 +179,14 @@ const TabBody = React.memo(function TabBody({
   React.useLayoutEffect(place, [place, tab.layout, tab.panes.length, isActiveTab, hidden]);
 
   const layout = layoutOf(tab);
-  // The last pane with a terminal to type in; the last pane when none has one.
+  // The last pane with a shell to type in; else the last with a terminal at
+  // all (an ended shell still scrolls and copies); else the last pane.
+  const newestFirst = [...tab.panes].reverse();
+  const hasTerminal = (p: TerminalSession) => !!p.reconnect || !(p.error || p.retrying);
   const heir = (
-    [...tab.panes].reverse().find((p) => !p.ended && (p.reconnect || !(p.error || p.retrying))) ??
-    tab.panes[tab.panes.length - 1]
+    newestFirst.find((p) => !p.ended && hasTerminal(p)) ??
+    newestFirst.find(hasTerminal) ??
+    newestFirst[0]
   )?.sessionId;
   return (
     <div

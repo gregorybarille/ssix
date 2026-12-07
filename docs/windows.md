@@ -63,7 +63,8 @@ Spec `29-windows` covers both; L2a is built, L2b is the next step.
   one showing a login prompt, the keyboard moves with `Tab` as usual.
 - The sizes dragged with a divider are not saved. A pane split in place keeps
   the sizes around it; a split that gains a pane beside an existing one, or
-  loses one, shares its room out again.
+  loses one, shares its room out again, and so does the split around it when
+  the pane closed was the first of a nested split.
 
 ## L2b: detached windows (next pull request)
 

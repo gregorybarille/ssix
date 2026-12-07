@@ -139,6 +139,17 @@ describe("the keyboard when a split closes", () => {
     expect(focusB).toHaveBeenCalledOnce();
   });
 
+  it("goes to an ended shell rather than to a pane with no terminal", () => {
+    // "a" is registered by beforeEach; "b" is still connecting.
+    const ended: TerminalSession = { sessionId: "a", connectionName: "a", ended: true };
+    const connecting: TerminalSession = { sessionId: "b", connectionName: "b", retrying: true };
+    const view = render(
+      <TerminalTabs {...callbacks} tabs={[{ id: "t1", panes: [ended, connecting, live("c")] }]} activeTabId="t1" />,
+    );
+    view.rerender(<TerminalTabs {...callbacks} tabs={[{ id: "t1", panes: [ended, connecting] }]} activeTabId="t1" />);
+    expect(focus).toHaveBeenCalledOnce();
+  });
+
   it("does not move for a tab that was alone from the start", () => {
     render(element(tab("a")));
     expect(focus).not.toHaveBeenCalled();
