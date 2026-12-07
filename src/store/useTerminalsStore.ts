@@ -8,6 +8,7 @@ import {
   adoptOutput,
   createOutputChannel,
   disposeOutput,
+  handOverOutput,
   registerOutputSink,
 } from "@/lib/terminalOutput";
 import {
@@ -444,7 +445,7 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
       const tab = tabs.find((t) => t.panes.some((p) => p.sessionId === sessionId));
       if (!tab) return;
       dropPane(sessionId, tab.panes.length === 1 ? tab.id : null, activeTabId);
-      disposeOutput(sessionId);
+      handOverOutput(sessionId);
     },
 
     adoptTab: async (moved) => {

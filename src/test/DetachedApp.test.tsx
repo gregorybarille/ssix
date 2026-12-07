@@ -59,4 +59,11 @@ describe("a detached window", () => {
     act(() => useTerminalsStore.setState({ tabs: [], activeTabId: null }));
     await waitFor(() => expect(windowMocks.destroy).toHaveBeenCalledTimes(1));
   });
+
+  it("keeps right-click from the browser's menu, whose Reload would end the window's sessions", async () => {
+    render(<DetachedApp />);
+    const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    document.body.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+  });
 });

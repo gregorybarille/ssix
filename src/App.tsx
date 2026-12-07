@@ -16,6 +16,7 @@ import { ClosePaneConfirm } from "./components/ClosePaneConfirm";
 import { useTerminalCloseRequests } from "./hooks/useTerminalCloseRequests";
 import { EDIT_CONNECTION_EVENT, moveTab, receiveMovedTabs } from "./lib/windowMove";
 import { useLatestCallback } from "./hooks/useLatestCallback";
+import { useRightClickPaste } from "./hooks/useRightClickPaste";
 import { ViewFallback } from "./components/ViewFallback";
 import { useConnectionsStore } from "./store/useConnectionsStore";
 import { useCredentialsStore } from "./store/useCredentialsStore";
@@ -176,30 +177,7 @@ function App() {
 
   useGitSyncStatusRefresh();
 
-  // Right click pastes in a terminal, and everywhere else that has no menu of
-  // its own does nothing rather than show the browser's.
-  useEffect(() => {
-    const handler = (e: MouseEvent) => {
-      const target = e.target as Element;
-      if (target.closest("input, textarea, [contenteditable]")) return;
-      e.preventDefault();
-      if (target.closest(".xterm-screen, .xterm-rows")) {
-        const sessionId = target.closest<HTMLElement>("[data-session-id]")?.dataset.sessionId;
-        navigator.clipboard
-          .readText()
-          .then((text) => {
-            if (text) {
-              window.dispatchEvent(
-                new CustomEvent("ssix:terminal-paste", { detail: { text, sessionId } }),
-              );
-            }
-          })
-          .catch(() => {});
-      }
-    };
-    document.addEventListener("contextmenu", handler);
-    return () => document.removeEventListener("contextmenu", handler);
-  }, []);
+  useRightClickPaste();
 
   /* ---------------------------- Submit handlers ---------------------------- */
 

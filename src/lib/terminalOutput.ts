@@ -209,6 +209,17 @@ export class OutputSink {
     this.ack(this.writing);
     this.writing = 0;
   }
+
+  /**
+   * The session's output went to another window: acknowledge everything owed
+   * now, lump or not. Left owed, each move would keep the backend nearer its
+   * pause, until the shell stops for good.
+   */
+  handOver(): void {
+    this.detach();
+    if (this.sendAck && this.ackable > 0) this.sendAck(this.ackable);
+    this.ackable = 0;
+  }
 }
 
 const sinks = new Map<string, OutputSink>();
@@ -359,6 +370,12 @@ export function outputMoved(sessionId: string): Promise<void> {
     const sink = sinks.get(sessionId);
     if (sink) sink.onMoved(resolve);
   });
+}
+
+/** A session moved to another window: settle what this one owes it, and forget its sink. */
+export function handOverOutput(sessionId: string): void {
+  sinks.get(sessionId)?.handOver();
+  sinks.delete(sessionId);
 }
 
 /** Forget a session's sink once the session is closed. */

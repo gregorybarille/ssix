@@ -20,12 +20,19 @@ static NEXT: AtomicU64 = AtomicU64::new(1);
 #[tauri::command]
 pub async fn open_detached_window(app: tauri::AppHandle) -> Result<String, String> {
     let label = format!("{DETACHED_PREFIX}{}", NEXT.fetch_add(1, Ordering::SeqCst));
-    WebviewWindowBuilder::new(&app, &label, WebviewUrl::App("index.html".into()))
+    let builder = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App("index.html".into()))
         .title("SSIX")
         .inner_size(1000.0, 700.0)
-        .min_inner_size(480.0, 320.0)
-        // As the main window: Linux draws its own title bar (`tauri.linux.conf.json`).
-        .decorations(!cfg!(target_os = "linux"))
+        .min_inner_size(480.0, 320.0);
+    // As the main window (`tauri.<os>.conf.json`): the page draws the title bar,
+    // with the window's buttons on Linux and Windows, under the traffic lights on macOS.
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .title_bar_style(tauri::TitleBarStyle::Overlay)
+        .hidden_title(true);
+    #[cfg(not(target_os = "macos"))]
+    let builder = builder.decorations(false);
+    builder
         .build()
         .map_err(|e| format!("Could not open a window: {e}"))?;
     Ok(label)

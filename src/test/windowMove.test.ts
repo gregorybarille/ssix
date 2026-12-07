@@ -34,7 +34,11 @@ vi.mock("@tauri-apps/api/event", () => ({
     bus.answer(to, event, payload);
   }),
 }));
+const destroyed = vi.hoisted(() => [] as string[]);
 vi.mock("@tauri-apps/api/webviewWindow", () => ({
+  WebviewWindow: {
+    getByLabel: async (label: string) => ({ destroy: async () => void destroyed.push(label) }),
+  },
   getCurrentWebviewWindow: () => ({
     listen: async (event: string, handler: Handler) => {
       bus.here.set(event, handler);
@@ -82,6 +86,7 @@ beforeEach(() => {
   bus.here.clear();
   bus.sent.length = 0;
   bus.answer = () => {};
+  destroyed.length = 0;
   vi.mocked(invoke).mockReset();
   useTerminalsStore.setState({ tabs: [], activeTabId: null });
 });
@@ -135,6 +140,44 @@ describe("moving a tab to another window", () => {
     disposeOutput("b");
   });
 
+  it("moves a tab once at a time: a second move while the first waits does nothing", async () => {
+    const sink = shown("d1");
+    useTerminalsStore.setState({ tabs: [{ id: "t5", panes: [live("d1")] }], activeTabId: "t5" });
+    let answer: () => void = () => {};
+    bus.answer = (_to, event, payload) => {
+      if (event !== "ssix:tab:adopt") return;
+      answer = () => {
+        deliverChannelMessage(sink, { kind: "moved" });
+        hear(bus.here, "ssix:tab:adopted", { moveId: (payload as { moveId: string }).moveId, sessionIds: ["d1"] });
+      };
+    };
+    const first = moveTab("t5", "main");
+    await vi.waitFor(() => expect(bus.sent).toHaveLength(1));
+    expect(tabMovable(useTerminalsStore.getState().tabs[0])).toBe(false);
+    await moveTab("t5", "main");
+    expect(bus.sent).toHaveLength(1);
+    answer();
+    await first;
+    expect(useTerminalsStore.getState().tabs).toEqual([]);
+    unregisterTerminal("d1");
+  });
+
+  it("closes a window it opened when the window takes none of the tab", async () => {
+    shown("e1");
+    useTerminalsStore.setState({ tabs: [{ id: "t6", panes: [live("e1")] }], activeTabId: "t6" });
+    vi.mocked(invoke).mockImplementation(async (cmd: string) => {
+      if (cmd !== "open_detached_window") return undefined;
+      setTimeout(() => hear(bus.global, "ssix:window:ready", { label: "detached-8" }), 5);
+      return "detached-8";
+    });
+    targetTakes([], {});
+    await expect(moveTab("t6", "new")).rejects.toThrow("took none");
+    expect(destroyed).toEqual(["detached-8"]);
+    expect(useTerminalsStore.getState().tabs[0].panes[0].sessionId).toBe("e1");
+    unregisterTerminal("e1");
+    disposeOutput("e1");
+  });
+
   it("moves only tabs whose panes are all live shells", async () => {
     expect(tabMovable({ id: "t", panes: [live("x")] })).toBe(true);
     expect(tabMovable({ id: "t", panes: [live("x"), { ...live("y"), error: "refused" }] })).toBe(false);
@@ -165,5 +208,32 @@ describe("taking a tab moved here", () => {
     expect(got).toEqual(["old screen"]);
     stop();
     disposeOutput("s9");
+  });
+
+  it("waits for a session moved back again, however soon, for its new scrollback", async () => {
+    vi.mocked(invoke).mockResolvedValue(undefined);
+    const stop = await receiveMovedTabs();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const adopt = async (moveId: string) => {
+        hear(bus.here, "ssix:tab:adopt", { moveId, from: "detached-1", panes: [live("s5")] });
+        await vi.advanceTimersByTimeAsync(0);
+      };
+      await adopt("detached-1:1");
+      hear(bus.here, "ssix:tab:scrollback", { sessionId: "s5", data: "first" });
+      // Moved out and back within the first wait's 10 seconds.
+      useTerminalsStore.getState().releasePane("s5");
+      await vi.advanceTimersByTimeAsync(5_000);
+      await adopt("detached-1:2");
+      const got: string[] = [];
+      attachOutput("s5", { write: (chunk) => got.push(new TextDecoder().decode(chunk)), onEvent: () => {} });
+      await vi.advanceTimersByTimeAsync(6_000);
+      hear(bus.here, "ssix:tab:scrollback", { sessionId: "s5", data: "second" });
+      expect(got).toEqual(["second"]);
+    } finally {
+      vi.useRealTimers();
+      stop();
+      disposeOutput("s5");
+    }
   });
 });

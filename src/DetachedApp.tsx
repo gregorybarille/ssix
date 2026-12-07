@@ -5,6 +5,7 @@ import { CloseWindowGuard } from "./components/CloseWindowGuard";
 import { ClosePaneConfirm } from "./components/ClosePaneConfirm";
 import { useApplySettings } from "./hooks/useApplySettings";
 import { useCopyOnSelect } from "./hooks/useCopyOnSelect";
+import { useRightClickPaste } from "./hooks/useRightClickPaste";
 import { FIND_COMBO, TABLE_SHORTCUTS, useGlobalShortcuts } from "./hooks/useGlobalShortcuts";
 import { useTerminalCloseRequests } from "./hooks/useTerminalCloseRequests";
 import { useSettingsStore } from "./store/useSettingsStore";
@@ -35,6 +36,7 @@ export function DetachedApp() {
 
   useApplySettings(settings);
   useCopyOnSelect();
+  useRightClickPaste();
 
   useEffect(() => {
     void useSettingsStore.getState().fetchSettings();

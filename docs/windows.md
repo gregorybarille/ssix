@@ -76,13 +76,15 @@ Spec `29-windows` covers both; both are built.
   connected, and the scrollback, the screen and the terminal's modes move with
   them (a program like `vim` or `top` keeps running).
 - Only a tab whose panes all show a live shell moves: the item is greyed out
-  while a pane connects, failed, reconnects, ended or asks a login question.
+  while a pane connects, failed, reconnects, ended or asks a login question,
+  and while the tab is already on its way. A new window that ends up with none
+  of the tab is closed again.
 - A detached window has the title bar and the terminal tabs, with no sidebar,
   no Settings and no **+** menu: it opens no connections. Its tab menu has no
   **Browse files** (the Files view is in the main window), and **Edit** on a
   failed pane opens the form in the main window.
-- Broadcast, find, highlighted words, the `Mod+1`…`Mod+9` tab keys, `Mod+W`
-  and `Mod+Alt+Arrow` work in each window for its own tabs. Settings saved in
+- Broadcast, find, highlighted words, right-click paste, the `Mod+1`…`Mod+9`
+  tab keys, `Mod+W` and `Mod+Alt+Arrow` work in each window for its own tabs. Settings saved in
   the main window change the look of every window.
 - Closing a detached window asks, as closing its tabs does, and ends its
   sessions. Closing the main window ends the app: its question counts the
@@ -108,7 +110,9 @@ Spec `29-windows` covers both; both are built.
   (`ssix:tab:adopted`). For each, once `moved` has arrived, the source lets its
   terminal finish parsing, serializes it with `@xterm/addon-serialize` and
   sends the text (`ssix:tab:scrollback`); the target writes it first, then the
-  held output. A pane the target could not take stays where it was. A new
+  held output. The source acknowledges every byte its terminal took before it
+  forgets the session (`handOverOutput`): left owed, each move would bring the
+  backend's output pause nearer until the shell stopped for good. A pane the target could not take stays where it was. A new
   window is opened by `open_detached_window` (label `detached-N`) and says when
   its page can take a tab (`ssix:window:ready`).
 - `main.tsx` shows `DetachedApp` in a window whose label is not `main`. Each

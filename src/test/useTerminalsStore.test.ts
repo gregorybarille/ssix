@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@/lib/tauri";
-import { deliverChannelMessage, hasOutputSink, OutputSink } from "@/lib/terminalOutput";
+import {
+  attachOutput,
+  deliverChannelMessage,
+  hasOutputSink,
+  OutputSink,
+  registerOutputSink,
+} from "@/lib/terminalOutput";
 import { MAX_PANES } from "@/lib/paneLayout";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import type { Connection } from "@/types";
@@ -389,6 +395,24 @@ describe("tabs moved between windows", () => {
     expect(useTerminalsStore.getState().tabs.map((t) => t.id)).toEqual(["t2"]);
     expect(useTerminalsStore.getState().activeTabId).toBe("t2");
     expect(calls("ssh_disconnect")).toEqual([]);
+  });
+
+  it("acknowledges every byte the moved pane's terminal took, so the shell never waits for it", async () => {
+    invokeMock.mockReset();
+    invokeMock.mockResolvedValue(undefined);
+    const sink = new OutputSink();
+    registerOutputSink("s1", sink);
+    // Parsed at once, but under one lump of acknowledgements: still owed.
+    attachOutput("s1", { write: (_chunk, done) => done?.(), onEvent: () => {} });
+    sink.push(new Uint8Array(200 * 1024));
+    // A chunk the terminal still had when it went is owed too.
+    attachOutput("s1", { write: () => {}, onEvent: () => {} });
+    sink.push(new Uint8Array(4 * 1024));
+    useTerminalsStore.setState({ tabs: [{ id: "t1", panes: [live("s1")] }], activeTabId: "t1" });
+    useTerminalsStore.getState().releasePane("s1");
+    const acked = calls("ssh_output_ack").reduce((sum, [, args]) => sum + (args as { bytes: number }).bytes, 0);
+    expect(acked).toBe(204 * 1024);
+    expect(hasOutputSink("s1")).toBe(false);
   });
 
   it("takes a moved tab's sessions over, leaving out one that could not be attached", async () => {

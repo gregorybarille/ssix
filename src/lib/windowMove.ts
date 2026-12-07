@@ -41,9 +41,15 @@ interface AdoptMessage extends MovedTabPanes {
   from: string;
 }
 
-/** Only live shells move: a pane connecting, failed, reconnecting or asking a question would lose its state. */
+/** Tabs on their way out: a second move would give the same sessions to two windows. */
+const moving = new Set<string>();
+
+/**
+ * Only live shells move: a pane connecting, failed, reconnecting or asking a
+ * question would lose its state. Nor does a tab already moving.
+ */
 export function tabMovable(tab: TerminalTab): boolean {
-  return tab.panes.length > 0 && tab.panes.every(isLiveShell);
+  return !moving.has(tab.id) && tab.panes.length > 0 && tab.panes.every(isLiveShell);
 }
 
 /** Resolves when `wait` resolves, or rejects with `message` after `ms`. */
@@ -88,6 +94,27 @@ let moveSeq = 0;
 export async function moveTab(tabId: string, target: string | "new"): Promise<void> {
   const tab = useTerminalsStore.getState().tabs.find((t) => t.id === tabId);
   if (!tab || !tabMovable(tab)) return;
+  moving.add(tabId);
+  let opened: string | null = null;
+  try {
+    await handOver(tab, target, (label) => (opened = label));
+  } catch (err) {
+    // A window opened for the tab and left without it would stay empty.
+    if (opened) {
+      const { WebviewWindow } = await import("@tauri-apps/api/webviewWindow");
+      await (await WebviewWindow.getByLabel(opened))?.destroy().catch(() => {});
+    }
+    throw err;
+  } finally {
+    moving.delete(tabId);
+  }
+}
+
+async function handOver(
+  tab: TerminalTab,
+  target: string | "new",
+  onOpened: (label: string) => void,
+): Promise<void> {
   const { emitTo, listen } = await import("@tauri-apps/api/event");
   const { getCurrentWebviewWindow } = await import("@tauri-apps/api/webviewWindow");
   const from = windowLabel();
@@ -104,6 +131,7 @@ export async function moveTab(tabId: string, target: string | "new"): Promise<vo
     });
     try {
       to = await invoke<string>("open_detached_window");
+      onOpened(to);
       await within(
         new Promise<void>((resolve) => {
           heard = () => ready.has(to) && resolve();
@@ -137,6 +165,7 @@ export async function moveTab(tabId: string, target: string | "new"): Promise<vo
   } finally {
     offAdopted();
   }
+  if (sessionIds.length === 0) throw new Error("The window took none of the tab's panes");
 
   for (const sessionId of sessionIds) {
     let data = "";
@@ -160,20 +189,39 @@ export async function receiveMovedTabs(): Promise<() => void> {
   const { getCurrentWebviewWindow } = await import("@tauri-apps/api/webviewWindow");
   const here = getCurrentWebviewWindow();
   const encoder = new TextEncoder();
+  // One per session waiting for its scrollback: an earlier move's must not end a later wait.
+  const waits = new Map<string, ReturnType<typeof setTimeout>>();
+  const stopWaiting = (id: string) => {
+    clearTimeout(waits.get(id));
+    waits.delete(id);
+  };
   const offAdopt = await here.listen<AdoptMessage>(EVENTS.adopt, async ({ payload }) => {
     const sessionIds = await useTerminalsStore.getState().adoptTab(payload);
     // A scrollback that never comes must not keep its terminal waiting.
-    for (const id of sessionIds) setTimeout(() => releaseOutput(id), SCROLLBACK_MS);
+    for (const id of sessionIds) {
+      stopWaiting(id);
+      waits.set(
+        id,
+        setTimeout(() => {
+          waits.delete(id);
+          releaseOutput(id);
+        }, SCROLLBACK_MS),
+      );
+    }
     await emitTo(payload.from, EVENTS.adopted, { moveId: payload.moveId, sessionIds });
     if (sessionIds.length > 0) void here.setFocus().catch(() => {});
   });
   const offScrollback = await here.listen<{ sessionId: string; data: string }>(
     EVENTS.scrollback,
-    ({ payload }) => releaseOutput(payload.sessionId, encoder.encode(payload.data)),
+    ({ payload }) => {
+      stopWaiting(payload.sessionId);
+      releaseOutput(payload.sessionId, encoder.encode(payload.data));
+    },
   );
   return () => {
     offAdopt();
     offScrollback();
+    for (const id of [...waits.keys()]) stopWaiting(id);
   };
 }
 
