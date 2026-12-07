@@ -433,6 +433,10 @@ export const sel = {
   terminalTabCommandFinished: '[data-testid="terminal-tab-command-finished"]',
   filesPane: (side: "local" | "remote") => `[data-testid="files-pane-${side}"]`,
   filesPath: (side: "local" | "remote") => `[data-testid="files-path-${side}"]`,
+  /** Shows or hides the Local pane; Browse files opens the server's pane alone. */
+  filesShowLocal: '[data-testid="files-show-local"]',
+  /** The server pane's Upload… button, shown when it is alone. */
+  filesUploadHere: '[data-testid="files-upload-here"]',
   /** The parent folder's row, at the top of the list. */
   filesUp: (side: "local" | "remote") => `[data-testid="files-up-${side}"]`,
   /** Under the pane's title: where its files are (`user@host:port` for the server). */

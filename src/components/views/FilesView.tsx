@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { FolderOpen, Square, SquareTerminal } from "lucide-react";
+import { FolderOpen, PanelLeft, Square, SquareTerminal } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { Button } from "../ui/button";
 import { EmptyState } from "../ui/EmptyState";
 import { ErrorBanner } from "../ui/error-banner";
@@ -86,6 +87,8 @@ export function FilesView() {
   const {
     connectionId,
     label,
+    remoteOnly,
+    setRemoteOnly,
     connected,
     connecting,
     connectError,
@@ -103,6 +106,8 @@ export function FilesView() {
     useShallow((s) => ({
       connectionId: s.connectionId,
       label: s.label,
+      remoteOnly: s.remoteOnly,
+      setRemoteOnly: s.setRemoteOnly,
       connected: s.sessionId !== null,
       connecting: s.connecting,
       connectError: s.connectError,
@@ -173,6 +178,17 @@ export function FilesView() {
             No shell here: the folder name holds a control character
           </span>
         )}
+        <Button
+          variant="ghost"
+          size="sm"
+          className="shrink-0 gap-1"
+          aria-pressed={!remoteOnly}
+          onClick={() => setRemoteOnly(!remoteOnly)}
+          data-testid="files-show-local"
+        >
+          <PanelLeft className="h-4 w-4" aria-hidden="true" />
+          Local
+        </Button>
         <Select value={connectionId ?? ""} onValueChange={(id) => void connect(id)}>
           <SelectTrigger
             size="sm"
@@ -238,10 +254,11 @@ export function FilesView() {
           onDismiss={dismissChangeError}
         />
       )}
-      <div className="grid min-h-0 flex-1 grid-cols-2 gap-3 p-3">
-        <FilePane side="local" title="Local" />
+      <div className={cn("grid min-h-0 flex-1 gap-3 p-3", remoteOnly ? "grid-cols-1" : "grid-cols-2")}>
+        {!remoteOnly && <FilePane side="local" title="Local" />}
         <FilePane
           side="remote"
+          alone={remoteOnly}
           title="Remote"
           subtitle={connected ? (label ?? undefined) : undefined}
           placeholder={placeholder}

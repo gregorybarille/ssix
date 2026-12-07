@@ -8,6 +8,14 @@ row's ⋯ menu, or right-click a terminal tab and choose **Browse files** to see
 you are logged in to. Local forwards have no shell or files of their own, so they
 are not offered.
 
+**Browse files** shows the server's pane alone, full width. Its row menu then
+offers **Download to…**, which asks for a folder on this computer, and on a
+folder **Upload files here…** and **Upload a folder here…**, which ask for what
+to send; the toolbar's **Upload…** sends files into the folder shown. The
+**Local** button in the header brings this computer's pane back (or hides it
+again). Leaving the view ends this: from the sidebar, both panes show. Files
+dropped from the desktop still go up either way.
+
 ## What you can do
 
 Each pane lists one folder, with its path under the pane's name. Type a path and

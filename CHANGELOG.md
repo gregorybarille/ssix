@@ -92,6 +92,12 @@ every commit since the release before it.
 
 ### Changed
 
+- **Browse files shows the server alone.** Opened from a connection or a
+  terminal tab, the Files view shows only the server's pane, with **Download
+  to…** and **Upload files here…** (or a folder) in its menus, which ask where
+  on this computer. The **Local** button brings both panes back; from the
+  sidebar both show as before.
+
 - **Forwards open to the network are marked where they are listed.** A forward
   saved on an address other machines can reach, such as `0.0.0.0`, is marked
   **open to the network** on its row in Connections and in Port

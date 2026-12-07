@@ -40,3 +40,25 @@ export async function pickFile(options: PickFileOptions = {}): Promise<string | 
     return null;
   }
 }
+
+/**
+ * Pick folders (`directory`) or files on this computer, several when
+ * `multiple`. An empty list when the user cancels or there is no dialog.
+ */
+export async function pickPaths(
+  options: { title?: string; defaultPath?: string; directory?: boolean; multiple?: boolean } = {},
+): Promise<string[]> {
+  try {
+    const dialog = await import("@tauri-apps/plugin-dialog");
+    const result = await dialog.open({
+      multiple: options.multiple ?? false,
+      directory: options.directory ?? false,
+      title: options.title,
+      defaultPath: options.defaultPath,
+    });
+    if (Array.isArray(result)) return result.filter((path) => typeof path === "string");
+    return typeof result === "string" ? [result] : [];
+  } catch {
+    return [];
+  }
+}

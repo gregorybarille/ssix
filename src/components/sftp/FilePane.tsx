@@ -13,6 +13,7 @@ import { useShallow } from "zustand/react/shallow";
 import {
   ArrowDown,
   ArrowUp,
+  FolderUp,
   Sigma,
   CornerLeftUp,
   Eye,
@@ -48,6 +49,7 @@ import {
   opensAsFolder,
 } from "@/lib/sftp";
 import { errorMessage } from "@/lib/errors";
+import { pickPaths } from "@/lib/dialog";
 import { log as appLog } from "@/lib/log";
 import { cn } from "@/lib/utils";
 import { useSettingsStore } from "@/store/useSettingsStore";
@@ -338,10 +340,15 @@ interface FilePaneProps {
   subtitle?: string;
   /** Shown instead of the rows while the pane has nothing to list. */
   placeholder?: React.ReactNode;
+  /**
+   * The server's pane shown without this computer's: a copy asks where to go
+   * on this computer instead of using the hidden pane's folder.
+   */
+  alone?: boolean;
 }
 
 /** One side of the Files view: a folder's rows, and what can be done with them. */
-export function FilePane({ side, title, subtitle, placeholder }: FilePaneProps) {
+export function FilePane({ side, title, subtitle, placeholder, alone = false }: FilePaneProps) {
   const {
     pane,
     otherPath,
@@ -355,6 +362,7 @@ export function FilePane({ side, title, subtitle, placeholder }: FilePaneProps) 
     transfer,
     openEdit,
     measureFolders,
+    uploadPaths,
   } = useSftpStore(
     useShallow((s) => ({
       pane: s[side],
@@ -369,6 +377,7 @@ export function FilePane({ side, title, subtitle, placeholder }: FilePaneProps) 
       transfer: s.transfer,
       openEdit: s.openEdit,
       measureFolders: s.measureFolders,
+      uploadPaths: s.uploadPaths,
     })),
   );
   const showSize = useSettingsStore((s) => s.settings.files_show_size);
@@ -394,7 +403,7 @@ export function FilePane({ side, title, subtitle, placeholder }: FilePaneProps) 
   };
   const isRemote = side === "remote";
   const usable = !isRemote || connected;
-  const copyVerb = isRemote ? "Download" : "Upload";
+  const copyVerb = alone ? "Download to…" : isRemote ? "Download" : "Upload";
   const CopyIcon = isRemote ? ArrowDown : ArrowUp;
 
   const selectedPaths = useMemo(() => new Set(selected), [selected]);
@@ -403,7 +412,23 @@ export function FilePane({ side, title, subtitle, placeholder }: FilePaneProps) 
     [entries, selectedPaths],
   );
   const single = chosen.length === 1 ? chosen[0] : null;
-  const canCopy = connected && otherPath !== "" && chosen.length > 0;
+  const canCopy = connected && (alone || otherPath !== "") && chosen.length > 0;
+  /** Copy rows to the other side: alone, to a folder of this computer the user picks. */
+  const copy = async (targets: FileEntry[]) => {
+    if (!alone) return transfer(side, targets);
+    const [dir] = await pickPaths({ directory: true, title: "Download to", defaultPath: otherPath || undefined });
+    if (dir) await transfer(side, targets, dir);
+  };
+  /** Send files (or a folder) of this computer, picked by the user, into a server folder. */
+  const uploadInto = async (dir: string, folder: boolean) => {
+    const paths = await pickPaths({
+      directory: folder,
+      multiple: !folder,
+      title: folder ? "Upload a folder" : "Upload files",
+      defaultPath: otherPath || undefined,
+    });
+    if (paths.length > 0) await uploadPaths(paths, dir);
+  };
 
   const openEntry = (entry: FileEntry) => {
     if (mayOpenAsFolder(entry)) void navigate(side, entry.path);
@@ -516,7 +541,7 @@ export function FilePane({ side, title, subtitle, placeholder }: FilePaneProps) 
       } else if (action === "rename") {
         if (targets.length === 1) setDialog({ kind: "rename", side, entry: targets[0] });
       } else if (action === "copy") {
-        if (connected && otherPath !== "" && targets.length > 0) void transfer(side, targets);
+        if (connected && (alone || otherPath !== "") && targets.length > 0) void copy(targets);
       } else if (targets.length > 0) {
         setDialog({ kind: "delete", side, entries: targets });
       }
@@ -584,9 +609,25 @@ export function FilePane({ side, title, subtitle, placeholder }: FilePaneProps) 
     items.push({
       label: copyVerb,
       icon: <CopyIcon className="h-3.5 w-3.5" />,
-      disabled: !connected || otherPath === "",
-      onClick: () => void transfer(side, menuTargets(entry)),
+      disabled: !connected || (!alone && otherPath === ""),
+      onClick: () => void copy(menuTargets(entry)),
     });
+    if (alone && opensAsFolder(entry)) {
+      items.push(
+        {
+          label: "Upload files here…",
+          icon: <ArrowUp className="h-3.5 w-3.5" />,
+          disabled: !connected,
+          onClick: () => void uploadInto(entry.path, false),
+        },
+        {
+          label: "Upload a folder here…",
+          icon: <FolderUp className="h-3.5 w-3.5" />,
+          disabled: !connected,
+          onClick: () => void uploadInto(entry.path, true),
+        },
+      );
+    }
     const folders = menuTargets(entry).filter((target) => target.kind === "dir");
     // With the Size column off there is nowhere to show it.
     if (folders.length > 0 && showSize) {
@@ -714,12 +755,25 @@ export function FilePane({ side, title, subtitle, placeholder }: FilePaneProps) 
           size="sm"
           className="h-7 gap-1 text-xs"
           disabled={!canCopy}
-          onClick={() => void transfer(side, chosen)}
+          onClick={() => void copy(chosen)}
           data-testid={`files-transfer-${side}`}
         >
           <CopyIcon className="h-3.5 w-3.5" aria-hidden="true" />
           {copyVerb}
         </Button>
+        {alone && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-7 gap-1 text-xs"
+            disabled={!connected || !path}
+            onClick={() => void uploadInto(path, false)}
+            data-testid="files-upload-here"
+          >
+            <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+            Upload…
+          </Button>
+        )}
         {isRemote && (
           <Button
             variant="ghost"
