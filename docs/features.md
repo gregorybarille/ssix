@@ -126,9 +126,13 @@ new connection. The original's private inline credential is copied, so
 the clone and the original never share one; inline auth entered in the
 clone form makes a credential for the clone alone.
 
-A credential that connections use cannot be deleted. Confirming the
-delete is refused, and the confirmation then lists the connections that
-use it; give them another credential first.
+A credential that connections use cannot be deleted. Its delete
+question lists the connections that use it, on their server or on their
+jump host, and Delete stays greyed out while there are any. **Edit**
+beside a connection opens its form in Connections, to give it another
+credential; when that form closes, saved or not, the question comes back
+in Credentials, with the connections still using the credential. (An
+Edit on another connection meanwhile drops that return.)
 
 The credentials list only holds redacted credentials. Opening **Edit**
 fetches that one credential's saved secrets (`get_credential_secrets`)
@@ -261,6 +265,10 @@ once.
 - Select a script to see its body and the hosts it can run on: every
   direct and jump host connection (port forwards cannot run scripts).
   Tick hosts, or **All hosts**, and **Run on N hosts**.
+- **Run a script…** in a connection's menu (`⋯` or a right click in the
+  Connections view) opens this view with that connection as the one host
+  ticked. It stays ticked while you choose the script, until you leave the
+  view. Nothing runs before **Run on 1 host**.
 - The script starts on the picked hosts at the same time, up to 32 of
   them; past that, a host starts as another finishes, and its card says
   **waiting for its turn…** until then. Each host

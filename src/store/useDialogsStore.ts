@@ -73,6 +73,8 @@ interface DialogsState {
   connFormFrom: NavItem | null;
   /** Counts the connection form's openings, so a late save touches only its own. */
   connFormOpening: number;
+  /** Its delete question comes back when the connection form closes; see `editConnectionThenDeleteCredential`. */
+  deleteCredAfterEdit: Credential | null;
   editingConn: Connection | null;
   cloningConn: Connection | null;
 
@@ -133,6 +135,11 @@ interface DialogsState {
    * without a save goes back there; a save stays in Connections.
    */
   openEditConnection: (conn: Connection, from?: NavItem) => void;
+  /**
+   * From the delete question of a credential in use: edit one of the connections
+   * that use it, and ask again once that form closes, saved or not.
+   */
+  editConnectionThenDeleteCredential: (conn: Connection, cred: Credential) => void;
   openCloneConnection: (conn: Connection, from?: NavItem) => void;
   /** The form opened as `opening` saved: closing it now stays in Connections. */
   connFormSaved: (opening: number) => void;
@@ -181,6 +188,7 @@ export const useDialogsStore = create<DialogsState>((set, get) => ({
   editingConn: null,
   connFormFrom: null,
   connFormOpening: 0,
+  deleteCredAfterEdit: null,
   cloningConn: null,
   credFormOpen: false,
   editingCred: null,
@@ -209,6 +217,7 @@ export const useDialogsStore = create<DialogsState>((set, get) => ({
         connFormOpen: true,
         connFormFrom: null,
         connFormOpening: s.connFormOpening + 1,
+        deleteCredAfterEdit: null,
       })),
     ),
   openEditConnection: (conn, from) =>
@@ -219,8 +228,18 @@ export const useDialogsStore = create<DialogsState>((set, get) => ({
         connFormOpen: true,
         connFormFrom: from ?? null,
         connFormOpening: s.connFormOpening + 1,
+        deleteCredAfterEdit: null,
       })),
     ),
+  editConnectionThenDeleteCredential: (conn, cred) => {
+    set({ confirmDeleteCred: null });
+    // Through the leave guard: a credential form open beside the list may hold unsaved changes.
+    useViewStore.getState().setView("connections", () => {
+      get().openEditConnection(conn);
+      // Only if the form did open for it: an open form the user keeps editing stays.
+      if (get().editingConn === conn) set({ deleteCredAfterEdit: cred });
+    });
+  },
   openCloneConnection: (conn, from) =>
     guarded(get().connFormOpen, get().connFormGuard, () =>
       set((s) => ({
@@ -229,6 +248,7 @@ export const useDialogsStore = create<DialogsState>((set, get) => ({
         connFormOpen: true,
         connFormFrom: from ?? null,
         connFormOpening: s.connFormOpening + 1,
+        deleteCredAfterEdit: null,
       })),
     ),
   connFormSaved: (opening) => {
@@ -239,11 +259,20 @@ export const useDialogsStore = create<DialogsState>((set, get) => ({
       set({ connFormOpen: true });
       return;
     }
-    const from = get().connFormFrom;
-    set({ connFormOpen: false, editingConn: null, cloningConn: null, connFormFrom: null });
+    const { connFormFrom: from, deleteCredAfterEdit: askAgain } = get();
+    set({
+      connFormOpen: false,
+      editingConn: null,
+      cloningConn: null,
+      connFormFrom: null,
+      deleteCredAfterEdit: null,
+      // The credential this edit was for: its delete question again, after a save too.
+      ...(askAgain ? { confirmDeleteCred: askAgain } : {}),
+    });
     // Straight to it: the form is closing, so its leave guard has nothing to ask.
     // A view the user picked meanwhile is set after this, and wins.
-    if (from) useViewStore.setState({ view: from });
+    const back = askAgain ? "credentials" : from;
+    if (back) useViewStore.setState({ view: back });
   },
 
   openNewCredential: () =>

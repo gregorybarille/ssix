@@ -2,6 +2,7 @@ import React from "react";
 import { useLatestCallback } from "@/hooks/useLatestCallback";
 import {
   ArrowUpDown,
+  Braces,
   Cable,
   ChevronRight,
   Clipboard,
@@ -9,6 +10,7 @@ import {
   CornerDownRight,
   Edit,
   Ellipsis,
+  FileCode,
   FolderInput,
   FolderOpen,
   Play,
@@ -86,6 +88,10 @@ export interface ConnectionRowActions {
   onConnect?: (connection: Connection) => void;
   onScp?: (connection: Connection) => void;
   onBrowse?: (connection: Connection) => void;
+  /** Show the Scripts view with this connection picked as the host to run on. */
+  onRunScript?: (connection: Connection) => void;
+  /** Open a terminal on it and the snippet palette, to paste a saved command there. */
+  onPasteSnippet?: (connection: Connection) => void;
   /** Offered in the context menu only: the row's keyboard path to another folder. */
   onMove?: (connection: Connection) => void;
 }
@@ -149,7 +155,7 @@ function RowActions({
 function rowMenuItems(
   conn: Connection,
   credentials: Credential[],
-  { onEdit, onDelete, onClone, onScp, onBrowse, onMove }: ConnectionRowActions,
+  { onEdit, onDelete, onClone, onScp, onBrowse, onRunScript, onPasteSnippet, onMove }: ConnectionRowActions,
 ): ContextMenuItem[] {
   // No Connect: the row itself (click, Enter) and its play button connect.
   const items: ContextMenuItem[] = [];
@@ -186,6 +192,22 @@ function rowMenuItems(
       icon: <FolderOpen className="h-3.5 w-3.5" />,
       onClick: () => onBrowse(conn),
       testId: `browse-files-${conn.id}`,
+    });
+  }
+  if (onRunScript && !isForwardConnection(conn)) {
+    items.push({
+      label: "Run a script…",
+      icon: <FileCode className="h-3.5 w-3.5" />,
+      onClick: () => onRunScript(conn),
+      testId: `run-script-${conn.id}`,
+    });
+  }
+  if (onPasteSnippet && !isForwardConnection(conn)) {
+    items.push({
+      label: "Paste a snippet…",
+      icon: <Braces className="h-3.5 w-3.5" />,
+      onClick: () => onPasteSnippet(conn),
+      testId: `paste-snippet-${conn.id}`,
     });
   }
   items.push({ separator: true });
@@ -314,6 +336,8 @@ export function useStableRowActions(actions: ConnectionRowActions): ConnectionRo
   const hasConnect = !!actions.onConnect;
   const hasScp = !!actions.onScp;
   const hasBrowse = !!actions.onBrowse;
+  const hasRunScript = !!actions.onRunScript;
+  const hasPasteSnippet = !!actions.onPasteSnippet;
   const hasMove = !!actions.onMove;
   return React.useMemo(
     () => ({
@@ -323,9 +347,11 @@ export function useStableRowActions(actions: ConnectionRowActions): ConnectionRo
       onConnect: hasConnect ? (conn) => latest.current.onConnect?.(conn) : undefined,
       onScp: hasScp ? (conn) => latest.current.onScp?.(conn) : undefined,
       onBrowse: hasBrowse ? (conn) => latest.current.onBrowse?.(conn) : undefined,
+      onRunScript: hasRunScript ? (conn) => latest.current.onRunScript?.(conn) : undefined,
+      onPasteSnippet: hasPasteSnippet ? (conn) => latest.current.onPasteSnippet?.(conn) : undefined,
       onMove: hasMove ? (conn) => latest.current.onMove?.(conn) : undefined,
     }),
-    [hasConnect, hasScp, hasBrowse, hasMove],
+    [hasConnect, hasScp, hasBrowse, hasRunScript, hasPasteSnippet, hasMove],
   );
 }
 

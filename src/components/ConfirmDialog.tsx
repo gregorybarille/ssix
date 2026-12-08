@@ -29,6 +29,10 @@ interface ConfirmDialogProps {
   testId?: string;
   /** Where focus goes once it closed; see `DialogContent`. */
   onCloseAutoFocus?: (event: Event) => void;
+  /** The action cannot be taken as things are; the description says why. */
+  confirmDisabled?: boolean;
+  /** More than the description's sentence, shown under it: a list, say. */
+  children?: React.ReactNode;
 }
 
 /**
@@ -53,6 +57,8 @@ export function ConfirmDialog({
   onConfirm,
   testId,
   onCloseAutoFocus,
+  confirmDisabled = false,
+  children,
 }: ConfirmDialogProps) {
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -86,6 +92,7 @@ export function ConfirmDialog({
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
+        {children}
         {error && (
           <p
             role="alert"
@@ -108,7 +115,7 @@ export function ConfirmDialog({
           <Button
             variant={variant === "destructive" ? "destructive" : "default"}
             onClick={handleConfirm}
-            disabled={busy}
+            disabled={busy || confirmDisabled}
             data-testid={testId ? `${testId}-confirm` : undefined}
           >
             {confirmLabel}

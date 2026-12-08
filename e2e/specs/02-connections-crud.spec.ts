@@ -472,7 +472,7 @@ describe("Connections CRUD", () => {
     );
   });
 
-  it("refuses to delete a credential that connections use", async () => {
+  it("lists the connections that use a credential instead of deleting it, and comes back from editing one", async () => {
     await navigateTo("credentials");
     const row = await browser.$(sel.credentialRowByName("cred-a"));
     await row.waitForExist({ timeout: 10_000 });
@@ -497,16 +497,23 @@ describe("Connections CRUD", () => {
     expect(placement.inPanel).toBe(false);
     expect(placement.dimmed).toBe(true);
 
-    await clickDialogFooterButton(sel.confirmDeleteCredentialConfirm);
+    // Delete waits for the connections that use it, which are listed.
+    expect(await (await browser.$(sel.confirmDeleteCredentialConfirm)).isEnabled()).toBe(false);
+    await click(sel.confirmDeleteCredentialEdit("conn-a"));
 
-    const error = await browser.$(sel.confirmDeleteCredentialError);
-    await error.waitForDisplayed({ timeout: 10_000 });
-    expect(await error.getText()).toContain("'cred-a' is used by conn-a");
+    // Its form, in Connections; closing it brings the question back, in Credentials.
+    const name = await browser.$(sel.connectionFormName);
+    await name.waitForDisplayed({ timeout: 10_000 });
+    expect(await name.getValue()).toBe("conn-a");
+    await clickDialogFooterButton(sel.connectionFormCancel);
+    await (await browser.$(sel.confirmDeleteCredential)).waitForDisplayed({ timeout: 10_000 });
+    expect(await (await browser.$(sel.confirmDeleteCredentialConfirm)).isEnabled()).toBe(false);
+
     await browser.keys(["Escape"]);
     await (await browser.$(sel.confirmDeleteCredential)).waitForExist({
       reverse: true,
       timeout: 10_000,
     });
-    expect(await row.isExisting()).toBe(true);
+    expect(await (await browser.$(sel.credentialRowByName("cred-a"))).isExisting()).toBe(true);
   });
 });

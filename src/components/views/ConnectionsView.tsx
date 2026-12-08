@@ -12,6 +12,8 @@ import { useShallow } from "zustand/react/shallow";
 import { useDialogsStore } from "@/store/useDialogsStore";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { browseFiles } from "@/store/useSftpStore";
+import { runScriptOn } from "@/store/useScriptsStore";
+import { useSnippetsStore } from "@/store/useSnippetsStore";
 import { ErrorBanner } from "../ui/error-banner";
 import { EmptyState } from "../ui/EmptyState";
 import { filterConnections } from "@/lib/search";
@@ -98,6 +100,12 @@ export function ConnectionsView({
       onConnect: connectRow,
       onScp: (conn: Connection) => openScp(conn),
       onBrowse: browseFiles,
+      onRunScript: runScriptOn,
+      // A terminal on it, as Connect opens, and the list of snippets to paste there.
+      onPasteSnippet: (conn: Connection) => {
+        connectRow(conn);
+        useSnippetsStore.getState().openPalette();
+      },
     }),
     [openEditConnection, openCloneConnection, openScp, deleteRow, connectRow],
   );
