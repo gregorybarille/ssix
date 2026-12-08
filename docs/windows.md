@@ -14,6 +14,13 @@ Spec `29-windows` covers both; both are built.
   nest: a pane split right, then the right one split down, gives one pane on
   the left and two stacked on the right.
 - A tab holds up to **8 panes**. At 8, the split items are disabled.
+- In a split, **each pane has a header**: its connection's name and a cross
+  that closes that pane alone (it asks first when the pane has a shell, as
+  closing a tab does). A click on the name gives the pane the keyboard. A tab of
+  one pane has no header: its tab closes it. The header takes a line or two
+  from the terminal under it, so a first split also changes the row count of
+  the pane that stays. A click on the cross of another pane leaves the
+  keyboard in the pane you were typing in, also after the question it asks.
 - **Closing a pane** gives its room to the other panes of its split; a split left with
   one pane is folded into its parent.
 - **`Mod+Alt+Arrow`** moves the keyboard to the nearest pane in that
@@ -55,6 +62,7 @@ Spec `29-windows` covers both; both are built.
 
 - 8 panes per tab. A divider stops a pane at 15% of the split it is in, or at
   90% shared out evenly once more than 6 sit side by side.
+- A window takes a whole tab: one pane of a split cannot move out by itself.
 - A pane cannot be dragged to another place or tab; it is closed and opened
   again.
 - On Linux desktops that switch workspaces with `Ctrl+Alt+Arrow` (GNOME, for
@@ -70,9 +78,10 @@ Spec `29-windows` covers both; both are built.
 
 ### What the user gets
 
-- **Move to new window** in a terminal tab's menu (right-click the tab) puts
-  the tab in a window of its own; **Move back to the main window** in that
-  window's tab menu returns it, as a new tab at the end. The sessions stay
+- **Move to new window**, the window button at the right of the tab bar (for
+  the tab on screen) or an item of a terminal tab's menu (right-click the tab), puts
+  the tab in a window of its own; **Move back to the main window**, the same button
+  and item in that window, returns it, as a new tab at the end. The sessions stay
   connected, and the scrollback, the screen and the terminal's modes move with
   them (a program like `vim` or `top` keeps running; a program that asked for
   mouse reports keeps getting them in the form it asked for).
@@ -82,9 +91,10 @@ Spec `29-windows` covers both; both are built.
   snippet or broadcast input sent to it meanwhile waits its turn behind them.
   If the scrollback never comes, the keys are sent and a paste is not; if the
   shell ended or dropped meanwhile, nothing kept is sent.
-- Only a tab whose panes all show a live shell moves: the item is greyed out
-  while a pane connects, failed, reconnects, ended or asks a login question,
-  and while the tab is already on its way. A tab whose shell drops, or asks a
+- Only a tab whose panes all show a live shell moves: the button and the item are greyed out
+  while a pane connects, failed, reconnects, ended or asks a login question.
+  A tab already on its way does not move twice: the item is greyed out and a
+  second click on the button does nothing. A tab whose shell drops, or asks a
   question, while its new window opens stays where it is. A new window that
   ends up with none of the tab is closed again.
 - A detached window has the title bar and the terminal tabs, with no sidebar,

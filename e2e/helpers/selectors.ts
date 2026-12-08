@@ -377,6 +377,12 @@ export const sel = {
   terminalSplitSeparator: '[data-testid="terminal-split-separator"]',
   /** One pane of a tab, placed over its slot of the layout; carries `data-session-id`. */
   terminalPane: '[data-testid="terminal-pane"]',
+  /** The strip over each pane of a split: its name and its close button. */
+  terminalPaneHeader: '[data-testid="terminal-pane-header"]',
+  terminalPaneClose: (sessionId: string) =>
+    `[data-testid="terminal-pane"][data-session-id="${sessionId}"] [data-testid="terminal-pane-close"]`,
+  /** The tab bar's button that moves the tab on screen to another window. */
+  terminalMoveTab: '[data-testid="terminal-move-tab"]',
   connectPickerInput: '[data-testid="connect-picker-input"]',
   // roadmap:resilience
   // The status view of a shell that lost its connection (phase: waiting | stopped).
@@ -559,6 +565,11 @@ export const sel = {
   terminalLinkConfirmHost: '[data-testid="terminal-link-confirm-host"]',
   terminalLinkConfirmUrl: '[data-testid="terminal-link-confirm-url"]',
   broadcastToggle: '[data-testid="broadcast-toggle"]',
+  /** The arrow beside it, and the open tabs it lists. */
+  broadcastPick: '[data-testid="broadcast-pick"]',
+  broadcastPickTab: (name: string) => `[data-testid="broadcast-pick-tab"][data-name="${name}"]`,
+  broadcastPickAll: '[data-testid="broadcast-pick-all"]',
+  broadcastPickNone: '[data-testid="broadcast-pick-none"]',
   broadcastIndicator: '[data-testid="broadcast-indicator"]',
   broadcastSkipped: '[data-testid="broadcast-skipped"]',
   terminalTabBroadcast: '[data-testid="terminal-tab-broadcast"]',

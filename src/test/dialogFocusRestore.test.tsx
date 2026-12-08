@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import {
   Dialog,
@@ -6,6 +6,7 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
+  PRESS_KEEPS_FOCUS,
 } from "@/components/ui/dialog";
 
 /** A dialog that stays mounted while closed, as the quick connect picker does. */
@@ -14,6 +15,9 @@ function App({ open }: { open: boolean }) {
     <>
       <button data-testid="first">first</button>
       <button data-testid="second">second</button>
+      <button data-testid="no-focus" {...PRESS_KEEPS_FOCUS}>
+        pressed without taking focus
+      </button>
       <input data-testid="elsewhere" />
       <Dialog open={open}>
         <DialogContent kind="palette">
@@ -48,6 +52,17 @@ describe("focus when a dialog closes", () => {
     view.rerender(<App open={false} />);
     await afterRestore();
     expect(screen.getByTestId("second")).toHaveFocus();
+  });
+
+  it("goes back to what had it, not to a button whose press takes no focus", async () => {
+    const view = render(<App open={false} />);
+    screen.getByTestId("elsewhere").focus();
+    fireEvent.pointerDown(screen.getByTestId("no-focus"));
+    view.rerender(<App open />);
+    await waitFor(() => expect(screen.getByTestId("elsewhere")).not.toHaveFocus());
+    view.rerender(<App open={false} />);
+    await afterRestore();
+    expect(screen.getByTestId("elsewhere")).toHaveFocus();
   });
 
   it("follows each opening, not only the first", async () => {

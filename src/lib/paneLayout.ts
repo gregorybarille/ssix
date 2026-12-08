@@ -23,6 +23,11 @@ export function layoutOf(tab: { layout?: PaneLayout; panes: { sessionId: string 
   return { kind: "split", direction: "horizontal", children: tab.panes.map((p) => leaf(p.sessionId)) };
 }
 
+/** What a tab is called, in the tab bar and wherever tabs are listed: its panes' connections. */
+export function tabLabel(tab: { panes: { connectionName: string }[] }): string {
+  return tab.panes.map((pane) => pane.connectionName).join(" | ");
+}
+
 /** The session ids of a layout, in reading order. */
 export function paneIds(layout: PaneLayout): string[] {
   return layout.kind === "pane" ? [layout.sessionId] : layout.children.flatMap(paneIds);
