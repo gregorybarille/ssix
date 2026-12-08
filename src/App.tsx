@@ -388,7 +388,7 @@ function App() {
                 onCloseTab={handleCloseTabRequest}
                 onCloseTabs={handleCloseTabsRequest}
                 onClosePane={(_tabId, sessionId) => handleClosePaneRequest(sessionId)}
-                onNewTab={(mode) => dialogs.openPicker(mode)}
+                onNewTab={(mode, group) => dialogs.openPicker(mode, group)}
                 onRetry={(conn, replaceSessionId) => void connect(conn, { replaceSessionId })}
                 onEdit={handleEditFromTerminal}
                 moveTab={{
@@ -502,7 +502,10 @@ function App() {
           connections={connections}
           credentials={credentials}
           onConnect={(conn) => void connect(conn, { mode: dialogs.pickerMode })}
-          onConnectGroup={dialogs.pickerGroup ? (group) => void connectAsBroadcastGroup(group) : undefined}
+          onConnectGroup={
+            dialogs.pickerGroup ? (group) => void connectAsBroadcastGroup(group, dialogs.pickerJoins) : undefined
+          }
+          joinsGroup={dialogs.pickerJoins !== undefined}
         />
 
         <Suspense fallback={null}>

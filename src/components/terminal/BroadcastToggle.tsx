@@ -1,6 +1,6 @@
 import { ChevronDown, Radio } from "lucide-react";
 import type { TerminalTab } from "@/components/TerminalTabs";
-import { tabLabel } from "@/lib/paneLayout";
+import { broadcastGroups, tabLabel } from "@/lib/paneLayout";
 import { isLiveShell } from "@/lib/terminalRegistry";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { Button } from "../ui/button";
@@ -9,38 +9,46 @@ import {
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../ui/tooltip";
 
 /**
- * Puts the active tab in the broadcast group, or takes it out: what is typed in
- * any pane of the group goes to all of its panes, across tabs. Off by default,
- * and shown while there is another pane to reach, or while on, so it can be turned off. While on it says so in
- * words, and how many panes of the group are actually receiving: a pane that
- * lost its connection gets nothing. A paste that would have run in another pane
- * is not sent there, and this says that too. The arrow beside it lists the open
- * tabs, to tick the ones in the group, and offers a new group made of saved
- * connections (`onNewGroup`, where the window opens connections); the tab's
- * menu sets the group to every tab or to the tabs of a tag.
+ * Puts the active tab in a broadcast group, or takes it out: what is typed in
+ * any pane of a group goes to all of its panes, across tabs, and to no other
+ * group. Off by default, and shown while there is another pane to reach, or
+ * while on, so it can be turned off. While on it says so in words, and how many
+ * panes of the group are actually receiving: a pane that lost its connection
+ * gets nothing. A paste that would have run in another pane is not sent there,
+ * and this says that too. The button and the arrow's list are about one group:
+ * the tab's own, else the first there is. The list ticks the open tabs in it,
+ * and opens saved connections (`onPickSaved`, where the window opens
+ * connections) to add to it or as a new group beside it; the tab's menu sets a
+ * group to every tab or to the tabs of a tag.
  */
 export function BroadcastToggle({
   tab,
   tabs,
-  onNewGroup,
+  onPickSaved,
 }: {
   tab: TerminalTab;
   tabs: TerminalTab[];
-  onNewGroup?: () => void;
+  /** Pick saved connections to open: in the group given, or as a new one. */
+  onPickSaved?: (group?: number) => void;
 }) {
   const toggleBroadcast = useTerminalsStore((s) => s.toggleBroadcast);
   const setBroadcast = useTerminalsStore((s) => s.setBroadcast);
   const on = !!tab.broadcast;
-  const group = tabs.filter((t) => t.broadcast);
+  const groups = broadcastGroups(tabs);
+  const current = tab.broadcast ?? groups[0] ?? 1;
+  const several = groups.length > 1;
+  const group = tabs.filter((t) => t.broadcast === current);
   const panes = group.flatMap((t) => t.panes);
   const live = panes.filter(isLiveShell).length;
-  const label = on ? `Typing in ${live} of ${panes.length} panes` : "Broadcast";
+  const typing = `yping in ${live} of ${panes.length} panes`;
+  const label = on ? (several ? `Group ${current}: t${typing}` : `T${typing}`) : "Broadcast";
   const skipped = on ? (tab.broadcastSkipped ?? []) : [];
   // While on it stays, so it can always be turned off.
   if (!on && tabs.reduce((n, t) => n + t.panes.length, 0) < 2) return null;
@@ -73,8 +81,8 @@ export function BroadcastToggle({
           </TooltipTrigger>
           <TooltipContent side="bottom" align="end" data-testid="broadcast-toggle-tooltip">
             {on
-              ? `What you type here also goes to every pane of the ${group.length === 1 ? "tab" : `${group.length} tabs`} with broadcast on. Click to take this tab out.`
-              : "Send what you type in this tab to every tab with broadcast on, and theirs here, for example to run the same command on several servers. The arrow beside it lists the open tabs to pick from, and opens saved connections as a new group; right-click a tab for the tabs of a tag."}
+              ? `What you type here also goes to every pane of the ${group.length === 1 ? "tab" : `${group.length} tabs`} ${several ? `of group ${current}, and to no other group` : "with broadcast on"}. Click to take this tab out.`
+              : `Send what you type in this tab to every tab ${several ? `of group ${current}` : "with broadcast on"}, and theirs here, for example to run the same command on several servers. The arrow beside it lists the open tabs to pick from, and opens saved connections as a new group; right-click a tab for the tabs of a tag.`}
           </TooltipContent>
         </Tooltip>
       </TooltipProvider>
@@ -94,11 +102,12 @@ export function BroadcastToggle({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" data-testid="broadcast-pick-menu">
+          {several && <DropdownMenuLabel>Group {current}</DropdownMenuLabel>}
           {tabs.map((t) => (
             <DropdownMenuCheckboxItem
               key={t.id}
-              checked={!!t.broadcast}
-              onCheckedChange={() => toggleBroadcast(t.id)}
+              checked={t.broadcast === current}
+              onCheckedChange={() => toggleBroadcast(t.id, current)}
               // Stays open: the point is to tick several.
               onSelect={(event) => event.preventDefault()}
               data-testid="broadcast-pick-tab"
@@ -106,28 +115,36 @@ export function BroadcastToggle({
             >
               <span className="max-w-64 truncate">{tabLabel(t)}</span>
               {t.id === tab.id && <span className="text-muted-foreground-soft"> (this tab)</span>}
+              {!!t.broadcast && t.broadcast !== current && (
+                <span className="text-muted-foreground-soft"> (group {t.broadcast})</span>
+              )}
             </DropdownMenuCheckboxItem>
           ))}
           <DropdownMenuSeparator />
           {/* Never greyed out: the keyboard is on the one just chosen. */}
           <DropdownMenuItem
             onSelect={(event) => event.preventDefault()}
-            onClick={() => setBroadcast(tabs.map((t) => t.id))}
+            onClick={() => setBroadcast(tabs.map((t) => t.id), current)}
             data-testid="broadcast-pick-all"
           >
             All tabs
           </DropdownMenuItem>
           <DropdownMenuItem
             onSelect={(event) => event.preventDefault()}
-            onClick={() => setBroadcast([])}
+            onClick={() => setBroadcast([], current)}
             data-testid="broadcast-pick-none"
           >
             No tab
           </DropdownMenuItem>
-          {onNewGroup && (
+          {onPickSaved && (
             <>
               <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={onNewGroup} data-testid="broadcast-pick-saved">
+              {on && (
+                <DropdownMenuItem onClick={() => onPickSaved(current)} data-testid="broadcast-add-saved">
+                  Add saved connections to this group…
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuItem onClick={() => onPickSaved()} data-testid="broadcast-pick-saved">
                 New group from saved connections…
               </DropdownMenuItem>
             </>

@@ -34,7 +34,15 @@ import { shellFolder } from "@/lib/shellMarks";
 import { browseFiles } from "@/store/useSftpStore";
 import { tabMovable } from "@/lib/windowMove";
 import { Group, Panel, Separator as PanelSeparator } from "react-resizable-panels";
-import { layoutOf, MAX_PANES, paneIds, tabLabel, type PaneLayout } from "@/lib/paneLayout";
+import {
+  broadcastGroups,
+  freeBroadcastGroup,
+  layoutOf,
+  MAX_PANES,
+  paneIds,
+  tabLabel,
+  type PaneLayout,
+} from "@/lib/paneLayout";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -76,8 +84,11 @@ export interface TerminalTab {
   /** The pane the keyboard was last in: the next split splits it. Not saved. */
   focusedPaneId?: string;
   panes: TerminalSession[];
-  /** What is typed in one pane also goes to the others. See `terminal/broadcastInput.ts`. */
-  broadcast?: boolean;
+  /**
+   * The broadcast group the tab is in, numbered from 1; in none when absent. What is
+   * typed in a pane also goes to the other panes of its group. See `terminal/broadcastInput.ts`.
+   */
+  broadcast?: number;
   /** The panes the last broadcast paste could not safely go to, by connection name. */
   broadcastSkipped?: string[];
 }
@@ -91,8 +102,11 @@ interface TerminalTabsProps {
   onCloseTabs: (tabIds: string[]) => void;
   onClosePane: (tabId: string, sessionId: string) => void;
   /** Without it there is no + menu: a detached window opens no connections. */
-  /** `"broadcast"`: pick several saved connections, to open as a broadcast group. */
-  onNewTab?: (mode: OpenMode | "broadcast") => void;
+  /**
+   * `"broadcast"`: pick several saved connections, to open as a broadcast group:
+   * a new one, or `group` when they are to join one that is there.
+   */
+  onNewTab?: (mode: OpenMode | "broadcast", group?: number) => void;
   onRetry: (conn: Connection, sessionId: string) => void;
   onEdit: (conn: Connection, sessionId: string) => void;
   /** A tab's menu item that moves it to another window, its sessions still connected. */
@@ -481,6 +495,7 @@ export function TerminalTabs({
     ctx.open(e);
   };
   const { toggleBroadcast, setBroadcast } = useTerminalsStore.getState();
+  const severalGroups = broadcastGroups(tabs).length > 1;
   /** Who receives what is typed: this tab, every tab, the tabs of a tag, or none. */
   const broadcastItems = (tab: TerminalTab): ContextMenuItem[] => {
     const connections = useConnectionsStore.getState().connections;
@@ -503,7 +518,7 @@ export function TerminalTabs({
       {
         label: "Broadcast in all tabs",
         icon,
-        disabled: tabs.every((t) => t.broadcast),
+        disabled: tabs.every((t) => t.broadcast && t.broadcast === tabs[0].broadcast),
         onClick: () => setBroadcast(tabs.map((t) => t.id)),
         testId: "terminal-tab-broadcast-all",
       },
@@ -517,7 +532,8 @@ export function TerminalTabs({
           icon,
           // No tab picked would quietly stop broadcast everywhere.
           disabled: tagged.length === 0,
-          onClick: () => setBroadcast(tagged),
+          // The tab's own group becomes those tabs, or a new one does: the other groups stay.
+          onClick: () => setBroadcast(tagged, tab.broadcast ?? freeBroadcastGroup(tabs)),
           testId: "terminal-tab-broadcast-tag",
         };
       }),
@@ -693,7 +709,9 @@ export function TerminalTabs({
           const closeHintSuffix = isActive
             ? " — press Delete to close"
             : "";
-          const broadcastSuffix = tab.broadcast ? " — broadcasting input" : "";
+          const broadcastSuffix = tab.broadcast
+            ? ` — broadcasting input${severalGroups ? `, group ${tab.broadcast}` : ""}`
+            : "";
           const finished = tab.panes.some((p) => p.commandFinished);
           const finishedSuffix = finished ? " — command finished" : "";
           return (
@@ -745,7 +763,11 @@ export function TerminalTabs({
                 </span>
               )}
               {tab.broadcast && (
-                <Radio aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-destructive" />
+                <span aria-hidden="true" className="flex shrink-0 items-center gap-0.5 text-destructive">
+                  <Radio className="h-3.5 w-3.5" />
+                  {/* Which group, once there is more than one to tell apart. */}
+                  {severalGroups && <span data-testid="terminal-tab-broadcast-group">{tab.broadcast}</span>}
+                </span>
               )}
               {finished && (
                 <span title="A long command finished" aria-hidden="true" data-testid="terminal-tab-command-finished">
@@ -835,7 +857,7 @@ export function TerminalTabs({
             <BroadcastToggle
               tab={activeTab}
               tabs={tabs}
-              onNewGroup={onNewTab && (() => onNewTab("broadcast"))}
+              onPickSaved={onNewTab && ((group) => onNewTab("broadcast", group))}
             />
             {moveTab && (
               <Button

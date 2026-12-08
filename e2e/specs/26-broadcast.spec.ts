@@ -172,11 +172,14 @@ describe("Typing into many tabs", () => {
     expect(await broadcasting(OTHER)).toBe(false);
   });
 
-  it("opens saved connections as a new group, in place of the one before", async () => {
-    // A group before, to see it replaced.
+  it("opens saved connections as a group beside the one before, then adds one more to it", async () => {
+    // A group before, of two tabs, to see it go on by itself.
     await click(sel.terminalTabByName(OTHER));
     await click(sel.broadcastToggle);
+    await click(sel.terminalTabByName(TAGGED_A));
+    await click(sel.broadcastToggle);
     expect(await broadcasting(OTHER)).toBe(true);
+    expect(await broadcasting(TAGGED_A)).toBe(true);
     const before = await sessionIdList();
 
     await click(sel.terminalNewMenu);
@@ -204,8 +207,16 @@ describe("Typing into many tabs", () => {
       },
       { timeout: 30_000, timeoutMsg: "The group's two tabs never showed their prompts" },
     );
-    // The tab that was broadcasting is out of the new group.
-    expect(await broadcasting(OTHER)).toBe(false);
+    // The tabs that were broadcasting still are, as group 1 now that there are two.
+    const labelOf = async (name: string) =>
+      (await (await browser.$(sel.terminalTabByName(name))).getAttribute("aria-label")) ?? "";
+    expect(await labelOf(OTHER)).toContain("broadcasting input, group 1");
+    const buttonSays = (words: string) =>
+      browser.waitUntil(async () => (await textContentOf(await browser.$(sel.broadcastToggle))).includes(words), {
+        timeout: 10_000,
+        timeoutMsg: `The broadcast button never said "${words}"`,
+      });
+    await buttonSays("Group 2: typing in 2 of 2 panes");
 
     // Typed in the tab on screen (the second of the group), it shows in both, and in no older tab.
     await click(sel.terminalContainerBySession(added[1]));
@@ -219,6 +230,46 @@ describe("Typing into many tabs", () => {
     await browser.pause(SETTLE_MS);
     for (const name of [TAGGED_A, TAGGED_B, OTHER]) {
       expect(await textOf(sessions[name])).not.toContain("GROUP-");
+    }
+
+    // One more saved connection, opened into the group of the tab on screen.
+    await click(sel.broadcastPick);
+    await click(sel.broadcastAddSaved);
+    await open.waitForExist({ timeout: 10_000 });
+    await click(sel.connectPickerOption(OTHER));
+    await browser.waitUntil(async () => (await open.getText()).includes("Open 1 and add"), {
+      timeout: 10_000,
+      timeoutMsg: "The button never offered to add the one ticked connection",
+    });
+    await click(sel.connectPickerOpenGroup);
+    await (await browser.$(sel.connectPickerInput)).waitForExist({ reverse: true, timeout: 10_000 });
+    let third = "";
+    await browser.waitUntil(
+      async () => {
+        const more = (await sessionIdList()).filter(
+          (id) => !before.includes(id) && !added.includes(id) && !id.startsWith("failed-"),
+        );
+        if (more.length !== 1 || !(await textOf(more[0])).includes("server-a:~$")) return false;
+        third = more[0];
+        return true;
+      },
+      { timeout: 30_000, timeoutMsg: "The connection added to the group never showed its prompt" },
+    );
+    await buttonSays("Group 2: typing in 3 of 3 panes");
+    await click(sel.terminalContainerBySession(third));
+    for (const key of "echo MORE-$((40+2))\n") await browser.keys([key]);
+    for (const id of [...added, third]) {
+      await browser.waitUntil(async () => (await textOf(id)).includes("MORE-42"), {
+        timeout: 15_000,
+        timeoutMsg: "A tab of group 2 never showed MORE-42",
+      });
+    }
+
+    // The group before goes on among its own tabs, and reaches none of the new ones.
+    await echoReaches(OTHER, "ONE", [OTHER, TAGGED_A]);
+    for (const id of [...added, third]) expect(await textOf(id)).not.toContain("ONE-");
+    for (const name of [TAGGED_A, TAGGED_B, OTHER]) {
+      expect(await textOf(sessions[name])).not.toContain("MORE-");
     }
   });
 });

@@ -12,6 +12,7 @@ import {
   registerOutputSink,
 } from "@/lib/terminalOutput";
 import {
+  broadcastGroups,
   layoutOf,
   MAX_PANES,
   removePane,
@@ -86,10 +87,18 @@ interface TerminalsState {
   /** Stop a dropped shell's automatic reconnect. Its pane stays, ready to retry. */
   cancelReconnect: (sessionId: string) => Promise<void>;
 
-  /** Put a tab in the broadcast group, or take it out. */
-  toggleBroadcast: (tabId: string) => void;
-  /** Make the broadcast group exactly these tabs; an empty list ends broadcast. */
-  setBroadcast: (tabIds: string[]) => void;
+  /**
+   * Put a tab in a broadcast group, or take it out. `group`: the one to join, or
+   * to leave when the tab is in it; without it, the tab leaves its own, or joins
+   * the first there is.
+   */
+  toggleBroadcast: (tabId: string, group?: number) => void;
+  /**
+   * Make a broadcast group exactly these tabs. Without `group` it is the only
+   * group: every other tab is out, and an empty list ends broadcast. With it, the
+   * other groups stay as they are, less the tabs that moved to this one.
+   */
+  setBroadcast: (tabIds: string[], group?: number) => void;
 
   /** Which panes the last broadcast paste left out. Turning broadcast on or off forgets it. */
   noteBroadcastSkipped: (tabId: string, names: string[]) => void;
@@ -151,7 +160,7 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
               layout: splitPane(layoutOf(t), target, session.sessionId, direction),
               panes: [...t.panes, session],
               // Out of the broadcast group, so the new pane does not join it unseen.
-              broadcast: false,
+              broadcast: undefined,
               broadcastSkipped: undefined,
             }
           : t,
@@ -211,7 +220,7 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
             layout: single || !layout ? undefined : layout,
             focusedPaneId: t.focusedPaneId === sessionId ? undefined : t.focusedPaneId,
             panes: remainingPanes,
-            broadcast: !single && t.broadcast,
+            broadcast: single ? undefined : t.broadcast,
           } as TerminalTab;
         })
         .filter((t): t is TerminalTab => t !== null);
@@ -374,34 +383,45 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
       }
     },
 
-    toggleBroadcast: (tabId) => {
-      const group = get().tabs.filter((t) => !!t.broadcast !== (t.id === tabId)).map((t) => t.id);
-      get().setBroadcast(group);
+    toggleBroadcast: (tabId, group) => {
+      const { tabs, setBroadcast } = get();
+      const tab = tabs.find((t) => t.id === tabId);
+      if (!tab) return;
+      const target = group ?? tab.broadcast ?? broadcastGroups(tabs)[0] ?? 1;
+      const members = tabs.filter((t) => (t.id === tabId ? t.broadcast !== target : t.broadcast === target));
+      setBroadcast(
+        members.map((t) => t.id),
+        target,
+      );
     },
 
-    // A change of the group forgets every note of a skipped paste: it was about the old one.
-    setBroadcast: (tabIds) => {
+    // A change of the groups forgets every note of a skipped paste: it was about the old ones.
+    setBroadcast: (tabIds, group) => {
       set((state) => ({
         tabs: state.tabs.map((t) => {
-          const broadcast = tabIds.includes(t.id);
-          return broadcast === !!t.broadcast && !t.broadcastSkipped
+          const kept = group === undefined || t.broadcast === group ? undefined : t.broadcast;
+          const broadcast = tabIds.includes(t.id) ? (group ?? 1) : kept;
+          return broadcast === t.broadcast && !t.broadcastSkipped
             ? t
             : { ...t, broadcast, broadcastSkipped: undefined };
         }),
       }));
     },
 
-    // One note for the group, on the tab the paste came from: the last paste's.
+    // One note for a group, on the tab the paste came from: the last paste's.
     noteBroadcastSkipped: (tabId, names) => {
-      set((state) => ({
-        tabs: state.tabs.map((t) =>
-          t.id === tabId
-            ? { ...t, broadcastSkipped: names }
-            : t.broadcastSkipped
-              ? { ...t, broadcastSkipped: undefined }
-              : t,
-        ),
-      }));
+      set((state) => {
+        const group = state.tabs.find((t) => t.id === tabId)?.broadcast;
+        return {
+          tabs: state.tabs.map((t) =>
+            t.id === tabId
+              ? { ...t, broadcastSkipped: names }
+              : t.broadcastSkipped && t.broadcast === group
+                ? { ...t, broadcastSkipped: undefined }
+                : t,
+          ),
+        };
+      });
     },
 
     markSessionEnded: (sessionId) => updateSessionEverywhere(sessionId, { ended: true }),

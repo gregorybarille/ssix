@@ -596,6 +596,8 @@ export const sel = {
   broadcastPickNone: '[data-testid="broadcast-pick-none"]',
   /** In the same list: pick saved connections to open as a new group. */
   broadcastPickSaved: '[data-testid="broadcast-pick-saved"]',
+  /** In the same list, while the tab on screen is in a group: open saved connections into it. */
+  broadcastAddSaved: '[data-testid="broadcast-add-saved"]',
   broadcastIndicator: '[data-testid="broadcast-indicator"]',
   broadcastSkipped: '[data-testid="broadcast-skipped"]',
   terminalTabBroadcast: '[data-testid="terminal-tab-broadcast"]',

@@ -59,8 +59,11 @@ every commit since the release before it.
   red frame and icon; the button counts the panes receiving. Pastes follow the
   same rules as before in every pane. **New broadcast group…**, in the tab
   bar's **+** menu and in the arrow's list, shows the saved connections to tick:
-  each one ticked opens in a tab, and those tabs are the group. See
-  docs/terminal-ux.md.
+  each one ticked opens in a tab, and those tabs are a group of their own.
+  **Several groups** can be on at once: what is typed in one stays in it, each
+  tab shows its group's number, and the button and its list are about the group
+  of the tab on screen. **Add saved connections to this group…** in the arrow's
+  list opens more connections into it. See docs/terminal-ux.md.
 
 - **Highlighted words** in Settings › Terminal: words and phrases such as
   `error` or `permission denied` are coloured wherever they appear in terminal

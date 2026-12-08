@@ -121,3 +121,15 @@ export function paneToward(boxes: Map<string, Box>, from: string, direction: Pan
   }
   return best?.id;
 }
+
+/** The numbers of the broadcast groups there are, lowest first. */
+export const broadcastGroups = (tabs: { broadcast?: number }[]): number[] =>
+  [...new Set(tabs.flatMap((t) => (t.broadcast ? [t.broadcast] : [])))].sort((a, b) => a - b);
+
+/** The number a new broadcast group takes: the lowest that no group has. */
+export function freeBroadcastGroup(tabs: { broadcast?: number }[]): number {
+  const used = broadcastGroups(tabs);
+  let free = 1;
+  while (used.includes(free)) free += 1;
+  return free;
+}
