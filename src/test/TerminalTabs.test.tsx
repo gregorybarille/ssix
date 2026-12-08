@@ -364,6 +364,14 @@ describe("TerminalTabs", () => {
     expect(onNewTab).toHaveBeenCalledWith("tab");
   });
 
+  it("asks for a broadcast group of saved connections from the same menu", async () => {
+    const onNewTab = vi.fn();
+    render(<TerminalTabs {...defaultProps} tabs={mockTabs} activeTabId="t1" onNewTab={onNewTab} />);
+    await userEvent.click(screen.getByRole("button", { name: "Open a new tab or split" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "New broadcast group…" }));
+    expect(onNewTab).toHaveBeenCalledExactlyOnceWith("broadcast");
+  });
+
   it("calls onNewTab with 'split_right' when Split right is clicked", async () => {
     const onNewTab = vi.fn();
     const user = userEvent.setup();

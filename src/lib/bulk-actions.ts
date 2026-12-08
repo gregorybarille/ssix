@@ -39,6 +39,18 @@ export async function connectMany(
   return { started: targets.length, skipped };
 }
 
+/**
+ * Open each connection in a tab of its own and make those tabs the broadcast
+ * group, in place of the tabs that were in it. The tabs are there at once,
+ * while their shells connect: a pane gets what is typed once it is live.
+ */
+export async function connectAsBroadcastGroup(connections: Connection[]): Promise<void> {
+  const before = new Set(useTerminalsStore.getState().tabs.map((t) => t.id));
+  await connectMany(connections);
+  const { tabs, setBroadcast } = useTerminalsStore.getState();
+  setBroadcast(tabs.filter((t) => !before.has(t.id)).map((t) => t.id));
+}
+
 /** Progress of one host in a batch operation (bulk SCP, script runs). */
 export type StepStatus = "pending" | "running" | "success" | "error" | "skipped" | "cancelled";
 

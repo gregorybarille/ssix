@@ -353,5 +353,56 @@ describe("detached windows", () => {
     await press("echo back-29\n");
     await waitForText(id, "back-29");
   });
+
+  it("moves one pane of a split to a window of its own, and leaves the other where it is", async () => {
+    await connectToConnection(CONN);
+    await waitForTerminalContains(PROMPT_A);
+    const [{ id: stays }] = await panes();
+    await click(sel.terminalContainerBySession(stays));
+    const moves = await split(sel.terminalNewSplitRight);
+    await click(sel.terminalContainerBySession(moves));
+    await press("echo alone-29\n");
+    await waitForText(moves, "alone-29");
+
+    await click(sel.terminalPaneMove(moves));
+    let detached = "";
+    await browser.waitUntil(
+      async () => {
+        detached = (await browser.getWindowHandles()).find((handle) => handle !== main) ?? "";
+        return !!detached;
+      },
+      { timeout: 30_000, timeoutMsg: "No new window opened" },
+    );
+    // The main window keeps the other pane, now alone in its tab.
+    await browser.waitUntil(async () => (await panes()).map((p) => p.id).join() === stays, {
+      timeout: 30_000,
+      timeoutMsg: "The main window did not keep exactly the pane that stayed",
+    });
+    expect(await (await browser.$(sel.terminalPaneHeader)).isExisting()).toBe(false);
+
+    // The new window has the moved pane alone, still the same session.
+    await browser.switchToWindow(detached);
+    await browser.waitUntil(async () => (await panes()).map((p) => p.id).join() === moves, {
+      timeout: 30_000,
+      timeoutMsg: "The new window never showed the pane alone",
+    });
+    await waitForText(moves, "alone-29");
+    await click(sel.terminalContainerBySession(moves));
+    await press("echo alone-there-29\n");
+    await waitForText(moves, "alone-there-29");
+
+    // Back to the main window, as a tab of its own.
+    await moveOnlyTab();
+    await browser.waitUntil(async () => (await browser.getWindowHandles()).length === 1, {
+      timeout: 30_000,
+      timeoutMsg: "The detached window did not close",
+    });
+    await browser.switchToWindow(main);
+    await browser.waitUntil(async () => (await panes()).some((p) => p.id === moves), {
+      timeout: 30_000,
+      timeoutMsg: "The main window never got the pane back",
+    });
+    expect(await browser.$$(sel.terminalTabByName(CONN)).length).toBe(2);
+  });
 });
 

@@ -166,6 +166,26 @@ describe("the broadcast toggle", () => {
     expect(screen.getByRole("menu")).toBe(menu);
   });
 
+  it("offers a new group made of saved connections, where the window opens connections", async () => {
+    const tabs = [split([live("a"), live("b")])];
+    useTerminalsStore.setState({ tabs, activeTabId: "t1" });
+    const onNewTab = vi.fn();
+    const view = render(<TerminalTabs {...callbacks} tabs={tabs} activeTabId="t1" onNewTab={onNewTab} />);
+    const openList = () => {
+      const arrow = screen.getByRole("button", { name: "Choose the tabs to broadcast in" });
+      arrow.focus();
+      fireEvent.keyDown(arrow, { key: "Enter" });
+    };
+    openList();
+    await userEvent.click(screen.getByRole("menuitem", { name: "New group from saved connections…" }));
+    expect(onNewTab).toHaveBeenCalledExactlyOnceWith("broadcast");
+    // A detached window opens no connections: no such item there.
+    view.rerender(<TerminalTabs {...callbacks} tabs={tabs} activeTabId="t1" onNewTab={undefined} />);
+    openList();
+    expect(screen.getByRole("menuitem", { name: "No tab" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: /saved connections/ })).toBeNull();
+  });
+
   it("explains itself on focus", async () => {
     renderTabs([split([live("a"), live("b")])]);
     fireEvent.focus(toggle());

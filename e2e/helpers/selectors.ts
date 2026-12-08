@@ -384,6 +384,13 @@ export const sel = {
   terminalPaneHeader: '[data-testid="terminal-pane-header"]',
   terminalPaneClose: (sessionId: string) =>
     `[data-testid="terminal-pane"][data-session-id="${sessionId}"] [data-testid="terminal-pane-close"]`,
+  /** In a pane's header: moves that pane alone to another window. */
+  terminalPaneMove: (sessionId: string) =>
+    `[data-testid="terminal-pane"][data-session-id="${sessionId}"] [data-testid="terminal-pane-move"]`,
+  /** In the "+" menu: pick saved connections to open as a broadcast group. */
+  terminalNewBroadcastGroup: '[data-testid="terminal-new-broadcast-group"]',
+  /** The picker's button that opens the ticked connections as a broadcast group. */
+  connectPickerOpenGroup: '[data-testid="connect-picker-open-group"]',
   /** The tab bar's button that moves the tab on screen to another window. */
   terminalMoveTab: '[data-testid="terminal-move-tab"]',
   connectPickerInput: '[data-testid="connect-picker-input"]',
@@ -576,6 +583,8 @@ export const sel = {
   broadcastPickTab: (name: string) => `[data-testid="broadcast-pick-tab"][data-name="${name}"]`,
   broadcastPickAll: '[data-testid="broadcast-pick-all"]',
   broadcastPickNone: '[data-testid="broadcast-pick-none"]',
+  /** In the same list: pick saved connections to open as a new group. */
+  broadcastPickSaved: '[data-testid="broadcast-pick-saved"]',
   broadcastIndicator: '[data-testid="broadcast-indicator"]',
   broadcastSkipped: '[data-testid="broadcast-skipped"]',
   terminalTabBroadcast: '[data-testid="terminal-tab-broadcast"]',

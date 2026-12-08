@@ -1,5 +1,6 @@
 /**
- * Moving a terminal tab to another window without reconnecting (`docs/windows.md`).
+ * Moving a terminal tab, or one pane of it, to another window without reconnecting
+ * (`docs/windows.md`). A pane that moves alone becomes a tab of its own there.
  *
  * 1. For a new window, `open_detached_window`, then wait for its page to say
  *    it is ready.
@@ -45,12 +46,18 @@ interface AdoptMessage extends MovedTabPanes {
 /** Tabs on their way out: a second move would give the same sessions to two windows. */
 const moving = new Set<string>();
 
+/** The panes a move takes: the one named, or the whole tab. */
+const movedPanes = (tab: TerminalTab, sessionId?: string) =>
+  sessionId ? tab.panes.filter((p) => p.sessionId === sessionId) : tab.panes;
+
 /**
  * Only live shells move: a pane connecting, failed, reconnecting or asking a
- * question would lose its state. Nor does a tab already moving.
+ * question would lose its state. Nor does a tab already moving, or a pane of it.
+ * With `sessionId`, whether that pane can move alone, whatever the others show.
  */
-export function tabMovable(tab: TerminalTab): boolean {
-  return !moving.has(tab.id) && tab.panes.length > 0 && tab.panes.every(isLiveShell);
+export function tabMovable(tab: TerminalTab, sessionId?: string): boolean {
+  const panes = movedPanes(tab, sessionId);
+  return !moving.has(tab.id) && panes.length > 0 && panes.every(isLiveShell);
 }
 
 /** Resolves when `wait` resolves, or rejects with `message` after `ms`. */
@@ -105,19 +112,19 @@ export async function serializeTerminal(term: Terminal): Promise<string> {
 let moveSeq = 0;
 
 /**
- * Move a tab to the window labelled `target`, or to a new one. Its sessions
- * stay connected. Throws when the target did not take it; panes it did not
- * take stay here.
+ * Move a tab to the window labelled `target`, or to a new one; with
+ * `sessionId`, that pane of it alone. The sessions stay connected. Throws when
+ * the target did not take it; panes it did not take stay here.
  */
-export async function moveTab(tabId: string, target: string | "new"): Promise<void> {
+export async function moveTab(tabId: string, target: string | "new", sessionId?: string): Promise<void> {
   const tab = useTerminalsStore.getState().tabs.find((t) => t.id === tabId);
-  if (!tab || !tabMovable(tab)) return;
+  if (!tab || !tabMovable(tab, sessionId)) return;
   moving.add(tabId);
   // The window opened for the tab, while none of the tab can be in it: closing
   // one that may have taken sessions would end them (`windows::destroyed`).
   const empty: { window: string | null } = { window: null };
   try {
-    await handOver(tab, target, empty);
+    await handOver(tab, target, empty, sessionId);
   } catch (err) {
     // A window opened for the tab and left without it would stay empty.
     if (empty.window) {
@@ -136,6 +143,7 @@ async function handOver(
   { id: tabId }: TerminalTab,
   target: string | "new",
   empty: { window: string | null },
+  sessionId?: string,
 ): Promise<void> {
   const { emitTo, listen } = await import("@tauri-apps/api/event");
   const { getCurrentWebviewWindow } = await import("@tauri-apps/api/webviewWindow");
@@ -170,8 +178,9 @@ async function handOver(
   // As it is now: a new window takes long enough to open for a shell to drop
   // or ask a login question, and that state would not travel.
   const tab = useTerminalsStore.getState().tabs.find((t) => t.id === tabId);
-  if (!tab || !tab.panes.every(isLiveShell)) {
-    throw new Error("The tab is no longer made of live shells, so it stays here");
+  const panes = tab ? movedPanes(tab, sessionId) : [];
+  if (!tab || panes.length === 0 || !panes.every(isLiveShell)) {
+    throw new Error("What was to move no longer shows live shells only, so it stays here");
   }
 
   let answered: (ids: string[]) => void = () => {};
@@ -185,9 +194,10 @@ async function handOver(
     const message: AdoptMessage = {
       moveId,
       from,
-      panes: tab.panes.map((pane) => ({ ...pane, commandFinished: undefined })),
-      layout: tab.layout,
-      focusedPaneId: tab.focusedPaneId,
+      panes: panes.map((pane) => ({ ...pane, commandFinished: undefined })),
+      // One pane has no layout to bring.
+      layout: sessionId ? undefined : tab.layout,
+      focusedPaneId: sessionId ?? tab.focusedPaneId,
     };
     // From here the window may take sessions, until it says which.
     const opened = empty.window;

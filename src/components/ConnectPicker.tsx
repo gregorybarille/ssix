@@ -1,6 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Connection, Credential } from "@/types";
-import { Search, Server, Network } from "lucide-react";
+import { Check, Search, Server, Network } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -8,11 +8,13 @@ import {
   DialogTitle,
   DialogDescription,
 } from "./ui/dialog";
+import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { cn } from "@/lib/utils";
 import { getColorHex } from "@/lib/colors";
 import { connectionMatches, tokenize } from "@/lib/search";
 import { forwardEndpoint, isForwardConnection } from "@/lib/sshTerms";
+import { isBulkActionable } from "@/lib/bulk-actions";
 import { useListboxNavigation } from "@/hooks/useListboxNavigation";
 import { useLatestCallback } from "@/hooks/useLatestCallback";
 
@@ -22,7 +24,15 @@ interface ConnectPickerProps {
   connections: Connection[];
   credentials: Credential[];
   onConnect: (connection: Connection) => void;
+  /**
+   * Given, the picker ticks several connections and opens them together, as a
+   * broadcast group: a row is ticked, not opened, and port forwards are left out.
+   */
+  onConnectGroup?: (connections: Connection[]) => void;
 }
+
+/** A broadcast group of one reaches nothing. */
+const GROUP_MIN = 2;
 
 function endpointSubtitle(conn: Connection): string {
   if (isForwardConnection(conn)) {
@@ -39,6 +49,7 @@ const PickerRow = memo(function PickerRow({
   conn,
   idx,
   isActive,
+  ticked,
   credentialName,
   onHover,
   onChoose,
@@ -46,6 +57,8 @@ const PickerRow = memo(function PickerRow({
   conn: Connection;
   idx: number;
   isActive: boolean;
+  /** In the group being picked; undefined where one connection is picked. */
+  ticked?: boolean;
   credentialName: string | undefined;
   onHover: (index: number) => void;
   onChoose: (connection: Connection) => void;
@@ -58,14 +71,28 @@ const PickerRow = memo(function PickerRow({
       id={`connect-picker-row-${idx}`}
       data-name={conn.name}
       role="option"
-      aria-selected={isActive}
+      // Where several are picked, selected is ticked; the active row is the listbox's descendant.
+      aria-selected={ticked ?? isActive}
       onClick={() => onChoose(conn)}
+      // A tick leaves the keyboard in the search box, to go on searching and ticking.
+      onMouseDown={ticked === undefined ? undefined : (event) => event.preventDefault()}
       className={cn(
         "flex items-center gap-3 px-3 py-2 cursor-pointer transition-colors",
         isActive ? "bg-accent" : "hover:bg-accent/60",
       )}
       style={color ? { borderLeft: `3px solid ${color}` } : undefined}
     >
+      {ticked !== undefined && (
+        <span
+          className={cn(
+            "flex size-4 shrink-0 items-center justify-center rounded-[4px] border",
+            ticked ? "border-primary bg-primary text-primary-foreground" : "border-input",
+          )}
+          aria-hidden="true"
+        >
+          {ticked && <Check className="size-3" />}
+        </span>
+      )}
       {conn.type !== "direct" ? (
         <Network className="h-4 w-4 text-muted-foreground shrink-0" aria-hidden="true" />
       ) : (
@@ -87,12 +114,14 @@ function PickerRows({
   connections,
   credentials,
   activeIndex,
+  ticked,
   onHover,
   onChoose,
 }: {
   connections: Connection[];
   credentials: Credential[];
   activeIndex: number;
+  ticked?: ReadonlySet<string>;
   onHover: (index: number) => void;
   onChoose: (connection: Connection) => void;
 }) {
@@ -103,6 +132,7 @@ function PickerRows({
       conn={conn}
       idx={idx}
       isActive={idx === activeIndex}
+      ticked={ticked?.has(conn.id)}
       credentialName={conn.credential_id ? names.get(conn.credential_id) : undefined}
       onHover={onHover}
       onChoose={onChoose}
@@ -116,22 +146,39 @@ export function ConnectPicker({
   connections,
   credentials,
   onConnect,
+  onConnectGroup,
 }: ConnectPickerProps) {
+  const group = !!onConnectGroup;
   const [query, setQuery] = useState("");
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   const tokens = useMemo(() => tokenize(query), [query]);
 
   const filtered = useMemo(
-    () => connections.filter((c) => connectionMatches(c, tokens)),
-    [connections, tokens],
+    () => connections.filter((c) => (!group || isBulkActionable(c)) && connectionMatches(c, tokens)),
+    [connections, tokens, group],
   );
 
   const choose = useLatestCallback((conn: Connection | undefined) => {
     if (!conn) return;
+    if (group) {
+      setTicked((before) => {
+        const next = new Set(before);
+        if (!next.delete(conn.id)) next.add(conn.id);
+        return next;
+      });
+      return;
+    }
     onConnect(conn);
     onOpenChange(false);
   });
+  // In the list's order, and only what is still saved; a tick stays while a search hides its row.
+  const picked = group ? connections.filter((c) => ticked.has(c.id)) : [];
+  const openGroup = () => {
+    onConnectGroup?.(picked);
+    onOpenChange(false);
+  };
 
   const { activeIndex, setActiveIndex, onKeyDown, listProps, hover } = useListboxNavigation({
     count: filtered.length,
@@ -143,6 +190,7 @@ export function ConnectPicker({
     if (open) {
       setQuery("");
       setActiveIndex(0);
+      setTicked(new Set());
     }
   }, [open, setActiveIndex]);
 
@@ -159,9 +207,11 @@ export function ConnectPicker({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent kind="palette" className="sm:max-w-[480px] p-0 gap-0">
         <DialogHeader className="sr-only">
-          <DialogTitle>Open Connection</DialogTitle>
+          <DialogTitle>{group ? "New Broadcast Group" : "Open Connection"}</DialogTitle>
           <DialogDescription>
-            Type to filter the connections, then press Enter to open the highlighted one.
+            {group
+              ? "Type to filter the connections and press Enter to tick the highlighted one. The button opens each ticked connection in a tab and sends what you type in one to all of them."
+              : "Type to filter the connections, then press Enter to open the highlighted one."}
           </DialogDescription>
         </DialogHeader>
         <div className="flex items-center gap-2 border-b px-3 py-2">
@@ -214,12 +264,14 @@ export function ConnectPicker({
             id={listboxId}
             role="listbox"
             aria-label="Matching connections"
+            aria-multiselectable={group || undefined}
             className="max-h-[320px] overflow-y-auto py-1"
           >
             <PickerRows
               connections={filtered}
               credentials={credentials}
               activeIndex={activeIndex}
+              ticked={group ? ticked : undefined}
               onHover={hover}
               onChoose={choose}
             />
@@ -231,11 +283,25 @@ export function ConnectPicker({
             <kbd className="px-1 py-0.5 rounded bg-muted ml-0.5">↓</kbd> navigate
           </span>
           <span>
-            <kbd className="px-1 py-0.5 rounded bg-muted">↵</kbd> connect
+            <kbd className="px-1 py-0.5 rounded bg-muted">↵</kbd> {group ? "tick" : "connect"}
           </span>
           <span>
             <kbd className="px-1 py-0.5 rounded bg-muted">Esc</kbd> close
           </span>
+          {group && (
+            <Button
+              type="button"
+              size="sm"
+              className="ml-auto h-7 text-xs"
+              disabled={picked.length < GROUP_MIN}
+              onClick={openGroup}
+              data-testid="connect-picker-open-group"
+            >
+              {picked.length < GROUP_MIN
+                ? `Tick ${GROUP_MIN} or more`
+                : `Open ${picked.length} and broadcast`}
+            </Button>
+          )}
         </div>
       </DialogContent>
     </Dialog>

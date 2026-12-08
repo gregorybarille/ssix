@@ -146,6 +146,15 @@ the main window's.
 - The **arrow beside it** lists the open tabs, each under the name its tab has,
   the one on screen marked. Tick the tabs that make the group; the list stays
   open meanwhile. **All tabs** and **No tab** are under them.
+- **New broadcast group…** in the tab bar's **+** menu, and **New group from
+  saved connections…** at the end of the arrow's list, open the connection
+  picker with a box to tick on each row (a click or `Enter` ticks; port forwards
+  are left out; a tick stays while a search hides its row). **Open N and
+  broadcast**, once two or more are ticked, opens each in a tab of its own and
+  makes those tabs the group: tabs that were in it before are taken out. The
+  tabs are there at once and each pane receives from the moment its shell is
+  up, so wait for the count on the button before typing. Not in a detached
+  window, which opens no connections.
 - A tab's right-click menu has **Broadcast in this tab** (or **Stop broadcasting
   in this tab**), **Broadcast in all tabs**, **Broadcast in tabs tagged** each tag
   of that tab's connections, and **Stop broadcast in every tab**. All tabs and a
@@ -166,7 +175,8 @@ receives nothing, and typing in one of those mirrors nothing. A pane that comes
 back receives only what is typed from then on: nothing is queued for it.
 
 **A new pane never joins.** Splitting a tab takes it out of the group, and so
-does closing one pane of a split tab, so you put it back knowing what it reaches.
+does a split tab left with one pane (the other closed, or moved to another
+window), so you put it back knowing what it reaches.
 The other tabs of the group stay in it.
 A new tab starts outside the group.
 

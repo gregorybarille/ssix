@@ -201,6 +201,20 @@ describe("shortcut table", () => {
     useDialogsStore.getState().setPickerOpen(false);
   });
 
+  it("mod+k leaves a picker that is open as it is: a group being ticked stays a group", () => {
+    renderHook(() => useGlobalShortcuts(TABLE_SHORTCUTS));
+    useDialogsStore.getState().setPickerOpen(false);
+    useDialogsStore.getState().openPicker("broadcast");
+    expect(useDialogsStore.getState().pickerGroup).toBe(true);
+    dispatch({ key: "k", [MOD]: true });
+    expect(useDialogsStore.getState().pickerGroup).toBe(true);
+    // Closed and opened again by the shortcut, it picks one connection.
+    useDialogsStore.getState().setPickerOpen(false);
+    dispatch({ key: "k", [MOD]: true });
+    expect(useDialogsStore.getState()).toMatchObject({ pickerOpen: true, pickerGroup: false, pickerMode: "tab" });
+    useDialogsStore.getState().setPickerOpen(false);
+  });
+
   it("mod+comma opens settings", () => {
     renderHook(() => useGlobalShortcuts(TABLE_SHORTCUTS));
     useViewStore.setState({ view: "connections", leaveGuard: null });

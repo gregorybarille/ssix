@@ -98,11 +98,29 @@ describe("the header of a pane in a split", () => {
     expect(callbacks.onCloseTab).not.toHaveBeenCalled();
   });
 
-  it("leaves the keyboard where it is when its cross is pressed", () => {
+  it("leaves the keyboard where it is when its cross, or the strip itself, is pressed", () => {
     render(element(tab("a", "b")));
     const cross = screen.getByRole("button", { name: "Close pane b" });
     // Prevented, so the press moves no focus: the pane being typed in keeps it.
     expect(fireEvent.mouseDown(cross)).toBe(false);
+    // Where a greyed-out button lets the press through.
+    expect(fireEvent.mouseDown(screen.getAllByTestId("terminal-pane-header")[1])).toBe(false);
+  });
+
+  it("moves that pane alone to another window, where the window can, and only a live shell", () => {
+    const onMove = vi.fn();
+    const moveTab = { label: "Move to new window", onMove };
+    const t: TerminalTab = { id: "t1", panes: [live("a"), { ...live("b"), ended: true }] };
+    const view = render(<TerminalTabs {...callbacks} tabs={[t]} activeTabId="t1" moveTab={moveTab} />);
+    expect(screen.getByRole("button", { name: "Move to new window: pane b" })).toBeDisabled();
+    const move = screen.getByRole("button", { name: "Move to new window: pane a" });
+    // Prevented, as the cross's: the keyboard stays in the pane being typed in.
+    expect(fireEvent.mouseDown(move)).toBe(false);
+    fireEvent.click(move);
+    expect(onMove).toHaveBeenCalledExactlyOnceWith("t1", "a");
+    // A window that moves nothing (none was given) has no such button.
+    view.rerender(element(t));
+    expect(screen.queryByTestId("terminal-pane-move")).toBeNull();
   });
 
   it("is not there for a tab of one pane, whose tab closes it", () => {

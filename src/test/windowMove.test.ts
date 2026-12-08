@@ -240,6 +240,50 @@ describe("moving a tab to another window", () => {
     }
   });
 
+  it("moves one pane of a split alone, as a tab of its own, and leaves the others where they are", async () => {
+    const b = shown("p-b");
+    const layout = { kind: "split" as const, direction: "horizontal" as const, children: [
+      { kind: "pane" as const, sessionId: "p-a" },
+      { kind: "pane" as const, sessionId: "p-b" },
+    ] };
+    // The pane that stays failed: it does not hold back the one that moves.
+    const stays = { ...live("p-a"), error: "refused" };
+    useTerminalsStore.setState({
+      tabs: [{ id: "tp", panes: [stays, live("p-b")], layout, focusedPaneId: "p-a" }],
+      activeTabId: "tp",
+    });
+    expect(tabMovable(useTerminalsStore.getState().tabs[0])).toBe(false);
+    expect(tabMovable(useTerminalsStore.getState().tabs[0], "p-b")).toBe(true);
+    expect(tabMovable(useTerminalsStore.getState().tabs[0], "p-a")).toBe(false);
+    targetTakes(["p-b"], { "p-b": b });
+
+    await moveTab("tp", "main", "p-b");
+
+    const adopt = bus.sent[0].payload as { panes: { sessionId: string }[]; layout?: unknown; focusedPaneId?: string };
+    expect(adopt.panes.map((p) => p.sessionId)).toEqual(["p-b"]);
+    expect(adopt.layout).toBeUndefined();
+    expect(adopt.focusedPaneId).toBe("p-b");
+    expect(bus.sent.filter(({ event }) => event === "ssix:tab:scrollback").map(({ payload }) => payload)).toEqual([
+      { sessionId: "p-b", data: "SCROLLBACK" },
+    ]);
+    const [left] = useTerminalsStore.getState().tabs;
+    expect(left.panes.map((p) => p.sessionId)).toEqual(["p-a"]);
+    expect(left.layout).toBeUndefined();
+    expect(vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === "ssh_disconnect")).toEqual([]);
+    unregisterTerminal("p-b");
+  });
+
+  it("does not move a pane that is not a live shell, nor one of another tab", async () => {
+    useTerminalsStore.setState({
+      tabs: [{ id: "tq", panes: [live("q-a"), { ...live("q-b"), ended: true }] }],
+      activeTabId: "tq",
+    });
+    await moveTab("tq", "main", "q-b");
+    await moveTab("tq", "main", "elsewhere");
+    expect(bus.sent).toEqual([]);
+    expect(useTerminalsStore.getState().tabs[0].panes).toHaveLength(2);
+  });
+
   it("moves only tabs whose panes are all live shells", async () => {
     expect(tabMovable({ id: "t", panes: [live("x")] })).toBe(true);
     expect(tabMovable({ id: "t", panes: [live("x"), { ...live("y"), error: "refused" }] })).toBe(false);

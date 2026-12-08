@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
+  connectAsBroadcastGroup,
   connectMany,
   isBulkActionable,
   planBulkUpload,
@@ -237,5 +238,30 @@ describe("connectMany", () => {
 
     expect(result).toEqual({ started: 2, skipped: 1 });
     expect(connect.mock.calls.map(([conn]) => conn.id)).toEqual(["1", "2"]);
+  });
+});
+
+describe("connectAsBroadcastGroup", () => {
+  it("makes the tabs it opens the broadcast group, in place of the one before", async () => {
+    let seq = 0;
+    // As the store's connect does: the tab is there before the shell is.
+    const connect = vi.fn(async (conn: Connection) => {
+      useTerminalsStore.setState((state) => ({
+        tabs: [...state.tabs, { id: `new-${++seq}`, panes: [{ sessionId: conn.id, connectionName: conn.name }] }],
+      }));
+      await new Promise<void>(() => {});
+    });
+    useTerminalsStore.setState({
+      connect,
+      tabs: [
+        { id: "old-1", panes: [{ sessionId: "o1", connectionName: "o1" }], broadcast: true },
+        { id: "old-2", panes: [{ sessionId: "o2", connectionName: "o2" }] },
+      ],
+    });
+
+    await connectAsBroadcastGroup([direct("1", "a"), direct("2", "b"), portfwd("3", "tun")]);
+
+    const { tabs } = useTerminalsStore.getState();
+    expect(tabs.filter((t) => t.broadcast).map((t) => t.id)).toEqual(["new-1", "new-2"]);
   });
 });

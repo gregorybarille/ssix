@@ -11,7 +11,9 @@ every commit since the release before it.
 - **Detached windows.** **Move to new window**, a button at the right of the
   tab bar and an item of a terminal tab's menu, puts
   the tab in a window of its own, and **Move back to the main window** returns
-  it. The sessions stay connected, with their scrollback and screen. Closing
+  it. The sessions stay connected, with their scrollback and screen. One pane
+  of a split moves alone with the window button in its header, and becomes a
+  tab of its own there; the other panes stay. Closing
   the main window asks about shells in other windows too. See docs/windows.md.
 
 - **Files: a folder's size, on request.** **Calculate size** in a folder's menu
@@ -47,7 +49,10 @@ every commit since the release before it.
   tab's right-click menu broadcasts in all tabs, in the
   tabs of one of its tags, or stops it everywhere. Each tab in the group shows a
   red frame and icon; the button counts the panes receiving. Pastes follow the
-  same rules as before in every pane. See docs/terminal-ux.md.
+  same rules as before in every pane. **New broadcast group…**, in the tab
+  bar's **+** menu and in the arrow's list, shows the saved connections to tick:
+  each one ticked opens in a tab, and those tabs are the group. See
+  docs/terminal-ux.md.
 
 - **Highlighted words** in Settings › Terminal: words and phrases such as
   `error` or `permission denied` are coloured wherever they appear in terminal
