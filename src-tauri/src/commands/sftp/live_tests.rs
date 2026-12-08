@@ -1339,6 +1339,32 @@ fn transfer_noting_start(input: TransferInput) -> (TransferEvent, u64) {
     (last, start)
 }
 
+/// As `transfer`, also telling whether the cut copy `part` was still in `dir`
+/// at the first progress report past zero. A retry that carries on reports
+/// before it writes, with its cut copy in place; one that starts over removed
+/// it first. No report past zero also means it started over: `resume_from`
+/// always reports. The bytes of that report cannot tell the two apart: a copy
+/// started over reports whole chunks, at times as many as the cut one left.
+fn transfer_noting_part(
+    connection_id: &str,
+    dir: &str,
+    part: &str,
+    input: TransferInput,
+) -> (TransferEvent, bool) {
+    let (id, dir, part) = (connection_id.to_string(), dir.to_string(), part.to_string());
+    let there = Arc::new(std::sync::Mutex::new(None));
+    let seen = there.clone();
+    let last = transfer_with(input, move |_, bytes| {
+        if bytes > 0 {
+            seen.lock()
+                .unwrap()
+                .get_or_insert_with(|| remote_names(&id, &dir).contains(&part));
+        }
+    });
+    let there = there.lock().unwrap().unwrap_or(false);
+    (last, there)
+}
+
 use sha2::{Digest, Sha256};
 
 /// The one temporary file in `names`, which must hold exactly one.
@@ -1394,11 +1420,10 @@ fn live_sftp_a_failed_upload_goes_on_from_where_it_stopped() {
         let last = cut_after_a_megabyte(id, input());
         assert!(matches!(last, TransferEvent::Failed { .. }), "{:?}", last);
         let part = the_part_file(&remote_names(id, &dir.path));
-        let left = remote_size(id, &dir.child(&part));
         let changed = patterned(&source, 3 * 1024 * 1024 + 7);
-        let (last, start) = transfer_noting_start(input());
+        let (last, carried_on) = transfer_noting_part(id, &dir.path, &part, input());
         assert_done(last);
-        assert_ne!(start, left, "a changed source is copied from its start");
+        assert!(!carried_on, "a changed source is copied from its start");
         assert_eq!(remote_names(id, &dir.path), ["big.bin"]);
         let remote = sh(id, &format!("sha256sum {}", dir.child("big.bin")));
         assert!(remote.starts_with(&format!("{:x}", Sha256::digest(&changed))));
@@ -1429,11 +1454,10 @@ fn live_sftp_a_read_only_upload_cut_short_starts_over_on_retry() {
         let last = cut_after_a_megabyte(id, input());
         assert!(matches!(last, TransferEvent::Failed { .. }), "{:?}", last);
         let part = the_part_file(&remote_names(id, &dir.path));
-        let left = remote_size(id, &dir.child(&part));
-        let (last, start) = transfer_noting_start(input());
+        let (last, carried_on) = transfer_noting_part(id, &dir.path, &part, input());
         let (bytes, files, _) = assert_done(last);
         assert_eq!((bytes, files), (payload.len() as u64, 1));
-        assert_ne!(start, left, "a read-only cut copy is not gone on with");
+        assert!(!carried_on, "a read-only cut copy is not gone on with");
         assert_eq!(remote_names(id, &dir.path), ["big.bin"]);
         let remote = sh(id, &format!("sha256sum {}", dir.child("big.bin")));
         assert!(remote.starts_with(&format!("{:x}", Sha256::digest(&payload))));
