@@ -138,9 +138,12 @@ export function broadcastTarget(
   return tab.broadcast ?? groups.find((group) => group === tab.broadcastWas) ?? groups[0] ?? 1;
 }
 
-/** The number a new broadcast group takes: the lowest that no group has. */
-export function freeBroadcastGroup(tabs: { broadcast?: number }[]): number {
-  const used = broadcastGroups(tabs);
+/**
+ * The number a new broadcast group takes: the lowest that no group has, nor had
+ * in a tab's memory, so a tab's button never puts it "back" in a group it was not in.
+ */
+export function freeBroadcastGroup(tabs: { broadcast?: number; broadcastWas?: number }[]): number {
+  const used = tabs.map((t) => t.broadcast ?? t.broadcastWas);
   let free = 1;
   while (used.includes(free)) free += 1;
   return free;

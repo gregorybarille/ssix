@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -234,6 +234,31 @@ describe("the broadcast toggle", () => {
     expect(groups()).toEqual([1, 0, 2, 0]);
   });
 
+  it("forgets the group its list was about when the control goes away with the list open", async () => {
+    useTerminalsStore.setState({ tabs: [{ id: "t1", panes: [live("a")], broadcast: 2 }], activeTabId: "t1" });
+    function FromStore() {
+      const tabs = useTerminalsStore((state) => state.tabs);
+      return <TerminalTabs {...callbacks} tabs={tabs} activeTabId="t1" />;
+    }
+    render(<FromStore />);
+    const arrow = screen.getByRole("button", { name: "Choose the tabs to broadcast in" });
+    arrow.focus();
+    fireEvent.keyDown(arrow, { key: "Enter" });
+    // The last tab of the group out: nothing to reach, so the control is gone.
+    await userEvent.click(screen.getByRole("menuitem", { name: "No tab" }));
+    await waitFor(() => expect(screen.queryByTestId("broadcast-toggle")).toBeNull());
+    act(() =>
+      useTerminalsStore.setState({
+        tabs: [
+          { id: "t1", panes: [live("a")], broadcast: 1 },
+          { id: "t2", panes: [live("b")], broadcast: 1 },
+          { id: "t3", panes: [live("c")], broadcast: 3 },
+        ],
+      }),
+    );
+    expect(screen.getByRole("button", { name: "Choose the tabs to broadcast in, group 1" })).toBeInTheDocument();
+  });
+
   it("says which group the button would join, on a tab outside every group", () => {
     const tabs: TerminalTab[] = [
       { id: "t1", panes: [live("a")], broadcast: 1 },
@@ -248,6 +273,10 @@ describe("the broadcast toggle", () => {
     // Out of group 2 a moment ago: back there.
     view.rerender(<TerminalTabs {...callbacks} tabs={tabs} activeTabId="t3" />);
     expect(toggle()).toHaveTextContent("Broadcast in group 2");
+    // Its menu names the group too.
+    fireEvent.contextMenu(screen.getAllByRole("tab")[2]);
+    expect(screen.getByRole("menuitem", { name: "Broadcast in this tab, group 2" })).toBeInTheDocument();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
     fireEvent.click(toggle());
     expect(useTerminalsStore.getState().tabs.map((t) => t.broadcast ?? 0)).toEqual([1, 2, 2, 0]);
   });

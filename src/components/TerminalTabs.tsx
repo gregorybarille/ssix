@@ -36,6 +36,7 @@ import { tabMovable } from "@/lib/windowMove";
 import { Group, Panel, Separator as PanelSeparator } from "react-resizable-panels";
 import {
   broadcastGroups,
+  broadcastTarget,
   freeBroadcastGroup,
   layoutOf,
   MAX_PANES,
@@ -512,7 +513,9 @@ export function TerminalTabs({
     const icon = <Radio className="h-3.5 w-3.5" />;
     return [
       {
-        label: tab.broadcast ? "Stop broadcasting in this tab" : "Broadcast in this tab",
+        label: tab.broadcast
+          ? "Stop broadcasting in this tab"
+          : `Broadcast in this tab${severalGroups ? `, group ${broadcastTarget(tabs, tab)}` : ""}`,
         icon,
         onClick: () => toggleBroadcast(tab.id),
         testId: "terminal-tab-broadcast",

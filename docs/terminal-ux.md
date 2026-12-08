@@ -173,7 +173,8 @@ the group it opened on, whatever is ticked in it.
 - A tab's right-click menu has **Broadcast in this tab** (or **Stop broadcasting
   in this tab**), **Broadcast in all tabs**, **Broadcast in tabs tagged** each tag
   of that tab's connections, and **Stop broadcast in every tab**, which ends
-  every group. **Broadcast in this tab** joins the group the button would. All
+  every group. **Broadcast in this tab** joins the group the button would, and
+  names it when there are several. All
   tabs makes one group of every tab. A tag makes a group of exactly its tabs:
   the group of the tab clicked when it is in one, else a new group, and the
   other groups stay, less the tabs that moved. A tag picks a tab only when every
@@ -189,7 +190,8 @@ Hovering or focusing it explains it. With two or more groups, the group's
 number stands beside the icon on each tab and in its name ("broadcasting input,
 group 2"), and the button reads **Group 2: 3 of 4 panes**. A group
 keeps its number while it has a tab (**Broadcast in all tabs** makes them group
-1); a new group takes the lowest number free.
+1); a new group takes the lowest number that no group has and no tab was last
+in.
 
 **Which panes receive:** those showing a live shell. A pane that is connecting,
 answering a login prompt, reconnecting, stopped, failed, or whose shell ended

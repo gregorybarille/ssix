@@ -529,6 +529,8 @@ describe("the broadcast state of a tab", () => {
     expect(freeBroadcastGroup([{}, {}])).toBe(1);
     expect(freeBroadcastGroup([{ broadcast: 2 }, {}])).toBe(1);
     expect(freeBroadcastGroup([{ broadcast: 1 }, { broadcast: 2 }, { broadcast: 4 }])).toBe(3);
+    // Not a number a tab remembers: its button would put it "back" with strangers.
+    expect(freeBroadcastGroup([{ broadcast: 1 }, { broadcastWas: 2 }])).toBe(3);
   });
 
   it("turns on and off for the one tab", () => {
@@ -551,6 +553,7 @@ describe("the broadcast state of a tab", () => {
     await store().closePane("b");
     expect(tab().panes.map((pane) => pane.sessionId)).toEqual(["a"]);
     expect(tab().broadcast).toBeFalsy();
+    expect(tab().broadcastWas).toBe(1);
 
     await store().connect(conn, { mode: "split_right" });
     expect(tab().panes).toHaveLength(2);

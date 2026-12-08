@@ -30,16 +30,20 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../ui/
  * connections) to add to it or as a new group beside it; the tab's menu sets a
  * group to every tab or to the tabs of a tag.
  */
-export function BroadcastToggle({
-  tab,
-  tabs,
-  onPickSaved,
-}: {
+export function BroadcastToggle(props: BroadcastToggleProps) {
+  // While on it stays, so it can always be turned off. Gone, it forgets which group its list was about.
+  if (!props.tab.broadcast && props.tabs.reduce((n, t) => n + t.panes.length, 0) < 2) return null;
+  return <BroadcastControl {...props} />;
+}
+
+interface BroadcastToggleProps {
   tab: TerminalTab;
   tabs: TerminalTab[];
   /** Pick saved connections to open: in the group given, or as a new one. */
   onPickSaved?: (group?: number) => void;
-}) {
+}
+
+function BroadcastControl({ tab, tabs, onPickSaved }: BroadcastToggleProps) {
   const toggleBroadcast = useTerminalsStore((s) => s.toggleBroadcast);
   const setBroadcast = useTerminalsStore((s) => s.setBroadcast);
   const on = !!tab.broadcast;
@@ -63,8 +67,6 @@ export function BroadcastToggle({
       : "Broadcast";
   const listName = `Choose the tabs to broadcast in${several ? `, group ${current}` : ""}`;
   const skipped = on ? (tab.broadcastSkipped ?? []) : [];
-  // While on it stays, so it can always be turned off.
-  if (!on && tabs.reduce((n, t) => n + t.panes.length, 0) < 2) return null;
   const variant = on ? "destructive" : "ghost";
   return (
     <div className="flex shrink-0 items-center">
