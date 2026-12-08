@@ -57,7 +57,7 @@ From the keyboard, a pane's list works like a file manager's:
 | Folder size | **Calculate size** in a folder's menu (several folders picked: all of them) | Adds up the files inside, one folder after another; the Size cell shows "…" meanwhile. Links are not followed. A "+" after the total means some folders inside could not be read, so it holds more (the cell's tooltip says how many). Not done for every folder by itself: on a server it walks the whole tree, and the pane waits for it. Opening another folder stops it and forgets the sizes; a refresh keeps them |
 | Size column | Settings › Files › **Show the Size column** | Off hides the sizes and the Size title (which stays while the rows are sorted by size, so the sort can be changed); **Calculate size** goes with them |
 | Hidden files | The eye button | Shows or hides names that start with a dot (on Windows too: its hidden attribute is not read). Saved, and the same in both panes |
-| Open a shell | **Open shell here** in the header | A new terminal tab on the server, at the folder on screen. See [Shell integration](terminal-ux.md#shell-integration), which also opens this view at a shell's folder |
+| Open a shell | **New terminal here** in the header | A new terminal tab on the server, at the folder on screen; terminals already open stay as they are. See [Shell integration](terminal-ux.md#shell-integration), which also opens this view at a shell's folder |
 
 Rows that the filter or the hidden-files button leave out are never part of a
 selection: they are unpicked when they go, so no action reaches a row you cannot

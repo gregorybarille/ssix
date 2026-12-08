@@ -182,8 +182,8 @@ const FolderRow = React.memo(function FolderRow({
  * tree. A search opens every folder that holds a match and hides the rest, and
  * what it folds is forgotten with the search, so the viewer's remembered state
  * comes back untouched when it is cleared. The tree is one tab stop, so the
- * buttons on its rows are for the pointer: each row's menu offers the same
- * actions to the keyboard. See `docs/folders.md`.
+ * buttons on its rows are for the pointer: Enter connects, and each row's menu
+ * offers the other actions to the keyboard. See `docs/folders.md`.
  */
 export const FolderTree = React.memo(function FolderTree({
   connections,

@@ -377,8 +377,8 @@ describe("ConnectionList", () => {
       />
     );
     const menu = openRowMenu("prod-server");
+    // No Connect: the row and its play button do that.
     expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
-      "Connect",
       "Edit",
       "Clone",
       "Transfer files",
@@ -423,7 +423,7 @@ describe("ConnectionList", () => {
     const menu = screen.getByRole("menu", { name: "Actions for api-tunnel" });
     expect(menu).not.toBe(firstMenu);
     await act(() => Promise.resolve());
-    expect(document.activeElement).toHaveTextContent("Connect");
+    expect(document.activeElement).toHaveTextContent("Edit");
 
     fireEvent.keyDown(menu, { key: "Escape" });
     await act(() => Promise.resolve());

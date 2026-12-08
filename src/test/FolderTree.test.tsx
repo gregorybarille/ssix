@@ -227,7 +227,6 @@ describe("rows keep what rows have elsewhere", () => {
     fireEvent.contextMenu(connectionRow("top")!);
     const menu = screen.getByRole("menu", { name: "Actions for top" });
     for (const name of [
-      "Connect",
       "Edit",
       "Clone",
       "Move to folder…",
@@ -260,7 +259,7 @@ describe("keyboard", () => {
     expect(screen.getByTestId("connect-button-top")).toBeInTheDocument();
   });
 
-  it("offers everything a row's buttons do in its menu", () => {
+  it("offers everything a row's buttons do in its menu, but Connect, which Enter does", () => {
     show();
     const row = connectionRow("top")!;
     const buttons = within(row)
@@ -269,9 +268,11 @@ describe("keyboard", () => {
     expect(buttons).toEqual(["Connect to top", "More actions for top"]);
     fireEvent.contextMenu(row);
     const rowMenu = screen.getByRole("menu", { name: "Actions for top" });
-    for (const name of ["Connect", "Browse files", "Transfer files", "Clone", "Edit", "Delete"]) {
+    for (const name of ["Browse files", "Transfer files", "Clone", "Edit", "Delete"]) {
       expect(within(rowMenu).getByRole("menuitem", { name })).toBeInTheDocument();
     }
+    // Connect is the row's own action (Enter), so the menu does not repeat it.
+    expect(within(rowMenu).queryByRole("menuitem", { name: "Connect" })).toBeNull();
     fireEvent.keyDown(document, { key: "Escape" });
 
     const folder = folderRow("prod")!;

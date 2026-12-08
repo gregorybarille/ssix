@@ -216,10 +216,11 @@ export function FilesView() {
               void useTerminalsStore.getState().connect(connection, { mode: "tab", remotePath });
             }
           }}
+          title={`Opens a new terminal tab on ${connection?.name ?? "the server"}, in this folder. Terminals already open stay as they are.`}
           data-testid="files-open-shell"
         >
           <SquareTerminal className="h-4 w-4" aria-hidden="true" />
-          Open shell here
+          New terminal here
         </Button>
         <Button
           variant="ghost"

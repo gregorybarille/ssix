@@ -1,6 +1,6 @@
 import { memo, useEffect, useState } from "react";
 import { LogEntry } from "@/types";
-import { Button } from "./ui/button";
+import { Button, HEADER_BUTTON } from "./ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs";
 import { invoke } from "@/lib/tauri";
 import { useFrontendLogs } from "@/lib/log";
@@ -177,6 +177,7 @@ export function LogsView() {
         <Button
           size="sm"
           variant="outline"
+          className={HEADER_BUTTON}
           onClick={tab === "frontend" ? clearFrontend : clearBackend}
         >
           <Trash2 aria-hidden="true" className="h-3.5 w-3.5 mr-1" />

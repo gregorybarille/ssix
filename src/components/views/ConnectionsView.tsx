@@ -6,7 +6,7 @@ import { FolderTree } from "../FolderTree";
 import { ImportButton } from "../ImportDialog";
 import { SearchBar } from "../SearchBar";
 import { LayoutToggle } from "../ui/layout-toggle";
-import { Button } from "../ui/button";
+import { Button, HEADER_BUTTON_WHEN_ROOM } from "../ui/button";
 import { ViewFallback } from "../ViewFallback";
 import { useShallow } from "zustand/react/shallow";
 import { useDialogsStore } from "@/store/useDialogsStore";
@@ -117,12 +117,14 @@ export function ConnectionsView({
           <ImportButton />
           <Button
             size="sm"
+            className={HEADER_BUTTON_WHEN_ROOM}
             onClick={() => dialogs.openNewConnection()}
-            title="New Connection"
+            title="New connection"
+            aria-label="New connection"
             data-testid="add-connection-button"
           >
             <Plus className="h-4 w-4 @lg:mr-1" aria-hidden="true" />
-            <span className="@max-lg:sr-only">New Connection</span>
+            <span className="@max-lg:sr-only">New</span>
           </Button>
         </div>
       </div>

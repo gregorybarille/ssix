@@ -46,4 +46,30 @@ function TooltipContent({
   );
 }
 
-export { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger };
+/**
+ * A control's name on hover, as the browser's `title` gives it, only sooner.
+ * Not on keyboard focus: an open tooltip is the top layer, so it would take the
+ * Escape meant for the panel the control is in, and focus handed back by a
+ * dialog that closed would leave it up.
+ */
+function Hint({
+  label,
+  children,
+  ...content
+}: { label: React.ReactNode; children: React.ReactElement } & Omit<
+  React.ComponentProps<typeof TooltipContent>,
+  "children"
+>) {
+  return (
+    <TooltipProvider>
+      <Tooltip>
+        <TooltipTrigger asChild onFocus={(event) => event.preventDefault()}>
+          {children}
+        </TooltipTrigger>
+        <TooltipContent {...content}>{label}</TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+}
+
+export { Hint, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger };

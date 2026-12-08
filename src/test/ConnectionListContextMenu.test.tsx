@@ -43,7 +43,7 @@ describe("ConnectionList right-click context menu", () => {
     });
   });
 
-  it("opens a menu with Connect / Edit / Clone / Copy / Delete on right-click", () => {
+  it("opens a menu with Edit / Clone / Copy / Delete on right-click, and no Connect", () => {
     const onConnect = vi.fn();
     const onEdit = vi.fn();
     const onClone = vi.fn();
@@ -60,7 +60,8 @@ describe("ConnectionList right-click context menu", () => {
     );
     fireEvent.contextMenu(screen.getByRole("listitem"));
     expect(screen.getByRole("menu")).toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: /connect/i })).toBeInTheDocument();
+    // The row and its play button connect: the menu does not say it again.
+    expect(screen.queryByRole("menuitem", { name: /^connect$/i })).toBeNull();
     expect(screen.getByRole("menuitem", { name: /edit/i })).toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: /clone/i })).toBeInTheDocument();
     expect(
@@ -154,9 +155,7 @@ describe("ConnectionList right-click context menu", () => {
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     fireEvent.keyDown(row, { key: "F10", shiftKey: true });
     expect(await screen.findByRole("menu")).toBeInTheDocument();
-    expect(
-      screen.getByRole("menuitem", { name: /connect/i }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Edit" })).toBeInTheDocument();
   });
 
   it("opens via the dedicated ContextMenu key on a focused row", async () => {

@@ -3,7 +3,7 @@ import { useShallow } from "zustand/react/shallow";
 import { Braces, ClipboardPaste, Plus } from "lucide-react";
 import type { Snippet, SnippetInput } from "@/types";
 import { Badge } from "../ui/badge";
-import { Button } from "../ui/button";
+import { Button, HEADER_BUTTON } from "../ui/button";
 import { EmptyState } from "../ui/EmptyState";
 import { ErrorBanner } from "../ui/error-banner";
 import { DeleteItemDialog, ItemRowActions } from "../ItemActions";
@@ -50,15 +50,22 @@ export function SnippetsView() {
             <Button
               size="sm"
               variant="outline"
+              className={HEADER_BUTTON}
               onClick={openPalette}
               data-testid="snippet-palette-button"
             >
               <ClipboardPaste className="h-4 w-4 mr-1" aria-hidden="true" />
               Paste
             </Button>
-            <Button size="sm" onClick={() => openEditor(null)} data-testid="add-snippet-button">
+            <Button
+              size="sm"
+              className={HEADER_BUTTON}
+              onClick={() => openEditor(null)}
+              aria-label="New snippet"
+              data-testid="add-snippet-button"
+            >
               <Plus className="h-4 w-4 mr-1" aria-hidden="true" />
-              New Snippet
+              New
             </Button>
           </div>
         </div>

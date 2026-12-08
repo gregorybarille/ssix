@@ -2,7 +2,7 @@ import { Plus } from "lucide-react";
 import { CredentialList } from "../CredentialList";
 import { CredentialForm } from "../CredentialForm";
 import { LayoutToggle } from "../ui/layout-toggle";
-import { Button } from "../ui/button";
+import { Button, HEADER_BUTTON } from "../ui/button";
 import { useShallow } from "zustand/react/shallow";
 import { useDialogsStore } from "@/store/useDialogsStore";
 import { useCredentialsStore } from "@/store/useCredentialsStore";
@@ -45,11 +45,13 @@ export function CredentialsView({
           <LayoutToggle value={settings.credential_layout} onChange={onLayoutChange} />
           <Button
             size="sm"
+            className={HEADER_BUTTON}
             onClick={() => dialogs.openNewCredential()}
+            aria-label="New credential"
             data-testid="add-credential-button"
           >
             <Plus className="h-4 w-4 mr-1" aria-hidden="true" />
-            New Credential
+            New
           </Button>
         </div>
       </div>

@@ -49,7 +49,7 @@ connection being edited or cloned uses any of its options, and opens when a
 save is refused for a field inside it. Its fields stay in the page while it is
 closed, so nothing typed there is lost.
 
-**Test**, beside Cancel, signs in with what the form holds and disconnects at
+**Test**, between Cancel and the button that saves, signs in with what the form holds and disconnects at
 once, without saving. It runs the form's checks first (except the name,
 which a test does not need) and then reports "Connected in 0.4 s" or the
 server's refusal under the fields; a changed host key offers **Trust new host
@@ -98,7 +98,7 @@ A host can be an alias from `~/.ssh/config`: when connecting, SSIX uses the `Hos
 Connections can be filed in nested folders and shown as a tree: see [Folders](folders.md).
 
 In a narrow column, such as a small window with the side panel open, a view's header
-buttons wrap under its title, the Connections header shows Import and New Connection
+buttons wrap under its title, the Connections header shows Import and New
 as icons, and a connection row's actions go on a line of their own, so the name stays
 readable.
 
@@ -236,7 +236,7 @@ See [Files (SFTP)](sftp.md) for the two-pane browser: transfers with progress an
 The **Scripts** view (sidebar) keeps scripts you run on several hosts at
 once.
 
-- **New Script** opens the editor in the side panel: a name, what it
+- **New** opens the editor in the side panel: a name, what it
   **runs on**, the **interpreter** and the script itself. Names are
   unique; a script can be up to 256 KiB.
 - **Linux, macOS, BSD** (the default): the interpreter is the command the
@@ -681,7 +681,7 @@ hover reveal, so they work for keyboard and touch users too):
 - **Connect** (green play icon), the one thing a row is for. A click
   on the row itself does the same.
 - **More actions** (`⋯`), which opens the row's menu under the button:
-  Connect, Edit, Clone, Move to folder… (folder layout), Transfer files,
+  Edit, Clone, Move to folder… (folder layout), Transfer files,
   Browse files, Copy SSH command and Delete. It is the same menu as a
   right click or Shift+F10 on the row; a second press on `⋯` closes it.
 
@@ -740,7 +740,7 @@ primitive is keyboard-navigable end-to-end:
 
 Wired surfaces today:
 
-- **Connection rows / tiles** (also opened by the row's `⋯` button) — Connect, Edit, Clone, Move to folder…
+- **Connection rows / tiles** (also opened by the row's `⋯` button) — Edit, Clone, Move to folder…
   (folder layout), Transfer files and Browse files (both hidden for port
   forwards), separator, Copy SSH command, separator, Delete
   (destructive). "Copy SSH command" builds a portable `ssh` invocation

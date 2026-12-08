@@ -26,6 +26,16 @@ const result = () => screen.findByTestId("connection-form-test-result");
 beforeEach(() => vi.mocked(invoke).mockReset());
 
 describe("ConnectionForm Test", () => {
+  it("sits between Cancel and the save button", () => {
+    renderForm();
+    const footer = testButton().parentElement!;
+    expect([...footer.querySelectorAll("button")].map((b) => b.textContent)).toEqual([
+      "Cancel",
+      "Test",
+      "Create",
+    ]);
+  });
+
   it("checks the form first and sends nothing when a field is wrong", async () => {
     renderForm();
     fireEvent.click(testButton());

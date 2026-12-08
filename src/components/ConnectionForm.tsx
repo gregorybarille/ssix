@@ -1677,21 +1677,21 @@ export function ConnectionForm({
         <Button
           type="button"
           variant="outline"
+          onClick={requestCloseDialog}
+          disabled={isSubmitting}
+          data-testid="connection-form-cancel"
+        >
+          Cancel
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
           onClick={() => void runTest()}
           disabled={isSubmitting || isTesting}
           aria-busy={isTesting}
           data-testid="connection-form-test"
         >
           {isTesting ? "Testing..." : "Test"}
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={requestCloseDialog}
-          disabled={isSubmitting}
-          data-testid="connection-form-cancel"
-        >
-          Cancel
         </Button>
         <Button
           type="submit"

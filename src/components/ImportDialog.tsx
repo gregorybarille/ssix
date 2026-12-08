@@ -2,7 +2,7 @@ import React from "react";
 import { FolderOpen, Import } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { Badge } from "./ui/badge";
-import { Button } from "./ui/button";
+import { Button, HEADER_BUTTON_WHEN_ROOM } from "./ui/button";
 import { Checkbox } from "./ui/checkbox";
 import {
   Dialog,
@@ -459,6 +459,7 @@ export function ImportButton() {
       <Button
         size="sm"
         variant="outline"
+        className={HEADER_BUTTON_WHEN_ROOM}
         onClick={() => setOpen(true)}
         title="Import from an SSH config file"
         data-testid="import-config-button"
