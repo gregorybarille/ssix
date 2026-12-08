@@ -286,6 +286,12 @@ describe("ConnectPicker picking a broadcast group", () => {
     expect(button()).toBeDisabled();
   });
 
+  it("leaves the keyboard in the search box when a row is ticked with the pointer", () => {
+    open();
+    // Prevented, so the press moves no focus: typing goes on filtering.
+    expect(fireEvent.mouseDown(row("db-bastion"))).toBe(false);
+  });
+
   it("opens the ticked ones together, in the list's order, keeping a tick whose row a search hid", () => {
     const { onConnectGroup, onOpenChange, onConnect } = open();
     fireEvent.click(row("db-bastion"));

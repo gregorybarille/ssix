@@ -74,6 +74,8 @@ const PickerRow = memo(function PickerRow({
       // Where several are picked, selected is ticked; the active row is the listbox's descendant.
       aria-selected={ticked ?? isActive}
       onClick={() => onChoose(conn)}
+      // A tick leaves the keyboard in the search box, to go on searching and ticking.
+      onMouseDown={ticked === undefined ? undefined : (event) => event.preventDefault()}
       className={cn(
         "flex items-center gap-3 px-3 py-2 cursor-pointer transition-colors",
         isActive ? "bg-accent" : "hover:bg-accent/60",

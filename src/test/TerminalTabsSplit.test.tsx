@@ -111,7 +111,10 @@ describe("the header of a pane in a split", () => {
     const t: TerminalTab = { id: "t1", panes: [live("a"), { ...live("b"), ended: true }] };
     const view = render(<TerminalTabs {...callbacks} tabs={[t]} activeTabId="t1" moveTab={moveTab} />);
     expect(screen.getByRole("button", { name: "Move to new window: pane b" })).toBeDisabled();
-    fireEvent.click(screen.getByRole("button", { name: "Move to new window: pane a" }));
+    const move = screen.getByRole("button", { name: "Move to new window: pane a" });
+    // Prevented, as the cross's: the keyboard stays in the pane being typed in.
+    expect(fireEvent.mouseDown(move)).toBe(false);
+    fireEvent.click(move);
     expect(onMove).toHaveBeenCalledExactlyOnceWith("t1", "a");
     // A window that moves nothing (none was given) has no such button.
     view.rerender(element(t));

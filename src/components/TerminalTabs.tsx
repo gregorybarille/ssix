@@ -236,6 +236,8 @@ const TabBody = React.memo(function TabBody({
             >
               <span
                 className="min-w-0 flex-1 select-none truncate"
+                // In full, for a pane too narrow for it.
+                title={pane.connectionName}
                 onClick={() => focusSession(pane.sessionId)}
               >
                 {pane.connectionName}
@@ -249,6 +251,10 @@ const TabBody = React.memo(function TabBody({
                   disabled={!isLiveShell(pane)}
                   aria-label={`${moveLabel}: pane ${pane.connectionName}`}
                   title={`${moveLabel}: this pane alone, still connected`}
+                  // As the cross: the press leaves the keyboard in the pane being typed in,
+                  // which keeps it when this pane has left.
+                  onMouseDown={(event) => event.preventDefault()}
+                  {...PRESS_KEEPS_FOCUS}
                   onClick={() => onMovePane(tab.id, pane.sessionId)}
                   data-testid="terminal-pane-move"
                 >

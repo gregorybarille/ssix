@@ -299,8 +299,13 @@ export const useDialogsStore = create<DialogsState>((set, get) => ({
   setCredFormOpen: (open) =>
     set(open ? { credFormOpen: true } : { credFormOpen: false, editingCred: null }),
 
+  // Not while it is open: the shortcut would turn a group being ticked into a single pick.
   openPicker: (mode = "tab") =>
-    set({ pickerMode: mode === "broadcast" ? "tab" : mode, pickerGroup: mode === "broadcast", pickerOpen: true }),
+    set((s) =>
+      s.pickerOpen
+        ? {}
+        : { pickerMode: mode === "broadcast" ? "tab" : mode, pickerGroup: mode === "broadcast", pickerOpen: true },
+    ),
   setPickerOpen: (open) => set({ pickerOpen: open }),
 
   setScreenshotToast: (toast) => set({ screenshotToast: toast }),
