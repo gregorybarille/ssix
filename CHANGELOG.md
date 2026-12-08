@@ -8,7 +8,8 @@ every commit since the release before it.
 
 ### Added
 
-- **Detached windows.** **Move to new window** in a terminal tab's menu puts
+- **Detached windows.** **Move to new window**, a button at the right of the
+  tab bar and an item of a terminal tab's menu, puts
   the tab in a window of its own, and **Move back to the main window** returns
   it. The sessions stay connected, with their scrollback and screen. Closing
   the main window asks about shells in other windows too. See docs/windows.md.
@@ -21,7 +22,8 @@ every commit since the release before it.
 - **More panes in a tab.** Split right and Split down now split the pane you
   are in, so splits nest, up to 8 panes per tab. `Mod+Alt+Arrow` moves the
   keyboard to the pane that way, and closing a pane gives its room to the
-  other panes of its split. See docs/windows.md.
+  other panes of its split. Each pane of a split has a header with its name and
+  a cross that closes that pane alone. See docs/windows.md.
 
 - **Retry a failed transfer, and choose what to do with a name already taken.**
   A failed transfer in the Files view has a **Retry** button, and a file a
@@ -41,7 +43,8 @@ every commit since the release before it.
 
 - **Type into many tabs at once.** Broadcast input now works on a group of tabs,
   not only the two panes of a split: **Broadcast** in the tab bar puts the tab on
-  screen in the group, and a tab's right-click menu broadcasts in all tabs, in the
+  screen in the group, the arrow beside it lists the open tabs to tick, and a
+  tab's right-click menu broadcasts in all tabs, in the
   tabs of one of its tags, or stops it everywhere. Each tab in the group shows a
   red frame and icon; the button counts the panes receiving. Pastes follow the
   same rules as before in every pane. See docs/terminal-ux.md.

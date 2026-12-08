@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TerminalTabs, type TerminalSession, type TerminalTab } from "@/components/TerminalTabs";
@@ -84,6 +84,40 @@ describe("a terminal whose tab is split", () => {
     expect(panes.map((p) => p.getAttribute("data-session-id"))).toEqual(["a", "b", "c"]);
     const ids = [...document.querySelectorAll("[id]")].map((el) => el.id);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+});
+
+describe("the header of a pane in a split", () => {
+  it("names the pane and closes that pane alone", () => {
+    render(element(tab("a", "b")));
+    const headers = screen.getAllByTestId("terminal-pane-header");
+    expect(headers.map((header) => header.textContent)).toEqual(["a", "b"]);
+    vi.mocked(callbacks.onClosePane).mockClear();
+    fireEvent.click(within(headers[1]).getByRole("button", { name: "Close pane b" }));
+    expect(callbacks.onClosePane).toHaveBeenCalledExactlyOnceWith("t1", "b");
+    expect(callbacks.onCloseTab).not.toHaveBeenCalled();
+  });
+
+  it("leaves the keyboard where it is when its cross is pressed", () => {
+    render(element(tab("a", "b")));
+    const cross = screen.getByRole("button", { name: "Close pane b" });
+    // Prevented, so the press moves no focus: the pane being typed in keeps it.
+    expect(fireEvent.mouseDown(cross)).toBe(false);
+  });
+
+  it("is not there for a tab of one pane, whose tab closes it", () => {
+    render(element(tab("a")));
+    expect(screen.queryByTestId("terminal-pane-header")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Close pane/ })).toBeNull();
+  });
+
+  it("gives the keyboard to its pane's terminal on a click of the name", () => {
+    const focus = vi.fn();
+    registerTerminal("b", { focus, textarea: null } as unknown as XTerm);
+    render(element(tab("a", "b")));
+    fireEvent.click(within(screen.getAllByTestId("terminal-pane-header")[1]).getByText("b"));
+    expect(focus).toHaveBeenCalledOnce();
+    unregisterTerminal("b");
   });
 });
 

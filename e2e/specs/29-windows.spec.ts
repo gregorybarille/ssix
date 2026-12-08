@@ -5,8 +5,10 @@
  *     a | b, then a split down, gives a over c on the left and b on the right;
  *   • Mod+Alt+Arrow moves the keyboard to the pane that way;
  *   • closing a pane gives its room back and keeps the other terminals, with
- *     their scrollback, as they were;
- *   • Move to new window puts a tab in a window of its own and Move back returns
+ *     their scrollback, as they were; each pane of a split has a header with
+ *     its name and a cross that closes it alone;
+ *   • Move to new window (the tab bar's button, or a tab's menu) puts a tab in
+ *     a window of its own and Move back returns
  *     it, with the same session, its scrollback, and typing still reaching it.
  *
  * Exercises `src/lib/paneLayout.ts`, `TabBody` in `TerminalTabs.tsx`,
@@ -165,6 +167,21 @@ describe("more panes in a tab", () => {
     expect(near(afterC.top, afterA.bottom)).toBe(true);
     // Never remounted: the same session, with what it showed before.
     expect(await textOf(a)).toContain("kept-29");
+
+    // Each pane of the split has a header, and c's cross closes c alone.
+    const headers = () =>
+      browser.execute((selector: string) => document.querySelectorAll(selector).length, sel.terminalPaneHeader);
+    expect(await headers()).toBe(2);
+    await click(sel.terminalPaneClose(c));
+    await clickDialogFooterButton(sel.confirmClosePaneConfirm);
+    await browser.waitUntil(async () => (await panes()).length === 1, {
+      timeout: 10_000,
+      timeoutMsg: "The pane's cross did not close it",
+    });
+    expect((await panes())[0].id).toBe(a);
+    // A tab of one pane is closed by its tab: no header.
+    expect(await headers()).toBe(0);
+    expect(await textOf(a)).toContain("kept-29");
   });
 
   /** Press at (x, y), drag by `dx`, `dy`, and let go. */
@@ -299,7 +316,8 @@ describe("detached windows", () => {
     await press("echo before-move-29\n");
     await waitForText(id, "before-move-29");
 
-    await moveOnlyTab();
+    // Out with the tab bar's button, back with the tab's menu.
+    await click(sel.terminalMoveTab);
     let detached = "";
     await browser.waitUntil(
       async () => {

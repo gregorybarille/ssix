@@ -7,6 +7,7 @@ import {
   TerminalTab,
 } from "@/components/TerminalTabs";
 import { MAX_PANES } from "@/lib/paneLayout";
+import * as windowMove from "@/lib/windowMove";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { shellMarks, type ShellMarks } from "@/lib/shellMarks";
 import { Connection } from "@/types";
@@ -509,11 +510,38 @@ describe("TerminalTabs", () => {
         expect(onMove).toHaveBeenCalledExactlyOnceWith("t");
       });
 
+      it("has a button in the tab bar that moves the tab on screen, greyed out when it cannot move", async () => {
+        const onMove = vi.fn();
+        const tabs = [tab("t", [live("s1")]), tab("u", [live("s2"), { ...live("s3"), error: "refused" }])];
+        const moveTab = { label: "Move to new window", onMove };
+        const { rerender } = render(<TerminalTabs {...defaultProps} tabs={tabs} activeTabId="u" moveTab={moveTab} />);
+        expect(screen.getByRole("button", { name: "Move to new window" })).toBeDisabled();
+        rerender(<TerminalTabs {...defaultProps} tabs={tabs} activeTabId="t" moveTab={moveTab} />);
+        await userEvent.click(screen.getByRole("button", { name: "Move to new window" }));
+        expect(onMove).toHaveBeenCalledExactlyOnceWith("t");
+      });
+
+      it("keeps the button usable when a move under way ends without a render", () => {
+        // What a tab on its way answers; a move that then fails changes it back and redraws nothing.
+        const onItsWay = vi.spyOn(windowMove, "tabMovable").mockReturnValue(false);
+        render(
+          <TerminalTabs
+            {...defaultProps}
+            tabs={[tab("t", [live("s1")])]}
+            activeTabId="t"
+            moveTab={{ label: "Move to new window", onMove: vi.fn() }}
+          />,
+        );
+        expect(screen.getByRole("button", { name: "Move to new window" })).toBeEnabled();
+        onItsWay.mockRestore();
+      });
+
       it("offers neither the move, Browse files nor the new-tab menu where the window has none", () => {
         render(
           <TerminalTabs {...defaultProps} onNewTab={undefined} browse={false} tabs={[tab("t", [live("s1")])]} activeTabId="t" />,
         );
         expect(screen.queryByTestId("terminal-new-menu")).toBeNull();
+        expect(screen.queryByTestId("terminal-move-tab")).toBeNull();
         fireEvent.contextMenu(screen.getByRole("tab"));
         expect(screen.queryByRole("menuitem", { name: /Move/ })).toBeNull();
         expect(screen.queryByRole("menuitem", { name: "Browse files" })).toBeNull();

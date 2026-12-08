@@ -149,4 +149,26 @@ describe("Typing into many tabs", () => {
     expect(await broadcasting(TAGGED_B)).toBe(false);
     await echoReaches(TAGGED_A, "STOPPED", [TAGGED_A]);
   });
+
+  it("picks the tabs from the list beside the button", async () => {
+    await click(sel.terminalTabByName(OTHER));
+    await click(sel.broadcastPick);
+    // The list stays open while tabs are ticked.
+    await click(sel.broadcastPickTab(TAGGED_A));
+    await click(sel.broadcastPickTab(OTHER));
+    await browser.keys(["Escape"]);
+    await (await browser.$(sel.broadcastPickTab(OTHER))).waitForExist({ reverse: true, timeout: 10_000 });
+    expect(await broadcasting(TAGGED_A)).toBe(true);
+    expect(await broadcasting(OTHER)).toBe(true);
+    expect(await broadcasting(TAGGED_B)).toBe(false);
+    await echoReaches(OTHER, "PICKED", [TAGGED_A, OTHER]);
+
+    // "No tab" ends it everywhere.
+    await click(sel.broadcastPick);
+    await click(sel.broadcastPickNone);
+    await browser.keys(["Escape"]);
+    await (await browser.$(sel.broadcastPickNone)).waitForExist({ reverse: true, timeout: 10_000 });
+    expect(await broadcasting(TAGGED_A)).toBe(false);
+    expect(await broadcasting(OTHER)).toBe(false);
+  });
 });

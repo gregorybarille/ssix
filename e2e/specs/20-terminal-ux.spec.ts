@@ -562,7 +562,9 @@ describe("Terminal UX", () => {
       });
       const beside = await stateOf(first);
       expect(beside.cols).toBeGreaterThan(alone.cols * 0.4);
-      expect(beside.rows).toBe(alone.rows);
+      // A split names its panes: the header takes a line or two from each.
+      expect(beside.rows).toBeLessThan(alone.rows);
+      expect(beside.rows).toBeGreaterThanOrEqual(alone.rows - 2);
       expect(beside.bracketedPaste).toBe(true);
       expect(await isTagged(first)).toBe(true);
       expect(await textOf(first)).toContain("BEFORE-42");

@@ -21,7 +21,7 @@ import { useLatestCallback } from "@/hooks/useLatestCallback";
 import { AppSettings, Connection, OpenMode } from "@/types";
 import { getColorHex } from "@/lib/colors";
 import { isPanelOpen, markArrowed, nobodyTypingElsewhere } from "@/lib/focus";
-import { activeSessionId, focusSession } from "@/lib/terminalRegistry";
+import { activeSessionId, focusSession, isLiveShell } from "@/lib/terminalRegistry";
 import type { ReconnectState } from "@/lib/reconnect";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { useDialogsStore } from "@/store/useDialogsStore";
@@ -33,7 +33,7 @@ import { shellFolder } from "@/lib/shellMarks";
 import { browseFiles } from "@/store/useSftpStore";
 import { tabMovable } from "@/lib/windowMove";
 import { Group, Panel, Separator as PanelSeparator } from "react-resizable-panels";
-import { layoutOf, MAX_PANES, paneIds, type PaneLayout } from "@/lib/paneLayout";
+import { layoutOf, MAX_PANES, paneIds, tabLabel, type PaneLayout } from "@/lib/paneLayout";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -213,24 +213,54 @@ const TabBody = React.memo(function TabBody({
             if (el) wrappers.current.set(pane.sessionId, el);
             else wrappers.current.delete(pane.sessionId);
           }}
-          // Clips what the pane shows and scrolls it, as the panel it used to sit in did.
-          className="absolute inset-0 overflow-auto"
+          className="absolute inset-0 flex flex-col overflow-hidden"
           data-testid="terminal-pane"
           data-session-id={pane.sessionId}
           onFocus={() => focusPane(pane.sessionId)}
         >
-          <div className="h-full w-full relative">
-            <PaneRenderer
-              tabId={tab.id}
-              session={pane}
-              paneCount={tab.panes.length}
-              heir={pane.sessionId === heir}
-              isVisible={isActiveTab && !hidden}
-              onClosePane={onClosePane}
-              onRetryPane={onRetryPane}
-              onEditPane={onEditPane}
-              settings={settings}
-            />
+          {/* A split names each pane and closes it on its own, as the tab bar does for tabs. */}
+          {tab.panes.length > 1 && (
+            <div
+              className="flex h-6 shrink-0 items-center gap-1 border-b border-border bg-card pl-2 pr-0.5 text-xs text-muted-foreground"
+              data-testid="terminal-pane-header"
+            >
+              <span
+                className="min-w-0 flex-1 select-none truncate"
+                onClick={() => focusSession(pane.sessionId)}
+              >
+                {pane.connectionName}
+              </span>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                className="size-5 hover:bg-destructive/20 hover:text-destructive dark:hover:bg-destructive/20"
+                aria-label={`Close pane ${pane.connectionName}`}
+                title="Close pane"
+                // The press leaves the keyboard where it is: in the pane being typed in,
+                // which then keeps it when another pane closes or the question is cancelled.
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => onClosePane(tab.id, pane.sessionId)}
+                data-testid="terminal-pane-close"
+              >
+                <X aria-hidden="true" />
+              </Button>
+            </div>
+          )}
+          {/* Clips what the pane shows and scrolls it, as the panel it used to sit in did. */}
+          <div className="min-h-0 flex-1 overflow-auto">
+            <div className="h-full w-full relative">
+              <PaneRenderer
+                tabId={tab.id}
+                session={pane}
+                paneCount={tab.panes.length}
+                heir={pane.sessionId === heir}
+                isVisible={isActiveTab && !hidden}
+                onClosePane={onClosePane}
+                onRetryPane={onRetryPane}
+                onEditPane={onEditPane}
+                settings={settings}
+              />
+            </div>
           </div>
         </div>
       ))}
@@ -605,7 +635,7 @@ export function TerminalTabs({
           // Use first pane's color as the tab accent.
           const color = getColorHex(headSession?.connection?.color);
           const isActive = activeTabId === tab.id;
-          const label = tab.panes.map((p) => p.connectionName).join(" | ");
+          const label = tabLabel(tab);
           /*
            * Audit-3 follow-up P1#1: any pane in this tab with an
            * error contributes a 'failed' suffix to the tab's
@@ -756,7 +786,28 @@ export function TerminalTabs({
             </DropdownMenuContent>
           </DropdownMenu>
         )}
-        {activeTab && <BroadcastToggle tab={activeTab} tabs={tabs} />}
+        {/* Sticky, so that it stays in view when many tabs make the tab bar scroll. */}
+        {activeTab && (
+          <div className="sticky right-0 ml-auto flex shrink-0 items-center gap-1 bg-card px-1">
+            <BroadcastToggle tab={activeTab} tabs={tabs} />
+            {moveTab && (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-7 w-7 shrink-0"
+                // Only live shells move. Not `tabMovable`: no render follows a move that
+                // starts or fails, and a second click on a tab on its way does nothing.
+                disabled={!activeTab.panes.every(isLiveShell)}
+                onClick={() => moveTab.onMove(activeTab.id)}
+                aria-label={moveTab.label}
+                title={`${moveTab.label}: this tab, with its sessions still connected`}
+                data-testid="terminal-move-tab"
+              >
+                <AppWindow className="h-3.5 w-3.5" aria-hidden="true" />
+              </Button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Tab bodies — all mounted, only active is visible */}

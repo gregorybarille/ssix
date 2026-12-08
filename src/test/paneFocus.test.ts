@@ -86,4 +86,15 @@ describe("Mod+Alt+Arrow", () => {
     press("a", "ArrowRight");
     expect(document.activeElement).toBe(retry);
   });
+
+  it("passes over the close button of that pane's header", () => {
+    unregisterTerminal("b");
+    const b = document.querySelector('[data-session-id="b"]')!;
+    const header = b.appendChild(document.createElement("div"));
+    header.dataset.testid = "terminal-pane-header";
+    header.appendChild(document.createElement("button"));
+    const retry = b.appendChild(document.createElement("button"));
+    press("a", "ArrowRight");
+    expect(document.activeElement).toBe(retry);
+  });
 });

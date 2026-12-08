@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   TerminalTabs,
@@ -121,6 +122,48 @@ describe("the broadcast toggle", () => {
     await menu(2, "Broadcast in all tabs", ["t1", "t2", "t3", "t4"]);
     await menu(2, "Stop broadcasting in this tab", ["t1", "t2", "t4"]);
     await menu(1, "Stop broadcast in every tab", []);
+  });
+
+  it("lists the open tabs beside it, to tick the ones that receive, and stays open meanwhile", async () => {
+    useTerminalsStore.setState({
+      tabs: [
+        { id: "t1", panes: [live("a")] },
+        { ...split([live("b"), live("c")]), id: "t2" },
+        { id: "t3", panes: [live("d")] },
+      ],
+      activeTabId: "t1",
+    });
+    function FromStore() {
+      const tabs = useTerminalsStore((state) => state.tabs);
+      return <TerminalTabs {...callbacks} tabs={tabs} activeTabId="t1" />;
+    }
+    render(<FromStore />);
+    const group = () => useTerminalsStore.getState().tabs.filter((t) => t.broadcast).map((t) => t.id);
+    // From the keyboard: jsdom has no pointer events for the menu to open on.
+    const arrow = screen.getByRole("button", { name: "Choose the tabs to broadcast in" });
+    arrow.focus();
+    fireEvent.keyDown(arrow, { key: "Enter" });
+    // Named by the button it hangs from.
+    const menu = screen.getByRole("menu", { name: "Choose the tabs to broadcast in" });
+    const items = () => within(menu).getAllByRole("menuitemcheckbox");
+    // Each tab under the name its tab has, the one on screen marked.
+    expect(items().map((item) => item.textContent)).toEqual(["a (this tab)", "b | c", "d"]);
+    expect(items().map((item) => item.getAttribute("aria-checked"))).toEqual(["false", "false", "false"]);
+
+    await userEvent.click(items()[1]);
+    await userEvent.click(items()[2]);
+    expect(group()).toEqual(["t2", "t3"]);
+    expect(items().map((item) => item.getAttribute("aria-checked"))).toEqual(["false", "true", "true"]);
+    await userEvent.click(items()[2]);
+    expect(group()).toEqual(["t2"]);
+
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "All tabs" }));
+    expect(group()).toEqual(["t1", "t2", "t3"]);
+    // Still there to go on from with the arrows: greyed out, it would drop the keyboard.
+    expect(within(menu).getByRole("menuitem", { name: "All tabs" })).not.toHaveAttribute("aria-disabled");
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "No tab" }));
+    expect(group()).toEqual([]);
+    expect(screen.getByRole("menu")).toBe(menu);
   });
 
   it("explains itself on focus", async () => {

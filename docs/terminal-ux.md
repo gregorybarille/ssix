@@ -143,6 +143,9 @@ the main window's.
 - **Broadcast** in the tab bar puts the tab on screen in the group, or takes it
   out. It shows while there is another pane anywhere to reach, and always while
   the tab is in the group, so it can be turned off.
+- The **arrow beside it** lists the open tabs, each under the name its tab has,
+  the one on screen marked. Tick the tabs that make the group; the list stays
+  open meanwhile. **All tabs** and **No tab** are under them.
 - A tab's right-click menu has **Broadcast in this tab** (or **Stop broadcasting
   in this tab**), **Broadcast in all tabs**, **Broadcast in tabs tagged** each tag
   of that tab's connections, and **Stop broadcast in every tab**. All tabs and a
