@@ -175,7 +175,8 @@ receives nothing, and typing in one of those mirrors nothing. A pane that comes
 back receives only what is typed from then on: nothing is queued for it.
 
 **A new pane never joins.** Splitting a tab takes it out of the group, and so
-does closing one pane of a split tab, so you put it back knowing what it reaches.
+does a split tab left with one pane (the other closed, or moved to another
+window), so you put it back knowing what it reaches.
 The other tabs of the group stay in it.
 A new tab starts outside the group.
 

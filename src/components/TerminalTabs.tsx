@@ -233,6 +233,9 @@ const TabBody = React.memo(function TabBody({
             <div
               className="flex h-6 shrink-0 items-center gap-1 border-b border-border bg-card pl-2 pr-0.5 text-xs text-muted-foreground"
               data-testid="terminal-pane-header"
+              // A press anywhere on it, a greyed-out button included, leaves the keyboard in
+              // the pane being typed in; a click on the name gives it to this one.
+              onMouseDown={(event) => event.preventDefault()}
             >
               <span
                 className="min-w-0 flex-1 select-none truncate"
@@ -251,9 +254,6 @@ const TabBody = React.memo(function TabBody({
                   disabled={!isLiveShell(pane)}
                   aria-label={`${moveLabel}: pane ${pane.connectionName}`}
                   title={`${moveLabel}: this pane alone, still connected`}
-                  // As the cross: the press leaves the keyboard in the pane being typed in,
-                  // which keeps it when this pane has left.
-                  onMouseDown={(event) => event.preventDefault()}
                   {...PRESS_KEEPS_FOCUS}
                   onClick={() => onMovePane(tab.id, pane.sessionId)}
                   data-testid="terminal-pane-move"
@@ -267,9 +267,7 @@ const TabBody = React.memo(function TabBody({
                 className="size-5 hover:bg-destructive/20 hover:text-destructive dark:hover:bg-destructive/20"
                 aria-label={`Close pane ${pane.connectionName}`}
                 title="Close pane"
-                // The press leaves the keyboard where it is, in the pane being typed in, and
-                // the question it may open gives it back there (`PRESS_KEEPS_FOCUS`).
-                onMouseDown={(event) => event.preventDefault()}
+                // The question it may open gives the keyboard back to the pane being typed in.
                 {...PRESS_KEEPS_FOCUS}
                 onClick={() => onClosePane(tab.id, pane.sessionId)}
                 data-testid="terminal-pane-close"

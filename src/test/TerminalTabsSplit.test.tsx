@@ -98,11 +98,13 @@ describe("the header of a pane in a split", () => {
     expect(callbacks.onCloseTab).not.toHaveBeenCalled();
   });
 
-  it("leaves the keyboard where it is when its cross is pressed", () => {
+  it("leaves the keyboard where it is when its cross, or the strip itself, is pressed", () => {
     render(element(tab("a", "b")));
     const cross = screen.getByRole("button", { name: "Close pane b" });
     // Prevented, so the press moves no focus: the pane being typed in keeps it.
     expect(fireEvent.mouseDown(cross)).toBe(false);
+    // Where a greyed-out button lets the press through.
+    expect(fireEvent.mouseDown(screen.getAllByTestId("terminal-pane-header")[1])).toBe(false);
   });
 
   it("moves that pane alone to another window, where the window can, and only a live shell", () => {
