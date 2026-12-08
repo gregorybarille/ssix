@@ -511,6 +511,9 @@ export interface ScriptInput {
   interpreter: string;
 }
 
+/** A command to run once, not saved: `run_command` takes it. */
+export type CommandInput = Pick<ScriptInput, "body" | "platform">;
+
 /** What one run of a script on one host produced. */
 export interface ScriptResult {
   stdout: string;

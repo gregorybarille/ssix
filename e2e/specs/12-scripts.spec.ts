@@ -15,13 +15,19 @@
  * only check that the editor swaps in PowerShell and that the run starts
  * PowerShell rather than `sh`: the host answers "not found", exit 127.
  *
- * A fourth test leaves the view with unsaved changes in the editor: the
+ * A fourth test starts from a connection's menu, and two more run a command
+ * that is not saved: typed for one connection from its menu ("Run a
+ * command…"), with the shell working out part of what it prints, then saved
+ * as a script from there.
+ *
+ * The last test leaves the view with unsaved changes in the editor: the
  * app must ask first, stay on "keep editing", and only switch on discard.
  * It starts from the sidebar's Scripts button, whose tooltip must say
  * what the view is for.
  *
- * Exercises `run_script` (exec of `sh -s` with the body on stdin, both
- * streams collected) and `cancel_script_run` against real OpenSSH servers.
+ * Exercises `run_script` and `run_command` (exec of `sh -s` with the body on
+ * stdin, both streams collected) and `cancel_script_run` against real
+ * OpenSSH servers.
  */
 import { waitForAppReady } from "../helpers/app.js";
 import { TARGETS, waitForServers } from "../helpers/docker.js";
@@ -36,6 +42,9 @@ import {
   rowAction,
   textContentOf,
 } from "../helpers/flows.js";
+
+/** The shell must run it for the output to read `hello-42`. */
+const COMMAND = "echo hello-$((40+2))";
 
 const SCRIPT_LINES = [
   "whoami",
@@ -199,12 +208,85 @@ describe("Scripts", () => {
     expect(await b.getAttribute("data-exit-code")).toBe("4");
   });
 
+  it("runs a command typed for a connection, from its menu, without saving it", async () => {
+    await ensureConnectionRowsLayout();
+    const row = await browser.$(sel.connectionRowByName("conn-12-a"));
+    await row.waitForExist({ timeout: 10_000 });
+    await (await rowAction(row, sel.runCommandButton)).click();
+
+    // The Scripts view on the command, though scripts exist, with that host picked.
+    const select = await browser.$(sel.commandRowSelect);
+    await select.waitForExist({ timeout: 10_000 });
+    expect(await select.getAttribute("aria-current")).toBe("true");
+    const run = await browser.$(sel.scriptRun);
+    await browser.waitUntil(async () => (await textContentOf(run)).includes("Run on 1 host"), {
+      timeout: 5_000,
+      timeoutMsg: "the connection asked for was not the one host picked",
+    });
+    // Nothing to run yet.
+    expect(await run.isEnabled()).toBe(false);
+
+    await fill(sel.commandBody, COMMAND);
+    await run.waitForEnabled({ timeout: 5_000 });
+    await run.click();
+    const card = await resultCard("conn-12-a", "success");
+    expect(await textContentOf(await card.$(sel.scriptResultStdout))).toContain("hello-42");
+  });
+
+  it("saves the command as a script, with the command kept", async () => {
+    // From another view: the host asked for in the test before is forgotten.
+    await navigateTo("connections");
+    await navigateTo("scripts");
+    await click(sel.commandRowSelect);
+    await fill(sel.commandBody, COMMAND);
+    await click(sel.commandSaveScript);
+
+    const form = await browser.$(sel.scriptForm);
+    await form.waitForExist({ timeout: 10_000 });
+    expect(await (await browser.$(sel.scriptFormBody)).getValue()).toBe(COMMAND);
+    expect(await (await browser.$(sel.scriptFormInterpreter)).getValue()).toBe("sh -s");
+    await fill(sel.scriptFormName, "script-12-from-command");
+    await click(sel.scriptFormSubmit);
+    await form.waitForExist({ reverse: true, timeout: 10_000 });
+
+    // The new script is the one selected, and it runs as the command did.
+    const saved = await browser.$(sel.scriptRowByName("script-12-from-command"));
+    await saved.waitForExist({ timeout: 10_000 });
+    expect(await (await saved.$(sel.scriptRowSelect)).getAttribute("aria-current")).toBe("true");
+    await runOn(["conn-12-b"]);
+    const card = await resultCard("conn-12-b", "success");
+    expect(await textContentOf(await card.$(sel.scriptResultStdout))).toContain("hello-42");
+
+    await click(sel.commandRowSelect);
+    expect(await (await browser.$(sel.commandBody)).getValue()).toBe(COMMAND);
+  });
+
+  it("saves the command as a snippet, in the Snippets view's form", async () => {
+    await navigateTo("scripts");
+    await click(sel.commandRowSelect);
+    await fill(sel.commandBody, COMMAND);
+    await click(sel.commandSaveSnippet);
+
+    const form = await browser.$(sel.snippetForm);
+    await form.waitForExist({ timeout: 10_000 });
+    expect(await (await browser.$(sel.snippetFormCommand)).getValue()).toBe(COMMAND);
+    await fill(sel.snippetFormName, "snippet-12-from-command");
+    await click(sel.snippetFormSubmit);
+    await form.waitForExist({ reverse: true, timeout: 10_000 });
+    await (await browser.$(sel.snippetRowByName("snippet-12-from-command"))).waitForExist({ timeout: 10_000 });
+
+    // Back in Scripts the command is still in its field.
+    await navigateTo("scripts");
+    await click(sel.commandRowSelect);
+    expect(await (await browser.$(sel.commandBody)).getValue()).toBe(COMMAND);
+  });
+
   it("asks before leaving the view with unsaved changes", async () => {
     const nav = await browser.$(sel.navScripts);
     await browser.execute((node: HTMLElement) => node.focus(), nav as unknown as HTMLElement);
     const tooltip = await browser.$(sel.navTooltip("nav-scripts"));
     await tooltip.waitForExist({ timeout: 5_000 });
-    expect(await textContentOf(tooltip)).toContain("Saved scripts to run on several hosts");
+    expect(await textContentOf(tooltip)).toContain("saved scripts to run on several hosts");
     await navigateTo("scripts");
     await click(sel.addScriptButton);
     await (await browser.$(sel.scriptForm)).waitForExist({ timeout: 10_000 });

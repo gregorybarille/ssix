@@ -195,6 +195,7 @@ export const FolderTree = React.memo(function FolderTree({
   onConnect,
   onScp,
   onBrowse,
+  onRunCommand,
   onRunScript,
   onPasteSnippet,
 }: FolderTreeProps) {
@@ -318,6 +319,7 @@ export const FolderTree = React.memo(function FolderTree({
     onConnect,
     onScp,
     onBrowse,
+    onRunCommand,
     onRunScript,
     onPasteSnippet,
     onMove: (connection) => setMoving(connection),

@@ -8,17 +8,18 @@ import type { FormSwitchGuard } from "@/store/useDialogsStore";
  * The list view's side of an editor in the side panel. `editing` is the item
  * on show (`null` inside it for a new one); mount the form with `editing.key`
  * so its state starts fresh, and pass it `setFormGuard`. Opening another item
- * while the form has unsaved changes asks first.
+ * while the form has unsaved changes asks first. `prefill` is what a new item's
+ * form starts with.
  */
-export function useEditorPanel<T>() {
-  const [editing, setEditing] = useState<{ item: T | null; key: number } | null>(null);
+export function useEditorPanel<T, P = undefined>() {
+  const [editing, setEditing] = useState<{ item: T | null; key: number; prefill?: P } | null>(null);
   const editKey = useRef(0);
   const formGuard = useRef<FormSwitchGuard | null>(null);
   const setFormGuard = useCallback((guard: FormSwitchGuard | null) => {
     formGuard.current = guard;
   }, []);
-  const openEditor = (item: T | null) => {
-    const open = () => setEditing({ item, key: ++editKey.current });
+  const openEditor = (item: T | null, prefill?: P) => {
+    const open = () => setEditing({ item, key: ++editKey.current, prefill });
     if (formGuard.current) formGuard.current(open);
     else open();
   };

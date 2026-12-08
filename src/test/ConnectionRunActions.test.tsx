@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { StrictMode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ConnectionList } from "@/components/ConnectionList";
@@ -6,7 +6,7 @@ import { FolderTree } from "@/components/FolderTree";
 import { ConnectionsView } from "@/components/views/ConnectionsView";
 import { ScriptsView } from "@/components/views/ScriptsView";
 import { invoke } from "@/lib/tauri";
-import { runScriptOn, useScriptsStore } from "@/store/useScriptsStore";
+import { COMMAND_ID, runCommandOn, runScriptOn, useScriptsStore } from "@/store/useScriptsStore";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { useSnippetsStore } from "@/store/useSnippetsStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
@@ -51,13 +51,21 @@ beforeEach(() => {
   vi.mocked(invoke).mockReset();
   vi.mocked(invoke).mockImplementation(async (cmd: string) => (cmd === "get_scripts" ? scripts : []));
   useViewStore.setState({ view: "connections", leaveGuard: null });
-  useScriptsStore.setState({ scripts, run: null, running: false, hostAsked: null });
+  useScriptsStore.setState({
+    scripts,
+    run: null,
+    running: false,
+    hostAsked: null,
+    selectedId: null,
+    command: { body: "", platform: "posix" },
+  });
   useSnippetsStore.setState({ paletteOpen: false });
   useConnectionsStore.setState({ connections: [web, db, tunnel] });
 });
 
 describe("a connection's menu", () => {
-  it("offers a script and a snippet on a server, and neither on a port forward", async () => {
+  it("offers a command, a script and a snippet on a server, and none on a port forward", async () => {
+    const onRunCommand = vi.fn();
     const onRunScript = vi.fn();
     const onPasteSnippet = vi.fn();
     render(
@@ -65,10 +73,19 @@ describe("a connection's menu", () => {
         connections={[web, tunnel]}
         credentials={[]}
         {...rowActions}
+        onRunCommand={onRunCommand}
         onRunScript={onRunScript}
         onPasteSnippet={onPasteSnippet}
       />,
     );
+    const labels = within(menuOf("web"))
+      .getAllByRole("menuitem")
+      .map((entry) => entry.textContent);
+    expect(labels.indexOf("Run a command…")).toBe(labels.indexOf("Run a script…") - 1);
+    expect(item("Run a command…")).toHaveAttribute("data-testid", "run-command-a");
+    await choose("Run a command…");
+    expect(onRunCommand).toHaveBeenCalledExactlyOnceWith(web);
+    expect(onRunScript).not.toHaveBeenCalled();
     menuOf("web");
     await choose("Run a script…");
     expect(onRunScript).toHaveBeenCalledExactlyOnceWith(web);
@@ -78,17 +95,20 @@ describe("a connection's menu", () => {
 
     menuOf("tunnel");
     expect(item("Edit")).not.toBeNull();
+    expect(item("Run a command…")).toBeNull();
     expect(item("Run a script…")).toBeNull();
     expect(item("Paste a snippet…")).toBeNull();
   });
 
-  it("offers both in the folder tree too", () => {
+  it("offers them in the folder tree too", async () => {
+    const onRunCommand = vi.fn();
     render(
       <FolderTree
         connections={[web]}
         credentials={[]}
         query=""
         {...rowActions}
+        onRunCommand={onRunCommand}
         onRunScript={vi.fn()}
         onPasteSnippet={vi.fn()}
       />,
@@ -96,6 +116,8 @@ describe("a connection's menu", () => {
     fireEvent.contextMenu(screen.getByRole("treeitem", { name: /web/ }));
     expect(item("Run a script…")).not.toBeNull();
     expect(item("Paste a snippet…")).not.toBeNull();
+    await choose("Run a command…");
+    expect(onRunCommand).toHaveBeenCalledExactlyOnceWith(web);
   });
 });
 
@@ -131,6 +153,15 @@ describe("Run a script… on a connection", () => {
     expect(picked()).toEqual([]);
   });
 
+  it("shows a script, not the command, though the last run was of the command", () => {
+    useScriptsStore.setState({ run: { scriptId: COMMAND_ID, runNumber: 1, steps: [] } });
+    act(() => runScriptOn(db));
+    render(<ScriptsView />);
+    expect(screen.getByRole("heading", { name: "uptime" })).toBeInTheDocument();
+    expect(screen.queryByTestId("command-body")).not.toBeInTheDocument();
+    expect(screen.getByTestId("script-run")).toHaveTextContent("Run on 1 host");
+  });
+
   it("waits for a form with unsaved changes before it changes the view", () => {
     const guard = vi.fn();
     useViewStore.setState({ leaveGuard: guard });
@@ -140,6 +171,52 @@ describe("Run a script… on a connection", () => {
     act(() => guard.mock.calls[0][0]());
     expect(useViewStore.getState().view).toBe("scripts");
     expect(useScriptsStore.getState().hostAsked).toBe("b");
+  });
+});
+
+describe("Run a command… on a connection", () => {
+  const picked = () =>
+    screen
+      .getAllByTestId("script-host")
+      .filter((host) => host.querySelector('[role="checkbox"]')?.getAttribute("aria-checked") === "true")
+      .map((host) => host.dataset.name);
+
+  it("shows the Scripts view on the command, with that connection picked, though scripts exist", () => {
+    act(() => runCommandOn(db));
+    expect(useViewStore.getState().view).toBe("scripts");
+    const view = render(
+      <StrictMode>
+        <ScriptsView />
+      </StrictMode>,
+    );
+    expect(screen.getByTestId("command-row-select")).toHaveAttribute("aria-current", "true");
+    expect(screen.getByTestId("command-body")).toHaveValue("");
+    expect(picked()).toEqual(["db"]);
+    // The host is there; the command is not yet.
+    expect(screen.getByTestId("script-run")).toHaveTextContent("Run on 1 host");
+    expect(screen.getByTestId("script-run")).toBeDisabled();
+    fireEvent.change(screen.getByTestId("command-body"), { target: { value: "uptime" } });
+    expect(screen.getByTestId("script-run")).toBeEnabled();
+
+    // Another view forgets the row and the host: the next visit starts as any other.
+    view.unmount();
+    act(() => useViewStore.getState().setView("connections"));
+    expect(useScriptsStore.getState().selectedId).toBeNull();
+    act(() => useViewStore.getState().setView("scripts"));
+    render(<ScriptsView />);
+    expect(screen.getByRole("heading", { name: "uptime" })).toBeInTheDocument();
+    expect(picked()).toEqual([]);
+  });
+
+  it("waits for a form with unsaved changes before it changes the view", () => {
+    const guard = vi.fn();
+    useViewStore.setState({ leaveGuard: guard });
+    act(() => runCommandOn(db));
+    expect(useViewStore.getState().view).toBe("connections");
+    expect(useScriptsStore.getState().selectedId).toBeNull();
+    act(() => guard.mock.calls[0][0]());
+    expect(useViewStore.getState().view).toBe("scripts");
+    expect(useScriptsStore.getState()).toMatchObject({ hostAsked: "b", selectedId: COMMAND_ID });
   });
 });
 
@@ -179,6 +256,12 @@ describe("the Connections view", () => {
     await choose("Run a script…");
     await waitFor(() => expect(useViewStore.getState().view).toBe("scripts"));
     expect(useViewStore.getState().view).toBe("scripts");
-    expect(useScriptsStore.getState().hostAsked).toBe("a");
+    expect(useScriptsStore.getState()).toMatchObject({ hostAsked: "a", selectedId: null });
+
+    act(() => useViewStore.getState().setView("connections"));
+    menuOf("db");
+    await choose("Run a command…");
+    await waitFor(() => expect(useViewStore.getState().view).toBe("scripts"));
+    expect(useScriptsStore.getState()).toMatchObject({ hostAsked: "b", selectedId: COMMAND_ID });
   });
 });

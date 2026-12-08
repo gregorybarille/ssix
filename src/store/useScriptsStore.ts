@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { Connection, Script, ScriptInput, ScriptResult } from "@/types";
+import type { CommandInput, Connection, Script, ScriptInput, ScriptResult } from "@/types";
 import { useViewStore } from "./useViewStore";
 import { invoke } from "@/lib/tauri";
 import { runAsync, runAsyncRethrow } from "@/lib/asyncAction";
@@ -13,11 +13,17 @@ import { scriptStatus, type ScriptRunStep } from "@/lib/scripts";
  */
 export const SCRIPT_HOSTS_AT_ONCE = 32;
 
+/** Stands for the command that is not saved, where a script's id goes. Saved scripts have UUIDs. */
+export const COMMAND_ID = "command";
+
 interface ScriptRun {
+  /** A saved script's id, or `COMMAND_ID`. */
   scriptId: string;
   /** The backend's number for this run, which `cancel_script_run` takes. */
   runNumber: number | null;
   steps: ScriptRunStep[];
+  /** The text a run of the command sent: the field may say something else since. */
+  commandRan?: string;
 }
 
 interface ScriptsState {
@@ -30,13 +36,19 @@ interface ScriptsState {
   running: boolean;
   /** Cancel was asked for and hosts are still stopping. */
   cancelling: boolean;
-  /** The host a connection's "Run a script…" asked for: picked in the run area until another view shows. */
+  /** The host a connection's "Run a script…" or "Run a command…" asked for: picked in the run area until another view shows. */
   hostAsked: string | null;
+  /** The command to run once, kept while the user is on another view. */
+  command: CommandInput;
+  /** The row picked in the Scripts view, until another view shows: a script's id or `COMMAND_ID`. Null picks the last run's. */
+  selectedId: string | null;
+  setCommand: (patch: Partial<CommandInput>) => void;
+  select: (id: string) => void;
   fetchScripts: () => Promise<void>;
   addScript: (input: ScriptInput) => Promise<Script>;
   updateScript: (id: string, input: ScriptInput) => Promise<Script>;
   deleteScript: (id: string) => Promise<void>;
-  /** Run the script on every step's host, `SCRIPT_HOSTS_AT_ONCE` at a time; resolves when all finish. */
+  /** Run the script, or the command for `COMMAND_ID`, on every step's host, `SCRIPT_HOSTS_AT_ONCE` at a time; resolves when all finish. */
   runScript: (scriptId: string, steps: ScriptRunStep[]) => Promise<void>;
   /**
    * Stop every host of the current run that is still going: each gets
@@ -53,6 +65,13 @@ export const useScriptsStore = create<ScriptsState>((set, get) => ({
   running: false,
   cancelling: false,
   hostAsked: null,
+  command: { body: "", platform: "posix" },
+  selectedId: null,
+
+  // Typed in, the command is the row picked: scripts that load meanwhile do not take its place.
+  setCommand: (patch) =>
+    set((state) => ({ command: { ...state.command, ...patch }, selectedId: COMMAND_ID })),
+  select: (selectedId) => set({ selectedId }),
 
   fetchScripts: () =>
     runAsync(set, async () => {
@@ -87,6 +106,8 @@ export const useScriptsStore = create<ScriptsState>((set, get) => ({
 
   runScript: async (scriptId, steps) => {
     if (get().running) return;
+    // As it is now: every host of the run gets the same text, whatever is typed meanwhile.
+    const { command } = get();
     const update = (connectionId: string, patch: Partial<ScriptRunStep>) =>
       set((state) =>
         state.run?.scriptId === scriptId
@@ -107,6 +128,7 @@ export const useScriptsStore = create<ScriptsState>((set, get) => ({
         scriptId,
         runNumber: null,
         steps: steps.map((s, i) => ({ ...s, status: i < SCRIPT_HOSTS_AT_ONCE ? "running" : "pending" })),
+        commandRan: scriptId === COMMAND_ID ? command.body : undefined,
       },
     });
     try {
@@ -124,7 +146,9 @@ export const useScriptsStore = create<ScriptsState>((set, get) => ({
           const { connectionId } = steps[next++];
           update(connectionId, { status: "running" });
           try {
-            const result = await invoke<ScriptResult>("run_script", { scriptId, connectionId, run });
+            const result = await (scriptId === COMMAND_ID
+              ? invoke<ScriptResult>("run_command", { input: command, connectionId, run })
+              : invoke<ScriptResult>("run_script", { scriptId, connectionId, run }));
             update(connectionId, { status: scriptStatus(result), result });
           } catch (err) {
             update(connectionId, { status: "error", error: errorMessage(err) });
@@ -159,12 +183,25 @@ export const useScriptsStore = create<ScriptsState>((set, get) => ({
  * keep the user where they are.
  */
 export function runScriptOn(connection: Connection): void {
-  useViewStore.getState().setView("scripts", () => useScriptsStore.setState({ hostAsked: connection.id }));
+  useViewStore.getState().setView("scripts", () => {
+    const { run, scripts } = useScriptsStore.getState();
+    // A script was asked for: after a run of the command the view would open on the command.
+    const selectedId = run?.scriptId === COMMAND_ID ? (scripts[0]?.id ?? null) : null;
+    useScriptsStore.setState({ hostAsked: connection.id, selectedId });
+  });
 }
 
-// Asked for one visit: the next one starts from the last run's hosts again.
+/** The Run-a-command action of a connection: the same, with the command picked in place of a script. */
+export function runCommandOn(connection: Connection): void {
+  useViewStore
+    .getState()
+    .setView("scripts", () => useScriptsStore.setState({ hostAsked: connection.id, selectedId: COMMAND_ID }));
+}
+
+// Asked for one visit: the next one starts from the last run's script and hosts again.
 useViewStore.subscribe(({ view }) => {
-  if (view !== "scripts" && useScriptsStore.getState().hostAsked) {
-    useScriptsStore.setState({ hostAsked: null });
+  const { hostAsked, selectedId } = useScriptsStore.getState();
+  if (view !== "scripts" && (hostAsked || selectedId)) {
+    useScriptsStore.setState({ hostAsked: null, selectedId: null });
   }
 });

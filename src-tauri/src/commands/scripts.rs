@@ -2,6 +2,7 @@
 //!
 //! `run_script` runs one saved script on one connection; the frontend calls
 //! it once per selected host, in parallel, the way bulk SCP does.
+//! `run_command` does the same with a command that is not saved.
 //!
 //! A run gets a number of its own from `begin_script_run` and every host of
 //! it passes that number; `cancel_script_run` marks the number cancelled,
@@ -44,6 +45,17 @@ pub struct ScriptInput {
     pub interpreter: String,
 }
 
+/// A command to run once: a script with no name, which is not saved.
+#[derive(Debug, Deserialize)]
+pub struct CommandInput {
+    pub body: String,
+    #[serde(default)]
+    pub platform: ScriptPlatform,
+    /// Blank means the platform's default, as for a script.
+    #[serde(default)]
+    pub interpreter: String,
+}
+
 /// Check `input` against the saved scripts (other than `own_id`) and
 /// return it normalized: name and interpreter trimmed, the platform's
 /// default interpreter filled in.
@@ -58,9 +70,25 @@ fn check_script(
         scripts.iter().map(|s| (s.id.as_str(), s.name.as_str())),
         own_id,
     )?;
+    let interpreter = check_runnable("Script", &input.body, input.platform, &input.interpreter)?;
+    Ok(ScriptInput {
+        name,
+        body: input.body,
+        platform: input.platform,
+        interpreter,
+    })
+}
 
-    let interpreter = match input.interpreter.trim() {
-        "" => input.platform.default_interpreter().to_string(),
+/// The rules for what can run, saved or not: return the interpreter, trimmed
+/// or the platform's default. `what` names the body in the errors.
+fn check_runnable(
+    what: &str,
+    body: &str,
+    platform: ScriptPlatform,
+    interpreter: &str,
+) -> Result<String, String> {
+    let interpreter = match interpreter.trim() {
+        "" => platform.default_interpreter().to_string(),
         other => other.to_string(),
     };
     if interpreter.chars().count() > INTERPRETER_MAX_CHARS {
@@ -75,7 +103,7 @@ fn check_script(
     // A Windows command line is read by cmd or PowerShell, depending on
     // the server's default shell, and they quote differently: allow only
     // what both read as one plain word.
-    if input.platform == ScriptPlatform::Windows
+    if platform == ScriptPlatform::Windows
         && !interpreter
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || "_.-:\\/".contains(c))
@@ -83,22 +111,17 @@ fn check_script(
         return Err("PowerShell must be a program name or a path without spaces".to_string());
     }
 
-    if input.body.trim().is_empty() {
-        return Err("Script is empty".to_string());
+    if body.trim().is_empty() {
+        return Err(format!("{} is empty", what));
     }
-    if input.body.len() > BODY_MAX_BYTES {
+    if body.len() > BODY_MAX_BYTES {
         return Err(format!(
-            "Script must be {} KiB or smaller",
+            "{} must be {} KiB or smaller",
+            what,
             BODY_MAX_BYTES / 1024
         ));
     }
-
-    Ok(ScriptInput {
-        name,
-        body: input.body,
-        platform: input.platform,
-        interpreter,
-    })
+    Ok(interpreter)
 }
 
 #[tauri::command]
@@ -191,21 +214,76 @@ fn run_script_sync(script_id: &str, connection_id: &str, run: u64) -> Result<Scr
         .find(|s| s.id == script_id)
         .cloned()
         .ok_or_else(|| "Script not found".to_string())?;
+    run_on(
+        data,
+        conn,
+        "Running a script",
+        &format!("\"{}\"", script.name),
+        script.platform,
+        &script.interpreter,
+        &script.body,
+        run,
+    )
+}
 
-    let outcome = connect_unless_cancelled(data, conn.clone(), "Running a script", &|| {
-        is_cancelled(run)
-    })
-    .and_then(|ssh| match ssh {
-        None => Ok(ScriptResult::cancelled_before_start()),
-        Some(ssh) => remote_script::run(
-            &ssh.session,
-            script.platform,
-            &script.interpreter,
-            &script.body,
-            RUN_TIMEOUT,
-            &|| is_cancelled(run),
-        ),
-    });
+/// Run a command on one connection, as `run_script` runs a saved script.
+/// Nothing is saved.
+#[tauri::command]
+pub async fn run_command(
+    input: CommandInput,
+    connection_id: String,
+    run: u64,
+) -> Result<ScriptResult, String> {
+    blocking(move || run_command_sync(input, &connection_id, run)).await
+}
+
+fn run_command_sync(
+    input: CommandInput,
+    connection_id: &str,
+    run: u64,
+) -> Result<ScriptResult, String> {
+    let interpreter = check_runnable("Command", &input.body, input.platform, &input.interpreter)?;
+    let (data, conn) = find_connection(connection_id)?;
+    run_on(
+        data,
+        conn,
+        "Running a command",
+        "A command",
+        input.platform,
+        &interpreter,
+        &input.body,
+        run,
+    )
+}
+
+/// Connect to `conn`, run `body` there and log how it ended. `feature` names
+/// the action in a refusal, `label` what ran in the log.
+#[allow(clippy::too_many_arguments)]
+fn run_on(
+    data: AppData,
+    conn: Connection,
+    feature: &'static str,
+    label: &str,
+    platform: ScriptPlatform,
+    interpreter: &str,
+    body: &str,
+    run: u64,
+) -> Result<ScriptResult, String> {
+    let name = conn.name.clone();
+    let outcome =
+        connect_unless_cancelled(data, conn, feature, &|| is_cancelled(run)).and_then(|ssh| {
+            match ssh {
+                None => Ok(ScriptResult::cancelled_before_start()),
+                Some(ssh) => remote_script::run(
+                    &ssh.session,
+                    platform,
+                    interpreter,
+                    body,
+                    RUN_TIMEOUT,
+                    &|| is_cancelled(run),
+                ),
+            }
+        });
     match &outcome {
         Ok(result) => log_local(
             if result.exit_code == Some(0) {
@@ -215,15 +293,11 @@ fn run_script_sync(script_id: &str, connection_id: &str, run: u64) -> Result<Scr
             },
             "script",
             format!(
-                "\"{}\" on {}: {} in {} ms",
-                script.name, conn.name, result.end, result.duration_ms
+                "{} on {}: {} in {} ms",
+                label, name, result.end, result.duration_ms
             ),
         ),
-        Err(e) => log_local(
-            "error",
-            "script",
-            format!("\"{}\" on {}: {}", script.name, conn.name, e),
-        ),
+        Err(e) => log_local("error", "script", format!("{} on {}: {}", label, name, e)),
     }
     outcome
 }
@@ -261,6 +335,14 @@ mod tests {
     fn input(name: &str, body: &str, interpreter: &str) -> ScriptInput {
         ScriptInput {
             name: name.to_string(),
+            body: body.to_string(),
+            platform: ScriptPlatform::Posix,
+            interpreter: interpreter.to_string(),
+        }
+    }
+
+    fn command(body: &str, interpreter: &str) -> CommandInput {
+        CommandInput {
             body: body.to_string(),
             platform: ScriptPlatform::Posix,
             interpreter: interpreter.to_string(),
@@ -381,7 +463,59 @@ mod tests {
             let script = add_script_sync(input("x", "true", "")).unwrap();
             let err = run_script_sync(&script.id, &conn_id, 0).unwrap_err();
             assert!(err.contains("only available for direct"), "got: {}", err);
+
+            let err = run_command_sync(command("true", ""), &conn_id, 0).unwrap_err();
+            assert_eq!(
+                err,
+                "Running a command is only available for direct and jump host connections"
+            );
+            assert!(
+                get_scripts_sync()
+                    .unwrap()
+                    .iter()
+                    .all(|s| s.id == script.id),
+                "a command is not saved"
+            );
         });
+    }
+
+    #[test]
+    fn a_command_follows_the_rules_of_a_script_body_and_interpreter() {
+        with_isolated_data_dir(|| {
+            let cases = [
+                (command(" \n", ""), "Command is empty"),
+                (
+                    command(&"a".repeat(BODY_MAX_BYTES + 1), ""),
+                    "Command must be 256 KiB or smaller",
+                ),
+                (command("true", "sh -s\nrm -rf /"), "single line"),
+                (
+                    CommandInput {
+                        platform: ScriptPlatform::Windows,
+                        ..command("Get-Date", "pwsh & calc")
+                    },
+                    "without spaces",
+                ),
+            ];
+            for (case, needle) in cases {
+                // Refused before the connection is looked up.
+                let err = run_command_sync(case, "missing", 0).unwrap_err();
+                assert!(err.contains(needle), "{} not in {}", needle, err);
+            }
+            let err = run_command_sync(command("true", ""), "missing", 0).unwrap_err();
+            assert_eq!(err, "Connection not found");
+        });
+    }
+
+    /// The frontend sends only what the user typed: the platform and the
+    /// interpreter have defaults.
+    #[test]
+    fn a_command_needs_only_its_body() {
+        let input: CommandInput = serde_json::from_str(r#"{"body":"uptime"}"#).unwrap();
+        assert_eq!(input.platform, ScriptPlatform::Posix);
+        let interpreter =
+            check_runnable("Command", &input.body, input.platform, &input.interpreter).unwrap();
+        assert_eq!(interpreter, "sh -s");
     }
 
     /// Cancelling reaches every host of the run, including one that starts

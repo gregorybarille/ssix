@@ -241,8 +241,27 @@ See [Files (SFTP)](sftp.md) for the two-pane browser: transfers with progress an
 ## Scripts
 
 The **Scripts** view (sidebar) keeps scripts you run on several hosts at
-once.
+once, and runs a command you do not want to keep.
 
+- **Command**, the first row of the list, is always there: a command to
+  run once, which is not saved. Type it, choose what it **runs on**, tick
+  hosts and **Run on N hosts**, as for a script. It runs with the default
+  interpreter (`sh -s`, or `powershell` on Windows) and can be up to
+  256 KiB. Run is off while the field is empty. The text stays while you
+  visit other views, until the app closes. With no saved script the view
+  opens on it, and after a run of it too.
+- **Save as script…** under the command opens the script editor with the
+  command and what it runs on filled in; once saved, the new script is
+  selected. **Save as snippet…** opens the Snippets view with the form of a
+  new snippet holding the command. Either way the text is kept: it is in the
+  field again when **Command** is picked.
+- The results of a run of the command say which text they are of, since the
+  field can be changed after the run.
+- The field takes the keyboard when **Command** is picked, in the list or from a
+  connection's menu, not when the view merely opens on it.
+- **Run a command…** in a connection's menu (`⋯` or a right click in the
+  Connections view) opens this view on the command, with that connection as
+  the one host ticked.
 - **New** opens the editor in the side panel: a name, what it
   **runs on**, the **interpreter** and the script itself. Names are
   unique; a script can be up to 256 KiB.
@@ -276,8 +295,8 @@ once.
   gets its own card as it finishes: success when it exits 0, otherwise
   the exit code, the signal that killed it, or the connection error, plus
   how long it took, its standard output and its standard error.
-- One script runs at a time: while it runs, another script's **Run** is
-  off and says **Another script is running.**
+- One script runs at a time, the command included: while it runs, another
+  script's **Run** is off and says **Another script is running.**
 - **Cancel** (shown on the running script while it runs) stops every host that has not
   finished: the script and everything it started get SIGTERM (on Windows
   they are ended together, see below), and the
@@ -693,13 +712,14 @@ hover reveal, so they work for keyboard and touch users too):
   on the row itself does the same.
 - **More actions** (`⋯`), which opens the row's menu under the button:
   Edit, Clone, Move to folder… (folder layout), Transfer files,
-  Browse files, Run a script…, Paste a snippet…, Copy SSH command and
-  Delete. It is the same menu as a right click or Shift+F10 on the row; a
+  Browse files, Run a command…, Run a script…, Paste a snippet…, Copy SSH
+  command and Delete. It is the same menu as a right click or Shift+F10 on the row; a
   second press on `⋯` closes it.
 
-Transfer files, Browse files, Run a script… and Paste a snippet… are left
-out of a port forward's menu, since a forward has no shell. See
-[Scripts](#scripts) and [Snippets](snippets.md) for the last two.
+Transfer files, Browse files, Run a command…, Run a script… and Paste a
+snippet… are left out of a port forward's menu, since a forward has no
+shell. See [Scripts](#scripts) and [Snippets](snippets.md) for the last
+three.
 
 ### List Keyboard Navigation
 
@@ -754,8 +774,8 @@ primitive is keyboard-navigable end-to-end:
 Wired surfaces today:
 
 - **Connection rows / tiles** (also opened by the row's `⋯` button) — Edit, Clone, Move to folder…
-  (folder layout), Transfer files, Browse files, Run a script… and Paste a
-  snippet… (all four hidden for port forwards), separator, Copy SSH command, separator, Delete
+  (folder layout), Transfer files, Browse files, Run a command…, Run a script…
+  and Paste a snippet… (all five hidden for port forwards), separator, Copy SSH command, separator, Delete
   (destructive). "Copy SSH command" builds a portable `ssh` invocation
   from the connection + selected credential via `buildSshCommand` in
   `src/lib/ssh-command.ts` and writes it to the clipboard. Agent forwarding

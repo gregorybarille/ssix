@@ -12,7 +12,7 @@ import { useShallow } from "zustand/react/shallow";
 import { useDialogsStore } from "@/store/useDialogsStore";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { browseFiles } from "@/store/useSftpStore";
-import { runScriptOn } from "@/store/useScriptsStore";
+import { runCommandOn, runScriptOn } from "@/store/useScriptsStore";
 import { useSnippetsStore } from "@/store/useSnippetsStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { ErrorBanner } from "../ui/error-banner";
@@ -101,6 +101,7 @@ export function ConnectionsView({
       onConnect: connectRow,
       onScp: (conn: Connection) => openScp(conn),
       onBrowse: browseFiles,
+      onRunCommand: runCommandOn,
       onRunScript: runScriptOn,
       // A terminal on it and the list of snippets to paste there. In a tab of its
       // own, whatever the default: beside another pane the list would paste there.

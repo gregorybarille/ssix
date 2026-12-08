@@ -8,6 +8,14 @@ every commit since the release before it.
 
 ### Added
 
+- **Run a command without saving it.** The Scripts view starts with a
+  **Command** row: type a command, tick hosts and press Run, and each host
+  shows its output as for a script. Nothing is saved. **Run a command…** in a
+  connection's menu (`⋯` or a right click) opens it with that connection
+  ticked. **Save as script…** and **Save as snippet…** keep the command for
+  later: each opens the form of a new script or snippet with the command
+  filled in. Not on port forwards.
+
 - **Detached windows.** **Move to new window**, a button at the right of the
   tab bar and an item of a terminal tab's menu, puts
   the tab in a window of its own, and **Move back to the main window** returns

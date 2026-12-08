@@ -11,6 +11,8 @@ interface SnippetsState {
   /** Why the last `fetchSnippets` failed. Mutations report to their caller. */
   error: string | null;
   paletteOpen: boolean;
+  /** The command a "Save as snippet…" asked to save: the Snippets view takes it and opens its form with it. */
+  commandAsked: string | null;
   fetchSnippets: () => Promise<void>;
   addSnippet: (input: SnippetInput) => Promise<Snippet>;
   updateSnippet: (id: string, input: SnippetInput) => Promise<Snippet>;
@@ -29,6 +31,7 @@ export const useSnippetsStore = create<SnippetsState>((set) => ({
   isLoading: false,
   error: null,
   paletteOpen: false,
+  commandAsked: null,
 
   fetchSnippets: () =>
     runAsync(set, async () => {
@@ -67,3 +70,11 @@ export const useSnippetsStore = create<SnippetsState>((set) => ({
 
   closePalette: () => set({ paletteOpen: false }),
 }));
+
+/**
+ * Show the Snippets view with the form of a new snippet open on `command`.
+ * Only once the view changed: an unsaved form may keep the user where they are.
+ */
+export function saveAsSnippet(command: string): void {
+  useViewStore.getState().setView("snippets", () => useSnippetsStore.setState({ commandAsked: command }));
+}

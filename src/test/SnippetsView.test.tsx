@@ -1,8 +1,9 @@
+import { StrictMode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { SnippetsView } from "@/components/views/SnippetsView";
 import { invoke } from "@/lib/tauri";
-import { useSnippetsStore } from "@/store/useSnippetsStore";
+import { saveAsSnippet, useSnippetsStore } from "@/store/useSnippetsStore";
 import { useViewStore } from "@/store/useViewStore";
 import type { Snippet, SnippetInput } from "@/types";
 import { renderInPanel } from "./panel";
@@ -36,7 +37,13 @@ const fill = (testId: string, value: string) =>
 describe("SnippetsView", () => {
   beforeEach(() => {
     mockInvoke.mockReset();
-    useSnippetsStore.setState({ snippets: [], error: null, isLoading: false, paletteOpen: false });
+    useSnippetsStore.setState({
+      snippets: [],
+      error: null,
+      isLoading: false,
+      paletteOpen: false,
+      commandAsked: null,
+    });
     useViewStore.setState({ view: "snippets", leaveGuard: null });
   });
 
@@ -46,6 +53,42 @@ describe("SnippetsView", () => {
     expect(first.getByText("tail -f {{file}}")).toBeInTheDocument();
     expect(first.getByText("logs")).toBeInTheDocument();
     expect(row("disk")).toBeInTheDocument();
+  });
+
+  it("opens the form of a new snippet on a command asked to be saved, once", async () => {
+    respond({
+      get_snippets: () => [tail],
+      add_snippet: (args) => ({ id: "new", ...(args.input as SnippetInput) }),
+    });
+    useViewStore.setState({ view: "scripts" });
+    act(() => saveAsSnippet("df -h /"));
+    expect(useViewStore.getState().view).toBe("snippets");
+    // StrictMode, as the app in development: its second run of the effects must not lose the command.
+    renderInPanel(
+      <StrictMode>
+        <SnippetsView />
+      </StrictMode>,
+    );
+    const form = await screen.findByTestId("snippet-form");
+    expect(screen.getByRole("heading", { name: "New Snippet" })).toBeInTheDocument();
+    expect(form).toBeInTheDocument();
+    expect(screen.getByTestId("snippet-form-command")).toHaveValue("df -h /");
+    expect(screen.getByTestId("snippet-form-name")).toHaveValue("");
+    await waitFor(() => expect(screen.getByTestId("snippet-form-name")).toHaveFocus());
+    expect(useSnippetsStore.getState().commandAsked).toBeNull();
+
+    fill("snippet-form-name", "disk-root");
+    fireEvent.click(screen.getByTestId("snippet-form-submit"));
+    await waitFor(() =>
+      expect(mockInvoke).toHaveBeenCalledWith("add_snippet", {
+        input: { name: "disk-root", command: "df -h /", tags: [] },
+      }),
+    );
+    await waitFor(() => expect(screen.queryByTestId("snippet-form")).not.toBeInTheDocument());
+
+    // Taken once: New is a blank form again.
+    fireEvent.click(screen.getByTestId("add-snippet-button"));
+    expect(await screen.findByTestId("snippet-form-command")).toHaveValue("");
   });
 
   it("says how to paste, whatever the list holds", async () => {

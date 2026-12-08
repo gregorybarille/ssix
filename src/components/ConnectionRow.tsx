@@ -15,6 +15,7 @@ import {
   FolderOpen,
   Play,
   Server,
+  SquareTerminal,
   Trash2,
 } from "lucide-react";
 import { KIND_LABELS, forwardEndpoint, isForwardConnection } from "@/lib/sshTerms";
@@ -88,6 +89,8 @@ export interface ConnectionRowActions {
   onConnect?: (connection: Connection) => void;
   onScp?: (connection: Connection) => void;
   onBrowse?: (connection: Connection) => void;
+  /** Show the Scripts view with the command to run once, and this connection picked as the host. */
+  onRunCommand?: (connection: Connection) => void;
   /** Show the Scripts view with this connection picked as the host to run on. */
   onRunScript?: (connection: Connection) => void;
   /** Open a terminal on it and the snippet palette, to paste a saved command there. */
@@ -155,7 +158,7 @@ function RowActions({
 function rowMenuItems(
   conn: Connection,
   credentials: Credential[],
-  { onEdit, onDelete, onClone, onScp, onBrowse, onRunScript, onPasteSnippet, onMove }: ConnectionRowActions,
+  { onEdit, onDelete, onClone, onScp, onBrowse, onRunCommand, onRunScript, onPasteSnippet, onMove }: ConnectionRowActions,
 ): ContextMenuItem[] {
   // No Connect: the row itself (click, Enter) and its play button connect.
   const items: ContextMenuItem[] = [];
@@ -192,6 +195,14 @@ function rowMenuItems(
       icon: <FolderOpen className="h-3.5 w-3.5" />,
       onClick: () => onBrowse(conn),
       testId: `browse-files-${conn.id}`,
+    });
+  }
+  if (onRunCommand && !isForwardConnection(conn)) {
+    items.push({
+      label: "Run a command…",
+      icon: <SquareTerminal className="h-3.5 w-3.5" />,
+      onClick: () => onRunCommand(conn),
+      testId: `run-command-${conn.id}`,
     });
   }
   if (onRunScript && !isForwardConnection(conn)) {
@@ -336,6 +347,7 @@ export function useStableRowActions(actions: ConnectionRowActions): ConnectionRo
   const hasConnect = !!actions.onConnect;
   const hasScp = !!actions.onScp;
   const hasBrowse = !!actions.onBrowse;
+  const hasRunCommand = !!actions.onRunCommand;
   const hasRunScript = !!actions.onRunScript;
   const hasPasteSnippet = !!actions.onPasteSnippet;
   const hasMove = !!actions.onMove;
@@ -347,11 +359,12 @@ export function useStableRowActions(actions: ConnectionRowActions): ConnectionRo
       onConnect: hasConnect ? (conn) => latest.current.onConnect?.(conn) : undefined,
       onScp: hasScp ? (conn) => latest.current.onScp?.(conn) : undefined,
       onBrowse: hasBrowse ? (conn) => latest.current.onBrowse?.(conn) : undefined,
+      onRunCommand: hasRunCommand ? (conn) => latest.current.onRunCommand?.(conn) : undefined,
       onRunScript: hasRunScript ? (conn) => latest.current.onRunScript?.(conn) : undefined,
       onPasteSnippet: hasPasteSnippet ? (conn) => latest.current.onPasteSnippet?.(conn) : undefined,
       onMove: hasMove ? (conn) => latest.current.onMove?.(conn) : undefined,
     }),
-    [hasConnect, hasScp, hasBrowse, hasRunScript, hasPasteSnippet, hasMove],
+    [hasConnect, hasScp, hasBrowse, hasRunCommand, hasRunScript, hasPasteSnippet, hasMove],
   );
 }
 
