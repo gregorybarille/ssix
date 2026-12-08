@@ -14,7 +14,8 @@ Spec `29-windows` covers both; both are built.
   nest: a pane split right, then the right one split down, gives one pane on
   the left and two stacked on the right.
 - A tab holds up to **8 panes**. At 8, the split items are disabled.
-- In a split, **each pane has a header**: its connection's name and a cross
+- In a split, **each pane has a header**: its connection's name, a window
+  button that moves that pane alone to another window (see below), and a cross
   that closes that pane alone (it asks first when the pane has a shell, as
   closing a tab does). A click on the name gives the pane the keyboard. A tab of
   one pane has no header: its tab closes it. The header takes a line or two
@@ -62,9 +63,8 @@ Spec `29-windows` covers both; both are built.
 
 - 8 panes per tab. A divider stops a pane at 15% of the split it is in, or at
   90% shared out evenly once more than 6 sit side by side.
-- A window takes a whole tab: one pane of a split cannot move out by itself.
 - A pane cannot be dragged to another place or tab; it is closed and opened
-  again.
+  again, or moved to another window and back, where it comes as a tab of its own.
 - On Linux desktops that switch workspaces with `Ctrl+Alt+Arrow` (GNOME, for
   one), the desktop takes the key first.
 - `Mod+Alt+Arrow` works from a terminal. From a pane that failed to connect, or
@@ -97,6 +97,11 @@ Spec `29-windows` covers both; both are built.
   second click on the button does nothing. A tab whose shell drops, or asks a
   question, while its new window opens stays where it is. A new window that
   ends up with none of the tab is closed again.
+- **One pane of a split moves alone** with the window button in its header,
+  beside its cross: it becomes a tab of its own in the new window (or back in
+  the main one), and the panes that stay share its room. Only that pane has to
+  show a live shell; the others may be connecting or failed. While a pane is on
+  its way, nothing else of its tab moves.
 - A detached window has the title bar and the terminal tabs, with no sidebar,
   no Settings and no **+** menu: it opens no connections. Its tab menu has no
   **Browse files** (the Files view is in the main window), and **Edit** on a

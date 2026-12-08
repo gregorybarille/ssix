@@ -39,6 +39,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
 import {
@@ -90,11 +91,12 @@ interface TerminalTabsProps {
   onCloseTabs: (tabIds: string[]) => void;
   onClosePane: (tabId: string, sessionId: string) => void;
   /** Without it there is no + menu: a detached window opens no connections. */
-  onNewTab?: (mode: OpenMode) => void;
+  /** `"broadcast"`: pick several saved connections, to open as a broadcast group. */
+  onNewTab?: (mode: OpenMode | "broadcast") => void;
   onRetry: (conn: Connection, sessionId: string) => void;
   onEdit: (conn: Connection, sessionId: string) => void;
   /** A tab's menu item that moves it to another window, its sessions still connected. */
-  moveTab?: { label: string; onMove: (tabId: string) => void };
+  moveTab?: { label: string; onMove: (tabId: string, sessionId?: string) => void };
   /** Browse files in a tab's menu: only the main window has the Files view. */
   browse?: boolean;
   settings?: AppSettings;
@@ -137,11 +139,16 @@ const TabBody = React.memo(function TabBody({
   onClosePane,
   onRetryPane,
   onEditPane,
+  moveLabel,
+  onMovePane,
   settings,
 }: {
   tab: TerminalTab;
   isActiveTab: boolean;
   hidden: boolean;
+  /** What moving to another window is called here; none where panes cannot move. */
+  moveLabel?: string;
+  onMovePane: (tabId: string, sessionId: string) => void;
 } & PaneActions) {
   const bodyRef = React.useRef<HTMLDivElement>(null);
   const slots = React.useRef(new Map<string, HTMLElement>());
@@ -233,6 +240,21 @@ const TabBody = React.memo(function TabBody({
               >
                 {pane.connectionName}
               </span>
+              {moveLabel && (
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  className="size-5"
+                  // Only a live shell moves; the other panes stay, whatever they show.
+                  disabled={!isLiveShell(pane)}
+                  aria-label={`${moveLabel}: pane ${pane.connectionName}`}
+                  title={`${moveLabel}: this pane alone, still connected`}
+                  onClick={() => onMovePane(tab.id, pane.sessionId)}
+                  data-testid="terminal-pane-move"
+                >
+                  <AppWindow aria-hidden="true" />
+                </Button>
+              )}
               <Button
                 variant="ghost"
                 size="icon-xs"
@@ -441,6 +463,7 @@ export function TerminalTabs({
   const closePane = useLatestCallback(onClosePane);
   const retryPane = useLatestCallback(onRetry);
   const editPane = useLatestCallback(onEdit);
+  const movePane = useLatestCallback((tabId: string, sessionId: string) => moveTab?.onMove(tabId, sessionId));
   const [menuOpen, setMenuOpen] = useState(false);
   const activeTab = tabs.find((t) => t.id === activeTabId);
   const tabRefs = React.useRef(new Map<string, HTMLButtonElement>());
@@ -794,13 +817,22 @@ export function TerminalTabs({
                 <SplitSquareVertical aria-hidden="true" className="h-3.5 w-3.5 mr-2" />
                 Split down
               </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => onNewTab("broadcast")} data-testid="terminal-new-broadcast-group">
+                <Radio aria-hidden="true" className="h-3.5 w-3.5 mr-2" />
+                New broadcast group…
+              </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         )}
         {/* Sticky, so that it stays in view when many tabs make the tab bar scroll. */}
         {activeTab && (
           <div className="sticky right-0 ml-auto flex shrink-0 items-center gap-1 bg-card px-1">
-            <BroadcastToggle tab={activeTab} tabs={tabs} />
+            <BroadcastToggle
+              tab={activeTab}
+              tabs={tabs}
+              onNewGroup={onNewTab && (() => onNewTab("broadcast"))}
+            />
             {moveTab && (
               <Button
                 variant="ghost"
@@ -832,6 +864,8 @@ export function TerminalTabs({
             onClosePane={closePane}
             onRetryPane={retryPane}
             onEditPane={editPane}
+            moveLabel={moveTab?.label}
+            onMovePane={movePane}
             settings={settings}
           />
         ))}

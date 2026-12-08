@@ -39,7 +39,7 @@ import { useScreenshotToast } from "./hooks/useScreenshotToast";
 import { useShallow } from "zustand/react/shallow";
 import { log as appLog } from "./lib/log";
 import { AppSettings, Connection, ConnectionInput, Credential } from "./types";
-import { connectMany, isBulkActionable } from "./lib/bulk-actions";
+import { connectAsBroadcastGroup, connectMany, isBulkActionable } from "./lib/bulk-actions";
 import type { TagGroup } from "./lib/tags";
 import { VIEWS } from "./lib/views";
 
@@ -393,9 +393,9 @@ function App() {
                 onEdit={handleEditFromTerminal}
                 moveTab={{
                   label: "Move to new window",
-                  onMove: (tabId) =>
-                    void moveTab(tabId, "new").catch((err) =>
-                      appLog.error("window", `Could not move the tab: ${errorMessage(err)}`),
+                  onMove: (tabId, sessionId) =>
+                    void moveTab(tabId, "new", sessionId).catch((err) =>
+                      appLog.error("window", `Could not move the ${sessionId ? "pane" : "tab"}: ${errorMessage(err)}`),
                     ),
                 }}
                 settings={settings}
@@ -502,6 +502,7 @@ function App() {
           connections={connections}
           credentials={credentials}
           onConnect={(conn) => void connect(conn, { mode: dialogs.pickerMode })}
+          onConnectGroup={dialogs.pickerGroup ? (group) => void connectAsBroadcastGroup(group) : undefined}
         />
 
         <Suspense fallback={null}>

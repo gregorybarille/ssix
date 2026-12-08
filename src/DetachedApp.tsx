@@ -101,9 +101,9 @@ export function DetachedApp() {
             onEdit={editInMain}
             moveTab={{
               label: "Move back to the main window",
-              onMove: (tabId) =>
-                void moveTab(tabId, MAIN_WINDOW).catch((err) =>
-                  appLog.error("window", `Could not move the tab: ${errorMessage(err)}`),
+              onMove: (tabId, sessionId) =>
+                void moveTab(tabId, MAIN_WINDOW, sessionId).catch((err) =>
+                  appLog.error("window", `Could not move the ${sessionId ? "pane" : "tab"}: ${errorMessage(err)}`),
                 ),
             }}
             browse={false}

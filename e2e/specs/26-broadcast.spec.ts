@@ -171,4 +171,54 @@ describe("Typing into many tabs", () => {
     expect(await broadcasting(TAGGED_A)).toBe(false);
     expect(await broadcasting(OTHER)).toBe(false);
   });
+
+  it("opens saved connections as a new group, in place of the one before", async () => {
+    // A group before, to see it replaced.
+    await click(sel.terminalTabByName(OTHER));
+    await click(sel.broadcastToggle);
+    expect(await broadcasting(OTHER)).toBe(true);
+    const before = await sessionIdList();
+
+    await click(sel.terminalNewMenu);
+    await click(sel.terminalNewBroadcastGroup);
+    const open = await browser.$(sel.connectPickerOpenGroup);
+    await open.waitForExist({ timeout: 10_000 });
+    expect(await open.isEnabled()).toBe(false);
+    await click(sel.connectPickerOption(TAGGED_A));
+    await click(sel.connectPickerOption(TAGGED_B));
+    await browser.waitUntil(async () => (await open.getText()).includes("Open 2"), {
+      timeout: 10_000,
+      timeoutMsg: "The button never counted the two ticked connections",
+    });
+    await click(sel.connectPickerOpenGroup);
+    await (await browser.$(sel.connectPickerInput)).waitForExist({ reverse: true, timeout: 10_000 });
+
+    // Two more tabs, each at its prompt; the last one opened is on screen.
+    let added: string[] = [];
+    await browser.waitUntil(
+      async () => {
+        added = (await sessionIdList()).filter((id) => !before.includes(id) && !id.startsWith("failed-"));
+        if (added.length !== 2) return false;
+        const texts = await Promise.all(added.map(textOf));
+        return texts[0].includes("server-a:~$") && texts[1].includes("server-b:~$");
+      },
+      { timeout: 30_000, timeoutMsg: "The group's two tabs never showed their prompts" },
+    );
+    // The tab that was broadcasting is out of the new group.
+    expect(await broadcasting(OTHER)).toBe(false);
+
+    // Typed in the tab on screen (the second of the group), it shows in both, and in no older tab.
+    await click(sel.terminalContainerBySession(added[1]));
+    for (const key of "echo GROUP-$((40+2))\n") await browser.keys([key]);
+    for (const id of added) {
+      await browser.waitUntil(async () => (await textOf(id)).includes("GROUP-42"), {
+        timeout: 15_000,
+        timeoutMsg: "A tab of the new group never showed GROUP-42",
+      });
+    }
+    await browser.pause(SETTLE_MS);
+    for (const name of [TAGGED_A, TAGGED_B, OTHER]) {
+      expect(await textOf(sessions[name])).not.toContain("GROUP-");
+    }
+  });
 });

@@ -241,3 +241,62 @@ describe("ConnectPicker (command palette)", () => {
     );
   });
 });
+
+describe("ConnectPicker picking a broadcast group", () => {
+  const forward = { id: "4", name: "tunnel", host: "gw", port: 22, type: "port_forward" } as Connection;
+
+  function open() {
+    const onConnect = vi.fn();
+    const onConnectGroup = vi.fn<(connections: Connection[]) => void>();
+    const onOpenChange = vi.fn();
+    render(
+      <ConnectPicker
+        open
+        onOpenChange={onOpenChange}
+        connections={[...conns, forward]}
+        credentials={creds}
+        onConnect={onConnect}
+        onConnectGroup={onConnectGroup}
+      />,
+    );
+    return { onConnect, onConnectGroup, onOpenChange };
+  }
+  const row = (name: string) => screen.getByText(name).closest('[role="option"]')!;
+  const button = () => screen.getByTestId("connect-picker-open-group");
+
+  it("ticks rows instead of opening them, and leaves port forwards out", () => {
+    const { onConnect, onOpenChange } = open();
+    expect(screen.queryByText("tunnel")).toBeNull();
+    expect(screen.getByRole("listbox")).toHaveAttribute("aria-multiselectable", "true");
+    expect(button()).toBeDisabled();
+    expect(button()).toHaveTextContent("Tick 2 or more");
+
+    fireEvent.click(row("db-bastion"));
+    // Enter ticks the highlighted row: the first one.
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
+    expect(row("db-bastion")).toHaveAttribute("aria-selected", "true");
+    expect(row("prod-api")).toHaveAttribute("aria-selected", "true");
+    expect(row("staging-api")).toHaveAttribute("aria-selected", "false");
+    expect(onConnect).not.toHaveBeenCalled();
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    // A second click takes the tick away again.
+    fireEvent.click(row("db-bastion"));
+    expect(row("db-bastion")).toHaveAttribute("aria-selected", "false");
+    expect(button()).toBeDisabled();
+  });
+
+  it("opens the ticked ones together, in the list's order, keeping a tick whose row a search hid", () => {
+    const { onConnectGroup, onOpenChange, onConnect } = open();
+    fireEvent.click(row("db-bastion"));
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "staging" } });
+    expect(screen.queryByText("db-bastion")).toBeNull();
+    fireEvent.click(row("staging-api"));
+    expect(button()).toHaveTextContent("Open 2 and broadcast");
+
+    fireEvent.click(button());
+    expect(onConnectGroup).toHaveBeenCalledExactlyOnceWith([conns[1], conns[2]]);
+    expect(onConnect).not.toHaveBeenCalled();
+    expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
+  });
+});

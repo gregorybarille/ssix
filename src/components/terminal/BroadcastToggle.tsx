@@ -21,10 +21,19 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../ui/
  * words, and how many panes of the group are actually receiving: a pane that
  * lost its connection gets nothing. A paste that would have run in another pane
  * is not sent there, and this says that too. The arrow beside it lists the open
- * tabs, to tick the ones in the group; the tab's menu sets the group to every
- * tab or to the tabs of a tag.
+ * tabs, to tick the ones in the group, and offers a new group made of saved
+ * connections (`onNewGroup`, where the window opens connections); the tab's
+ * menu sets the group to every tab or to the tabs of a tag.
  */
-export function BroadcastToggle({ tab, tabs }: { tab: TerminalTab; tabs: TerminalTab[] }) {
+export function BroadcastToggle({
+  tab,
+  tabs,
+  onNewGroup,
+}: {
+  tab: TerminalTab;
+  tabs: TerminalTab[];
+  onNewGroup?: () => void;
+}) {
   const toggleBroadcast = useTerminalsStore((s) => s.toggleBroadcast);
   const setBroadcast = useTerminalsStore((s) => s.setBroadcast);
   const on = !!tab.broadcast;
@@ -65,7 +74,7 @@ export function BroadcastToggle({ tab, tabs }: { tab: TerminalTab; tabs: Termina
           <TooltipContent side="bottom" align="end" data-testid="broadcast-toggle-tooltip">
             {on
               ? `What you type here also goes to every pane of the ${group.length === 1 ? "tab" : `${group.length} tabs`} with broadcast on. Click to take this tab out.`
-              : "Send what you type in this tab to every tab with broadcast on, and theirs here, for example to run the same command on several servers. The arrow beside it lists the open tabs to pick from; right-click a tab for the tabs of a tag."}
+              : "Send what you type in this tab to every tab with broadcast on, and theirs here, for example to run the same command on several servers. The arrow beside it lists the open tabs to pick from, and opens saved connections as a new group; right-click a tab for the tabs of a tag."}
           </TooltipContent>
         </Tooltip>
       </TooltipProvider>
@@ -115,6 +124,14 @@ export function BroadcastToggle({ tab, tabs }: { tab: TerminalTab; tabs: Termina
           >
             No tab
           </DropdownMenuItem>
+          {onNewGroup && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={onNewGroup} data-testid="broadcast-pick-saved">
+                New group from saved connections…
+              </DropdownMenuItem>
+            </>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
     </div>
