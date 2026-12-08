@@ -5,6 +5,10 @@ and optional tags. The **Snippets** view lists them, and the side panel edits
 them. Pasting never runs anything: the command lands at the prompt and waits
 for you to press Enter.
 
+**Save as snippet…**, under the command of the Scripts view (see
+[Scripts](features.md#scripts)), opens the form of a new snippet with that
+command filled in.
+
 ## Pasting
 
 `Mod+Shift+S` (`Cmd` on macOS, `Ctrl` elsewhere) opens the palette in the side

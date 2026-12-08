@@ -75,7 +75,7 @@ const VIEW_TABLE = [
   {
     id: "scripts",
     label: "Scripts",
-    description: "Saved scripts to run on several hosts at once",
+    description: "Commands and saved scripts to run on several hosts at once",
     icon: FileCode,
     placement: "main",
     component: lazy(() =>

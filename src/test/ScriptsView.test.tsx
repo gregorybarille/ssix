@@ -2,8 +2,9 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { ScriptsView } from "@/components/views/ScriptsView";
 import { invoke } from "@/lib/tauri";
-import { SCRIPT_HOSTS_AT_ONCE, useScriptsStore } from "@/store/useScriptsStore";
+import { COMMAND_ID, SCRIPT_HOSTS_AT_ONCE, useScriptsStore } from "@/store/useScriptsStore";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
+import { useSnippetsStore } from "@/store/useSnippetsStore";
 import { useViewStore } from "@/store/useViewStore";
 import type { Connection, Script, ScriptResult } from "@/types";
 import { renderInPanel } from "./panel";
@@ -70,8 +71,13 @@ describe("ScriptsView", () => {
       run: null,
       running: false,
       cancelling: false,
+      hostAsked: null,
+      selectedId: null,
+      command: { body: "", platform: "posix" },
     });
     useConnectionsStore.setState({ connections });
+    // As in the app: the view on screen. Another one forgets the row picked.
+    useViewStore.setState({ view: "scripts", leaveGuard: null });
   });
 
   it("creates a script in the side panel beside the list", async () => {
@@ -81,6 +87,9 @@ describe("ScriptsView", () => {
     });
     const { slot } = renderInPanel(<ScriptsView />);
     expect(await screen.findByText("No scripts yet")).toBeInTheDocument();
+    // With no script, the command to run once is what the view shows.
+    expect(screen.getByTestId("command-row-select")).toHaveAttribute("aria-current", "true");
+    expect(screen.getByLabelText("Command *")).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId("add-script-button"));
     const form = await screen.findByTestId("script-form");
@@ -208,7 +217,7 @@ describe("ScriptsView", () => {
         }),
     });
     renderInPanel(<ScriptsView />);
-    await screen.findByTestId("script-run-area");
+    await screen.findByTestId("script-row");
 
     const hosts = screen.getAllByTestId("script-host").map((h) => h.getAttribute("data-name"));
     expect(hosts).toEqual(["web", "db"]);
@@ -249,7 +258,7 @@ describe("ScriptsView", () => {
           : ok(""),
     });
     renderInPanel(<ScriptsView />);
-    await screen.findByTestId("script-run-area");
+    await screen.findByTestId("script-row");
     fireEvent.click(screen.getByTestId("script-hosts-all"));
     fireEvent.click(screen.getByTestId("script-run"));
     await waitFor(() =>
@@ -279,7 +288,7 @@ describe("ScriptsView", () => {
         }),
     });
     renderInPanel(<ScriptsView />);
-    expect(await screen.findByTestId("script-run-area")).toBeInTheDocument();
+    await screen.findByTestId("script-row");
     expect(screen.queryByTestId("script-cancel")).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId("script-hosts-all"));
     fireEvent.click(screen.getByTestId("script-run"));
@@ -307,7 +316,7 @@ describe("ScriptsView", () => {
       run_script: () => new Promise(() => {}),
     });
     renderInPanel(<ScriptsView />);
-    await screen.findByTestId("script-run-area");
+    await screen.findAllByTestId("script-row");
     fireEvent.click(screen.getByTestId("script-hosts-all"));
     fireEvent.click(screen.getByTestId("script-run"));
     await waitFor(() => expect(screen.getByTestId("script-cancel")).toBeInTheDocument());
@@ -328,6 +337,7 @@ describe("ScriptsView", () => {
     fireEvent.click(screen.getByTestId("script-delete-dialog-confirm"));
     await waitFor(() => expect(mockInvoke).toHaveBeenCalledWith("delete_script", { id: "s1" }));
     expect(await screen.findByText("No scripts yet")).toBeInTheDocument();
+    expect(screen.getByTestId("command-body")).toBeInTheDocument();
   });
 
   it("asks before replacing an editor with unsaved changes", async () => {
@@ -443,5 +453,243 @@ describe("ScriptsView", () => {
     await running;
     expect(mockInvoke).not.toHaveBeenCalledWith("run_script", expect.anything());
     expect(useScriptsStore.getState().running).toBe(false);
+  });
+
+  describe("the command to run once", () => {
+    const type = (value: string) =>
+      fireEvent.change(screen.getByTestId("command-body"), { target: { value } });
+
+    it("runs what was typed on the picked hosts, and saves nothing", async () => {
+      respond({ get_scripts: () => [], begin_script_run: () => 7, run_command: () => ok("up 3 days\n") });
+      renderInPanel(<ScriptsView />);
+      await waitFor(() => expect(mockInvoke).toHaveBeenCalledWith("get_scripts"));
+      fireEvent.click(screen.getByTestId("script-hosts-all"));
+      // Hosts alone are not enough: there is nothing to run yet.
+      expect(screen.getByTestId("script-run")).toHaveTextContent("Run on 2 hosts");
+      expect(screen.getByTestId("script-run")).toBeDisabled();
+      type("  \n");
+      expect(screen.getByTestId("script-run")).toBeDisabled();
+      expect(screen.getByTestId("command-save-script")).toBeDisabled();
+      expect(screen.getByTestId("command-save-snippet")).toBeDisabled();
+
+      type("uptime");
+      fireEvent.click(screen.getByTestId("command-platform-windows"));
+      fireEvent.click(screen.getByTestId("script-run"));
+      await waitFor(() =>
+        expect(screen.getAllByTestId("script-result").map((r) => r.getAttribute("data-status"))).toEqual([
+          "success",
+          "success",
+        ]),
+      );
+      for (const connectionId of ["a", "b"]) {
+        expect(mockInvoke).toHaveBeenCalledWith("run_command", {
+          input: { body: "uptime", platform: "windows" },
+          connectionId,
+          run: 7,
+        });
+      }
+      expect(screen.getAllByTestId("script-result-stdout")[0]).toHaveTextContent("up 3 days");
+      expect(useScriptsStore.getState().run?.scriptId).toBe(COMMAND_ID);
+      expect(mockInvoke).not.toHaveBeenCalledWith("run_script", expect.anything());
+      expect(mockInvoke).not.toHaveBeenCalledWith("add_script", expect.anything());
+    });
+
+    it("stays on the command typed while the scripts were still loading", async () => {
+      let loaded: (scripts: Script[]) => void = () => {};
+      respond({ get_scripts: () => new Promise((resolve) => (loaded = resolve)) });
+      renderInPanel(<ScriptsView />);
+      type("upt");
+      await act(async () => loaded([script]));
+      await screen.findByTestId("script-row");
+      // The first script did not take the field away.
+      expect(screen.getByTestId("command-body")).toHaveValue("upt");
+      expect(screen.queryByRole("heading", { name: script.name })).not.toBeInTheDocument();
+    });
+
+    it("says which text the results are of, since the field can change after the run", async () => {
+      respond({ get_scripts: () => [], begin_script_run: () => 1, run_command: () => ok("up\n") });
+      renderInPanel(<ScriptsView />);
+      fireEvent.click(screen.getByTestId("script-hosts-all"));
+      type("uptime\nid");
+      expect(screen.queryByTestId("command-ran")).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTestId("script-run"));
+      await screen.findAllByTestId("script-result");
+      expect(screen.getByTestId("command-ran")).toHaveTextContent("Results of uptime …");
+      type("hostname");
+      expect(screen.getByTestId("command-ran")).toHaveTextContent("Results of uptime …");
+    });
+
+    it("gives every host the command as it was when the run started", async () => {
+      const finish: Record<string, (r: ScriptResult) => void> = {};
+      respond({
+        begin_script_run: () => 1,
+        run_command: (args) => new Promise((resolve) => (finish[args!.connectionId as string] = resolve)),
+      });
+      useScriptsStore.getState().setCommand({ body: "id" });
+      const steps = Array.from({ length: SCRIPT_HOSTS_AT_ONCE + 1 }, (_, i) => ({
+        connectionId: `h${i}`,
+        connectionName: `host ${i}`,
+        status: "pending" as const,
+      }));
+      const running = useScriptsStore.getState().runScript(COMMAND_ID, steps);
+      await waitFor(() => expect(Object.keys(finish)).toHaveLength(SCRIPT_HOSTS_AT_ONCE));
+      useScriptsStore.getState().setCommand({ body: "rm -rf /tmp/x" });
+      for (let i = 0; i < steps.length; i++) {
+        await waitFor(() => expect(finish[`h${i}`]).toBeDefined());
+        finish[`h${i}`](ok(""));
+      }
+      await running;
+      const sent = mockInvoke.mock.calls.filter(([cmd]) => cmd === "run_command");
+      expect(sent).toHaveLength(steps.length);
+      for (const [, args] of sent) {
+        expect((args as { input: unknown }).input).toEqual({ body: "id", platform: "posix" });
+      }
+    });
+
+    it("says under the field that a command is too large, and does not run it", async () => {
+      respond({ get_scripts: () => [] });
+      renderInPanel(<ScriptsView />);
+      fireEvent.click(screen.getByTestId("script-hosts-all"));
+      type("x".repeat(256 * 1024));
+      expect(screen.getByTestId("script-run")).toBeEnabled();
+      type("x".repeat(256 * 1024 + 1));
+      expect(screen.getByText("Command must be 256 KiB or smaller")).toHaveAttribute("id", "command-body-error");
+      const field = screen.getByTestId("command-body");
+      expect(field).toHaveAttribute("aria-invalid", "true");
+      expect(field).toHaveAttribute("aria-describedby", "command-body-error");
+      expect(field).toHaveAttribute("aria-required", "true");
+      expect(screen.getByTestId("script-run")).toBeDisabled();
+    });
+
+    it("is the first row, with a script still the one shown first", async () => {
+      respond({ get_scripts: () => [script] });
+      const view = renderInPanel(<ScriptsView />);
+      await screen.findByRole("heading", { name: "uptime" });
+      const rows = within(screen.getByTestId("script-list")).getAllByRole("listitem");
+      expect(rows[0]).toHaveAttribute("data-testid", "command-row");
+      expect(rows[0]).toHaveTextContent("CommandRun once, not saved");
+      // Nothing to edit or delete: it is not saved.
+      expect(within(rows[0]).getAllByRole("button")).toHaveLength(1);
+      expect(screen.queryByTestId("command-body")).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId("command-row-select"));
+      expect(screen.queryByRole("heading", { name: "uptime" })).not.toBeInTheDocument();
+      expect(screen.getByRole("radio", { name: "Linux, macOS, BSD" })).toBeChecked();
+      type("df -h");
+
+      // The text is kept while a script is looked at, and on another view.
+      fireEvent.click(screen.getByTestId("script-row-select"));
+      expect(screen.getByRole("heading", { name: "uptime" })).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId("command-row-select"));
+      expect(screen.getByTestId("command-body")).toHaveValue("df -h");
+      view.unmount();
+      act(() => useViewStore.getState().setView("connections"));
+      act(() => useViewStore.getState().setView("scripts"));
+      renderInPanel(<ScriptsView />);
+      expect(screen.getByRole("heading", { name: "uptime" })).toBeInTheDocument();
+      expect(useScriptsStore.getState().command.body).toBe("df -h");
+    });
+
+    it("is shown first after a run of it", async () => {
+      respond({ get_scripts: () => [script] });
+      useScriptsStore.setState({
+        scripts: [script],
+        command: { body: "id", platform: "posix" },
+        run: {
+          scriptId: COMMAND_ID,
+          runNumber: 1,
+          steps: [{ connectionId: "b", connectionName: "db", status: "success", result: ok("uid=0\n") }],
+        },
+      });
+      renderInPanel(<ScriptsView />);
+      expect(screen.getByTestId("command-body")).toHaveValue("id");
+      expect(screen.getByTestId("script-result")).toHaveAttribute("data-name", "db");
+      expect(screen.getByTestId("script-run")).toHaveTextContent("Run on 1 host");
+    });
+
+    it("waits while a script runs", async () => {
+      respond({ get_scripts: () => [script], begin_script_run: () => 5, run_script: () => new Promise(() => {}) });
+      renderInPanel(<ScriptsView />);
+      await screen.findByTestId("script-row");
+      fireEvent.click(screen.getByTestId("script-hosts-all"));
+      fireEvent.click(screen.getByTestId("script-run"));
+      await waitFor(() => expect(screen.getByTestId("script-cancel")).toBeInTheDocument());
+
+      fireEvent.click(screen.getByTestId("command-row-select"));
+      type("id");
+      fireEvent.click(screen.getByTestId("script-hosts-all"));
+      expect(screen.getByTestId("script-run")).toBeDisabled();
+      expect(screen.queryByTestId("script-cancel")).not.toBeInTheDocument();
+      expect(screen.getByText("Another script is running.")).toBeInTheDocument();
+    });
+
+    it("saves it as a script: the editor opens with it, and the new script is selected", async () => {
+      respond({
+        get_scripts: () => [script],
+        add_script: (args) => ({ id: "new", ...(args!.input as object) }),
+      });
+      const { slot } = renderInPanel(<ScriptsView />);
+      await screen.findByTestId("script-row");
+      fireEvent.click(screen.getByTestId("command-row-select"));
+      type("Get-Date");
+      fireEvent.click(screen.getByTestId("command-platform-windows"));
+      fireEvent.click(screen.getByTestId("command-save-script"));
+
+      const form = await screen.findByTestId("script-form");
+      expect(slot()).toContainElement(form);
+      expect(screen.getByRole("heading", { name: "New Script" })).toBeInTheDocument();
+      expect(screen.getByTestId("script-form-name")).toHaveValue("");
+      expect(screen.getByTestId("script-form-body")).toHaveValue("Get-Date");
+      expect(screen.getByTestId("script-form-platform-windows")).toBeChecked();
+      expect(screen.getByTestId("script-form-interpreter")).toHaveValue("powershell");
+
+      fireEvent.change(screen.getByTestId("script-form-name"), { target: { value: "date" } });
+      fireEvent.click(screen.getByTestId("script-form-submit"));
+      await waitFor(() =>
+        expect(mockInvoke).toHaveBeenCalledWith("add_script", {
+          input: { name: "date", platform: "windows", interpreter: "powershell", body: "Get-Date" },
+        }),
+      );
+      await waitFor(() => expect(screen.queryByTestId("script-form")).not.toBeInTheDocument());
+      expect(await screen.findByRole("heading", { name: "date" })).toBeInTheDocument();
+      expect(useScriptsStore.getState().command).toEqual({ body: "Get-Date", platform: "windows" });
+
+      // New is still a blank form.
+      fireEvent.click(screen.getByTestId("add-script-button"));
+      expect(await screen.findByTestId("script-form-body")).toHaveValue("");
+      expect(screen.getByTestId("script-form-platform-posix")).toBeChecked();
+    });
+
+    it("closes the prefilled editor without asking, since the command is still there", async () => {
+      respond({ get_scripts: () => [] });
+      renderInPanel(<ScriptsView />);
+      type("uptime");
+      fireEvent.click(screen.getByTestId("command-save-script"));
+      await screen.findByTestId("script-form");
+      fireEvent.click(screen.getByTestId("script-form-cancel"));
+      await waitFor(() => expect(screen.queryByTestId("script-form")).not.toBeInTheDocument());
+      expect(screen.queryByTestId("script-discard")).not.toBeInTheDocument();
+      expect(screen.getByTestId("command-body")).toHaveValue("uptime");
+    });
+
+    it("saves it as a snippet in the Snippets view, once that view shows", async () => {
+      respond({ get_scripts: () => [] });
+      useViewStore.setState({ view: "scripts", leaveGuard: null });
+      useSnippetsStore.setState({ commandAsked: null });
+      renderInPanel(<ScriptsView />);
+      type("tail -f /var/log/syslog");
+
+      // A form with unsaved changes can keep the user here: nothing is asked of the other view yet.
+      const guard = vi.fn();
+      useViewStore.setState({ leaveGuard: guard });
+      fireEvent.click(screen.getByTestId("command-save-snippet"));
+      expect(useViewStore.getState().view).toBe("scripts");
+      expect(useSnippetsStore.getState().commandAsked).toBeNull();
+
+      act(() => guard.mock.calls[0][0]());
+      expect(useViewStore.getState().view).toBe("snippets");
+      expect(useSnippetsStore.getState().commandAsked).toBe("tail -f /var/log/syslog");
+      expect(useScriptsStore.getState().command.body).toBe("tail -f /var/log/syslog");
+    });
   });
 });

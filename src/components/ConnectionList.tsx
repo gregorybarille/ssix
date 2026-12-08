@@ -27,6 +27,7 @@ export const ConnectionList = memo(function ConnectionList({
   onConnect,
   onScp,
   onBrowse,
+  onRunCommand,
   onRunScript,
   onPasteSnippet,
   layout = "list",
@@ -52,6 +53,7 @@ export const ConnectionList = memo(function ConnectionList({
     onConnect,
     onScp,
     onBrowse,
+    onRunCommand,
     onRunScript,
     onPasteSnippet,
   });

@@ -35,7 +35,16 @@ export function SnippetsView() {
     void fetchSnippets();
   }, [fetchSnippets]);
 
-  const { editing, openEditor, closeEditor, setFormGuard } = useEditorPanel<Snippet>();
+  const { editing, openEditor, closeEditor, setFormGuard } = useEditorPanel<Snippet, Pick<Snippet, "command">>();
+  const commandAsked = useSnippetsStore((s) => s.commandAsked);
+  useEffect(() => {
+    // Read from the store, and taken before the form opens: in development React runs this twice.
+    const command = useSnippetsStore.getState().commandAsked;
+    if (command === null) return;
+    useSnippetsStore.setState({ commandAsked: null });
+    openEditor(null, { command });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- openEditor is new on every render
+  }, [commandAsked]);
   const [confirmDelete, setConfirmDelete] = useState<Snippet | null>(null);
 
   const submit = (input: SnippetInput) =>
@@ -129,6 +138,7 @@ export function SnippetsView() {
         <SnippetForm
           key={editing.key}
           snippet={editing.item}
+          prefill={editing.prefill}
           takenNames={snippets.filter((s) => s.id !== editing.item?.id).map((s) => s.name)}
           onSubmit={submit}
           onClose={closeEditor}

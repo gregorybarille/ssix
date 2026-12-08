@@ -274,6 +274,14 @@ export const sel = {
   // `data-name` (script or connection name); results also carry
   // `data-status` (running, success, error, cancelled) and `data-exit-code`.
   addScriptButton: '[data-testid="add-script-button"]',
+  // The first row, always there: the command to run once. Selected, the run
+  // area shows its field and the two ways to save it.
+  commandRowSelect: '[data-testid="command-row-select"]',
+  commandBody: '[data-testid="command-body"]',
+  commandSaveScript: '[data-testid="command-save-script"]',
+  commandSaveSnippet: '[data-testid="command-save-snippet"]',
+  /** Over the results of a run of the command: the text that run sent. */
+  commandRan: '[data-testid="command-ran"]',
   scriptForm: '[data-testid="script-form"]',
   scriptFormName: '[data-testid="script-form-name"]',
   scriptFormPlatformPosix: '[data-testid="script-form-platform-posix"]',
@@ -442,7 +450,8 @@ export const sel = {
   // roadmap:sftp
   navFiles: '[data-testid="nav-files"]',
   browseFilesButton: '[data-testid^="browse-files-"]',
-  // The same menu's "Run a script…" and "Paste a snippet…".
+  // The same menu's "Run a command…", "Run a script…" and "Paste a snippet…".
+  runCommandButton: '[data-testid^="run-command-"]',
   runScriptButton: '[data-testid^="run-script-"]',
   pasteSnippetButton: '[data-testid^="paste-snippet-"]',
   filesConnectionSelect: '[data-testid="files-connection-select"]',

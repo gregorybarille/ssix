@@ -14,6 +14,8 @@ import type { FormSwitchGuard } from "@/store/useDialogsStore";
 interface SnippetFormProps {
   /** The snippet to edit, or null for a new one. */
   snippet: Snippet | null;
+  /** What a new snippet starts with: a command to save as a snippet. */
+  prefill?: Pick<Snippet, "command">;
   /** The names of the other saved snippets, which this one cannot take. */
   takenNames: readonly string[];
   onSubmit: (input: SnippetInput) => Promise<Snippet>;
@@ -31,13 +33,14 @@ type FieldKey = "name" | "command";
  */
 export function SnippetForm({
   snippet,
+  prefill,
   takenNames,
   onSubmit,
   onClose,
   onGuardChange,
 }: SnippetFormProps) {
   const [name, setName] = useState(snippet?.name ?? "");
-  const [command, setCommand] = useState(snippet?.command ?? "");
+  const [command, setCommand] = useState(snippet?.command ?? prefill?.command ?? "");
   const [tags, setTags] = useState<string[]>(snippet?.tags ?? []);
   const { fieldErrors, setFieldErrors, clearFieldError } = useFieldErrors<FieldKey>();
   const firstFieldRef = useRef<HTMLInputElement | null>(null);

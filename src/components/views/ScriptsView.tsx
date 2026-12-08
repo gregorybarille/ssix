@@ -1,20 +1,24 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { FileCode, Play, Plus, Square } from "lucide-react";
-import type { Connection, Script, ScriptInput } from "@/types";
+import { Play, Plus, Square } from "lucide-react";
+import type { CommandInput, Connection, Script, ScriptInput } from "@/types";
 import { Button, HEADER_BUTTON } from "../ui/button";
 import { Badge } from "../ui/badge";
 import { Checkbox } from "../ui/checkbox";
-import { EmptyState } from "../ui/EmptyState";
 import { ErrorBanner } from "../ui/error-banner";
+import { Label } from "../ui/label";
 import { StatusIcon } from "../ui/status-icon";
+import { Textarea } from "../ui/textarea";
 import { DeleteItemDialog, ItemRowActions } from "../ItemActions";
 import { ScriptForm } from "../ScriptForm";
+import { ScriptPlatformChoice } from "../ScriptPlatformChoice";
 import { ConnectError } from "../HostKeyChanged";
-import { useScriptsStore } from "@/store/useScriptsStore";
+import { COMMAND_ID, useScriptsStore } from "@/store/useScriptsStore";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
+import { saveAsSnippet } from "@/store/useSnippetsStore";
 import { useEditorPanel } from "@/hooks/useEditorPanel";
 import { isBulkActionable } from "@/lib/bulk-actions";
+import { sizeError } from "@/lib/formRules";
 import {
   formatDuration,
   planScriptRun,
@@ -23,10 +27,14 @@ import {
 } from "@/lib/scripts";
 import { cn } from "@/lib/utils";
 
+const ROW = "group flex items-center gap-1 rounded-md pr-1";
+const ROW_BUTTON =
+  "flex-1 min-w-0 text-left px-2 py-1.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
 /**
- * The Scripts tab: saved scripts on the left, the selected script's run
- * area on the right (hosts to run it on, then one result per host). The
- * editor opens in the side panel.
+ * The Scripts tab: on the left the command to run once, then the saved
+ * scripts; on the right the run area of the one selected (hosts to run it
+ * on, then one result per host). The editor opens in the side panel.
  */
 export function ScriptsView() {
   const {
@@ -41,6 +49,10 @@ export function ScriptsView() {
     cancelling,
     runScript,
     cancelRun,
+    command,
+    setCommand,
+    selectedId,
+    select,
   } =
     useScriptsStore(
       useShallow((s) => ({
@@ -55,6 +67,10 @@ export function ScriptsView() {
         cancelling: s.cancelling,
         runScript: s.runScript,
         cancelRun: s.cancelRun,
+        command: s.command,
+        setCommand: s.setCommand,
+        selectedId: s.selectedId,
+        select: s.select,
       })),
     );
   const connections = useConnectionsStore((s) => s.connections);
@@ -66,10 +82,15 @@ export function ScriptsView() {
   // A host asked for from a connection's menu stays picked while scripts are looked through.
   const hostAsked = useScriptsStore((s) => s.hostAsked);
 
-  const [selectedId, setSelectedId] = useState<string | null>(run?.scriptId ?? null);
-  const selected = scripts.find((s) => s.id === selectedId) ?? scripts[0] ?? null;
+  // The row picked, else the last run's, else the first script. No script (null) is the command.
+  const wanted = selectedId ?? run?.scriptId ?? null;
+  const selected =
+    wanted === COMMAND_ID ? null : (scripts.find((s) => s.id === wanted) ?? scripts[0] ?? null);
+  const shownId = selected?.id ?? COMMAND_ID;
+  // What `run_command` refuses, under the field.
+  const commandError = selected ? undefined : sizeError("Command", command.body, 256);
 
-  const { editing, openEditor, closeEditor, setFormGuard } = useEditorPanel<Script>();
+  const { editing, openEditor, closeEditor, setFormGuard } = useEditorPanel<Script, CommandInput>();
 
   const [confirmDelete, setConfirmDelete] = useState<Script | null>(null);
 
@@ -77,7 +98,7 @@ export function ScriptsView() {
     const saved = editing?.item
       ? await updateScript(editing.item.id, input)
       : await addScript(input);
-    setSelectedId(saved.id);
+    select(saved.id);
     return saved;
   };
 
@@ -104,72 +125,88 @@ export function ScriptsView() {
           testId="scripts-load-error"
         />
       )}
-      {scripts.length === 0 ? (
-        <EmptyState
-          icon={FileCode}
-          title="No scripts yet"
-          hint="Save a script once, then run it on several hosts at the same time."
-        />
-      ) : (
-        <div className="flex flex-1 min-h-0">
-          <ul
-            className="w-60 shrink-0 border-r border-border overflow-y-auto p-2 space-y-1"
-            aria-label="Scripts"
-            data-testid="script-list"
-          >
-            {scripts.map((script) => (
-              <li
-                key={script.id}
-                className={cn(
-                  "group flex items-center gap-1 rounded-md pr-1",
-                  script.id === selected?.id ? "bg-accent" : "hover:bg-accent/50",
-                )}
-                data-testid="script-row"
-                data-name={script.name}
+      <div className="flex flex-1 min-h-0">
+        <ul
+          className="w-60 shrink-0 border-r border-border overflow-y-auto p-2 space-y-1"
+          aria-label="Scripts"
+          data-testid="script-list"
+        >
+          <li className={cn(ROW, selected ? "hover:bg-accent/50" : "bg-accent")} data-testid="command-row">
+            <button
+              type="button"
+              className={ROW_BUTTON}
+              aria-current={selected ? undefined : "true"}
+              onClick={() => select(COMMAND_ID)}
+              data-testid="command-row-select"
+            >
+              <span className="block text-sm font-medium truncate">Command</span>
+              <span className="block text-xs text-muted-foreground-soft truncate">Run once, not saved</span>
+            </button>
+          </li>
+          {scripts.length === 0 && (
+            <li className="px-2 py-1.5 text-xs text-muted-foreground-soft">No scripts yet</li>
+          )}
+          {scripts.map((script) => (
+            <li
+              key={script.id}
+              className={cn(ROW, script.id === shownId ? "bg-accent" : "hover:bg-accent/50")}
+              data-testid="script-row"
+              data-name={script.name}
+            >
+              <button
+                type="button"
+                className={ROW_BUTTON}
+                aria-current={script.id === shownId ? "true" : undefined}
+                onClick={() => select(script.id)}
+                data-testid="script-row-select"
               >
-                <button
-                  type="button"
-                  className="flex-1 min-w-0 text-left px-2 py-1.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  aria-current={script.id === selected?.id ? "true" : undefined}
-                  onClick={() => setSelectedId(script.id)}
-                  data-testid="script-row-select"
-                >
-                  <span className="block text-sm font-medium truncate">{script.name}</span>
-                  <span className="block text-xs font-mono text-muted-foreground-soft truncate">
-                    {script.platform === "windows" && "Windows · "}
-                    {script.interpreter}
-                  </span>
-                </button>
-                <ItemRowActions
-                  name={script.name}
-                  testIdPrefix="script"
-                  onEdit={() => openEditor(script)}
-                  onDelete={() => setConfirmDelete(script)}
-                />
-              </li>
-            ))}
-          </ul>
-          {selected && (
-            <ScriptRunArea
-              key={selected.id}
-              script={selected}
-              hosts={hosts}
-              hostAsked={hostAsked}
-              steps={run?.scriptId === selected.id ? run.steps : null}
-              running={running && run?.scriptId === selected.id}
-              otherRunning={running && run?.scriptId !== selected.id}
-              cancelling={cancelling}
-              onRun={(steps) => void runScript(selected.id, steps)}
-              onCancel={() => void cancelRun()}
+                <span className="block text-sm font-medium truncate">{script.name}</span>
+                <span className="block text-xs font-mono text-muted-foreground-soft truncate">
+                  {script.platform === "windows" && "Windows · "}
+                  {script.interpreter}
+                </span>
+              </button>
+              <ItemRowActions
+                name={script.name}
+                testIdPrefix="script"
+                onEdit={() => openEditor(script)}
+                onDelete={() => setConfirmDelete(script)}
+              />
+            </li>
+          ))}
+        </ul>
+        <ScriptRunArea
+          key={shownId}
+          hosts={hosts}
+          hostAsked={hostAsked}
+          steps={run?.scriptId === shownId ? run.steps : null}
+          commandRan={run?.scriptId === shownId ? run.commandRan : undefined}
+          running={running && run?.scriptId === shownId}
+          otherRunning={running && run?.scriptId !== shownId}
+          cancelling={cancelling}
+          ready={selected !== null || (command.body.trim() !== "" && !commandError)}
+          onRun={(steps) => void runScript(shownId, steps)}
+          onCancel={() => void cancelRun()}
+        >
+          {selected ? (
+            <ScriptSummary script={selected} />
+          ) : (
+            <CommandEditor
+              command={command}
+              error={commandError}
+              onChange={setCommand}
+              onSaveAsScript={() => openEditor(null, command)}
+              onSaveAsSnippet={() => saveAsSnippet(command.body)}
             />
           )}
-        </div>
-      )}
+        </ScriptRunArea>
+      </div>
 
       {editing && (
         <ScriptForm
           key={editing.key}
           script={editing.item}
+          prefill={editing.prefill}
           takenNames={scripts.filter((s) => s.id !== editing.item?.id).map((s) => s.name)}
           onSubmit={submit}
           onClose={closeEditor}
@@ -189,30 +226,123 @@ export function ScriptsView() {
   );
 }
 
+function ScriptSummary({ script }: { script: Script }) {
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center gap-2">
+        <h2 className="text-base font-semibold truncate">{script.name}</h2>
+        <Badge variant="outline" data-testid="script-platform">
+          {PLATFORM_LABELS[script.platform]}
+        </Badge>
+        <Badge variant="secondary" className="font-mono">
+          {script.interpreter}
+        </Badge>
+      </div>
+      <pre className="max-h-48 overflow-auto rounded-md border bg-muted/40 p-3 text-xs font-mono whitespace-pre">
+        {script.body}
+      </pre>
+    </div>
+  );
+}
+
+interface CommandEditorProps {
+  command: CommandInput;
+  /** Why the command cannot run as it is. */
+  error: string | undefined;
+  onChange: (patch: Partial<CommandInput>) => void;
+  onSaveAsScript: () => void;
+  onSaveAsSnippet: () => void;
+}
+
+/** The command to run once: where a saved script shows its name and body. */
+function CommandEditor({ command, error, onChange, onSaveAsScript, onSaveAsSnippet }: CommandEditorProps) {
+  const blank = command.body.trim() === "";
+  return (
+    <div className="space-y-4">
+      <div className="space-y-2">
+        <Label htmlFor="command-body">Command *</Label>
+        <Textarea
+          id="command-body"
+          // The row was picked to type here.
+          autoFocus
+          className="max-h-64 text-xs"
+          spellCheck={false}
+          placeholder={command.platform === "windows" ? "Get-Date" : "uptime"}
+          value={command.body}
+          onChange={(e) => onChange({ body: e.target.value })}
+          aria-required="true"
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? "command-body-error" : undefined}
+          data-testid="command-body"
+        />
+        {error && (
+          <p id="command-body-error" role="alert" className="text-xs text-destructive">
+            {error}
+          </p>
+        )}
+      </div>
+      <ScriptPlatformChoice
+        prefix="command"
+        value={command.platform}
+        onChange={(platform) => onChange({ platform })}
+      />
+      <div className="flex flex-wrap gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          className="min-w-28"
+          disabled={blank}
+          onClick={onSaveAsScript}
+          data-testid="command-save-script"
+        >
+          Save as script…
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          className="min-w-28"
+          disabled={blank}
+          onClick={onSaveAsSnippet}
+          data-testid="command-save-snippet"
+        >
+          Save as snippet…
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 interface ScriptRunAreaProps {
-  script: Script;
+  /** What runs: a saved script's summary, or the command's editor. */
+  children: ReactNode;
   hosts: Connection[];
   /** The one host to start with, in place of the last run's. */
   hostAsked: string | null;
   /** This script's latest run, if it has one. */
   steps: ScriptRunStep[] | null;
+  /** The command that run sent, which its field may no longer show. */
+  commandRan?: string;
   /** This script is running. */
   running: boolean;
   /** Another script is running; one runs at a time. */
   otherRunning: boolean;
   cancelling: boolean;
+  /** There is something to run: false for a blank command. */
+  ready: boolean;
   onRun: (steps: ScriptRunStep[]) => void;
   onCancel: () => void;
 }
 
 function ScriptRunArea({
-  script,
+  children,
   hosts,
   hostAsked,
   steps,
+  commandRan,
   running,
   otherRunning,
   cancelling,
+  ready,
   onRun,
   onCancel,
 }: ScriptRunAreaProps) {
@@ -232,20 +362,7 @@ function ScriptRunArea({
 
   return (
     <div className="flex-1 min-w-0 overflow-y-auto p-6 space-y-5" data-testid="script-run-area">
-      <div className="space-y-2">
-        <div className="flex items-center gap-2">
-          <h2 className="text-base font-semibold truncate">{script.name}</h2>
-          <Badge variant="outline" data-testid="script-platform">
-            {PLATFORM_LABELS[script.platform]}
-          </Badge>
-          <Badge variant="secondary" className="font-mono">
-            {script.interpreter}
-          </Badge>
-        </div>
-        <pre className="max-h-48 overflow-auto rounded-md border bg-muted/40 p-3 text-xs font-mono whitespace-pre">
-          {script.body}
-        </pre>
-      </div>
+      {children}
 
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium mb-2">Run on</legend>
@@ -290,7 +407,7 @@ function ScriptRunArea({
       <div className="flex items-center gap-2">
         <Button
           onClick={() => onRun(plan)}
-          disabled={running || otherRunning || plan.length === 0}
+          disabled={running || otherRunning || !ready || plan.length === 0}
           aria-busy={running}
           data-testid="script-run"
         >
@@ -316,6 +433,12 @@ function ScriptRunArea({
         )}
       </div>
 
+      {steps && steps.length > 0 && commandRan !== undefined && (
+        <p className="truncate text-xs text-muted-foreground" data-testid="command-ran">
+          Results of <code className="font-mono text-foreground">{commandRan.trim().split("\n")[0]}</code>
+          {commandRan.trim().includes("\n") && " …"}
+        </p>
+      )}
       {steps && steps.length > 0 && (
         <section
           aria-label="Results"

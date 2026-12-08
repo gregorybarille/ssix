@@ -4,7 +4,7 @@ import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 import { Textarea } from "./ui/textarea";
-import { RadioGroup, RadioGroupItem } from "./ui/radio-group";
+import { ScriptPlatformChoice } from "./ScriptPlatformChoice";
 import { EditorNameField, EditorPanel } from "./EditorPanel";
 import { useEditorFormGuard, useEditorSubmit } from "@/hooks/useEditorPanel";
 import { useFieldErrors } from "@/hooks/useFieldErrors";
@@ -13,15 +13,15 @@ import {
   defaultInterpreter,
   INTERPRETER_PRESETS,
   interpreterForPlatform,
-  PLATFORM_LABELS,
 } from "@/lib/scripts";
-import { cn } from "@/lib/utils";
 import type { FormSwitchGuard } from "@/store/useDialogsStore";
 import { FieldLabel } from "./ui/field-help";
 
 interface ScriptFormProps {
   /** The script to edit, or null for a new one. */
   script: Script | null;
+  /** What a new script starts with: a command to save as a script. */
+  prefill?: Pick<Script, "body" | "platform">;
   /** The names of the other saved scripts, which this one cannot take. */
   takenNames: readonly string[];
   onSubmit: (input: ScriptInput) => Promise<Script>;
@@ -39,15 +39,16 @@ type FieldKey = "name" | "interpreter" | "body";
  */
 export function ScriptForm({
   script,
+  prefill,
   takenNames,
   onSubmit,
   onClose,
   onGuardChange,
 }: ScriptFormProps) {
   const [name, setName] = useState(script?.name ?? "");
-  const [platform, setPlatform] = useState<ScriptPlatform>(script?.platform ?? "posix");
-  const [interpreter, setInterpreter] = useState(script?.interpreter ?? defaultInterpreter("posix"));
-  const [body, setBody] = useState(script?.body ?? "");
+  const [platform, setPlatform] = useState<ScriptPlatform>(script?.platform ?? prefill?.platform ?? "posix");
+  const [interpreter, setInterpreter] = useState(script?.interpreter ?? defaultInterpreter(platform));
+  const [body, setBody] = useState(script?.body ?? prefill?.body ?? "");
   const { fieldErrors, setFieldErrors, clearFieldError } = useFieldErrors<FieldKey>();
   const firstFieldRef = useRef<HTMLInputElement | null>(null);
   const guard = useEditorFormGuard([name, platform, interpreter, body], onClose, onGuardChange);
@@ -98,34 +99,14 @@ export function ScriptForm({
           clearFieldError("name");
         }}
       />
-      <div className="space-y-2">
-        <Label id="script-platform-heading">Runs on</Label>
-        <RadioGroup
-          aria-labelledby="script-platform-heading"
-          value={platform}
-          onValueChange={(v) => {
-            const next = v as ScriptPlatform;
-            setPlatform(next);
-            changeInterpreter(interpreterForPlatform(next, interpreter));
-          }}
-          className="flex flex-wrap gap-2"
-        >
-          {(Object.keys(PLATFORM_LABELS) as ScriptPlatform[]).map((value) => (
-            <RadioGroupItem
-              key={value}
-              value={value}
-              className={cn(
-                "px-3 py-1 text-sm rounded-md border transition-colors",
-                "data-[state=checked]:border-primary data-[state=checked]:bg-accent",
-                "data-[state=unchecked]:border-input data-[state=unchecked]:text-muted-foreground data-[state=unchecked]:hover:text-foreground",
-              )}
-              data-testid={`script-form-platform-${value}`}
-            >
-              {PLATFORM_LABELS[value]}
-            </RadioGroupItem>
-          ))}
-        </RadioGroup>
-      </div>
+      <ScriptPlatformChoice
+        prefix="script-form"
+        value={platform}
+        onChange={(next) => {
+          setPlatform(next);
+          changeInterpreter(interpreterForPlatform(next, interpreter));
+        }}
+      />
       <div className="space-y-2">
         <FieldLabel
           htmlFor="script-interpreter"
