@@ -76,8 +76,12 @@ function Button({
 }
 
 /** A view header's buttons are all this wide, whatever they say: room for "+ Connection" in the app's fixed-width font. */
-const HEADER_BUTTON = "min-w-34";
-/** The same in a header that shows icons alone when it runs out of room (`@xl`: where title and full buttons fit on one line). */
-const HEADER_BUTTON_WHEN_ROOM = "@xl:min-w-34";
+const HEADER_BUTTON = "min-w-32";
+/**
+ * The same in a header that shows icons alone when it runs out of room. From
+ * 33rem the Connections title and its full buttons fit on one line, which is the
+ * header's width in the default window with a form open.
+ */
+const HEADER_BUTTON_WHEN_ROOM = "@[33rem]:min-w-32";
 
 export { Button, HEADER_BUTTON, HEADER_BUTTON_WHEN_ROOM };

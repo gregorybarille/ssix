@@ -306,3 +306,12 @@
     scroll-behavior: auto !important;
   }
 }
+
+/*
+ * A hint (`Hint` in ui/tooltip.tsx) lets the pointer through: it can lie over
+ * the button of the row above. The box Radix positions it in takes the pointer
+ * by itself, so the rule is on that box.
+ */
+[data-radix-popper-content-wrapper]:has(> [data-hint]) {
+  pointer-events: none;
+}

@@ -104,6 +104,8 @@ export const sel = {
   /** The "?" beside a field's label, and the explanation it opens. */
   fieldHelp: (label: string) => `button[aria-label="About ${label}"]`,
   fieldHelpText: '[data-slot="tooltip-content"]',
+  /** The name an icon button shows on hover (`Hint`); the pointer goes through it. */
+  buttonHint: "[data-hint]",
   connectionFormHostKeyAliasError: '[data-testid="connection-form-host-key-alias-error"]',
   // Only rendered on Windows.
   connectionFormProxyWsl: '[data-testid="connection-form-proxy-wsl"]',

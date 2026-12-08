@@ -180,7 +180,7 @@ export function LogsView() {
           className={HEADER_BUTTON}
           onClick={tab === "frontend" ? clearFrontend : clearBackend}
         >
-          <Trash2 aria-hidden="true" className="h-3.5 w-3.5 mr-1" />
+          <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
           Clear
         </Button>
       </div>

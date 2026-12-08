@@ -42,7 +42,7 @@ describe("a button's title", () => {
     expect(screen.queryByRole("tooltip")).toBeNull();
   });
 
-  it("lets the pointer through, to the button of the row above it may lie over", async () => {
+  it("is marked as a hint, which the stylesheet lets the pointer through (E2E 21 clicks through one)", async () => {
     render(
       <Button size="icon" aria-label="Rename" title="Rename">
         x
@@ -50,7 +50,7 @@ describe("a button's title", () => {
     );
     hover(screen.getByRole("button", { name: "Rename" }));
     await screen.findByRole("tooltip");
-    expect(document.querySelector('[data-slot="tooltip-content"]')).toHaveClass("pointer-events-none");
+    expect(document.querySelector('[data-slot="tooltip-content"]')).toHaveAttribute("data-hint");
   });
 
   it("leaves a button without one as it was", async () => {

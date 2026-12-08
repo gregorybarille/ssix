@@ -46,7 +46,7 @@ export function GitSyncView() {
         */}
         <div className="flex items-center gap-2">
           <Button size="sm" className={HEADER_BUTTON} onClick={() => void runSync()} disabled={isLoading || !status.configured} aria-busy={isLoading} data-testid="git-sync-run">
-            <WandSparkles aria-hidden="true" className="h-4 w-4 mr-1" />
+            <WandSparkles aria-hidden="true" className="h-4 w-4" />
             Sync
           </Button>
         </div>

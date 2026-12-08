@@ -213,7 +213,8 @@ every commit since the release before it.
 - **Buttons are one size.** A button with words is as high as a field,
   where the ones in view headers, Settings and the Files and Port forwards
   views were a little lower; only the small ones inside a compact bar or list
-  (terminal tabs, the Files panes, transfers) keep their own height. The buttons of a view's header (Import, Paste,
+  (terminal tabs, the Files panes, transfers, the interpreter presets of a
+  script) keep their own height. The buttons of a view's header (Import, Paste,
   Clear, Sync and the one that adds) are the same width in every view. The
   button that adds is a plus and the thing: **+ Connection**, **+ Credential**,
   **+ Snippet**, **+ Script** (it was New Connection and so on).

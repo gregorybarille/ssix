@@ -55,7 +55,7 @@ export function SnippetsView() {
       <div className="space-y-2 px-6 py-4 border-b border-border">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <h1 className="text-lg font-semibold">Snippets</h1>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
             <Button
               size="sm"
               variant="outline"
@@ -63,7 +63,7 @@ export function SnippetsView() {
               onClick={openPalette}
               data-testid="snippet-palette-button"
             >
-              <ClipboardPaste className="h-4 w-4 mr-1" aria-hidden="true" />
+              <ClipboardPaste className="h-4 w-4" aria-hidden="true" />
               Paste
             </Button>
             <Button
@@ -73,7 +73,7 @@ export function SnippetsView() {
               aria-label="New snippet"
               data-testid="add-snippet-button"
             >
-              <Plus className="h-4 w-4 mr-1" aria-hidden="true" />
+              <Plus className="h-4 w-4" aria-hidden="true" />
               Snippet
             </Button>
           </div>
