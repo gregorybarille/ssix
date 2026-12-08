@@ -693,11 +693,13 @@ hover reveal, so they work for keyboard and touch users too):
   on the row itself does the same.
 - **More actions** (`⋯`), which opens the row's menu under the button:
   Edit, Clone, Move to folder… (folder layout), Transfer files,
-  Browse files, Copy SSH command and Delete. It is the same menu as a
-  right click or Shift+F10 on the row; a second press on `⋯` closes it.
+  Browse files, Run a script…, Paste a snippet…, Copy SSH command and
+  Delete. It is the same menu as a right click or Shift+F10 on the row; a
+  second press on `⋯` closes it.
 
-Transfer files and Browse files are left out of a port forward's menu,
-since a forward has no shell.
+Transfer files, Browse files, Run a script… and Paste a snippet… are left
+out of a port forward's menu, since a forward has no shell. See
+[Scripts](#scripts) and [Snippets](snippets.md) for the last two.
 
 ### List Keyboard Navigation
 
@@ -752,8 +754,8 @@ primitive is keyboard-navigable end-to-end:
 Wired surfaces today:
 
 - **Connection rows / tiles** (also opened by the row's `⋯` button) — Edit, Clone, Move to folder…
-  (folder layout), Transfer files and Browse files (both hidden for port
-  forwards), separator, Copy SSH command, separator, Delete
+  (folder layout), Transfer files, Browse files, Run a script… and Paste a
+  snippet… (all four hidden for port forwards), separator, Copy SSH command, separator, Delete
   (destructive). "Copy SSH command" builds a portable `ssh` invocation
   from the connection + selected credential via `buildSshCommand` in
   `src/lib/ssh-command.ts` and writes it to the clipboard. Agent forwarding
