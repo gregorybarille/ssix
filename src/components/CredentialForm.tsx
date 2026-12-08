@@ -466,7 +466,7 @@ export function CredentialForm({
             <TabsContent value="ssh_key" className="space-y-4 mt-4">
               <div className="flex items-center justify-between">
                 <Tabs value={keySource} onValueChange={(v) => setKeySource(v as KeySource)}>
-                  <TabsList aria-label="Key source" className="h-8">
+                  <TabsList aria-label="Key source">
                     <TabsTrigger
                       value="path"
                       className="text-xs px-3"

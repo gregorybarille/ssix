@@ -171,6 +171,7 @@ export function BackupsList() {
                   onClick={() => setDeleting(backup)}
                   data-testid="backup-delete"
                   aria-label={`Delete the backup from ${formatDate(backup.created_at)}`}
+                  title="Delete"
                 >
                   <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                 </Button>

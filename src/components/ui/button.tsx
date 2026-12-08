@@ -70,14 +70,14 @@ function Button({
       {...props}
     />
   );
-  // shortcut: a tooltip per button, fine for the dozens of rows a list holds; in a 1000-row list it doubled the render (measured), then one tooltip shared by the list.
+  // shortcut: a tooltip per button about doubles a list's first render (measured: 45 ms for 100 rows, 360 ms for 1000), fine for the dozens of rows a list holds; past that, one tooltip shared by the list.
   if (!title) return button;
   return <Hint label={title}>{button}</Hint>;
 }
 
-/** A view header's buttons are all this wide, whatever they say: room for "+ Connection". */
-const HEADER_BUTTON = "min-w-32";
-/** The same in a header that shows icons alone when it runs out of room. */
-const HEADER_BUTTON_WHEN_ROOM = "@lg:min-w-32";
+/** A view header's buttons are all this wide, whatever they say: room for "+ Connection" in the app's fixed-width font. */
+const HEADER_BUTTON = "min-w-34";
+/** The same in a header that shows icons alone when it runs out of room (`@xl`: where title and full buttons fit on one line). */
+const HEADER_BUTTON_WHEN_ROOM = "@xl:min-w-34";
 
 export { Button, HEADER_BUTTON, HEADER_BUTTON_WHEN_ROOM };

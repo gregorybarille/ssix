@@ -42,6 +42,17 @@ describe("a button's title", () => {
     expect(screen.queryByRole("tooltip")).toBeNull();
   });
 
+  it("lets the pointer through, to the button of the row above it may lie over", async () => {
+    render(
+      <Button size="icon" aria-label="Rename" title="Rename">
+        x
+      </Button>,
+    );
+    hover(screen.getByRole("button", { name: "Rename" }));
+    await screen.findByRole("tooltip");
+    expect(document.querySelector('[data-slot="tooltip-content"]')).toHaveClass("pointer-events-none");
+  });
+
   it("leaves a button without one as it was", async () => {
     render(<Button aria-label="Plain">x</Button>);
     hover(screen.getByRole("button", { name: "Plain" }));
@@ -63,7 +74,7 @@ describe("a button's title", () => {
       <ConnectionList connections={[conn]} credentials={[]} onEdit={vi.fn()} onDelete={vi.fn()} onClone={vi.fn()} onConnect={vi.fn()} />,
     );
     hover(screen.getByRole("button", { name: "Connect to web" }));
-    expect(await screen.findByRole("tooltip")).toHaveTextContent("Connect");
+    expect((await screen.findByRole("tooltip")).textContent).toBe("Connect");
     unmount();
     render(<ItemRowActions name="disk" testIdPrefix="script" onEdit={vi.fn()} onDelete={vi.fn()} />);
     hover(screen.getByRole("button", { name: "Delete disk" }));

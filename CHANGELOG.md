@@ -210,9 +210,10 @@ every commit since the release before it.
   end of a row: Connect, More actions, Edit, Delete) shows after a third of a
   second on hover, instead of the system tooltip that took over a second, or
   none at all on the rows.
-- **Buttons are one size.** Every button with words is as high as a field,
+- **Buttons are one size.** A button with words is as high as a field,
   where the ones in view headers, Settings and the Files and Port forwards
-  views were a little lower. The buttons of a view's header (Import, Paste,
+  views were a little lower; only the small ones inside a compact bar or list
+  (terminal tabs, the Files panes, transfers) keep their own height. The buttons of a view's header (Import, Paste,
   Clear, Sync and the one that adds) are the same width in every view. The
   button that adds is a plus and the thing: **+ Connection**, **+ Credential**,
   **+ Snippet**, **+ Script** (it was New Connection and so on).

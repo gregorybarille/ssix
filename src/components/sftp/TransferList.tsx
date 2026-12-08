@@ -96,6 +96,7 @@ const TransferRow = memo(function TransferRow({ transfer }: { transfer: Transfer
           className="h-6 w-6 shrink-0"
           onClick={() => void retryTransfer(transfer.id)}
           aria-label={`Retry copying ${transfer.name}`}
+          title="Retry"
           data-testid="files-transfer-retry"
         >
           <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -109,6 +110,7 @@ const TransferRow = memo(function TransferRow({ transfer }: { transfer: Transfer
           disabled={transfer.cancelling}
           onClick={() => void cancelTransfer(transfer.id)}
           aria-label={`Cancel copying ${transfer.name}`}
+          title="Cancel"
           data-testid="files-transfer-cancel"
         >
           <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -121,6 +123,7 @@ const TransferRow = memo(function TransferRow({ transfer }: { transfer: Transfer
             className="h-6 w-6 shrink-0"
             onClick={() => dismissTransfer(transfer.id)}
             aria-label={`Dismiss ${transfer.name}`}
+            title="Dismiss"
             data-testid="files-transfer-dismiss"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
