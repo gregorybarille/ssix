@@ -242,7 +242,7 @@ describe("connectMany", () => {
 });
 
 describe("connectAsBroadcastGroup", () => {
-  it("makes the tabs it opens the broadcast group, in place of the one before", async () => {
+  it("makes the tabs it opens a broadcast group of their own, beside the one before", async () => {
     let seq = 0;
     // As the store's connect does: the tab is there before the shell is.
     const connect = vi.fn(async (conn: Connection) => {
@@ -254,14 +254,18 @@ describe("connectAsBroadcastGroup", () => {
     useTerminalsStore.setState({
       connect,
       tabs: [
-        { id: "old-1", panes: [{ sessionId: "o1", connectionName: "o1" }], broadcast: true },
+        { id: "old-1", panes: [{ sessionId: "o1", connectionName: "o1" }], broadcast: 1 },
         { id: "old-2", panes: [{ sessionId: "o2", connectionName: "o2" }] },
       ],
     });
 
     await connectAsBroadcastGroup([direct("1", "a"), direct("2", "b"), portfwd("3", "tun")]);
 
-    const { tabs } = useTerminalsStore.getState();
-    expect(tabs.filter((t) => t.broadcast).map((t) => t.id)).toEqual(["new-1", "new-2"]);
+    const groups = () => useTerminalsStore.getState().tabs.map((t) => `${t.id}:${t.broadcast ?? "-"}`);
+    expect(groups()).toEqual(["old-1:1", "old-2:-", "new-1:2", "new-2:2"]);
+
+    // Given a group, the tabs it opens join it, with the tabs already in it.
+    await connectAsBroadcastGroup([direct("4", "c")], 1);
+    expect(groups()).toEqual(["old-1:1", "old-2:-", "new-1:2", "new-2:2", "new-3:1"]);
   });
 });

@@ -1,6 +1,7 @@
 import { errorMessage } from "./errors";
 import type { Connection, ScpResult } from "@/types";
 import { invoke } from "@/lib/tauri";
+import { freeBroadcastGroup } from "@/lib/paneLayout";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { suffixedLocalDownloadPath } from "@/lib/tags";
 import { isForwardConnection } from "@/lib/sshTerms";
@@ -40,15 +41,20 @@ export async function connectMany(
 }
 
 /**
- * Open each connection in a tab of its own and make those tabs the broadcast
- * group, in place of the tabs that were in it. The tabs are there at once,
- * while their shells connect: a pane gets what is typed once it is live.
+ * Open each connection in a tab of its own and put those tabs in a broadcast
+ * group: the one given, with the tabs already in it, else a new one beside the
+ * groups there are. The tabs are there at once, while their shells connect: a
+ * pane gets what is typed once it is live.
  */
-export async function connectAsBroadcastGroup(connections: Connection[]): Promise<void> {
+export async function connectAsBroadcastGroup(connections: Connection[], group?: number): Promise<void> {
   const before = new Set(useTerminalsStore.getState().tabs.map((t) => t.id));
   await connectMany(connections);
   const { tabs, setBroadcast } = useTerminalsStore.getState();
-  setBroadcast(tabs.filter((t) => !before.has(t.id)).map((t) => t.id));
+  const target = group ?? freeBroadcastGroup(tabs);
+  setBroadcast(
+    tabs.filter((t) => !before.has(t.id) || t.broadcast === target).map((t) => t.id),
+    target,
+  );
 }
 
 /** Progress of one host in a batch operation (bulk SCP, script runs). */

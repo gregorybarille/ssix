@@ -3,7 +3,10 @@
  *
  *   • a tab's menu sends what is typed to the tabs of a tag, and only those;
  *   • then to every tab;
- *   • the button takes one tab out, and the menu stops it everywhere.
+ *   • the button takes one tab out, and the menu stops it everywhere;
+ *   • the list beside the button ticks the tabs of the group;
+ *   • saved connections open as a second group beside the first, and one more
+ *     opens into the group of the tab on screen: neither group reaches the other.
  *
  * Three tabs: server-a and server-b tagged `web26`, and server-a untagged.
  * Commands print `<tag>-42` from `$((40+2))`, so the echo of the typed line can
@@ -66,9 +69,16 @@ async function menuOf(name: string, item: string): Promise<void> {
   await click(item);
 }
 
+/**
+ * A tab's own click, without a pointer. With many tabs the bar scrolls, and in
+ * this webview its scrollbar lies over the lower half of what is in the bar.
+ */
+const showTab = (selector: string): Promise<void> =>
+  browser.execute((target: string) => document.querySelector<HTMLElement>(target)?.click(), selector);
+
 /** Show the tab of `from`, type a command in it, and see which tabs answer. */
-async function echoReaches(from: string, tag: string, reached: string[]): Promise<void> {
-  await click(sel.terminalTabByName(from));
+async function echoReaches(from: string, tag: string, reached: string[], show = click): Promise<void> {
+  await show(sel.terminalTabByName(from));
   await click(sel.terminalContainerBySession(sessions[from]));
   // One `keys` call per key: within a call the keys are held down together.
   for (const key of `echo ${tag}-$((40+2))\n`) await browser.keys([key]);
@@ -172,11 +182,14 @@ describe("Typing into many tabs", () => {
     expect(await broadcasting(OTHER)).toBe(false);
   });
 
-  it("opens saved connections as a new group, in place of the one before", async () => {
-    // A group before, to see it replaced.
+  it("opens saved connections as a group beside the one before, then adds one more to it", async () => {
+    // A group before, of two tabs, to see it go on by itself.
     await click(sel.terminalTabByName(OTHER));
     await click(sel.broadcastToggle);
+    await click(sel.terminalTabByName(TAGGED_A));
+    await click(sel.broadcastToggle);
     expect(await broadcasting(OTHER)).toBe(true);
+    expect(await broadcasting(TAGGED_A)).toBe(true);
     const before = await sessionIdList();
 
     await click(sel.terminalNewMenu);
@@ -204,8 +217,16 @@ describe("Typing into many tabs", () => {
       },
       { timeout: 30_000, timeoutMsg: "The group's two tabs never showed their prompts" },
     );
-    // The tab that was broadcasting is out of the new group.
-    expect(await broadcasting(OTHER)).toBe(false);
+    // The tabs that were broadcasting still are, as group 1 now that there are two.
+    const labelOf = async (name: string) =>
+      (await (await browser.$(sel.terminalTabByName(name))).getAttribute("aria-label")) ?? "";
+    expect(await labelOf(OTHER)).toContain("broadcasting input, group 1");
+    const buttonSays = (words: string) =>
+      browser.waitUntil(async () => (await textContentOf(await browser.$(sel.broadcastToggle))).includes(words), {
+        timeout: 10_000,
+        timeoutMsg: `The broadcast button never said "${words}"`,
+      });
+    await buttonSays("Group 2: 2 of 2 panes");
 
     // Typed in the tab on screen (the second of the group), it shows in both, and in no older tab.
     await click(sel.terminalContainerBySession(added[1]));
@@ -219,6 +240,52 @@ describe("Typing into many tabs", () => {
     await browser.pause(SETTLE_MS);
     for (const name of [TAGGED_A, TAGGED_B, OTHER]) {
       expect(await textOf(sessions[name])).not.toContain("GROUP-");
+    }
+
+    // One more saved connection, opened into the group of the tab on screen.
+    // By keyboard: five tabs make the bar scroll (see `showTab`).
+    await browser.execute(
+      (target: string) => document.querySelector<HTMLElement>(target)?.focus(),
+      sel.broadcastPick,
+    );
+    await browser.keys(["Enter"]);
+    await click(sel.broadcastAddSaved);
+    const add = await browser.$(sel.connectPickerOpenGroup);
+    await add.waitForExist({ timeout: 10_000 });
+    await click(sel.connectPickerOption(OTHER));
+    await browser.waitUntil(async () => (await add.getText()).includes("Open 1 and add"), {
+      timeout: 10_000,
+      timeoutMsg: "The button never offered to add the one ticked connection",
+    });
+    await click(sel.connectPickerOpenGroup);
+    await (await browser.$(sel.connectPickerInput)).waitForExist({ reverse: true, timeout: 10_000 });
+    let third = "";
+    await browser.waitUntil(
+      async () => {
+        const more = (await sessionIdList()).filter(
+          (id) => !before.includes(id) && !added.includes(id) && !id.startsWith("failed-"),
+        );
+        if (more.length !== 1 || !(await textOf(more[0])).includes("server-a:~$")) return false;
+        third = more[0];
+        return true;
+      },
+      { timeout: 30_000, timeoutMsg: "The connection added to the group never showed its prompt" },
+    );
+    await buttonSays("Group 2: 3 of 3 panes");
+    await click(sel.terminalContainerBySession(third));
+    for (const key of "echo MORE-$((40+2))\n") await browser.keys([key]);
+    for (const id of [...added, third]) {
+      await browser.waitUntil(async () => (await textOf(id)).includes("MORE-42"), {
+        timeout: 15_000,
+        timeoutMsg: "A tab of group 2 never showed MORE-42",
+      });
+    }
+
+    // The group before goes on among its own tabs, and reaches none of the new ones.
+    await echoReaches(OTHER, "FIRST", [OTHER, TAGGED_A], showTab);
+    for (const id of [...added, third]) expect(await textOf(id)).not.toContain("FIRST-");
+    for (const name of [TAGGED_A, TAGGED_B, OTHER]) {
+      expect(await textOf(sessions[name])).not.toContain("MORE-");
     }
   });
 });

@@ -264,6 +264,27 @@ describe("ConnectPicker picking a broadcast group", () => {
   const row = (name: string) => screen.getByText(name).closest('[role="option"]')!;
   const button = () => screen.getByTestId("connect-picker-open-group");
 
+  it("needs one tick only when the connections join a group that is there", () => {
+    const onConnectGroup = vi.fn<(connections: Connection[]) => void>();
+    render(
+      <ConnectPicker
+        open
+        onOpenChange={vi.fn()}
+        connections={conns}
+        credentials={creds}
+        onConnect={vi.fn()}
+        onConnectGroup={onConnectGroup}
+        joinsGroup
+      />,
+    );
+    expect(screen.getByRole("dialog", { name: "Add to the Broadcast Group" })).toBeInTheDocument();
+    expect(button()).toHaveTextContent("Tick 1 or more");
+    fireEvent.click(row("db-bastion"));
+    expect(button()).toHaveTextContent("Open 1 and add to the group");
+    fireEvent.click(button());
+    expect(onConnectGroup).toHaveBeenCalledExactlyOnceWith([conns[2]]);
+  });
+
   it("ticks rows instead of opening them, and leaves port forwards out", () => {
     const { onConnect, onOpenChange } = open();
     expect(screen.queryByText("tunnel")).toBeNull();

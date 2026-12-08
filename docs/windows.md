@@ -142,7 +142,7 @@ Spec `29-windows` covers both; both are built.
   window is opened by `open_detached_window` (label `detached-N`) and says when
   its page can take a tab (`ssix:window:ready`).
 - `main.tsx` shows `DetachedApp` in a window whose label is not `main`. Each
-  window has its own stores, so its broadcast group, shortcuts and overlays
+  window has its own stores, so its broadcast groups, shortcuts and overlays
   (`overlayHost()` is per document) are its own. `save_settings` emits
   `ssix:settings:changed` with what was saved, which a detached window takes.
 

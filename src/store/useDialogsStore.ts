@@ -87,6 +87,8 @@ interface DialogsState {
   pickerMode: OpenMode;
   /** The picker ticks several connections, to open them as a broadcast group. */
   pickerGroup: boolean;
+  /** The broadcast group they join; a new one when absent. */
+  pickerJoins?: number;
 
   // Screenshot saved/failed toast
   screenshotToast: ScreenshotToast | null;
@@ -151,7 +153,7 @@ interface DialogsState {
   openEditCredential: (cred: Credential) => void;
   setCredFormOpen: (open: boolean) => void;
 
-  openPicker: (mode?: OpenMode | "broadcast") => void;
+  openPicker: (mode?: OpenMode | "broadcast", joins?: number) => void;
   setPickerOpen: (open: boolean) => void;
 
   setScreenshotToast: (toast: ScreenshotToast | null) => void;
@@ -300,11 +302,16 @@ export const useDialogsStore = create<DialogsState>((set, get) => ({
     set(open ? { credFormOpen: true } : { credFormOpen: false, editingCred: null }),
 
   // Not while it is open: the shortcut would turn a group being ticked into a single pick.
-  openPicker: (mode = "tab") =>
+  openPicker: (mode = "tab", joins) =>
     set((s) =>
       s.pickerOpen
         ? {}
-        : { pickerMode: mode === "broadcast" ? "tab" : mode, pickerGroup: mode === "broadcast", pickerOpen: true },
+        : {
+            pickerMode: mode === "broadcast" ? "tab" : mode,
+            pickerGroup: mode === "broadcast",
+            pickerJoins: mode === "broadcast" ? joins : undefined,
+            pickerOpen: true,
+          },
     ),
   setPickerOpen: (open) => set({ pickerOpen: open }),
 

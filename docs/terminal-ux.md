@@ -136,45 +136,69 @@ A hyperlink with another scheme is not offered as a link at all.
 Broadcast sends what you type in one pane to other panes too, for example to run
 the same command on several servers. It works on a **group of tabs**: what you
 type in any pane of a tab in the group goes to every pane of every tab in it,
-split tabs included. Nothing is in the group at first. Each window has its own
-group: a [detached window](windows.md)'s tabs neither send to nor receive from
+split tabs included. Nothing is in a group at first. Each window has its own
+groups: a [detached window](windows.md)'s tabs neither send to nor receive from
 the main window's.
 
-- **Broadcast** in the tab bar puts the tab on screen in the group, or takes it
-  out. It shows while there is another pane anywhere to reach, and always while
-  the tab is in the group, so it can be turned off.
+**There can be several groups at once**, numbered from 1: what is typed in a
+tab of one group reaches that group only, and a tab is in one group at most.
+Most of the time there is one, and nothing below shows a number. With two or
+more, the button and the arrow's list are about **one group: that of the tab on
+screen**. For a tab in none it is the group that tab left last, so that off and
+on again is a pause, or the lowest-numbered one when it was in none or its group
+has ended; the button then reads **Broadcast in group 1**. The list stays about
+the group it opened on, whatever is ticked in it.
+
+- **Broadcast** in the tab bar puts the tab on screen in that group, or takes it
+  out of its own. It shows while there is another pane anywhere to reach, and
+  always while the tab is in a group, so it can be turned off.
 - The **arrow beside it** lists the open tabs, each under the name its tab has,
   the one on screen marked. Tick the tabs that make the group; the list stays
-  open meanwhile. **All tabs** and **No tab** are under them.
+  open meanwhile. With several groups the list is headed by its group's number,
+  a tab of another group says which, and ticking it moves it over. **All tabs**
+  puts every tab in this group, and **No tab** ends this group only.
 - **New broadcast group…** in the tab bar's **+** menu, and **New group from
   saved connections…** at the end of the arrow's list, open the connection
   picker with a box to tick on each row (a click or `Enter` ticks; port forwards
   are left out; a tick stays while a search hides its row). **Open N and
   broadcast**, once two or more are ticked, opens each in a tab of its own and
-  makes those tabs the group: tabs that were in it before are taken out. The
-  tabs are there at once and each pane receives from the moment its shell is
-  up, so wait for the count on the button before typing. Not in a detached
-  window, which opens no connections.
+  makes those tabs a new group, beside the groups there are: the tabs already
+  broadcasting go on as before, among themselves. The tabs are there at once
+  and each pane receives from the moment its shell is up, so wait for the count
+  on the button before typing. Not in a detached window, which opens no
+  connections.
+- **Add saved connections to this group…**, in the arrow's list while the tab on
+  screen is in a group, opens the same picker: **Open N and add to the group**,
+  from one tick, opens each in a tab that joins that group.
 - A tab's right-click menu has **Broadcast in this tab** (or **Stop broadcasting
   in this tab**), **Broadcast in all tabs**, **Broadcast in tabs tagged** each tag
-  of that tab's connections, and **Stop broadcast in every tab**. All tabs and a
-  tag make the group exactly those tabs. A tag picks a tab only when every pane
-  in it carries the tag, so a split tab with an untagged pane stays out. A tag is
-  matched ignoring case, on the connection as it is saved now.
+  of that tab's connections, and **Stop broadcast in every tab**, which ends
+  every group. **Broadcast in this tab** joins the group the button would, and
+  names it when there are several. All
+  tabs makes one group of every tab. A tag makes a group of exactly its tabs:
+  the group of the tab clicked when it is in one, else a new group, and the
+  other groups stay, less the tabs that moved. A tag picks a tab only when every
+  pane in it carries the tag, so a split tab with an untagged pane stays out. A
+  tag is matched ignoring case, on the connection as it is saved now.
 
-**Which tabs are in the group shows** on each of them: a red frame around its
+**Which tabs are in a group shows** on each of them: a red frame around its
 panes, a red icon on its tab, and "broadcasting input" in its name for a screen
 reader. A tab without them is outside: what you type there stays there, and it
-receives nothing. While the tab on screen is in the group, the button says how
-many panes of the whole group are receiving, as in **Typing in 3 of 4 panes**.
-Hovering or focusing it explains it.
+receives nothing. While the tab on screen is in a group, the button says how
+many panes of that whole group are receiving, as in **Typing in 3 of 4 panes**.
+Hovering or focusing it explains it. With two or more groups, the group's
+number stands beside the icon on each tab and in its name ("broadcasting input,
+group 2"), and the button reads **Group 2: 3 of 4 panes**. A group
+keeps its number while it has a tab (**Broadcast in all tabs** makes them group
+1); a new group takes the lowest number that no group has and no tab was last
+in.
 
 **Which panes receive:** those showing a live shell. A pane that is connecting,
 answering a login prompt, reconnecting, stopped, failed, or whose shell ended
 receives nothing, and typing in one of those mirrors nothing. A pane that comes
 back receives only what is typed from then on: nothing is queued for it.
 
-**A new pane never joins.** Splitting a tab takes it out of the group, and so
+**A new pane never joins.** Splitting a tab takes it out of its group, and so
 does a split tab left with one pane (the other closed, or moved to another
 window), so you put it back knowing what it reaches.
 The other tabs of the group stay in it.
@@ -205,7 +229,7 @@ to wait in every other pane of the group too:
   rules for [pasting a snippet](snippets.md).
 - With several lines or a tab, it gets nothing, since each line break there would
   press Enter. On the tab you pasted in, the tab bar says **Paste not sent to**
-  those panes until the next paste in the group, or until the group changes.
+  those panes until the next paste in the group, or until a group changes.
 
 A pane that has not asked for bracketed paste takes a paste as typed, line breaks
 included, and so do the other panes of the group.

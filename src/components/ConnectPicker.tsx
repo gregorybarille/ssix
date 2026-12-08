@@ -29,10 +29,9 @@ interface ConnectPickerProps {
    * broadcast group: a row is ticked, not opened, and port forwards are left out.
    */
   onConnectGroup?: (connections: Connection[]) => void;
+  /** The ticked connections join a broadcast group that is there, so one is enough. */
+  joinsGroup?: boolean;
 }
-
-/** A broadcast group of one reaches nothing. */
-const GROUP_MIN = 2;
 
 function endpointSubtitle(conn: Connection): string {
   if (isForwardConnection(conn)) {
@@ -147,8 +146,11 @@ export function ConnectPicker({
   credentials,
   onConnect,
   onConnectGroup,
+  joinsGroup,
 }: ConnectPickerProps) {
   const group = !!onConnectGroup;
+  // A new broadcast group of one reaches nothing.
+  const groupMin = joinsGroup ? 1 : 2;
   const [query, setQuery] = useState("");
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -207,10 +209,12 @@ export function ConnectPicker({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent kind="palette" className="sm:max-w-[480px] p-0 gap-0">
         <DialogHeader className="sr-only">
-          <DialogTitle>{group ? "New Broadcast Group" : "Open Connection"}</DialogTitle>
+          <DialogTitle>
+            {group ? (joinsGroup ? "Add to the Broadcast Group" : "New Broadcast Group") : "Open Connection"}
+          </DialogTitle>
           <DialogDescription>
             {group
-              ? "Type to filter the connections and press Enter to tick the highlighted one. The button opens each ticked connection in a tab and sends what you type in one to all of them."
+              ? "Type to filter the connections and press Enter to tick the highlighted one. The button opens each ticked connection in a tab and sends what you type in one to all of them, and to no tab outside their group."
               : "Type to filter the connections, then press Enter to open the highlighted one."}
           </DialogDescription>
         </DialogHeader>
@@ -293,13 +297,13 @@ export function ConnectPicker({
               type="button"
               size="sm"
               className="ml-auto h-7 text-xs"
-              disabled={picked.length < GROUP_MIN}
+              disabled={picked.length < groupMin}
               onClick={openGroup}
               data-testid="connect-picker-open-group"
             >
-              {picked.length < GROUP_MIN
-                ? `Tick ${GROUP_MIN} or more`
-                : `Open ${picked.length} and broadcast`}
+              {picked.length < groupMin
+                ? `Tick ${groupMin} or more`
+                : `Open ${picked.length} and ${joinsGroup ? "add to the group" : "broadcast"}`}
             </Button>
           )}
         </div>

@@ -121,3 +121,30 @@ export function paneToward(boxes: Map<string, Box>, from: string, direction: Pan
   }
   return best?.id;
 }
+
+/** The numbers of the broadcast groups there are, lowest first. */
+export const broadcastGroups = (tabs: { broadcast?: number }[]): number[] =>
+  [...new Set(tabs.flatMap((t) => (t.broadcast ? [t.broadcast] : [])))].sort((a, b) => a - b);
+
+/**
+ * The group a tab's broadcast button is about: its own; outside any, the one it
+ * left last while that group has a tab, else the lowest there is, else the first.
+ */
+export function broadcastTarget(
+  tabs: { broadcast?: number }[],
+  tab: { broadcast?: number; broadcastWas?: number },
+): number {
+  const groups = broadcastGroups(tabs);
+  return tab.broadcast ?? groups.find((group) => group === tab.broadcastWas) ?? groups[0] ?? 1;
+}
+
+/**
+ * The number a new broadcast group takes: the lowest that no group has, nor had
+ * in a tab's memory, so a tab's button never puts it "back" in a group it was not in.
+ */
+export function freeBroadcastGroup(tabs: { broadcast?: number; broadcastWas?: number }[]): number {
+  const used = tabs.map((t) => t.broadcast ?? t.broadcastWas);
+  let free = 1;
+  while (used.includes(free)) free += 1;
+  return free;
+}

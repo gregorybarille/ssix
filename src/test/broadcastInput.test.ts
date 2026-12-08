@@ -5,6 +5,7 @@ import { runTerminalData, type TerminalExtensionContext } from "@/components/ter
 import "@/components/terminal/registerExtensions";
 import type { TerminalSession, TerminalTab } from "@/components/TerminalTabs";
 import type { AuthEvent } from "@/lib/authPrompt";
+import { freeBroadcastGroup } from "@/lib/paneLayout";
 import { invoke } from "@/lib/tauri";
 import { deliverChannelMessage, type OutputSink } from "@/lib/terminalOutput";
 import {
@@ -52,7 +53,7 @@ const NOT_LIVE: [string, TerminalSession][] = [
 ];
 
 function tabWith(panes: TerminalSession[], broadcast = true): TerminalTab {
-  return { id: "t1", panes, broadcast };
+  return { id: "t1", panes, broadcast: broadcast ? 1 : undefined };
 }
 
 const fakeTerm = (bracketedPasteMode = false) =>
@@ -174,7 +175,7 @@ describe("broadcastInput", () => {
   it("reaches every pane of every tab with broadcast on, from any of them", () => {
     setup([
       tabWith([live("a"), live("b")]),
-      { id: "t2", panes: [live("c")], broadcast: true },
+      { id: "t2", panes: [live("c")], broadcast: 1 },
       { id: "t3", panes: [live("outside")] },
     ]);
     type("c", "x");
@@ -184,11 +185,25 @@ describe("broadcastInput", () => {
     ]);
   });
 
+  it("keeps two groups apart: what is typed in one reaches no pane of the other", () => {
+    setup([
+      { id: "t1", panes: [live("a")], broadcast: 1 },
+      { id: "t2", panes: [live("b")], broadcast: 1 },
+      { id: "t3", panes: [live("c")], broadcast: 2 },
+      { id: "t4", panes: [live("d"), live("e")], broadcast: 2 },
+    ]);
+    type("d", "x");
+    expect(writes()).toEqual([
+      { sessionId: "c", data: "x" },
+      { sessionId: "e", data: "x" },
+    ]);
+  });
+
   it("sends nothing on from a tab without broadcast, while others have it", () => {
     setup([
       { id: "t2", panes: [live("outside")] },
-      { id: "t3", panes: [live("c")], broadcast: true },
-      { id: "t4", panes: [live("d")], broadcast: true },
+      { id: "t3", panes: [live("c")], broadcast: 1 },
+      { id: "t4", panes: [live("d")], broadcast: 1 },
     ]);
     expect(type("outside", "x")).toBe("x");
     expect(writes()).toEqual([]);
@@ -396,11 +411,59 @@ describe("the broadcast state of a tab", () => {
       command === "ssh_connect" ? "new-session" : undefined,
     );
 
+  it("keeps several groups: one is joined, left or set without touching another", () => {
+    const tabs = (...groups: (number | undefined)[]): TerminalTab[] =>
+      groups.map((broadcast, i) => ({ id: `t${i + 1}`, panes: [live(`s${i + 1}`)], broadcast }));
+    const groups = () => store().tabs.map((t) => t.broadcast ?? 0);
+    useTerminalsStore.setState({ tabs: tabs(2, 2, 3, 3, undefined), activeTabId: "t1" });
+
+    // With no group named, a tab that was in none joins the first there is, and a tab inside leaves its own.
+    store().toggleBroadcast("t5");
+    expect(groups()).toEqual([2, 2, 3, 3, 2]);
+    store().toggleBroadcast("t3");
+    expect(groups()).toEqual([2, 2, 0, 3, 2]);
+    // Off then on is a pause: the tab is back in the group it left, not in the first one.
+    store().toggleBroadcast("t3");
+    expect(groups()).toEqual([2, 2, 3, 3, 2]);
+    // With a group named, a tab of another group moves to it; a tab already in it leaves.
+    store().toggleBroadcast("t4", 2);
+    expect(groups()).toEqual([2, 2, 3, 2, 2]);
+    store().toggleBroadcast("t4", 2);
+    expect(groups()).toEqual([2, 2, 3, 0, 2]);
+    // A tab whose group is gone joins the first there is.
+    store().toggleBroadcast("t3");
+    store().toggleBroadcast("t3");
+    expect(groups()).toEqual([2, 2, 2, 0, 2]);
+    // A group set to exactly some tabs leaves the other group as it is, less the tab it took.
+    useTerminalsStore.setState({ tabs: tabs(2, 2, 3, 3, undefined) });
+    store().setBroadcast(["t2", "t3"], 2);
+    expect(groups()).toEqual([0, 2, 2, 3, 0]);
+    store().setBroadcast([], 2);
+    expect(groups()).toEqual([0, 0, 0, 3, 0]);
+    // With no group named it is the only one.
+    store().setBroadcast(["t1"]);
+    expect(groups()).toEqual([1, 0, 0, 0, 0]);
+  });
+
+  it("keeps the note of a skipped paste of one group when another group pastes", () => {
+    useTerminalsStore.setState({
+      tabs: [
+        { id: "t1", panes: [live("a")], broadcast: 1, broadcastSkipped: ["x"] },
+        { id: "t2", panes: [live("b")], broadcast: 1 },
+        { id: "t3", panes: [live("c")], broadcast: 2 },
+        { id: "t4", panes: [live("d")], broadcast: 2, broadcastSkipped: ["y"] },
+      ],
+      activeTabId: "t1",
+    });
+    store().noteBroadcastSkipped("t3", ["z"]);
+    expect(store().tabs.map((t) => t.broadcastSkipped)).toEqual([["x"], undefined, ["z"], undefined]);
+  });
+
   it("puts a tab of one pane in the group, and sets the group to exactly the tabs asked for", () => {
     useTerminalsStore.setState({
       tabs: [
         { id: "t1", panes: [live("a")] },
-        { id: "t2", panes: [live("b")], broadcast: true, broadcastSkipped: ["x"] },
+        { id: "t2", panes: [live("b")], broadcast: 1, broadcastSkipped: ["x"] },
         { id: "t3", panes: [live("c")] },
       ],
       activeTabId: "t1",
@@ -418,7 +481,7 @@ describe("the broadcast state of a tab", () => {
     const single = (id: string, session: string, broadcast: boolean): TerminalTab => ({
       id,
       panes: [live(session)],
-      broadcast,
+      broadcast: broadcast ? 1 : undefined,
     });
     useTerminalsStore.setState({
       tabs: [single("t1", "a", true), single("t2", "b", true), single("t3", "c", true), single("t4", "d", false)],
@@ -433,9 +496,9 @@ describe("the broadcast state of a tab", () => {
   it("keeps one note of a skipped paste, the last one, and forgets it when the group changes", () => {
     useTerminalsStore.setState({
       tabs: [
-        { id: "t1", panes: [live("a")], broadcast: true },
-        { id: "t2", panes: [live("b")], broadcast: true },
-        { id: "t3", panes: [live("c")], broadcast: true },
+        { id: "t1", panes: [live("a")], broadcast: 1 },
+        { id: "t2", panes: [live("b")], broadcast: 1 },
+        { id: "t3", panes: [live("c")], broadcast: 1 },
       ],
       activeTabId: "t1",
     });
@@ -452,12 +515,22 @@ describe("the broadcast state of a tab", () => {
   it("takes a tab out of the group when it splits, so the new pane does not join unseen", async () => {
     connectGivesSession();
     useTerminalsStore.setState({
-      tabs: [{ id: "t1", panes: [live("a")], broadcast: true }],
+      tabs: [{ id: "t1", panes: [live("a")], broadcast: 1 }],
       activeTabId: "t1",
     });
     await store().connect(conn, { mode: "split_right" });
     expect(tab().panes).toHaveLength(2);
-    expect(tab().broadcast).toBe(false);
+    expect(tab().broadcast).toBeUndefined();
+    // It knows where it was, for its button to put it back.
+    expect(tab().broadcastWas).toBe(1);
+  });
+
+  it("numbers a new group with the lowest number free", () => {
+    expect(freeBroadcastGroup([{}, {}])).toBe(1);
+    expect(freeBroadcastGroup([{ broadcast: 2 }, {}])).toBe(1);
+    expect(freeBroadcastGroup([{ broadcast: 1 }, { broadcast: 2 }, { broadcast: 4 }])).toBe(3);
+    // Not a number a tab remembers: its button would put it "back" with strangers.
+    expect(freeBroadcastGroup([{ broadcast: 1 }, { broadcastWas: 2 }])).toBe(3);
   });
 
   it("turns on and off for the one tab", () => {
@@ -480,10 +553,11 @@ describe("the broadcast state of a tab", () => {
     await store().closePane("b");
     expect(tab().panes.map((pane) => pane.sessionId)).toEqual(["a"]);
     expect(tab().broadcast).toBeFalsy();
+    expect(tab().broadcastWas).toBe(1);
 
     await store().connect(conn, { mode: "split_right" });
     expect(tab().panes).toHaveLength(2);
-    expect(tab().broadcast).toBe(false);
+    expect(tab().broadcast).toBeUndefined();
   });
 
   it("starts off in a new tab, and a new tab leaves the others as they are", async () => {
@@ -491,7 +565,7 @@ describe("the broadcast state of a tab", () => {
     useTerminalsStore.setState({ tabs: [tabWith([live("a"), live("b")])], activeTabId: "t1" });
     await store().connect(conn, { mode: "tab" });
     expect(store().tabs).toHaveLength(2);
-    expect(store().tabs[0].broadcast).toBe(true);
+    expect(store().tabs[0].broadcast).toBe(1);
     expect(store().tabs[1].broadcast).toBeFalsy();
   });
 
