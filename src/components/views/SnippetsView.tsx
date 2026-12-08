@@ -55,7 +55,8 @@ export function SnippetsView() {
       <div className="space-y-2 px-6 py-4 border-b border-border">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <h1 className="text-lg font-semibold">Snippets</h1>
-          <div className="flex flex-wrap items-center justify-end gap-2">
+          {/* Under the title first, side by side; one over the other only in a column narrower than the two. */}
+          <div className="flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2">
             <Button
               size="sm"
               variant="outline"

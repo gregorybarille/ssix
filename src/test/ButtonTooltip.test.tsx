@@ -42,7 +42,7 @@ describe("a button's title", () => {
     expect(screen.queryByRole("tooltip")).toBeNull();
   });
 
-  it("is marked as a hint, which the stylesheet lets the pointer through (E2E 21 clicks through one)", async () => {
+  it("is marked as a hint, which the stylesheet lets the pointer through (E2E 21 checks one in a browser)", async () => {
     render(
       <Button size="icon" aria-label="Rename" title="Rename">
         x

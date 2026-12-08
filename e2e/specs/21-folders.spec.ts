@@ -276,7 +276,7 @@ describe("Folders", () => {
       expect(await more.isExisting()).toBe(true);
     });
 
-    it("lets a click through a row button's hint, which lies over the row above", async () => {
+    it("leaves the button of the row above under the pointer, though a row button's hint lies over it", async () => {
       await showTree();
       await waitForRow(WEB);
       await (await (await browser.$(sel.folderRow(EU))).$(sel.folderRename)).moveTo();
