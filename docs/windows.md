@@ -76,8 +76,10 @@ Spec `29-windows` covers both; both are built.
   connected, and the scrollback, the screen and the terminal's modes move with
   them (a program like `vim` or `top` keeps running; a program that asked for
   mouse reports keeps getting them in the form it asked for).
-  The moved terminal takes no keys and no paste for the moment it waits for
-  its scrollback: until then it does not know what the shell asked for.
+  What is typed or pasted in the moment the moved terminal waits for its
+  scrollback is kept and sent once it has come: until then the terminal does
+  not know what the shell asked for (a paste would lose its brackets). If the
+  scrollback never comes, the keys are sent and a paste is not.
 - Only a tab whose panes all show a live shell moves: the item is greyed out
   while a pane connects, failed, reconnects, ended or asks a login question,
   and while the tab is already on its way. A tab whose shell drops, or asks a
