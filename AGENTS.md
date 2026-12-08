@@ -108,7 +108,8 @@ A whole-repo audit never comes back empty: it samples the code and fills its rep
 
 - **UI primitives**: Always use shared components (`<Input>`, `<NumberInput>`, `<Button>`, `<Checkbox>`, `<PasswordInput>`, `<RadioGroup>`, `<ConfirmDialog>`, `<ContextMenu>`, `<ErrorBanner>`, `<Tooltip>`) — never hand-roll
 - **Accessibility**: Every icon-only button needs `aria-label`; decorative icons need `aria-hidden="true"`; every dialog needs `<DialogDescription>`; required fields need `aria-required="true"`
-- **Button rows**: buttons side by side use one size and `min-w-28` (`DialogFooter` sets it for footers); never size a row's buttons one by one
+- **Button rows**: buttons side by side use one size and `min-w-28` (`DialogFooter` sets it for footers; a view header's buttons take `HEADER_BUTTON` from `ui/button.tsx`); never size a row's buttons one by one
+- **Button hints**: an icon-only `<Button>` in a toolbar or header takes `title` beside its `aria-label`; `<Button>` shows it as the shared tooltip, on hover (`Hint` in `ui/tooltip.tsx`, which a raw button can use too). Not on the row buttons of the connection lists, which can hold hundreds of rows (it doubled their render)
 - **Side by side fields**: only two parts of one value (Host + Port, Font + Font size); separate settings are stacked
 - **Field help**: the explanation of a form field goes behind the `?` of `<FieldLabel help helpId>` (`src/components/ui/field-help.tsx`), not in a paragraph under the field; only an error or a warning about the value typed shows under it. A long form groups its fields with `<FormSection>`. Placeholders use `placeholder:text-placeholder`
 - **Styling**: Use `text-muted-foreground-soft` for tertiary metadata (not `/70` opacity blends); use `text-destructive` for error text (never `--destructive` or hex)

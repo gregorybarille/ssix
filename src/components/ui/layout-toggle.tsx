@@ -1,6 +1,7 @@
 import type { ConnectionLayout, LayoutMode } from "@/types";
 import { FolderTree, LayoutGrid, List, Tags as TagsIcon, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Hint } from "./tooltip";
 
 interface LayoutToggleProps<L extends ConnectionLayout> {
   value: L;
@@ -37,7 +38,7 @@ export function LayoutToggle<L extends ConnectionLayout = LayoutMode>({
   showFolders,
 }: LayoutToggleProps<L>) {
   /*
-   * Audit-3 follow-up P1#1: each toggle is icon-only. title= is
+   * Audit-3 follow-up P1#1: each toggle is icon-only. A tooltip is
    * not exposed reliably to AT (and not at all on touch devices),
    * so an aria-label is required for the buttons to have an
    * accessible name beyond 'button, pressed'. The decorative
@@ -57,24 +58,24 @@ export function LayoutToggle<L extends ConnectionLayout = LayoutMode>({
       )}
     >
       {buttons.map(({ layout, label, icon: Icon }) => (
-        <button
-          key={layout}
-          type="button"
-          aria-pressed={value === layout}
-          aria-label={label}
-          title={label}
-          onClick={() => onChange(layout as L)}
-          data-testid={`layout-toggle-${layout}`}
-          className={cn(
-            "px-2 py-1 rounded-sm transition-colors",
-            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-            value === layout
-              ? "bg-accent text-foreground"
-              : "text-muted-foreground hover:text-foreground",
-          )}
-        >
-          <Icon aria-hidden="true" className="h-3.5 w-3.5" />
-        </button>
+        <Hint key={layout} label={label}>
+          <button
+            type="button"
+            aria-pressed={value === layout}
+            aria-label={label}
+            onClick={() => onChange(layout as L)}
+            data-testid={`layout-toggle-${layout}`}
+            className={cn(
+              "px-2 py-1 rounded-sm transition-colors",
+              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              value === layout
+                ? "bg-accent text-foreground"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <Icon aria-hidden="true" className="h-3.5 w-3.5" />
+          </button>
+        </Hint>
       ))}
     </div>
   );

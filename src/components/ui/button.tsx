@@ -3,6 +3,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { Slot } from "radix-ui";
 
 import { cn } from "@/lib/utils";
+import { Hint } from "./tooltip";
 
 const buttonVariants = cva(
   "inline-flex shrink-0 items-center justify-center gap-2 rounded-md text-sm font-medium whitespace-nowrap transition-all outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
@@ -42,19 +43,24 @@ const buttonVariants = cva(
   },
 );
 
+/**
+ * `title` shows as the shared tooltip on hover (see `Hint`): the browser's own
+ * takes over a second to appear. It adds no accessible name, so an icon-only
+ * button still needs its `aria-label`.
+ */
 function Button({
   className,
   variant = "default",
   size = "default",
   asChild = false,
+  title,
   ...props
 }: React.ComponentProps<"button"> &
   VariantProps<typeof buttonVariants> & {
     asChild?: boolean;
   }) {
   const Comp = asChild ? Slot.Root : "button";
-
-  return (
+  const button = (
     <Comp
       data-slot="button"
       data-variant={variant}
@@ -63,6 +69,14 @@ function Button({
       {...props}
     />
   );
+  // shortcut: only where a title is given, a tooltip on every icon button doubled the render of a 1000-row list (measured); to cover rows, one tooltip shared by the list.
+  if (!title) return button;
+  return <Hint label={title}>{button}</Hint>;
 }
 
-export { Button };
+/** A view header's buttons are all this wide, whatever they say; it is the width of a form's footer buttons. */
+const HEADER_BUTTON = "min-w-28";
+/** The same in a header that shows icons alone when it runs out of room. */
+const HEADER_BUTTON_WHEN_ROOM = "@lg:min-w-28";
+
+export { Button, HEADER_BUTTON, HEADER_BUTTON_WHEN_ROOM };

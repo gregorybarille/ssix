@@ -3,7 +3,7 @@
  *
  *   • a shell set up with the bash line of docs/terminal-ux.md reports its
  *     folder: Browse files in the tab's menu opens the Files view there;
- *   • Open shell here in the Files view opens a terminal at that folder;
+ *   • New terminal here in the Files view opens a terminal at that folder;
  *   • Mod+Shift+Up and Down jump between the prompts it marks;
  *   • a command of 10 s or more that ends in a tab not on screen marks the tab.
  *

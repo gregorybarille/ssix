@@ -223,6 +223,13 @@ describe("FilesView", () => {
     expect(screen.getByTestId("files-open-shell")).toBeDisabled();
     await act(() => useSftpStore.getState().connect("c1"));
     await waitFor(() => expect(screen.getByTestId("files-open-shell")).toBeEnabled());
+    // It says what it does, and that open terminals are left alone.
+    const button = screen.getByTestId("files-open-shell");
+    expect(button).toHaveTextContent("New terminal here");
+    fireEvent.pointerMove(button);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      /Opens a new terminal tab on .+, in this folder\. Terminals already open stay as they are\./,
+    );
     fireEvent.click(screen.getByTestId("files-open-shell"));
     expect(connect).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ id: "c1" }),

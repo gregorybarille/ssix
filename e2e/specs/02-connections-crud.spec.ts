@@ -265,6 +265,16 @@ describe("Connections CRUD", () => {
     await fill(sel.connectionFormPort, String(TARGETS.a.sshPort));
     await pickOption(sel.connectionFormCredential, "cred-a");
 
+    // Test sits between Cancel and the button that saves.
+    const footer = await browser.execute(
+      (test) =>
+        [...(document.querySelector(test)?.parentElement?.querySelectorAll("button") ?? [])].map(
+          (button) => button.textContent,
+        ),
+      sel.connectionFormTest,
+    );
+    expect(footer).toEqual(["Cancel", "Test", "Create"]);
+
     await clickDialogFooterButton(sel.connectionFormTest);
     const result = await browser.$(sel.connectionFormTestResult);
     await browser.waitUntil(async () => (await result.isExisting()) && (await result.getAttribute("data-outcome")) === "ok", {
@@ -444,7 +454,14 @@ describe("Connections CRUD", () => {
     await ensureConnectionRowsLayout();
     const row = await browser.$(sel.connectionRowByName("conn-02-inline-delete"));
     await row.waitForExist({ timeout: 10_000 });
-    await (await rowAction(row, sel.connectionRowDeleteButton)).click();
+    const deleteItem = await rowAction(row, sel.connectionRowDeleteButton);
+    // The row and its play button connect: the menu does not say it again.
+    const items = await browser.execute(() =>
+      [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].map((item) => item.textContent),
+    );
+    expect(items).toContain("Edit");
+    expect(items).not.toContain("Connect");
+    await deleteItem.click();
     await clickDialogFooterButton(sel.confirmDeleteConnectionConfirm);
 
     // Looked up afresh on each try: a lookup that lands mid-removal throws a stale element error.

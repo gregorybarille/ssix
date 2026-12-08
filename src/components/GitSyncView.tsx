@@ -1,6 +1,6 @@
 import { ErrorBanner } from "./ui/error-banner";
 import React, { useEffect } from "react";
-import { Button } from "./ui/button";
+import { Button, HEADER_BUTTON } from "./ui/button";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 import { Separator } from "./ui/separator";
@@ -45,7 +45,7 @@ export function GitSyncView() {
           reason about the order of fetch, pull and push.
         */}
         <div className="flex items-center gap-2">
-          <Button size="sm" onClick={() => void runSync()} disabled={isLoading || !status.configured} aria-busy={isLoading} data-testid="git-sync-run">
+          <Button size="sm" className={HEADER_BUTTON} onClick={() => void runSync()} disabled={isLoading || !status.configured} aria-busy={isLoading} data-testid="git-sync-run">
             <WandSparkles aria-hidden="true" className="h-4 w-4 mr-1" />
             Sync
           </Button>

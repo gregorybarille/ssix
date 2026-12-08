@@ -149,16 +149,10 @@ function RowActions({
 function rowMenuItems(
   conn: Connection,
   credentials: Credential[],
-  { onEdit, onDelete, onClone, onConnect, onScp, onBrowse, onMove }: ConnectionRowActions,
+  { onEdit, onDelete, onClone, onScp, onBrowse, onMove }: ConnectionRowActions,
 ): ContextMenuItem[] {
+  // No Connect: the row itself (click, Enter) and its play button connect.
   const items: ContextMenuItem[] = [];
-  if (onConnect) {
-    items.push({
-      label: "Connect",
-      icon: <Play className="h-3.5 w-3.5" />,
-      onClick: () => onConnect(conn),
-    });
-  }
   items.push({
     label: "Edit",
     icon: <Edit className="h-3.5 w-3.5" />,
@@ -354,7 +348,8 @@ interface ConnectionRowProps extends Omit<React.ComponentProps<"div">, "onClick"
   onRowPointerDown?: (conn: Connection, e: React.PointerEvent<HTMLElement>) => void;
   /**
    * `tabIndex` of the row's action buttons, for a layout that is one tab stop.
-   * Everything they do must then also be in the row's context menu.
+   * Everything they do must then also be on the keyboard: Enter on the row
+   * connects, and the rest is in the row's context menu.
    */
   actionTabIndex?: number;
 }

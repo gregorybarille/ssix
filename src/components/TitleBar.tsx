@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 import { detectPlatform, type Platform } from "@/lib/platform";
 import logoUrl from "../../src-tauri/icons/source/ssix-small.svg";
 import { useUpdateStore } from "@/store/useUpdateStore";
+import { Hint } from "./ui/tooltip";
 
 interface TitleBarProps {
   /** Without it there is no Settings button: a detached window has no Settings. */
@@ -113,7 +114,7 @@ export function TitleBar({ onSettings, settingsActive }: TitleBarProps) {
       */}
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 font-mono text-xs text-muted-foreground tracking-tight inline-flex items-center gap-1.5"
+        className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 font-mono text-sm font-medium text-muted-foreground tracking-tight inline-flex items-center gap-2"
         data-testid="title-bar-brand"
       >
         <img src={logoUrl} alt="" width={16} height={16} draggable={false} />
@@ -121,30 +122,35 @@ export function TitleBar({ onSettings, settingsActive }: TitleBarProps) {
       </span>
 
       {onSettings && (
-        <button
-          onClick={onSettings}
-          title={updateNewer ? "Settings: an update is available" : "Settings"}
-          aria-label={updateNewer ? "Settings, update available" : "Settings"}
-          aria-pressed={settingsActive}
-          data-testid="nav-settings"
-          className={cn(
-            "relative h-7 w-7 rounded-md flex items-center justify-center transition-colors",
-            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-card",
-            platform === "macos" ? "mr-2" : "mr-1",
-            settingsActive
-              ? "bg-accent text-foreground"
-              : "text-muted-foreground hover:text-foreground hover:bg-accent/50"
-          )}
+        <Hint
+          label={updateNewer ? "Settings: an update is available" : "Settings"}
+          side="bottom"
+          align="end"
         >
-          <Settings className="h-4 w-4" aria-hidden="true" />
-          {updateNewer && (
-            <span
-              aria-hidden="true"
-              className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-primary"
-              data-testid="nav-settings-update-dot"
-            />
-          )}
-        </button>
+          <button
+            onClick={onSettings}
+            aria-label={updateNewer ? "Settings, update available" : "Settings"}
+            aria-pressed={settingsActive}
+            data-testid="nav-settings"
+            className={cn(
+              "relative h-7 w-7 rounded-md flex items-center justify-center transition-colors",
+              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-card",
+              platform === "macos" ? "mr-2" : "mr-1",
+              settingsActive
+                ? "bg-accent text-foreground"
+                : "text-muted-foreground hover:text-foreground hover:bg-accent/50"
+            )}
+          >
+            <Settings className="h-4 w-4" aria-hidden="true" />
+            {updateNewer && (
+              <span
+                aria-hidden="true"
+                className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-primary"
+                data-testid="nav-settings-update-dot"
+              />
+            )}
+          </button>
+        </Hint>
       )}
 
       {/* Windows/Linux: window control buttons */}

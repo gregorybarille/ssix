@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { FileCode, Play, Plus, Square } from "lucide-react";
 import type { Connection, Script, ScriptInput } from "@/types";
-import { Button } from "../ui/button";
+import { Button, HEADER_BUTTON } from "../ui/button";
 import { Badge } from "../ui/badge";
 import { Checkbox } from "../ui/checkbox";
 import { EmptyState } from "../ui/EmptyState";
@@ -83,9 +83,15 @@ export function ScriptsView() {
     <div className="flex flex-col h-full min-h-0">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-6 py-4 border-b border-border">
         <h1 className="text-lg font-semibold">Scripts</h1>
-        <Button size="sm" onClick={() => openEditor(null)} data-testid="add-script-button">
+        <Button
+          size="sm"
+          className={HEADER_BUTTON}
+          onClick={() => openEditor(null)}
+          aria-label="New script"
+          data-testid="add-script-button"
+        >
           <Plus className="h-4 w-4 mr-1" aria-hidden="true" />
-          New Script
+          New
         </Button>
       </div>
       {loadError && (

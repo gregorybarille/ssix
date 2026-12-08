@@ -36,7 +36,7 @@ every commit since the release before it.
   **Browse files** in a tab's menu then opens at the shell's folder,
   `Mod+Shift+Up` and `Mod+Shift+Down` jump between prompts, and a command of
   10 seconds or more that ends off screen marks its tab and the Terminals
-  button. **Open shell here** in the Files view opens a terminal at the
+  button. **New terminal here** in the Files view opens a terminal at the
   folder on screen, with any shell.
 
 - **Type into many tabs at once.** Broadcast input now works on a group of tabs,
@@ -83,7 +83,8 @@ every commit since the release before it.
 - **Hide sidebar buttons** you do not use: **Hide** in a button's right-click
   menu, or the switches in Settings › Appearance › Sidebar. Connections is
   always shown.
-- **Test in the connection form.** It signs in with what the form holds,
+- **Test in the connection form**, between Cancel and the button that saves.
+  It signs in with what the form holds,
   before saving, and disconnects: "Connected in 0.4 s" or why not. A forward
   tests its SSH server; a server that asks keyboard-interactive questions
   cannot be tested.
@@ -170,7 +171,16 @@ every commit since the release before it.
   same stop square, instead of an unplugged plug.
 - **A connection row shows Connect and a ⋯ menu.** Edit, Clone, Transfer
   files, Browse files and Delete moved from the row into the menu behind
-  ⋯, the same menu a right click opens.
+  ⋯, the same menu a right click opens. The menu no longer repeats Connect:
+  the row and its play button do that.
+- **Icon buttons name themselves at once.** The hint of a toolbar button (the
+  Files toolbar, the layout switch, Settings and others) shows after a third of
+  a second on hover, instead of the system tooltip that took over a second.
+- **The buttons of a view's header are one size.** New, Import, Paste, Clear
+  and Sync are the same width in every view, and the button that adds an item
+  reads **New** everywhere (it was New Connection, New Credential, New Snippet
+  and New Script).
+- The name in the title bar is a little larger.
 
 ### Fixed
 

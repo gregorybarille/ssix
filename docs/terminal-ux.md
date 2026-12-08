@@ -301,7 +301,7 @@ With it:
 
 Without the setup none of this shows, and nothing else changes.
 
-The other way, **Open shell here** in the Files view opens a new terminal tab on
+The other way, **New terminal here** in the Files view opens a new terminal tab on
 the server being browsed, at the folder on screen. It works on any shell: SSIX
 types `cd` to that folder before the connection's login command, as for the
 connection's own remote path. A reconnect or a retry goes back to that folder; if the folder is gone by then,
