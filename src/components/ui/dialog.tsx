@@ -74,6 +74,12 @@ function DialogOverlay({
  */
 /** Gone as soon as they have been used, so never what focus returns to. */
 const PASSING_THROUGH = "[role='dialog'], [role='menu']";
+/**
+ * For a button whose press takes no focus (it prevents its mousedown): a dialog
+ * it opens gives the keyboard back to what had it, not to the button. Reached
+ * with Tab, the button has the focus and gets it back as any other.
+ */
+export const PRESS_KEEPS_FOCUS = { "data-press-keeps-focus": "" };
 let lastNonDialogFocus: HTMLElement | null = null;
 let listenerInstalled = false;
 function ensureFocusTrackerInstalled() {
@@ -97,7 +103,11 @@ function ensureFocusTrackerInstalled() {
       const focusable = target.closest<HTMLElement>(
         "button, [href], [tabindex]:not([tabindex='-1']), input, select, textarea",
       );
-      if (focusable && !focusable.closest(PASSING_THROUGH)) {
+      if (
+        focusable &&
+        !focusable.closest(PASSING_THROUGH) &&
+        !focusable.hasAttribute("data-press-keeps-focus")
+      ) {
         lastNonDialogFocus = focusable;
       }
     },

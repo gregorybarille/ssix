@@ -161,6 +161,17 @@ describe("the keyboard when a split closes", () => {
     expect(focusB).toHaveBeenCalledOnce();
   });
 
+  it("goes back to the pane the keyboard was last in, when another one closed", () => {
+    const focusC = vi.fn();
+    registerTerminal("c", { focus: focusC, textarea: null } as unknown as XTerm);
+    const panes = (...ids: string[]): TerminalTab => ({ ...tab(...ids), focusedPaneId: "a" });
+    const view = render(element(panes("a", "b", "c")));
+    view.rerender(element(panes("a", "c")));
+    unregisterTerminal("c");
+    expect(focus).toHaveBeenCalledOnce();
+    expect(focusC).not.toHaveBeenCalled();
+  });
+
   it("skips a pane whose shell ended", () => {
     const focusB = vi.fn();
     registerTerminal("b", { focus: focusB, textarea: null } as unknown as XTerm);

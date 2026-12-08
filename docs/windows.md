@@ -19,8 +19,8 @@ Spec `29-windows` covers both; both are built.
   closing a tab does). A click on the name gives the pane the keyboard. A tab of
   one pane has no header: its tab closes it. The header takes a line or two
   from the terminal under it, so a first split also changes the row count of
-  the pane that stays. A press on the cross leaves the keyboard in the pane
-  you were typing in.
+  the pane that stays. A click on the cross of another pane leaves the
+  keyboard in the pane you were typing in, also after the question it asks.
 - **Closing a pane** gives its room to the other panes of its split; a split left with
   one pane is folded into its parent.
 - **`Mod+Alt+Arrow`** moves the keyboard to the nearest pane in that

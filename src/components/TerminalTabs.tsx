@@ -4,6 +4,7 @@ import { FailedTerminal } from "./FailedTerminal";
 import { AuthPrompt } from "./AuthPrompt";
 import { useAuthPromptStore } from "@/store/useAuthPromptStore";
 import { Button } from "./ui/button";
+import { PRESS_KEEPS_FOCUS } from "./ui/dialog";
 import {
   KeyRound,
   X,
@@ -186,11 +187,13 @@ const TabBody = React.memo(function TabBody({
   React.useLayoutEffect(place, [place, tab.layout, tab.panes.length, isActiveTab, hidden]);
 
   const layout = layoutOf(tab);
-  // The last pane with a shell to type in; else the last with a terminal at
-  // all (an ended shell still scrolls and copies); else the last pane.
+  // The pane the keyboard was last in, when another one closed; else the last
+  // pane with a shell to type in; else the last with a terminal at all (an
+  // ended shell still scrolls and copies); else the last pane.
   const newestFirst = [...tab.panes].reverse();
   const hasTerminal = (p: TerminalSession) => !!p.reconnect || !(p.error || p.retrying);
   const heir = (
+    tab.panes.find((p) => p.sessionId === tab.focusedPaneId && !p.ended && hasTerminal(p)) ??
     newestFirst.find((p) => !p.ended && hasTerminal(p)) ??
     newestFirst.find(hasTerminal) ??
     newestFirst[0]
@@ -236,9 +239,10 @@ const TabBody = React.memo(function TabBody({
                 className="size-5 hover:bg-destructive/20 hover:text-destructive dark:hover:bg-destructive/20"
                 aria-label={`Close pane ${pane.connectionName}`}
                 title="Close pane"
-                // The press leaves the keyboard where it is: in the pane being typed in,
-                // which then keeps it when another pane closes or the question is cancelled.
+                // The press leaves the keyboard where it is, in the pane being typed in, and
+                // the question it may open gives it back there (`PRESS_KEEPS_FOCUS`).
                 onMouseDown={(event) => event.preventDefault()}
+                {...PRESS_KEEPS_FOCUS}
                 onClick={() => onClosePane(tab.id, pane.sessionId)}
                 data-testid="terminal-pane-close"
               >
