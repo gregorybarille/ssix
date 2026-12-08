@@ -27,6 +27,8 @@ export const ConnectionList = memo(function ConnectionList({
   onConnect,
   onScp,
   onBrowse,
+  onRunScript,
+  onPasteSnippet,
   layout = "list",
 }: ConnectionListProps) {
   const isTile = layout === "tile";
@@ -43,7 +45,16 @@ export const ConnectionList = memo(function ConnectionList({
     orientation: isTile ? "grid" : "vertical",
   });
 
-  const actions = useStableRowActions({ onEdit, onDelete, onClone, onConnect, onScp, onBrowse });
+  const actions = useStableRowActions({
+    onEdit,
+    onDelete,
+    onClone,
+    onConnect,
+    onScp,
+    onBrowse,
+    onRunScript,
+    onPasteSnippet,
+  });
   const { onRowContextMenu, onRowKeyDown, onRowMenuButton, menuButtonOpenFor, menu } = useConnectionRowMenu(credentials, actions);
 
   if (connections.length === 0) {

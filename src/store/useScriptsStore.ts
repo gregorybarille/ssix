@@ -1,5 +1,6 @@
 import { create } from "zustand";
-import type { Script, ScriptInput, ScriptResult } from "@/types";
+import type { Connection, Script, ScriptInput, ScriptResult } from "@/types";
+import { useViewStore } from "./useViewStore";
 import { invoke } from "@/lib/tauri";
 import { runAsync, runAsyncRethrow } from "@/lib/asyncAction";
 import { errorMessage } from "@/lib/errors";
@@ -29,6 +30,8 @@ interface ScriptsState {
   running: boolean;
   /** Cancel was asked for and hosts are still stopping. */
   cancelling: boolean;
+  /** The host a connection's "Run a script…" asked for: picked in the run area until another view shows. */
+  hostAsked: string | null;
   fetchScripts: () => Promise<void>;
   addScript: (input: ScriptInput) => Promise<Script>;
   updateScript: (id: string, input: ScriptInput) => Promise<Script>;
@@ -49,6 +52,7 @@ export const useScriptsStore = create<ScriptsState>((set, get) => ({
   run: null,
   running: false,
   cancelling: false,
+  hostAsked: null,
 
   fetchScripts: () =>
     runAsync(set, async () => {
@@ -148,3 +152,19 @@ export const useScriptsStore = create<ScriptsState>((set, get) => ({
     }
   },
 }));
+
+/**
+ * The Run-a-script action of a connection: show the Scripts view with that
+ * connection picked as the host. Only once the view changed: an unsaved form may
+ * keep the user where they are.
+ */
+export function runScriptOn(connection: Connection): void {
+  useViewStore.getState().setView("scripts", () => useScriptsStore.setState({ hostAsked: connection.id }));
+}
+
+// Asked for one visit: the next one starts from the last run's hosts again.
+useViewStore.subscribe(({ view }) => {
+  if (view !== "scripts" && useScriptsStore.getState().hostAsked) {
+    useScriptsStore.setState({ hostAsked: null });
+  }
+});

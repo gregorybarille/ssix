@@ -14,6 +14,11 @@ AND-matched), move with `↑`/`↓`/`Home`/`End`, press `↵` or click to paste,
 `Esc` to close. The palette names the connection it will paste into. In a
 split that is the pane that last had focus, and clicking another pane changes it.
 
+**Paste a snippet…** in a connection's menu (`⋯` or a right click in the
+Connections view) opens a new terminal on that connection, in a tab of its own
+whatever the default way to open is, and the palette with it. While the shell is coming up the palette says the
+terminal is still connecting; it names the connection once the shell is there.
+
 After a paste the keyboard goes to that terminal, so your next Enter runs the
 command. An Enter still held down from choosing the snippet does not count: the
 terminal ignores its repeats until you let go.

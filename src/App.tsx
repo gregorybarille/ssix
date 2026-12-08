@@ -13,6 +13,7 @@ import { ConfirmDialog } from "./components/ConfirmDialog";
 import { ScreenshotToast } from "./components/ScreenshotToast";
 import { CloseWindowGuard } from "./components/CloseWindowGuard";
 import { ClosePaneConfirm } from "./components/ClosePaneConfirm";
+import { DeleteCredentialConfirm } from "./components/DeleteCredentialConfirm";
 import { useTerminalCloseRequests } from "./hooks/useTerminalCloseRequests";
 import { EDIT_CONNECTION_EVENT, moveTab, receiveMovedTabs } from "./lib/windowMove";
 import { useLatestCallback } from "./hooks/useLatestCallback";
@@ -553,28 +554,7 @@ function App() {
           }}
         />
 
-        <ConfirmDialog
-          open={!!dialogs.confirmDeleteCred}
-          onOpenChange={(o) => !o && dialogs.setConfirmDeleteCred(null)}
-          title="Delete credential?"
-          description={
-            dialogs.confirmDeleteCred ? (
-              <>
-                Delete credential <strong>{dialogs.confirmDeleteCred.name}</strong>?
-                A credential that connections still use cannot be deleted
-                until they use another one.
-              </>
-            ) : null
-          }
-          confirmLabel="Delete credential"
-          variant="destructive"
-          testId="confirm-delete-credential"
-          onConfirm={async () => {
-            if (dialogs.confirmDeleteCred) {
-              await deleteCredential(dialogs.confirmDeleteCred.id);
-            }
-          }}
-        />
+        <DeleteCredentialConfirm />
 
         <ClosePaneConfirm />
 

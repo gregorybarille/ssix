@@ -30,8 +30,10 @@ import {
   click,
   createDirectConnection,
   createPasswordCredential,
+  ensureConnectionRowsLayout,
   fill,
   navigateTo,
+  rowAction,
   textContentOf,
 } from "../helpers/flows.js";
 
@@ -170,6 +172,31 @@ describe("Scripts", () => {
     const card = await resultCard("conn-12-a", "error");
     expect(await card.getAttribute("data-exit-code")).toBe("127");
     expect(await textContentOf(await card.$(sel.scriptResultStderr))).toContain("powershell");
+  });
+
+  it("starts from a connection's menu, with that connection picked as the host", async () => {
+    await ensureConnectionRowsLayout();
+    const row = await browser.$(sel.connectionRowByName("conn-12-b"));
+    await row.waitForExist({ timeout: 10_000 });
+    await (await rowAction(row, sel.runScriptButton)).click();
+
+    // The Scripts view, and the host stays picked while a script is chosen.
+    const script = await browser.$(sel.scriptRowByName("script-12"));
+    await script.waitForExist({ timeout: 10_000 });
+    await (await script.$(sel.scriptRowSelect)).click();
+    const run = await browser.$(sel.scriptRun);
+    await browser.waitUntil(async () => (await textContentOf(run)).includes("Run on 1 host"), {
+      timeout: 5_000,
+      timeoutMsg: "the connection asked for was not the one host picked",
+    });
+    const picked = async (name: string) =>
+      (await browser.$(`${sel.scriptHostByName(name)} [role="checkbox"]`)).getAttribute("aria-checked");
+    expect(await picked("conn-12-b")).toBe("true");
+    expect(await picked("conn-12-a")).toBe("false");
+
+    await run.click();
+    const b = await resultCard("conn-12-b", "error");
+    expect(await b.getAttribute("data-exit-code")).toBe("4");
   });
 
   it("asks before leaving the view with unsaved changes", async () => {

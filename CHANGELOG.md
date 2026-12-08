@@ -106,6 +106,17 @@ every commit since the release before it.
   down to a few letters, and shows in full on hover) before the bar needs a
   scrollbar, which lay over the tabs.
 
+- **Run a script or paste a snippet from a connection's menu.** The `⋯` and
+  right-click menu of a connection has **Run a script…**, which opens Scripts
+  with that connection ticked as the host, and **Paste a snippet…**, which
+  opens a terminal on it in a new tab and the list of snippets. Nothing runs until you
+  press Run, or Enter in the terminal. Not on port forwards.
+
+- **Deleting a credential that connections use shows which ones.** The
+  question lists them, each with **Edit**, which opens the connection's form
+  and brings the question back once that form closes. Delete is greyed out
+  until no connection uses the credential, instead of failing after the click.
+
 - **Browse files shows the server alone.** Opened from a connection or a
   terminal tab, the Files view shows only the server's pane, with **Download
   to…** and **Upload files here…** (or a folder) in its menus and toolbar, which

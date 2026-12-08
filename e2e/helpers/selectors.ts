@@ -144,6 +144,9 @@ export const sel = {
   confirmDeleteCredential: '[data-testid="confirm-delete-credential"]',
   confirmDeleteCredentialConfirm: '[data-testid="confirm-delete-credential-confirm"]',
   confirmDeleteCredentialError: '[data-testid="confirm-delete-credential-error"]',
+  /** Edit beside a connection that uses the credential, in its delete question. */
+  confirmDeleteCredentialEdit: (name: string) =>
+    `[data-testid="confirm-delete-credential-users"] [data-name="${name}"] [data-testid="confirm-delete-credential-edit"]`,
 
   // Connect / terminal
   connectButton: (id: string) => `[data-testid="connect-button-${id}"]`,
@@ -432,6 +435,9 @@ export const sel = {
   // roadmap:sftp
   navFiles: '[data-testid="nav-files"]',
   browseFilesButton: '[data-testid^="browse-files-"]',
+  // The same menu's "Run a script…" and "Paste a snippet…".
+  runScriptButton: '[data-testid^="run-script-"]',
+  pasteSnippetButton: '[data-testid^="paste-snippet-"]',
   filesConnectionSelect: '[data-testid="files-connection-select"]',
   filesStatus: '[data-testid="files-status"]',
   filesConnectError: '[data-testid="files-connect-error"]',

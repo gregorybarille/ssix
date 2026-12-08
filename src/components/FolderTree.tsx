@@ -195,6 +195,8 @@ export const FolderTree = React.memo(function FolderTree({
   onConnect,
   onScp,
   onBrowse,
+  onRunScript,
+  onPasteSnippet,
 }: FolderTreeProps) {
   const moveConnectionToFolder = useConnectionsStore((s) => s.moveConnectionToFolder);
   const renameFolder = useConnectionsStore((s) => s.renameFolder);
@@ -316,6 +318,8 @@ export const FolderTree = React.memo(function FolderTree({
     onConnect,
     onScp,
     onBrowse,
+    onRunScript,
+    onPasteSnippet,
     onMove: (connection) => setMoving(connection),
   });
   const { onRowContextMenu, onRowKeyDown, onRowMenuButton, menuButtonOpenFor, menu: rowMenu } = useConnectionRowMenu(

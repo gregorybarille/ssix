@@ -22,9 +22,11 @@ import {
   connectToConnection,
   createDirectConnection,
   createPasswordCredential,
+  ensureConnectionRowsLayout,
   fill,
   pressPaletteShortcut,
   readTerminalText,
+  rowAction,
   textContentOf,
   waitForGone,
   waitForTerminalContains,
@@ -548,5 +550,31 @@ describe("Snippets", () => {
 
     await browser.keys(["Escape"]);
     await waitForPaletteClosed();
+  });
+
+  it("opens a new terminal and the list from a connection's menu", async () => {
+    await saveSnippet("snip-18-menu", ["echo menu-$((5*5))"]);
+    const before = (await paneTexts()).length;
+    await ensureConnectionRowsLayout();
+    const row = await browser.$(sel.connectionRowByName("conn-18-a"));
+    await row.waitForExist({ timeout: 10_000 });
+    await (await rowAction(row, sel.pasteSnippetButton)).click();
+
+    // The list is up at once; it names the new terminal when its shell is.
+    await (await browser.$(sel.snippetPalette)).waitForExist({ timeout: 10_000 });
+    await browser.waitUntil(
+      async () =>
+        (await paneTexts()).length === before + 1 &&
+        (await textContentOf(await browser.$(sel.snippetPaletteTarget))).includes("conn-18-a"),
+      { timeout: 30_000, timeoutMsg: "the palette never named the new terminal" },
+    );
+    await waitForPane(before, "server-a:~$");
+    await choose("snip-18-menu");
+    await waitForPaletteClosed();
+
+    // Pasted there and not run.
+    await waitForPane(before, "echo menu-$((5*5))");
+    await browser.pause(QUIET_MS);
+    expect((await paneTexts())[before]).not.toContain("menu-25");
   });
 });

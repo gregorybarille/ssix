@@ -63,6 +63,8 @@ export function ScriptsView() {
   useEffect(() => {
     void fetchScripts();
   }, [fetchScripts]);
+  // A host asked for from a connection's menu stays picked while scripts are looked through.
+  const hostAsked = useScriptsStore((s) => s.hostAsked);
 
   const [selectedId, setSelectedId] = useState<string | null>(run?.scriptId ?? null);
   const selected = scripts.find((s) => s.id === selectedId) ?? scripts[0] ?? null;
@@ -152,6 +154,7 @@ export function ScriptsView() {
               key={selected.id}
               script={selected}
               hosts={hosts}
+              hostAsked={hostAsked}
               steps={run?.scriptId === selected.id ? run.steps : null}
               running={running && run?.scriptId === selected.id}
               otherRunning={running && run?.scriptId !== selected.id}
@@ -189,6 +192,8 @@ export function ScriptsView() {
 interface ScriptRunAreaProps {
   script: Script;
   hosts: Connection[];
+  /** The one host to start with, in place of the last run's. */
+  hostAsked: string | null;
   /** This script's latest run, if it has one. */
   steps: ScriptRunStep[] | null;
   /** This script is running. */
@@ -203,6 +208,7 @@ interface ScriptRunAreaProps {
 function ScriptRunArea({
   script,
   hosts,
+  hostAsked,
   steps,
   running,
   otherRunning,
@@ -212,7 +218,7 @@ function ScriptRunArea({
 }: ScriptRunAreaProps) {
   // Start from the hosts of the last run, so running again is one click.
   const [picked, setPicked] = useState<Set<string>>(
-    () => new Set(steps?.map((s) => s.connectionId) ?? []),
+    () => new Set(hostAsked ? [hostAsked] : (steps?.map((s) => s.connectionId) ?? [])),
   );
   const allPicked = hosts.length > 0 && hosts.every((h) => picked.has(h.id));
   const toggle = (id: string, on: boolean) =>

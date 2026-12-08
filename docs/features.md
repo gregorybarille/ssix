@@ -126,9 +126,14 @@ new connection. The original's private inline credential is copied, so
 the clone and the original never share one; inline auth entered in the
 clone form makes a credential for the clone alone.
 
-A credential that connections use cannot be deleted. Confirming the
-delete is refused, and the confirmation then lists the connections that
-use it; give them another credential first.
+A credential that connections use cannot be deleted. Its delete
+question lists the connections that use it, on their server or on their
+jump host, and Delete stays greyed out while there are any. **Edit**
+beside a connection opens its form in Connections, to give it another
+credential; when that form closes, saved or not, the question comes back
+in Credentials, with the connections still using the credential. It does
+not come back when you go on to something else first: another view, or
+another form opened from the list (New, Clone, Edit on another connection).
 
 The credentials list only holds redacted credentials. Opening **Edit**
 fetches that one credential's saved secrets (`get_credential_secrets`)
@@ -261,6 +266,10 @@ once.
 - Select a script to see its body and the hosts it can run on: every
   direct and jump host connection (port forwards cannot run scripts).
   Tick hosts, or **All hosts**, and **Run on N hosts**.
+- **Run a script…** in a connection's menu (`⋯` or a right click in the
+  Connections view) opens this view with that connection as the one host
+  ticked. It stays ticked while you choose the script, until you leave the
+  view. Nothing runs before **Run on 1 host**.
 - The script starts on the picked hosts at the same time, up to 32 of
   them; past that, a host starts as another finishes, and its card says
   **waiting for its turn…** until then. Each host
@@ -684,11 +693,13 @@ hover reveal, so they work for keyboard and touch users too):
   on the row itself does the same.
 - **More actions** (`⋯`), which opens the row's menu under the button:
   Edit, Clone, Move to folder… (folder layout), Transfer files,
-  Browse files, Copy SSH command and Delete. It is the same menu as a
-  right click or Shift+F10 on the row; a second press on `⋯` closes it.
+  Browse files, Run a script…, Paste a snippet…, Copy SSH command and
+  Delete. It is the same menu as a right click or Shift+F10 on the row; a
+  second press on `⋯` closes it.
 
-Transfer files and Browse files are left out of a port forward's menu,
-since a forward has no shell.
+Transfer files, Browse files, Run a script… and Paste a snippet… are left
+out of a port forward's menu, since a forward has no shell. See
+[Scripts](#scripts) and [Snippets](snippets.md) for the last two.
 
 ### List Keyboard Navigation
 
@@ -743,8 +754,8 @@ primitive is keyboard-navigable end-to-end:
 Wired surfaces today:
 
 - **Connection rows / tiles** (also opened by the row's `⋯` button) — Edit, Clone, Move to folder…
-  (folder layout), Transfer files and Browse files (both hidden for port
-  forwards), separator, Copy SSH command, separator, Delete
+  (folder layout), Transfer files, Browse files, Run a script… and Paste a
+  snippet… (all four hidden for port forwards), separator, Copy SSH command, separator, Delete
   (destructive). "Copy SSH command" builds a portable `ssh` invocation
   from the connection + selected credential via `buildSshCommand` in
   `src/lib/ssh-command.ts` and writes it to the clipboard. Agent forwarding
