@@ -144,7 +144,10 @@ the main window's.
 tab of one group reaches that group only, and a tab is in one group at most.
 Most of the time there is one, and nothing below shows a number. With two or
 more, the button and the arrow's list are about **one group: that of the tab on
-screen**, or the lowest-numbered one when that tab is in none.
+screen**. For a tab in none it is the group that tab left last, so that off and
+on again is a pause, or the lowest-numbered one when it was in none or its group
+has ended; the button then reads **Broadcast in group 1**. The list stays about
+the group it opened on, whatever is ticked in it.
 
 - **Broadcast** in the tab bar puts the tab on screen in that group, or takes it
   out of its own. It shows while there is another pane anywhere to reach, and
@@ -170,7 +173,7 @@ screen**, or the lowest-numbered one when that tab is in none.
 - A tab's right-click menu has **Broadcast in this tab** (or **Stop broadcasting
   in this tab**), **Broadcast in all tabs**, **Broadcast in tabs tagged** each tag
   of that tab's connections, and **Stop broadcast in every tab**, which ends
-  every group. **Broadcast in this tab** joins the lowest-numbered group. All
+  every group. **Broadcast in this tab** joins the group the button would. All
   tabs makes one group of every tab. A tag makes a group of exactly its tabs:
   the group of the tab clicked when it is in one, else a new group, and the
   other groups stay, less the tabs that moved. A tag picks a tab only when every
@@ -184,8 +187,9 @@ receives nothing. While the tab on screen is in a group, the button says how
 many panes of that whole group are receiving, as in **Typing in 3 of 4 panes**.
 Hovering or focusing it explains it. With two or more groups, the group's
 number stands beside the icon on each tab and in its name ("broadcasting input,
-group 2"), and the button reads **Group 2: typing in 3 of 4 panes**. A group
-keeps its number while it has a tab; a new group takes the lowest number free.
+group 2"), and the button reads **Group 2: 3 of 4 panes**. A group
+keeps its number while it has a tab (**Broadcast in all tabs** makes them group
+1); a new group takes the lowest number free.
 
 **Which panes receive:** those showing a live shell. A pane that is connecting,
 answering a login prompt, reconnecting, stopped, failed, or whose shell ended

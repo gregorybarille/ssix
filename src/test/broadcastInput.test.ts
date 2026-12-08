@@ -5,6 +5,7 @@ import { runTerminalData, type TerminalExtensionContext } from "@/components/ter
 import "@/components/terminal/registerExtensions";
 import type { TerminalSession, TerminalTab } from "@/components/TerminalTabs";
 import type { AuthEvent } from "@/lib/authPrompt";
+import { freeBroadcastGroup } from "@/lib/paneLayout";
 import { invoke } from "@/lib/tauri";
 import { deliverChannelMessage, type OutputSink } from "@/lib/terminalOutput";
 import {
@@ -416,16 +417,23 @@ describe("the broadcast state of a tab", () => {
     const groups = () => store().tabs.map((t) => t.broadcast ?? 0);
     useTerminalsStore.setState({ tabs: tabs(2, 2, 3, 3, undefined), activeTabId: "t1" });
 
-    // With no group named, a tab outside joins the first there is, and a tab inside leaves its own.
+    // With no group named, a tab that was in none joins the first there is, and a tab inside leaves its own.
     store().toggleBroadcast("t5");
     expect(groups()).toEqual([2, 2, 3, 3, 2]);
     store().toggleBroadcast("t3");
     expect(groups()).toEqual([2, 2, 0, 3, 2]);
+    // Off then on is a pause: the tab is back in the group it left, not in the first one.
+    store().toggleBroadcast("t3");
+    expect(groups()).toEqual([2, 2, 3, 3, 2]);
     // With a group named, a tab of another group moves to it; a tab already in it leaves.
     store().toggleBroadcast("t4", 2);
-    expect(groups()).toEqual([2, 2, 0, 2, 2]);
+    expect(groups()).toEqual([2, 2, 3, 2, 2]);
     store().toggleBroadcast("t4", 2);
-    expect(groups()).toEqual([2, 2, 0, 0, 2]);
+    expect(groups()).toEqual([2, 2, 3, 0, 2]);
+    // A tab whose group is gone joins the first there is.
+    store().toggleBroadcast("t3");
+    store().toggleBroadcast("t3");
+    expect(groups()).toEqual([2, 2, 2, 0, 2]);
     // A group set to exactly some tabs leaves the other group as it is, less the tab it took.
     useTerminalsStore.setState({ tabs: tabs(2, 2, 3, 3, undefined) });
     store().setBroadcast(["t2", "t3"], 2);
@@ -513,6 +521,14 @@ describe("the broadcast state of a tab", () => {
     await store().connect(conn, { mode: "split_right" });
     expect(tab().panes).toHaveLength(2);
     expect(tab().broadcast).toBeUndefined();
+    // It knows where it was, for its button to put it back.
+    expect(tab().broadcastWas).toBe(1);
+  });
+
+  it("numbers a new group with the lowest number free", () => {
+    expect(freeBroadcastGroup([{}, {}])).toBe(1);
+    expect(freeBroadcastGroup([{ broadcast: 2 }, {}])).toBe(1);
+    expect(freeBroadcastGroup([{ broadcast: 1 }, { broadcast: 2 }, { broadcast: 4 }])).toBe(3);
   });
 
   it("turns on and off for the one tab", () => {

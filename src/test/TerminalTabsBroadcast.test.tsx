@@ -207,23 +207,49 @@ describe("the broadcast toggle", () => {
     const groups = () => useTerminalsStore.getState().tabs.map((t) => t.broadcast ?? 0);
 
     // The button counts its own group; each tab says which group it is in.
-    expect(toggle()).toHaveTextContent("Group 2: typing in 2 of 2 panes");
+    expect(toggle()).toHaveTextContent("Group 2: 2 of 2 panes");
     expect(screen.getAllByRole("tab")[0]).toHaveAccessibleName(/broadcasting input, group 1/);
     expect(screen.getAllByRole("tab")[2]).toHaveAccessibleName(/broadcasting input, group 2/);
     expect(screen.getAllByTestId("terminal-tab-broadcast-group").map((n) => n.textContent)).toEqual(["1", "2", "2"]);
 
-    // The list is about group 2: its tabs are ticked, a tab of group 1 says so and moves when ticked.
-    const arrow = screen.getByRole("button", { name: "Choose the tabs to broadcast in" });
+    // The list is about group 2, and says so in its name: its tabs are ticked, a tab of group 1 says which.
+    const arrow = screen.getByRole("button", { name: "Choose the tabs to broadcast in, group 2" });
     arrow.focus();
     fireEvent.keyDown(arrow, { key: "Enter" });
+    expect(screen.getByRole("menu", { name: "Choose the tabs to broadcast in, group 2" })).toBeInTheDocument();
     const items = () => screen.getAllByRole("menuitemcheckbox");
     expect(items().map((item) => item.getAttribute("aria-checked"))).toEqual(["false", "true", "true", "false"]);
     expect(items()[0]).toHaveTextContent("(group 1)");
+    // This tab unticked, the list stays about group 2: the next tick lands there, not in group 1.
+    await userEvent.click(items()[1]);
+    expect(groups()).toEqual([1, 0, 2, 0]);
     await userEvent.click(items()[3]);
-    expect(groups()).toEqual([1, 2, 2, 2]);
-    // "No tab" ends this group, not the other.
+    expect(groups()).toEqual([1, 0, 2, 2]);
+    // "No tab" ends this group, not the other, however often it is pressed.
+    await userEvent.click(screen.getByRole("menuitem", { name: "No tab" }));
     await userEvent.click(screen.getByRole("menuitem", { name: "No tab" }));
     expect(groups()).toEqual([1, 0, 0, 0]);
+    // Ticked again, a tab is back in the group the list is about.
+    await userEvent.click(items()[2]);
+    expect(groups()).toEqual([1, 0, 2, 0]);
+  });
+
+  it("says which group the button would join, on a tab outside every group", () => {
+    const tabs: TerminalTab[] = [
+      { id: "t1", panes: [live("a")], broadcast: 1 },
+      { id: "t2", panes: [live("b")], broadcast: 2 },
+      { id: "t3", panes: [live("c")], broadcastWas: 2 },
+      { id: "t4", panes: [live("d")] },
+    ];
+    useTerminalsStore.setState({ tabs, activeTabId: "t4" });
+    const view = render(<TerminalTabs {...callbacks} tabs={tabs} activeTabId="t4" />);
+    // Never in a group: the first there is.
+    expect(toggle()).toHaveTextContent("Broadcast in group 1");
+    // Out of group 2 a moment ago: back there.
+    view.rerender(<TerminalTabs {...callbacks} tabs={tabs} activeTabId="t3" />);
+    expect(toggle()).toHaveTextContent("Broadcast in group 2");
+    fireEvent.click(toggle());
+    expect(useTerminalsStore.getState().tabs.map((t) => t.broadcast ?? 0)).toEqual([1, 2, 2, 0]);
   });
 
   it("offers to add saved connections to the group of the tab on screen", async () => {
@@ -234,7 +260,7 @@ describe("the broadcast toggle", () => {
     useTerminalsStore.setState({ tabs, activeTabId: "t2" });
     const onNewTab = vi.fn();
     render(<TerminalTabs {...callbacks} tabs={tabs} activeTabId="t2" onNewTab={onNewTab} />);
-    const arrow = screen.getByRole("button", { name: "Choose the tabs to broadcast in" });
+    const arrow = screen.getByRole("button", { name: /^Choose the tabs to broadcast in/ });
     arrow.focus();
     fireEvent.keyDown(arrow, { key: "Enter" });
     await userEvent.click(screen.getByRole("menuitem", { name: "Add saved connections to this group…" }));
@@ -257,6 +283,20 @@ describe("the broadcast toggle", () => {
     await waitFor(() =>
       expect(useTerminalsStore.getState().tabs.map((t) => t.broadcast ?? 0)).toEqual([1, 2, 2]),
     );
+  });
+
+  it("offers all tabs while they are in different groups, and makes them one", async () => {
+    const tabs: TerminalTab[] = [
+      { id: "t1", panes: [live("a")], broadcast: 2 },
+      { id: "t2", panes: [live("b")], broadcast: 3 },
+    ];
+    useTerminalsStore.setState({ tabs, activeTabId: "t1" });
+    render(<TerminalTabs {...callbacks} tabs={tabs} activeTabId="t1" />);
+    fireEvent.contextMenu(screen.getAllByRole("tab")[0]);
+    const all = screen.getByRole("menuitem", { name: "Broadcast in all tabs" });
+    expect(all).toBeEnabled();
+    fireEvent.click(all);
+    await waitFor(() => expect(useTerminalsStore.getState().tabs.map((t) => t.broadcast)).toEqual([1, 1]));
   });
 
   it("explains itself on focus", async () => {

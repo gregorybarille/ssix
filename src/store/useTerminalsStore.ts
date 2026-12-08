@@ -12,7 +12,7 @@ import {
   registerOutputSink,
 } from "@/lib/terminalOutput";
 import {
-  broadcastGroups,
+  broadcastTarget,
   layoutOf,
   MAX_PANES,
   removePane,
@@ -90,7 +90,7 @@ interface TerminalsState {
   /**
    * Put a tab in a broadcast group, or take it out. `group`: the one to join, or
    * to leave when the tab is in it; without it, the tab leaves its own, or joins
-   * the first there is.
+   * the one `broadcastTarget` names: where it was last, else the first there is.
    */
   toggleBroadcast: (tabId: string, group?: number) => void;
   /**
@@ -161,6 +161,7 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
               panes: [...t.panes, session],
               // Out of the broadcast group, so the new pane does not join it unseen.
               broadcast: undefined,
+              broadcastWas: t.broadcast ?? t.broadcastWas,
               broadcastSkipped: undefined,
             }
           : t,
@@ -221,6 +222,7 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
             focusedPaneId: t.focusedPaneId === sessionId ? undefined : t.focusedPaneId,
             panes: remainingPanes,
             broadcast: single ? undefined : t.broadcast,
+            broadcastWas: single ? (t.broadcast ?? t.broadcastWas) : t.broadcastWas,
           } as TerminalTab;
         })
         .filter((t): t is TerminalTab => t !== null);
@@ -387,7 +389,7 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
       const { tabs, setBroadcast } = get();
       const tab = tabs.find((t) => t.id === tabId);
       if (!tab) return;
-      const target = group ?? tab.broadcast ?? broadcastGroups(tabs)[0] ?? 1;
+      const target = group ?? broadcastTarget(tabs, tab);
       const members = tabs.filter((t) => (t.id === tabId ? t.broadcast !== target : t.broadcast === target));
       setBroadcast(
         members.map((t) => t.id),
@@ -403,7 +405,13 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
           const broadcast = tabIds.includes(t.id) ? (group ?? 1) : kept;
           return broadcast === t.broadcast && !t.broadcastSkipped
             ? t
-            : { ...t, broadcast, broadcastSkipped: undefined };
+            : {
+                ...t,
+                broadcast,
+                // Where its button puts it back.
+                broadcastWas: broadcast ? undefined : (t.broadcast ?? t.broadcastWas),
+                broadcastSkipped: undefined,
+              };
         }),
       }));
     },

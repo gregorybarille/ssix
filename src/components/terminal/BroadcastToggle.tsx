@@ -1,6 +1,7 @@
+import { useState } from "react";
 import { ChevronDown, Radio } from "lucide-react";
 import type { TerminalTab } from "@/components/TerminalTabs";
-import { broadcastGroups, tabLabel } from "@/lib/paneLayout";
+import { broadcastGroups, broadcastTarget, tabLabel } from "@/lib/paneLayout";
 import { isLiveShell } from "@/lib/terminalRegistry";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { Button } from "../ui/button";
@@ -22,8 +23,9 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../ui/
  * while on, so it can be turned off. While on it says so in words, and how many
  * panes of the group are actually receiving: a pane that lost its connection
  * gets nothing. A paste that would have run in another pane is not sent there,
- * and this says that too. The button and the arrow's list are about one group:
- * the tab's own, else the first there is. The list ticks the open tabs in it,
+ * and this says that too. The button and the arrow's list are about one group
+ * (`broadcastTarget`): the tab's own, else the one it left last, else the first
+ * there is. With several groups both name it. The list ticks the open tabs in it,
  * and opens saved connections (`onPickSaved`, where the window opens
  * connections) to add to it or as a new group beside it; the tab's menu sets a
  * group to every tab or to the tabs of a tag.
@@ -41,14 +43,25 @@ export function BroadcastToggle({
   const toggleBroadcast = useTerminalsStore((s) => s.toggleBroadcast);
   const setBroadcast = useTerminalsStore((s) => s.setBroadcast);
   const on = !!tab.broadcast;
-  const groups = broadcastGroups(tabs);
-  const current = tab.broadcast ?? groups[0] ?? 1;
-  const several = groups.length > 1;
-  const group = tabs.filter((t) => t.broadcast === current);
+  const several = broadcastGroups(tabs).length > 1;
+  const target = broadcastTarget(tabs, tab);
+  // The list is about the group it opened on: a tick in it can take this tab out
+  // of that group, or end it, and the next tick must not land in another one.
+  const [listGroup, setListGroup] = useState<number>();
+  const current = listGroup ?? target;
+  const group = tabs.filter((t) => t.broadcast === target);
   const panes = group.flatMap((t) => t.panes);
   const live = panes.filter(isLiveShell).length;
-  const typing = `yping in ${live} of ${panes.length} panes`;
-  const label = on ? (several ? `Group ${current}: t${typing}` : `T${typing}`) : "Broadcast";
+  const count = `${live} of ${panes.length} panes`;
+  // No wider with several groups than with one: the tab bar has little room.
+  const label = several
+    ? on
+      ? `Group ${target}: ${count}`
+      : `Broadcast in group ${target}`
+    : on
+      ? `Typing in ${count}`
+      : "Broadcast";
+  const listName = `Choose the tabs to broadcast in${several ? `, group ${current}` : ""}`;
   const skipped = on ? (tab.broadcastSkipped ?? []) : [];
   // While on it stays, so it can always be turned off.
   if (!on && tabs.reduce((n, t) => n + t.panes.length, 0) < 2) return null;
@@ -81,12 +94,12 @@ export function BroadcastToggle({
           </TooltipTrigger>
           <TooltipContent side="bottom" align="end" data-testid="broadcast-toggle-tooltip">
             {on
-              ? `What you type here also goes to every pane of the ${group.length === 1 ? "tab" : `${group.length} tabs`} ${several ? `of group ${current}, and to no other group` : "with broadcast on"}. Click to take this tab out.`
-              : `Send what you type in this tab to every tab ${several ? `of group ${current}` : "with broadcast on"}, and theirs here, for example to run the same command on several servers. The arrow beside it lists the open tabs to pick from, and opens saved connections as a new group; right-click a tab for the tabs of a tag.`}
+              ? `What you type here also goes to every pane of the ${group.length === 1 ? "tab" : `${group.length} tabs`} ${several ? `of group ${target}, and to no other group` : "with broadcast on"}. Click to take this tab out.`
+              : `Send what you type in this tab to every tab ${several ? `of group ${target}` : "with broadcast on"}, and theirs here, for example to run the same command on several servers. The arrow beside it lists the open tabs to pick from, and opens saved connections as a new group; right-click a tab for the tabs of a tag.`}
           </TooltipContent>
         </Tooltip>
       </TooltipProvider>
-      <DropdownMenu>
+      <DropdownMenu onOpenChange={(open) => setListGroup(open ? target : undefined)}>
         <DropdownMenuTrigger asChild>
           <Button
             type="button"
@@ -94,8 +107,8 @@ export function BroadcastToggle({
             variant={variant}
             // A hairline between the two halves, in the colour of each.
             className={`h-7 rounded-l-none border-l px-1 ${on ? "border-white/30" : "border-border"}`}
-            aria-label="Choose the tabs to broadcast in"
-            title="Choose the tabs to broadcast in"
+            aria-label={listName}
+            title={listName}
             data-testid="broadcast-pick"
           >
             <ChevronDown aria-hidden="true" className="h-3 w-3" />

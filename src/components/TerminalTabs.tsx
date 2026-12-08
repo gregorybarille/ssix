@@ -89,6 +89,8 @@ export interface TerminalTab {
    * typed in a pane also goes to the other panes of its group. See `terminal/broadcastInput.ts`.
    */
   broadcast?: number;
+  /** The group it left last: its button puts it back there, while that group has a tab. */
+  broadcastWas?: number;
   /** The panes the last broadcast paste could not safely go to, by connection name. */
   broadcastSkipped?: string[];
 }

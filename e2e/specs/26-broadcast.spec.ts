@@ -3,7 +3,10 @@
  *
  *   • a tab's menu sends what is typed to the tabs of a tag, and only those;
  *   • then to every tab;
- *   • the button takes one tab out, and the menu stops it everywhere.
+ *   • the button takes one tab out, and the menu stops it everywhere;
+ *   • the list beside the button ticks the tabs of the group;
+ *   • saved connections open as a second group beside the first, and one more
+ *     opens into the group of the tab on screen: neither group reaches the other.
  *
  * Three tabs: server-a and server-b tagged `web26`, and server-a untagged.
  * Commands print `<tag>-42` from `$((40+2))`, so the echo of the typed line can
@@ -66,9 +69,16 @@ async function menuOf(name: string, item: string): Promise<void> {
   await click(item);
 }
 
+/**
+ * A tab's own click, without a pointer. With many tabs the bar scrolls, and in
+ * this webview its scrollbar lies over the lower half of what is in the bar.
+ */
+const showTab = (selector: string): Promise<void> =>
+  browser.execute((target: string) => document.querySelector<HTMLElement>(target)?.click(), selector);
+
 /** Show the tab of `from`, type a command in it, and see which tabs answer. */
-async function echoReaches(from: string, tag: string, reached: string[]): Promise<void> {
-  await click(sel.terminalTabByName(from));
+async function echoReaches(from: string, tag: string, reached: string[], show = click): Promise<void> {
+  await show(sel.terminalTabByName(from));
   await click(sel.terminalContainerBySession(sessions[from]));
   // One `keys` call per key: within a call the keys are held down together.
   for (const key of `echo ${tag}-$((40+2))\n`) await browser.keys([key]);
@@ -216,7 +226,7 @@ describe("Typing into many tabs", () => {
         timeout: 10_000,
         timeoutMsg: `The broadcast button never said "${words}"`,
       });
-    await buttonSays("Group 2: typing in 2 of 2 panes");
+    await buttonSays("Group 2: 2 of 2 panes");
 
     // Typed in the tab on screen (the second of the group), it shows in both, and in no older tab.
     await click(sel.terminalContainerBySession(added[1]));
@@ -233,11 +243,17 @@ describe("Typing into many tabs", () => {
     }
 
     // One more saved connection, opened into the group of the tab on screen.
-    await click(sel.broadcastPick);
+    // By keyboard: five tabs make the bar scroll (see `showTab`).
+    await browser.execute(
+      (target: string) => document.querySelector<HTMLElement>(target)?.focus(),
+      sel.broadcastPick,
+    );
+    await browser.keys(["Enter"]);
     await click(sel.broadcastAddSaved);
-    await open.waitForExist({ timeout: 10_000 });
+    const add = await browser.$(sel.connectPickerOpenGroup);
+    await add.waitForExist({ timeout: 10_000 });
     await click(sel.connectPickerOption(OTHER));
-    await browser.waitUntil(async () => (await open.getText()).includes("Open 1 and add"), {
+    await browser.waitUntil(async () => (await add.getText()).includes("Open 1 and add"), {
       timeout: 10_000,
       timeoutMsg: "The button never offered to add the one ticked connection",
     });
@@ -255,7 +271,7 @@ describe("Typing into many tabs", () => {
       },
       { timeout: 30_000, timeoutMsg: "The connection added to the group never showed its prompt" },
     );
-    await buttonSays("Group 2: typing in 3 of 3 panes");
+    await buttonSays("Group 2: 3 of 3 panes");
     await click(sel.terminalContainerBySession(third));
     for (const key of "echo MORE-$((40+2))\n") await browser.keys([key]);
     for (const id of [...added, third]) {
@@ -266,8 +282,8 @@ describe("Typing into many tabs", () => {
     }
 
     // The group before goes on among its own tabs, and reaches none of the new ones.
-    await echoReaches(OTHER, "ONE", [OTHER, TAGGED_A]);
-    for (const id of [...added, third]) expect(await textOf(id)).not.toContain("ONE-");
+    await echoReaches(OTHER, "FIRST", [OTHER, TAGGED_A], showTab);
+    for (const id of [...added, third]) expect(await textOf(id)).not.toContain("FIRST-");
     for (const name of [TAGGED_A, TAGGED_B, OTHER]) {
       expect(await textOf(sessions[name])).not.toContain("MORE-");
     }

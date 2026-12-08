@@ -277,6 +277,7 @@ describe("ConnectPicker picking a broadcast group", () => {
         joinsGroup
       />,
     );
+    expect(screen.getByRole("dialog", { name: "Add to the Broadcast Group" })).toBeInTheDocument();
     expect(button()).toHaveTextContent("Tick 1 or more");
     fireEvent.click(row("db-bastion"));
     expect(button()).toHaveTextContent("Open 1 and add to the group");
