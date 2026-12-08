@@ -89,6 +89,7 @@ export class OutputSink {
   /** Live output waits for the scrollback from the window the session came from. */
   private held = false;
   private heldHandler: OutputHandler | null = null;
+  private releaseListeners: ((withScrollback: boolean) => void)[] = [];
   /** The scrollback, written before anything else once a terminal attaches. */
   private prefix: Uint8Array | null = null;
 
@@ -176,14 +177,21 @@ export class OutputSink {
     return this.held;
   }
 
+  /** Call `listener` once `release` has delivered the scrollback, or says none came. */
+  onRelease(listener: (withScrollback: boolean) => void): void {
+    this.releaseListeners.push(listener);
+  }
+
   /** Deliver again, `prefix` first: the scrollback the session's old window had. */
   release(prefix?: Uint8Array): void {
     if (!this.held) return;
     this.held = false;
-    if (prefix && prefix.byteLength > 0) this.prefix = prefix;
+    const withScrollback = !!prefix && prefix.byteLength > 0;
+    if (withScrollback) this.prefix = prefix;
     const waiting = this.heldHandler;
     this.heldHandler = null;
     if (waiting) this.attach(waiting);
+    for (const listener of this.releaseListeners.splice(0)) listener(withScrollback);
   }
 
   /** Start delivering to `handler`, replaying anything buffered so far. */
@@ -371,6 +379,14 @@ export function releaseOutput(sessionId: string, scrollback?: Uint8Array): void 
 /** Whether a session moved here still waits for its scrollback: its terminal has no modes yet. */
 export function outputHeld(sessionId: string): boolean {
   return sinks.get(sessionId)?.isHeld ?? false;
+}
+
+/** Call `listener` once the scrollback of a session moved here was handed to its terminal, or will not come. */
+export function whenOutputReleased(
+  sessionId: string,
+  listener: (withScrollback: boolean) => void,
+): void {
+  sinks.get(sessionId)?.onRelease(listener);
 }
 
 /** Resolves once a session's output has moved to another window. */
