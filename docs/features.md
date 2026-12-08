@@ -98,7 +98,7 @@ A host can be an alias from `~/.ssh/config`: when connecting, SSIX uses the `Hos
 Connections can be filed in nested folders and shown as a tree: see [Folders](folders.md).
 
 In a narrow column, such as a small window with the side panel open, a view's header
-buttons wrap under its title, the Connections header shows Import and New
+buttons wrap under its title, the Connections header shows Import and the add button
 as icons, and a connection row's actions go on a line of their own, so the name stays
 readable.
 
@@ -262,7 +262,7 @@ once, and runs a command you do not want to keep.
 - **Run a command…** in a connection's menu (`⋯` or a right click in the
   Connections view) opens this view on the command, with that connection as
   the one host ticked.
-- **New** opens the editor in the side panel: a name, what it
+- **+ Script** opens the editor in the side panel: a name, what it
   **runs on**, the **interpreter** and the script itself. Names are
   unique; a script can be up to 256 KiB.
 - **Linux, macOS, BSD** (the default): the interpreter is the command the
@@ -555,7 +555,7 @@ while something is open in it.
 
 - A panel stays open while you click or tab around the view beside it;
   Escape, **Cancel** or its close button close it.
-- Opening another editor from the list (Edit on another row, **New
+- Opening another editor from the list (Edit on another row, **+
   Connection**) replaces the open one at once if it is unchanged, and
   asks first if it has unsaved changes (see
   [Unsaved-changes guard](#unsaved-changes-guard)).

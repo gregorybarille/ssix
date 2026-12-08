@@ -120,6 +120,7 @@ export function HighlightRules({ form, applySettings }: SettingsSectionProps) {
                 variant="ghost"
                 size="icon"
                 aria-label={`Stop highlighting ${rule.word}`}
+                title="Remove"
                 data-testid="settings-highlight-remove"
                 onClick={() => {
                   setError(undefined);

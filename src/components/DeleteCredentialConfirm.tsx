@@ -52,7 +52,7 @@ export function DeleteCredentialConfirm() {
       {credential && users.length > 0 && (
         <ul
           aria-label={`Connections using ${credential.name}`}
-          className="max-h-48 space-y-1 overflow-y-auto"
+          className="max-h-52 space-y-1 overflow-y-auto"
           data-testid="confirm-delete-credential-users"
         >
           {users.map((conn) => (

@@ -20,6 +20,7 @@ export function ItemRowActions({ name, testIdPrefix, onEdit, onDelete }: ItemRow
         variant="ghost"
         className="h-7 w-7 shrink-0"
         aria-label={`Edit ${name}`}
+        title="Edit"
         onClick={onEdit}
         data-testid={`${testIdPrefix}-row-edit`}
       >
@@ -30,6 +31,7 @@ export function ItemRowActions({ name, testIdPrefix, onEdit, onDelete }: ItemRow
         variant="ghost"
         className="h-7 w-7 shrink-0"
         aria-label={`Delete ${name}`}
+        title="Delete"
         onClick={onDelete}
         data-testid={`${testIdPrefix}-row-delete`}
       >

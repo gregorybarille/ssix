@@ -276,6 +276,30 @@ describe("Folders", () => {
       expect(await more.isExisting()).toBe(true);
     });
 
+    it("leaves the button of the row above under the pointer, though a row button's hint lies over it", async () => {
+      await showTree();
+      await waitForRow(WEB);
+      await (await (await browser.$(sel.folderRow(EU))).$(sel.folderRename)).moveTo();
+      await (await browser.$(sel.buttonHint)).waitForExist({ timeout: 5_000 });
+      const through = await browser.execute(
+        (hint: string, row: string, button: string) => {
+          const box = document.querySelector(hint)?.parentElement;
+          const upper = document.querySelector(row)?.querySelector<HTMLElement>(button);
+          if (!box || !upper) return null;
+          const at = upper.getBoundingClientRect();
+          const hit = document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2);
+          return { box: getComputedStyle(box).pointerEvents, hitsButton: !!hit && upper.contains(hit) };
+        },
+        sel.buttonHint,
+        sel.folderRow(PROD),
+        sel.folderRename,
+      );
+      expect(through).toEqual({ box: "none", hitsButton: true });
+      // Away from the button, the hint goes.
+      await (await browser.$(sel.folderRow(EU))).moveTo({ xOffset: -200, yOffset: 0 });
+      await (await browser.$(sel.buttonHint)).waitForExist({ reverse: true, timeout: 5_000 });
+    });
+
     it("closes and opens by click, and remembers it", async () => {
       await showTree();
       await click(sel.folderRow(EU));

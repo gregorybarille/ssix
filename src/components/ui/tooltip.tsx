@@ -50,7 +50,10 @@ function TooltipContent({
  * A control's name on hover, as the browser's `title` gives it, only sooner.
  * Not on keyboard focus: an open tooltip is the top layer, so it would take the
  * Escape meant for the panel the control is in, and focus handed back by a
- * dialog that closed would leave it up.
+ * dialog that closed would leave it up. The pointer goes through it, since it can
+ * lie over the button of the row above, which must still take the click: it
+ * closes when the pointer leaves the control, and `[data-hint]` in `globals.css`
+ * takes its box out of the pointer's way (Radix wraps it in one that is not).
  */
 function Hint({
   label,
@@ -61,12 +64,14 @@ function Hint({
   "children"
 >) {
   return (
-    <TooltipProvider>
+    <TooltipProvider disableHoverableContent>
       <Tooltip>
         <TooltipTrigger asChild onFocus={(event) => event.preventDefault()}>
           {children}
         </TooltipTrigger>
-        <TooltipContent {...content}>{label}</TooltipContent>
+        <TooltipContent data-hint="" {...content}>
+          {label}
+        </TooltipContent>
       </Tooltip>
     </TooltipProvider>
   );

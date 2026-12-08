@@ -247,7 +247,6 @@ export function PortForwardsView({
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="h-8 w-8"
                         onClick={() => {
                           // Nothing uses a forward that is still connecting: no need to ask.
                           if (status === "connecting" && session) onCloseSession(session.sessionId);
@@ -271,7 +270,6 @@ export function PortForwardsView({
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="h-8 w-8"
                         onClick={() => onConnect(conn)}
                         data-testid={`connect-button-${conn.id}`}
                         aria-label={`Connect ${conn.name}`}

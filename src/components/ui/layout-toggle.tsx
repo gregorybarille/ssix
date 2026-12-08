@@ -53,7 +53,8 @@ export function LayoutToggle<L extends ConnectionLayout = LayoutMode>({
       role="group"
       aria-label="Layout"
       className={cn(
-        "inline-flex rounded-md border border-input bg-background p-0.5",
+        // As high as the buttons it sits beside.
+        "inline-flex h-9 rounded-md border border-input bg-background p-0.5",
         className,
       )}
     >

@@ -191,7 +191,6 @@ export function FilesView() {
         </Button>
         <Select value={connectionId ?? ""} onValueChange={(id) => void connect(id)}>
           <SelectTrigger
-            size="sm"
             className="w-56"
             aria-label="Connection to browse"
             data-testid="files-connection-select"
@@ -225,7 +224,6 @@ export function FilesView() {
         <Button
           variant="ghost"
           size="icon"
-          className="h-8 w-8 shrink-0"
           disabled={!connected && !connecting}
           onClick={disconnect}
           aria-label="Disconnect"

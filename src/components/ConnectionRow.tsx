@@ -129,6 +129,7 @@ function RowActions({
             if (e.detail <= 1) onConnect(conn);
           }}
           aria-label={`Connect to ${conn.name}`}
+          title="Connect"
           data-testid={`connect-button-${conn.id}`}
         >
           <Play className="h-3.5 w-3.5" aria-hidden="true" />
@@ -145,6 +146,7 @@ function RowActions({
           onMenuButton(conn, e.currentTarget, e.detail > 0 ? "click" : "key");
         }}
         aria-label={`More actions for ${conn.name}`}
+        title="More actions"
         aria-haspopup="menu"
         aria-expanded={menuOpen}
         data-testid={`connection-more-${conn.id}`}

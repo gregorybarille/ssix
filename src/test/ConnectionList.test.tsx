@@ -205,7 +205,7 @@ describe("ConnectionList", () => {
         onClone={vi.fn()}
       />
     );
-    expect(screen.queryByTitle("Connect")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Connect to/ })).not.toBeInTheDocument();
   });
 
   // ─── Tile layout ──────────────────────────────────────────────────────────
