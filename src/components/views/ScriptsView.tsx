@@ -136,7 +136,11 @@ export function ScriptsView() {
               type="button"
               className={ROW_BUTTON}
               aria-current={selected ? undefined : "true"}
-              onClick={() => select(COMMAND_ID)}
+              onClick={() => {
+                select(COMMAND_ID);
+                // Picked to type in it. Already shown, the field is there; else it takes the keyboard as it appears.
+                document.getElementById("command-body")?.focus();
+              }}
               data-testid="command-row-select"
             >
               <span className="block text-sm font-medium truncate">Command</span>
@@ -194,6 +198,9 @@ export function ScriptsView() {
             <CommandEditor
               command={command}
               error={commandError}
+              // Only when asked for, by its row or a connection's menu: shown because
+              // there is nothing else to show, it leaves the keyboard where it is.
+              asked={selectedId === COMMAND_ID}
               onChange={setCommand}
               onSaveAsScript={() => openEditor(null, command)}
               onSaveAsSnippet={() => saveAsSnippet(command.body)}
@@ -249,13 +256,15 @@ interface CommandEditorProps {
   command: CommandInput;
   /** Why the command cannot run as it is. */
   error: string | undefined;
+  /** The command was picked, so its field takes the keyboard as it appears. */
+  asked: boolean;
   onChange: (patch: Partial<CommandInput>) => void;
   onSaveAsScript: () => void;
   onSaveAsSnippet: () => void;
 }
 
 /** The command to run once: where a saved script shows its name and body. */
-function CommandEditor({ command, error, onChange, onSaveAsScript, onSaveAsSnippet }: CommandEditorProps) {
+function CommandEditor({ command, error, asked, onChange, onSaveAsScript, onSaveAsSnippet }: CommandEditorProps) {
   const blank = command.body.trim() === "";
   return (
     <div className="space-y-4">
@@ -263,8 +272,7 @@ function CommandEditor({ command, error, onChange, onSaveAsScript, onSaveAsSnipp
         <Label htmlFor="command-body">Command *</Label>
         <Textarea
           id="command-body"
-          // The row was picked to type here.
-          autoFocus
+          autoFocus={asked}
           className="max-h-64 text-xs"
           spellCheck={false}
           placeholder={command.platform === "windows" ? "Get-Date" : "uptime"}

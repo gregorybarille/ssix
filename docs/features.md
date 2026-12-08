@@ -257,6 +257,8 @@ once, and runs a command you do not want to keep.
   field again when **Command** is picked.
 - The results of a run of the command say which text they are of, since the
   field can be changed after the run.
+- The field takes the keyboard when **Command** is picked, in the list or from a
+  connection's menu, not when the view merely opens on it.
 - **Run a command…** in a connection's menu (`⋯` or a right click in the
   Connections view) opens this view on the command, with that connection as
   the one host ticked.

@@ -494,6 +494,26 @@ describe("ScriptsView", () => {
       expect(mockInvoke).not.toHaveBeenCalledWith("add_script", expect.anything());
     });
 
+    it("takes the keyboard when it is asked for, not when it shows for want of a script", async () => {
+      respond({ get_scripts: () => [] });
+      const first = renderInPanel(<ScriptsView />);
+      await waitFor(() => expect(mockInvoke).toHaveBeenCalledWith("get_scripts"));
+      // Shown because there is no script: the keyboard stays where it was.
+      expect(screen.getByTestId("command-body")).not.toHaveFocus();
+      // Its row picked while it shows: the field is there to take it.
+      fireEvent.click(screen.getByTestId("command-row-select"));
+      expect(screen.getByTestId("command-body")).toHaveFocus();
+      first.unmount();
+
+      // Picked from a script, or asked for by a connection's menu: it takes the keyboard as it appears.
+      respond({ get_scripts: () => [script] });
+      useScriptsStore.setState({ scripts: [script], selectedId: null });
+      renderInPanel(<ScriptsView />);
+      await screen.findByRole("heading", { name: script.name });
+      fireEvent.click(screen.getByTestId("command-row-select"));
+      expect(screen.getByTestId("command-body")).toHaveFocus();
+    });
+
     it("stays on the command typed while the scripts were still loading", async () => {
       let loaded: (scripts: Script[]) => void = () => {};
       respond({ get_scripts: () => new Promise((resolve) => (loaded = resolve)) });
