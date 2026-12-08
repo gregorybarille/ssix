@@ -683,8 +683,12 @@ export function TerminalTabs({
               aria-selected={isActive}
               aria-label={`Terminal ${label}${splitSuffix}${failureSuffix}${promptSuffix}${broadcastSuffix}${finishedSuffix}${closeHintSuffix}`}
               tabIndex={isActive ? 0 : -1}
+              // The name in full, for a tab narrowed to a few letters.
+              title={label}
               className={cn(
-                "group flex items-center gap-1.5 px-3 py-1.5 text-xs cursor-pointer border-r border-border/80 shadow-[inset_-1px_0_0_hsl(var(--border))] shrink-0 max-w-[200px] transition-colors text-left",
+                "group flex items-center gap-1.5 px-3 py-1.5 text-xs cursor-pointer border-r border-border/80 shadow-[inset_-1px_0_0_hsl(var(--border))] max-w-[200px] transition-colors text-left",
+                // No `shrink-0`: tabs narrow before the bar scrolls, whose scrollbar would lie
+                // over them. Only the name gives way, down to its own floor, so nothing spills.
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
                 isActive
                   ? "bg-background text-foreground shadow-[inset_-1px_0_0_hsl(var(--border)),inset_0_-2px_0_hsl(var(--primary))]"
@@ -721,7 +725,10 @@ export function TerminalTabs({
                   <CircleCheck className="h-3 w-3 shrink-0 text-primary" />
                 </span>
               )}
-              <span className="truncate">{label}</span>
+              {/* Clamped to a line, not `truncate`: text that may break has a smallest
+                  width of a few letters, so the tab can narrow; one that may not has its
+                  full width, and the tab would keep it. */}
+              <span className="line-clamp-1 min-w-[3ch] break-all">{label}</span>
               {tab.panes.length > 1 && (
                 <span
                   className="text-muted-foreground-soft text-[10px] shrink-0"

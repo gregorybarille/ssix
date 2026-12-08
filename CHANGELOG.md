@@ -101,6 +101,11 @@ every commit since the release before it.
 
 ### Changed
 
+- **Terminal tabs narrow before the tab bar scrolls.** With many tabs, or a
+  small window, each tab gives up some of its width (the name is cut with "…",
+  down to a few letters, and shows in full on hover) before the bar needs a
+  scrollbar, which lay over the tabs.
+
 - **Browse files shows the server alone.** Opened from a connection or a
   terminal tab, the Files view shows only the server's pane, with **Download
   to…** and **Upload files here…** (or a folder) in its menus and toolbar, which

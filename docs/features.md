@@ -147,6 +147,7 @@ changes, because the unsaved-changes baseline follows the fetched values.
 - split right and split down, up to 8 panes per tab: each split splits the pane the keyboard was last in, so splits nest (see [More panes](windows.md))
 - a split's divider keeps each pane at 15% of its split or more (less once more than 6 sit side by side)
 - `Mod+Alt+Arrow` moves the keyboard to the pane that way
+- When the tab bar runs out of room its tabs narrow before the bar scrolls: the name is cut with "…", down to a few letters, and shows in full when the pointer rests on the tab
 - **Move to new window** (the window button at the right of the tab bar, or a tab's right-click menu) puts a tab of live shells in a window of its own without reconnecting, and **Move back to the main window** returns it (see [Detached windows](windows.md#l2b-detached-windows))
 - each pane of a split has a header with its connection's name and a cross that closes that pane alone
 - closing a pane gives its room to the other panes of its split, and the keyboard to the tab's last pane with a shell once any question about it is answered

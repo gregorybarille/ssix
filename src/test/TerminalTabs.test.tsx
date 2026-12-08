@@ -521,6 +521,16 @@ describe("TerminalTabs", () => {
         expect(onMove).toHaveBeenCalledExactlyOnceWith("t");
       });
 
+      it("marks a tab as free to narrow, its name down to a floor, and names it in full on hover", () => {
+        render(<TerminalTabs {...defaultProps} tabs={[tab("t", [live("s1")])]} activeTabId="t" />);
+        // Classes only: no layout is computed here. E2E 26 fails when the bar scrolls under its scrollbar.
+        const only = screen.getByRole("tab");
+        expect(only).not.toHaveClass("shrink-0");
+        const name = only.querySelector(".line-clamp-1")!;
+        expect(name).toHaveClass("break-all", "min-w-[3ch]");
+        expect(only).toHaveAttribute("title", name.textContent);
+      });
+
       it("keeps the button usable when a move under way ends without a render", () => {
         // What a tab on its way answers; a move that then fails changes it back and redraws nothing.
         const onItsWay = vi.spyOn(windowMove, "tabMovable").mockReturnValue(false);
