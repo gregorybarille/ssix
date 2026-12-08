@@ -78,8 +78,10 @@ Spec `29-windows` covers both; both are built.
   mouse reports keeps getting them in the form it asked for).
   What is typed or pasted in the moment the moved terminal waits for its
   scrollback is kept and sent once it has come: until then the terminal does
-  not know what the shell asked for (a paste would lose its brackets). If the
-  scrollback never comes, the keys are sent and a paste is not.
+  not know what the shell asked for (a paste would lose its brackets). A
+  snippet or broadcast input sent to it meanwhile waits its turn behind them.
+  If the scrollback never comes, the keys are sent and a paste is not; if the
+  shell ended or dropped meanwhile, nothing kept is sent.
 - Only a tab whose panes all show a live shell moves: the item is greyed out
   while a pane connects, failed, reconnects, ended or asks a login question,
   and while the tab is already on its way. A tab whose shell drops, or asks a

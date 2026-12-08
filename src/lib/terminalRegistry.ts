@@ -52,8 +52,17 @@ export function isLiveShell(pane: TerminalSession): boolean {
   return !pane.error && !pane.retrying && !pane.reconnect && !pane.ended;
 }
 
+/**
+ * Input kept back, by session, while a terminal moved from another window
+ * waits for the shell's modes (see `pasteGuard`, which fills and sends it).
+ * `held`: it came while the scrollback was still awaited, when xterm had
+ * nothing to answer. `direct`: it was written for the session, not typed.
+ */
+export type KeptInput = { data: string; held: boolean; direct?: true }[];
+export const keptInput = new Map<string, KeptInput>();
+
 /** Whether text may go to a session: it has a terminal, in a pane with a live shell. */
-function takesInput(sessionId: string): boolean {
+export function takesInput(sessionId: string): boolean {
   const pane = useTerminalsStore
     .getState()
     .tabs.flatMap((tab) => tab.panes)
@@ -81,6 +90,12 @@ export function focusSession(sessionId: string): void {
  */
 export function writeToSession(sessionId: string, text: string): boolean {
   if (!takesInput(sessionId)) return false;
+  // In its turn, after what was typed before it.
+  const kept = keptInput.get(sessionId);
+  if (kept) {
+    kept.push({ data: text, held: false, direct: true });
+    return true;
+  }
   invoke("ssh_write", { sessionId, data: text }).catch((error) => {
     appLog.error("terminal", `Could not write to the session: ${errorMessage(error)}`);
   });

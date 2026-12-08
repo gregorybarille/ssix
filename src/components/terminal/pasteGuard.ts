@@ -1,5 +1,6 @@
 import { stripControlChars } from "@/lib/snippets";
 import { outputHeld, whenOutputReleased } from "@/lib/terminalOutput";
+import { type KeptInput, keptInput as kept, takesInput, writeToSession } from "@/lib/terminalRegistry";
 import { BRACKETED_PASTE } from "./broadcastInput";
 import type { TerminalExtension, TerminalExtensionContext } from "./extensions";
 
@@ -23,19 +24,14 @@ const KEY = /^(?:[\s\S]|\x1b(?:\[[0-?]*[ -/]*[@-~]|O[@-~]|[\s\S]?)|(?:\x1b[[O][A
 const ANSWER =
   /^\x1b(?:\]\d+(?:;\d+)?;rgb:[0-9a-f]{4}\/[0-9a-f]{4}\/[0-9a-f]{4}(?:\x1b\\|\x07)|P[01]\$r[\d;]*[ "]?[a-zA-Z]?\x1b\\)$/;
 
-/** Input kept, and whether it came while the scrollback was still awaited: xterm had nothing to answer then. */
-type Kept = { data: string; held: boolean }[];
-
-/** What was typed into a terminal moved here before it had its modes, by session. */
-const kept = new Map<string, Kept>();
 
 /**
  * Keep a moved terminal's input until xterm has parsed the scrollback, and so
  * knows the shell's modes: sent before, a paste would go out without its
  * brackets, and several lines would run.
  */
-function keepUntilModes(ctx: TerminalExtensionContext): Kept {
-  const queue: Kept = [];
+function keepUntilModes(ctx: TerminalExtensionContext): KeptInput {
+  const queue: KeptInput = [];
   const mine = () => kept.get(ctx.sessionId) === queue;
   kept.set(ctx.sessionId, queue);
   whenOutputReleased(ctx.sessionId, (withScrollback) => {
@@ -44,8 +40,14 @@ function keepUntilModes(ctx: TerminalExtensionContext): Kept {
     ctx.term.write("", () => {
       if (!mine()) return;
       kept.delete(ctx.sessionId);
+      // The shell ended or dropped meanwhile: what was typed was for it.
+      if (!takesInput(ctx.sessionId)) return;
       // shortcut: a key kept keeps the form of a terminal without modes (an arrow in application cursor mode), to do better keep the key events.
-      for (const { data, held } of queue) {
+      for (const { data, held, direct } of queue) {
+        if (direct) {
+          writeToSession(ctx.sessionId, data);
+          continue;
+        }
         // Since the release it may be xterm's own, or a paste it put brackets on.
         const asItIs = KEY.test(data) || (!held && (ANSWER.test(data) || BRACKETED_PASTE.test(data)));
         if (asItIs) ctx.term.input(data);
