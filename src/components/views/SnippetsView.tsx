@@ -74,7 +74,7 @@ export function SnippetsView() {
               data-testid="add-snippet-button"
             >
               <Plus className="h-4 w-4 mr-1" aria-hidden="true" />
-              New
+              Snippet
             </Button>
           </div>
         </div>

@@ -262,7 +262,7 @@ once, and runs a command you do not want to keep.
 - **Run a command…** in a connection's menu (`⋯` or a right click in the
   Connections view) opens this view on the command, with that connection as
   the one host ticked.
-- **New** opens the editor in the side panel: a name, what it
+- **+ Script** opens the editor in the side panel: a name, what it
   **runs on**, the **interpreter** and the script itself. Names are
   unique; a script can be up to 256 KiB.
 - **Linux, macOS, BSD** (the default): the interpreter is the command the

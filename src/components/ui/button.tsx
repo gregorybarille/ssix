@@ -26,9 +26,10 @@ const buttonVariants = cva(
         link: "text-primary underline-offset-4 hover:underline",
       },
       size: {
+        // Every button with words is as high as a field (`h-9`): `sm` is only narrower inside.
         default: "h-9 px-4 py-2 has-[>svg]:px-3",
         xs: "h-6 gap-1 rounded-md px-2 text-xs has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
-        sm: "h-8 gap-1.5 rounded-md px-3 has-[>svg]:px-2.5",
+        sm: "h-9 gap-1.5 rounded-md px-3 has-[>svg]:px-2.5",
         lg: "h-10 rounded-md px-6 has-[>svg]:px-4",
         icon: "size-9",
         "icon-xs": "size-6 rounded-md [&_svg:not([class*='size-'])]:size-3",
@@ -69,14 +70,14 @@ function Button({
       {...props}
     />
   );
-  // shortcut: only where a title is given, a tooltip on every icon button doubled the render of a 1000-row list (measured); to cover rows, one tooltip shared by the list.
+  // shortcut: a tooltip per button, fine for the dozens of rows a list holds; in a 1000-row list it doubled the render (measured), then one tooltip shared by the list.
   if (!title) return button;
   return <Hint label={title}>{button}</Hint>;
 }
 
-/** A view header's buttons are all this wide, whatever they say; it is the width of a form's footer buttons. */
-const HEADER_BUTTON = "min-w-28";
+/** A view header's buttons are all this wide, whatever they say: room for "+ Connection". */
+const HEADER_BUTTON = "min-w-32";
 /** The same in a header that shows icons alone when it runs out of room. */
-const HEADER_BUTTON_WHEN_ROOM = "@lg:min-w-28";
+const HEADER_BUTTON_WHEN_ROOM = "@lg:min-w-32";
 
 export { Button, HEADER_BUTTON, HEADER_BUTTON_WHEN_ROOM };

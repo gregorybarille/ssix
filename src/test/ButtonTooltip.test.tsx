@@ -2,12 +2,14 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { Button, HEADER_BUTTON, HEADER_BUTTON_WHEN_ROOM } from "@/components/ui/button";
 import { LayoutToggle } from "@/components/ui/layout-toggle";
+import { ItemRowActions } from "@/components/ItemActions";
+import { ConnectionList } from "@/components/ConnectionList";
 import { ConnectionsView } from "@/components/views/ConnectionsView";
 import { CredentialsView } from "@/components/views/CredentialsView";
 import { ScriptsView } from "@/components/views/ScriptsView";
 import { SnippetsView } from "@/components/views/SnippetsView";
 import { LogsView } from "@/components/LogsView";
-import type { AppSettings } from "@/types";
+import type { AppSettings, Connection } from "@/types";
 
 vi.mock("@/lib/tauri", () => ({ invoke: vi.fn().mockResolvedValue([]) }));
 
@@ -54,24 +56,52 @@ describe("a button's title", () => {
     hover(tile);
     expect(await screen.findByRole("tooltip")).toHaveTextContent("Tile view");
   });
+
+  it("names the icon buttons of a list's rows too", async () => {
+    const conn = { id: "c1", name: "web", type: "direct", host: "h", port: 22 } as Connection;
+    const { unmount } = render(
+      <ConnectionList connections={[conn]} credentials={[]} onEdit={vi.fn()} onDelete={vi.fn()} onClone={vi.fn()} onConnect={vi.fn()} />,
+    );
+    hover(screen.getByRole("button", { name: "Connect to web" }));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Connect");
+    unmount();
+    render(<ItemRowActions name="disk" testIdPrefix="script" onEdit={vi.fn()} onDelete={vi.fn()} />);
+    hover(screen.getByRole("button", { name: "Delete disk" }));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Delete");
+  });
+});
+
+describe("a button with words", () => {
+  it("is as high as a field, small or not", () => {
+    render(
+      <>
+        <Button>Save</Button>
+        <Button size="sm">Retry</Button>
+      </>,
+    );
+    expect(screen.getByRole("button", { name: "Save" })).toHaveClass("h-9");
+    expect(screen.getByRole("button", { name: "Retry" })).toHaveClass("h-9");
+  });
 });
 
 describe("the buttons of a view's header", () => {
-  it("are one width in every view, and the one that adds says New", () => {
+  it("are one width in every view, and the one that adds is a plus and the thing added", () => {
     const settings = { credential_layout: "list" } as AppSettings;
-    const views: [React.ReactElement, string, string][] = [
+    const views: [React.ReactElement, string, string, string][] = [
       [
         <CredentialsView credentials={[]} settings={settings} onLayoutChange={vi.fn()} onSubmit={vi.fn()} />,
         "add-credential-button",
         "New credential",
+        "Credential",
       ],
-      [<SnippetsView />, "add-snippet-button", "New snippet"],
-      [<ScriptsView />, "add-script-button", "New script"],
+      [<SnippetsView />, "add-snippet-button", "New snippet", "Snippet"],
+      [<ScriptsView />, "add-script-button", "New script", "Script"],
     ];
-    for (const [view, testId, name] of views) {
+    for (const [view, testId, name, text] of views) {
       const { unmount } = render(view);
       const button = screen.getByTestId(testId);
-      expect(button).toHaveTextContent(/^New$/);
+      expect(button).toHaveTextContent(text);
+      expect(button.textContent).toBe(text);
       expect(button).toHaveAccessibleName(name);
       expect(button).toHaveClass(HEADER_BUTTON);
       unmount();
@@ -99,7 +129,7 @@ describe("the buttons of a view's header", () => {
       />,
     );
     const add = screen.getByTestId("add-connection-button");
-    expect(add).toHaveTextContent(/^New$/);
+    expect(add.textContent).toBe("Connection");
     expect(add).toHaveAccessibleName("New connection");
     expect(add).toHaveClass(HEADER_BUTTON_WHEN_ROOM);
     expect(screen.getByTestId("import-config-button")).toHaveClass(HEADER_BUTTON_WHEN_ROOM);

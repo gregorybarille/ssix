@@ -149,6 +149,7 @@ const FolderRow = React.memo(function FolderRow({
             className="h-7 w-7"
             tabIndex={-1}
             aria-label={`Rename folder ${row.path}`}
+            title="Rename"
             data-testid="folder-rename"
             onClick={(e) => {
               e.stopPropagation();
@@ -163,6 +164,7 @@ const FolderRow = React.memo(function FolderRow({
             className="h-7 w-7 text-destructive hover:text-destructive"
             tabIndex={-1}
             aria-label={`Delete folder ${row.path}`}
+            title="Delete"
             data-testid="folder-delete"
             onClick={(e) => {
               e.stopPropagation();

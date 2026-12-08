@@ -69,6 +69,7 @@ export function CredentialList({
           disabled={installBusy}
           data-testid={`install-key-${cred.id}`}
           aria-label={`Install public key for ${cred.name} on a remote host`}
+          title="Install the public key on a host"
         >
           <UploadCloud className="h-3.5 w-3.5" aria-hidden="true" />
         </Button>
@@ -80,6 +81,7 @@ export function CredentialList({
         onClick={() => onEdit(cred)}
         data-testid={`edit-credential-${cred.id}`}
         aria-label={`Edit credential ${cred.name}`}
+        title="Edit"
       >
         <Edit className="h-3.5 w-3.5" aria-hidden="true" />
       </Button>
@@ -90,6 +92,7 @@ export function CredentialList({
         onClick={() => onDelete(cred.id)}
         data-testid={`delete-credential-${cred.id}`}
         aria-label={`Delete credential ${cred.name}`}
+        title="Delete"
       >
         <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
       </Button>

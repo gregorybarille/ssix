@@ -205,13 +205,17 @@ every commit since the release before it.
   files, Browse files and Delete moved from the row into the menu behind
   ⋯, the same menu a right click opens. The menu no longer repeats Connect:
   the row and its play button do that.
-- **Icon buttons name themselves at once.** The hint of a toolbar button (the
-  Files toolbar, the layout switch, Settings and others) shows after a third of
-  a second on hover, instead of the system tooltip that took over a second.
-- **The buttons of a view's header are one size.** New, Import, Paste, Clear
-  and Sync are the same width in every view, and the button that adds an item
-  reads **New** everywhere (it was New Connection, New Credential, New Snippet
-  and New Script).
+- **Icon buttons name themselves at once.** The hint of an icon button (the
+  Files toolbar, the layout switch, Settings and others, and the buttons at the
+  end of a row: Connect, More actions, Edit, Delete) shows after a third of a
+  second on hover, instead of the system tooltip that took over a second, or
+  none at all on the rows.
+- **Buttons are one size.** Every button with words is as high as a field,
+  where the ones in view headers, Settings and the Files and Port forwards
+  views were a little lower. The buttons of a view's header (Import, Paste,
+  Clear, Sync and the one that adds) are the same width in every view. The
+  button that adds is a plus and the thing: **+ Connection**, **+ Credential**,
+  **+ Snippet**, **+ Script** (it was New Connection and so on).
 - The name in the title bar is a little larger.
 
 ### Fixed

@@ -114,7 +114,7 @@ export function ScriptsView() {
           data-testid="add-script-button"
         >
           <Plus className="h-4 w-4 mr-1" aria-hidden="true" />
-          New
+          Script
         </Button>
       </div>
       {loadError && (

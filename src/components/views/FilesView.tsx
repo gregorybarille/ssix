@@ -225,7 +225,6 @@ export function FilesView() {
         <Button
           variant="ghost"
           size="icon"
-          className="h-8 w-8 shrink-0"
           disabled={!connected && !connecting}
           onClick={disconnect}
           aria-label="Disconnect"

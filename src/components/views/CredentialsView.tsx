@@ -51,7 +51,7 @@ export function CredentialsView({
             data-testid="add-credential-button"
           >
             <Plus className="h-4 w-4 mr-1" aria-hidden="true" />
-            New
+            Credential
           </Button>
         </div>
       </div>

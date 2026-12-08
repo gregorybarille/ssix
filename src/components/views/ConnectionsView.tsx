@@ -135,7 +135,7 @@ export function ConnectionsView({
             data-testid="add-connection-button"
           >
             <Plus className="h-4 w-4 @lg:mr-1" aria-hidden="true" />
-            <span className="@max-lg:sr-only">New</span>
+            <span className="@max-lg:sr-only">Connection</span>
           </Button>
         </div>
       </div>

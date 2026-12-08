@@ -193,6 +193,7 @@ export function TagGroupGrid({
                 }}
                 disabled={actionable === 0}
                 aria-label={`Connect to all ${actionable} connection${actionable === 1 ? "" : "s"} tagged ${group.label}`}
+                title="Connect all"
                 data-testid={`tag-connect-all-${tagId}`}
               >
                 <Play className="h-3.5 w-3.5" aria-hidden="true" />
@@ -207,6 +208,7 @@ export function TagGroupGrid({
                 }}
                 disabled={actionable === 0}
                 aria-label={`Transfer files to all ${actionable} connection${actionable === 1 ? "" : "s"} tagged ${group.label}`}
+                title="Transfer files to all"
                 data-testid={`tag-scp-all-${tagId}`}
               >
                 <ArrowUpDown className="h-3.5 w-3.5" aria-hidden="true" />
