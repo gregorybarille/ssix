@@ -83,7 +83,7 @@ describe("deleting a credential", () => {
     expect(deleteCredential).not.toHaveBeenCalled();
   });
 
-  it("opens a connection's form from the question, and asks again once that form closes", () => {
+  it("opens a connection's form from the question, and asks again once that form closes", async () => {
     render(<DeleteCredentialConfirm />);
     act(() => dialogs().setConfirmDeleteCred(cred));
     fireEvent.click(screen.getByRole("button", { name: "Edit web" }));
@@ -93,18 +93,18 @@ describe("deleting a credential", () => {
     expect(dialogs().editingConn).toBe(web);
 
     // Closed without a save: back to the credentials, and the question.
-    act(() => dialogs().setConnFormOpen(false));
+    await act(async () => dialogs().setConnFormOpen(false));
     expect(useViewStore.getState().view).toBe("credentials");
     expect(dialogs().confirmDeleteCred).toBe(cred);
     expect(dialog()).toBeInTheDocument();
   });
 
-  it("asks again after a save too, with the connections still using it", () => {
+  it("asks again after a save too, with the connections still using it", async () => {
     render(<DeleteCredentialConfirm />);
     act(() => dialogs().setConfirmDeleteCred(cred));
     fireEvent.click(screen.getByRole("button", { name: "Edit web" }));
     // The save: web now uses another credential. A save alone would stay in Connections.
-    act(() => {
+    await act(async () => {
       useConnectionsStore.setState({ connections: [{ ...web, credential_id: "k2" } as Connection, jump, free] });
       dialogs().connFormSaved(dialogs().connFormOpening);
       dialogs().setConnFormOpen(false);
@@ -120,7 +120,7 @@ describe("deleting a credential", () => {
     render(<DeleteCredentialConfirm />);
     act(() => dialogs().setConfirmDeleteCred(cred));
     fireEvent.click(screen.getByRole("button", { name: "Edit web" }));
-    act(() => {
+    await act(async () => {
       useConnectionsStore.setState({ connections: [{ ...web, credential_id: "k2" } as Connection, free] });
       dialogs().setConnFormOpen(false);
     });
@@ -129,15 +129,38 @@ describe("deleting a credential", () => {
     await waitFor(() => expect(deleteCredential).toHaveBeenCalledExactlyOnceWith("k1"));
   });
 
-  it("does not come back for a form opened for something else meanwhile", () => {
+  it("does not come back for a form opened for something else meanwhile", async () => {
     render(<DeleteCredentialConfirm />);
     act(() => dialogs().setConfirmDeleteCred(cred));
     fireEvent.click(screen.getByRole("button", { name: "Edit web" }));
     // Edit on another row of the list beside the form.
     act(() => dialogs().openEditConnection(free));
-    act(() => dialogs().setConnFormOpen(false));
+    await act(async () => dialogs().setConnFormOpen(false));
     expect(dialogs().confirmDeleteCred).toBeNull();
     expect(useViewStore.getState().view).toBe("connections");
+  });
+
+  it("still comes back when Edit is pressed again on the connection being edited", async () => {
+    render(<DeleteCredentialConfirm />);
+    act(() => dialogs().setConfirmDeleteCred(cred));
+    fireEvent.click(screen.getByRole("button", { name: "Edit web" }));
+    act(() => dialogs().openEditConnection(web));
+    await act(async () => dialogs().setConnFormOpen(false));
+    expect(dialogs().confirmDeleteCred).toBe(cred);
+  });
+
+  it("does not follow the user to another view, when leaving is what closed the form", async () => {
+    render(<DeleteCredentialConfirm />);
+    act(() => dialogs().setConfirmDeleteCred(cred));
+    fireEvent.click(screen.getByRole("button", { name: "Edit web" }));
+    // As the form's leave guard does: close, then let the view change.
+    await act(async () => {
+      dialogs().setConnFormOpen(false);
+      useViewStore.setState({ view: "scripts" });
+    });
+    expect(dialogs().confirmDeleteCred).toBeNull();
+    expect(useViewStore.getState().view).toBe("scripts");
+    expect(screen.queryByTestId("confirm-delete-credential")).toBeNull();
   });
 
   it("leaves a credential form with unsaved changes its say before the view changes", () => {

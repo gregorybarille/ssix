@@ -109,7 +109,7 @@ every commit since the release before it.
 - **Run a script or paste a snippet from a connection's menu.** The `⋯` and
   right-click menu of a connection has **Run a script…**, which opens Scripts
   with that connection ticked as the host, and **Paste a snippet…**, which
-  opens a terminal on it and the list of snippets. Nothing runs until you
+  opens a terminal on it in a new tab and the list of snippets. Nothing runs until you
   press Run, or Enter in the terminal. Not on port forwards.
 
 - **Deleting a credential that connections use shows which ones.** The

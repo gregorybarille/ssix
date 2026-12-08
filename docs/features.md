@@ -131,8 +131,9 @@ question lists the connections that use it, on their server or on their
 jump host, and Delete stays greyed out while there are any. **Edit**
 beside a connection opens its form in Connections, to give it another
 credential; when that form closes, saved or not, the question comes back
-in Credentials, with the connections still using the credential. (An
-Edit on another connection meanwhile drops that return.)
+in Credentials, with the connections still using the credential. It does
+not come back when you go on to something else first: another view, or
+another form opened from the list (New, Clone, Edit on another connection).
 
 The credentials list only holds redacted credentials. Opening **Edit**
 fetches that one credential's saved secrets (`get_credential_secrets`)

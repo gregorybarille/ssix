@@ -30,7 +30,7 @@ interface ScriptsState {
   running: boolean;
   /** Cancel was asked for and hosts are still stopping. */
   cancelling: boolean;
-  /** The host a connection's "Run a script…" asked for: picked in the run area until the view is left. */
+  /** The host a connection's "Run a script…" asked for: picked in the run area until another view shows. */
   hostAsked: string | null;
   fetchScripts: () => Promise<void>;
   addScript: (input: ScriptInput) => Promise<Script>;
@@ -161,3 +161,10 @@ export const useScriptsStore = create<ScriptsState>((set, get) => ({
 export function runScriptOn(connection: Connection): void {
   useViewStore.getState().setView("scripts", () => useScriptsStore.setState({ hostAsked: connection.id }));
 }
+
+// Asked for one visit: the next one starts from the last run's hosts again.
+useViewStore.subscribe(({ view }) => {
+  if (view !== "scripts" && useScriptsStore.getState().hostAsked) {
+    useScriptsStore.setState({ hostAsked: null });
+  }
+});

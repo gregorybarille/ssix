@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { StrictMode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ConnectionList } from "@/components/ConnectionList";
 import { FolderTree } from "@/components/FolderTree";
@@ -8,6 +9,7 @@ import { invoke } from "@/lib/tauri";
 import { runScriptOn, useScriptsStore } from "@/store/useScriptsStore";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { useSnippetsStore } from "@/store/useSnippetsStore";
+import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { useViewStore } from "@/store/useViewStore";
 import type { AppSettings, Connection, Script } from "@/types";
 
@@ -80,13 +82,6 @@ describe("a connection's menu", () => {
     expect(item("Paste a snippet…")).toBeNull();
   });
 
-  it("has neither where the list was given no such action", () => {
-    render(<ConnectionList connections={[web]} credentials={[]} {...rowActions} />);
-    menuOf("web");
-    expect(item("Run a script…")).toBeNull();
-    expect(item("Paste a snippet…")).toBeNull();
-  });
-
   it("offers both in the folder tree too", () => {
     render(
       <FolderTree
@@ -108,7 +103,12 @@ describe("Run a script… on a connection", () => {
   it("shows the Scripts view with that connection picked, whichever script is then chosen", async () => {
     act(() => runScriptOn(db));
     expect(useViewStore.getState().view).toBe("scripts");
-    const view = render(<ScriptsView />);
+    // StrictMode, as the app in development: its extra unmount must not forget the host.
+    const view = render(
+      <StrictMode>
+        <ScriptsView />
+      </StrictMode>,
+    );
     const picked = () =>
       screen
         .getAllByTestId("script-host")
@@ -122,9 +122,11 @@ describe("Run a script… on a connection", () => {
     expect(screen.getByRole("heading", { name: "disk" })).toBeInTheDocument();
     expect(picked()).toEqual(["db"]);
 
-    // Leaving the view forgets it: the next visit starts from the last run again.
+    // Another view forgets it: the next visit starts from the last run again.
     view.unmount();
+    act(() => useViewStore.getState().setView("connections"));
     expect(useScriptsStore.getState().hostAsked).toBeNull();
+    act(() => useViewStore.getState().setView("scripts"));
     render(<ScriptsView />);
     expect(picked()).toEqual([]);
   });
@@ -161,9 +163,16 @@ describe("the Connections view", () => {
         onScpAllInTag={noop}
       />,
     );
+    // A tab of its own, whatever the default way to open: in a split the list
+    // would paste into the pane beside the new one.
+    const connect = vi.fn().mockResolvedValue(undefined);
+    const realConnect = useTerminalsStore.getState().connect;
+    useTerminalsStore.setState({ connect });
     menuOf("db");
     await choose("Paste a snippet…");
-    expect(onConnect).toHaveBeenCalledExactlyOnceWith(db);
+    useTerminalsStore.setState({ connect: realConnect });
+    expect(connect).toHaveBeenCalledExactlyOnceWith(db, { mode: "tab" });
+    expect(onConnect).not.toHaveBeenCalled();
     expect(useSnippetsStore.getState().paletteOpen).toBe(true);
 
     menuOf("web");

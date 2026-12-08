@@ -65,7 +65,6 @@ export function ScriptsView() {
   }, [fetchScripts]);
   // A host asked for from a connection's menu stays picked while scripts are looked through.
   const hostAsked = useScriptsStore((s) => s.hostAsked);
-  useEffect(() => () => useScriptsStore.setState({ hostAsked: null }), []);
 
   const [selectedId, setSelectedId] = useState<string | null>(run?.scriptId ?? null);
   const selected = scripts.find((s) => s.id === selectedId) ?? scripts[0] ?? null;

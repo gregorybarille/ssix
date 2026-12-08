@@ -228,7 +228,9 @@ export const useDialogsStore = create<DialogsState>((set, get) => ({
         connFormOpen: true,
         connFormFrom: from ?? null,
         connFormOpening: s.connFormOpening + 1,
-        deleteCredAfterEdit: null,
+        // Edit pressed again on the connection being edited changes nothing.
+        deleteCredAfterEdit:
+          s.connFormOpen && s.editingConn?.id === conn.id ? s.deleteCredAfterEdit : null,
       })),
     ),
   editConnectionThenDeleteCredential: (conn, cred) => {
@@ -266,13 +268,21 @@ export const useDialogsStore = create<DialogsState>((set, get) => ({
       cloningConn: null,
       connFormFrom: null,
       deleteCredAfterEdit: null,
-      // The credential this edit was for: its delete question again, after a save too.
-      ...(askAgain ? { confirmDeleteCred: askAgain } : {}),
     });
+    if (askAgain) {
+      // The credential this edit was for: its delete question again, after a save
+      // too. Once what closed the form is done: a change of view closes it first,
+      // and the question does not follow the user to the view they picked.
+      queueMicrotask(() => {
+        if (get().connFormOpen || useViewStore.getState().view !== "connections") return;
+        set({ confirmDeleteCred: askAgain });
+        useViewStore.setState({ view: "credentials" });
+      });
+      return;
+    }
     // Straight to it: the form is closing, so its leave guard has nothing to ask.
     // A view the user picked meanwhile is set after this, and wins.
-    const back = askAgain ? "credentials" : from;
-    if (back) useViewStore.setState({ view: back });
+    if (from) useViewStore.setState({ view: from });
   },
 
   openNewCredential: () =>
