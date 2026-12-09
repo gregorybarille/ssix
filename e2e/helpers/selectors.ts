@@ -592,8 +592,12 @@ export const sel = {
   /** The arrow beside it, and the open tabs it lists. */
   broadcastPick: '[data-testid="broadcast-pick"]',
   broadcastPickTab: (name: string) => `[data-testid="broadcast-pick-tab"][data-name="${name}"]`,
+  /** Heads the list while no group is ticked yet: a broadcast takes two panes. */
+  broadcastPickHint: '[data-testid="broadcast-pick-hint"]',
   broadcastPickAll: '[data-testid="broadcast-pick-all"]',
   broadcastPickNone: '[data-testid="broadcast-pick-none"]',
+  /** In the same list, on a tab outside the groups that are on: a group beside them, this tab ticked. */
+  broadcastPickAnother: '[data-testid="broadcast-pick-another"]',
   /** In the same list: pick saved connections to open as a new group. */
   broadcastPickSaved: '[data-testid="broadcast-pick-saved"]',
   /** In the same list, while the tab on screen is in a group: open saved connections into it. */

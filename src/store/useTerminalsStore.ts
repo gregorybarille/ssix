@@ -12,7 +12,10 @@ import {
   registerOutputSink,
 } from "@/lib/terminalOutput";
 import {
+  broadcastAsks,
+  broadcastStart,
   broadcastTarget,
+  endLoneGroups,
   layoutOf,
   MAX_PANES,
   removePane,
@@ -88,15 +91,16 @@ interface TerminalsState {
   cancelReconnect: (sessionId: string) => Promise<void>;
 
   /**
-   * Put a tab in a broadcast group, or take it out. `group`: the one to join, or
-   * to leave when the tab is in it; without it, the tab leaves its own, or joins
-   * the one `broadcastTarget` names: where it was last, else the first there is.
+   * Take a tab out of its broadcast group, or put it in the one `broadcastTarget`
+   * names; when that group is not on, start it where `broadcastStart` says.
+   * Nothing where the button asks instead (`broadcastAsks`).
    */
-  toggleBroadcast: (tabId: string, group?: number) => void;
+  toggleBroadcast: (tabId: string) => void;
   /**
    * Make a broadcast group exactly these tabs. Without `group` it is the only
    * group: every other tab is out, and an empty list ends broadcast. With it, the
-   * other groups stay as they are, less the tabs that moved to this one.
+   * other groups stay as they are, less the tabs that moved to this one. A group
+   * of one pane is none (`endLoneGroups`): it does not start, and one left so ends.
    */
   setBroadcast: (tabIds: string[], group?: number) => void;
 
@@ -153,18 +157,20 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
     const focused = activeTab.panes.some((p) => p.sessionId === activeTab.focusedPaneId);
     const target = focused ? activeTab.focusedPaneId! : activeTab.panes[activeTab.panes.length - 1].sessionId;
     set((state) => ({
-      tabs: state.tabs.map((t) =>
-        t.id === activeTabId
-          ? {
-              ...t,
-              layout: splitPane(layoutOf(t), target, session.sessionId, direction),
-              panes: [...t.panes, session],
-              // Out of the broadcast group, so the new pane does not join it unseen.
-              broadcast: undefined,
-              broadcastWas: t.broadcast ?? t.broadcastWas,
-              broadcastSkipped: undefined,
-            }
-          : t,
+      tabs: endLoneGroups(
+        state.tabs.map((t) =>
+          t.id === activeTabId
+            ? {
+                ...t,
+                layout: splitPane(layoutOf(t), target, session.sessionId, direction),
+                panes: [...t.panes, session],
+                // Out of the broadcast group, so the new pane does not join it unseen.
+                broadcast: undefined,
+                broadcastWas: t.broadcast ?? t.broadcastWas,
+                broadcastSkipped: undefined,
+              }
+            : t,
+        ),
       ),
     }));
   };
@@ -207,7 +213,7 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
   /** Take a pane out of its tab, and the tab out when it was its last pane. */
   const dropPane = (sessionId: string, tabClosed: string | null, activeTabId: string | null) => {
     set((state) => {
-      const next = state.tabs
+      const left = state.tabs
         .map((t) => {
           const remainingPanes = t.panes.filter((p) => p.sessionId !== sessionId);
           if (remainingPanes.length === 0) return null;
@@ -226,6 +232,7 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
           } as TerminalTab;
         })
         .filter((t): t is TerminalTab => t !== null);
+      const next = endLoneGroups(left);
 
       let nextActive = state.activeTabId;
       if (tabClosed && activeTabId === tabClosed) {
@@ -385,34 +392,35 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
       }
     },
 
-    toggleBroadcast: (tabId, group) => {
+    toggleBroadcast: (tabId) => {
       const { tabs, setBroadcast } = get();
       const tab = tabs.find((t) => t.id === tabId);
-      if (!tab) return;
-      const target = group ?? broadcastTarget(tabs, tab);
-      const members = tabs.filter((t) => (t.id === tabId ? t.broadcast !== target : t.broadcast === target));
-      setBroadcast(
-        members.map((t) => t.id),
-        target,
-      );
+      if (!tab || broadcastAsks(tabs, tab)) return;
+      const target = broadcastTarget(tabs, tab);
+      const others = tabs.filter((t) => t.id !== tabId && t.broadcast === target).map((t) => t.id);
+      if (tab.broadcast) setBroadcast(others, target);
+      // Its group is not on: it starts where two panes are, never in one alone.
+      else setBroadcast(others.length > 0 ? [...others, tabId] : broadcastStart(tabs, tab), target);
     },
 
     // A change of the groups forgets every note of a skipped paste: it was about the old ones.
     setBroadcast: (tabIds, group) => {
       set((state) => ({
-        tabs: state.tabs.map((t) => {
-          const kept = group === undefined || t.broadcast === group ? undefined : t.broadcast;
-          const broadcast = tabIds.includes(t.id) ? (group ?? 1) : kept;
-          return broadcast === t.broadcast && !t.broadcastSkipped
-            ? t
-            : {
-                ...t,
-                broadcast,
-                // Where its button puts it back.
-                broadcastWas: broadcast ? undefined : (t.broadcast ?? t.broadcastWas),
-                broadcastSkipped: undefined,
-              };
-        }),
+        tabs: endLoneGroups(
+          state.tabs.map((t) => {
+            const kept = group === undefined || t.broadcast === group ? undefined : t.broadcast;
+            const broadcast = tabIds.includes(t.id) ? (group ?? 1) : kept;
+            return broadcast === t.broadcast && !t.broadcastSkipped
+              ? t
+              : {
+                  ...t,
+                  broadcast,
+                  // Where its button puts it back.
+                  broadcastWas: broadcast ? undefined : (t.broadcast ?? t.broadcastWas),
+                  broadcastSkipped: undefined,
+                };
+          }),
+        ),
       }));
     },
 
@@ -525,7 +533,7 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
       tab.panes.forEach(markIfStillConnecting);
       for (const pane of tab.panes) useAuthPromptStore.getState().cancel(pane.sessionId);
       set((state) => {
-        const remaining = state.tabs.filter((t) => t.id !== tabId);
+        const remaining = endLoneGroups(state.tabs.filter((t) => t.id !== tabId));
         let nextActive = state.activeTabId;
         if (activeTabId === tabId) {
           if (remaining.length > 0) {

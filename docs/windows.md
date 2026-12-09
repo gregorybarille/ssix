@@ -102,8 +102,8 @@ Spec `29-windows` covers both; both are built.
   the main one), and the panes that stay share its room. Only that pane has to
   show a live shell; the others may be connecting or failed. While a pane is on
   its way, nothing else of its tab moves. Broadcast follows the rule of a
-  closed pane: the moved pane arrives outside any group, and a tab left with
-  one pane leaves its group.
+  closed pane: the moved pane arrives outside any group, a tab left with
+  one pane leaves its group, and a group left with one pane ends.
 - A detached window has the title bar and the terminal tabs, with no sidebar,
   no Settings and no **+** menu: it opens no connections. Its tab menu has no
   **Browse files** (the Files view is in the main window), and **Edit** on a

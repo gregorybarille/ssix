@@ -140,23 +140,48 @@ split tabs included. Nothing is in a group at first. Each window has its own
 groups: a [detached window](windows.md)'s tabs neither send to nor receive from
 the main window's.
 
+**A group is two panes at least**: one pane alone is no broadcast. A group that
+would hold one pane does not start, and a group left with one ends, the pane
+left being outside like any other: when its other tab is closed, taken out,
+split, or moved to another window.
+
 **There can be several groups at once**, numbered from 1: what is typed in a
 tab of one group reaches that group only, and a tab is in one group at most.
 Most of the time there is one, and nothing below shows a number. With two or
 more, the button and the arrow's list are about **one group: that of the tab on
 screen**. For a tab in none it is the group that tab left last, so that off and
-on again is a pause, or the lowest-numbered one when it was in none or its group
-has ended; the button then reads **Broadcast in group 1**. The list stays about
-the group it opened on, whatever is ticked in it.
+on again is a pause while the tabs left keep two panes between them (when they
+do not, the group ends). Else it is the lowest-numbered group that is on; the
+button then reads **Broadcast in group 1**. With no group on, it is the group
+the tab left last, which the button starts again. The list stays about the group
+it opened on, whatever is ticked in it.
+
+**A press never puts a tab in a group other than the one it was last in**, so
+that off and on again cannot land its typing in another group: the button opens
+its list instead, about the group that is on, with this tab to tick, or to
+start its own group again beside it (below). A tab that was in no group yet
+joins at one press.
 
 - **Broadcast** in the tab bar puts the tab on screen in that group, or takes it
-  out of its own. It shows while there is another pane anywhere to reach, and
-  always while the tab is in a group, so it can be turned off.
+  out of its own. With no group on, it starts one where the second pane is
+  plain: between the panes of the tab when it is split, between the two tabs
+  when two are open. With more tabs open it starts nothing: it opens the arrow's
+  list with this tab ticked, for you to tick the others. It shows while there is
+  another pane anywhere to reach.
 - The **arrow beside it** lists the open tabs, each under the name its tab has,
   the one on screen marked. Tick the tabs that make the group; the list stays
-  open meanwhile. With several groups the list is headed by its group's number,
-  a tab of another group says which, and ticking it moves it over. **All tabs**
-  puts every tab in this group, and **No tab** ends this group only.
+  open meanwhile. The group starts once two panes are ticked (two tabs, or one
+  split tab): until then the list is headed **Tick the tabs: two panes or
+  more**, and a single tick waits there, changing nothing (a tab of another
+  group goes on in it), and is forgotten when the list closes. Unticked down to
+  one pane, the group ends, and the tab left stays ticked in the list, waiting.
+  With several groups the list is headed by its group's number, a tab of another
+  group says which, and ticking it moves it over once the group is on. **All
+  tabs** puts every tab in this group, and **No tab** ends this group only.
+  **Start another group with this tab**, there while a group is on and the tab
+  on screen is in none, turns the list to a group beside those: the one that tab
+  was last in when it has ended, else a new one, this tab ticked and the others
+  to tick. A split tab starts that group at once, between its own panes.
 - **New broadcast group…** in the tab bar's **+** menu, and **New group from
   saved connections…** at the end of the arrow's list, open the connection
   picker with a box to tick on each row (a click or `Enter` ticks; port forwards
@@ -173,13 +198,16 @@ the group it opened on, whatever is ticked in it.
 - A tab's right-click menu has **Broadcast in this tab** (or **Stop broadcasting
   in this tab**), **Broadcast in all tabs**, **Broadcast in tabs tagged** each tag
   of that tab's connections, and **Stop broadcast in every tab**, which ends
-  every group. **Broadcast in this tab** joins the group the button would, and
-  names it when there are several. All
+  every group. **Broadcast in this tab** does what the button would, and names
+  the group when there are several; it is greyed out where the button would open
+  its list instead. All
   tabs makes one group of every tab. A tag makes a group of exactly its tabs:
   the group of the tab clicked when it is in one, else a new group, and the
   other groups stay, less the tabs that moved. A tag picks a tab only when every
   pane in it carries the tag, so a split tab with an untagged pane stays out. A
-  tag is matched ignoring case, on the connection as it is saved now.
+  tag is matched ignoring case, on the connection as it is saved now. An item
+  that would broadcast in one pane alone is greyed out: a tag whose tabs hold
+  one pane between them, all tabs with a single pane open.
 
 **Which tabs are in a group shows** on each of them: a red frame around its
 panes, a red icon on its tab, and "broadcasting input" in its name for a screen
@@ -189,9 +217,9 @@ many panes of that whole group are receiving, as in **Typing in 3 of 4 panes**.
 Hovering or focusing it explains it. With two or more groups, the group's
 number stands beside the icon on each tab and in its name ("broadcasting input,
 group 2"), and the button reads **Group 2: 3 of 4 panes**. A group
-keeps its number while it has a tab (**Broadcast in all tabs** makes them group
-1); a new group takes the lowest number that no group has and no tab was last
-in.
+keeps its number while it is on (**Broadcast in all tabs** makes them group
+1), and gets it back when a tab that was in it starts it again; any other new
+group takes the lowest number that no group has and no tab was last in.
 
 **Which panes receive:** those showing a live shell. A pane that is connecting,
 answering a login prompt, reconnecting, stopped, failed, or whose shell ended
@@ -201,7 +229,7 @@ back receives only what is typed from then on: nothing is queued for it.
 **A new pane never joins.** Splitting a tab takes it out of its group, and so
 does a split tab left with one pane (the other closed, or moved to another
 window), so you put it back knowing what it reaches.
-The other tabs of the group stay in it.
+The other tabs of the group stay in it, unless one pane is all that is left of it.
 A new tab starts outside the group.
 
 **What is mirrored:** keys and pastes, a paste [cleaned](#copy-and-paste) first.

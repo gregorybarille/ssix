@@ -5,8 +5,11 @@
  *   • then to every tab;
  *   • the button takes one tab out, and the menu stops it everywhere;
  *   • the list beside the button ticks the tabs of the group;
+ *   • with three tabs and no group, the button lists the tabs to tick rather
+ *     than turn on in one pane alone;
  *   • saved connections open as a second group beside the first, and one more
- *     opens into the group of the tab on screen: neither group reaches the other.
+ *     opens into the group of the tab on screen: neither group reaches the other;
+ *   • a group of two ends when one of them is taken out.
  *
  * Three tabs: server-a and server-b tagged `web26`, and server-a untagged.
  * Commands print `<tag>-42` from `$((40+2))`, so the echo of the typed line can
@@ -183,11 +186,16 @@ describe("Typing into many tabs", () => {
   });
 
   it("opens saved connections as a group beside the one before, then adds one more to it", async () => {
-    // A group before, of two tabs, to see it go on by itself.
+    // A group before, of two tabs, to see it go on by itself. Three tabs and no group:
+    // the button asks which, this tab ticked, and broadcasts nothing until a second is.
     await click(sel.terminalTabByName(OTHER));
     await click(sel.broadcastToggle);
-    await click(sel.terminalTabByName(TAGGED_A));
-    await click(sel.broadcastToggle);
+    await (await browser.$(sel.broadcastPickHint)).waitForExist({ timeout: 10_000 });
+    expect(await (await browser.$(sel.broadcastPickTab(OTHER))).getAttribute("aria-checked")).toBe("true");
+    expect(await broadcasting(OTHER)).toBe(false);
+    await click(sel.broadcastPickTab(TAGGED_A));
+    await browser.keys(["Escape"]);
+    await (await browser.$(sel.broadcastPickTab(OTHER))).waitForExist({ reverse: true, timeout: 10_000 });
     expect(await broadcasting(OTHER)).toBe(true);
     expect(await broadcasting(TAGGED_A)).toBe(true);
     const before = await sessionIdList();
@@ -287,5 +295,45 @@ describe("Typing into many tabs", () => {
     for (const name of [TAGGED_A, TAGGED_B, OTHER]) {
       expect(await textOf(sessions[name])).not.toContain("MORE-");
     }
+
+    // One of the first group's two tabs out: one pane alone is no broadcast, so the other is out too.
+    // Counted, not named: two tabs carry OTHER's name by now. Five were broadcasting, the second group's three stay.
+    const broadcastingTabs = () =>
+      browser.execute(
+        () =>
+          [...document.querySelectorAll('[role="tab"]')].filter((tab) =>
+            (tab.getAttribute("aria-label") ?? "").includes("broadcasting input"),
+          ).length,
+      );
+    expect(await broadcastingTabs()).toBe(5);
+    await showTab(sel.broadcastToggle);
+    await browser.waitUntil(async () => (await broadcastingTabs()) === 3, {
+      timeout: 10_000,
+      timeoutMsg: "The group of two did not end when one of its tabs was taken out",
+    });
+    expect(await textOf(sessions[TAGGED_A])).toContain("FIRST-42");
+
+    // Pressed again, the tab is not put in the second group, whose tabs it never typed in:
+    // the list opens, for it to be ticked, or to start its own group again beside that one.
+    await showTab(sel.broadcastToggle);
+    await (await browser.$(sel.broadcastPickAnother)).waitForExist({ timeout: 10_000 });
+    expect(await broadcastingTabs()).toBe(3);
+    await click(sel.broadcastPickAnother);
+    await (await browser.$(sel.broadcastPickHint)).waitForExist({ timeout: 10_000 });
+    // Two tabs carry this name too: the first is the one that was in the first group.
+    const firstNamedBroadcasts = (name: string) =>
+      browser.execute(
+        (target: string) =>
+          (document.querySelector(target)?.getAttribute("aria-label") ?? "").includes("broadcasting input"),
+        sel.terminalTabByName(name),
+      );
+    expect(await firstNamedBroadcasts(TAGGED_A)).toBe(false);
+    await showTab(sel.broadcastPickTab(TAGGED_A));
+    await browser.waitUntil(async () => (await broadcastingTabs()) === 5 && (await firstNamedBroadcasts(TAGGED_A)), {
+      timeout: 10_000,
+      timeoutMsg: "The first group did not start again beside the second",
+    });
+    await browser.keys(["Escape"]);
+    await (await browser.$(sel.broadcastPickNone)).waitForExist({ reverse: true, timeout: 10_000 });
   });
 });

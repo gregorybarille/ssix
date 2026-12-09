@@ -35,9 +35,11 @@ import { browseFiles } from "@/store/useSftpStore";
 import { tabMovable } from "@/lib/windowMove";
 import { Group, Panel, Separator as PanelSeparator } from "react-resizable-panels";
 import {
+  broadcastAsks,
   broadcastGroups,
   broadcastTarget,
   freeBroadcastGroup,
+  panesIn,
   layoutOf,
   MAX_PANES,
   paneIds,
@@ -517,28 +519,34 @@ export function TerminalTabs({
           ? "Stop broadcasting in this tab"
           : `Broadcast in this tab${severalGroups ? `, group ${broadcastTarget(tabs, tab)}` : ""}`,
         icon,
+        // Where the button opens its list to ask which tabs, the menu has nothing to ask with.
+        disabled: broadcastAsks(tabs, tab),
         onClick: () => toggleBroadcast(tab.id),
         testId: "terminal-tab-broadcast",
       },
       {
         label: "Broadcast in all tabs",
         icon,
-        disabled: tabs.every((t) => t.broadcast && t.broadcast === tabs[0].broadcast),
+        disabled: panesIn(tabs) < 2 || tabs.every((t) => t.broadcast && t.broadcast === tabs[0].broadcast),
         onClick: () => setBroadcast(tabs.map((t) => t.id)),
         testId: "terminal-tab-broadcast-all",
       },
       ...[...tags].map(([key, tag]) => {
         // Every pane must carry it: a split tab with an untagged pane would send there too.
-        const tagged = tabs
-          .filter((t) => t.panes.every((pane) => tagsOf(pane).some((x) => x.toLowerCase() === key)))
-          .map((t) => t.id);
+        const tagged = tabs.filter((t) =>
+          t.panes.every((pane) => tagsOf(pane).some((x) => x.toLowerCase() === key)),
+        );
         return {
           label: `Broadcast in tabs tagged ${tag}`,
           icon,
-          // No tab picked would quietly stop broadcast everywhere.
-          disabled: tagged.length === 0,
+          // One pane is no broadcast, and picking it would quietly end the tab's group.
+          disabled: panesIn(tagged) < 2,
           // The tab's own group becomes those tabs, or a new one does: the other groups stay.
-          onClick: () => setBroadcast(tagged, tab.broadcast ?? freeBroadcastGroup(tabs)),
+          onClick: () =>
+            setBroadcast(
+              tagged.map((t) => t.id),
+              tab.broadcast ?? freeBroadcastGroup(tabs),
+            ),
           testId: "terminal-tab-broadcast-tag",
         };
       }),

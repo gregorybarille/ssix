@@ -254,7 +254,14 @@ describe("connectAsBroadcastGroup", () => {
     useTerminalsStore.setState({
       connect,
       tabs: [
-        { id: "old-1", panes: [{ sessionId: "o1", connectionName: "o1" }], broadcast: 1 },
+        {
+          id: "old-1",
+          panes: [
+            { sessionId: "o1", connectionName: "o1" },
+            { sessionId: "o1b", connectionName: "o1b" },
+          ],
+          broadcast: 1,
+        },
         { id: "old-2", panes: [{ sessionId: "o2", connectionName: "o2" }] },
       ],
     });
