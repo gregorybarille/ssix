@@ -2140,8 +2140,9 @@ describe("a server's files alone", () => {
     expect(screen.queryByTestId("files-pane-local")).toBeNull();
     // Shown from the Remote pane's own header, hidden from the Local pane's: no header button.
     expect(within(screen.getByTestId("files-pane-remote")).getByTestId("files-show-local")).toHaveAccessibleName(
-      "Show this computer's pane",
+      "Show the Local pane",
     );
+    expect(screen.getByTestId("files-show-local")).toHaveTextContent("Local");
     expect(screen.queryByTestId("files-hide-local")).toBeNull();
     fireEvent.click(screen.getByTestId("files-show-local"));
     expect(screen.getByTestId("files-pane-local")).toBeInTheDocument();

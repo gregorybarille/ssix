@@ -26,12 +26,12 @@ import {
   FolderSymlink,
   KeyRound,
   Link,
-  PanelLeftClose,
-  PanelLeftOpen,
+  Laptop,
   Pencil,
   RefreshCw,
   SquarePen,
   Trash2,
+  X,
   type LucideIcon,
 } from "lucide-react";
 import { Button } from "../ui/button";
@@ -801,18 +801,24 @@ export function FilePane({ side, title, subtitle, placeholder, alone = false }: 
           {side === "local" && (
             <ToolButton
               label="Hide this computer's pane"
-              icon={PanelLeftClose}
+              icon={X}
               testId="files-hide-local"
               onClick={() => setLocalShown(false)}
             />
           )}
           {alone && (
-            <ToolButton
-              label="Show this computer's pane"
-              icon={PanelLeftOpen}
-              testId="files-show-local"
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 shrink-0 gap-1 text-xs"
+              aria-label="Show the Local pane"
+              title="Show this computer's pane"
               onClick={() => setLocalShown(true)}
-            />
+              data-testid="files-show-local"
+            >
+              <Laptop className="h-3.5 w-3.5" aria-hidden="true" />
+              Local
+            </Button>
           )}
           <ToolButton
             label="Refresh"

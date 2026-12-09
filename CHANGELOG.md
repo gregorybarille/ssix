@@ -135,8 +135,8 @@ every commit since the release before it.
   your own editor. Text files up to 1 MiB; others offer your editor.
 - **Files: the panes take the room you give them.** Drag the gap between Local
   and Remote (or use the arrow keys on it) to widen one. The header's
-  **Local** button is gone: the Local pane hides from its own header, and the
-  Remote pane, alone, shows it again from its header. The Modified and mode
+  **Local** button is gone: the Local pane hides with the ✕ in its own header,
+  and the Remote pane, alone, shows it again with **Local** in its header. The Modified and mode
   columns now show by the pane's width, not the window's.
 - **Files: Rename and Permissions change the row in place.** The name, or
   the mode, becomes a field in the row itself instead of a side panel: Enter
@@ -163,7 +163,7 @@ every commit since the release before it.
 - **Browse files shows the server alone.** Opened from a connection or a
   terminal tab, the Files view shows only the server's pane, with **Download
   to…** and **Upload files here…** (or a folder) in its menus and toolbar, which
-  ask where on this computer. The button beside the Remote pane's Refresh brings
+  ask where on this computer. **Local** in the Remote pane's header brings
   both panes back; from the sidebar both show as before.
 
 - **Settings has tabs.** Its options are grouped in tabs down the left side
