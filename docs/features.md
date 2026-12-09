@@ -51,8 +51,9 @@ closed, so nothing typed there is lost.
 
 **Test**, between Cancel and the button that saves, signs in with what the form holds and disconnects at
 once, without saving. It runs the form's checks first (except the name,
-which a test does not need) and then reports "Connected in 0.4 s" or the
-server's refusal under the fields; a changed host key offers **Trust new host
+which a test does not need) and then reports, in a box just above the
+buttons, green "Test passed: connected in 0.4 s" or the server's refusal in
+red; the box stays until a field changes; a changed host key offers **Trust new host
 key** as a failed connect does. What it signs in to:
 
 - Direct: the host, with the credential or the Password / SSH Key tab.

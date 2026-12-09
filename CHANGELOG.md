@@ -109,7 +109,8 @@ every commit since the release before it.
   always shown.
 - **Test in the connection form**, between Cancel and the button that saves.
   It signs in with what the form holds,
-  before saving, and disconnects: "Connected in 0.4 s" or why not. A forward
+  before saving, and disconnects: "Test passed: connected in 0.4 s" or why
+  not, in a green or red box just above the buttons. A forward
   tests its SSH server; a server that asks keyboard-interactive questions
   cannot be tested.
 - **New credential… in the connection form's credential picker.** It opens

@@ -69,7 +69,7 @@ import { hostError, trimLikeRust } from "@/lib/host";
 import { nameError, proxyCommandError } from "@/lib/formRules";
 import { parsePort } from "@/lib/port";
 import { detectPlatform, TMUX_LOGIN_COMMAND, WSL_PROXY_COMMAND } from "@/lib/platform";
-import { UploadCloud } from "lucide-react";
+import { CheckCircle2, UploadCloud, XCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { submitWithoutReset } from "@/lib/formSubmit";
 import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
@@ -1656,22 +1656,33 @@ export function ConnectionForm({
           {visibleError}
         </p>
       )}
+      {/* A box in the colour of the outcome, beside the buttons: a grey line there went unseen. */}
       {(testState.error || testState.elapsedMs !== undefined) && (
-        <p
+        <div
           role={testState.error ? "alert" : "status"}
           className={cn(
-            "px-6 pt-3 text-sm",
-            testState.error ? "text-destructive" : "text-muted-foreground",
+            "mx-6 mt-3 flex shrink-0 items-start gap-2 rounded-md px-3 py-2 text-sm",
+            // green-600 on its tint is under 4.5:1 in both themes.
+            testState.error
+              ? "bg-destructive/10 text-destructive"
+              : "bg-green-500/10 text-green-700 dark:text-green-400",
           )}
           data-testid="connection-form-test-result"
           data-outcome={testState.error ? "error" : "ok"}
         >
           {testState.error ? (
-            <ConnectError error={testState.error} testId="connection-form-trust-host-key" />
+            <XCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           ) : (
-            `Connected in ${((testState.elapsedMs ?? 0) / 1000).toFixed(1)} s, then disconnected.`
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           )}
-        </p>
+          <div className="min-w-0 break-words">
+            {testState.error ? (
+              <ConnectError error={testState.error} testId="connection-form-trust-host-key" />
+            ) : (
+              `Test passed: connected in ${((testState.elapsedMs ?? 0) / 1000).toFixed(1)} s, then disconnected.`
+            )}
+          </div>
+        </div>
       )}
       <DialogFooter className="px-6 py-3 border-t bg-background shrink-0">
         <Button
