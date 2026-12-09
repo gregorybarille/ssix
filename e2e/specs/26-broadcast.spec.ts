@@ -73,8 +73,8 @@ async function menuOf(name: string, item: string): Promise<void> {
 }
 
 /**
- * A tab's own click, without a pointer. With many tabs the bar scrolls, and in
- * this webview its scrollbar lies over the lower half of what is in the bar.
+ * An element's own click, without a pointer: for the first of two tabs or rows
+ * of one name, and for a tab that the scrolling bar holds out of view.
  */
 const showTab = (selector: string): Promise<void> =>
   browser.execute((target: string) => document.querySelector<HTMLElement>(target)?.click(), selector);
@@ -250,13 +250,19 @@ describe("Typing into many tabs", () => {
       expect(await textOf(sessions[name])).not.toContain("GROUP-");
     }
 
-    // One more saved connection, opened into the group of the tab on screen.
-    // By keyboard: five tabs make the bar scroll (see `showTab`).
-    await browser.execute(
-      (target: string) => document.querySelector<HTMLElement>(target)?.focus(),
-      sel.broadcastPick,
-    );
-    await browser.keys(["Enter"]);
+    // One more saved connection, opened into the group of the tab on screen. Five tabs
+    // make the bar scroll: its scrollbar is under what is in the bar, not over it, so the
+    // lower half of a button there is still the button, and takes a pointer.
+    const hit = await browser.execute((target: string) => {
+      const button = document.querySelector<HTMLElement>(target);
+      const bar = button?.closest<HTMLElement>('[role="tablist"]');
+      if (!button || !bar) return null;
+      const box = button.getBoundingClientRect();
+      const under = document.elementFromPoint(box.left + box.width / 2, box.bottom - 2);
+      return { scrolls: bar.scrollWidth > bar.clientWidth, onButton: !!under && button.contains(under) };
+    }, sel.broadcastPick);
+    expect(hit).toEqual({ scrolls: true, onButton: true });
+    await click(sel.broadcastPick);
     await click(sel.broadcastAddSaved);
     const add = await browser.$(sel.connectPickerOpenGroup);
     await add.waitForExist({ timeout: 10_000 });
@@ -306,7 +312,7 @@ describe("Typing into many tabs", () => {
           ).length,
       );
     expect(await broadcastingTabs()).toBe(5);
-    await showTab(sel.broadcastToggle);
+    await click(sel.broadcastToggle);
     await browser.waitUntil(async () => (await broadcastingTabs()) === 3, {
       timeout: 10_000,
       timeoutMsg: "The group of two did not end when one of its tabs was taken out",
@@ -315,7 +321,7 @@ describe("Typing into many tabs", () => {
 
     // Pressed again, the tab is not put in the second group, whose tabs it never typed in:
     // the list opens, for it to be ticked, or to start its own group again beside that one.
-    await showTab(sel.broadcastToggle);
+    await click(sel.broadcastToggle);
     await (await browser.$(sel.broadcastPickAnother)).waitForExist({ timeout: 10_000 });
     expect(await broadcastingTabs()).toBe(3);
     await click(sel.broadcastPickAnother);
