@@ -4,7 +4,7 @@
  *
  * - ssix.svg is the icon, full bleed: Windows, Linux, Android and iOS.
  * - ssix-small.svg replaces it at 16-32 px (icon.ico's small sizes and
- *   32x32.png), where the sketched wings blur.
+ *   32x32.png), with heavier strokes that stay sharp in a few pixels.
  * - macOS gets ssix.svg on Apple's grid (an 824 px body centred in the
  *   1024 px canvas), so it is the size of every other Dock icon.
  */
