@@ -1507,6 +1507,64 @@ fn live_sftp_a_failed_download_goes_on_from_where_it_stopped() {
     });
 }
 
+/// A copy cut while replacing a file, retried after that file was removed, ends
+/// with the source's mode, not the private mode or the old file's it was staged with.
+#[cfg(unix)]
+#[test]
+#[ignore]
+fn live_sftp_a_resumed_copy_whose_target_went_takes_the_source_mode() {
+    use std::os::unix::fs::PermissionsExt;
+    with_connection(|id| {
+        // Up: staged 0600 to replace big.bin, which is gone by the retry.
+        let dir = RemoteDir::new(id);
+        let local = TempDir::new("live-resume-mode-up");
+        let source = local.0.join("big.bin");
+        patterned(&source, 24 * 1024 * 1024);
+        fs::set_permissions(&source, fs::Permissions::from_mode(0o755)).unwrap();
+        sh(
+            id,
+            &format!("echo -n old > {0} && chmod 644 {0}", dir.child("big.bin")),
+        );
+        let up = || TransferInput {
+            connection_id: id.to_string(),
+            direction: TransferDirection::Upload,
+            source: source.to_str().unwrap().to_string(),
+            target_dir: dir.path.clone(),
+            on_conflict: OnConflict::Replace,
+        };
+        let last = cut_after_a_megabyte(id, up());
+        assert!(matches!(last, TransferEvent::Failed { .. }), "{:?}", last);
+        the_part_file(&remote_names(id, &dir.path));
+        sh(id, &format!("rm {}", dir.child("big.bin")));
+        assert_done(transfer(up()));
+        assert_eq!(
+            sh(id, &format!("stat -c %a {}", dir.child("big.bin"))).trim(),
+            "755"
+        );
+
+        // Down: staged with the old local file's 0600, which is gone by the retry.
+        let down = TempDir::new("live-resume-mode-down");
+        let target = down.0.join("big.bin");
+        fs::write(&target, "old").unwrap();
+        fs::set_permissions(&target, fs::Permissions::from_mode(0o600)).unwrap();
+        let get = || TransferInput {
+            connection_id: id.to_string(),
+            direction: TransferDirection::Download,
+            source: dir.child("big.bin"),
+            target_dir: down.0.to_str().unwrap().to_string(),
+            on_conflict: OnConflict::Replace,
+        };
+        let last = cut_after_a_megabyte(id, get());
+        assert!(matches!(last, TransferEvent::Failed { .. }), "{:?}", last);
+        fs::remove_file(&target).unwrap();
+        assert_done(transfer(get()));
+        assert_eq!(
+            fs::metadata(&target).unwrap().permissions().mode() & 0o777,
+            0o755
+        );
+    });
+}
+
 #[test]
 #[ignore]
 fn live_sftp_keeps_both_or_adds_only_what_is_missing() {

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type SyntheticEvent } from "react";
 import { Input } from "../ui/input";
 import { errorMessage } from "@/lib/errors";
-import { requireMode, requireName } from "@/lib/fileNames";
+import { requireFree, requireMode, requireName } from "@/lib/fileNames";
 import { formatModeOctal, formatModeSymbolic, parseMode } from "@/lib/sftp";
 import { useSftpStore, type PaneSide } from "@/store/useSftpStore";
 import type { FileEntry } from "@/types";
@@ -72,7 +72,10 @@ export function RowField({ kind, side, entry }: { kind: RowFieldKind; side: Pane
       setBusy(true);
       if (kind === "rename") {
         // Unchanged: nothing to do, and a rename onto itself could fail.
-        if (value !== entry.name) await rename(side, entry, requireName(value, side));
+        if (value !== entry.name) {
+          const name = requireFree(requireName(value, side), useSftpStore.getState()[side].entries);
+          await rename(side, entry, name);
+        }
       } else {
         await chmod(side, entry, requireMode(value));
       }
@@ -118,7 +121,8 @@ export function RowField({ kind, side, entry }: { kind: RowFieldKind; side: Pane
           // Not `disabled`: a disabled field loses the focus, and could not take it back after a refusal.
           readOnly={busy}
           aria-busy={busy || undefined}
-          aria-required={kind === "rename" ? true : undefined}
+          // Neither a name nor a mode can be left empty.
+          aria-required="true"
           aria-label={kind === "rename" ? `New name for ${entry.name}` : `Mode of ${entry.name}, in octal`}
           aria-invalid={error ? true : undefined}
           aria-describedby={[error && errorId, kind === "chmod" && previewId].filter(Boolean).join(" ") || undefined}

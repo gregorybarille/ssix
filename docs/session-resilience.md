@@ -25,9 +25,9 @@ build) goes back to its default when SSIX loads it, as does any other setting a
 save would refuse, so it never blocks saving an unrelated one such as the theme.
 
 A connection's keepalive field takes whole seconds from 0 to 3600. Anything
-else stays as typed, with "Enter whole seconds from 0 to 3600" under it, and the
-connection is not saved until it is fixed. Emptied, the connection follows the
-app setting.
+else stays as typed, with "Enter whole seconds from 0 to 3600" under it (letters:
+"Enter a number, or leave it empty"), and the connection is not saved until it is
+fixed. Emptied, the connection follows the app setting.
 
 ## Keepalive
 

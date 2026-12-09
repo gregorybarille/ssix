@@ -455,9 +455,11 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
       const { tabs, activeTabId } = get();
       useAuthPromptStore.getState().cancel(sessionId);
       let tabClosed: string | null = null;
+      let found = false;
       for (const tab of tabs) {
         const pane = tab.panes.find((p) => p.sessionId === sessionId);
         if (pane) {
+          found = true;
           markIfStillConnecting(pane);
           if (tab.panes.length === 1) {
             tabClosed = tab.id;
@@ -465,6 +467,8 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
           break;
         }
       }
+      // Gone from this window already (moved to another one, as closeTab knows): not ours to end.
+      if (!found) return;
       // Remove the pane immediately; the backend teardown runs after.
       dropPane(sessionId, tabClosed, activeTabId);
       try {

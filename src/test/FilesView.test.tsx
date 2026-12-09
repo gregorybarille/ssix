@@ -1042,6 +1042,29 @@ describe("changing files", () => {
     await waitFor(() => expect(screen.queryByTestId("files-name-dialog")).not.toBeInTheDocument());
   });
 
+  it("refuses, under the field, a name the folder already has", async () => {
+    await show();
+    fireEvent.click(screen.getByTestId("files-mkdir-remote"));
+    fireEvent.change(await screen.findByTestId("files-name-input"), { target: { value: "site" } });
+    fireEvent.click(screen.getByTestId("files-name-submit"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("site already exists");
+    expect(calls("sftp_mkdir")).toEqual([]);
+    fireEvent.keyDown(screen.getByTestId("files-name-input"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByTestId("files-name-dialog")).not.toBeInTheDocument());
+
+    fireEvent.click(row("local", "a.txt"));
+    fireEvent.click(screen.getByTestId("files-rename-local"));
+    const field = await screen.findByTestId("files-rename-input");
+    fireEvent.change(field, { target: { value: "b.txt" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(await screen.findByTestId("files-rename-error")).toHaveTextContent("b.txt already exists");
+    expect(calls("sftp_rename")).toEqual([]);
+    // A change of case alone is still sent: the server decides.
+    fireEvent.change(field, { target: { value: "A.txt" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    await waitFor(() => expect(calls("sftp_rename")).toHaveLength(1));
+  });
+
   it("creates a folder where the dialog was opened, even after the pane moved on", async () => {
     await show();
     fireEvent.click(screen.getByTestId("files-mkdir-remote"));
@@ -1233,6 +1256,7 @@ describe("changing files", () => {
     const input = await within(row("remote", "conf.txt")).findByTestId("files-chmod-input");
     expect(screen.queryByTestId("files-chmod-dialog")).not.toBeInTheDocument();
     expect(input).toHaveValue("644");
+    expect(input).toHaveAttribute("aria-required", "true");
     expect(screen.getByTestId("files-chmod-preview")).toHaveTextContent("rw-r--r--");
 
     fireEvent.change(input, { target: { value: "999" } });
@@ -1478,6 +1502,35 @@ describe("transfers", () => {
     const [, second] = calls("sftp_start_transfer") as { input: { on_conflict: string } }[];
     expect(second.input.on_conflict).toBe(answer);
     await waitFor(() => expect(screen.queryByTestId("files-conflict")).not.toBeInTheDocument());
+  });
+
+  it("asks about a conflict after Local was hidden with a rename still open in it", async () => {
+    await show();
+    fireEvent.click(row("local", "a.txt"));
+    fireEvent.click(screen.getByTestId("files-rename-local"));
+    const input = await screen.findByTestId("files-rename-input");
+    fireEvent.change(input, { target: { value: "a2.txt" } });
+    // A click elsewhere: kept open, since it changed.
+    fireEvent.blur(input);
+    fireEvent.click(screen.getByTestId("files-hide-local"));
+    await act(() => useSftpStore.getState().uploadPaths(["/work/a.txt"], "/home/me"));
+    act(() => onEvent()({ type: "conflict", id: "t1", target: "/home/me/a.txt", target_is_dir: false }));
+    expect(await screen.findByTestId("files-conflict")).toBeInTheDocument();
+  });
+
+  it("answers one question per double-click, not the next one too", async () => {
+    await show();
+    await act(() => useSftpStore.getState().uploadPaths(["/work/a.txt", "/work/b.txt"], "/home/me"));
+    const [first, second] = calls("sftp_start_transfer") as { onEvent: { onmessage: (e: unknown) => void } }[];
+    act(() => first.onEvent.onmessage({ type: "conflict", id: "t1", target: "/home/me/a.txt", target_is_dir: false }));
+    act(() => second.onEvent.onmessage({ type: "conflict", id: "t2", target: "/home/me/b.txt", target_is_dir: false }));
+    fireEvent.click(await screen.findByTestId("files-conflict-replace"), { detail: 1 });
+    // The second click lands where the next question's Replace now is.
+    fireEvent.click(await screen.findByTestId("files-conflict-replace"), { detail: 2 });
+    await waitFor(() => expect(calls("sftp_start_transfer")).toHaveLength(3));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(calls("sftp_start_transfer")).toHaveLength(3);
+    expect(screen.getByTestId("files-conflict")).toHaveTextContent("b.txt already exists");
   });
 
   it("skips on Escape", async () => {
@@ -1827,6 +1880,37 @@ describe("editing in place", () => {
     if (uploadable) await waitFor(() => expect(screen.getByTestId("files-edit-save")).toBeEnabled());
     return panel;
   }
+
+  it.each(["rename", "filter"])("keeps the panel when Escape cancels a %s field beside it", async (where) => {
+    // Nothing changed: without the fix, the Escape would close the edit outright.
+    await editing({ sftp_edit_status: () => ({ modified: false, missing: false }) }, { uploadable: false });
+    let field: HTMLElement;
+    if (where === "rename") {
+      fireEvent.click(row("remote", "conf.txt"));
+      fireEvent.click(screen.getByTestId("files-rename-remote"));
+      field = await screen.findByTestId("files-rename-input");
+    } else {
+      field = screen.getByTestId("files-filter-remote");
+      fireEvent.change(field, { target: { value: "c" } });
+    }
+    act(() => field.focus());
+    fireEvent.keyDown(field, { key: "Escape" });
+    // The field handled it...
+    if (where === "rename") await waitFor(() => expect(screen.queryByTestId("files-rename-input")).toBeNull());
+    else expect(field).toHaveValue("");
+    // ...and the edit stays open.
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.getByTestId("files-edit-panel")).toBeInTheDocument();
+    expect(calls("sftp_edit_close")).toEqual([]);
+  });
+
+  it("still closes on Escape from inside the panel", async () => {
+    await editing({ sftp_edit_status: () => ({ modified: false, missing: false }) }, { uploadable: false });
+    const text = await screen.findByTestId("files-edit-text");
+    act(() => text.focus());
+    fireEvent.keyDown(text, { key: "Escape" });
+    await waitFor(() => expect(calls("sftp_edit_close")).toHaveLength(1));
+  });
 
   it("shows the text in the panel, and hands it to the user's editor only when asked", async () => {
     const panel = await editing();

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { BackupsList } from "@/components/BackupsList";
 import { invoke } from "@/lib/tauri";
 import { useBackupsStore } from "@/store/useBackupsStore";
@@ -280,5 +280,41 @@ describe("BackupsList", () => {
     expect(within(panel).getByTestId("restore-preview-unchecked")).toBeInTheDocument();
     fireEvent.change(field, { target: { value: "" } });
     expect(within(panel).getByTestId("restore-preview-restore")).toBeEnabled();
+  });
+
+  it("drops a password check that ends after its preview was closed and another opened", async () => {
+    const base: RestoreDiff = { items: [], secrets_changed: [], known_hosts_added: [], known_hosts_removed: [], secrets_unreadable: false, secrets_need_password: false };
+    const at = (name: string, created_at: number): BackupInfo => ({ name, created_at, size: 1, reason: "manual", files: ["data.json"], error: null });
+    let releaseA: (d: RestoreDiff) => void = () => {};
+    mockInvoke.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
+      if (cmd === "list_backups") return { dir: "/d", backups: [at("a.zip", Date.UTC(2026, 0, 1)), at("b.zip", Date.UTC(2026, 5, 1))] };
+      if (cmd === "preview_restore") {
+        if (args?.name === "a.zip" && args?.password == null) return { ...base, secrets_need_password: true };
+        if (args?.name === "a.zip") return new Promise((resolve) => (releaseA = resolve));
+        return { ...base, secrets_changed: ["from-B"] };
+      }
+      return null;
+    });
+    render(<BackupsList />);
+    const buttons = await screen.findAllByTestId("backup-restore");
+    fireEvent.click(buttons[0]);
+    let panel = await screen.findByTestId("restore-preview");
+    await within(panel).findByTestId("restore-preview-secrets-locked");
+    fireEvent.change(within(panel).getByTestId("restore-backup-password"), { target: { value: "pw-of-A" } });
+    fireEvent.click(within(panel).getByTestId("restore-backup-password-check"));
+    // Closed while the check runs, then B opened.
+    fireEvent.click(within(panel).getByText("Cancel"));
+    await waitFor(() => expect(screen.queryByTestId("restore-preview")).toBeNull());
+    fireEvent.click(buttons[1]);
+    panel = await screen.findByTestId("restore-preview");
+    expect(await within(panel).findByTestId("restore-preview-secrets")).toHaveTextContent("from-B");
+    await act(async () => releaseA({ ...base, secrets_changed: ["from-A"] }));
+    expect(within(screen.getByTestId("restore-preview")).getByTestId("restore-preview-secrets")).toHaveTextContent("from-B");
+    fireEvent.click(within(screen.getByTestId("restore-preview")).getByTestId("restore-preview-restore"));
+    fireEvent.click(await screen.findByTestId("backup-restore-dialog-confirm"));
+    await waitFor(() =>
+      expect(mockInvoke).toHaveBeenCalledWith("restore_backup", expect.objectContaining({ name: "b.zip" })),
+    );
+    expect(mockInvoke).not.toHaveBeenCalledWith("restore_backup", expect.objectContaining({ password: "pw-of-A" }));
   });
 });

@@ -310,6 +310,15 @@ pub fn sftp_cancel_transfer(id: String) {
     }
 }
 
+/// Stop every transfer, running or waiting: the page that started them was
+/// reloaded, and the new one could neither show nor cancel them.
+pub fn cancel_all() {
+    let ids: Vec<String> = TRANSFERS.iter().map(|entry| entry.key().clone()).collect();
+    for id in ids {
+        sftp_cancel_transfer(id);
+    }
+}
+
 /// What is waiting for a worker, oldest first, and how many workers there are.
 /// A worker only ends when nothing is waiting, so all of them are busy.
 struct WorkQueue<T> {
@@ -1540,6 +1549,27 @@ pub(super) fn stage_upload(
     let mut remote = sftp
         .open_mode(Path::new(&staged), flags, open_mode as i32, OpenType::File)
         .map_err(|e| call_error("Could not create a temporary file in", &dir, &e))?;
+    // Made private for a file it was to replace, which has gone since the cut:
+    // it takes the mode a new file gets, as `commit_upload` has nothing to copy.
+    if offset > 0 && target.existing.is_none() {
+        let perm = FileStat {
+            size: None,
+            uid: None,
+            gid: None,
+            perm: Some(open_mode),
+            atime: None,
+            mtime: None,
+        };
+        if let Err(e) = sftp.setstat(Path::new(&staged), perm) {
+            if super::transport_failed(&e) {
+                return Err(Stop::Failed(call_error(
+                    "Could not set the mode of",
+                    &staged,
+                    &e,
+                )));
+            }
+        }
+    }
     if offset > 0 {
         remote
             .seek(SeekFrom::Start(offset))
@@ -2421,7 +2451,7 @@ where
         .open(&staged)
         .map_err(|e| format!("Could not write in {}: {}", dir.display(), e))?;
     let mut guard = RemoveUnlessKept::new(&staged);
-    let result = fill_and_rename(file, &staged, target, offset, modified, fill);
+    let result = fill_and_rename(file, &staged, target, offset, mode, modified, fill);
     match &result {
         Ok(()) => guard.keep = true,
         Err(Stop::Failed(_)) => guard.for_resume = staging.is_some(),
@@ -2436,6 +2466,7 @@ fn fill_and_rename<F>(
     staged: &Path,
     target: &Path,
     offset: u64,
+    mode: Option<u32>,
     modified: Option<SystemTime>,
     fill: F,
 ) -> Result<(), Stop>
@@ -2463,7 +2494,23 @@ where
                 e
             )
         })?;
+    } else if offset > 0 {
+        // Gone on with after the file it was to replace went: it still has that
+        // file's permissions from the first attempt, and takes the source's.
+        #[cfg(unix)]
+        if let Some(mode) = mode {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(staged, fs::Permissions::from_mode(mode & 0o777)).map_err(|e| {
+                format!(
+                    "Could not set the permissions of {}: {}",
+                    target.display(),
+                    e
+                )
+            })?;
+        }
     }
+    #[cfg(not(unix))]
+    let _ = mode;
     fill(&mut file)?;
     if let Some(time) = modified {
         let _ = file.set_modified(time);
@@ -2493,6 +2540,47 @@ mod tests {
             source: "/srv/big".to_string(),
             target: target.to_string(),
         }
+    }
+
+    #[test]
+    fn a_reload_stops_every_transfer_running_or_waiting() {
+        let running = Arc::new(AtomicBool::new(false));
+        TRANSFERS.insert("reload-running".into(), running.clone());
+        let waiting = Arc::new(AtomicBool::new(false));
+        TRANSFERS.insert("reload-waiting".into(), waiting.clone());
+        let told = Arc::new(Mutex::new(Vec::new()));
+        let heard = told.clone();
+        lock_queue().waiting.push_back(Queued {
+            id: "reload-waiting".into(),
+            input: TransferInput {
+                connection_id: "c".into(),
+                direction: TransferDirection::Upload,
+                source: "/tmp/a".into(),
+                target_dir: "/srv".into(),
+                on_conflict: OnConflict::default(),
+            },
+            cancel: waiting.clone(),
+            emit: Arc::new(move |event| heard.lock().unwrap().push(event)),
+        });
+        cancel_all();
+        assert!(
+            running.load(Ordering::SeqCst),
+            "a running transfer is asked to stop"
+        );
+        assert!(waiting.load(Ordering::SeqCst));
+        assert!(lock_queue()
+            .waiting
+            .iter()
+            .all(|item| item.id != "reload-waiting"));
+        assert!(
+            !TRANSFERS.contains_key("reload-waiting"),
+            "a waiting one ends at once"
+        );
+        assert!(matches!(
+            told.lock().unwrap().as_slice(),
+            [TransferEvent::Cancelled { id }] if id == "reload-waiting"
+        ));
+        TRANSFERS.remove("reload-running");
     }
 
     #[test]

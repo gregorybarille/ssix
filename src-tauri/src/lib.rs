@@ -87,9 +87,12 @@ pub fn run() {
                 if let Some(state) = webview.try_state::<SshState>() {
                     state.disconnect_window(webview.label());
                 }
-                // The Files view lives in the main window only.
+                // The Files view lives in the main window only: its sessions, its edits'
+                // private copies and its transfers would go on with nothing to show them.
                 if webview.label() == ssh::MAIN_WINDOW {
                     commands::sftp::browse::disconnect_all();
+                    commands::sftp::edit::remove_open_copies();
+                    commands::sftp::transfer::cancel_all();
                 }
             }
         })

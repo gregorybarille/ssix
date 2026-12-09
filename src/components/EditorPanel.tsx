@@ -70,7 +70,9 @@ export function EditorPanel({
             <DialogTitle>{title}</DialogTitle>
             <DialogDescription className="sr-only">{description}</DialogDescription>
           </DialogHeader>
+          {/* The form's own checks show under each field; the browser's bubble would stop them. */}
           <form
+            noValidate
             onSubmit={submitWithoutReset(submitAction)}
             className="flex flex-col flex-1 min-h-0"
             data-testid={`${testIdPrefix}-form`}

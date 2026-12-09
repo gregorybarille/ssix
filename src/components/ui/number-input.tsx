@@ -71,7 +71,13 @@ export function OptionalNumberInput({
   ...props
 }: OptionalNumberInputProps) {
   const [draft, setDraft] = useState<string | null>(null);
-  const problem = draft !== null && check ? check(draft) : null;
+  // Letters in a number field: the browser reports an empty value, which would clear the setting.
+  const [unreadable, setUnreadable] = useState(false);
+  const problem = unreadable
+    ? "Enter a number, or leave it empty"
+    : draft !== null && check
+      ? check(draft)
+      : null;
   const describedBy = [props["aria-describedby"], problem ? errorId : undefined]
     .filter(Boolean)
     .join(" ");
@@ -82,8 +88,10 @@ export function OptionalNumberInput({
         type="number"
         value={draft ?? value ?? ""}
         onChange={(e) => {
+          const bad = e.target.validity?.badInput ?? false;
+          setUnreadable(bad);
           setDraft(e.target.value);
-          onChange(parse(e.target.value));
+          if (!bad) onChange(parse(e.target.value));
         }}
         onBlur={() => {
           if (!problem) setDraft(null);

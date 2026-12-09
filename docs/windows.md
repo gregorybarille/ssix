@@ -92,7 +92,8 @@ Spec `29-windows` covers both; both are built.
   If the scrollback never comes, the keys are sent and a paste is not; if the
   shell ended or dropped meanwhile, nothing kept is sent.
 - Only a tab whose panes all show a live shell moves: the button and the item are greyed out
-  while a pane connects, failed, reconnects, ended or asks a login question.
+  while a pane connects, failed, reconnects, ended or asks a login question. A tab
+  just moved in does not move on until its scrollback has come.
   A tab already on its way does not move twice: the item is greyed out and a
   second click on the button does nothing. A tab whose shell drops, or asks a
   question, while its new window opens stays where it is. A new window that
