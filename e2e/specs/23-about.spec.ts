@@ -1,5 +1,5 @@
 /**
- * Spec 23: the logo in the title bar, the width of Settings, and its About section.
+ * Spec 23: the name in the title bar, the width of Settings, and its About section.
  *
  * Opening a link hands it to the system browser, which the test container does
  * not have, so only the unit tests follow the links.
@@ -23,19 +23,21 @@ describe("About", () => {
     await openSettingsTab("about");
   });
 
-  it("shows the logo beside the name in the title bar, and the image loads", async () => {
+  it("shows the name alone in the title bar, larger than the app's text and inside the bar", async () => {
     const brand = await browser.$(sel.titleBarBrand);
     await brand.waitForDisplayed();
     expect((await brand.getText()).trim()).toBe("ssix");
-    const logo = await brand.$("img");
-    await browser.waitUntil(
-      async () =>
-        browser.execute(
-          (el) => (el as unknown as HTMLImageElement).naturalWidth > 0,
-          logo as unknown as HTMLElement,
-        ),
-      { timeoutMsg: "The title bar's logo never loaded" },
-    );
+    const seen = await browser.execute((el) => {
+      const name = el as unknown as HTMLElement;
+      const box = name.getBoundingClientRect();
+      const bar = name.parentElement!.getBoundingClientRect();
+      return {
+        images: name.querySelectorAll("img, svg").length,
+        larger: parseFloat(getComputedStyle(name).fontSize) > parseFloat(getComputedStyle(document.body).fontSize),
+        inside: box.top >= bar.top && box.bottom <= bar.bottom,
+      };
+    }, brand as unknown as HTMLElement);
+    expect(seen).toEqual({ images: 0, larger: true, inside: true });
   });
 
   it("fills the width of the window", async () => {

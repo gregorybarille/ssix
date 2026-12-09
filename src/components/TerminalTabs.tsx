@@ -688,7 +688,8 @@ export function TerminalTabs({
       <div
         role="tablist"
         aria-label="Terminal sessions"
-        className="flex items-center bg-card border-b border-border min-h-[36px] overflow-x-auto"
+        // `own-scrollbar`: under the tabs, not over them. See globals.css.
+        className="own-scrollbar flex items-center bg-card border-b border-border min-h-[36px] overflow-x-auto"
       >
         {tabs.map((tab, idx) => {
           const headSession = tab.panes[0];
@@ -745,8 +746,8 @@ export function TerminalTabs({
               title={label}
               className={cn(
                 "group flex items-center gap-1.5 px-3 py-1.5 text-xs cursor-pointer border-r border-border/80 shadow-[inset_-1px_0_0_hsl(var(--border))] max-w-[200px] transition-colors text-left",
-                // No `shrink-0`: tabs narrow before the bar scrolls, whose scrollbar would lie
-                // over them. Only the name gives way, down to its own floor, so nothing spills.
+                // No `shrink-0`: tabs narrow before the bar scrolls, which puts some of them
+                // out of view. Only the name gives way, down to its own floor, so nothing spills.
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
                 isActive
                   ? "bg-background text-foreground shadow-[inset_-1px_0_0_hsl(var(--border)),inset_0_-2px_0_hsl(var(--primary))]"

@@ -116,15 +116,14 @@ describe("TitleBar maximize subscription (non-macOS)", () => {
 });
 
 describe("TitleBar brand", () => {
-  it("shows the logo next to the name, without taking clicks from the drag region", () => {
-    render(<TitleBar onSettings={() => {}} settingsActive={false} />);
+  it("shows the name alone, larger than the app's text, without taking clicks from the drag region", () => {
+    const view = render(<TitleBar onSettings={() => {}} settingsActive={false} />);
     const brand = screen.getByTestId("title-bar-brand");
     expect(brand).toHaveTextContent("ssix");
-    expect(brand).toHaveClass("pointer-events-none");
+    expect(brand).toHaveClass("pointer-events-none", "text-lg");
     expect(brand).toHaveAttribute("aria-hidden", "true");
-    const logo = brand.querySelector("img");
-    expect(logo).toHaveAttribute("src", expect.stringMatching(/svg/));
-    expect(logo).toHaveAttribute("alt", "");
+    // No logo, in the name or beside it.
+    expect(view.container.querySelector("img")).toBeNull();
   });
 });
 

@@ -531,7 +531,7 @@ describe("TerminalTabs", () => {
 
       it("marks a tab as free to narrow, its name down to a floor, and names it in full on hover", () => {
         render(<TerminalTabs {...defaultProps} tabs={[tab("t", [live("s1")])]} activeTabId="t" />);
-        // Classes only: no layout is computed here. E2E 26 fails when the bar scrolls under its scrollbar.
+        // Classes only: no layout is computed here. E2E 26 has the bar scroll, and clicks in it.
         const only = screen.getByRole("tab");
         expect(only).not.toHaveClass("shrink-0");
         const name = only.querySelector(".line-clamp-1")!;

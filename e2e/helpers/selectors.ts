@@ -235,7 +235,7 @@ export const sel = {
   settingsGitSyncRepoPath: '[data-testid="settings-git-sync-repo-path"]',
   settingsSavedStatus: '[data-testid="settings-saved-status"]',
 
-  // The logo and name in the title bar.
+  // The name in the title bar.
   titleBarBrand: '[data-testid="title-bar-brand"]',
 
   // Settings → About. License rows carry `data-name`.

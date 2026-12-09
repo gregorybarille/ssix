@@ -226,10 +226,14 @@ every commit since the release before it.
   Clear, Sync and the one that adds) are the same width in every view. The
   button that adds is a plus and the thing: **+ Connection**, **+ Credential**,
   **+ Snippet**, **+ Script** (it was New Connection and so on).
-- The name in the title bar is a little larger.
+- The title bar shows the name alone, larger: the logo beside it is gone.
 
 ### Fixed
 
+- **A crowded terminal tab bar takes clicks again.** With more tabs than fit,
+  the bar scrolls, and its scrollbar lay over the lower half of the tabs and of
+  the buttons beside them (seen on Linux). It is now a thin bar under them, on
+  every system.
 - **F5 no longer reloads the window**, which ended every terminal and
   forward (WebView2 on Windows). A terminal still receives F5; Ctrl+F5 still
   reloads.

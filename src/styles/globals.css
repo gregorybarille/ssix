@@ -315,3 +315,22 @@
 [data-radix-popper-content-wrapper]:has(> [data-hint]) {
   pointer-events: none;
 }
+
+/*
+ * A scrollbar with a size of its own takes its room under (or beside) what
+ * scrolls. Left to the webview, WebKit draws it over the content when that
+ * overflows: in the terminal tab bar it covered the lower half of the tabs and
+ * buttons, and took their clicks.
+ */
+.own-scrollbar::-webkit-scrollbar {
+  height: 5px;
+  width: 5px;
+}
+/* At full strength: half of it is under 3:1 against the bar in the light theme. */
+.own-scrollbar::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: hsl(var(--muted-foreground));
+}
+.own-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: hsl(var(--foreground));
+}
