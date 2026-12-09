@@ -816,6 +816,14 @@ describe("Files view (SFTP)", () => {
     await focusDivider();
     await browser.keys(["Home"]);
     const floor = await settlesAt((w) => w >= 254 && w < before - 20, "Home did not narrow Local");
+    // That narrow, the toolbar wraps: the filter keeps its width and no button is pushed out.
+    const bar = await browser.execute((s: string) => {
+      const filter = document.querySelector<HTMLElement>(s)!;
+      const row = filter.closest<HTMLElement>("[data-files-toolbar]")!;
+      return { filter: filter.getBoundingClientRect().width, overflow: row.scrollWidth - row.clientWidth };
+    }, sel.filesFilter("local"));
+    expect(bar.filter).toBeGreaterThanOrEqual(60);
+    expect(bar.overflow).toBeLessThanOrEqual(0);
 
     // A drag widens it again.
     await browser
@@ -836,10 +844,9 @@ describe("Files view (SFTP)", () => {
     await click(sel.filesShowLocal);
     await settlesAt((w) => Math.abs(w - dragged) < 4, "Showing Local again lost its width");
 
-    // Left narrow: the steps after this one work in the Remote pane.
-    await focusDivider();
-    await browser.keys(["Home"]);
-    await settlesAt((w) => Math.abs(w - floor) < 4, "Home did not narrow Local again");
+    // A double-click puts them back half and half, as they started.
+    await (await browser.$(sel.filesSplitSeparator)).doubleClick();
+    await settlesAt((w) => Math.abs(w - before) < 4, "A double-click did not put the panes back half and half");
   });
 
   it("removes its work from the server", async () => {

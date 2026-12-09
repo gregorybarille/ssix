@@ -123,6 +123,9 @@ every commit since the release before it.
 
 ### Changed
 
+- **Files: double-click the gap between the panes** (or press Enter on it) to
+  put them back half and half. In a narrow pane the toolbar wraps instead of
+  squeezing the filter and hiding buttons.
 - **Files: Edit opens the file in the side panel**, in a plain text box, instead
   of in your text editor. **Upload changes** sends what you typed, with the
   server's file checked first as before; **Open in editor** still hands it to

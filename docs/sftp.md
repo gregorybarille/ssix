@@ -18,7 +18,8 @@ managers do on the panes themselves. Leaving the view ends this: opened again fr
 the sidebar, both panes show. Files dropped from the desktop still go up either way.
 
 Drag the gap between the two panes, or focus it and use the arrow keys, to give one
-more room; neither goes narrower than 256 pixels (a narrow pane's toolbar scrolls sideways). Where
+more room; neither goes narrower than 256 pixels, and a narrow pane's toolbar wraps.
+Double-click the gap, or press Enter on it, to put them back half and half. Where
 it was left is kept until the app quits. The Modified and mode columns show once a
 pane is wide enough, whatever the window's width.
 

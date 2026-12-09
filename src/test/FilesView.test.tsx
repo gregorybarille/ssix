@@ -2172,6 +2172,18 @@ describe("a server's files alone", () => {
     expect(screen.getByTestId("files-show-local")).toHaveFocus();
   });
 
+  it("puts the panes back half and half on a double-click of the divider, or Enter on it", async () => {
+    useSftpStore.setState({ paneSplit: 30 });
+    renderInPanel(<FilesView />);
+    const divider = await screen.findByTestId("files-split-separator");
+    fireEvent.doubleClick(divider);
+    expect(useSftpStore.getState().paneSplit).toBe(50);
+    // And from the keyboard.
+    act(() => useSftpStore.setState({ paneSplit: 30 }));
+    fireEvent.keyDown(divider, { key: "Enter" });
+    expect(useSftpStore.getState().paneSplit).toBe(50);
+  });
+
   it("puts a named divider between the panes, which starts them half and half", async () => {
     // Moving it needs real sizes, which jsdom has not: E2E 17 drags it.
     renderInPanel(<FilesView />);

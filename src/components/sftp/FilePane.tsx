@@ -831,7 +831,8 @@ export function FilePane({ side, title, subtitle, placeholder, alone = false }: 
           onGo={(typed) => void navigate(side, typed)}
         />
       </header>
-      <div className="flex items-center gap-1 border-b border-border px-2 py-1">
+      {/* Wraps in a narrow pane rather than squeezing the filter or hiding buttons. */}
+      <div className="flex flex-wrap items-center gap-1 border-b border-border px-2 py-1" data-files-toolbar>
         <Button
           variant="ghost"
           size="sm"
@@ -882,62 +883,64 @@ export function FilePane({ side, title, subtitle, placeholder, alone = false }: 
             Edit
           </Button>
         )}
-        <div className="flex-1" />
-        <Input
-          value={filter}
-          disabled={!usable}
-          placeholder="Filter"
-          className="h-7 w-28 min-w-0 text-xs placeholder:text-placeholder"
-          aria-label={`Filter files on ${title}`}
-          onChange={(e) => setFilter(side, e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Escape" && filter) {
-              e.preventDefault();
-              e.stopPropagation();
-              setFilter(side, "");
-            } else if (e.key === "ArrowDown" && entries.length > 0) {
-              e.preventDefault();
-              moveFocusTo(0);
-            }
-          }}
-          data-testid={`files-filter-${side}`}
-        />
-        <ToolButton
-          label="Show hidden files"
-          icon={files.files_show_hidden ? Eye : EyeOff}
-          testId={`files-hidden-${side}`}
-          pressed={files.files_show_hidden}
-          onClick={toggleHidden}
-        />
-        <ToolButton
-          label="New folder"
-          icon={FolderPlus}
-          testId={`files-mkdir-${side}`}
-          disabled={!usable || !path}
-          onClick={() => setDialog({ kind: "mkdir", side, dir: path })}
-        />
-        <ToolButton
-          label="Rename"
-          icon={Pencil}
-          testId={`files-rename-${side}`}
-          disabled={!usable || !single}
-          onClick={() => single && setDialog({ kind: "rename", side, entry: single })}
-        />
-        <ToolButton
-          label="Permissions"
-          icon={KeyRound}
-          testId={`files-chmod-${side}`}
-          disabled={!usable || !single || !chmodAllowed(single)}
-          onClick={() => single && setDialog({ kind: "chmod", side, entry: single })}
-        />
-        <ToolButton
-          label="Delete"
-          icon={Trash2}
-          testId={`files-delete-${side}`}
-          destructive
-          disabled={!usable || chosen.length === 0}
-          onClick={() => setDialog({ kind: "delete", side, entries: chosen })}
-        />
+        {/* Filter and icons wrap as one group, kept on the right; 14rem is a 64 px filter and the icons, so the filter shrinks before the row wraps. */}
+        <div className="ml-auto flex grow basis-56 flex-wrap items-center justify-end gap-1">
+          <Input
+            value={filter}
+            disabled={!usable}
+            placeholder="Filter"
+            className="h-7 min-w-0 max-w-28 grow basis-16 text-xs placeholder:text-placeholder"
+            aria-label={`Filter files on ${title}`}
+            onChange={(e) => setFilter(side, e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape" && filter) {
+                e.preventDefault();
+                e.stopPropagation();
+                setFilter(side, "");
+              } else if (e.key === "ArrowDown" && entries.length > 0) {
+                e.preventDefault();
+                moveFocusTo(0);
+              }
+            }}
+            data-testid={`files-filter-${side}`}
+          />
+          <ToolButton
+            label="Show hidden files"
+            icon={files.files_show_hidden ? Eye : EyeOff}
+            testId={`files-hidden-${side}`}
+            pressed={files.files_show_hidden}
+            onClick={toggleHidden}
+          />
+          <ToolButton
+            label="New folder"
+            icon={FolderPlus}
+            testId={`files-mkdir-${side}`}
+            disabled={!usable || !path}
+            onClick={() => setDialog({ kind: "mkdir", side, dir: path })}
+          />
+          <ToolButton
+            label="Rename"
+            icon={Pencil}
+            testId={`files-rename-${side}`}
+            disabled={!usable || !single}
+            onClick={() => single && setDialog({ kind: "rename", side, entry: single })}
+          />
+          <ToolButton
+            label="Permissions"
+            icon={KeyRound}
+            testId={`files-chmod-${side}`}
+            disabled={!usable || !single || !chmodAllowed(single)}
+            onClick={() => single && setDialog({ kind: "chmod", side, entry: single })}
+          />
+          <ToolButton
+            label="Delete"
+            icon={Trash2}
+            testId={`files-delete-${side}`}
+            destructive
+            disabled={!usable || chosen.length === 0}
+            onClick={() => setDialog({ kind: "delete", side, entries: chosen })}
+          />
+        </div>
       </div>
       {error && (
         <ErrorBanner
