@@ -123,6 +123,10 @@ every commit since the release before it.
 
 ### Changed
 
+- **Files: Edit opens the file in the side panel**, in a plain text box, instead
+  of in your text editor. **Upload changes** sends what you typed, with the
+  server's file checked first as before; **Open in editor** still hands it to
+  your own editor. Text files up to 1 MiB; others offer your editor.
 - **Files: Rename and Permissions change the row in place.** The name, or
   the mode, becomes a field in the row itself instead of a side panel: Enter
   applies, Escape puts it back, and a refusal shows under the field.

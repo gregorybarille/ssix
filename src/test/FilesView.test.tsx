@@ -4,7 +4,7 @@ import { FilesView } from "@/components/views/FilesView";
 import { invoke } from "@/lib/tauri";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { useSettingsStore } from "@/store/useSettingsStore";
-import { browseFiles, useSftpStore } from "@/store/useSftpStore";
+import { browseFiles, editUnsaved, useSftpStore } from "@/store/useSftpStore";
 import { useViewStore } from "@/store/useViewStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import type { Connection, FileEntry, FileListing, PaneTarget } from "@/types";
@@ -1812,9 +1812,11 @@ describe("editing in place", () => {
     size: 5,
   };
 
-  async function editing(overrides = {}) {
+  /** `uploadable`: wait for Upload to be on, as the copy reads modified by default. */
+  async function editing(overrides = {}, { uploadable = true } = {}) {
     answer({
       sftp_edit_open: () => session,
+      sftp_edit_read: () => "hello\n",
       sftp_edit_status: () => ({ modified: true, missing: false }),
       ...overrides,
     });
@@ -1822,17 +1824,147 @@ describe("editing in place", () => {
     fireEvent.click(row("remote", "conf.txt"));
     fireEvent.click(screen.getByTestId("files-edit"));
     const panel = await screen.findByTestId("files-edit-panel");
-    await waitFor(() => expect(screen.getByTestId("files-edit-save")).toBeEnabled());
+    if (uploadable) await waitFor(() => expect(screen.getByTestId("files-edit-save")).toBeEnabled());
     return panel;
   }
 
-  it("names the temporary copy and opens the editor once", async () => {
+  it("shows the text in the panel, and hands it to the user's editor only when asked", async () => {
     const panel = await editing();
     expect(panel).toHaveAttribute("data-temp-path", "/cache/e1/conf.txt");
+    expect(await screen.findByTestId("files-edit-text")).toHaveValue("hello\n");
+    expect(calls("sftp_edit_launch")).toEqual([]);
+
+    fireEvent.click(screen.getByTestId("files-edit-open-editor"));
+    await waitFor(() => expect(calls("sftp_edit_launch")).toEqual([{ editId: "e1" }]));
+    // Nothing typed, so nothing written; the panel turns to the editor's copy.
+    expect(calls("sftp_edit_write")).toEqual([]);
+    expect(screen.queryByTestId("files-edit-text")).not.toBeInTheDocument();
     expect(panel).toHaveTextContent("/cache/e1/conf.txt");
-    expect(calls("sftp_edit_launch")).toEqual([{ editId: "e1" }]);
     fireEvent.click(screen.getByTestId("files-edit-open-editor"));
     await waitFor(() => expect(calls("sftp_edit_launch")).toHaveLength(2));
+  });
+
+  it("uploads what was typed, with the file's own line ends, and asks before dropping it", async () => {
+    await editing({
+      sftp_edit_read: () => "one\r\ntwo\r\n",
+      sftp_edit_status: () => ({ modified: false, missing: false }),
+      sftp_edit_save: () => ({ outcome: "saved", size: 10 }),
+    }, { uploadable: false });
+    const text = await screen.findByTestId("files-edit-text");
+    expect(text).toHaveValue("one\ntwo\n");
+    expect(screen.getByTestId("files-edit-save")).toBeDisabled();
+
+    fireEvent.change(text, { target: { value: "one\nthree\n" } });
+    expect(screen.getByTestId("files-edit-status")).toHaveTextContent("Changed here, not uploaded yet.");
+    // Typed, not uploaded: the window asks before it closes, and so does the panel.
+    expect(editUnsaved(useSftpStore.getState().edit!)).toBe(true);
+    fireEvent.click(screen.getByTestId("files-edit-close"));
+    await screen.findByTestId("files-edit-discard");
+    expect(calls("sftp_edit_close")).toEqual([]);
+    fireEvent.click(screen.getByTestId("files-edit-discard-cancel"));
+    await waitFor(() => expect(screen.queryByTestId("files-edit-discard")).not.toBeInTheDocument());
+
+    fireEvent.click(screen.getByTestId("files-edit-save"));
+    await waitFor(() =>
+      expect(screen.getByTestId("files-edit-status")).toHaveTextContent("Uploaded"),
+    );
+    expect(calls("sftp_edit_write")).toEqual([{ editId: "e1", text: "one\r\nthree\r\n" }]);
+    expect(calls("sftp_edit_save")).toEqual([{ editId: "e1", force: false }]);
+    const order = invokeMock.mock.calls.map(([command]) => command);
+    expect(order.indexOf("sftp_edit_write")).toBeLessThan(order.indexOf("sftp_edit_save"));
+    expect(screen.getByTestId("files-edit-save")).toBeDisabled();
+    expect(editUnsaved(useSftpStore.getState().edit!)).toBe(false);
+  });
+
+  it("hands what was typed to the user's editor", async () => {
+    await editing();
+    fireEvent.change(await screen.findByTestId("files-edit-text"), { target: { value: "typed\n" } });
+    fireEvent.click(screen.getByTestId("files-edit-open-editor"));
+    await waitFor(() => expect(calls("sftp_edit_launch")).toHaveLength(1));
+    expect(calls("sftp_edit_write")).toEqual([{ editId: "e1", text: "typed\n" }]);
+  });
+
+  it("keeps what was typed when the copy cannot be written, and says why", async () => {
+    await editing({
+      sftp_edit_write: () => {
+        throw "Could not write the copy: disk full";
+      },
+    });
+    const text = await screen.findByTestId("files-edit-text");
+    fireEvent.change(text, { target: { value: "typed\n" } });
+    fireEvent.click(screen.getByTestId("files-edit-save"));
+    expect(await screen.findByTestId("files-edit-error")).toHaveTextContent("disk full");
+    expect(calls("sftp_edit_save")).toEqual([]);
+    expect(text).toHaveValue("typed\n");
+    fireEvent.click(screen.getByTestId("files-edit-open-editor"));
+    await waitFor(() => expect(calls("sftp_edit_write")).toHaveLength(2));
+    expect(calls("sftp_edit_launch")).toEqual([]);
+  });
+
+  it("refuses in the panel what the backend would, before Upload", async () => {
+    await editing();
+    const text = await screen.findByTestId("files-edit-text");
+    fireEvent.change(text, { target: { value: "x".repeat(1024 * 1024 + 1) } });
+    expect(screen.getByTestId("files-edit-text-error")).toHaveTextContent("shorten it to upload it");
+    expect(text).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByTestId("files-edit-save")).toBeDisabled();
+    fireEvent.change(text, { target: { value: "x".repeat(1024 * 1024) } });
+    expect(screen.queryByTestId("files-edit-text-error")).not.toBeInTheDocument();
+    expect(screen.getByTestId("files-edit-save")).toBeEnabled();
+  });
+
+  it("counts the CR a CRLF file gets back on each line against the limit", async () => {
+    await editing({ sftp_edit_read: () => "a\r\n" });
+    const text = await screen.findByTestId("files-edit-text");
+    // 1 MiB with its newlines as LF, over it once each becomes CRLF.
+    const lines = "x\n".repeat(512 * 1024);
+    fireEvent.change(text, { target: { value: lines } });
+    expect(screen.getByTestId("files-edit-text-error")).toBeInTheDocument();
+    fireEvent.change(text, { target: { value: lines.slice(0, 2 * 1024 * 1024 / 3) } });
+    expect(screen.queryByTestId("files-edit-text-error")).not.toBeInTheDocument();
+  });
+
+  it("hands the editor what was typed during the write too", async () => {
+    let release!: () => void;
+    let first = true;
+    await editing({
+      sftp_edit_write: () => {
+        if (!first) return undefined;
+        first = false;
+        return new Promise<void>((resolve) => (release = resolve));
+      },
+    });
+    fireEvent.change(await screen.findByTestId("files-edit-text"), { target: { value: "two\n" } });
+    fireEvent.click(screen.getByTestId("files-edit-open-editor"));
+    await waitFor(() => expect(calls("sftp_edit_write")).toHaveLength(1));
+    act(() => useSftpStore.getState().setEditDraft("two three\n"));
+    // Neither a second hand-over nor an upload while it writes.
+    fireEvent.click(screen.getByTestId("files-edit-open-editor"));
+    fireEvent.click(screen.getByTestId("files-edit-save"));
+    await act(async () => release());
+    await waitFor(() => expect(calls("sftp_edit_launch")).toHaveLength(1));
+    expect(calls("sftp_edit_write")).toEqual([
+      { editId: "e1", text: "two\n" },
+      { editId: "e1", text: "two three\n" },
+    ]);
+    expect(calls("sftp_edit_save")).toEqual([]);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(calls("sftp_edit_launch")).toHaveLength(1);
+  });
+
+  it.each([
+    ["not text", () => {
+      throw "It is not plain text (UTF-8): open it in your editor.";
+    }, "not plain text"],
+    ["mixed line ends", () => "one\r\ntwo\n", "a lone CR, or CRLF mixed with LF"],
+    ["a lone CR", () => "one\rtwo", "a lone CR, or CRLF mixed with LF"],
+  ])("offers only the user's editor for %s", async (_what, read, why) => {
+    await editing({ sftp_edit_read: read });
+    expect(await screen.findByTestId("files-edit-text-refused")).toHaveTextContent(why);
+    expect(screen.queryByTestId("files-edit-text")).not.toBeInTheDocument();
+    expect(screen.getByTestId("files-edit-panel")).toHaveTextContent("/cache/e1/conf.txt");
+    fireEvent.click(screen.getByTestId("files-edit-open-editor"));
+    await waitFor(() => expect(calls("sftp_edit_launch")).toHaveLength(1));
   });
 
   it("names the server the file is on, also once the view shows another", async () => {
@@ -1860,6 +1992,7 @@ describe("editing in place", () => {
         throw "No editor found; the copy is at /cache/e1/conf.txt";
       },
     });
+    fireEvent.click(screen.getByTestId("files-edit-open-editor"));
     expect(await screen.findByTestId("files-edit-launch-error")).toHaveTextContent(
       "/cache/e1/conf.txt",
     );

@@ -205,6 +205,8 @@ pub fn run() {
             commands::sftp::edit::sftp_edit_open,
             commands::sftp::edit::sftp_edit_status,
             commands::sftp::edit::sftp_edit_launch,
+            commands::sftp::edit::sftp_edit_read,
+            commands::sftp::edit::sftp_edit_write,
             commands::sftp::edit::sftp_edit_save,
             commands::sftp::edit::sftp_edit_close,
             // roadmap:snippets

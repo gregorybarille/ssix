@@ -518,6 +518,9 @@ export const sel = {
   filesTransferCancel: '[data-testid="files-transfer-cancel"]',
   filesEditPanel: '[data-testid="files-edit-panel"]',
   filesEditSave: '[data-testid="files-edit-save"]',
+  /** The edit panel's text box: the file's text, edited in the panel. */
+  filesEditText: '[data-testid="files-edit-text"]',
+  filesEditOpenEditor: '[data-testid="files-edit-open-editor"]',
   filesEditClose: '[data-testid="files-edit-close"]',
   filesEditStatus: '[data-testid="files-edit-status"]',
   filesEditConflict: '[data-testid="files-edit-conflict"]',

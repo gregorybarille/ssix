@@ -3,7 +3,7 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { useDialogsStore } from "@/store/useDialogsStore";
 import { runningForwardCount, usePortForwardsStore } from "@/store/usePortForwardsStore";
 import { useScriptsStore } from "@/store/useScriptsStore";
-import { useSftpStore } from "@/store/useSftpStore";
+import { editUnsaved, useSftpStore } from "@/store/useSftpStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { invoke } from "@/lib/tauri";
 import { unsavedFormCount } from "@/hooks/useUnsavedChangesGuard";
@@ -16,7 +16,7 @@ import { isDetachedWindow } from "@/lib/windowLabel";
 function windowCloseRisks(elsewhere: number): string[] {
   const { edit, transfers } = useSftpStore.getState();
   const risks: string[] = [];
-  if (edit?.modified && !edit.missing) risks.push("an edit not uploaded");
+  if (edit && editUnsaved(edit)) risks.push("an edit not uploaded");
   if (
     edit?.saving ||
     transfers.some((t) => t.status === "running") ||

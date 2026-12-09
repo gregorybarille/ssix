@@ -97,6 +97,27 @@ describe("closing the window", () => {
     expect(text).not.toContain("shell");
   });
 
+  it("asks for text typed in the edit panel, which the copy does not have yet", async () => {
+    const { invoke } = await import("@tauri-apps/api/core");
+    vi.mocked(invoke).mockImplementation(async (cmd: string) =>
+      cmd === "window_close_heard" ? undefined : { modified: false, missing: false },
+    );
+    useSftpStore.setState({
+      edit: {
+        session: { edit_id: "e1" },
+        modified: false,
+        missing: false,
+        saving: false,
+        external: false,
+        text: "one\n",
+        draft: "two\n",
+      } as EditState,
+    });
+    render(<CloseWindowGuard />);
+    expect(await requestClose()).toBe(true);
+    expect(screen.getByTestId("confirm-close-window")).toHaveTextContent("an edit not uploaded");
+  });
+
   it("asks for shells in other windows, which close with the main one", async () => {
     const { invoke } = await import("@tauri-apps/api/core");
     vi.mocked(invoke).mockImplementation(async (cmd: string) =>

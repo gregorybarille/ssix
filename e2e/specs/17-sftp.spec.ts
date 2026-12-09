@@ -735,6 +735,21 @@ describe("Files view (SFTP)", () => {
     expect(readFileSync(tempPath, "utf8")).toBe("original\n");
     expect(statSync(tempPath).mode & 0o777).toBe(0o600);
 
+    // Edited in the panel's own text box, by default.
+    const text = await browser.$(sel.filesEditText);
+    await text.waitForExist({ timeout: 10_000 });
+    expect(await text.getValue()).toBe("original\n");
+    await fill(sel.filesEditText, "edited in the panel");
+    await click(sel.filesEditSave);
+    await waitForUploaded();
+    expect(readFileSync(tempPath, "utf8")).toBe("edited in the panel");
+    expect(statSync(tempPath).mode & 0o777).toBe(0o600);
+    expect((await downloaded("conf.txt")).toString()).toBe("edited in the panel");
+
+    // Handed to the user's own editor: the copy is what counts from here.
+    await click(sel.filesEditOpenEditor);
+    await nothingMatches(sel.filesEditText, "The text box stayed after Open in editor");
+    expect(await textContentOf(panel)).toContain(tempPath);
     await changeCopy("edited\n");
     await click(sel.filesEditSave);
     await waitForUploaded();
