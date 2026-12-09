@@ -136,8 +136,8 @@ Every file in `src-tauri/icons` is generated from the SVGs in
 
 - `ssix.svg` is the icon itself, used for Windows, Linux, Android and iOS.
 - `ssix-small.svg` replaces it at 16–32 px (the small sizes of `icon.ico`
-  and `32x32.png`), with solid wings instead of the sketched ones, which blur
-  at that size.
+  and `32x32.png`), with heavier, larger strokes that stay sharp in a few
+  pixels.
 - `icon.icns` puts `ssix.svg` on Apple's icon grid (an 824 px body in the
   1024 px canvas), so it matches the size of other Dock icons.
 

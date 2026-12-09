@@ -123,6 +123,9 @@ every commit since the release before it.
 
 ### Changed
 
+- **A new app icon:** a bold yellow `>` and a white `_`, a shell prompt, on
+  the same navy, in place of the terminal window with wings. It stays clear in
+  the Dock, the taskbar and a window's corner.
 - **Files: double-click the gap between the panes** (or press Enter on it) to
   put them back half and half. In a narrow pane the toolbar wraps instead of
   squeezing the filter and hiding buttons.
