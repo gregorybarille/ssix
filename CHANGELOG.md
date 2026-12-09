@@ -122,6 +122,9 @@ every commit since the release before it.
 
 ### Changed
 
+- **Files: Rename and Permissions change the row in place.** The name, or
+  the mode, becomes a field in the row itself instead of a side panel: Enter
+  applies, Escape puts it back, and a refusal shows under the field.
 - **Terminal tabs narrow before the tab bar scrolls.** With many tabs, or a
   small window, each tab gives up some of its width (the name is cut with "…",
   down to a few letters, and shows in full on hover) before the bar needs a

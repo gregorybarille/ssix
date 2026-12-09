@@ -496,8 +496,12 @@ export const sel = {
   filesEdit: '[data-testid="files-edit"]',
   filesNameInput: '[data-testid="files-name-input"]',
   filesNameSubmit: '[data-testid="files-name-submit"]',
+  /** In the row being renamed, where its name was. Enter applies, Escape puts it back. */
+  filesRenameInput: '[data-testid="files-rename-input"]',
+  filesRenameError: '[data-testid="files-rename-error"]',
+  /** In the row whose permissions are changed, where its mode was. */
   filesChmodInput: '[data-testid="files-chmod-input"]',
-  filesChmodSubmit: '[data-testid="files-chmod-submit"]',
+  filesChmodError: '[data-testid="files-chmod-error"]',
   filesDeleteConfirm: '[data-testid="files-delete-confirm-confirm"]',
   filesDeleteCancel: '[data-testid="files-delete-confirm-cancel"]',
   filesDeleteError: '[data-testid="files-delete-confirm-error"]',

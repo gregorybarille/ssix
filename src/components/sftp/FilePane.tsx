@@ -37,6 +37,7 @@ import { Input } from "../ui/input";
 import { ContextMenu, isContextMenuKey, useContextMenu, type ContextMenuItem } from "../ContextMenu";
 import { DragChip } from "../ui/drag-chip";
 import { useFileDrag } from "./useFileDrag";
+import { RowField, type RowFieldKind } from "./RowField";
 import { useLatestCallback } from "@/hooks/useLatestCallback";
 import { useRovingFocus, type RovingFocusItemProps } from "@/hooks/useRovingFocus";
 import { useTypeahead } from "@/hooks/useTypeahead";
@@ -85,27 +86,34 @@ type RowHandlers = Pick<FileRowProps, "onRowClick" | "onOpen" | "onPress" | "onM
  * redraws the pane on every move, and must not walk thousands of rows each time.
  */
 const FileRows = memo(function FileRows({
+  side,
   entries,
   selectedPaths,
   sizes,
   showSize,
+  editing,
   getItemProps,
   ...handlers
 }: RowHandlers & {
+  side: PaneSide;
   entries: FileEntry[];
   selectedPaths: Set<string>;
   sizes: Record<string, FolderSize | null>;
   showSize: boolean;
+  /** The row whose name or mode is being changed in place, if any. */
+  editing: { path: string; kind: RowFieldKind } | null;
   getItemProps: (index: number) => RovingFocusItemProps;
 }) {
   return entries.map((entry, index) => (
     <FileRow
       key={entry.path}
       {...getItemProps(index)}
+      side={side}
       entry={entry}
       selected={selectedPaths.has(entry.path)}
       folderSize={sizes[entry.path]}
       showSize={showSize}
+      editing={editing?.path === entry.path ? editing.kind : undefined}
       {...handlers}
     />
   ));
@@ -124,7 +132,10 @@ function chmodAllowed(entry: FileEntry): boolean {
 }
 
 interface FileRowProps extends RovingFocusItemProps {
+  side: PaneSide;
   entry: FileEntry;
+  /** Its name or its mode, shown as a field to change in place. */
+  editing?: RowFieldKind;
   selected: boolean;
   /** Added up on request; null while counting. */
   folderSize: FolderSize | null | undefined;
@@ -139,7 +150,9 @@ interface FileRowProps extends RovingFocusItemProps {
 // Memoized: with thousands of rows, a selection or focus move redraws only
 // the rows it changes. Every handler keeps its identity across renders.
 const FileRow = memo(function FileRow({
+  side,
   entry,
+  editing,
   selected,
   folderSize,
   showSize,
@@ -178,12 +191,23 @@ const FileRow = memo(function FileRow({
       onKeyDown={(e) => onRowKeyDown(e, entry)}
     >
       <Icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-      <span className="min-w-0 flex-1 truncate" title={entry.name}>
-        {entry.name}
-      </span>
-      <span className="hidden font-mono text-muted-foreground-soft xl:inline">
-        {formatModeSymbolic(entry.mode)}
-      </span>
+      {editing === "rename" ? (
+        <RowField kind="rename" side={side} entry={entry} />
+      ) : (
+        <span className="min-w-0 flex-1 truncate" title={entry.name}>
+          {entry.name}
+        </span>
+      )}
+      {editing === "chmod" ? (
+        // Shown however narrow the pane, where the mode would be.
+        <span className="flex shrink-0">
+          <RowField kind="chmod" side={side} entry={entry} />
+        </span>
+      ) : (
+        <span className="hidden font-mono text-muted-foreground-soft xl:inline">
+          {formatModeSymbolic(entry.mode)}
+        </span>
+      )}
       <span className="hidden whitespace-nowrap text-muted-foreground-soft lg:inline">
         {formatModified(entry.modified)}
       </span>
@@ -354,6 +378,7 @@ export function FilePane({ side, title, subtitle, placeholder, alone = false }: 
     otherPath,
     connected,
     editBusy,
+    rowEdit,
     navigate,
     refresh,
     setFilter,
@@ -369,6 +394,11 @@ export function FilePane({ side, title, subtitle, placeholder, alone = false }: 
       otherPath: s[side === "local" ? "remote" : "local"].path,
       connected: s.sessionId !== null,
       editBusy: s.edit !== null || s.editOpening,
+      // A row of this pane being renamed, or its mode changed, in place.
+      rowEdit:
+        (s.dialog?.kind === "rename" || s.dialog?.kind === "chmod") && s.dialog.side === side
+          ? s.dialog
+          : null,
       navigate: s.navigate,
       refresh: s.refresh,
       setFilter: s.setFilter,
@@ -382,6 +412,15 @@ export function FilePane({ side, title, subtitle, placeholder, alone = false }: 
   );
   const showSize = useSettingsStore((s) => s.settings.files_show_size);
   const { path, parent, selected, loading, error, omitted, truncated, filter } = pane;
+  const editing = useMemo(
+    () => (rowEdit ? { path: rowEdit.entry.path, kind: rowEdit.kind as RowFieldKind } : null),
+    [rowEdit],
+  );
+  // A row being changed in place goes with the folder it was in.
+  useEffect(() => {
+    const { dialog, setDialog: clear } = useSftpStore.getState();
+    if ((dialog?.kind === "rename" || dialog?.kind === "chmod") && dialog.side === side) clear(null);
+  }, [path, side]);
   const files = useSettingsStore(
     useShallow((s) => ({
       files_show_hidden: s.settings.files_show_hidden,
@@ -394,6 +433,13 @@ export function FilePane({ side, title, subtitle, placeholder, alone = false }: 
     () => visibleEntries({ entries: pane.entries, filter }, files),
     [pane.entries, filter, files],
   );
+  // And once a filter or a refresh no longer shows it: its field must not come back
+  // later, with what was typed, and take the focus.
+  useEffect(() => {
+    if (rowEdit && !entries.some((e) => e.path === rowEdit.entry.path)) {
+      useSftpStore.getState().setDialog(null);
+    }
+  }, [entries, rowEdit]);
   const total = pane.entries.length;
   const toggleHidden = () => {
     const { settings, saveSettings } = useSettingsStore.getState();
@@ -922,10 +968,12 @@ export function FilePane({ side, title, subtitle, placeholder, alone = false }: 
             </div>
           )}
           <FileRows
+            side={side}
             entries={entries}
             selectedPaths={selectedPaths}
             sizes={pane.sizes}
             showSize={showSize}
+            editing={editing}
             getItemProps={roving.getItemProps}
             onRowClick={onRowClick}
             onOpen={openRow}
