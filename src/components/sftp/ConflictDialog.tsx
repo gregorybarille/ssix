@@ -33,8 +33,11 @@ export function ConflictDialog({
 }: ConflictDialogProps) {
   const [forOthers, setForOthers] = useState(false);
   const { target, targetIsDir } = transfer.conflict;
-  const answer = (choice: ConflictAnswer) =>
+  // The second click of a double-click would land on the next question, in the same place.
+  const answer = (choice: ConflictAnswer) => (event: React.MouseEvent) => {
+    if (event.detail > 1) return;
     onAnswer(choice, othersPending && forOthers);
+  };
   return (
     // Escape skips this one only: a stray key must not drop the others too.
     <Dialog modal open onOpenChange={(open) => !open && onAnswer("skip", false)}>
@@ -61,14 +64,14 @@ export function ConflictDialog({
           <Button
             variant="outline"
             autoFocus
-            onClick={() => answer("skip")}
+            onClick={answer("skip")}
             data-testid="files-conflict-skip"
           >
             Skip
           </Button>
           <Button
             variant="outline"
-            onClick={() => answer("keep_both")}
+            onClick={answer("keep_both")}
             data-testid="files-conflict-keep-both"
           >
             Keep both
@@ -76,7 +79,7 @@ export function ConflictDialog({
           {targetIsDir && (
             <Button
               variant="outline"
-              onClick={() => answer("add_missing")}
+              onClick={answer("add_missing")}
               data-testid="files-conflict-add-missing"
             >
               Add missing
@@ -84,7 +87,7 @@ export function ConflictDialog({
           )}
           <Button
             variant="destructive"
-            onClick={() => answer("replace")}
+            onClick={answer("replace")}
             data-testid="files-conflict-replace"
           >
             Replace

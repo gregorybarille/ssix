@@ -116,7 +116,17 @@ export function EditPanel() {
   return (
     <>
       <Dialog open onOpenChange={(open) => !open && requestClose()}>
-        <DialogContent data-testid="files-edit-panel" data-temp-path={session.temp_path}>
+        <DialogContent
+          data-testid="files-edit-panel"
+          data-temp-path={session.temp_path}
+          // Radix hears Escape on the document first: a rename field or the filter beside the
+          // panel is cancelling its own text, not asking to close the edit.
+          onEscapeKeyDown={(event) => {
+            const target = event.target instanceof Element ? event.target : null;
+            if (target && !target.closest('[data-testid="files-edit-panel"]') && target.closest("input, textarea"))
+              event.preventDefault();
+          }}
+        >
           <DialogHeader>
             <DialogTitle className="break-all">Editing {session.name}</DialogTitle>
             <DialogDescription className="break-all">

@@ -428,10 +428,15 @@ export function FilePane({ side, title, subtitle, placeholder, alone = false }: 
     () => (rowEdit ? { path: rowEdit.entry.path, kind: rowEdit.kind as RowFieldKind } : null),
     [rowEdit],
   );
-  // A row being changed in place goes with the folder it was in.
+  // A row being changed in place goes with the folder it was in, and with the pane: hidden,
+  // it would hold back every conflict question with nothing on screen to close.
   useEffect(() => {
-    const { dialog, setDialog: clear } = useSftpStore.getState();
-    if ((dialog?.kind === "rename" || dialog?.kind === "chmod") && dialog.side === side) clear(null);
+    const endRowEdit = () => {
+      const { dialog, setDialog: clear } = useSftpStore.getState();
+      if ((dialog?.kind === "rename" || dialog?.kind === "chmod") && dialog.side === side) clear(null);
+    };
+    endRowEdit();
+    return endRowEdit;
   }, [path, side]);
   const files = useSettingsStore(
     useShallow((s) => ({

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { CommitInput, NumberInput } from "@/components/ui/number-input";
+import { CommitInput, NumberInput, OptionalNumberInput } from "@/components/ui/number-input";
 
 function parseOneToTwenty(text: string): number | undefined {
   const n = Number.parseInt(text, 10);
@@ -100,5 +100,29 @@ describe("CommitInput", () => {
     field.value = "";
     fireEvent.blur(field);
     expect(onCommit).toHaveBeenCalledWith("");
+  });
+});
+
+describe("OptionalNumberInput", () => {
+  it("keeps the number and says so when letters are typed, which the browser reports as empty", () => {
+    const onChange = vi.fn();
+    render(
+      <OptionalNumberInput value={30} parse={parseOneToTwenty} onChange={onChange} errorId="n-error" data-testid="n" />,
+    );
+    const input = screen.getByTestId("n");
+    // WebKit: "3o" in a number field reads as "" with validity.badInput.
+    Object.defineProperty(input, "validity", { configurable: true, value: { badInput: true } });
+    fireEvent.change(input, { target: { value: "" } });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(input).toHaveAttribute("data-invalid-input");
+    expect(screen.getByRole("alert")).toHaveTextContent("Enter a number, or leave it empty");
+
+    // A number again, then emptied for real: no override, and no complaint.
+    Object.defineProperty(input, "validity", { configurable: true, value: { badInput: false } });
+    fireEvent.change(input, { target: { value: "7" } });
+    expect(onChange).toHaveBeenLastCalledWith(7);
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.change(input, { target: { value: "" } });
+    expect(onChange).toHaveBeenLastCalledWith(undefined);
   });
 });

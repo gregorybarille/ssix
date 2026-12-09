@@ -55,7 +55,7 @@ From the keyboard, a pane's list works like a file manager's:
 | Select | Click, Ctrl/Cmd-click, Shift-click, or the keyboard (below) | |
 | Upload, download | The pane's button, the row's menu (right-click or Shift+F10), or drag rows onto the other pane | Drop on a folder row to copy into it. Escape cancels a drag. With the server's pane alone, **Download to…**, **Upload…** and **Upload folder…** ask where on this computer |
 | Upload from the desktop | Drop files on the server's pane | |
-| New folder, rename | Pane toolbar or row menu | A name is taken as typed, spaces at its ends included; a blank one is refused. On Windows, the local pane also refuses what Windows cannot store (`\ : * ? " < > |`, a name ending in a dot or space, `CON`, `nul.txt`). A new folder goes in the folder the dialog names, the one shown when it opened. Rename turns the row's name into a field, its name before the extension picked: Enter renames, Escape puts the name back, and so does leaving the field unchanged; leaving it changed keeps it open. A refusal shows under it. A name left unchanged renames nothing |
+| New folder, rename | Pane toolbar or row menu | A name is taken as typed, spaces at its ends included; a blank one is refused. A name the folder already shows is refused under the field (a change of case alone is left to the system). On Windows, the local pane also refuses what Windows cannot store (`\ : * ? " < > |`, a name ending in a dot or space, the device names `CON`, `nul.txt`, `COM0`–`COM9`, `LPT0`–`LPT9`, `CONIN$`, `CONOUT$`, also with a space before the extension: `CON .txt`). A new folder goes in the folder the dialog names, the one shown when it opened. Rename turns the row's name into a field, its name before the extension picked: Enter renames, Escape puts the name back, and so does leaving the field unchanged; leaving it changed keeps it open. A refusal shows under it. A name left unchanged renames nothing |
 | Permissions | Pane toolbar or row menu | In the row, where its mode is: three or four octal digits, with a preview beside them; Enter applies, Escape puts it back. Not available on symlinks, or on systems with no permission bits |
 | Delete | Pane toolbar or row menu | Always asks first |
 | Edit | The server pane's **Edit** button or the row menu | See [Edit in place](#edit-in-place) |
@@ -141,7 +141,8 @@ new ones finish; failed and cancelled ones stay until you dismiss or clear them.
   disk.
 - **A name already taken asks first.** When the target exists, the transfer stops
   before writing anything and asks, naming the computer it is on:
-  - **Skip** (the default, and Escape) copies nothing.
+  - **Skip** (the default, and Escape) copies nothing. The second click of a
+    double-click is ignored, so it never answers the next question too.
   - **Keep both** copies it beside, under the first free name: `report (1).txt`,
     `photos (2)`. The number goes before a file's extension, which starts at the
     first dot not leading the name (`archive (1).tar.gz`, `.bashrc (1)`); a
@@ -261,7 +262,9 @@ changes**, which writes the text box to the copy and uploads it.
 - The copy lives in `<data dir>/edit-cache/<id>/`, readable only by you (`0700` on
   the folder, `0600` on the file). Closing the panel removes it, and first looks at
   the copy again and asks if it holds changes that were not uploaded, or if it cannot
-  tell. Quitting the app removes open copies.
+  tell. Quitting the app removes open copies, and so does a reload of its window,
+  which also stops the transfers it started. Escape closes the panel when the
+  focus is in it; in a rename field or the Filter box beside it, Escape is theirs.
 - The editor is the default text editor on macOS (`open -t`) and Notepad on Windows.
   On Linux it is `$VISUAL`, else `$EDITOR`, run through `sh` so a value with
   arguments (`code --wait`) works, as git does. The app has no terminal, so one that

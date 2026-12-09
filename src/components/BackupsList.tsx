@@ -41,8 +41,11 @@ export function BackupsList() {
   const [previewing, setPreviewing] = React.useState<BackupInfo | null>(null);
   const [diff, setDiff] = React.useState<RestoreDiff | null>(null);
   const [diffError, setDiffError] = React.useState<string | null>(null);
+  // The backup on screen now, for an answer that comes back after it was closed or replaced.
+  const shown = React.useRef<BackupInfo | null>(null);
 
   useEffect(() => {
+    shown.current = previewing;
     setDiff(null);
     setDiffError(null);
     setBackupPassword(undefined);
@@ -189,7 +192,10 @@ export function BackupsList() {
         onOpenChange={(open) => !open && setPreviewing(null)}
         onCheckPassword={async (password) => {
           if (!previewing) return;
-          const checked = await previewRestore(previewing.name, password);
+          const asked = previewing;
+          const checked = await previewRestore(asked.name, password);
+          // Another backup's preview, or none: this password and its changes are not for it.
+          if (shown.current !== asked) return;
           setBackupPassword(password);
           setDiff(checked);
         }}

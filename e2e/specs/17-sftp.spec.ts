@@ -746,6 +746,16 @@ describe("Files view (SFTP)", () => {
     expect(statSync(tempPath).mode & 0o777).toBe(0o600);
     expect((await downloaded("conf.txt")).toString()).toBe("edited in the panel");
 
+    // Escape in the Filter box beside it clears the filter, and leaves the edit open.
+    await click(sel.filesFilter("remote"));
+    await (await browser.$(sel.filesFilter("remote"))).addValue("conf");
+    await browser.keys(["Escape"]);
+    await browser.waitUntil(async () => (await (await browser.$(sel.filesFilter("remote"))).getValue()) === "", {
+      timeout: 5_000,
+      timeoutMsg: "Escape did not clear the filter",
+    });
+    expect(await panel.isExisting()).toBe(true);
+
     // Handed to the user's own editor: the copy is what counts from here.
     await click(sel.filesEditOpenEditor);
     await nothingMatches(sel.filesEditText, "The text box stayed after Open in editor");

@@ -2,7 +2,7 @@ import { useShallow } from "zustand/react/shallow";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { ConflictDialog } from "./ConflictDialog";
 import { SingleFieldDialog } from "../ui/single-field-dialog";
-import { requireName } from "@/lib/fileNames";
+import { requireFree, requireName } from "@/lib/fileNames";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { useSftpStore, type PaneSide } from "@/store/useSftpStore";
 import type { FileEntry } from "@/types";
@@ -53,7 +53,12 @@ export function FileDialogs() {
           description={`Create a folder in ${dialog.dir} on ${whereLabel(dialog.side)}.`}
           label="Name"
           submitLabel="Create"
-          onSubmit={(text) => mkdir(dialog.side, dialog.dir, requireName(text, dialog.side))}
+          onSubmit={(text) => {
+            // The listing knows the folder only while the pane still shows it.
+            const pane = useSftpStore.getState()[dialog.side];
+            const taken = pane.path === dialog.dir ? pane.entries : [];
+            return mkdir(dialog.side, dialog.dir, requireFree(requireName(text, dialog.side), taken));
+          }}
           onClose={close}
         />
       )}

@@ -397,6 +397,15 @@ describe("tabs moved between windows", () => {
     expect(calls("ssh_disconnect")).toEqual([]);
   });
 
+  it("leaves alone a pane closed after it moved away: the other window has its session", async () => {
+    invokeMock.mockReset();
+    useTerminalsStore.setState({ tabs: [{ id: "t1", panes: [live("s1")] }], activeTabId: "t1" });
+    useTerminalsStore.getState().releasePane("s1");
+    // "Close terminal?" was open during the move, and its Close is pressed now.
+    await useTerminalsStore.getState().closePane("s1");
+    expect(calls("ssh_disconnect")).toEqual([]);
+  });
+
   it("acknowledges every byte the moved pane's terminal took, so the shell never waits for it", async () => {
     invokeMock.mockReset();
     invokeMock.mockResolvedValue(undefined);

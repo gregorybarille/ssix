@@ -33,12 +33,23 @@ export function requireName(name: string, side: Side): string {
 
 /** `is_safe_windows_name`: what Windows cannot store or would read as a device or a stream. */
 function safeWindowsName(name: string): boolean {
-  const stem = name.split(".")[0];
+  // Windows drops spaces before the extension: "CON .txt" is the device too.
+  const stem = name.split(".")[0].replace(/ +$/, "");
   return (
     !/[\\:*?"<>|]/.test(name) &&
     !/[. ]$/.test(name) &&
-    !/^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i.test(stem)
+    // The backend's RESERVED: devices, the console names, and the superscript digits.
+    !/^(CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|COM[0-9\u00b9\u00b2\u00b3]|LPT[0-9\u00b9\u00b2\u00b3])$/i.test(stem)
   );
+}
+
+/**
+ * The backend's "already exists" (`mkdir_remote`, `rename_remote` and their local twins), from
+ * the folder's listing. Exactly the same name only: a change of case alone is the user's to try.
+ */
+export function requireFree(name: string, taken: readonly { name: string }[]): string {
+  if (taken.some((entry) => entry.name === name)) throw new Error(`${name} already exists`);
+  return name;
 }
 
 export function requireMode(text: string): number {

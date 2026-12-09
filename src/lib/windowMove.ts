@@ -19,7 +19,7 @@ import { windowLabel } from "./windowLabel";
 import { log as appLog } from "./log";
 import { errorMessage } from "./errors";
 import { isLiveShell, registeredTerminal } from "./terminalRegistry";
-import { outputMoved, releaseOutput } from "./terminalOutput";
+import { outputHeld, outputMoved, releaseOutput } from "./terminalOutput";
 import { useTerminalsStore, type MovedTabPanes } from "@/store/useTerminalsStore";
 import type { TerminalTab } from "@/components/TerminalTabs";
 
@@ -57,7 +57,13 @@ const movedPanes = (tab: TerminalTab, sessionId?: string) =>
  */
 export function tabMovable(tab: TerminalTab, sessionId?: string): boolean {
   const panes = movedPanes(tab, sessionId);
-  return !moving.has(tab.id) && panes.length > 0 && panes.every(isLiveShell);
+  return (
+    !moving.has(tab.id) &&
+    panes.length > 0 &&
+    panes.every(isLiveShell) &&
+    // Still waiting for its scrollback: its terminal is empty, and what it holds would be lost.
+    !panes.some((p) => outputHeld(p.sessionId))
+  );
 }
 
 /** Resolves when `wait` resolves, or rejects with `message` after `ms`. */

@@ -252,6 +252,23 @@ every commit since the release before it.
 
 ### Fixed
 
+- **Files: Escape in a rename field or the Filter box no longer closes the
+  edit panel** (and with it the temporary copy). A double-click on a conflict
+  question's button answers that question only, not the next one. A rename left
+  open in the Local pane no longer holds back conflict questions once Local is
+  hidden. A name the folder already has, and every Windows device name the
+  backend refuses (`COM0`, `CONIN$`, `CON .txt`…), are now refused under the
+  field. A reload of the window removes open edit copies and stops its
+  transfers. A copy resumed after the file it was replacing went takes the
+  source's permissions.
+- **Terminals:** a tab just moved to another window cannot move on before its
+  scrollback has come (its output was lost); closing a pane that had already
+  moved away no longer ends its session in the other window.
+- **Forms:** the script and snippet editors show "Name is required" under the
+  field instead of the browser's bubble; letters typed in a connection's
+  keepalive field are refused instead of quietly clearing it; the permissions
+  field is marked required. A password check in the backup restore preview no
+  longer lands on another backup's preview.
 - **A crowded terminal tab bar takes clicks again.** With more tabs than fit,
   the bar scrolls, and its scrollbar lay over the lower half of the tabs and of
   the buttons beside them (seen on Linux). It is now a thin bar under them, on

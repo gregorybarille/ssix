@@ -151,9 +151,8 @@ describe("ScriptsView", () => {
     respond({ get_scripts: () => [] });
     renderInPanel(<ScriptsView />);
     fireEvent.click(await screen.findByTestId("add-script-button"));
-    // Native `required` validation stops a click; submit as Enter would
-    // after the user cleared a field.
-    fireEvent.submit(await screen.findByTestId("script-form"));
+    // A click on Create: the browser's own "fill in this field" must not stop the form's checks.
+    fireEvent.click(await screen.findByTestId("script-form-submit"));
     expect(await screen.findByText("Name is required")).toBeInTheDocument();
     expect(screen.getByText("The script is empty")).toBeInTheDocument();
     expect(mockInvoke).not.toHaveBeenCalledWith("add_script", expect.anything());

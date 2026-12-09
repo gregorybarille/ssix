@@ -140,6 +140,18 @@ describe("moving a tab to another window", () => {
     disposeOutput("b");
   });
 
+  it("does not move a tab on again while it still waits for its scrollback", () => {
+    const sink = shown("s1");
+    // Moved here: its output held until the first window's scrollback comes.
+    sink.hold();
+    useTerminalsStore.setState({ tabs: [{ id: "t1", panes: [live("s1")] }], activeTabId: "t1" });
+    expect(tabMovable(useTerminalsStore.getState().tabs[0])).toBe(false);
+    expect(tabMovable(useTerminalsStore.getState().tabs[0], "s1")).toBe(false);
+    sink.release(new TextEncoder().encode("SCROLLBACK"));
+    expect(tabMovable(useTerminalsStore.getState().tabs[0])).toBe(true);
+    disposeOutput("s1");
+  });
+
   it("moves a tab once at a time: a second move while the first waits does nothing", async () => {
     const sink = shown("d1");
     useTerminalsStore.setState({ tabs: [{ id: "t5", panes: [live("d1")] }], activeTabId: "t5" });
