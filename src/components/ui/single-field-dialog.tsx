@@ -30,7 +30,6 @@ interface SingleFieldDialogProps {
   label: string;
   submitLabel: string;
   initial?: string;
-  inputClassName?: string;
   /** Whether a blank value is an answer. Defaults to required. */
   required?: boolean;
   /** What the typed value means, shown under the field as it changes. */
@@ -52,7 +51,6 @@ export function SingleFieldDialog({
   label,
   submitLabel,
   initial = "",
-  inputClassName,
   required = true,
   preview,
   renderInput,
@@ -82,7 +80,6 @@ export function SingleFieldDialog({
   const inputProps: SingleFieldInputProps = {
     id: `${idPrefix}-input`,
     autoFocus: true,
-    className: inputClassName,
     value,
     onChange: (next) => {
       setValue(next);

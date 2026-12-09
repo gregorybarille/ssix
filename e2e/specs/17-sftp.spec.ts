@@ -91,6 +91,25 @@ async function focusIsOn(name: string): Promise<void> {
   );
 }
 
+/** A row's field focuses itself a moment after it shows: keys pressed before go elsewhere. */
+async function rowFieldFocused(selector: string): Promise<void> {
+  await browser.waitUntil(
+    async () => browser.execute((s: string) => document.activeElement === document.querySelector(s), selector),
+    { timeout: 10_000, timeoutMsg: `${selector} never took the focus` },
+  );
+}
+
+/**
+ * Type over what a row's field holds, which it shows picked (a name with no extension,
+ * or a mode), as a user does. Not `fill`: WebDriver's clear blurs the field, which React
+ * still sees unchanged, and an unchanged field closes. Nor `browser.keys`: in the runner
+ * it loses a key typed over the selection.
+ */
+async function typeInRowField(selector: string, text: string): Promise<void> {
+  await rowFieldFocused(selector);
+  await (await browser.$(selector)).addValue(text);
+}
+
 async function copyAndFinish(side: Side, name: string): Promise<void> {
   await pick(side, name);
   await click(sel.filesTransfer(side));
@@ -275,9 +294,15 @@ describe("Files view (SFTP)", () => {
 
     await pick("remote", `${REMOTE_DIR}-old`);
     await click(sel.filesRename("remote"));
-    await fill(sel.filesNameInput, `${REMOTE_DIR}-new`);
-    await click(sel.filesNameSubmit);
+    // In the row itself: no panel opens.
+    const renaming = `${sel.fileRow("remote", `${REMOTE_DIR}-old`)} ${sel.filesRenameInput}`;
+    await (await browser.$(renaming)).waitForExist({ timeout: 10_000 });
+    expect(await (await browser.$('[data-testid="files-name-dialog"]')).isExisting()).toBe(false);
+    await typeInRowField(sel.filesRenameInput, `${REMOTE_DIR}-new`);
+    await browser.keys(["Enter"]);
     await rowAppears("remote", `${REMOTE_DIR}-new`);
+    // The keys go on from the renamed row.
+    await focusIsOn(`${REMOTE_DIR}-new`);
     await rowGoes("remote", `${REMOTE_DIR}-old`);
 
     // Spaces at a name's ends are part of it, and an unchanged name renames nothing.
@@ -285,16 +310,23 @@ describe("Files view (SFTP)", () => {
     await makeFolder("remote", spaced);
     await pick("remote", spaced);
     await click(sel.filesRename("remote"));
-    expect(await (await browser.$(sel.filesNameInput)).getValue()).toBe(spaced);
-    await click(sel.filesNameSubmit);
-    await nothingMatches(sel.filesNameInput, "Renaming to the same name stayed open");
+    const unchanged = await browser.$(sel.filesRenameInput);
+    await unchanged.waitForExist({ timeout: 10_000 });
+    expect(await unchanged.getValue()).toBe(spaced);
+    await rowFieldFocused(sel.filesRenameInput);
+    await browser.keys(["Enter"]);
+    await nothingMatches(sel.filesRenameInput, "Renaming to the same name stayed open");
     await rowAppears("remote", spaced);
     await deleteRow("remote", spaced);
 
     await pick("remote", `${REMOTE_DIR}-new`);
     await click(sel.filesChmod("remote"));
-    await fill(sel.filesChmodInput, "750");
-    await click(sel.filesChmodSubmit);
+    await (await browser.$(`${sel.fileRow("remote", `${REMOTE_DIR}-new`)} ${sel.filesChmodInput}`)).waitForExist({
+      timeout: 10_000,
+    });
+    await typeInRowField(sel.filesChmodInput, "750");
+    await browser.keys(["Enter"]);
+    await nothingMatches(sel.filesChmodInput, "The mode field stayed open");
     const row = await rowAppears("remote", `${REMOTE_DIR}-new`);
     await browser.waitUntil(async () => (await row.getAttribute("data-mode")) === "750", {
       timeout: 15_000,
@@ -313,12 +345,14 @@ describe("Files view (SFTP)", () => {
   it("refuses a mode that is not octal", async () => {
     await pick("remote", `${REMOTE_DIR}-new`);
     await click(sel.filesChmod("remote"));
-    await fill(sel.filesChmodInput, "999");
-    await click(sel.filesChmodSubmit);
-    const dialog = await browser.$('[data-testid="files-chmod-dialog"] [role="alert"]');
-    await dialog.waitForExist({ timeout: 10_000 });
-    expect(await dialog.getText()).toContain("octal");
+    await (await browser.$(sel.filesChmodInput)).waitForExist({ timeout: 10_000 });
+    await typeInRowField(sel.filesChmodInput, "999");
+    await browser.keys(["Enter"]);
+    const refusal = await browser.$(sel.filesChmodError);
+    await refusal.waitForExist({ timeout: 10_000 });
+    expect(await refusal.getText()).toContain("octal");
     await browser.keys(["Escape"]);
+    await nothingMatches(sel.filesChmodInput, "Escape left the mode field open");
     const row = await rowAppears("remote", `${REMOTE_DIR}-new`);
     expect(await row.getAttribute("data-mode")).toBe("750");
   });
@@ -357,11 +391,14 @@ describe("Files view (SFTP)", () => {
     await browser.keys(["ArrowDown"]);
     await focusIsOn("small-e2e.txt");
     await browser.keys(["F2"]);
-    const name = await browser.$(sel.filesNameInput);
+    const name = await browser.$(sel.filesRenameInput);
     await name.waitForExist({ timeout: 10_000 });
     expect(await name.getValue()).toBe("small-e2e.txt");
+    await rowFieldFocused(sel.filesRenameInput);
     await browser.keys(["Escape"]);
-    await nothingMatches(sel.filesNameInput, "The rename dialog stayed open");
+    await nothingMatches(sel.filesRenameInput, "The rename field stayed open");
+    // Back on the row, for the keys to go on from there.
+    await focusIsOn("small-e2e.txt");
     // Escape in the filter clears it (a WebDriver clear may not reach React).
     await click(sel.filesFilter("local"));
     await browser.keys(["Escape"]);

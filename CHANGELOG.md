@@ -123,6 +123,9 @@ every commit since the release before it.
 
 ### Changed
 
+- **Files: Rename and Permissions change the row in place.** The name, or
+  the mode, becomes a field in the row itself instead of a side panel: Enter
+  applies, Escape puts it back, and a refusal shows under the field.
 - **Import from SSH config:** the button says **Import**, whatever is ticked
   (it said "Import 3 connections"), and the count of rows ticked is above the
   list, as in "3 of 5 ticked".

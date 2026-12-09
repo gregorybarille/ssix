@@ -756,9 +756,12 @@ describe("sorting, filtering and hidden files", () => {
     const big = row("local", "big.iso");
     big.focus();
     fireEvent.keyDown(big, { key: "F2" });
-    expect(await screen.findByTestId("files-name-input")).toHaveValue("big.iso");
-    fireEvent.keyDown(screen.getByTestId("files-name-input"), { key: "Escape" });
-    await waitFor(() => expect(screen.queryByTestId("files-name-dialog")).not.toBeInTheDocument());
+    // In the row itself, not in a panel.
+    const renaming = await within(row("local", "big.iso")).findByTestId("files-rename-input");
+    expect(renaming).toHaveValue("big.iso");
+    expect(screen.queryByTestId("files-name-dialog")).not.toBeInTheDocument();
+    fireEvent.keyDown(renaming, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByTestId("files-rename-input")).not.toBeInTheDocument());
 
     fireEvent.keyDown(row("local", "big.iso"), { key: "F7" });
     expect(await screen.findByTestId("files-name-input")).toHaveValue("");
@@ -1118,44 +1121,129 @@ describe("changing files", () => {
     await show({ connect: false });
     fireEvent.click(row("local", "a "));
     fireEvent.click(screen.getByTestId("files-rename-local"));
-    const input = await screen.findByTestId("files-name-input");
+    const input = await screen.findByTestId("files-rename-input");
     expect(input).toHaveValue("a ");
-    fireEvent.click(screen.getByTestId("files-name-submit"));
-    await waitFor(() => expect(screen.queryByTestId("files-name-dialog")).not.toBeInTheDocument());
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(screen.queryByTestId("files-rename-input")).not.toBeInTheDocument());
     expect(calls("sftp_rename")).toEqual([]);
   });
 
-  it("renames starting from the current name", async () => {
+  it("renames in the row, starting from the current name, and keeps the field open on a refusal", async () => {
+    answer({
+      sftp_rename: () => {
+        throw "Could not rename it: Permission denied";
+      },
+    });
     await show();
     fireEvent.click(row("local", "a.txt"));
     fireEvent.click(screen.getByTestId("files-rename-local"));
-    const input = await screen.findByTestId("files-name-input");
+    const input = await within(row("local", "a.txt")).findByTestId("files-rename-input");
     expect(input).toHaveValue("a.txt");
+    // The name without its extension is picked, ready to be typed over.
+    await waitFor(() => expect(input).toHaveFocus());
+    expect([(input as HTMLInputElement).selectionStart, (input as HTMLInputElement).selectionEnd]).toEqual([0, 1]);
+
+    // What the server would refuse is refused here, under the field.
+    fireEvent.change(input, { target: { value: "a/b" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(await screen.findByTestId("files-rename-error")).toHaveTextContent("cannot contain /");
+    expect(calls("sftp_rename")).toEqual([]);
+
+    // The row's own keys are not for the field: Delete deletes a character, not the file.
     fireEvent.change(input, { target: { value: "c.txt" } });
-    fireEvent.click(screen.getByTestId("files-name-submit"));
-    await waitFor(() =>
-      expect(calls("sftp_rename")).toEqual([
-        { target: { side: "local" }, path: "/work/a.txt", newName: "c.txt" },
-      ]),
-    );
+    fireEvent.keyDown(input, { key: "Delete" });
+    expect(screen.queryByTestId("files-delete-confirm")).not.toBeInTheDocument();
+    // A stray focus move keeps what was typed.
+    fireEvent.blur(input);
+    expect(screen.getByTestId("files-rename-input")).toHaveValue("c.txt");
+
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(await screen.findByTestId("files-rename-error")).toHaveTextContent("Permission denied");
+    expect(screen.getByTestId("files-rename-input")).toHaveValue("c.txt");
+    answer();
+    fireEvent.keyDown(screen.getByTestId("files-rename-input"), { key: "Enter" });
+    await waitFor(() => expect(screen.queryByTestId("files-rename-input")).not.toBeInTheDocument());
+    expect(calls("sftp_rename").at(-1)).toEqual({ target: { side: "local" }, path: "/work/a.txt", newName: "c.txt" });
+  });
+
+  it("leaves the focus where the user puts it when an unchanged field closes", async () => {
+    await show();
+    fireEvent.click(row("local", "a.txt"));
+    fireEvent.click(screen.getByTestId("files-rename-local"));
+    const input = await screen.findByTestId("files-rename-input");
+    await waitFor(() => expect(input).toHaveFocus());
+    const filter = screen.getByTestId("files-filter-local");
+    act(() => filter.focus());
+    await waitFor(() => expect(screen.queryByTestId("files-rename-input")).not.toBeInTheDocument());
+    await new Promise((r) => setTimeout(r, 20));
+    expect(filter).toHaveFocus();
+  });
+
+  it("drops the field, with what was typed, once a filter hides its row", async () => {
+    await show();
+    fireEvent.click(row("local", "a.txt"));
+    fireEvent.click(screen.getByTestId("files-rename-local"));
+    fireEvent.change(await screen.findByTestId("files-rename-input"), { target: { value: "zz.txt" } });
+    const filter = screen.getByTestId("files-filter-local");
+    fireEvent.change(filter, { target: { value: "big" } });
+    await waitFor(() => expect(useSftpStore.getState().dialog).toBeNull());
+    fireEvent.change(filter, { target: { value: "" } });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByTestId("files-rename-input")).not.toBeInTheDocument();
+  });
+
+  it("keeps the field able to take the focus while a change runs", async () => {
+    let answerRename!: () => void;
+    answer({ sftp_rename: () => new Promise<void>((resolve) => (answerRename = resolve)) });
+    await show();
+    fireEvent.click(row("local", "a.txt"));
+    fireEvent.click(screen.getByTestId("files-rename-local"));
+    const input = await screen.findByTestId("files-rename-input");
+    expect(input).toHaveAttribute("aria-required", "true");
+    fireEvent.change(input, { target: { value: "c.txt" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(input).toHaveAttribute("readonly"));
+    // Disabled, it would lose the focus, and not get it back after a refusal.
+    expect(input).not.toBeDisabled();
+    // Sent, it cannot be taken back: Escape does not hide how it ends.
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(screen.getByTestId("files-rename-input")).toBeInTheDocument();
+    await act(async () => answerRename());
+  });
+
+  it("puts the name back when the field is left unchanged, or the folder changes", async () => {
+    await show();
+    fireEvent.click(row("local", "a.txt"));
+    fireEvent.click(screen.getByTestId("files-rename-local"));
+    fireEvent.blur(await screen.findByTestId("files-rename-input"));
+    await waitFor(() => expect(screen.queryByTestId("files-rename-input")).not.toBeInTheDocument());
+
+    fireEvent.click(screen.getByTestId("files-rename-local"));
+    await screen.findByTestId("files-rename-input");
+    await act(() => useSftpStore.getState().navigate("local", "/"));
+    await waitFor(() => expect(screen.queryByTestId("files-rename-input")).not.toBeInTheDocument());
+    expect(useSftpStore.getState().dialog).toBeNull();
   });
 
   it("refuses a mode that is not octal and previews one that is", async () => {
     await show();
     fireEvent.click(row("remote", "conf.txt"));
     fireEvent.click(screen.getByTestId("files-chmod-remote"));
-    const input = await screen.findByTestId("files-chmod-input");
+    // In the row itself, not in a panel.
+    const input = await within(row("remote", "conf.txt")).findByTestId("files-chmod-input");
+    expect(screen.queryByTestId("files-chmod-dialog")).not.toBeInTheDocument();
     expect(input).toHaveValue("644");
     expect(screen.getByTestId("files-chmod-preview")).toHaveTextContent("rw-r--r--");
 
     fireEvent.change(input, { target: { value: "999" } });
-    fireEvent.click(screen.getByTestId("files-chmod-submit"));
-    expect(await screen.findByRole("alert")).toHaveTextContent("octal");
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(await screen.findByTestId("files-chmod-error")).toHaveTextContent("octal");
+    expect(input).toHaveAttribute("aria-invalid", "true");
     expect(calls("sftp_chmod")).toEqual([]);
 
     fireEvent.change(input, { target: { value: "600" } });
     expect(screen.getByTestId("files-chmod-preview")).toHaveTextContent("rw-------");
-    fireEvent.click(screen.getByTestId("files-chmod-submit"));
+    fireEvent.keyDown(input, { key: "Enter" });
     await waitFor(() =>
       expect(calls("sftp_chmod")).toEqual([
         { target: { side: "remote", session_id: "s1" }, path: "/home/me/conf.txt", mode: 0o600 },
