@@ -12,9 +12,15 @@ are not offered.
 offers **Download to…**, which asks for a folder on this computer, and on a
 folder **Upload files here…** and **Upload a folder here…**, which ask for what
 to send; the toolbar's **Upload…** and **Upload folder…** send into the folder
-shown. The **Local** button in the header brings this computer's pane back (or
-hides it again). Leaving the view ends this: opened again from the sidebar, both
-panes show. Files dropped from the desktop still go up either way.
+shown. The button beside the Remote pane's Refresh brings this computer's pane
+back, and the one beside the Local pane's Refresh hides it again, as two-pane file
+managers do on the panes themselves. Leaving the view ends this: opened again from
+the sidebar, both panes show. Files dropped from the desktop still go up either way.
+
+Drag the gap between the two panes, or focus it and use the arrow keys, to give one
+more room; neither goes narrower than 256 pixels (a narrow pane's toolbar scrolls sideways). Where
+it was left is kept until the app quits. The Modified and mode columns show once a
+pane is wide enough, whatever the window's width.
 
 ## What you can do
 
@@ -52,7 +58,7 @@ From the keyboard, a pane's list works like a file manager's:
 | Permissions | Pane toolbar or row menu | In the row, where its mode is: three or four octal digits, with a preview beside them; Enter applies, Escape puts it back. Not available on symlinks, or on systems with no permission bits |
 | Delete | Pane toolbar or row menu | Always asks first |
 | Edit | The server pane's **Edit** button or the row menu | See [Edit in place](#edit-in-place) |
-| Sort | Click a column title: Name, Modified or Size; again to reverse | Folders stay first. A row with no size or date goes last either way. Saved, and the same in both panes. The Modified title shows only in a wide window, or while the rows are sorted by it. |
+| Sort | Click a column title: Name, Modified or Size; again to reverse | Folders stay first. A row with no size or date goes last either way. Saved, and the same in both panes. The Modified title shows only in a wide pane, or while the rows are sorted by it. |
 | Filter | Type in the pane's **Filter** box | Shows the names that contain the text, in any case. Escape clears it, Down moves into the rows. Each pane has its own. It clears when another folder is opened, and comes back if that folder does not open |
 | Folder size | **Calculate size** in a folder's menu (several folders picked: all of them) | Adds up the files inside, one folder after another; the Size cell shows "…" meanwhile. Links are not followed. A "+" after the total means some folders inside could not be read, so it holds more (the cell's tooltip says how many). Not done for every folder by itself: on a server it walks the whole tree, and the pane waits for it. Opening another folder stops it and forgets the sizes; a refresh keeps them |
 | Size column | Settings › Files › **Show the Size column** | Off hides the sizes and the Size title (which stays while the rows are sorted by size, so the sort can be changed); **Calculate size** goes with them |

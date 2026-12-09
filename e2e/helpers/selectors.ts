@@ -468,8 +468,12 @@ export const sel = {
   terminalTabCommandFinished: '[data-testid="terminal-tab-command-finished"]',
   filesPane: (side: "local" | "remote") => `[data-testid="files-pane-${side}"]`,
   filesPath: (side: "local" | "remote") => `[data-testid="files-path-${side}"]`,
-  /** Shows or hides the Local pane; Browse files opens the server's pane alone. */
+  /** In the Remote pane's header while it is alone: brings this computer's pane back. */
   filesShowLocal: '[data-testid="files-show-local"]',
+  /** In the Local pane's header: hides it. */
+  filesHideLocal: '[data-testid="files-hide-local"]',
+  /** Between the two panes: dragged, or moved with the arrow keys. */
+  filesSplitSeparator: '[data-testid="files-split-separator"]',
   /** The server pane's Upload… button, shown when it is alone. */
   filesUploadHere: '[data-testid="files-upload-here"]',
   /** The server pane's Upload folder… button, shown when it is alone. */

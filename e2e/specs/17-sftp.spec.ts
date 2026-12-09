@@ -799,6 +799,49 @@ describe("Files view (SFTP)", () => {
     expect((await downloaded("conf.txt")).toString()).toBe("edited again\n");
   });
 
+  it("gives one pane more room when the divider is dragged, and keeps it", async () => {
+    const localWidth = () =>
+      browser.execute(
+        (s: string) => document.querySelector(s)?.getBoundingClientRect().width ?? 0,
+        sel.filesPane("local"),
+      );
+    const settlesAt = async (ok: (w: number) => boolean, what: string) => {
+      await browser.waitUntil(async () => ok(await localWidth()), { timeout: 5_000, timeoutMsg: what });
+      return localWidth();
+    };
+    const focusDivider = () =>
+      browser.execute((s: string) => document.querySelector<HTMLElement>(s)?.focus(), sel.filesSplitSeparator);
+    const before = await localWidth();
+    // The keys move it, down to the floor that keeps names readable.
+    await focusDivider();
+    await browser.keys(["Home"]);
+    const floor = await settlesAt((w) => w >= 254 && w < before - 20, "Home did not narrow Local");
+
+    // A drag widens it again.
+    await browser
+      .action("pointer")
+      .move({ origin: await browser.$(sel.filesSplitSeparator) })
+      .down()
+      .move({ origin: "pointer", x: 120, y: 0, duration: 200 })
+      .up()
+      .perform();
+    const dragged = await settlesAt((w) => w > floor + 60, "Dragging the divider did not widen Local");
+
+    // Kept when the view is left and opened again, and when Local is hidden and shown.
+    await navigateTo("connections");
+    await click(sel.navFiles);
+    await settlesAt((w) => Math.abs(w - dragged) < 4, "Leaving the view lost the panes' widths");
+    await click(sel.filesHideLocal);
+    await nothingMatches(sel.filesPane("local"), "Hiding the Local pane left it");
+    await click(sel.filesShowLocal);
+    await settlesAt((w) => Math.abs(w - dragged) < 4, "Showing Local again lost its width");
+
+    // Left narrow: the steps after this one work in the Remote pane.
+    await focusDivider();
+    await browser.keys(["Home"]);
+    await settlesAt((w) => Math.abs(w - floor) < 4, "Home did not narrow Local again");
+  });
+
   it("removes its work from the server", async () => {
     await goTo("remote", remoteHome);
     await rowAppears("remote", REMOTE_DIR);

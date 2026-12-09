@@ -151,6 +151,9 @@ interface SftpState {
   /** Only the server's pane shows: the view was opened from a connection, not the sidebar. */
   remoteOnly: boolean;
   setRemoteOnly: (remoteOnly: boolean) => void;
+  /** The Local pane's share of the width, in percent, as the divider was left; kept until the app quits. */
+  paneSplit: number;
+  setPaneSplit: (percent: number) => void;
   connecting: boolean;
   connectError: string | null;
   local: PaneState;
@@ -536,6 +539,8 @@ export const useSftpStore = create<SftpState>((set, get) => {
     label: null,
     remoteOnly: false,
     setRemoteOnly: (remoteOnly) => set({ remoteOnly }),
+    paneSplit: 50,
+    setPaneSplit: (paneSplit) => set({ paneSplit }),
     connecting: false,
     connectError: null,
     local: emptyPane(),
