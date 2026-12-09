@@ -122,20 +122,74 @@ export function paneToward(boxes: Map<string, Box>, from: string, direction: Pan
   return best?.id;
 }
 
+/** How many panes these tabs hold between them. */
+export const panesIn = (tabs: { panes: unknown[] }[]): number => tabs.reduce((n, t) => n + t.panes.length, 0);
+
+/**
+ * A broadcast is between two panes at least: a group left with one ends, and
+ * its tab remembers it like any tab that left one.
+ */
+export function endLoneGroups<
+  T extends { panes: unknown[]; broadcast?: number; broadcastWas?: number; broadcastSkipped?: string[] },
+>(tabs: T[]): T[] {
+  const lone = broadcastGroups(tabs).filter((group) => panesIn(tabs.filter((t) => t.broadcast === group)) < 2);
+  if (lone.length === 0) return tabs;
+  return tabs.map((t) =>
+    t.broadcast && lone.includes(t.broadcast)
+      ? { ...t, broadcast: undefined, broadcastWas: t.broadcast, broadcastSkipped: undefined }
+      : t,
+  );
+}
+
+/**
+ * The tabs a broadcast starts in when `tab` asks and no group is there to join:
+ * itself when it is split, itself and the other tab when there is just one.
+ * None otherwise: one pane alone is no broadcast, and which tabs is for the
+ * user to say.
+ */
+export function broadcastStart<T extends { id: string; panes: unknown[] }>(tabs: T[], tab: T): string[] {
+  if (tab.panes.length > 1) return [tab.id];
+  const others = tabs.filter((t) => t.id !== tab.id);
+  return others.length === 1 ? [tab.id, others[0].id] : [];
+}
+
 /** The numbers of the broadcast groups there are, lowest first. */
 export const broadcastGroups = (tabs: { broadcast?: number }[]): number[] =>
   [...new Set(tabs.flatMap((t) => (t.broadcast ? [t.broadcast] : [])))].sort((a, b) => a - b);
 
 /**
  * The group a tab's broadcast button is about: its own; outside any, the one it
- * left last while that group has a tab, else the lowest there is, else the first.
+ * left last while that group is on, else the lowest that is on. With none on,
+ * the one it left last, to start it again, else a number no tab remembers.
  */
 export function broadcastTarget(
-  tabs: { broadcast?: number }[],
+  tabs: { broadcast?: number; broadcastWas?: number }[],
   tab: { broadcast?: number; broadcastWas?: number },
 ): number {
   const groups = broadcastGroups(tabs);
-  return tab.broadcast ?? groups.find((group) => group === tab.broadcastWas) ?? groups[0] ?? 1;
+  return (
+    tab.broadcast ??
+    groups.find((group) => group === tab.broadcastWas) ??
+    groups[0] ??
+    tab.broadcastWas ??
+    freeBroadcastGroup(tabs)
+  );
+}
+
+/**
+ * Whether a tab's broadcast button asks which tabs, in its list, instead of
+ * acting at one press. Its group is not on, and no second pane is plainly meant
+ * (`broadcastStart`); or the group on is not the one the tab was last in: its
+ * typing would go to tabs it was never broadcasting with.
+ */
+export function broadcastAsks<T extends { id: string; panes: unknown[]; broadcast?: number; broadcastWas?: number }>(
+  tabs: T[],
+  tab: T,
+): boolean {
+  if (tab.broadcast) return false;
+  const target = broadcastTarget(tabs, tab);
+  if (!tabs.some((t) => t.broadcast === target)) return broadcastStart(tabs, tab).length === 0;
+  return tab.broadcastWas !== undefined && tab.broadcastWas !== target;
 }
 
 /**

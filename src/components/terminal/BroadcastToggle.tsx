@@ -1,7 +1,15 @@
 import { useState } from "react";
 import { ChevronDown, Radio } from "lucide-react";
 import type { TerminalTab } from "@/components/TerminalTabs";
-import { broadcastGroups, broadcastTarget, tabLabel } from "@/lib/paneLayout";
+import {
+  broadcastAsks,
+  broadcastGroups,
+  broadcastStart,
+  broadcastTarget,
+  freeBroadcastGroup,
+  panesIn,
+  tabLabel,
+} from "@/lib/paneLayout";
 import { isLiveShell } from "@/lib/terminalRegistry";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { Button } from "../ui/button";
@@ -19,20 +27,25 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../ui/
 /**
  * Puts the active tab in a broadcast group, or takes it out: what is typed in
  * any pane of a group goes to all of its panes, across tabs, and to no other
- * group. Off by default, and shown while there is another pane to reach, or
- * while on, so it can be turned off. While on it says so in words, and how many
+ * group. A group is two panes at least: with none on, the button starts one
+ * where the second pane is plain (`broadcastStart`), else opens the list, this
+ * tab ticked. It opens the list too, this tab to tick, rather than put the tab
+ * in a group other than the one it was last in (`broadcastAsks`); from there the
+ * tab can start a group beside it instead, its own again. Off by default, and shown while there is another pane to reach.
+ * While on it says so in words, and how many
  * panes of the group are actually receiving: a pane that lost its connection
  * gets nothing. A paste that would have run in another pane is not sent there,
  * and this says that too. The button and the arrow's list are about one group
  * (`broadcastTarget`): the tab's own, else the one it left last, else the first
- * there is. With several groups both name it. The list ticks the open tabs in it,
+ * there is. With several groups both name it. A first tick in the list changes
+ * nothing: it waits there for a second pane. The list ticks the open tabs in it,
  * and opens saved connections (`onPickSaved`, where the window opens
  * connections) to add to it or as a new group beside it; the tab's menu sets a
  * group to every tab or to the tabs of a tag.
  */
 export function BroadcastToggle(props: BroadcastToggleProps) {
-  // While on it stays, so it can always be turned off. Gone, it forgets which group its list was about.
-  if (!props.tab.broadcast && props.tabs.reduce((n, t) => n + t.panes.length, 0) < 2) return null;
+  // Nothing to reach with one pane, and no group either. Gone, it forgets which group its list was about.
+  if (panesIn(props.tabs) < 2) return null;
   return <BroadcastControl {...props} />;
 }
 
@@ -49,11 +62,31 @@ function BroadcastControl({ tab, tabs, onPickSaved }: BroadcastToggleProps) {
   const on = !!tab.broadcast;
   const several = broadcastGroups(tabs).length > 1;
   const target = broadcastTarget(tabs, tab);
-  // The list is about the group it opened on: a tick in it can take this tab out
-  // of that group, or end it, and the next tick must not land in another one.
-  const [listGroup, setListGroup] = useState<number>();
-  const current = listGroup ?? target;
+  // The list, while open, is about the group it opened on: a tick in it can take
+  // this tab out of that group, or end it, and the next tick must not land in
+  // another one. `waiting`: the one tab ticked while two panes are not, sending nothing.
+  const [list, setList] = useState<{ group: number; waiting?: string }>();
+  const current = list?.group ?? target;
+  const ticked = tabs.filter((t) => t.broadcast === current || t.id === list?.waiting);
+  const tick = (t: TerminalTab) => {
+    const next = ticked.includes(t) ? ticked.filter((other) => other !== t) : [...ticked, t];
+    const enough = panesIn(next) > 1;
+    setBroadcast(enough ? next.map((other) => other.id) : [], current);
+    setList({ group: current, waiting: enough ? undefined : next[0]?.id });
+  };
   const group = tabs.filter((t) => t.broadcast === target);
+  const start = broadcastStart(tabs, tab);
+  // Which tabs is for the list to say: this one ticked already when the group is still to start.
+  const asks = broadcastAsks(tabs, tab);
+  // It asks though a group is on: that group is not the one this tab was last in.
+  const joins = asks && group.length > 0;
+  const press = () =>
+    asks ? setList({ group: target, waiting: group.length > 0 ? undefined : tab.id }) : toggleBroadcast(tab.id);
+  const reach = several ? `of group ${target}` : "with broadcast on";
+  const groups = broadcastGroups(tabs);
+  // A group beside those that are on, for this tab outside them: its own again when it had one.
+  const another =
+    tab.broadcastWas && !groups.includes(tab.broadcastWas) ? tab.broadcastWas : freeBroadcastGroup(tabs);
   const panes = group.flatMap((t) => t.panes);
   const live = panes.filter(isLiveShell).length;
   const count = `${live} of ${panes.length} panes`;
@@ -87,7 +120,8 @@ function BroadcastControl({ tab, tabs, onPickSaved }: BroadcastToggleProps) {
               variant={variant}
               className="h-7 rounded-r-none px-2 text-xs"
               aria-pressed={on}
-              onClick={() => toggleBroadcast(tab.id)}
+              aria-haspopup={asks ? "menu" : undefined}
+              onClick={press}
               data-testid="broadcast-toggle"
             >
               <Radio aria-hidden="true" className="mr-1.5 h-3.5 w-3.5" />
@@ -96,12 +130,22 @@ function BroadcastControl({ tab, tabs, onPickSaved }: BroadcastToggleProps) {
           </TooltipTrigger>
           <TooltipContent side="bottom" align="end" data-testid="broadcast-toggle-tooltip">
             {on
-              ? `What you type here also goes to every pane of the ${group.length === 1 ? "tab" : `${group.length} tabs`} ${several ? `of group ${target}, and to no other group` : "with broadcast on"}. Click to take this tab out.`
-              : `Send what you type in this tab to every tab ${several ? `of group ${target}` : "with broadcast on"}, and theirs here, for example to run the same command on several servers. The arrow beside it lists the open tabs to pick from, and opens saved connections as a new group; right-click a tab for the tabs of a tag.`}
+              ? `What you type here also goes to every pane of the ${group.length === 1 ? "tab" : `${group.length} tabs`} ${several ? `of group ${target}, and to no other group` : "with broadcast on"}. Click to take this tab out${panes.length - tab.panes.length === 1 ? ", which ends it: one pane alone is no broadcast" : ""}.`
+              : `${
+                  joins
+                    ? `Lists the tabs ${reach}, to tick this one in or start another group with it: it was last in another group`
+                    : group.length > 0
+                      ? `Send what you type in this tab to every tab ${reach}, and theirs here`
+                      : start.length === 0
+                        ? "Tick the tabs that get what you type in any of them"
+                        : start.length === 1
+                          ? "Send what you type in a pane of this tab to its other panes"
+                          : "Send what you type in this tab to the other tab, and its typing here"
+                }${joins ? "" : ", for example to run the same command on several servers"}. The arrow beside it lists the open tabs to pick from, and opens saved connections as a new group; right-click a tab for the tabs of a tag.`}
           </TooltipContent>
         </Tooltip>
       </TooltipProvider>
-      <DropdownMenu onOpenChange={(open) => setListGroup(open ? target : undefined)}>
+      <DropdownMenu open={!!list} onOpenChange={(open) => setList(open ? { group: target } : undefined)}>
         <DropdownMenuTrigger asChild>
           <Button
             type="button"
@@ -117,12 +161,16 @@ function BroadcastControl({ tab, tabs, onPickSaved }: BroadcastToggleProps) {
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" data-testid="broadcast-pick-menu">
-          {several && <DropdownMenuLabel>Group {current}</DropdownMenuLabel>}
+          {!tabs.some((t) => t.broadcast === current) ? (
+            <DropdownMenuLabel data-testid="broadcast-pick-hint">Tick the tabs: two panes or more</DropdownMenuLabel>
+          ) : (
+            several && <DropdownMenuLabel>Group {current}</DropdownMenuLabel>
+          )}
           {tabs.map((t) => (
             <DropdownMenuCheckboxItem
               key={t.id}
-              checked={t.broadcast === current}
-              onCheckedChange={() => toggleBroadcast(t.id, current)}
+              checked={ticked.includes(t)}
+              onCheckedChange={() => tick(t)}
               // Stays open: the point is to tick several.
               onSelect={(event) => event.preventDefault()}
               data-testid="broadcast-pick-tab"
@@ -146,11 +194,27 @@ function BroadcastControl({ tab, tabs, onPickSaved }: BroadcastToggleProps) {
           </DropdownMenuItem>
           <DropdownMenuItem
             onSelect={(event) => event.preventDefault()}
-            onClick={() => setBroadcast([], current)}
+            onClick={() => {
+              setBroadcast([], current);
+              setList({ group: current });
+            }}
             data-testid="broadcast-pick-none"
           >
             No tab
           </DropdownMenuItem>
+          {/* Stays while a group is on, whichever the list is about: the keyboard is on it once chosen. */}
+          {!on && groups.length > 0 && (
+            <DropdownMenuItem
+              // A split tab is a group by itself: started at once, and the list closes with nothing left to tick.
+              onSelect={(event) => tab.panes.length < 2 && event.preventDefault()}
+              onClick={() =>
+                tab.panes.length < 2 ? setList({ group: another, waiting: tab.id }) : setBroadcast([tab.id], another)
+              }
+              data-testid="broadcast-pick-another"
+            >
+              Start another group with this tab
+            </DropdownMenuItem>
+          )}
           {onPickSaved && (
             <>
               <DropdownMenuSeparator />

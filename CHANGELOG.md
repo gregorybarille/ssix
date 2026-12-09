@@ -63,7 +63,12 @@ every commit since the release before it.
   **Several groups** can be on at once: what is typed in one stays in it, each
   tab shows its group's number, and the button and its list are about the group
   of the tab on screen. **Add saved connections to this group…** in the arrow's
-  list opens more connections into it. See docs/terminal-ux.md.
+  list opens more connections into it. A group is **two panes at least**: one
+  left alone ends, and with more than two tabs open and no group, **Broadcast**
+  opens the list to tick the tabs instead of turning on in one. It opens the
+  list too, rather than put a tab at one press in a group other than the one it
+  was last in, and the list has **Start another group with this tab**. See
+  docs/terminal-ux.md.
 
 - **Highlighted words** in Settings › Terminal: words and phrases such as
   `error` or `permission denied` are coloured wherever they appear in terminal

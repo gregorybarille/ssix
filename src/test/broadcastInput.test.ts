@@ -5,7 +5,7 @@ import { runTerminalData, type TerminalExtensionContext } from "@/components/ter
 import "@/components/terminal/registerExtensions";
 import type { TerminalSession, TerminalTab } from "@/components/TerminalTabs";
 import type { AuthEvent } from "@/lib/authPrompt";
-import { freeBroadcastGroup } from "@/lib/paneLayout";
+import { broadcastAsks, broadcastTarget, freeBroadcastGroup } from "@/lib/paneLayout";
 import { invoke } from "@/lib/tauri";
 import { deliverChannelMessage, type OutputSink } from "@/lib/terminalOutput";
 import {
@@ -415,34 +415,90 @@ describe("the broadcast state of a tab", () => {
     const tabs = (...groups: (number | undefined)[]): TerminalTab[] =>
       groups.map((broadcast, i) => ({ id: `t${i + 1}`, panes: [live(`s${i + 1}`)], broadcast }));
     const groups = () => store().tabs.map((t) => t.broadcast ?? 0);
-    useTerminalsStore.setState({ tabs: tabs(2, 2, 3, 3, undefined), activeTabId: "t1" });
+    useTerminalsStore.setState({ tabs: tabs(2, 2, 3, 3, 3, undefined), activeTabId: "t1" });
 
-    // With no group named, a tab that was in none joins the first there is, and a tab inside leaves its own.
-    store().toggleBroadcast("t5");
-    expect(groups()).toEqual([2, 2, 3, 3, 2]);
+    // A tab that was in none joins the first there is, and a tab inside leaves its own.
+    store().toggleBroadcast("t6");
+    expect(groups()).toEqual([2, 2, 3, 3, 3, 2]);
     store().toggleBroadcast("t3");
-    expect(groups()).toEqual([2, 2, 0, 3, 2]);
+    expect(groups()).toEqual([2, 2, 0, 3, 3, 2]);
     // Off then on is a pause: the tab is back in the group it left, not in the first one.
     store().toggleBroadcast("t3");
-    expect(groups()).toEqual([2, 2, 3, 3, 2]);
-    // With a group named, a tab of another group moves to it; a tab already in it leaves.
-    store().toggleBroadcast("t4", 2);
-    expect(groups()).toEqual([2, 2, 3, 2, 2]);
-    store().toggleBroadcast("t4", 2);
-    expect(groups()).toEqual([2, 2, 3, 0, 2]);
-    // A tab whose group is gone joins the first there is.
+    expect(groups()).toEqual([2, 2, 3, 3, 3, 2]);
+    // A tab whose group has ended is not put in another one at one press: that would send
+    // what is typed there to tabs it was never broadcasting with.
+    store().toggleBroadcast("t4");
     store().toggleBroadcast("t3");
+    expect(groups()).toEqual([2, 2, 0, 0, 0, 2]);
     store().toggleBroadcast("t3");
-    expect(groups()).toEqual([2, 2, 2, 0, 2]);
+    expect(groups()).toEqual([2, 2, 0, 0, 0, 2]);
     // A group set to exactly some tabs leaves the other group as it is, less the tab it took.
-    useTerminalsStore.setState({ tabs: tabs(2, 2, 3, 3, undefined) });
+    useTerminalsStore.setState({ tabs: tabs(2, 2, 3, 3, 3, undefined) });
     store().setBroadcast(["t2", "t3"], 2);
-    expect(groups()).toEqual([0, 2, 2, 3, 0]);
+    expect(groups()).toEqual([0, 2, 2, 3, 3, 0]);
     store().setBroadcast([], 2);
-    expect(groups()).toEqual([0, 0, 0, 3, 0]);
+    expect(groups()).toEqual([0, 0, 0, 3, 3, 0]);
     // With no group named it is the only one.
-    store().setBroadcast(["t1"]);
-    expect(groups()).toEqual([1, 0, 0, 0, 0]);
+    store().setBroadcast(["t1", "t6"]);
+    expect(groups()).toEqual([1, 0, 0, 0, 0, 1]);
+  });
+
+  it("is between two panes at least: a group left with one ends, and none starts in one", async () => {
+    const one = (id: string, broadcast?: number): TerminalTab => ({ id, panes: [live(`s-${id}`)], broadcast });
+    const pair = () => useTerminalsStore.setState({ tabs: [one("t1", 1), one("t2", 1), one("t3")], activeTabId: "t3" });
+    const groups = () => store().tabs.map((t) => t.broadcast ?? 0);
+
+    // Its other tab taken out, closed, or moved to another window: the one left is out too.
+    pair();
+    store().toggleBroadcast("t1");
+    expect(groups()).toEqual([0, 0, 0]);
+    expect(store().tabs[1].broadcastWas).toBe(1);
+    pair();
+    await store().closeTab("t1");
+    expect(groups()).toEqual([0, 0]);
+    pair();
+    await store().closePane("s-t2");
+    expect(groups()).toEqual([0, 0]);
+    pair();
+    store().releasePane("s-t1");
+    expect(groups()).toEqual([0, 0]);
+
+    // Two panes of one tab are a group; one pane is not.
+    useTerminalsStore.setState({ tabs: [{ id: "t1", panes: [live("a"), live("b")] }, one("t2"), one("t3")] });
+    store().setBroadcast(["t2"], 1);
+    expect(groups()).toEqual([0, 0, 0]);
+    store().setBroadcast(["t1"], 1);
+    expect(groups()).toEqual([1, 0, 0]);
+    // Asked for with no group to join: nothing in a tab of one pane among several, itself when split.
+    store().setBroadcast([]);
+    store().toggleBroadcast("t2");
+    expect(groups()).toEqual([0, 0, 0]);
+    store().toggleBroadcast("t1");
+    expect(groups()).toEqual([1, 0, 0]);
+    // With one other tab, the two of them.
+    useTerminalsStore.setState({ tabs: [one("t1"), one("t2")] });
+    store().toggleBroadcast("t2");
+    expect(groups()).toEqual([1, 1]);
+    // Off and on again in a pair: the same pair, under the same number.
+    store().toggleBroadcast("t2");
+    expect(groups()).toEqual([0, 0]);
+    store().toggleBroadcast("t1");
+    expect(groups()).toEqual([1, 1]);
+  });
+
+  it("never gives a group that starts the number a tab remembers, so that tab's button cannot join it unasked", () => {
+    const one = (id: string, broadcastWas?: number): TerminalTab => ({ id, panes: [live(`s-${id}`)], broadcastWas });
+    // t1 was in group 1, which ended. Two tabs never in a group start one: not under 1.
+    const tabs = [one("t1", 1), one("t2"), one("t3"), one("t4")];
+    expect(broadcastTarget(tabs, tabs[1])).toBe(2);
+    expect(broadcastTarget(tabs, tabs[0])).toBe(1);
+    useTerminalsStore.setState({ tabs, activeTabId: "t2" });
+    store().setBroadcast(["t2", "t3"], broadcastTarget(tabs, tabs[1]));
+    // On t1 the button asks, and the store does nothing at one press; a tab that was in no group joins.
+    expect(broadcastAsks(store().tabs, store().tabs[0])).toBe(true);
+    store().toggleBroadcast("t1");
+    store().toggleBroadcast("t4");
+    expect(store().tabs.map((t) => t.broadcast ?? 0)).toEqual([0, 2, 2, 2]);
   });
 
   it("keeps the note of a skipped paste of one group when another group pastes", () => {
@@ -463,7 +519,7 @@ describe("the broadcast state of a tab", () => {
     useTerminalsStore.setState({
       tabs: [
         { id: "t1", panes: [live("a")] },
-        { id: "t2", panes: [live("b")], broadcast: 1, broadcastSkipped: ["x"] },
+        { id: "t2", panes: [live("b"), live("b2")], broadcast: 1, broadcastSkipped: ["x"] },
         { id: "t3", panes: [live("c")] },
       ],
       activeTabId: "t1",
@@ -515,7 +571,10 @@ describe("the broadcast state of a tab", () => {
   it("takes a tab out of the group when it splits, so the new pane does not join unseen", async () => {
     connectGivesSession();
     useTerminalsStore.setState({
-      tabs: [{ id: "t1", panes: [live("a")], broadcast: 1 }],
+      tabs: [
+        { id: "t1", panes: [live("a")], broadcast: 1 },
+        { id: "t2", panes: [live("b")], broadcast: 1 },
+      ],
       activeTabId: "t1",
     });
     await store().connect(conn, { mode: "split_right" });
@@ -523,6 +582,8 @@ describe("the broadcast state of a tab", () => {
     expect(tab().broadcast).toBeUndefined();
     // It knows where it was, for its button to put it back.
     expect(tab().broadcastWas).toBe(1);
+    // The tab it was broadcasting with is alone, so out too.
+    expect(store().tabs[1].broadcast).toBeUndefined();
   });
 
   it("numbers a new group with the lowest number free", () => {
