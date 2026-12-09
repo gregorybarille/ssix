@@ -12,9 +12,9 @@ are not offered.
 offers **Download to…**, which asks for a folder on this computer, and on a
 folder **Upload files here…** and **Upload a folder here…**, which ask for what
 to send; the toolbar's **Upload…** and **Upload folder…** send into the folder
-shown. The button beside the Remote pane's Refresh brings this computer's pane
-back, and the one beside the Local pane's Refresh hides it again, as two-pane file
-managers do on the panes themselves. Leaving the view ends this: opened again from
+shown. **Local** (a laptop) beside the Remote pane's Refresh brings this
+computer's pane back, and the **✕** beside the Local pane's Refresh hides it again,
+as two-pane file managers do on the panes themselves. Leaving the view ends this: opened again from
 the sidebar, both panes show. Files dropped from the desktop still go up either way.
 
 Drag the gap between the two panes, or focus it and use the arrow keys, to give one
