@@ -109,7 +109,8 @@ every commit since the release before it.
   always shown.
 - **Test in the connection form**, between Cancel and the button that saves.
   It signs in with what the form holds,
-  before saving, and disconnects: "Connected in 0.4 s" or why not. A forward
+  before saving, and disconnects: "Test passed: connected in 0.4 s" or why
+  not, in a green or red box just above the buttons. A forward
   tests its SSH server; a server that asks keyboard-interactive questions
   cannot be tested.
 - **New credential… in the connection form's credential picker.** It opens
@@ -125,6 +126,9 @@ every commit since the release before it.
 - **Files: Rename and Permissions change the row in place.** The name, or
   the mode, becomes a field in the row itself instead of a side panel: Enter
   applies, Escape puts it back, and a refusal shows under the field.
+- **Import from SSH config:** the button says **Import**, whatever is ticked
+  (it said "Import 3 connections"), and the count of rows ticked is above the
+  list, as in "3 of 5 ticked".
 - **Terminal tabs narrow before the tab bar scrolls.** With many tabs, or a
   small window, each tab gives up some of its width (the name is cut with "…",
   down to a few letters, and shows in full on hover) before the bar needs a
@@ -229,10 +233,14 @@ every commit since the release before it.
   Clear, Sync and the one that adds) are the same width in every view. The
   button that adds is a plus and the thing: **+ Connection**, **+ Credential**,
   **+ Snippet**, **+ Script** (it was New Connection and so on).
-- The name in the title bar is a little larger.
+- The title bar shows the name alone, larger: the logo beside it is gone.
 
 ### Fixed
 
+- **A crowded terminal tab bar takes clicks again.** With more tabs than fit,
+  the bar scrolls, and its scrollbar lay over the lower half of the tabs and of
+  the buttons beside them (seen on Linux). It is now a thin bar under them, on
+  every system.
 - **F5 no longer reloads the window**, which ended every terminal and
   forward (WebView2 on Windows). A terminal still receives F5; Ctrl+F5 still
   reloads.

@@ -51,8 +51,9 @@ closed, so nothing typed there is lost.
 
 **Test**, between Cancel and the button that saves, signs in with what the form holds and disconnects at
 once, without saving. It runs the form's checks first (except the name,
-which a test does not need) and then reports "Connected in 0.4 s" or the
-server's refusal under the fields; a changed host key offers **Trust new host
+which a test does not need) and then reports, in a box just above the
+buttons, green "Test passed: connected in 0.4 s" or the server's refusal in
+red; the box stays until a field changes; a changed host key offers **Trust new host
 key** as a failed connect does. What it signs in to:
 
 - Direct: the host, with the credential or the Password / SSH Key tab.
@@ -152,7 +153,7 @@ changes, because the unsaved-changes baseline follows the fetched values.
 - split right and split down, up to 8 panes per tab: each split splits the pane the keyboard was last in, so splits nest (see [More panes](windows.md))
 - a split's divider keeps each pane at 15% of its split or more (less once more than 6 sit side by side)
 - `Mod+Alt+Arrow` moves the keyboard to the pane that way
-- When the tab bar runs out of room its tabs narrow before the bar scrolls: the name is cut with "…", down to a few letters, and shows in full when the pointer rests on the tab
+- When the tab bar runs out of room its tabs narrow before the bar scrolls: the name is cut with "…", down to a few letters, and shows in full when the pointer rests on the tab. When it does scroll, its scrollbar is a thin bar under the tabs, never over them
 - **Move to new window** (the window button at the right of the tab bar, or a tab's right-click menu) puts a tab of live shells in a window of its own without reconnecting, and **Move back to the main window** returns it; the window button in a pane's header moves that pane of a split alone (see [Detached windows](windows.md#l2b-detached-windows))
 - each pane of a split has a header with its connection's name, a window button that moves that pane alone to another window, and a cross that closes that pane alone
 - closing a pane gives its room to the other panes of its split, and the keyboard to the tab's last pane with a shell once any question about it is answered
@@ -529,8 +530,9 @@ the terminal count and Git Sync's pending-changes state.
 
 ## Title Bar
 
-The SSIX logo and name sit in the middle of the bar. They are decorative and do
-not take clicks, so the bar can still be dragged from there.
+The name sits in the middle of the bar, alone and larger than the app's text.
+It is decorative and takes no clicks, so the bar can still be dragged from
+there.
 
 SSIX renders its own draggable title bar so it can host a Settings shortcut
 and (on Windows / Linux) the minimize / maximize / close window controls.

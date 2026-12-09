@@ -9,8 +9,3 @@
  * also brings in import.meta.env / asset URL types we don't use).
  */
 declare module "*.css";
-/** An imported image is the URL Vite gives it. */
-declare module "*.svg" {
-  const url: string;
-  export default url;
-}

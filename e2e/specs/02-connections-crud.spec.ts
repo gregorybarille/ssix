@@ -281,7 +281,7 @@ describe("Connections CRUD", () => {
       timeout: 30_000,
       timeoutMsg: "the test never reported a sign-in",
     });
-    expect(await result.getText()).toMatch(/^Connected in \d+\.\d s/);
+    expect(await result.getText()).toMatch(/^Test passed: connected in \d+\.\d s/);
 
     // Nothing listens on port 1: refused before any login, so no server counts a failure.
     await fill(sel.connectionFormPort, "1");

@@ -235,7 +235,7 @@ export const sel = {
   settingsGitSyncRepoPath: '[data-testid="settings-git-sync-repo-path"]',
   settingsSavedStatus: '[data-testid="settings-saved-status"]',
 
-  // The logo and name in the title bar.
+  // The name in the title bar.
   titleBarBrand: '[data-testid="title-bar-brand"]',
 
   // Settings → About. License rows carry `data-name`.
@@ -572,6 +572,8 @@ export const sel = {
   importNothing: '[data-testid="import-nothing"]',
   importLoadError: '[data-testid="import-load-error"]',
   importSelectAll: '[data-testid="import-select-all"]',
+  /** Above the list: how many rows are ticked, of how many. */
+  importPicked: '[data-testid="import-picked"]',
   importNotice: '[data-testid="import-notice"]',
   importItems: '[data-testid="import-item"]',
   importItem: (name: string) => `[data-testid="import-item"][data-name="${name}"]`,

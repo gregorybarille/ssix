@@ -190,7 +190,11 @@ describe("ImportDialog", () => {
 
     await user.click(checkbox("jumped"));
     const confirm = screen.getByTestId("import-confirm");
-    expect(confirm).toHaveTextContent("Import 2 connections");
+    // The button says one word, whatever is ticked: the count is above the list.
+    expect(confirm.textContent).toBe("Import");
+    expect(screen.getByTestId("import-picked")).toHaveTextContent("2 of 3 ticked");
+    // A screen reader still hears it on the button.
+    expect(confirm).toHaveAccessibleDescription("2 of 3 ticked");
     await user.click(confirm);
 
     await screen.findByTestId("import-result");
@@ -219,7 +223,7 @@ describe("ImportDialog", () => {
     expect(checkbox("prod-alt")).not.toBeChecked();
     expect(within(row("prod-alt")).getByText(/Same destination/)).toBeInTheDocument();
     expect(screen.getByTestId("import-select-all")).toHaveAttribute("aria-checked", "mixed");
-    expect(screen.getByTestId("import-confirm")).toHaveTextContent("Import 1 connection");
+    expect(screen.getByTestId("import-picked")).toHaveTextContent("1 of 2 ticked");
 
     await user.click(checkbox("prod"));
     await user.click(checkbox("prod-alt"));
@@ -284,7 +288,8 @@ describe("ImportDialog", () => {
 
     await user.click(checkbox("web"));
     expect(all).toHaveAttribute("aria-checked", "mixed");
-    expect(screen.getByTestId("import-confirm")).toHaveTextContent("Import 1 connection");
+    expect(screen.getByTestId("import-picked")).toHaveTextContent("1 of 3 ticked");
+    expect(screen.getByTestId("import-confirm").textContent).toBe("Import");
 
     await user.click(all);
     expect(checkbox("jumped")).toBeChecked();

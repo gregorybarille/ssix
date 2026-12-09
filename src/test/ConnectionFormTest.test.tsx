@@ -53,8 +53,11 @@ describe("ConnectionForm Test", () => {
     chooseSelectValue(screen.getByRole("combobox", { name: "Credential" }), "c1");
     fireEvent.click(testButton());
     const shown = await result();
-    expect(shown).toHaveTextContent("Connected in 0.4 s");
+    expect(shown).toHaveTextContent("Test passed: connected in 0.4 s");
     expect(shown).toHaveAttribute("role", "status");
+    // A box in the colour of the outcome, not a grey line.
+    expect(shown).toHaveClass("bg-green-500/10", "text-green-700", "dark:text-green-400");
+    expect(shown).not.toHaveClass("text-muted-foreground");
     expect(invoke).toHaveBeenCalledWith("ssh_test_connection", {
       input: { host: "10.0.0.5", port: 22, auth: { type: "credential", credential_id: "c1" } },
     });
@@ -75,7 +78,7 @@ describe("ConnectionForm Test", () => {
     renderForm({ id: "p", name: "p", type: "direct", host: "h", port: 22, credential_id: "c1" } as Connection);
     fireEvent.change(screen.getByRole("textbox", { name: /^port/i }), { target: { value: "2222" } });
     fireEvent.click(testButton());
-    expect(await result()).toHaveTextContent("Connected");
+    expect(await result()).toHaveTextContent("connected in");
     await new Promise((r) => setTimeout(r, 50));
     expect(screen.getByTestId("connection-form-test-result")).toBeInTheDocument();
     expect(vi.mocked(invoke).mock.calls[0][1]).toMatchObject({ input: { port: 2222 } });

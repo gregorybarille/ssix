@@ -55,6 +55,6 @@ describe("import rows re-render only when they change", () => {
     });
     expect(within(rows[5]).getByRole("checkbox").getAttribute("aria-checked")).toBe("false");
     expect(rowRenders.count).toBe(1);
-    expect(screen.getByTestId("import-confirm").textContent).toBe("Import 99 connections");
+    expect(screen.getByTestId("import-picked").textContent).toBe("99 of 100 ticked");
   });
 });
