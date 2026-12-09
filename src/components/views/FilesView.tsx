@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { FolderOpen, Square, SquareTerminal } from "lucide-react";
-import { Group, Panel, Separator } from "react-resizable-panels";
+import { Group, Panel, Separator, useGroupRef } from "react-resizable-panels";
 import { Button } from "../ui/button";
 import { EmptyState } from "../ui/EmptyState";
 import { ErrorBanner } from "../ui/error-banner";
@@ -160,6 +160,11 @@ export function FilesView() {
   );
 
   const [paneSplit] = useState(() => useSftpStore.getState().paneSplit);
+  const splitGroup = useGroupRef();
+  const resetSplit = () => {
+    splitGroup.current?.setLayout({ "files-local": 50, "files-remote": 50 });
+    setPaneSplit(50);
+  };
   const remotePane = (
     <FilePane
       side="remote"
@@ -255,6 +260,7 @@ export function FilesView() {
       )}
       {/* Always the same Group, the Remote Panel last: showing or hiding Local never remounts Remote. */}
       <Group
+        groupRef={splitGroup}
         orientation="horizontal"
         className="min-h-0 flex-1 p-3"
         // Only a drag or a key moves it: a window resize keeps the share as it was.
@@ -273,6 +279,12 @@ export function FilesView() {
           <Separator
             aria-label="Width of the Local and Remote panes"
             data-testid="files-split-separator"
+            // Half and half, saved: the library's own reset goes back to the share the view opened with.
+            disableDoubleClick
+            onDoubleClick={resetSplit}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") resetSplit();
+            }}
             // The gap between the panes is the grab area; its middle line shows on hover and while dragged.
             className="relative w-3 shrink-0 outline-none before:absolute before:inset-y-0 before:left-1/2 before:w-px before:-translate-x-1/2 before:transition-colors data-[separator=active]:before:bg-primary/40 data-[separator=hover]:before:bg-primary/40 focus-visible:before:bg-ring"
           />

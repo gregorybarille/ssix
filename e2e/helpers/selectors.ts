@@ -472,7 +472,7 @@ export const sel = {
   filesShowLocal: '[data-testid="files-show-local"]',
   /** In the Local pane's header: hides it. */
   filesHideLocal: '[data-testid="files-hide-local"]',
-  /** Between the two panes: dragged, or moved with the arrow keys. */
+  /** Between the two panes: dragged, moved with the arrow keys, double-clicked for half and half. */
   filesSplitSeparator: '[data-testid="files-split-separator"]',
   /** The server pane's Upload… button, shown when it is alone. */
   filesUploadHere: '[data-testid="files-upload-here"]',
