@@ -252,6 +252,11 @@ every commit since the release before it.
 
 ### Fixed
 
+- **macOS: the window can be dragged by its title bar again**, the main window
+  and detached ones. Recent macOS refused the move Tauri asks for, so SSIX moves
+  the window itself while the bar is held. The main window also opens at its
+  intended 1200×800 with its title again, on every system (a platform's settings
+  replaced the shared ones).
 - **Files: Escape in a rename field or the Filter box no longer closes the
   edit panel** (and with it the temporary copy). A double-click on a conflict
   question's button answers that question only, not the next one. A rename left

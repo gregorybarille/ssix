@@ -21,6 +21,7 @@ mod ssh_config;
 mod ssh_debug;
 mod storage;
 mod window_close;
+mod window_drag;
 mod windows;
 
 use ssh::SshState;
@@ -101,6 +102,8 @@ pub fn run() {
         .manage(SshState::new())
         .setup(|app| {
             logs::init(app.handle().clone());
+            #[cfg(target_os = "macos")]
+            window_drag::install();
             #[cfg(unix)]
             forwards::raise_open_file_limit();
             backup::spawn_scheduler();

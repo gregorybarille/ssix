@@ -45,6 +45,13 @@ argon2 = "0.5"
 keyring = "4.2"
 zeroize = "1"
 
+# Moving a window by its title bar on macOS (window_drag.rs); already in Tauri's tree.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSGeometry"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "block2", "NSEvent", "NSWindow", "NSResponder", "NSGraphics"] }
+block2 = "0.6"
+
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
