@@ -406,3 +406,6 @@ So `Terminal.tsx` itself holds what depends on visibility: fitting, focus, refus
 keys off screen, a new WebGL renderer after a lost one, the deferred question about an ended shell, and
 applying the look. It also acts on the clipboard keys, which `clipboardKeyAction` chooses, and calls the `onKey` hook, which is how `terminalSearch` keeps its shortcut
 from xterm: xterm handles a key before the window's shortcut listener sees it.
+
+Copying a selection outside a terminal and right-click paste are app hooks
+(`useCopyOnSelect`, `useRightClickPaste`), since they reach beyond one terminal.

@@ -91,7 +91,7 @@ does not count towards the keepalive: only what arrives from the server shows it
 is there.
 
 Forwarding is not available on Windows: a connection that enables it logs a
-warning and opens without it. SSIX's **Copy SSH command** does not add `-A`.
+warning and opens without it. **Copy SSH command** adds `-A` when forwarding is on.
 
 ## Keyboard-interactive (2FA, OTP)
 

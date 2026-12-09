@@ -23,7 +23,7 @@ echo "[e2e] tauri build --debug"
 npm run tauri build -- --debug --no-bundle
 
 echo "[e2e] starting Xvfb on :99"
-Xvfb :99 -screen 0 1280x1024x24 -nolisten tcp &
+Xvfb :99 -screen 0 "${XVFB_SCREEN:-1280x1024x24}" -nolisten tcp &
 XVFB_PID=$!
 trap 'kill "$XVFB_PID" 2>/dev/null || true' EXIT
 export DISPLAY=:99

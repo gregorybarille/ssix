@@ -39,7 +39,7 @@ The Git Sync view supports:
 
 - Export sanitized snapshot
 - Refresh diff
-- Commit (with editable commit message)
+- Commit, with a message you type (**Sync** commits as "sync ssix config snapshot")
 - One-click bidirectional **Sync** (see below)
 
 Fetch, pull and push exist only as steps of `Sync`: there is no separate

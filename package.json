@@ -17,6 +17,7 @@
     "e2e": "docker compose --profile e2e -f docker/docker-compose.yml run --rm --build e2e-runner",
     "e2e:wdio": "wdio run e2e/wdio.conf.ts",
     "e2e:shell": "docker compose --profile e2e -f docker/docker-compose.yml run --rm --build --entrypoint bash e2e-runner",
+    "screenshots": "docker compose --profile e2e -f docker/docker-compose.yml run --rm --build -e GDK_SCALE=2 -e XVFB_SCREEN=2560x1700x24 e2e-runner npx wdio run e2e/wdio.conf.ts --spec e2e/screenshots/capture.spec.ts",
     "e2e:teardown": "docker compose --profile e2e -f docker/docker-compose.yml down -v"
   },
   "dependencies": {

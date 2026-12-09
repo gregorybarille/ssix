@@ -13,6 +13,8 @@ and **Not now** holds until the next start.
 
 ## Where the key is kept
 
+A master password has at least 8 characters, typed twice.
+
 Settings › **Security** shows which of these protects the file, and switches
 between them:
 

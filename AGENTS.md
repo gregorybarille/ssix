@@ -17,20 +17,23 @@
 > - `docs/sftp.md` — Files view (SFTP): browsing, transfers, edit in place, and how it differs from SCP
 > - `docs/snippets.md` — snippets, `{{variable}}` prompts and how a paste avoids running anything
 > - `docs/ssh-config-import.md` — import from `~/.ssh/config`: mapping, skips and dedupe
-> - `docs/terminal-ux.md` — find, links, broadcast input, highlighted words, per-connection look, terminals off screen
+> - `docs/terminal-ux.md` — find, copy and paste, links, broadcast input, highlighted words, shell integration, per-connection look, terminals off screen
 > - `docs/troubleshooting.md` — common failure modes and fixes
-> - `docs/windows.md` — more panes in a tab (layout tree), and the design of detached windows
+> - `docs/windows.md` — more panes in a tab (layout tree), and detached windows
+> - `mkdocs.yml` — the documentation site built from `docs/` (GitHub Pages); a new doc goes into its `nav`, or the strict build fails
+> - `docs/screenshots/` — taken by `npm run screenshots` (`e2e/screenshots/capture.spec.ts`); retake them when the UI they show changes
 
 ## Build & Test
 
 | Command | Purpose |
 |---|---|
 | `npm install` | Install frontend deps |
-| `npm run tauri dev` | Dev mode (Node 26 LTS, Rust stable, Tauri CLI required) |
+| `npm run tauri dev` | Dev mode (Node 26 LTS, Rust stable, Perl; the Tauri CLI comes with `npm install`) |
 | `npm test` | Vitest frontend suite (excludes `e2e/**`) |
 | `npm test -- --run src/test/utils.test.ts` | Single test file |
 | `cd src-tauri && cargo test` | Rust backend tests |
 | `npm run e2e` | Dockerized end-to-end suite (opt-in; see E2E section) |
+| `npm run screenshots` | Retake `docs/screenshots/` from the real app with demo data (Docker) |
 
 ## Architecture
 
