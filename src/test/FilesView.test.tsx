@@ -2138,15 +2138,47 @@ describe("a server's files alone", () => {
       expect(screen.getByTestId("files-pane-remote")).toHaveAttribute("data-path", "/home/me"),
     );
     expect(screen.queryByTestId("files-pane-local")).toBeNull();
-    const local = screen.getByTestId("files-show-local");
-    expect(local).toHaveAttribute("aria-pressed", "false");
-    fireEvent.click(local);
+    // Shown from the Remote pane's own header, hidden from the Local pane's: no header button.
+    expect(within(screen.getByTestId("files-pane-remote")).getByTestId("files-show-local")).toHaveAccessibleName(
+      "Show this computer's pane",
+    );
+    expect(screen.queryByTestId("files-hide-local")).toBeNull();
+    fireEvent.click(screen.getByTestId("files-show-local"));
     expect(screen.getByTestId("files-pane-local")).toBeInTheDocument();
-    fireEvent.click(local);
+    expect(screen.queryByTestId("files-show-local")).toBeNull();
+    fireEvent.click(within(screen.getByTestId("files-pane-local")).getByTestId("files-hide-local"));
     expect(screen.queryByTestId("files-pane-local")).toBeNull();
+    expect(screen.queryByTestId("files-split-separator")).toBeNull();
     // Leaving the view ends it: the sidebar opens both panes.
     act(() => useViewStore.getState().setView("connections"));
     expect(useSftpStore.getState().remoteOnly).toBe(false);
+  });
+
+  it("keeps the Remote pane and the keyboard's place when Local is shown or hidden", async () => {
+    act(() => browseFiles(connections[0]));
+    renderInPanel(<FilesView />);
+    await waitFor(() =>
+      expect(screen.getByTestId("files-pane-remote")).toHaveAttribute("data-path", "/home/me"),
+    );
+    const remote = screen.getByTestId("files-pane-remote");
+    const show = screen.getByTestId("files-show-local");
+    act(() => show.focus());
+    fireEvent.click(show);
+    // Not remounted: its scroll, its focused row and an open field stay.
+    expect(screen.getByTestId("files-pane-remote")).toBe(remote);
+    expect(screen.getByTestId("files-hide-local")).toHaveFocus();
+    fireEvent.click(screen.getByTestId("files-hide-local"));
+    expect(screen.getByTestId("files-pane-remote")).toBe(remote);
+    expect(screen.getByTestId("files-show-local")).toHaveFocus();
+  });
+
+  it("puts a named divider between the panes, which starts them half and half", async () => {
+    // Moving it needs real sizes, which jsdom has not: E2E 17 drags it.
+    renderInPanel(<FilesView />);
+    const divider = await screen.findByTestId("files-split-separator");
+    expect(divider).toHaveAttribute("role", "separator");
+    expect(divider).toHaveAccessibleName("Width of the Local and Remote panes");
+    expect(useSftpStore.getState().paneSplit).toBe(50);
   });
 
   it("leaves both panes for the sidebar when an unsaved form keeps the user where they were", async () => {

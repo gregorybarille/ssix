@@ -9,6 +9,7 @@ import {
   type MouseEvent,
   type PointerEvent,
 } from "react";
+import { flushSync } from "react-dom";
 import { useShallow } from "zustand/react/shallow";
 import {
   ArrowDown,
@@ -25,6 +26,8 @@ import {
   FolderSymlink,
   KeyRound,
   Link,
+  PanelLeftClose,
+  PanelLeftOpen,
   Pencil,
   RefreshCw,
   SquarePen,
@@ -204,11 +207,11 @@ const FileRow = memo(function FileRow({
           <RowField kind="chmod" side={side} entry={entry} />
         </span>
       ) : (
-        <span className="hidden font-mono text-muted-foreground-soft xl:inline">
+        <span className="hidden font-mono text-muted-foreground-soft @xl:inline">
           {formatModeSymbolic(entry.mode)}
         </span>
       )}
-      <span className="hidden whitespace-nowrap text-muted-foreground-soft lg:inline">
+      <span className="hidden whitespace-nowrap text-muted-foreground-soft @lg:inline">
         {formatModified(entry.modified)}
       </span>
       {showSize && (
@@ -242,6 +245,15 @@ interface ToolButtonProps {
   onClick: () => void;
 }
 
+/** Show or hide the Local pane; a keyboard user lands on the button that undoes it. */
+function setLocalShown(shown: boolean) {
+  const from = shown ? "files-show-local" : "files-hide-local";
+  const to = shown ? "files-hide-local" : "files-show-local";
+  const hadFocus = document.activeElement?.getAttribute("data-testid") === from;
+  flushSync(() => useSftpStore.getState().setRemoteOnly(!shown));
+  if (hadFocus) document.querySelector<HTMLElement>(`[data-testid="${to}"]`)?.focus();
+}
+
 function ToolButton({ label, icon: Icon, testId, disabled, destructive, pressed, onClick }: ToolButtonProps) {
   return (
     <Button
@@ -262,7 +274,7 @@ function ToolButton({ label, icon: Icon, testId, disabled, destructive, pressed,
 
 const SORT_COLUMNS: { sort: FilesSort; label: string; className: string }[] = [
   { sort: "name", label: "Name", className: "min-w-0 flex-1 justify-start" },
-  { sort: "modified", label: "Modified", className: "hidden lg:inline-flex" },
+  { sort: "modified", label: "Modified", className: "hidden @lg:inline-flex" },
   { sort: "size", label: "Size", className: "w-16 shrink-0 justify-end" },
 ];
 
@@ -763,7 +775,7 @@ export function FilePane({ side, title, subtitle, placeholder, alone = false }: 
 
   return (
     <section
-      className="flex min-h-0 min-w-0 flex-col rounded-md border border-border"
+      className="@container flex min-h-0 min-w-0 flex-1 flex-col rounded-md border border-border"
       aria-label={title}
       aria-describedby={subtitle ? `files-subtitle-${side}` : undefined}
       data-testid={`files-pane-${side}`}
@@ -785,6 +797,23 @@ export function FilePane({ side, title, subtitle, placeholder, alone = false }: 
             </span>
           )}
           <div className="flex-1" />
+          {/* Where the pane is, as in other two-pane file managers: hidden from itself, shown from the other. */}
+          {side === "local" && (
+            <ToolButton
+              label="Hide this computer's pane"
+              icon={PanelLeftClose}
+              testId="files-hide-local"
+              onClick={() => setLocalShown(false)}
+            />
+          )}
+          {alone && (
+            <ToolButton
+              label="Show this computer's pane"
+              icon={PanelLeftOpen}
+              testId="files-show-local"
+              onClick={() => setLocalShown(true)}
+            />
+          )}
           <ToolButton
             label="Refresh"
             icon={RefreshCw}

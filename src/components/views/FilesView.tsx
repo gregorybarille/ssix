@@ -1,7 +1,7 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { FolderOpen, PanelLeft, Square, SquareTerminal } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { FolderOpen, Square, SquareTerminal } from "lucide-react";
+import { Group, Panel, Separator } from "react-resizable-panels";
 import { Button } from "../ui/button";
 import { EmptyState } from "../ui/EmptyState";
 import { ErrorBanner } from "../ui/error-banner";
@@ -88,7 +88,7 @@ export function FilesView() {
     connectionId,
     label,
     remoteOnly,
-    setRemoteOnly,
+    setPaneSplit,
     connected,
     connecting,
     connectError,
@@ -107,7 +107,7 @@ export function FilesView() {
       connectionId: s.connectionId,
       label: s.label,
       remoteOnly: s.remoteOnly,
-      setRemoteOnly: s.setRemoteOnly,
+      setPaneSplit: s.setPaneSplit,
       connected: s.sessionId !== null,
       connecting: s.connecting,
       connectError: s.connectError,
@@ -159,6 +159,17 @@ export function FilesView() {
     />
   );
 
+  const [paneSplit] = useState(() => useSftpStore.getState().paneSplit);
+  const remotePane = (
+    <FilePane
+      side="remote"
+      alone={remoteOnly}
+      title="Remote"
+      subtitle={connected ? (label ?? undefined) : undefined}
+      placeholder={placeholder}
+    />
+  );
+
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex items-center gap-3 border-b border-border px-6 py-4">
@@ -178,17 +189,6 @@ export function FilesView() {
             No shell here: the folder name holds a control character
           </span>
         )}
-        <Button
-          variant="ghost"
-          size="sm"
-          className="shrink-0 gap-1"
-          aria-pressed={!remoteOnly}
-          onClick={() => setRemoteOnly(!remoteOnly)}
-          data-testid="files-show-local"
-        >
-          <PanelLeft className="h-4 w-4" aria-hidden="true" />
-          Local
-        </Button>
         <Select value={connectionId ?? ""} onValueChange={(id) => void connect(id)}>
           <SelectTrigger
             className="w-56"
@@ -253,16 +253,39 @@ export function FilesView() {
           onDismiss={dismissChangeError}
         />
       )}
-      <div className={cn("grid min-h-0 flex-1 gap-3 p-3", remoteOnly ? "grid-cols-1" : "grid-cols-2")}>
-        {!remoteOnly && <FilePane side="local" title="Local" />}
-        <FilePane
-          side="remote"
-          alone={remoteOnly}
-          title="Remote"
-          subtitle={connected ? (label ?? undefined) : undefined}
-          placeholder={placeholder}
-        />
-      </div>
+      {/* Always the same Group, the Remote Panel last: showing or hiding Local never remounts Remote. */}
+      <Group
+        orientation="horizontal"
+        className="min-h-0 flex-1 p-3"
+        // Only a drag or a key moves it: a window resize keeps the share as it was.
+        onLayoutChanged={(layout, meta) => {
+          const local = (meta.requestedLayout ?? layout)["files-local"];
+          if (meta.isUserInteraction && Number.isFinite(local)) setPaneSplit(local as number);
+        }}
+      >
+        {!remoteOnly && (
+          // A floor that keeps the name column readable; read once, so a drag does not redraw the panes.
+          <Panel id="files-local" defaultSize={`${paneSplit}%`} minSize="16rem" className="flex">
+            <FilePane side="local" title="Local" />
+          </Panel>
+        )}
+        {!remoteOnly && (
+          <Separator
+            aria-label="Width of the Local and Remote panes"
+            data-testid="files-split-separator"
+            // The gap between the panes is the grab area; its middle line shows on hover and while dragged.
+            className="relative w-3 shrink-0 outline-none before:absolute before:inset-y-0 before:left-1/2 before:w-px before:-translate-x-1/2 before:transition-colors data-[separator=active]:before:bg-primary/40 data-[separator=hover]:before:bg-primary/40 focus-visible:before:bg-ring"
+          />
+        )}
+        <Panel
+          id="files-remote"
+          defaultSize={remoteOnly ? "100%" : `${100 - paneSplit}%`}
+          minSize="16rem"
+          className="flex"
+        >
+          {remotePane}
+        </Panel>
+      </Group>
       <TransferList />
       <FileDialogs />
       <EditPanel />
