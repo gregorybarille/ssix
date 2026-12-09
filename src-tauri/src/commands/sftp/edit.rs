@@ -1,5 +1,6 @@
-//! Edit in place: a remote file is copied to a private temporary folder and
-//! opened in the system's text editor. The user uploads when ready.
+//! Edit in place: a remote file is copied to a private temporary folder, shown
+//! in the panel's text box (`edit_read`, `edit_write`) or opened in the system's
+//! text editor. The user uploads when ready.
 //!
 //! The copy records what the server held when it was taken. Uploading checks
 //! that first: if the file has changed since, or is gone, the upload stops
@@ -652,6 +653,69 @@ pub(super) fn edit_save(edit_id: &str, force: bool) -> Result<EditSaveOutcome, S
     Ok(EditSaveOutcome::Saved { size })
 }
 
+/// What the panel's text box takes: past that, the user's own editor.
+const TEXT_LIMIT: usize = 1024 * 1024;
+
+fn too_long_for_panel() -> String {
+    format!(
+        "It is larger than {} MiB, too long for this panel: open it in your editor.",
+        TEXT_LIMIT / (1024 * 1024)
+    )
+}
+
+const NOT_TEXT: &str = "It is not plain text (UTF-8): open it in your editor.";
+
+/// The copy's text, for the panel's text box.
+#[tauri::command]
+pub async fn sftp_edit_read(edit_id: String) -> Result<String, String> {
+    blocking(move || edit_read(&edit_id)).await
+}
+
+pub(super) fn edit_read(edit_id: &str) -> Result<String, String> {
+    let rec = record(edit_id)?;
+    let bytes = fs::read(&rec.copy).map_err(|e| format!("Could not read the copy: {}", e))?;
+    if bytes.len() > TEXT_LIMIT {
+        return Err(too_long_for_panel());
+    }
+    // A NUL is valid UTF-8, and a sure sign of a binary file.
+    if bytes.contains(&0) {
+        return Err(NOT_TEXT.to_string());
+    }
+    String::from_utf8(bytes).map_err(|_| NOT_TEXT.to_string())
+}
+
+/// Put the panel's text in the copy, whole: written beside it, then renamed over it.
+#[tauri::command]
+pub async fn sftp_edit_write(edit_id: String, text: String) -> Result<(), String> {
+    blocking(move || edit_write(&edit_id, &text)).await
+}
+
+pub(super) fn edit_write(edit_id: &str, text: &str) -> Result<(), String> {
+    if text.len() > TEXT_LIMIT {
+        return Err(too_long_for_panel());
+    }
+    let rec = record(edit_id)?;
+    // A new random name, created only if free: never the copy's nor the lock's.
+    let fresh = rec
+        .folder
+        .join(format!(".ssix-edit-{}", uuid::Uuid::new_v4()));
+    let written = create_private_file(&fresh)
+        .and_then(|mut file| {
+            file.write_all(text.as_bytes())?;
+            file.sync_all()
+        })
+        .and_then(|()| fs::rename(&fresh, &rec.copy));
+    if let Err(e) = written {
+        let _ = fs::remove_file(&fresh);
+        return Err(format!("Could not write the copy: {}", e));
+    }
+    // Written within the clock's resolution, the copy keeps its stamp: hash it again.
+    if let Some(mut entry) = EDITS.get_mut(edit_id) {
+        entry.seen = None;
+    }
+    Ok(())
+}
+
 /// End an edit and remove its copy.
 #[tauri::command]
 pub async fn sftp_edit_close(edit_id: String) -> Result<(), String> {
@@ -804,6 +868,63 @@ mod tests {
             std::io::copy(&mut reader, &mut std::io::sink()).unwrap();
             assert_ne!(copy_stamp(&copy), before);
             edit_close(&id).unwrap();
+        });
+    }
+
+    #[test]
+    fn the_panel_reads_text_and_refuses_what_is_not() {
+        with_isolated_data_dir(|| {
+            let id = open_record("line one\r\nline two\n");
+            assert_eq!(edit_read(&id).unwrap(), "line one\r\nline two\n");
+            let copy = record(&id).unwrap().copy;
+            for bytes in [b"a\0b".to_vec(), vec![0xff, 0xfe, b'a']] {
+                fs::write(&copy, bytes).unwrap();
+                assert!(edit_read(&id).unwrap_err().contains("not plain text"));
+            }
+            fs::write(&copy, "x".repeat(TEXT_LIMIT + 1)).unwrap();
+            assert!(edit_read(&id).unwrap_err().contains("too long"));
+            fs::write(&copy, "x".repeat(TEXT_LIMIT)).unwrap();
+            assert_eq!(edit_read(&id).unwrap().len(), TEXT_LIMIT);
+            edit_close(&id).unwrap();
+        });
+    }
+
+    #[test]
+    fn the_panel_writes_the_whole_copy_privately_and_status_sees_it() {
+        with_isolated_data_dir(|| {
+            let id = open_record("one\n");
+            // A poll first, so the copy's stamp is remembered.
+            assert!(!edit_status(&id).unwrap().modified);
+            // Same size: only the hash can tell.
+            edit_write(&id, "two\n").unwrap();
+            let rec = record(&id).unwrap();
+            assert_eq!(fs::read_to_string(&rec.copy).unwrap(), "two\n");
+            assert!(edit_status(&id).unwrap().modified);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                assert_eq!(
+                    fs::metadata(&rec.copy).unwrap().permissions().mode() & 0o777,
+                    0o600
+                );
+            }
+            // Nothing left beside it but the lock.
+            let mut names: Vec<_> = fs::read_dir(&rec.folder)
+                .unwrap()
+                .map(|e| e.unwrap().file_name().into_string().unwrap())
+                .collect();
+            names.sort();
+            assert_eq!(names, vec![LOCK_NAME.to_string(), "f.txt".to_string()]);
+
+            assert!(edit_write(&id, &"x".repeat(TEXT_LIMIT + 1))
+                .unwrap_err()
+                .contains("too long"));
+            assert_eq!(fs::read_to_string(&rec.copy).unwrap(), "two\n");
+            edit_close(&id).unwrap();
+            assert!(
+                edit_write(&id, "late\n").is_err(),
+                "a closed edit takes nothing"
+            );
         });
     }
 

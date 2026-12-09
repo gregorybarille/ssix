@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { Button } from "../ui/button";
 import { ErrorBanner } from "../ui/error-banner";
+import { FieldError, invalidAria } from "../ConnectionFormFields";
+import { Textarea } from "../ui/textarea";
 import {
   Dialog,
   DialogContent,
@@ -12,15 +14,26 @@ import {
 import { ConfirmDialog } from "../ConfirmDialog";
 import { formatModified, formatSize } from "@/lib/sftp";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
-import { useSftpStore, type EditState } from "@/store/useSftpStore";
+import {
+  EDIT_TEXT_LIMIT,
+  draftChanged,
+  useSftpStore,
+  type EditState,
+} from "@/store/useSftpStore";
 
 /** How often to look at the temporary copy for the editor's changes. */
 const POLL_MS = 2_000;
 
 function statusLine(edit: EditState): string {
-  if (edit.missing) return "The temporary copy is gone, so there is nothing left to upload.";
   if (edit.saving) return "Uploading…";
-  if (edit.modified) return "Changed in your editor, not uploaded yet.";
+  if (draftChanged(edit)) return "Changed here, not uploaded yet.";
+  // The panel's text box holds the work: uploading writes the copy again.
+  if (edit.missing && !inPanel(edit)) {
+    return "The temporary copy is gone, so there is nothing left to upload.";
+  }
+  if (edit.modified) {
+    return inPanel(edit) ? "Changed, not uploaded yet." : "Changed in your editor, not uploaded yet.";
+  }
   if (edit.savedAt) return "Uploaded. The server has your latest changes.";
   return "No changes yet.";
 }
@@ -35,16 +48,29 @@ function remoteChangeText(change: NonNullable<EditState["remoteChange"]>): strin
   return `The file on the server changed after you opened it${details ? ` (${details})` : ""}. Overwriting loses those changes.`;
 }
 
+/** Edited in the panel's text box, not handed to the user's own editor. */
+const inPanel = (edit: EditState) => !edit.external && edit.draft !== null;
+
+/** The panel's text is over the limit the backend takes: said under the box, before Upload. */
+function draftError(edit: EditState): string | undefined {
+  if (!inPanel(edit) || edit.draft === null) return undefined;
+  const bytes = new TextEncoder().encode(edit.draft).length + (edit.crlf ? edit.draft.split("\n").length - 1 : 0);
+  return bytes > EDIT_TEXT_LIMIT
+    ? `Too long for this panel (the limit is ${EDIT_TEXT_LIMIT / (1024 * 1024)} MiB): shorten it to upload it.`
+    : undefined;
+}
+
 /**
- * A file being edited in the user's own editor. Saving there only changes
- * the temporary copy; nothing reaches the server until Upload, and an upload
- * over a file someone else changed asks first.
+ * A file being edited in the panel's text box, or in the user's own editor. Both
+ * change a temporary copy only; nothing reaches the server until Upload, and an
+ * upload over a file someone else changed asks first.
  */
 export function EditPanel() {
   const {
     edit,
     pollEdit,
-    launchEditor,
+    openInEditor,
+    setEditDraft,
     saveEdit,
     closeEdit,
     closeEditUnlessModified,
@@ -53,7 +79,8 @@ export function EditPanel() {
     useShallow((s) => ({
       edit: s.edit,
       pollEdit: s.pollEdit,
-      launchEditor: s.launchEditor,
+      openInEditor: s.openInEditor,
+      setEditDraft: s.setEditDraft,
       saveEdit: s.saveEdit,
       closeEdit: s.closeEdit,
       closeEditUnlessModified: s.closeEditUnlessModified,
@@ -76,11 +103,15 @@ export function EditPanel() {
 
   if (!edit) return null;
   const { session } = edit;
+  const panel = inPanel(edit);
+  const tooLong = draftError(edit);
   const requestClose = () => {
     void closeEditUnlessModified().then((ask) => {
       if (ask) setConfirmDiscard(true);
     });
   };
+  const canUpload =
+    !edit.saving && !tooLong && (panel ? draftChanged(edit) || edit.modified : edit.modified && !edit.missing);
 
   return (
     <>
@@ -92,16 +123,41 @@ export function EditPanel() {
               {session.remote_path} on {server}
             </DialogDescription>
           </DialogHeader>
+          {panel && edit.draft !== null && (
+            <div className="flex min-h-48 flex-1 flex-col">
+              <Textarea
+                value={edit.draft}
+                onChange={(event) => setEditDraft(event.target.value)}
+                // Its own height, not its content's: a long file scrolls inside it.
+                className="min-h-0 flex-1 resize-none text-xs field-sizing-fixed md:text-xs"
+                spellCheck={false}
+                autoFocus
+                aria-label={`Text of ${session.name}`}
+                {...invalidAria(tooLong, "files-edit-text-error")}
+                data-testid="files-edit-text"
+              />
+              <FieldError id="files-edit-text-error" message={tooLong} testId="files-edit-text-error" />
+            </div>
+          )}
           <div className="space-y-2 text-sm">
             <p data-testid="files-edit-status" role="status" aria-live="polite">
               {statusLine(edit)}
             </p>
-            <p className="text-xs text-muted-foreground">
-              Your editor works on a private temporary copy, removed when you close this panel:
-            </p>
-            <p className="text-xs font-mono text-muted-foreground-soft break-all">
-              {session.temp_path}
-            </p>
+            {edit.textError && !edit.external && (
+              <p className="text-xs text-muted-foreground" data-testid="files-edit-text-refused">
+                This file cannot be shown here. {edit.textError}
+              </p>
+            )}
+            {!panel && (
+              <>
+                <p className="text-xs text-muted-foreground">
+                  Your editor works on a private temporary copy, removed when you close this panel:
+                </p>
+                <p className="text-xs font-mono text-muted-foreground-soft break-all">
+                  {session.temp_path}
+                </p>
+              </>
+            )}
           </div>
           {edit.launchError && (
             <ErrorBanner
@@ -112,7 +168,7 @@ export function EditPanel() {
           {edit.saveError && <ErrorBanner message={edit.saveError} testId="files-edit-error" />}
           <div className="flex flex-wrap gap-2">
             <Button
-              disabled={edit.saving || edit.missing || !edit.modified}
+              disabled={!canUpload}
               onClick={() => void saveEdit(false)}
               data-testid="files-edit-save"
             >
@@ -120,8 +176,8 @@ export function EditPanel() {
             </Button>
             <Button
               variant="outline"
-              disabled={edit.missing}
-              onClick={() => void launchEditor()}
+              disabled={edit.saving || !!tooLong || (edit.missing && !panel)}
+              onClick={() => void openInEditor()}
               data-testid="files-edit-open-editor"
             >
               Open in editor
@@ -136,7 +192,7 @@ export function EditPanel() {
         open={confirmDiscard}
         onOpenChange={setConfirmDiscard}
         title="Discard your changes?"
-        description={`Your changes to ${session.name} have not been uploaded, and closing removes the temporary copy.`}
+        description={`Your changes to ${session.name} have not been uploaded, and closing removes them with the temporary copy.`}
         confirmLabel="Discard"
         cancelLabel="Keep editing"
         variant="destructive"

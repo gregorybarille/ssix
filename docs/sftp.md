@@ -228,14 +228,23 @@ the target folder.
 
 ## Edit in place
 
-**Edit** downloads a copy, opens it in your text editor and shows a panel with the
-copy's path and the connection it came from. Saving in the editor only changes the
-copy: nothing reaches the server until you press **Upload changes**.
+**Edit** downloads a copy and opens it in the side panel, in a plain text box, with
+the connection it came from. Nothing reaches the server until you press **Upload
+changes**, which writes the text box to the copy and uploads it.
+
+- The text box takes UTF-8 text up to 1 MiB. Lines ending in CRLF are written back
+  as CRLF. A file it cannot hold without changing it (not text, larger, a lone CR,
+  or CRLF mixed with LF) says why, and offers your own editor.
+- **Open in editor** writes what you typed to the copy and hands it to your text
+  editor: from then on the panel shows the copy's path and its status, and saving in
+  the editor only changes the copy, until **Upload changes**.
+- Closing the panel, or the window, asks first when the text box holds what was
+  not uploaded. What you typed stays in the panel when you leave the Files view.
 
 - If the server's file changed since the copy was made, or was deleted, the upload
   stops and asks. **Keep editing** leaves everything as it is; **Overwrite** replaces
   the server's version. Size and time are compared first, then the content.
-- If you save in the editor while the upload runs, the upload stops before it
+- If you save in your editor while the upload runs, the upload stops before it
   replaces anything and says to upload again: what was sent could be part old,
   part new.
 - **Discard** while an upload runs stops it before it replaces anything. One

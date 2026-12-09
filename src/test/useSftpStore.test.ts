@@ -1123,17 +1123,20 @@ describe("editing in place", () => {
     await connected();
     backend({
       sftp_edit_open: () => session,
+      sftp_edit_read: () => "text\n",
       sftp_list: ({ path }) => listing(path as string),
     });
     await useSftpStore.getState().openEdit(file("/home/me/f.txt"));
   }
   const edit = () => useSftpStore.getState().edit;
 
-  it("opens a copy and launches the editor", async () => {
+  it("opens a copy and reads its text for the panel, launching no editor", async () => {
     await editing();
     expect(calls("sftp_edit_open")).toEqual([{ connectionId: "c1", remotePath: "/home/me/f.txt" }]);
-    expect(calls("sftp_edit_launch")).toEqual([{ editId: "e1" }]);
+    expect(calls("sftp_edit_read")).toEqual([{ editId: "e1" }]);
+    expect(calls("sftp_edit_launch")).toEqual([]);
     expect(edit()?.session).toEqual(session);
+    expect(edit()).toMatchObject({ text: "text\n", draft: "text\n", external: false, textError: null });
   });
 
   it("stays open when no editor can be launched, with the reason", async () => {
@@ -1145,6 +1148,7 @@ describe("editing in place", () => {
       },
     });
     await useSftpStore.getState().openEdit(file("/home/me/f.txt"));
+    await useSftpStore.getState().openInEditor();
     expect(edit()?.launchError).toBe("No editor");
   });
 

@@ -100,6 +100,38 @@ export interface EditState {
   remoteChange: { deleted: boolean; size: number | null; modified: number | null } | null;
   /** When the copy last reached the server. */
   savedAt: number | null;
+  /** The copy's text as the panel last read or wrote it, lines ending in `\n`; null until read. */
+  text: string | null;
+  /** What the panel's text box holds. */
+  draft: string | null;
+  /** The file's lines end in CRLF, and are written back that way. */
+  crlf: boolean;
+  /** Why the text box cannot show this file: the user's own editor can. */
+  textError: string | null;
+  /** Handed to the user's own editor: the panel shows its status, not the text. */
+  external: boolean;
+}
+
+/** The text box's limit, as the backend's `TEXT_LIMIT`. */
+export const EDIT_TEXT_LIMIT = 1024 * 1024;
+
+/** The panel's text box holds what the copy does not have yet. */
+export const draftChanged = (edit: EditState): boolean =>
+  !edit.external && edit.draft !== null && edit.draft !== edit.text;
+
+/** Closing would lose work: typed in the panel, or in the copy and not uploaded. */
+export const editUnsaved = (edit: EditState): boolean =>
+  draftChanged(edit) || (edit.modified && !edit.missing);
+
+/**
+ * The text a text box can hold without changing it: a lone CR, or CRLF mixed
+ * with LF, would come back with other line ends (a text box keeps only `\n`).
+ */
+export function editableText(raw: string): { text: string; crlf: boolean } | null {
+  const crlf = raw.includes("\r\n");
+  const text = raw.replace(/\r\n/g, "\n");
+  if (text.includes("\r") || (crlf && /(^|[^\r])\n/.test(raw))) return null;
+  return { text, crlf };
 }
 
 /** The dialog or confirmation the view shows, opened from a pane. */
@@ -175,6 +207,9 @@ interface SftpState {
   retryTransfer: (id: string) => Promise<void>;
   openEdit: (entry: FileEntry) => Promise<void>;
   launchEditor: () => Promise<void>;
+  /** Hand the edit to the user's own editor, with what was typed in the panel. */
+  openInEditor: () => Promise<void>;
+  setEditDraft: (draft: string) => void;
   pollEdit: () => Promise<void>;
   saveEdit: (force: boolean) => Promise<void>;
   closeEdit: () => Promise<void>;
@@ -215,6 +250,8 @@ const MAX_DONE_ROWS = 200;
 let refusedTransfers = 0;
 /** Counts saves of the edited file, so a poll sent before one can be told apart. */
 let editSaves = 0;
+/** Open in editor is writing the panel's text: no second hand-over, and no upload, until it is done. */
+let handingOver = false;
 /** Transfers ending together share a listing, and one more if any ended during it. */
 const targetRefresh: Record<PaneSide, { running: boolean; again: boolean }> = {
   local: { running: false, again: false },
@@ -284,6 +321,28 @@ export const useSftpStore = create<SftpState>((set, get) => {
       keepVisibleSelection("remote");
     }
   });
+
+  /**
+   * Put what the panel's text box holds in the copy, unless the copy has it.
+   * False when it could not: the reason is the edit's save error.
+   */
+  const writeDraft = async (edit: EditState): Promise<boolean> => {
+    if (!draftChanged(edit) || edit.draft === null) return true;
+    const editId = edit.session.edit_id;
+    const draft = edit.draft;
+    try {
+      await invoke("sftp_edit_write", {
+        editId,
+        text: edit.crlf ? draft.replace(/\n/g, "\r\n") : draft,
+      });
+      // What is typed meanwhile stays the draft, and still differs.
+      patchEdit(editId, { text: draft, modified: true, saveError: null });
+      return true;
+    } catch (err) {
+      patchEdit(editId, { saveError: errorMessage(err) });
+      return false;
+    }
+  };
 
   /** Patch this edit if it is still the open one: an answer can outlive it. */
   const patchEdit = (editId: string, patch: Partial<EditState>) =>
@@ -828,12 +887,57 @@ export const useSftpStore = create<SftpState>((set, get) => {
             saveError: null,
             remoteChange: null,
             savedAt: null,
+            text: null,
+            draft: null,
+            crlf: false,
+            textError: null,
+            external: false,
           },
         });
-        await get().launchEditor();
       } catch (err) {
         set({ editOpening: false, editError: readableSftpError(errorMessage(err)) });
+        return;
       }
+      const editId = get().edit?.session.edit_id;
+      if (!editId) return;
+      try {
+        const raw = await invoke<unknown>("sftp_edit_read", { editId });
+        if (typeof raw !== "string") throw new Error("It could not be read as text: open it in your editor.");
+        const editable = editableText(raw);
+        patchEdit(
+          editId,
+          editable
+            ? { text: editable.text, draft: editable.text, crlf: editable.crlf }
+            : { textError: "Its line ends (a lone CR, or CRLF mixed with LF) would change here: open it in your editor." },
+        );
+      } catch (err) {
+        patchEdit(editId, { textError: errorMessage(err) });
+      }
+    },
+
+    setEditDraft: (draft) => {
+      const editId = get().edit?.session.edit_id;
+      if (editId) patchEdit(editId, { draft });
+    },
+
+    openInEditor: async () => {
+      const edit = get().edit;
+      if (!edit || edit.saving || handingOver) return;
+      const editId = edit.session.edit_id;
+      // A poll from before the write would say the copy is unchanged.
+      editSaves += 1;
+      handingOver = true;
+      try {
+        // Again while something was typed during the write: the editor gets all of it.
+        for (let now = get().edit; now?.session.edit_id === editId && draftChanged(now); now = get().edit) {
+          if (!(await writeDraft(now))) return;
+        }
+        if (get().edit?.session.edit_id !== editId) return;
+        patchEdit(editId, { external: true });
+      } finally {
+        handingOver = false;
+      }
+      await get().launchEditor();
     },
 
     launchEditor: async () => {
@@ -863,10 +967,15 @@ export const useSftpStore = create<SftpState>((set, get) => {
 
     saveEdit: async (force) => {
       const edit = get().edit;
-      if (!edit || edit.saving) return;
+      if (!edit || edit.saving || handingOver) return;
       const editId = edit.session.edit_id;
       editSaves += 1;
       patchEdit(editId, { saving: true, saveError: null, remoteChange: null });
+      // The panel's text first: the upload sends the copy.
+      if (!(await writeDraft(edit))) {
+        patchEdit(editId, { saving: false });
+        return;
+      }
       try {
         const result = await invoke<EditSaveOutcome>("sftp_edit_save", { editId, force });
         if (result.outcome === "saved") {
@@ -910,8 +1019,9 @@ export const useSftpStore = create<SftpState>((set, get) => {
       } catch {
         // Stays unsaved, so the user decides.
       }
-      if (get().edit?.session.edit_id !== editId) return false;
-      if (unsaved) return true;
+      const now = get().edit;
+      if (now?.session.edit_id !== editId) return false;
+      if (unsaved || draftChanged(now)) return true;
       await get().closeEdit();
       return false;
     },
