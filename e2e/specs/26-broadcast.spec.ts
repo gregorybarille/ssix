@@ -103,9 +103,14 @@ async function broadcasting(name: string): Promise<boolean> {
 }
 
 describe("Typing into many tabs", () => {
+  let usual: { width: number; height: number };
+
   before(async () => {
     await waitForServers(["a", "b"]);
     await waitForAppReady();
+    // Narrow enough that five tabs make the bar scroll (checked below).
+    usual = await browser.getWindowSize();
+    await browser.setWindowSize(800, 600);
     await closeAllTabs();
     await createPasswordCredential({ name: "cred-26-a", username: TARGETS.a.user, password: TARGETS.a.password });
     await createPasswordCredential({ name: "cred-26-b", username: TARGETS.b.user, password: TARGETS.b.password });
@@ -127,6 +132,7 @@ describe("Typing into many tabs", () => {
 
   after(async () => {
     await closeAllTabs();
+    await browser.setWindowSize(usual.width, usual.height);
   });
 
   it("sends what is typed to the tabs of a tag, and only those", async () => {

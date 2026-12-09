@@ -543,7 +543,9 @@ SSIX renders its own draggable title bar so it can host a Settings shortcut
 and (on Windows / Linux) the minimize / maximize / close window controls.
 
 - macOS uses the native traffic-light buttons; only the Settings button is
-  rendered on the right.
+  rendered on the right. The window is moved by the app itself while the empty
+  bar is held (`src-tauri/src/window_drag.rs`): recent macOS refuses the system
+  move Tauri's drag region asks for. Double-click still zooms it.
 - Windows / Linux render Minimize, Maximize/Restore, and Close buttons.
   The Maximize button's icon and `aria-label` (`"Maximize window"` vs
   `"Restore window"`) are driven by an `onResized` subscription on the

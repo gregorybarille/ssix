@@ -33,6 +33,8 @@ export async function fill(selector: string, value: string): Promise<void> {
   await openFoldFor(selector);
   const el = await browser.$(selector);
   await el.waitForExist({ timeout: 10_000 });
+  // WebKit's driver scrolls a field only to the bottom edge, under a form's sticky footer.
+  await el.scrollIntoView({ block: "center" });
   await el.waitForClickable({ timeout: 10_000 });
   // setValue clears + types — matches user-event semantics of unit tests.
   await el.setValue(value);
