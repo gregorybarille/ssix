@@ -6,6 +6,8 @@ every commit since the release before it.
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-09
+
 ### Added
 
 - **A documentation site**, built from `docs/` and published on GitHub Pages at
@@ -626,7 +628,8 @@ including over an installed beta.
 Pre-releases `v1.0.0-beta.4` to `v1.0.0-beta.18`. See
 [GitHub Releases](https://github.com/gregorybarille/ssix/releases).
 
-[Unreleased]: https://github.com/gregorybarille/ssix/compare/v1.1.0...main
+[Unreleased]: https://github.com/gregorybarille/ssix/compare/v2.0.0...main
+[2.0.0]: https://github.com/gregorybarille/ssix/releases/tag/v2.0.0
 [1.1.0]: https://github.com/gregorybarille/ssix/releases/tag/v1.1.0
 [1.0.6]: https://github.com/gregorybarille/ssix/releases/tag/v1.0.6
 [1.0.5]: https://github.com/gregorybarille/ssix/releases/tag/v1.0.5
