@@ -1,0 +1,48 @@
+# Publishes docs/ as the documentation site on GitHub Pages (mkdocs.yml).
+name: Docs site
+
+on:
+  push:
+    branches: [main]
+    paths: [docs/**, mkdocs.yml, CHANGELOG.md, .github/workflows/pages.yml]
+  pull_request:
+    paths: [docs/**, mkdocs.yml, CHANGELOG.md, .github/workflows/pages.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: pip install "mkdocs-material==9.8.*"
+      # The changelog lives at the repo root, where GitHub shows it too.
+      - run: cp CHANGELOG.md docs/changelog.md
+      # Strict: a broken link or a page missing from the nav fails the build.
+      - run: mkdocs build --strict
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-26.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -5,18 +5,13 @@
 - Node.js 26 LTS, as used by CI and the e2e Docker image, for frontend tooling and npm commands in this guide (`npm run tauri dev`, `npm run build`, and `npm test`). Earlier versions are not tested.
 - Rust stable
 - Perl, to build the vendored OpenSSL (on Windows, Strawberry Perl on `PATH`)
-- Tauri CLI
+- On Linux, the Tauri system packages, as CI installs them: `libwebkit2gtk-4.1-dev`, `build-essential`, `libxdo-dev`, `libssl-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`
+- Docker, for the live SSH tests and the E2E suite
 
-Install frontend dependencies:
+Install frontend dependencies, which include the Tauri CLI (`@tauri-apps/cli`) that `npm run tauri` runs:
 
 ```bash
 npm install
-```
-
-Install Tauri CLI if needed:
-
-```bash
-cargo install tauri-cli --version "^2"
 ```
 
 ## Main Commands
@@ -161,8 +156,12 @@ it is out of date.
 
 - `src/` frontend app (React 19 + Vite 8 + TypeScript 7). `tsc` is the native TypeScript 7 compiler (per-platform binary, no JS compiler API); `npm run build` runs `tsc && vite build`
 - `src-tauri/` backend app
-- `docs/` product and engineering documentation
+- `docs/` product and engineering documentation, published as the [documentation site](https://gregorybarille.github.io/ssix/) (see "Documentation site" below)
 - `docker/` local SSH test environment
+- `e2e/` WebdriverIO end-to-end suite, and `e2e/screenshots/` the script that takes the screenshots
+- `scripts/` icons, licences and release scripts
+- `packaging/arch/` the PKGBUILD template
+- `src-tauri/vendor/ssh2` the patched ssh2 crate
 
 ## Engineering Conventions
 
@@ -183,8 +182,9 @@ Frontend:
 Backend:
 
 - Rust unit tests inside the relevant modules
-- Script tests against a real SSH server (`remote_script::live`, ignored by
-  a plain `cargo test`). Point them at a host with `SSIX_LIVE_SSH`,
+- Live tests against a real SSH server (named `live_*`, ignored by a plain
+  `cargo test`): sessions, forwards, the agent, SCP, SFTP and scripts; the
+  SFTP ones run only with `SSIX_LIVE_PLATFORM=posix`. Point them at a host with `SSIX_LIVE_SSH`,
   `SSIX_LIVE_USER`, `SSIX_LIVE_PASSWORD` and `SSIX_LIVE_PLATFORM`, then run
   `cargo test live_ -- --ignored --test-threads=1`; for POSIX, start
   `server-a` (`docker compose -f docker/docker-compose.yml up -d --wait server-a`)
@@ -197,13 +197,13 @@ Backend:
   key on `server-d` through `server-b` (start both:
   `docker compose -f docker/docker-compose.yml up -d --wait server-b server-d`).
 
-Continuous integration (`.github/workflows/test.yml`, required on PRs):
+Continuous integration (`.github/workflows/test.yml`, on every push to `main` and every pull request):
 
 - Frontend: `npm audit --omit=dev --audit-level=high`, `npm test`, `npm run build`
 - Backend: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, and a
   `git diff --exit-code src/types/generated/` check so regenerated ts-rs
-  bindings are always committed, then the script tests against `server-a`
-- Scripts on Windows: the unit tests, then the script tests on a `windows-2022` runner against the
+  bindings are always committed, then the live tests against `server-a`
+- Scripts on Windows: `npm test`, `cargo check --lib`, the unit tests, then the script tests on a `windows-2022` runner against the
   `docker/windows-sshd` container, once with cmd and once with PowerShell as
   the server's default shell
 - `cargo audit --file src-tauri/Cargo.lock`, run from the repo root, for advisories in the lockfile. `.cargo/audit.toml` (at the repo root, where the audit runs) ignores advisories for optional crates that are in the lockfile but never compiled, with the reason for each
@@ -241,12 +241,8 @@ End-to-end:
   logs) are written to `e2e/.artifacts/` and uploaded as a workflow
   artifact in CI.
 
-  The first iteration covers credentials/connections CRUD, direct
-  SSH, jump host, local forwarding, SCP round-trip, key generation +
-  install, git-sync export, local backup and restore. Selectors are centralised in
-  `e2e/helpers/selectors.ts`; some `data-testid` attributes are still
-  to be added as the suite is brought green for the first time
-  (Sidebar, ConnectionList, and the App add-buttons are wired today).
+  The suite has one spec per area (`e2e/specs/01-credentials-crud` to
+  `29-windows`). Selectors are centralised in `e2e/helpers/selectors.ts`.
 
 ## Adding A New Tauri Command
 
@@ -269,3 +265,25 @@ End-to-end:
 - Recursive SCP directory transfer
 - Git Sync export, diff, one-click sync
 - Back up now, change something, restore the backup, then restore the "before restore" one
+- Files view: browse, transfer both ways, edit in place
+- Move a tab to a new window and back
+- Master password: set it, lock, unlock
+
+## Screenshots
+
+The pictures in `docs/screenshots/` (README and documentation site) come from
+the real app with demo data: `npm run screenshots` runs
+`e2e/screenshots/capture.spec.ts` in the E2E container at twice the pixel
+density and writes them in place. Run it before a release when the UI changed,
+look at the pictures, and commit them. Needs Docker, like `npm run e2e`.
+
+## Documentation site
+
+`.github/workflows/pages.yml` builds `docs/` with MkDocs Material
+(`mkdocs.yml`) and publishes it to GitHub Pages on every push to `main` that
+touches the docs; on a pull request it only builds. The build is strict: a
+broken link, or a page not in the `nav` of `mkdocs.yml`, fails it, so a new
+doc goes into the `nav` (or into `exclude_docs`, as `backlog.md` and
+`roadmap.md` do). The changelog is copied in at build time. To preview:
+`pip install mkdocs-material`, `cp CHANGELOG.md docs/changelog.md`, then
+`mkdocs serve`.

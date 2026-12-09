@@ -8,6 +8,9 @@ every commit since the release before it.
 
 ### Added
 
+- **A documentation site**, built from `docs/` and published on GitHub Pages at
+  <https://gregorybarille.github.io/ssix/>, with new screenshots of the
+  connections, a split terminal, the Files view and the connection form.
 - **Run a command without saving it.** The Scripts view starts with a
   **Command** row: type a command, tick hosts and press Run, and each host
   shows its output as for a script. Nothing is saved. **Run a command…** in a

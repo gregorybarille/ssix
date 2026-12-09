@@ -20,11 +20,25 @@ The [Files view](sftp.md) is the alternative for browsing a server, with progres
 
 - If a connection has `remote_path`, SSIX uses it as the default base path when possible.
 - Relative download paths resolve against the connection `remote_path` when set.
-- Uploads can target an explicit remote path or fall back to the configured connection base path.
+- For an upload, the remote path is the folder the file goes into; it keeps its local
+  name. With no remote path it goes to the connection's `remote_path`, else the login folder.
+- For a download, the local path is the new file's full name; naming an existing folder
+  is refused.
 - `~` and `~/...` mean your login folder, in the path you type and in a connection's `remote_path`.
 - The local path must be a full path, or start with `~/` for your home folder on this
   computer. A relative one is refused, as in the Files view, rather than landing in
   whatever folder the app runs in.
+
+## Bulk Transfer
+
+A tag group's **Transfer files to all** button opens the same dialog for every
+connection in the group, after a confirmation. It copies to one host at a time,
+with the same remote path on each. A download saves `<name>-<connection name>`
+in the chosen folder, with `-2`, `-3` when two names collide. Port forwards in
+the group are listed as skipped.
+
+When a host key has changed, both dialogs offer **Trust new host key**; run the
+transfer again after trusting it.
 
 ## How Files Are Copied
 

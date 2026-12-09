@@ -1,6 +1,8 @@
 # SSH Test Environment
 
-Docker Compose setup for testing direct connections, local forwards (`ssh -L`), remote forwards (`ssh -R`), jump host (`ssh -J`) connections and keyboard-interactive authentication.
+Docker Compose setup for testing direct connections, local forwards (`ssh -L`), remote forwards (`ssh -R`), jump host (`ssh -J`) connections, keyboard-interactive authentication and SFTP (the Files view).
+
+The `e2e-runner` service (profile `e2e`) runs the E2E suite (`npm run e2e`) and takes the documentation screenshots (`npm run screenshots`). It joins all three networks and keeps cargo and `node_modules` in named volumes; `npm run e2e:teardown` removes them.
 
 ## Architecture
 

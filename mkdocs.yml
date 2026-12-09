@@ -1,0 +1,67 @@
+# The documentation site, built from docs/ and published to GitHub Pages by
+# .github/workflows/pages.yml. Preview with `mkdocs serve` (pip install mkdocs-material).
+site_name: SSIX
+site_description: A desktop SSH client with saved connections, split terminals, files and port forwards.
+site_url: https://gregorybarille.github.io/ssix/
+repo_url: https://github.com/gregorybarille/ssix
+repo_name: gregorybarille/ssix
+edit_uri: edit/main/docs/
+
+theme:
+  name: material
+  logo: assets/icon.png
+  favicon: assets/icon.png
+  palette:
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      toggle:
+        icon: material/weather-sunny
+        name: Light theme
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+      toggle:
+        icon: material/weather-night
+        name: Dark theme
+  features:
+    - navigation.sections
+    - navigation.top
+    - search.highlight
+    - content.code.copy
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.highlight
+  - pymdownx.superfences
+
+# Working notes for the people building SSIX, not for the site.
+exclude_docs: |
+  backlog.md
+  roadmap.md
+
+nav:
+  - Home: index.md
+  - Using SSIX:
+      - Features and shortcuts: features.md
+      - Files (SFTP): sftp.md
+      - SCP transfers: file-transfer.md
+      - Port forwards: forwards.md
+      - Terminal: terminal-ux.md
+      - Snippets: snippets.md
+      - Connection folders: folders.md
+      - Panes and windows: windows.md
+      - Keepalive and reconnect: session-resilience.md
+      - Logging in: auth.md
+      - Saved passwords: secrets.md
+      - Import from SSH config: ssh-config-import.md
+      - Git Sync: git-sync.md
+      - Troubleshooting: troubleshooting.md
+  - Development:
+      - Building and testing: development.md
+      - Architecture: architecture.md
+  - Changelog: changelog.md

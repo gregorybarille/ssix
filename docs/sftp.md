@@ -5,8 +5,10 @@ connection's files on the right (**Remote**, with the server's `user@host:port`
 beside it, and the jump host after it when there is one), with what is being copied between them underneath. Open it
 from the sidebar and pick a connection, use **Browse files** in a connection
 row's ⋯ menu, or right-click a terminal tab and choose **Browse files** to see the server
-you are logged in to. Local forwards have no shell or files of their own, so they
-are not offered.
+you are logged in to (in a split tab, **Browse files on <name>**, one per server;
+main window only). Port forwards (local, remote and SOCKS) have no shell or
+files of their own, so they are not offered. **Disconnect**, the square in the
+header, ends the session.
 
 **Browse files** shows the server's pane alone, full width. Its row menu then
 offers **Download to…**, which asks for a folder on this computer, and on a
@@ -43,7 +45,7 @@ From the keyboard, a pane's list works like a file manager's:
 | Space | Adds the focused row to the selection, or takes it out |
 | Enter | Opens a folder; the focus stays in the list, on its first row |
 | Backspace | Goes to the parent folder, with the focus on the folder just left |
-| Up on the first row | Reaches the **..** row; Enter on it goes to the parent folder, Down comes back. There F2, F5, F8 and Delete act on several rows picked by hand, not on the row Up came from |
+| Up on the first row | Reaches the **..** row; Enter on it goes to the parent folder, Down comes back. There F2, F5, F8 and Delete act on a selection made by hand, but not on the first row when Up left it selected alone. Enter or Space on it goes to the parent folder |
 | Letters | Jump to the next name starting with what is typed; a pause starts a new word |
 | F2 | Renames the selected row, or the focused one when nothing is selected, in the row itself |
 | F5 | Copies the selection (or the focused row) to the other pane; with the server's pane alone, it asks for a folder on this computer. Elsewhere in the app F5 does nothing, so it never reloads the window |
@@ -55,7 +57,7 @@ From the keyboard, a pane's list works like a file manager's:
 | Select | Click, Ctrl/Cmd-click, Shift-click, or the keyboard (below) | |
 | Upload, download | The pane's button, the row's menu (right-click or Shift+F10), or drag rows onto the other pane | Drop on a folder row to copy into it. Escape cancels a drag. With the server's pane alone, **Download to…**, **Upload…** and **Upload folder…** ask where on this computer |
 | Upload from the desktop | Drop files on the server's pane | |
-| New folder, rename | Pane toolbar or row menu | A name is taken as typed, spaces at its ends included; a blank one is refused. A name the folder already shows is refused under the field (a change of case alone is left to the system). On Windows, the local pane also refuses what Windows cannot store (`\ : * ? " < > |`, a name ending in a dot or space, the device names `CON`, `nul.txt`, `COM0`–`COM9`, `LPT0`–`LPT9`, `CONIN$`, `CONOUT$`, also with a space before the extension: `CON .txt`). A new folder goes in the folder the dialog names, the one shown when it opened. Rename turns the row's name into a field, its name before the extension picked: Enter renames, Escape puts the name back, and so does leaving the field unchanged; leaving it changed keeps it open. A refusal shows under it. A name left unchanged renames nothing |
+| New folder, rename | Pane toolbar or row menu | A name is taken as typed, spaces at its ends included; a blank one is refused. A name the folder already shows is refused under the field (a change of case alone is left to the system). On Windows, the local pane also refuses what Windows cannot store (`\ : * ? " < > |`, a name ending in a dot or space, the device names `CON`, `PRN`, `AUX`, `NUL`, `COM0`–`COM9`, `LPT0`–`LPT9` (and `COM¹`–`COM³`, `LPT¹`–`LPT³`), `CONIN$`, `CONOUT$`, also with an extension (`nul.txt`) or a space before it (`CON .txt`)). On both sides a name cannot hold `/` or a control character, be `.` or `..`, or pass 255 bytes. A new folder goes in the folder the dialog names, the one shown when it opened. Rename turns the row's name into a field, its name before the extension picked: Enter renames, Escape puts the name back, and so does leaving the field unchanged; leaving it changed keeps it open. A refusal shows under it. A name left unchanged renames nothing |
 | Permissions | Pane toolbar or row menu | In the row, where its mode is: three or four octal digits, with a preview beside them; Enter applies, Escape puts it back. Not available on symlinks, or on systems with no permission bits |
 | Delete | Pane toolbar or row menu | Always asks first |
 | Edit | The server pane's **Edit** button or the row menu | See [Edit in place](#edit-in-place) |
@@ -307,8 +309,9 @@ off, which the Files view cannot browse. Folders need SFTP.
 
 - **Hosts that ask for a one-time code** cannot prompt from this view: the prompt
   belongs to terminals, and transfers open sessions of their own.
-- **Windows** clients and servers are untested. The live tests run only against POSIX
-  servers, and the Windows-only code paths are not compiled on other systems.
+- **Windows** is covered by unit tests only: CI builds and runs them on Windows,
+  but the live SFTP tests run only against POSIX servers, so a Windows server's
+  files are untested.
 - **An upload cut by a lost connection** leaves a hidden `.ssix-part-*` file on
   the server when it is never retried, when the retry finds the file already
   there, or when the cut came after the copy, while it was being put in place

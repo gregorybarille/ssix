@@ -8,3 +8,7 @@ e2e/.tmp/
 
 # Agent worktrees created by Claude Code (full checkouts, never committed)
 .claude/worktrees/
+
+# Documentation site build (mkdocs.yml); the changelog is copied in by the workflow.
+/site/
+/docs/changelog.md

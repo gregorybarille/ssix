@@ -108,7 +108,7 @@ closes the port so nobody new arrives, shuts down every client's socket so they
 stop tunnelling, gives them up to 3 s to close their channels, closes the
 session, and reports.
 
-Reloading the main window (F5 on Windows) ends every forward, as it ends its
+Reloading the main window (Ctrl+F5 or Shift+F5 on Windows; F5 alone does nothing) ends every forward, as it ends its
 terminals and every Files session: the new page knows none of them, and a
 forward would keep its port. Forwards belong to the main window; a detached
 window reloading leaves them running.
@@ -187,7 +187,8 @@ it does not read the connection's keepalive setting.
   about 320% of a core to about 105% (the download alone takes about 60%); with
   300 idle clients and nothing else, from about 13% to 10%. If a client cannot
   get a wake pipe (the process is out of file descriptors), it falls back to looking on a timer: every 10 ms with 2 to 15
-  clients, then 10 ms more per 8 clients, up to 250 ms. On Windows a wait
+  clients, then 10 ms more per 8 clients, up to 250 ms; a client that carried
+  bytes in the last 10 s keeps the 10 ms wait. On Windows a wait
   without a wake socket is at most 5 ms.
 - **A remote forward polls while it has clients.** New connections arrive over
   the session itself, and reading one client's data can pull in the next one
@@ -221,7 +222,11 @@ OpenSSH's `PerSourcePenalties` refuses a source that keeps connecting without
 authenticating, with "Not allowed at this time". A test that uses sshd itself as
 a destination counts towards this, so tests keep such connections few.
 
-`e2e/specs/16-forwards.spec.ts` covers the three kinds through the UI.
+`e2e/specs/16-forwards.spec.ts` covers the three kinds through the UI, and
+`e2e/specs/05-port-forward.spec.ts` a local forward and its port freed on reload.
+
+Closing the window or quitting asks first while a forward runs. A forward uses
+the connection's proxy command, Host Key Alias and verbosity, like a shell.
 
 ## Troubleshooting
 

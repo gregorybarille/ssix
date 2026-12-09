@@ -113,7 +113,7 @@ Supported credential modes:
 - SSH agent: every key in the agent, or one key picked under **Use one key**
   (see [Authentication](auth.md#ssh-agent))
 
-The connection form groups its fields into sections (Organize, Advanced, Session, Terminal). An option that needs explaining has a **?** beside its label: hover it or focus it with Tab to read the explanation, and Escape closes it.
+The connection form's **Advanced options** fold groups its fields into sections (Organize, SSH, Session, Terminal). An option that needs explaining has a **?** beside its label: hover it or focus it with Tab to read the explanation, and Escape closes it.
 
 The connection form can create inline credentials and optionally save them as named credentials. The credential picker ends with **New credential…**, which opens the Password tab with *Save as a named credential* ticked and the cursor in **Username** (the SSH Key tab works the same way).
 An inline credential that is not saved under a name belongs to its connection: deleting the connection deletes it too, with its secrets.
@@ -156,7 +156,7 @@ changes, because the unsaved-changes baseline follows the fetched values.
 - When the tab bar runs out of room its tabs narrow before the bar scrolls: the name is cut with "…", down to a few letters, and shows in full when the pointer rests on the tab. When it does scroll, its scrollbar is a thin bar under the tabs, never over them
 - **Move to new window** (the window button at the right of the tab bar, or a tab's right-click menu) puts a tab of live shells in a window of its own without reconnecting, and **Move back to the main window** returns it; the window button in a pane's header moves that pane of a split alone (see [Detached windows](windows.md#l2b-detached-windows))
 - each pane of a split has a header with its connection's name, a window button that moves that pane alone to another window, and a cross that closes that pane alone
-- closing a pane gives its room to the other panes of its split, and the keyboard to the tab's last pane with a shell once any question about it is answered
+- closing a pane gives its room to the other panes of its split, and the keyboard stays in the pane you were typing in, or goes to the tab's last pane with a shell, once any question about it is answered
 - retry failed sessions
 - edit source connection from failure UI
 - a connection edited from a terminal or from Port forwards opens in Connections; Cancel goes back to that view (not to the terminals when the pane it closed was the last one), a save stays in Connections. Only the view comes back: Port forwards shows its rows folded
@@ -186,8 +186,9 @@ The terminal tab bar is a true WAI-ARIA tablist. With focus on a tab:
   **Space** hands it to that tab's terminal. A tab shown with a click or a shortcut hands the
   keyboard to its terminal at once.
 - **Home / End** — jump to first / last tab
-- **Delete** — close the focused tab. **Cmd/Ctrl+W** closes the active tab from
-  anywhere.
+- **Delete** — close the focused tab. **Cmd/Ctrl+W** closes the active tab while
+  the Terminals view is showing (on Linux and Windows, not from inside a terminal
+  or a field).
 - The "x" affordance on tabs is mouse-only.
 
 ## Snippets
@@ -204,7 +205,7 @@ Saved commands with `{{variable}}` prompts, pasted into the active terminal and 
   whose connections the SSH server dials, resolving names itself
 - local and dynamic forwards listen on `127.0.0.1` unless given another IP address,
   and the form warns when other machines could reach it
-- one row per forward with status indicator: grey for not connected/connecting,
+- one row per forward with status indicator: grey for not connected, an amber spinner while connecting,
   green for connected, red for connection errors and for a forward whose
   connection was lost
 - a running forward's row shows its upload and download speed
@@ -220,7 +221,7 @@ See [Port Forwards](forwards.md) for details.
 
 - search filters the loaded list in the frontend (`src/lib/search.ts`); no backend call per keystroke
 - query terms are AND-matched, case-insensitive
-- matches run across connection name, host, jump host / SSH server, target / remote host, and tags; the same matcher powers the Connect Picker
+- matches run across connection name, host, jump host / SSH server, target / remote host, tags and folder path; the same matcher powers the Connect Picker
 - color accents appear on connection cards and terminal tabs
 
 ## SCP File Transfer
@@ -470,8 +471,12 @@ shown below the panel for the final state of the burst.
 - default terminal open mode
 - copy selection to clipboard automatically (off by default; the whole app, not
   from anything editable: see [Terminal UX](terminal-ux.md#copy-and-paste))
+- sidebar buttons shown or hidden (Appearance)
+- highlighted words and coloured timestamps (Terminal; see [Terminal UX](terminal-ux.md#highlighted-words))
+- keepalive, auto-reconnect and session logs (Sessions; see [Session resilience](session-resilience.md))
 - Files: show the Size column (on by default; see [Files (SFTP)](sftp.md))
-- Git Sync repository settings
+- Git Sync repository settings, and backups (Sync and backups)
+- where saved passwords are kept, and the master password (Security; see [Saved passwords](secrets.md))
 
 ### About
 
@@ -575,7 +580,9 @@ SSIX shows an in-app confirmation before any destructive action:
 
 - deleting a connection
 - deleting a credential
-- deleting a script
+- deleting a script, a snippet, a folder or a backup
+- deleting files in the Files view
+- disconnecting a port forward
 - closing a live terminal pane
 - closing a tab whose panes still hold a live SSH session
 - closing the window (its close button, Alt+F4, Cmd+W, or Cmd+Q on macOS)
@@ -619,7 +626,7 @@ context as they re-focus the action.
 The Connection and Credential editors open in the side panel next to
 their lists. Both use a sticky footer layout: the form body scrolls
 inside the panel while the
-**Cancel** / **Save** action row stays pinned to the bottom and never
+**Cancel** / **Test** / **Create** (or **Update**) action row stays pinned to the bottom and never
 disappears, regardless of viewport height or expanded panels (Advanced
 options, inline credentials, etc.).
 
@@ -761,7 +768,7 @@ primitive is keyboard-navigable end-to-end:
   or the dedicated `ContextMenu` key on a focused trigger opens the
   menu anchored to the bottom-left of the trigger element. This is the
   WCAG 2.1.1 keyboard-equivalent for the right-click gesture and is
-  wired up on connection rows/tiles and terminal tabs.
+  wired up on connection rows/tiles, terminal tabs, sidebar buttons and the folder tree.
 - `↑` / `↓` move between items, `Home` / `End` jump to ends, disabled
   items are skipped automatically.
 - `↵` / `Space` activate the focused item; `Esc`, `Tab`, click-outside, or the
@@ -783,10 +790,12 @@ Wired surfaces today:
   `src/lib/ssh-command.ts` and writes it to the clipboard. Agent forwarding
   adds `-A`. An IPv6 address followed by a port, in `-L`, `-R` or `-J`, is
   written in brackets, as `ssh` needs.
-- **Sidebar buttons** — Move up, Move down, Reset order (see
+- **Sidebar buttons** — Move up, Move down, Hide (not on Connections), Reset order (see
   [Sidebar](#sidebar)).
-- **Terminal tabs** — Browse files, which opens the tab's server in the
-  [Files view](sftp.md) (one item per server on a split between two), Close
+- **Terminal tabs** — Move to new window (in a detached window, Move back to
+  the main window), Browse files, which opens the tab's server in the
+  [Files view](sftp.md) (one item per server on a split; main window only), the
+  broadcast items (see [Broadcast input](terminal-ux.md#broadcast-input)), Close
   tab, Close other tabs, Close tabs to the right (the latter two are disabled
   when they would be no-ops, and ask once for all the tabs that have a session).
 
@@ -812,7 +821,7 @@ return (
 
 ## Unsaved-changes guard
 
-`ConnectionForm`, `CredentialForm` and `ScriptForm` snapshot their initial state when
+`ConnectionForm`, `CredentialForm`, `ScriptForm` and `SnippetForm` snapshot their initial state when
 the app panel opens and watch for changes via the `useUnsavedChangesGuard`
 hook (`src/hooks/useUnsavedChangesGuard.ts`). When the user attempts to
 close the panel (Cancel button or `Esc`), to open another editor from
@@ -829,8 +838,8 @@ form; **Discard** confirms and closes the panel (or opens the editor
 that was asked for). The open form registers this check in
 `useDialogsStore` (`connFormGuard` / `credFormGuard`), which runs it
 before `openEditConnection`, `openNewConnection`, `openCloneConnection`
-and their credential counterparts swap the form; the Scripts view keeps
-the same check for its editor. Each form also registers it as the
+and their credential counterparts swap the form; the Scripts and Snippets views keep
+the same check for their editors (`useEditorFormGuard`). Each form also registers it as the
 `useViewStore` leave guard (`useLeaveViewGuard`): `setView` to another
 view, from the sidebar, a shortcut or a store, runs it first. A clean
 form closes and the view changes at once; on **Keep editing** the app
@@ -856,7 +865,7 @@ macOS and `Ctrl` everywhere else.
 | Shortcut       | Action                                                   |
 | -------------- | -------------------------------------------------------- |
 | `Mod+K`        | Open the Connect picker                                  |
-| `Mod+N`        | Open the New Connection form. Works from any view; the form is mounted at the App root so the user is returned to the same view they were on after closing it. |
+| `Mod+N`        | Open the New Connection form. Works from any view: it goes to Connections and opens the form there. |
 | `Mod+,`        | Open Settings                                            |
 | `Mod+W`        | Close the active terminal tab (with confirm if live)     |
 | `Mod+1`…`Mod+9`| Switch to terminal tab N (the digit row, on any layout)   |
@@ -895,12 +904,12 @@ section.
 
 ## Connect Picker (Command Palette)
 
-`Cmd/Ctrl+K` (or the `+` button on the terminal tab bar) opens the
+`Cmd/Ctrl+K`, or New tab, Split right or Split down in the tab bar's **+** menu, opens the
 **Connect Picker**, a focused command-palette UI for jumping to any
 saved connection without leaving the keyboard:
 
 - A search input is autofocused; typing filters the list with
-  AND-token matching across **name, host, and tags** (e.g. `prod db`
+  AND-token matching across **name, hosts, tags and folder**, as the Connections search does (e.g. `prod db`
   matches connections tagged both `production` and `db`).
 - `↑` / `↓` move the active row (wrap at the ends), `Home` / `End`
   jump to the first/last match, `↵` connects, `Esc` closes.
@@ -913,16 +922,16 @@ saved connection without leaving the keyboard:
 
 ## Tag Groups
 
-The Connections view supports a third layout — **Tag groups** —
+The Connections view also has a **Tag groups** layout,
 that pivots the list around tags instead of hosts. Each tile
 represents one distinct tag (with one trailing `Untagged` tile for
 hosts that carry no tags) and offers two bulk actions:
 
-- **Connect-all** opens an SSH session, in its own tab, for every
+- **Connect all** opens an SSH session, in its own tab, for every
   actionable connection in the group. Sessions start in the same
   order as the connections list; SSH handshakes still run in
   parallel server-side.
-- **SCP** opens the **bulk transfer panel** for the group:
+- **Transfer files to all** opens the **bulk transfer panel** for the group:
   - **Upload** sends the same local file/directory to the same
     remote path on every host. Use absolute paths so per-host
     `remote_path` defaults don't shift the target.

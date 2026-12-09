@@ -137,7 +137,8 @@ choice of whether to reconnect and how many times is read when the session
 drops.
 
 The new shell is a **new login**: nothing that ran in the old one comes back,
-and the connection's remote path and login command run again. To keep
+and the login command runs again, at the folder the shell was opened in (the
+connection's remote path, or the folder a shell was opened at from Files). To keep
 programs across a drop, run them in `tmux` or `screen` on the server: **Keep
 with tmux** beside the connection's Login Command fills in
 `tmux new-session -A -s ssix`, so each reconnect joins the session it left.
@@ -209,5 +210,5 @@ when a session opens: changing the settings does not affect open sessions.
   because that is how `MaxAuthTries` ends. A server that goes silent during a
   keyboard-interactive or agent login is retried: nothing is sent again without
   you, or only public keys are.
-- Windows has no readiness notification yet, so a session there checks the
-  socket every 5 ms, as it already does for its output.
+- On Windows a session waits on its socket as on other systems; only where a
+  loopback UDP socket cannot be opened does it look again every 5 ms.
