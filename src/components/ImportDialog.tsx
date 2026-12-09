@@ -180,6 +180,12 @@ function PreviewSections({
           <h3 id="import-items-heading" className="text-sm font-semibold">
             Can be created ({preview.items.length})
           </h3>
+          {/* How many the Import button will create: the button itself keeps one short word. */}
+          {preview.items.length > 0 && (
+            <span id="import-picked" className="ml-auto text-xs text-muted-foreground" data-testid="import-picked">
+              {pickedCount} of {preview.items.length} ticked
+            </span>
+          )}
         </div>
         {preview.items.length === 0 ? (
           <p className="text-sm text-muted-foreground" data-testid="import-nothing">
@@ -440,10 +446,12 @@ export function ImportDialog({ open, onOpenChange }: ImportDialogProps) {
             type="button"
             disabled={isLoading || isApplying || picked.length === 0}
             aria-busy={isLoading || isApplying}
+            // The count it imports, which its one word no longer says.
+            aria-describedby="import-picked"
             onClick={() => void confirm()}
             data-testid="import-confirm"
           >
-            {isApplying ? "Importing…" : `Import ${pluralize(picked.length, "connection")}`}
+            {isApplying ? "Importing…" : "Import"}
           </Button>
         </DialogFooter>
       </DialogContent>
