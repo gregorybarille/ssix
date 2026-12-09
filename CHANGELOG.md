@@ -122,6 +122,9 @@ every commit since the release before it.
 
 ### Changed
 
+- **Import from SSH config:** the button says **Import**, whatever is ticked
+  (it said "Import 3 connections"), and the count of rows ticked is above the
+  list, as in "3 of 5 ticked".
 - **Terminal tabs narrow before the tab bar scrolls.** With many tabs, or a
   small window, each tab gives up some of its width (the name is cut with "…",
   down to a few letters, and shows in full on hover) before the bar needs a

@@ -6,7 +6,8 @@ another file; PuTTY and MobaXterm sessions are not imported.
 
 Reading the file saves nothing. The side panel shows what can be created and
 what is skipped, each with a reason and the `file:line` it came from. Rows start
-ticked unless the row says otherwise. Change the ticks and choose **Import**.
+ticked unless the row says otherwise; above them, the panel counts the rows
+ticked, as in "3 of 5 ticked". Change the ticks and choose **Import**.
 Nothing else writes to your data, and what a row creates never depends on a row
 you left unticked.
 

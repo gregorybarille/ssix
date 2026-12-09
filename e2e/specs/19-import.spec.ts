@@ -588,6 +588,12 @@ describe("Import from SSH config", () => {
     await click(sel.importSelectAll);
     expect(await isTicked("e2e19-wide (-L 23622)")).toBe(true);
     expect(await isTicked("e2e19-runs")).toBe(true);
+    // Every row ticked: the count above the list says so, and the button keeps its one word.
+    const picked = (await textContentOf(await browser.$(sel.importPicked))).trim();
+    const counted = picked.match(/^(\d+) of (\d+) ticked$/);
+    expect(counted).not.toBeNull();
+    expect(counted![1]).toBe(counted![2]);
+    expect((await textContentOf(await browser.$(sel.importConfirm))).trim()).toBe("Import");
     await confirmImport();
     await closeImport();
 
