@@ -7,10 +7,13 @@
 //! page, where Tauri's script zooms the window.
 
 /// The title bar's height (`h-9` in `TitleBar.tsx`).
+#[cfg(any(target_os = "macos", test))]
 const BAR: f64 = 36.0;
 /// The traffic lights' room on the left (`w-20` in `TitleBar.tsx`).
+#[cfg(any(target_os = "macos", test))]
 const LEFT: f64 = 80.0;
 /// The Settings button's room on the right.
+#[cfg(any(target_os = "macos", test))]
 const RIGHT: f64 = 48.0;
 
 /// Whether a press `x` points from the left and `from_top` from the top of a
