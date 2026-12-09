@@ -1205,6 +1205,9 @@ describe("changing files", () => {
     await waitFor(() => expect(input).toHaveAttribute("readonly"));
     // Disabled, it would lose the focus, and not get it back after a refusal.
     expect(input).not.toBeDisabled();
+    // Sent, it cannot be taken back: Escape does not hide how it ends.
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(screen.getByTestId("files-rename-input")).toBeInTheDocument();
     await act(async () => answerRename());
   });
 

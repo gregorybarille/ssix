@@ -110,7 +110,8 @@ export function RowField({ kind, side, entry }: { kind: RowFieldKind; side: Pane
               void apply();
             } else if (event.key === "Escape") {
               event.preventDefault();
-              close(entry.name, listOf(inputRef.current));
+              // A change already sent cannot be taken back: its outcome still shows here.
+              if (!busy) close(entry.name, listOf(inputRef.current));
             }
           }}
           onBlur={() => !busy && value === initial && close()}
