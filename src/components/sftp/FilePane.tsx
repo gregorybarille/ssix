@@ -186,7 +186,8 @@ const FileRow = memo(function FileRow({
       aria-label={entry.name}
       aria-current={selected || undefined}
       className={cn(
-        "flex cursor-default select-none items-center gap-2 rounded px-2 py-1 text-xs",
+        // `min-h-6`: as high as a rename or mode field in it (`RowField`), whatever the font's line.
+        "flex min-h-6 cursor-default select-none items-center gap-2 rounded px-2 py-1 text-xs",
         "[content-visibility:auto] [contain-intrinsic-size:auto_26px]",
         // No hover while the keys are used: a row that comes to sit under a
         // pointer at rest would look selected (see `onListKeyDownCapture`).

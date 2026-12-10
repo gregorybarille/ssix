@@ -947,9 +947,14 @@ fn new_file_local(dir: &str, name: &str) -> Result<String, String> {
         .write(true)
         .create_new(true)
         .open(&path)
-        .map_err(|e| match e.kind() {
-            std::io::ErrorKind::AlreadyExists => format!("{} already exists", name),
-            _ => format!("Could not create {}: {}", path.display(), e),
+        .map_err(|e| {
+            // Windows answers "Access is denied" when the name is a folder's.
+            if e.kind() == std::io::ErrorKind::AlreadyExists || fs::symlink_metadata(&path).is_ok()
+            {
+                format!("{} already exists", name)
+            } else {
+                format!("Could not create {}: {}", path.display(), e)
+            }
         })?;
     local_path_string(&path)
 }
