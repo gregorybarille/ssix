@@ -240,6 +240,34 @@ describe("TerminalTabs", () => {
     expect(screen.getByText("Edit Connection")).toBeInTheDocument();
   });
 
+  it("offers Reconnect and Close along the top of a pane whose shell ended, over its terminal", () => {
+    const onRetry = vi.fn();
+    const onClosePane = vi.fn();
+    const endedTab = tab("et1", [
+      { sessionId: "sess-1", connectionName: "prod-server", ended: true, connection: mockConn },
+    ]);
+    render(
+      <TerminalTabs
+        {...defaultProps}
+        tabs={[endedTab]}
+        activeTabId="et1"
+        onRetry={onRetry}
+        onClosePane={onClosePane}
+      />,
+    );
+    // The scrollback stays readable under the bar.
+    expect(screen.getByTestId("terminal-sess-1")).toBeInTheDocument();
+    const bar = screen.getByTestId("failed-terminal");
+    expect(bar).toHaveAttribute("data-ended", "true");
+    expect(bar).toHaveTextContent("Connection to prod-server closed");
+    expect(screen.queryByText("Edit Connection")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Reconnect" }));
+    expect(onRetry).toHaveBeenCalledWith(mockConn, "sess-1");
+    fireEvent.click(screen.getByRole("button", { name: "Close terminal" }));
+    expect(onClosePane).toHaveBeenCalledWith("et1", "sess-1");
+  });
+
   it("calls onRetry with the connection when Retry is clicked", () => {
     const onRetry = vi.fn();
     const failedTab = tab("ft1", [

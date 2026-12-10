@@ -419,14 +419,13 @@ const PaneRenderer = React.memo(function PaneRenderer({
           <Terminal
             sessionId={session.sessionId}
             isVisible={isVisible}
-            onDisconnect={onClose}
             settings={settings}
             connection={saved ?? session.connection}
           />
           <TerminalPaneOverlays
             sessionId={session.sessionId}
             isVisible={isVisible && !authPrompt}
-            statusShown={!!session.reconnect}
+            statusShown={!!session.reconnect || !!session.ended}
           />
         </div>
       )}
@@ -447,7 +446,7 @@ const PaneRenderer = React.memo(function PaneRenderer({
           }
         />
       ) : (
-        (neverConnected || session.reconnect) && (
+        (neverConnected || session.reconnect || session.ended) && (
           <FailedTerminal
             connectionName={session.connectionName}
             error={session.error}
@@ -455,6 +454,7 @@ const PaneRenderer = React.memo(function PaneRenderer({
             isVisible={isVisible}
             retrying={session.retrying}
             reconnect={session.reconnect}
+            ended={session.ended}
             onCancelReconnect={() =>
               void useTerminalsStore.getState().cancelReconnect(session.sessionId)
             }

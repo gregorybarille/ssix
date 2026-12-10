@@ -604,9 +604,11 @@ its close button dismiss it; a click outside does nothing, so a stray one cannot
 answer it.
 
 Confirmations default focus to the **Cancel** button so an
-accidental Enter press never destroys data. Failed sessions, and ones
-still connecting, can be dismissed without confirmation, as a pane or
-as a whole tab, since there is nothing to lose.
+accidental Enter press never destroys data. The Left and Right arrow keys move
+between the buttons of a confirmation, or of a panel's footer, as Tab and
+Shift+Tab do, and stop at the first and the last. Failed sessions, ones
+still connecting, and ones whose shell ended by itself can be dismissed without
+confirmation, as a pane or as a whole tab, since there is nothing to lose.
 
 When a panel or confirmation closes — whether through Cancel, Confirm or the
 Escape key — focus returns to the control that opened it. This holds even when the panel is opened from React state rather
@@ -715,6 +717,10 @@ by returning to their initial value: a picked credential would silently
 go back to "None".
 
 ## Connection List Actions
+
+Every tile has the same size: its name, its address and its tags take one line
+each, cut at the tile's edge, and the tags that do not fit show when the pointer
+rests on them. The list layout shows every tag.
 
 Each connection row and tile shows two buttons, always visible (no
 hover reveal, so they work for keyboard and touch users too):

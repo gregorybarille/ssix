@@ -6,6 +6,27 @@ every commit since the release before it.
 
 ## [Unreleased]
 
+### Added
+
+- **Dialogs: the Left and Right arrow keys move between the buttons** of a
+  confirmation or a panel's footer, as Tab and Shift+Tab do.
+
+### Fixed
+
+- **Connections: every tile has the same size.** A tile whose tags took two
+  lines, or that showed a forward's badge, was higher than the others, and so
+  was its whole row; a long tag ran out of its tile, and a long name squeezed
+  the icon. A tile now shows its tags on one line, cut at its edge, with the
+  whole list on hover.
+
+### Changed
+
+- **A shell that ended asks nothing.** After `exit`, or when the server closes
+  the shell, the pane used to ask "Close terminal?". It now stays, with a bar
+  along its top: **Reconnect** opens a new shell in the same pane, **Close
+  terminal** closes it. Closing a pane or a tab whose shells all ended no longer
+  asks for confirmation.
+
 ## [2.0.0] - 2026-12-09
 
 ### Added

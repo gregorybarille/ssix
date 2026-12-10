@@ -263,6 +263,26 @@ describe("ConnectionList", () => {
     expect(screen.getByText("k8s")).toBeInTheDocument();
   });
 
+  it("keeps a tile's tags on one line cut at its edge, and names them all on hover", () => {
+    const tagged = { ...mockConnections[0], tags: ["web", "production", "europe-west", "critical"] };
+    render(
+      <ConnectionList
+        connections={[tagged, { ...mockConnections[1], tags: undefined }]}
+        credentials={mockCredentials}
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+        onClone={vi.fn()}
+        layout="tile"
+      />,
+    );
+    const [tags, none] = screen.getAllByTestId("connection-tile-tags");
+    // Wrapping made a tile, and its whole row, higher than the others.
+    expect(tags.className).toContain("overflow-hidden");
+    expect(tags.className).not.toContain("flex-wrap");
+    expect(tags).toHaveAttribute("title", "web, production, europe-west, critical");
+    expect(none).not.toHaveAttribute("title");
+  });
+
   it("connects once when Connect is clicked in tile layout, not again for the row", () => {
     const onConnect = vi.fn();
     render(

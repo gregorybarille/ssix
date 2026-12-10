@@ -303,9 +303,11 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
 
       const setView = useViewStore.getState().setView;
       if (replaceSessionId) {
+        // `ended`: a shell that ended is opened again in its pane.
         updateSessionEverywhere(placeholderId, {
           retrying: true,
           error: undefined,
+          ended: undefined,
         });
       } else if (mode === "split_right") {
         addSessionToActiveTab(placeholder, "horizontal");

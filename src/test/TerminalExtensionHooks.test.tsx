@@ -147,7 +147,6 @@ describe("Terminal extension hooks", () => {
       <Terminal
         sessionId="s1"
         isVisible
-        onDisconnect={vi.fn()}
         settings={settings}
         connection={connection}
         {...props}
@@ -316,7 +315,6 @@ describe("Terminal extension hooks", () => {
     const props = {
       sessionId: "s1",
       connectionName: "prod",
-      onDisconnect: vi.fn(),
       settings,
       connection,
     };
@@ -368,7 +366,6 @@ describe("Terminal extension hooks", () => {
       <Terminal
         sessionId="s1"
         isVisible
-        onDisconnect={vi.fn()}
         settings={newer}
         connection={connection}
       />,

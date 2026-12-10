@@ -357,8 +357,10 @@ describe("Session resilience", () => {
     await typeIntoTerminal("exit\n");
 
     await waitForTerminalContains("Connection closed.", 15_000);
-    await (await browser.$(sel.confirmClosePane)).waitForExist({ timeout: 10_000 });
+    // The pane says so and waits for the user, with no question.
+    await (await browser.$(sel.endedTerminal)).waitForExist({ timeout: 10_000 });
     await browser.pause(NO_RETRY_WINDOW_MS);
+    expect(await (await browser.$(sel.confirmClosePane)).isExisting()).toBe(false);
     expect(await (await browser.$(sel.reconnectStatus)).isExisting()).toBe(false);
     expect(await readTerminalText()).not.toContain(RECONNECTED);
   });

@@ -37,7 +37,6 @@ interface TerminalProps {
    * modes and goes on receiving output.
    */
   isVisible: boolean;
-  onDisconnect: () => void;
   settings?: AppSettings;
   /**
    * The saved connection behind this session, as it is now: its font and
@@ -72,17 +71,11 @@ function loadWebglRenderer(term: XTerm, lost: RefObject<boolean>) {
   }
 }
 
-export function Terminal({ sessionId, isVisible, onDisconnect, settings, connection }: TerminalProps) {
+export function Terminal({ sessionId, isVisible, settings, connection }: TerminalProps) {
   const termRef = useRef<HTMLDivElement>(null);
   const xtermRef = useRef<XTerm | null>(null);
   const fitAddonRef = useRef<FitAddon | null>(null);
   const webglLostRef = useRef(false);
-  // Keep `onDisconnect` in a ref so the listener registered inside the
-  // [sessionId]-deps effect always calls the latest callback.
-  const onDisconnectRef = useRef(onDisconnect);
-  useEffect(() => {
-    onDisconnectRef.current = onDisconnect;
-  }, [onDisconnect]);
   // Read through the extension context so a settings change reaches
   // extensions live, without requiring the terminal to remount.
   const settingsRef = useRef(settings);
@@ -95,8 +88,6 @@ export function Terminal({ sessionId, isVisible, onDisconnect, settings, connect
   useLayoutEffect(() => {
     isVisibleRef.current = isVisible;
   }, [isVisible]);
-  // The shell ended while this terminal was off screen; see the `closed` event.
-  const endedWhileHiddenRef = useRef(false);
 
   /**
    * Fit xterm to its pane and tell the server. A hidden pane has no size: the
@@ -130,10 +121,6 @@ export function Terminal({ sessionId, isVisible, onDisconnect, settings, connect
     if (webglLostRef.current) {
       webglLostRef.current = false;
       loadWebglRenderer(term, webglLostRef);
-    }
-    if (endedWhileHiddenRef.current) {
-      endedWhileHiddenRef.current = false;
-      onDisconnectRef.current();
     }
     // Small delay so the DOM has painted with display:block
     const timer = setTimeout(() => {
@@ -241,7 +228,7 @@ export function Terminal({ sessionId, isVisible, onDisconnect, settings, connect
      * Surface ssh_write failures inline. A rejected ssh_write means the
      * backend session is gone; render one red banner per session rather
      * than one per keystroke. The `closed` notification follows shortly
-     * on the output channel and triggers `onDisconnect()`.
+     * on the output channel and marks the pane as ended.
      */
     const extensionContext: TerminalExtensionContext = {
       term,
@@ -294,12 +281,8 @@ export function Terminal({ sessionId, isVisible, onDisconnect, settings, connect
           term.write(`\r\n\x1b[31mSSH Error: ${event.message}\x1b[0m\r\n`);
         } else {
           term.write("\r\n\x1b[33mConnection closed.\x1b[0m\r\n");
+          // The pane stays, with Reconnect and Close along its top (see `PaneView`).
           useTerminalsStore.getState().markSessionEnded(sessionId);
-          // Closing asks for confirmation in the side panel. A terminal off
-          // screen does not interrupt what the user is doing for that: it asks
-          // when it is shown again.
-          if (isVisibleRef.current) onDisconnectRef.current();
-          else endedWhileHiddenRef.current = true;
         }
       },
     });

@@ -131,6 +131,16 @@ session goes straight to this state.
 **Edit Connection** keeps the session and its scrollback: save, go back to
 Terminals and press **Retry** to use the new values.
 
+### A shell that ended by itself
+
+After `exit`, or when the server closes the shell, the terminal prints
+"Connection closed." and a bar along the top of the pane says **Connection to
+_name_ closed**, with **Reconnect** and **Close terminal**. Nothing is asked: the
+pane stays, with what it showed, until you choose. **Reconnect** opens a new shell
+in the same pane, which starts empty (the scrollback of the shell that ended goes
+with it). Closing the pane, or its tab, asks no question either, since no shell is
+left to end; a tab with another pane still live asks about that one.
+
 Each attempt reads the connection and its credentials again, so a password or
 host edited meanwhile applies, and a deleted connection stops the retries. The
 choice of whether to reconnect and how many times is read when the session

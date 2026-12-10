@@ -227,6 +227,16 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
+/** Left and Right move between a footer's buttons, as Tab and Shift+Tab do. */
+function moveBetweenButtons(event: React.KeyboardEvent<HTMLDivElement>) {
+  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+  const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
+  const at = buttons.indexOf(event.target as HTMLButtonElement);
+  if (at < 0) return;
+  event.preventDefault();
+  buttons[at + (event.key === "ArrowRight" ? 1 : -1)]?.focus();
+}
+
 function DialogFooter({
   className,
   ...props
@@ -234,6 +244,7 @@ function DialogFooter({
   return (
     <div
       data-slot="dialog-footer"
+      onKeyDown={moveBetweenButtons}
       className={cn(
         // Every footer button has the same minimum width, so Cancel and Save line up across forms.
         "flex flex-col-reverse gap-2 sm:flex-row sm:justify-end sm:[&>button]:min-w-28",
