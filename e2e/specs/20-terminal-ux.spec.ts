@@ -170,6 +170,10 @@ async function typeIn(id: string, text: string): Promise<void> {
 
 const findShortcut = () => browser.keys(["Control", "Shift", "f"]);
 
+/** A tab's cross shows on hover only, so it is clicked from inside the page, as `closeAllTabs` does. */
+const clickTabClose = () =>
+  browser.execute((target: string) => document.querySelector<HTMLElement>(target)?.click(), sel.terminalTabCloseAny);
+
 async function expectGone(selector: string): Promise<void> {
   await browser.pause(SETTLE_MS);
   expect(await (await browser.$(selector)).isExisting()).toBe(false);
@@ -759,7 +763,7 @@ describe("Terminal UX", () => {
     it("moves between the buttons of the close question with the arrow keys", async () => {
       await createConnectionA("conn-20-arrows");
       await openShell("conn-20-arrows");
-      await click(sel.terminalTabCloseAny);
+      await clickTabClose();
       const hasKeyboard = (selector: string) =>
         browser.waitUntil(
           () => browser.execute((s: string) => document.activeElement === document.querySelector(s), selector),
@@ -800,7 +804,7 @@ describe("Terminal UX", () => {
       await expectGone(sel.confirmClosePane);
       expect(await sessionIds()).toEqual([first, second]);
 
-      await click(sel.terminalTabCloseAny);
+      await clickTabClose();
       await browser.waitUntil(async () => (await sessionIds()).length === 0, {
         timeout: 10_000,
         timeoutMsg: "The tab did not close",
