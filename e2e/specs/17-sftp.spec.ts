@@ -127,6 +127,14 @@ async function downloaded(name: string): Promise<Buffer> {
   return readFileSync(join(dir, name));
 }
 
+/** How high a row is drawn: a field opened in it must not change that, or the rows under it move. */
+async function rowHeight(side: Side, name: string): Promise<number> {
+  return browser.execute(
+    (s: string) => document.querySelector<HTMLElement>(s)!.getBoundingClientRect().height,
+    sel.fileRow(side, name),
+  );
+}
+
 async function makeFolder(side: Side, name: string): Promise<void> {
   await click(sel.filesMkdir(side));
   await fill(sel.filesNameInput, name);
@@ -293,10 +301,13 @@ describe("Files view (SFTP)", () => {
     await makeFolder("remote", `${REMOTE_DIR}-old`);
 
     await pick("remote", `${REMOTE_DIR}-old`);
+    const high = await rowHeight("remote", `${REMOTE_DIR}-old`);
     await click(sel.filesRename("remote"));
     // In the row itself: no panel opens.
     const renaming = `${sel.fileRow("remote", `${REMOTE_DIR}-old`)} ${sel.filesRenameInput}`;
     await (await browser.$(renaming)).waitForExist({ timeout: 10_000 });
+    // And the row stays as high as it was, so nothing under it moves.
+    expect(await rowHeight("remote", `${REMOTE_DIR}-old`)).toBe(high);
     expect(await (await browser.$('[data-testid="files-name-dialog"]')).isExisting()).toBe(false);
     await typeInRowField(sel.filesRenameInput, `${REMOTE_DIR}-new`);
     await browser.keys(["Enter"]);
@@ -324,6 +335,7 @@ describe("Files view (SFTP)", () => {
     await (await browser.$(`${sel.fileRow("remote", `${REMOTE_DIR}-new`)} ${sel.filesChmodInput}`)).waitForExist({
       timeout: 10_000,
     });
+    expect(await rowHeight("remote", `${REMOTE_DIR}-new`)).toBe(high);
     await typeInRowField(sel.filesChmodInput, "750");
     await browser.keys(["Enter"]);
     await nothingMatches(sel.filesChmodInput, "The mode field stayed open");
@@ -340,6 +352,11 @@ describe("Files view (SFTP)", () => {
     await browser.keys(["Enter"]);
     await (await browser.$(sel.filesError("remote"))).waitForExist({ timeout: 30_000 });
     expect(await (await browser.$(sel.filesPath("remote"))).getValue()).toBe(shown);
+    // Nothing to try again, since the folder listed is fine: the refusal is only dismissed.
+    expect(await (await browser.$(sel.filesErrorRetry("remote"))).isExisting()).toBe(false);
+    await click(sel.filesErrorDismiss("remote"));
+    await nothingMatches(sel.filesError("remote"), "Dismiss left the refusal on screen");
+    expect(await panePath("remote")).toBe(shown);
   });
 
   it("refuses a mode that is not octal", async () => {
@@ -364,10 +381,22 @@ describe("Files view (SFTP)", () => {
     await goTo("local", uploads);
     await rowAppears("local", ".hidden-e2e");
 
+    // Each pane has its own: hiding them here leaves the server's pane showing its own.
+    const shows = async (side: Side) =>
+      (await browser.$(sel.filesHidden(side))).getAttribute("aria-pressed");
     await click(sel.filesHidden("local"));
     await rowGoes("local", ".hidden-e2e");
+    expect(await shows("remote")).toBe("true");
+    await click(sel.filesHidden("remote"));
+    await browser.waitUntil(async () => (await shows("remote")) === "false", {
+      timeout: 5_000,
+      timeoutMsg: "The server's pane never hid its dot names",
+    });
+    expect(await shows("local")).toBe("false");
     await click(sel.filesHidden("local"));
     await rowAppears("local", ".hidden-e2e");
+    expect(await shows("remote")).toBe("false");
+    await click(sel.filesHidden("remote"));
 
     // By name the large file comes first; smallest first puts it after, largest first back before.
     const largeFirst = async () => {
@@ -414,9 +443,28 @@ describe("Files view (SFTP)", () => {
     writeFileSync(join(uploads, "round.bin"), payload);
     await goTo("local", uploads);
 
-    await copyAndFinish("local", "round.bin");
+    // A file this small is done at once: its row still shows a bar, full.
+    await pick("local", "round.bin");
+    await click(sel.filesTransfer("local"));
+    await waitForTransfer("round.bin", "done");
+    expect(await (await browser.$(sel.filesTransferProgress("round.bin"))).getAttribute("aria-valuenow")).toBe("100");
+    await clearTransfers();
     await rowAppears("remote", "round.bin");
     expect((await downloaded("round.bin")).equals(payload)).toBe(true);
+  });
+
+  it("creates an empty file, and refuses a name already there", async () => {
+    await click(sel.filesMkfile("remote"));
+    await fill(sel.filesNameInput, "round.bin");
+    await click(sel.filesNameSubmit);
+    const refusal = await browser.$('[data-testid="files-name-dialog"] [role="alert"]');
+    await refusal.waitForExist({ timeout: 10_000 });
+    expect(await refusal.getText()).toContain("already exists");
+    await fill(sel.filesNameInput, "empty-e2e.txt");
+    await click(sel.filesNameSubmit);
+    await rowAppears("remote", "empty-e2e.txt");
+    expect(await textContentOf(await browser.$(sel.fileRowSize("remote", "empty-e2e.txt")))).toBe("0 B");
+    await deleteRow("remote", "empty-e2e.txt");
   });
 
   it("keeps a file's modification time both ways", async () => {
@@ -726,8 +774,10 @@ describe("Files view (SFTP)", () => {
     await copyAndFinish("local", "conf.txt");
     await rowAppears("remote", "conf.txt");
 
-    await pick("remote", "conf.txt");
-    await click(sel.filesEdit);
+    // A double-click opens a file as the Edit button does.
+    const file = await rowAppears("remote", "conf.txt");
+    await file.scrollIntoView({ block: "center" });
+    await file.doubleClick();
     const panel = await browser.$(sel.filesEditPanel);
     await panel.waitForExist({ timeout: 30_000 });
     tempPath = (await panel.getAttribute("data-temp-path")) ?? "";
@@ -825,7 +875,7 @@ describe("Files view (SFTP)", () => {
     // The keys move it, down to the floor that keeps names readable.
     await focusDivider();
     await browser.keys(["Home"]);
-    const floor = await settlesAt((w) => w >= 254 && w < before - 20, "Home did not narrow Local");
+    const floor = await settlesAt((w) => w >= 270 && w < before - 20, "Home did not narrow Local");
     // That narrow, the toolbar wraps: the filter keeps its width and no button is pushed out.
     const bar = await browser.execute((s: string) => {
       const filter = document.querySelector<HTMLElement>(s)!;

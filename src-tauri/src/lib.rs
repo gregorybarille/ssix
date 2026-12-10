@@ -201,6 +201,7 @@ pub fn run() {
             commands::sftp::browse::sftp_local_home,
             commands::sftp::browse::sftp_list,
             commands::sftp::browse::sftp_mkdir,
+            commands::sftp::browse::sftp_new_file,
             commands::sftp::browse::sftp_rename,
             commands::sftp::browse::sftp_delete,
             commands::sftp::browse::sftp_chmod,

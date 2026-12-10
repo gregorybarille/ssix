@@ -1132,7 +1132,9 @@ describe("editing in place", () => {
 
   it("opens a copy and reads its text for the panel, launching no editor", async () => {
     await editing();
-    expect(calls("sftp_edit_open")).toEqual([{ connectionId: "c1", remotePath: "/home/me/f.txt" }]);
+    expect(calls("sftp_edit_open")).toEqual([
+      { connectionId: "c1", remotePath: "/home/me/f.txt", sessionId: "s1" },
+    ]);
     expect(calls("sftp_edit_read")).toEqual([{ editId: "e1" }]);
     expect(calls("sftp_edit_launch")).toEqual([]);
     expect(edit()?.session).toEqual(session);

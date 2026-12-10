@@ -6,6 +6,37 @@ every commit since the release before it.
 
 ## [Unreleased]
 
+### Added
+
+- **Files: New file.** A button beside New folder creates an empty file in the
+  folder shown, on either side. A name already there is refused.
+- **Files: a double-click opens a file on the server for editing**, as the Edit
+  button does.
+
+### Changed
+
+- **Files: opening a file for editing no longer logs in again.** The copy comes
+  down over the connection the pane already has, so it opens at once; the pane
+  waits meanwhile.
+- **Files: hidden files are shown or hidden on each pane by itself.** This
+  computer's choice is the saved one; the server's pane starts with it and keeps
+  its own until the app quits.
+- **Files: every transfer keeps a bar**, with a percentage while it runs: full and
+  green when done, red where it failed, grey where it was cancelled. A small file
+  was done before its bar could be seen.
+- **Files: Disconnect is a button that says so**, in place of a bare square.
+- Files: a pane goes no narrower than 272 pixels (256 before), which fits the
+  toolbar's new button.
+
+### Fixed
+
+- **Files: Retry after a folder refused to open only hid the refusal.** It listed
+  the folder still on screen again. A refusal to open another folder now shows
+  **Dismiss**; Retry stays for a folder that failed to load, and asks for that
+  folder.
+- **Files: renaming a row or changing its mode moved the rows under it.** The
+  field was higher than the row.
+
 ## [2.0.0] - 2026-12-09
 
 ### Added

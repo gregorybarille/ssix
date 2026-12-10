@@ -20,6 +20,7 @@ import {
   Eye,
   EyeOff,
   File,
+  FilePlus,
   FileSymlink,
   Folder,
   FolderPlus,
@@ -57,7 +58,13 @@ import { pickPaths } from "@/lib/dialog";
 import { log as appLog } from "@/lib/log";
 import { cn } from "@/lib/utils";
 import { useSettingsStore } from "@/store/useSettingsStore";
-import { useSftpStore, visibleEntries, type PaneSide, type SelectMode } from "@/store/useSftpStore";
+import {
+  paneSettings,
+  useSftpStore,
+  visibleEntries,
+  type PaneSide,
+  type SelectMode,
+} from "@/store/useSftpStore";
 import type { FileEntry, FilesSort, FolderSize } from "@/types";
 
 function entryIcon(entry: FileEntry): LucideIcon {
@@ -391,8 +398,11 @@ export function FilePane({ side, title, subtitle, placeholder, alone = false }: 
     connected,
     editBusy,
     rowEdit,
+    remoteShowHidden,
     navigate,
     refresh,
+    dismissError,
+    toggleHidden,
     setFilter,
     select,
     setDialog,
@@ -411,8 +421,11 @@ export function FilePane({ side, title, subtitle, placeholder, alone = false }: 
         (s.dialog?.kind === "rename" || s.dialog?.kind === "chmod") && s.dialog.side === side
           ? s.dialog
           : null,
+      remoteShowHidden: s.remoteShowHidden,
       navigate: s.navigate,
       refresh: s.refresh,
+      dismissError: s.dismissError,
+      toggleHidden: s.toggleHidden,
       setFilter: s.setFilter,
       select: s.select,
       setDialog: s.setDialog,
@@ -423,7 +436,7 @@ export function FilePane({ side, title, subtitle, placeholder, alone = false }: 
     })),
   );
   const showSize = useSettingsStore((s) => s.settings.files_show_size);
-  const { path, parent, selected, loading, error, omitted, truncated, filter } = pane;
+  const { path, parent, selected, loading, error, errorPath, omitted, truncated, filter } = pane;
   const editing = useMemo(
     () => (rowEdit ? { path: rowEdit.entry.path, kind: rowEdit.kind as RowFieldKind } : null),
     [rowEdit],
@@ -438,13 +451,14 @@ export function FilePane({ side, title, subtitle, placeholder, alone = false }: 
     endRowEdit();
     return endRowEdit;
   }, [path, side]);
-  const files = useSettingsStore(
+  const saved = useSettingsStore(
     useShallow((s) => ({
       files_show_hidden: s.settings.files_show_hidden,
       files_sort: s.settings.files_sort,
       files_sort_descending: s.settings.files_sort_descending,
     })),
   );
+  const files = useMemo(() => paneSettings(side, saved, remoteShowHidden), [side, saved, remoteShowHidden]);
   // What the pane shows, in its order: every row index below counts in it.
   const entries = useMemo(
     () => visibleEntries({ entries: pane.entries, filter }, files),
@@ -458,12 +472,6 @@ export function FilePane({ side, title, subtitle, placeholder, alone = false }: 
     }
   }, [entries, rowEdit]);
   const total = pane.entries.length;
-  const toggleHidden = () => {
-    const { settings, saveSettings } = useSettingsStore.getState();
-    saveSettings({ ...settings, files_show_hidden: !settings.files_show_hidden }).catch((error) =>
-      appLog.error("settings", `Failed to save the hidden files choice: ${errorMessage(error)}`),
-    );
-  };
   const isRemote = side === "remote";
   const usable = !isRemote || connected;
   const copyVerb = alone ? "Download to…" : isRemote ? "Download" : "Upload";
@@ -502,6 +510,8 @@ export function FilePane({ side, title, subtitle, placeholder, alone = false }: 
 
   const openEntry = (entry: FileEntry) => {
     if (mayOpenAsFolder(entry)) void navigate(side, entry.path);
+    // A file on the server opens as Edit does.
+    else if (isRemote && usable && editable(entry) && !editBusy) void openEdit(entry);
   };
 
   // Keyboard use. A folder opened from the keyboard takes the focus to its
@@ -894,8 +904,8 @@ export function FilePane({ side, title, subtitle, placeholder, alone = false }: 
             Edit
           </Button>
         )}
-        {/* Filter and icons wrap as one group, kept on the right; 14rem is a 64 px filter and the icons, so the filter shrinks before the row wraps. */}
-        <div className="ml-auto flex grow basis-56 flex-wrap items-center justify-end gap-1">
+        {/* Filter and icons wrap as one group, kept on the right; 16rem is a 64 px filter and the icons, so the filter shrinks before the row wraps. */}
+        <div className="ml-auto flex grow basis-64 flex-wrap items-center justify-end gap-1">
           <Input
             value={filter}
             disabled={!usable}
@@ -920,7 +930,14 @@ export function FilePane({ side, title, subtitle, placeholder, alone = false }: 
             icon={files.files_show_hidden ? Eye : EyeOff}
             testId={`files-hidden-${side}`}
             pressed={files.files_show_hidden}
-            onClick={toggleHidden}
+            onClick={() => toggleHidden(side)}
+          />
+          <ToolButton
+            label="New file"
+            icon={FilePlus}
+            testId={`files-mkfile-${side}`}
+            disabled={!usable || !path}
+            onClick={() => setDialog({ kind: "mkfile", side, dir: path })}
           />
           <ToolButton
             label="New folder"
@@ -957,7 +974,10 @@ export function FilePane({ side, title, subtitle, placeholder, alone = false }: 
         <ErrorBanner
           className="m-2"
           message={error}
-          onRetry={() => void refresh(side)}
+          // A folder that refused to open leaves this one listed: there is nothing to try again.
+          {...(errorPath !== null && path !== "" && errorPath !== path
+            ? { onDismiss: () => dismissError(side) }
+            : { onRetry: () => void (errorPath ? navigate(side, errorPath) : refresh(side)) })}
           testId={`files-error-${side}`}
         />
       )}

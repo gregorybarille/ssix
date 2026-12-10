@@ -147,6 +147,7 @@ describe("FilesView", () => {
     expect(calls("sftp_list")).toEqual([{ target: { side: "local" }, path: "/work" }]);
     expect(screen.getByText("No connection open")).toBeInTheDocument();
     expect(screen.getByTestId("files-disconnect")).toBeDisabled();
+    expect(screen.getByTestId("files-disconnect")).toHaveTextContent("Disconnect");
   });
 
   it("offers every connection except forwards", async () => {
@@ -619,6 +620,73 @@ describe("rows", () => {
     );
   });
 
+  it("opens a server file for editing on double-click, over the pane's session", async () => {
+    answer({
+      sftp_edit_open: () => ({
+        edit_id: "e1",
+        name: "conf.txt",
+        remote_path: "/home/me/conf.txt",
+        temp_path: "/tmp/e1/conf.txt",
+        size: 4,
+      }),
+      sftp_edit_read: () => "text",
+    });
+    await show();
+    fireEvent.doubleClick(row("remote", "conf.txt"));
+    await waitFor(() =>
+      expect(calls("sftp_edit_open")).toEqual([
+        { connectionId: "c1", remotePath: "/home/me/conf.txt", sessionId: "s1" },
+      ]),
+    );
+    // One at a time: a second double-click while it is open starts nothing.
+    await waitFor(() => expect(useSftpStore.getState().edit?.text).toBe("text"));
+    fireEvent.doubleClick(row("remote", "conf.txt"));
+    expect(calls("sftp_edit_open")).toHaveLength(1);
+  });
+
+  it("offers Dismiss, not Retry, for a folder that refused to open", async () => {
+    await show({ connect: false });
+    answer({
+      sftp_list: (args) => {
+        if (args.path === "/root") throw "Could not read /root: Permission denied";
+        return listing("/work", LOCAL);
+      },
+    });
+    const field = screen.getByTestId("files-path-local");
+    fireEvent.change(field, { target: { value: "/root" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    await waitFor(() =>
+      expect(screen.getByTestId("files-error-local")).toHaveTextContent("Permission denied"),
+    );
+    // The folder still listed is fine: listing it again would only hide the refusal.
+    expect(screen.queryByTestId("files-error-local-retry")).not.toBeInTheDocument();
+    const listed = calls("sftp_list").length;
+    fireEvent.click(screen.getByTestId("files-error-local-dismiss"));
+    expect(screen.queryByTestId("files-error-local")).not.toBeInTheDocument();
+    expect(calls("sftp_list")).toHaveLength(listed);
+    expect(screen.getByTestId("files-pane-local")).toHaveAttribute("data-path", "/work");
+  });
+
+  it("retries the folder that failed when no folder is listed yet", async () => {
+    await show({ connect: false });
+    answer({
+      sftp_list: () => {
+        throw "Could not read /home/me: Timed out";
+      },
+    });
+    await act(() => useSftpStore.getState().connect("c1"));
+    await waitFor(() => expect(screen.getByTestId("files-error-remote")).toHaveTextContent("Timed out"));
+    answer();
+    fireEvent.click(screen.getByTestId("files-error-remote-retry"));
+    await waitFor(() =>
+      expect(screen.getByTestId("files-pane-remote")).toHaveAttribute("data-path", "/home/me"),
+    );
+    expect(calls("sftp_list").at(-1)).toEqual({
+      target: { side: "remote", session_id: "s1" },
+      path: "/home/me",
+    });
+  });
+
   it("shows a load failure with a retry", async () => {
     await show();
     answer({
@@ -710,6 +778,51 @@ describe("sorting, filtering and hidden files", () => {
     expect(useSftpStore.getState().local.selected).toEqual([]);
     expect(screen.getByTestId("files-footer-local")).toHaveTextContent("3 of 4 items");
     expect(screen.getByTestId("files-delete-local")).toBeDisabled();
+  });
+
+  it("shows or hides hidden files on each pane by itself, saving only this computer's choice", async () => {
+    answer({
+      sftp_list: (input) =>
+        (input.target as PaneTarget).side === "remote"
+          ? listing("/home/me", [entry("/home/me", ".profile"), entry("/home/me", "conf.txt")])
+          : listing("/work", HIDDEN),
+      save_settings: (input) => input.settings,
+    });
+    await show();
+    expect(names("remote")).toEqual([".profile", "conf.txt"]);
+
+    // The server's pane: its own, and nothing saved.
+    fireEvent.click(row("remote", ".profile"));
+    fireEvent.click(screen.getByTestId("files-hidden-remote"));
+    await waitFor(() => expect(names("remote")).toEqual(["conf.txt"]));
+    expect(screen.getByTestId("files-hidden-remote")).toHaveAttribute("aria-pressed", "false");
+    expect(useSftpStore.getState().remote.selected).toEqual([]);
+    expect(screen.getByTestId("files-hidden-local")).toHaveAttribute("aria-pressed", "true");
+    expect(names()).toContain(".env");
+    expect(calls("save_settings")).toEqual([]);
+
+    // This computer's: saved, and the server's pane stays as it was left.
+    fireEvent.click(screen.getByTestId("files-hidden-local"));
+    await waitFor(() => expect(names()).not.toContain(".env"));
+    expect(calls("save_settings")).toHaveLength(1);
+    fireEvent.click(screen.getByTestId("files-hidden-remote"));
+    await waitFor(() => expect(names("remote")).toEqual([".profile", "conf.txt"]));
+    expect(names()).not.toContain(".env");
+  });
+
+  it("leaves the server's pane as it is when this computer's hidden files go first", async () => {
+    answer({
+      sftp_list: (input) =>
+        (input.target as PaneTarget).side === "remote"
+          ? listing("/home/me", [entry("/home/me", ".profile")])
+          : listing("/work", HIDDEN),
+      save_settings: (input) => input.settings,
+    });
+    await show();
+    fireEvent.click(screen.getByTestId("files-hidden-local"));
+    await waitFor(() => expect(names()).not.toContain(".env"));
+    expect(names("remote")).toEqual([".profile"]);
+    expect(screen.getByTestId("files-hidden-remote")).toHaveAttribute("aria-pressed", "true");
   });
 
   it("filters by a part of the name, and Escape clears it", async () => {
@@ -1040,6 +1153,27 @@ describe("changing files", () => {
     answer();
     fireEvent.click(screen.getByTestId("files-name-submit"));
     await waitFor(() => expect(screen.queryByTestId("files-name-dialog")).not.toBeInTheDocument());
+  });
+
+  it("creates an empty file from the pane's button", async () => {
+    await show();
+    fireEvent.click(screen.getByTestId("files-mkfile-remote"));
+    const dialog = await screen.findByTestId("files-name-dialog");
+    expect(dialog).toHaveTextContent("New file");
+    expect(dialog).toHaveTextContent("Create an empty file in /home/me on the server.");
+    // The same checks as a folder's name, before anything is sent.
+    fireEvent.change(screen.getByTestId("files-name-input"), { target: { value: "conf.txt" } });
+    fireEvent.click(screen.getByTestId("files-name-submit"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("conf.txt already exists");
+    expect(calls("sftp_new_file")).toEqual([]);
+
+    fireEvent.change(screen.getByTestId("files-name-input"), { target: { value: "notes.txt" } });
+    fireEvent.click(screen.getByTestId("files-name-submit"));
+    await waitFor(() => expect(screen.queryByTestId("files-name-dialog")).not.toBeInTheDocument());
+    expect(calls("sftp_new_file")).toEqual([
+      { target: { side: "remote", session_id: "s1" }, dir: "/home/me", name: "notes.txt" },
+    ]);
+    expect(calls("sftp_mkdir")).toEqual([]);
   });
 
   it("refuses, under the field, a name the folder already has", async () => {
@@ -1404,7 +1538,7 @@ describe("transfers", () => {
       }),
     );
     expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "25");
-    expect(screen.getByTestId("files-transfer-status")).toHaveTextContent("1.0 KB of 4.0 KB");
+    expect(screen.getByTestId("files-transfer-status")).toHaveTextContent("25%, 1.0 KB of 4.0 KB");
 
     fireEvent.click(screen.getByTestId("files-transfer-cancel"));
     await waitFor(() => expect(calls("sftp_cancel_transfer")).toEqual([{ id: "t1" }]));
@@ -1415,6 +1549,25 @@ describe("transfers", () => {
     expect(screen.getByTestId("files-transfer")).toHaveAttribute("data-status", "cancelled");
     fireEvent.click(screen.getByTestId("files-transfer-dismiss"));
     expect(screen.queryByTestId("files-transfer")).not.toBeInTheDocument();
+  });
+
+  it("keeps a full bar on a copy that is done, which a small file is at once", async () => {
+    await uploading();
+    act(() =>
+      onEvent()({
+        type: "done",
+        id: "t1",
+        bytes: 10,
+        files: 1,
+        skipped: 0,
+        notes: [],
+        notes_dropped: 0,
+        kept: 0,
+        target: "/home/me/a.txt",
+      }),
+    );
+    expect(screen.getByTestId("files-transfer")).toHaveAttribute("data-status", "done");
+    expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "100");
   });
 
   it("says what was left out of a finished folder", async () => {

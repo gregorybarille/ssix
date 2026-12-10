@@ -7,8 +7,8 @@ from the sidebar and pick a connection, use **Browse files** in a connection
 row's ⋯ menu, or right-click a terminal tab and choose **Browse files** to see the server
 you are logged in to (in a split tab, **Browse files on <name>**, one per server;
 main window only). Port forwards (local, remote and SOCKS) have no shell or
-files of their own, so they are not offered. **Disconnect**, the square in the
-header, ends the session.
+files of their own, so they are not offered. **Disconnect** in the header ends
+the session.
 
 **Browse files** shows the server's pane alone, full width. Its row menu then
 offers **Download to…**, which asks for a folder on this computer, and on a
@@ -20,7 +20,7 @@ as two-pane file managers do on the panes themselves. Leaving the view ends this
 the sidebar, both panes show. Files dropped from the desktop still go up either way.
 
 Drag the gap between the two panes, or focus it and use the arrow keys, to give one
-more room; neither goes narrower than 256 pixels, and a narrow pane's toolbar wraps.
+more room; neither goes narrower than 272 pixels, and a narrow pane's toolbar wraps.
 Double-click the gap, or press Enter on it, to put them back half and half. Where
 it was left is kept until the app quits. The Modified and mode columns show once a
 pane is wide enough, whatever the window's width.
@@ -30,9 +30,13 @@ pane is wide enough, whatever the window's width.
 Each pane lists one folder, with its path under the pane's name. Type a path and
 press Enter (spaces before it are dropped, one at its end is kept, since a folder's
 name can end with one), click the **..** row at the top of the list to go to the
-parent folder, or open a folder by double-clicking it or pressing Enter on it. A typed folder that
+parent folder, or open a folder by double-clicking it or pressing Enter on it. Double-clicking
+a file on the server opens it for editing ([Edit in place](#edit-in-place)). A typed folder that
 does not open leaves the field showing the folder still listed, which is where new
-folders and drops go.
+folders and drops go; the refusal shows above the rows with **Dismiss**, since the
+folder listed has nothing to try again. A folder that fails to load when it is
+refreshed, or the first one of a session, shows **Retry**, which asks for that
+folder again.
 
 From the keyboard, a pane's list works like a file manager's:
 
@@ -58,14 +62,15 @@ From the keyboard, a pane's list works like a file manager's:
 | Upload, download | The pane's button, the row's menu (right-click or Shift+F10), or drag rows onto the other pane | Drop on a folder row to copy into it. Escape cancels a drag. With the server's pane alone, **Download to…**, **Upload…** and **Upload folder…** ask where on this computer |
 | Upload from the desktop | Drop files on the server's pane | |
 | New folder, rename | Pane toolbar or row menu | A name is taken as typed, spaces at its ends included; a blank one is refused. A name the folder already shows is refused under the field (a change of case alone is left to the system). On Windows, the local pane also refuses what Windows cannot store (`\ : * ? " < > |`, a name ending in a dot or space, the device names `CON`, `PRN`, `AUX`, `NUL`, `COM0`–`COM9`, `LPT0`–`LPT9` (and `COM¹`–`COM³`, `LPT¹`–`LPT³`), `CONIN$`, `CONOUT$`, also with an extension (`nul.txt`) or a space before it (`CON .txt`)). On both sides a name cannot hold `/` or a control character, be `.` or `..`, or pass 255 bytes. A new folder goes in the folder the dialog names, the one shown when it opened. Rename turns the row's name into a field, its name before the extension picked: Enter renames, Escape puts the name back, and so does leaving the field unchanged; leaving it changed keeps it open. A refusal shows under it. A name left unchanged renames nothing |
-| Permissions | Pane toolbar or row menu | In the row, where its mode is: three or four octal digits, with a preview beside them; Enter applies, Escape puts it back. Not available on symlinks, or on systems with no permission bits |
+| New file | Pane toolbar | An empty file, in the folder the dialog names, its name checked as a new folder's. A name already there is refused: an existing file is never emptied |
+| Permissions | Pane toolbar or row menu | In the row, where its mode is: three or four octal digits, with a preview beside them; Enter applies, Escape puts it back. Not available on symlinks, or on systems with no permission bits. The row keeps its height while its name or mode is a field, so the rows under it do not move |
 | Delete | Pane toolbar or row menu | Always asks first |
-| Edit | The server pane's **Edit** button or the row menu | See [Edit in place](#edit-in-place) |
+| Edit | The server pane's **Edit** button, the row menu, or a double-click on the file | See [Edit in place](#edit-in-place) |
 | Sort | Click a column title: Name, Modified or Size; again to reverse | Folders stay first. A row with no size or date goes last either way. Saved, and the same in both panes. The Modified title shows only in a wide pane, or while the rows are sorted by it. |
 | Filter | Type in the pane's **Filter** box | Shows the names that contain the text, in any case. Escape clears it, Down moves into the rows. Each pane has its own. It clears when another folder is opened, and comes back if that folder does not open |
 | Folder size | **Calculate size** in a folder's menu (several folders picked: all of them) | Adds up the files inside, one folder after another; the Size cell shows "…" meanwhile. Links are not followed. A "+" after the total means some folders inside could not be read, so it holds more (the cell's tooltip says how many). Not done for every folder by itself: on a server it walks the whole tree, and the pane waits for it. Opening another folder stops it and forgets the sizes; a refresh keeps them |
 | Size column | Settings › Files › **Show the Size column** | Off hides the sizes and the Size title (which stays while the rows are sorted by size, so the sort can be changed); **Calculate size** goes with them |
-| Hidden files | The eye button | Shows or hides names that start with a dot (on Windows too: its hidden attribute is not read). Saved, and the same in both panes |
+| Hidden files | The eye button | Shows or hides names that start with a dot (on Windows too: its hidden attribute is not read). Each pane has its own. This computer's choice is saved; the server's pane starts with it, and from the first press of either button keeps its own until the app quits |
 | Open a shell | **New terminal here** in the header | A new terminal tab on the server, at the folder on screen; terminals already open stay as they are. See [Shell integration](terminal-ux.md#shell-integration), which also opens this view at a shell's folder |
 
 Rows that the filter or the hidden-files button leave out are never part of a
@@ -97,7 +102,10 @@ The browsing session uses the connection's keepalive interval, or the app's
 default. If it is lost, the view connects again to the same folder; should the new
 session be lost too, it stops and shows the error with a **Retry** button.
 
-Transfers and edits use sessions of their own, so copying does not hold up browsing.
+Opening a file for editing uses the browsing session, so it does not log in again;
+the pane waits while the copy comes down (32 MiB at most). If that session is gone,
+the edit logs in by itself. Transfers, and the upload of an edited file, use sessions
+of their own, so copying does not hold up browsing.
 At most three transfers run at once. The others wait in a queue, which takes no
 thread or connection however many files you select, and can be cancelled while
 waiting. Transfers queued for one connection share its logins; a transfer that fails
@@ -105,8 +113,10 @@ or is cancelled gives up its session, and the next one logs in again.
 
 ## Transfers
 
-Files stream in chunks with progress shown as they go, and any transfer can be
-cancelled. The list keeps the last 200 finished transfers, dropping the oldest as
+Files stream in chunks with progress shown as they go, as a bar and a percentage,
+and any transfer can be cancelled. A row keeps its bar once it has ended: full and
+green when done, red where it failed, grey where it was cancelled. So a small file,
+done before its bar could be seen moving, still shows one. The list keeps the last 200 finished transfers, dropping the oldest as
 new ones finish; failed and cancelled ones stay until you dismiss or clear them.
 
 - **Nothing partial under the real name.** A file is written to a hidden

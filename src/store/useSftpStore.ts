@@ -3,6 +3,7 @@ import { invoke } from "@/lib/tauri";
 import { errorMessage } from "@/lib/errors";
 import { useViewStore } from "@/store/useViewStore";
 import { useSettingsStore } from "@/store/useSettingsStore";
+import { log as appLog } from "@/lib/log";
 import {
   arrangeEntries,
   baseName,
@@ -40,6 +41,8 @@ interface PaneState {
   loading: boolean;
   /** Why the last load failed; the entries are then the previous folder's. */
   error: string | null;
+  /** The folder that load was for: another than `path` when a folder refused to open. */
+  errorPath: string | null;
   omitted: number;
   truncated: boolean;
   /** Typed in the pane's filter; cleared when another folder opens. */
@@ -49,6 +52,17 @@ interface PaneState {
 }
 
 type FilesSettings = Pick<AppSettings, "files_show_hidden" | "files_sort" | "files_sort_descending">;
+
+/** The Files settings as a pane applies them: the server's pane may have its own hidden files choice. */
+export function paneSettings<S extends FilesSettings>(
+  side: PaneSide,
+  settings: S,
+  remoteShowHidden: boolean | null,
+): S {
+  return side === "remote" && remoteShowHidden !== null
+    ? { ...settings, files_show_hidden: remoteShowHidden }
+    : settings;
+}
 
 /** The rows a pane shows, in the order it shows them. */
 export function visibleEntries(
@@ -137,7 +151,7 @@ export function editableText(raw: string): { text: string; crlf: boolean } | nul
 /** The dialog or confirmation the view shows, opened from a pane. */
 export type FileDialog =
   /** `dir`: the folder shown when it opened, where the new one goes. */
-  | { kind: "mkdir"; side: PaneSide; dir: string }
+  | { kind: "mkdir" | "mkfile"; side: PaneSide; dir: string }
   | { kind: "rename"; side: PaneSide; entry: FileEntry }
   | { kind: "chmod"; side: PaneSide; entry: FileEntry }
   | { kind: "delete"; side: PaneSide; entries: FileEntry[] };
@@ -151,6 +165,13 @@ interface SftpState {
   /** Only the server's pane shows: the view was opened from a connection, not the sidebar. */
   remoteOnly: boolean;
   setRemoteOnly: (remoteOnly: boolean) => void;
+  /**
+   * Hidden files on the server's pane, from the first press of either pane's
+   * button until the app quits; before that, as the saved setting.
+   */
+  remoteShowHidden: boolean | null;
+  /** Show or hide a pane's hidden files; this computer's choice is the saved one. */
+  toggleHidden: (side: PaneSide) => void;
   /** The Local pane's share of the width, in percent, as the divider was left; kept until the app quits. */
   paneSplit: number;
   setPaneSplit: (percent: number) => void;
@@ -181,12 +202,15 @@ interface SftpState {
   trustHostKey: (host: string, port: number, fingerprint: string) => Promise<void>;
   navigate: (side: PaneSide, path: string) => Promise<void>;
   refresh: (side: PaneSide) => Promise<void>;
+  dismissError: (side: PaneSide) => void;
   setFilter: (side: PaneSide, filter: string) => void;
   select: (side: PaneSide, path: string, mode: SelectMode) => void;
   /** Add up what these folders hold, one after the other; shown in their Size cells. */
   measureFolders: (side: PaneSide, paths: string[]) => Promise<void>;
   setDialog: (dialog: FileDialog | null) => void;
   mkdir: (side: PaneSide, dir: string, name: string) => Promise<void>;
+  /** A new, empty file. */
+  mkfile: (side: PaneSide, dir: string, name: string) => Promise<void>;
   rename: (side: PaneSide, entry: FileEntry, newName: string) => Promise<void>;
   chmod: (side: PaneSide, entry: FileEntry, mode: number) => Promise<void>;
   remove: (side: PaneSide, entries: FileEntry[]) => Promise<void>;
@@ -231,6 +255,7 @@ const emptyPane = (): PaneState => ({
   anchor: null,
   loading: false,
   error: null,
+  errorPath: null,
   omitted: 0,
   truncated: false,
   filter: "",
@@ -308,11 +333,14 @@ export const useSftpStore = create<SftpState>((set, get) => {
   const patchPane = (side: PaneSide, patch: Partial<PaneState>) =>
     set((state) => ({ [side]: { ...state[side], ...patch } }) as Partial<SftpState>);
 
+  const settingsOf = (side: PaneSide) =>
+    paneSettings(side, useSettingsStore.getState().settings, get().remoteShowHidden);
+
   /** A row filtered out or hidden is no longer picked: no action may reach a row not shown. */
   const keepVisibleSelection = (side: PaneSide) => {
     const pane = get()[side];
     if (pane.selected.length === 0) return;
-    const shown = new Set(visibleEntries(pane, useSettingsStore.getState().settings).map((e) => e.path));
+    const shown = new Set(visibleEntries(pane, settingsOf(side)).map((e) => e.path));
     const selected = pane.selected.filter((p) => shown.has(p));
     if (selected.length !== pane.selected.length) {
       patchPane(side, { selected, anchor: pane.anchor && shown.has(pane.anchor) ? pane.anchor : null });
@@ -539,6 +567,20 @@ export const useSftpStore = create<SftpState>((set, get) => {
     label: null,
     remoteOnly: false,
     setRemoteOnly: (remoteOnly) => set({ remoteOnly }),
+    remoteShowHidden: null,
+    toggleHidden: (side) => {
+      const { settings, saveSettings } = useSettingsStore.getState();
+      const remote = get().remoteShowHidden ?? settings.files_show_hidden;
+      // Pinned by a press on Local too, so the server's pane does not follow it.
+      set({ remoteShowHidden: side === "remote" ? !remote : remote });
+      if (side === "remote") {
+        keepVisibleSelection("remote");
+        return;
+      }
+      saveSettings({ ...settings, files_show_hidden: !settings.files_show_hidden }).catch((error) =>
+        appLog.error("settings", `Failed to save the hidden files choice: ${errorMessage(error)}`),
+      );
+    },
     paneSplit: 50,
     setPaneSplit: (paneSplit) => set({ paneSplit }),
     connecting: false,
@@ -583,7 +625,7 @@ export const useSftpStore = create<SftpState>((set, get) => {
         remote:
           // Sizes counted on the old session would never settle.
           path && connectionId === get().connectionId
-            ? { ...get().remote, error: null, sizes: {} }
+            ? { ...get().remote, error: null, errorPath: null, sizes: {} }
             : emptyPane(),
       });
       try {
@@ -646,7 +688,12 @@ export const useSftpStore = create<SftpState>((set, get) => {
       if (leaving && pendingPaths[side] === null) listedFilter[side] = get()[side].filter;
       pendingPaths[side] = path;
       if (leaving) stopMeasuring(side);
-      patchPane(side, { loading: true, error: null, ...(leaving && { filter: "", sizes: {} }) });
+      patchPane(side, {
+        loading: true,
+        error: null,
+        errorPath: null,
+        ...(leaving && { filter: "", sizes: {} }),
+      });
       try {
         const listing = await invoke<FileListing>("sftp_list", {
           target: paneTarget(side),
@@ -682,7 +729,7 @@ export const useSftpStore = create<SftpState>((set, get) => {
         const typed = get()[side].filter;
         const filter = typed === "" ? (listedFilter[side] ?? "") : typed;
         listedFilter[side] = null;
-        patchPane(side, { loading: false, error: readableSftpError(message), filter });
+        patchPane(side, { loading: false, error: readableSftpError(message), errorPath: path, filter });
         keepVisibleSelection(side);
         if (side === "remote") reconnectIfLost(message);
       }
@@ -690,6 +737,8 @@ export const useSftpStore = create<SftpState>((set, get) => {
 
     // A folder still loading is the one to show again, not the one it replaces.
     refresh: (side) => get().navigate(side, pendingPaths[side] ?? get()[side].path),
+
+    dismissError: (side) => patchPane(side, { error: null, errorPath: null }),
 
     setFilter: (side, filter) => {
       patchPane(side, { filter });
@@ -740,7 +789,7 @@ export const useSftpStore = create<SftpState>((set, get) => {
         return;
       }
       if (mode === "range" && pane.anchor) {
-        const order = visibleEntries(pane, useSettingsStore.getState().settings).map((e) => e.path);
+        const order = visibleEntries(pane, settingsOf(side)).map((e) => e.path);
         const [from, to] = [order.indexOf(pane.anchor), order.indexOf(path)];
         if (from >= 0 && to >= 0) {
           patchPane(side, {
@@ -760,6 +809,9 @@ export const useSftpStore = create<SftpState>((set, get) => {
 
     mkdir: (side, dir, name) =>
       mutate(side, () => invoke("sftp_mkdir", { target: paneTarget(side), dir, name })),
+
+    mkfile: (side, dir, name) =>
+      mutate(side, () => invoke("sftp_new_file", { target: paneTarget(side), dir, name })),
 
     rename: (side, entry, newName) =>
       mutate(side, () =>
@@ -879,6 +931,8 @@ export const useSftpStore = create<SftpState>((set, get) => {
         const session = await invoke<EditSession>("sftp_edit_open", {
           connectionId,
           remotePath: entry.path,
+          // The pane's own session, when it has one: no second login.
+          sessionId: get().sessionId,
         });
         set({
           editOpening: false,

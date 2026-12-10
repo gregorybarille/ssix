@@ -13,13 +13,13 @@
 //! a later launch. Each open edit holds a lock on a file in its folder, so a
 //! second instance of the app never takes a copy still in use for a leftover.
 
-use super::browse::missing_or;
+use super::browse::{missing_or, with_browser};
 use super::transfer::{
     commit_upload, copy_stream, discard_upload, stage_upload, RemoteTarget, Stop,
 };
 use super::{
     call_error, check_remote_path, open_channel, path_string, refuse_forward, remote_name,
-    safe_local_name, same_stamp,
+    safe_local_name, same_stamp, SESSION_LOST,
 };
 use crate::commands::blocking;
 use crate::commands::ssh::{connect_session, find_connection};
@@ -234,18 +234,60 @@ fn copy_name(remote_path: &str) -> String {
         .to_string()
 }
 
-/// Copy `remote_path` to a private folder.
+/// Copy `remote_path` to a private folder: over the pane's session `session_id`
+/// when it is still there, which saves a login, otherwise over a new one.
 #[tauri::command]
 pub async fn sftp_edit_open(
     connection_id: String,
     remote_path: String,
+    session_id: Option<String>,
 ) -> Result<EditSession, String> {
-    blocking(move || edit_open(&connection_id, &remote_path)).await
+    blocking(move || {
+        session_id
+            .and_then(|id| edit_open_over(&id, &connection_id, &remote_path))
+            .unwrap_or_else(|| edit_open(&connection_id, &remote_path))
+    })
+    .await
+}
+
+/// `edit_open` over a browsing session, whose pane waits for it. None when that
+/// session is gone, or is not `connection_id`'s: the caller logs in instead.
+pub(super) fn edit_open_over(
+    session_id: &str,
+    connection_id: &str,
+    remote_path: &str,
+) -> Option<Result<EditSession, String>> {
+    let (connection_id, remote_path) = (connection_id.to_string(), remote_path.to_string());
+    let opened = with_browser(session_id, move |browser| {
+        if browser.connection_id != connection_id {
+            return Ok(None);
+        }
+        let opened = check_remote_path(&remote_path)
+            .and_then(|()| copy_for_edit(&browser.sftp, &connection_id, &remote_path));
+        // A read cut short can leave its reply for the pane's next call: it takes a new channel.
+        if opened.is_err() {
+            browser.stale_reply.set(true);
+        }
+        opened.map(Some)
+    });
+    match opened {
+        Ok(opened) => opened.map(Ok),
+        Err(e) if e.starts_with(SESSION_LOST) => None,
+        Err(e) => Some(Err(e)),
+    }
 }
 
 pub(super) fn edit_open(connection_id: &str, remote_path: &str) -> Result<EditSession, String> {
     check_remote_path(remote_path)?;
     let (_session, sftp) = open_sftp(connection_id)?;
+    copy_for_edit(&sftp, connection_id, remote_path)
+}
+
+fn copy_for_edit(
+    sftp: &Sftp,
+    connection_id: &str,
+    remote_path: &str,
+) -> Result<EditSession, String> {
     // Through a symlink the real file is what gets replaced on save.
     let real = sftp
         .realpath(Path::new(remote_path))
@@ -275,7 +317,7 @@ pub(super) fn edit_open(connection_id: &str, remote_path: &str) -> Result<EditSe
     let held = hold(&folder).inspect_err(|_| {
         let _ = fs::remove_dir_all(&folder);
     })?;
-    let (digest, written) = match fetch_copy(&sftp, &real, &copy) {
+    let (digest, written) = match fetch_copy(sftp, &real, &copy) {
         Ok(fetched) => fetched,
         Err(e) => {
             // Windows may refuse to remove a folder holding an open file.
