@@ -49,7 +49,8 @@ describe("FilePane while dragging", () => {
   withPointerCoordinates();
   it("does not map the rows again as the drag label follows the pointer", () => {
     render(<FilePane side="local" title="Local" />);
-    fireEvent.pointerDown(screen.getAllByTestId("file-row")[0], { button: 0, clientX: 10, clientY: 10, buttons: 1 });
+    const name = screen.getAllByTestId("file-row")[0].querySelector("span[data-drag-handle]")!;
+    fireEvent.pointerDown(name, { button: 0, clientX: 10, clientY: 10, buttons: 1 });
     fireEvent.pointerMove(window, { clientX: 40, clientY: 40, buttons: 1 });
     expect(screen.getByTestId("files-drag-chip")).toBeInTheDocument();
     rows.props = 0;

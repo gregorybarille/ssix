@@ -9,6 +9,7 @@ import {
   baseName,
   createTransferChannel,
   isSessionLost,
+  opensAsFolder,
   readableSftpError,
 } from "@/lib/sftp";
 import type {
@@ -205,6 +206,10 @@ interface SftpState {
   dismissError: (side: PaneSide) => void;
   setFilter: (side: PaneSide, filter: string) => void;
   select: (side: PaneSide, path: string, mode: SelectMode) => void;
+  /** Pick exactly these rows, as a rectangle dragged over them does. */
+  selectPaths: (side: PaneSide, paths: string[]) => void;
+  /** The folders in `dir`, by name, to complete a path being typed; none when it cannot be listed. */
+  folderNames: (side: PaneSide, dir: string) => Promise<string[]>;
   /** Add up what these folders hold, one after the other; shown in their Size cells. */
   measureFolders: (side: PaneSide, paths: string[]) => Promise<void>;
   setDialog: (dialog: FileDialog | null) => void;
@@ -799,6 +804,17 @@ export const useSftpStore = create<SftpState>((set, get) => {
         }
       }
       patchPane(side, { selected: [path], anchor: path });
+    },
+
+    selectPaths: (side, paths) => patchPane(side, { selected: paths, anchor: paths[0] ?? null }),
+
+    folderNames: async (side, dir) => {
+      try {
+        const listing = await invoke<FileListing>("sftp_list", { target: paneTarget(side), path: dir });
+        return listing.entries.filter(opensAsFolder).map((entry) => entry.name).sort();
+      } catch {
+        return [];
+      }
     },
 
     setDialog: (dialog) => {

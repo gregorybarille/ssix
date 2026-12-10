@@ -29,7 +29,10 @@ pane is wide enough, whatever the window's width.
 
 Each pane lists one folder, with its path under the pane's name. Type a path and
 press Enter (spaces before it are dropped, one at its end is kept, since a folder's
-name can end with one), click the **..** row at the top of the list to go to the
+name can end with one). As a folder's name is typed, the field completes it with the
+first folder that starts that way, the added part selected: type on to replace it,
+press Backspace to remove it, or Right or End to keep it and type the next name. Only
+the case typed is matched, and a folder that cannot be listed completes nothing. Click the **..** row at the top of the list to go to the
 parent folder, or open a folder by double-clicking it or pressing Enter on it. Double-clicking
 a file on the server opens it for editing ([Edit in place](#edit-in-place)). A typed folder that
 does not open leaves the field showing the folder still listed, which is where new
@@ -58,8 +61,8 @@ From the keyboard, a pane's list works like a file manager's:
 
 | Action | How | Notes |
 |---|---|---|
-| Select | Click, Ctrl/Cmd-click, Shift-click, or the keyboard (below) | |
-| Upload, download | The pane's button, the row's menu (right-click or Shift+F10), or drag rows onto the other pane | Drop on a folder row to copy into it. Escape cancels a drag. With the server's pane alone, **Download to…**, **Upload…** and **Upload folder…** ask where on this computer |
+| Select | Click, Ctrl/Cmd-click, Shift-click, the keyboard (below), or drag a rectangle over the rows | The rectangle starts anywhere in the list but on a name or its icon, and picks every row it touches; with Shift, Ctrl or Cmd held it adds them to the selection. Over no row it clears the selection. The list scrolls after a pointer taken past its top or bottom |
+| Upload, download | The pane's button, the row's menu (right-click or Shift+F10), or drag rows by a name or its icon onto the other pane | Drop on a folder row to copy into it. Escape cancels a drag. With the server's pane alone, **Download to…**, **Upload…** and **Upload folder…** ask where on this computer |
 | Upload from the desktop | Drop files on the server's pane | |
 | New folder, rename | Pane toolbar or row menu | A name is taken as typed, spaces at its ends included; a blank one is refused. A name the folder already shows is refused under the field (a change of case alone is left to the system). On Windows, the local pane also refuses what Windows cannot store (`\ : * ? " < > |`, a name ending in a dot or space, the device names `CON`, `PRN`, `AUX`, `NUL`, `COM0`–`COM9`, `LPT0`–`LPT9` (and `COM¹`–`COM³`, `LPT¹`–`LPT³`), `CONIN$`, `CONOUT$`, also with an extension (`nul.txt`) or a space before it (`CON .txt`)). On both sides a name cannot hold `/` or a control character, be `.` or `..`, or pass 255 bytes. A new folder goes in the folder the dialog names, the one shown when it opened. Rename turns the row's name into a field, its name before the extension picked: Enter renames, Escape puts the name back, and so does leaving the field unchanged; leaving it changed keeps it open. A refusal shows under it. A name left unchanged renames nothing |
 | New file | Pane toolbar | An empty file, in the folder the dialog names, its name checked as a new folder's. A name already there is refused: an existing file is never emptied |

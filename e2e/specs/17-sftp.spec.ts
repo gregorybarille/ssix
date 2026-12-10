@@ -608,7 +608,8 @@ describe("Files view (SFTP)", () => {
     const from = await browser.execute(
       (el: HTMLElement) => {
         const r = el.getBoundingClientRect();
-        return { x: Math.round(r.left + 30), y: Math.round(r.top + r.height / 2) };
+        // On the name: the rest of the row starts a rectangle that picks rows.
+        return { x: Math.round(r.left + 40), y: Math.round(r.top + r.height / 2) };
       },
       row as unknown as HTMLElement,
     );
@@ -632,6 +633,70 @@ describe("Files view (SFTP)", () => {
     await clearTransfers();
     await rowAppears("remote", "dragged.txt");
     expect((await downloaded("dragged.txt")).toString()).toBe("dragged\n");
+  });
+
+  it("picks the rows under a rectangle dragged from a row's empty part", async () => {
+    const dir = mkdtempSync(join(uploads, "band-"));
+    for (const name of ["band-1.txt", "band-2.txt", "band-3.txt"]) writeFileSync(join(dir, name), "x");
+    await goTo("local", dir);
+    const middleOf = (name: string) =>
+      browser.execute(
+        (s: string) => {
+          const r = document.querySelector<HTMLElement>(s)!.getBoundingClientRect();
+          return { x: Math.round(r.right - 40), y: Math.round(r.top + r.height / 2) };
+        },
+        sel.fileRow("local", name),
+      );
+    await rowAppears("local", "band-3.txt");
+    const from = await middleOf("band-1.txt");
+    const to = await middleOf("band-2.txt");
+    // Held down: the rectangle shows, and the rows it touches are picked as it goes.
+    await browser
+      .action("pointer", { parameters: { pointerType: "mouse" } })
+      .move({ x: from.x, y: from.y })
+      .down({ button: 0 })
+      .move({ x: from.x - 60, y: to.y, duration: 200 })
+      .perform(true);
+    expect(await (await browser.$(sel.filesBand("local"))).isDisplayed()).toBe(true);
+    const selected = (name: string) =>
+      browser.execute(
+        (s: string) => document.querySelector<HTMLElement>(s)?.getAttribute("aria-current") === "true",
+        sel.fileRow("local", name),
+      );
+    await browser.waitUntil(async () => (await selected("band-1.txt")) && (await selected("band-2.txt")), {
+      timeout: 5_000,
+      timeoutMsg: "The rectangle did not pick the two rows it covers",
+    });
+    expect(await selected("band-3.txt")).toBe(false);
+    // Let go: the rectangle goes, and the selection stays (the release is not a click on a row).
+    await browser.action("pointer", { parameters: { pointerType: "mouse" } }).up({ button: 0 }).perform();
+    expect(await (await browser.$(sel.filesBand("local"))).isDisplayed()).toBe(false);
+    expect(await textContentOf(await browser.$(sel.filesFooter("local")))).toContain("2 selected");
+    await goTo("local", uploads);
+    rmSync(dir, { recursive: true });
+  });
+
+  it("completes a folder's name as its path is typed", async () => {
+    mkdirSync(join(uploads, "complete-me"));
+    await goTo("local", uploads);
+    const field = await browser.$(sel.filesPath("local"));
+    // Typed after what the field holds; the rest of the name comes by itself, selected.
+    await field.addValue("/comp");
+    await browser.waitUntil(async () => (await field.getValue()) === `${uploads}/complete-me/`, {
+      timeout: 10_000,
+      timeoutMsg: "The folder's name was never completed",
+    });
+    const picked = await browser.execute((s: string) => {
+      const input = document.querySelector<HTMLInputElement>(s)!;
+      return input.value.slice(input.selectionStart ?? 0, input.selectionEnd ?? 0);
+    }, sel.filesPath("local"));
+    expect(picked).toBe("lete-me/");
+    await browser.keys(["Enter"]);
+    await paneIs("local", `${uploads}/complete-me`);
+    await goTo("local", uploads);
+    rmSync(join(uploads, "complete-me"), { recursive: true });
+    await refreshPane("local");
+    await rowGoes("local", "complete-me");
   });
 
   it("hides the Size column when Settings turns it off", async () => {

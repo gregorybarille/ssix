@@ -483,6 +483,8 @@ export const sel = {
   /** Under the pane's title: where its files are (`user@host:port` for the server). */
   filesSubtitle: (side: "local" | "remote") => `[data-testid="files-subtitle-${side}"]`,
   filesRefresh: (side: "local" | "remote") => `[data-testid="files-refresh-${side}"]`,
+  /** The rectangle a drag over the rows draws; hidden when none is being dragged. */
+  filesBand: (side: "local" | "remote") => `[data-testid="files-band-${side}"]`,
   filesMkdir: (side: "local" | "remote") => `[data-testid="files-mkdir-${side}"]`,
   filesMkfile: (side: "local" | "remote") => `[data-testid="files-mkfile-${side}"]`,
   filesRename: (side: "local" | "remote") => `[data-testid="files-rename-${side}"]`,

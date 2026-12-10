@@ -1,6 +1,7 @@
 import {
   memo,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -40,6 +41,7 @@ import { ErrorBanner } from "../ui/error-banner";
 import { Input } from "../ui/input";
 import { ContextMenu, isContextMenuKey, useContextMenu, type ContextMenuItem } from "../ContextMenu";
 import { DragChip } from "../ui/drag-chip";
+import { useBandSelect } from "./useBandSelect";
 import { useFileDrag } from "./useFileDrag";
 import { RowField, type RowFieldKind } from "./RowField";
 import { useLatestCallback } from "@/hooks/useLatestCallback";
@@ -84,6 +86,9 @@ const COMMANDER_KEYS: Record<string, "rename" | "copy" | "mkdir" | "delete" | un
   F8: "delete",
   Delete: "delete",
 };
+
+/** Whether a press is on what drags a file: a row's icon or name. Anywhere else it starts a rectangle. */
+const onDragHandle = (event: PointerEvent) => (event.target as Element).closest("[data-drag-handle]") !== null;
 
 function editable(entry: FileEntry): boolean {
   return entry.kind === "file" || (entry.kind === "symlink" && entry.target_is_dir !== true);
@@ -200,12 +205,13 @@ const FileRow = memo(function FileRow({
       onContextMenu={(e) => onMenu(e, entry)}
       onKeyDown={(e) => onRowKeyDown(e, entry)}
     >
-      <Icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+      {/* The icon and the name drag the file; a press anywhere else in the row starts a rectangle. */}
+      <Icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" data-drag-handle />
       {editing === "rename" ? (
         <RowField kind="rename" side={side} entry={entry} />
       ) : (
         <span className="min-w-0 flex-1 truncate" title={entry.name}>
-          {entry.name}
+          <span data-drag-handle>{entry.name}</span>
         </span>
       )}
       {editing === "chmod" ? (
@@ -339,30 +345,69 @@ interface PathFieldProps {
   error: string | null;
   disabled: boolean;
   onGo: (path: string) => void;
+  /** The names of the folders in a folder, to complete what is typed. */
+  foldersIn: (dir: string) => Promise<string[]>;
 }
 
-/** The folder typed into a pane. Its draft lives here, so typing leaves the rows alone. */
-function PathField({ side, title, path, error, disabled, onGo }: PathFieldProps) {
+/**
+ * The folder typed into a pane. Its draft lives here, so typing leaves the rows alone.
+ * A folder's name being typed is completed with the first one that starts that way,
+ * the added part selected: typing on replaces it, and so does Backspace.
+ */
+function PathField({ side, title, path, error, disabled, onGo, foldersIn }: PathFieldProps) {
   const [draft, setDraft] = useState(path);
   // Whether the last listing was the path typed here: only its failure resets the draft.
   const typed = useRef(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  // What was typed, without a completion: only a text that grew is completed, so a delete stays one.
+  const typedText = useRef(path);
+  // One folder's names are asked for once, however many letters of a name follow.
+  const listed = useRef<{ dir: string; names: Promise<string[]> } | null>(null);
+  const completed = useRef<[number, number] | null>(null);
   useEffect(() => {
     typed.current = false;
+    typedText.current = path;
     setDraft(path);
   }, [path]);
   useEffect(() => {
     if (error && typed.current) {
       typed.current = false;
+      typedText.current = path;
       setDraft(path);
     }
   }, [error, path]);
+  // Once the completed text is in the field, its added part is selected.
+  useLayoutEffect(() => {
+    if (!completed.current) return;
+    inputRef.current?.setSelectionRange(...completed.current);
+    completed.current = null;
+  });
+  const complete = async (text: string) => {
+    // Windows paths, on this computer only: a server's name may hold a backslash.
+    const cut = Math.max(text.lastIndexOf("/"), side === "local" ? text.lastIndexOf("\\") : -1) + 1;
+    const [dir, start] = [text.slice(0, cut), text.slice(cut)];
+    if (!dir || !start) return;
+    if (listed.current?.dir !== dir) listed.current = { dir, names: foldersIn(dir) };
+    const name = (await listed.current.names).find((folder) => folder.startsWith(start));
+    // Typed on, or left, while the folder was listed: the answer is for a text that is gone.
+    if (!name || typedText.current !== text || document.activeElement !== inputRef.current) return;
+    completed.current = [text.length, cut + name.length + 1];
+    setDraft(`${dir}${name}${text[cut - 1]}`);
+  };
   return (
     <Input
+      ref={inputRef}
       value={draft}
       disabled={disabled}
       className="h-7 min-w-0 flex-1 font-mono text-xs"
       aria-label={`Folder on ${title}`}
-      onChange={(e) => setDraft(e.target.value)}
+      onChange={(e) => {
+        const text = e.target.value;
+        const grew = text.length > typedText.current.length && e.target.selectionStart === text.length;
+        typedText.current = text;
+        setDraft(text);
+        if (grew && !(e.nativeEvent as InputEvent).isComposing) void complete(text);
+      }}
       onKeyDown={(e) => {
         // A folder's name can end with a space, so only the start is trimmed:
         // no full path begins with one, and a pasted path often does.
@@ -406,6 +451,8 @@ export function FilePane({ side, title, subtitle, placeholder, alone = false }: 
     setFilter,
     select,
     setDialog,
+    selectPaths,
+    folderNames,
     transfer,
     openEdit,
     measureFolders,
@@ -428,6 +475,8 @@ export function FilePane({ side, title, subtitle, placeholder, alone = false }: 
       toggleHidden: s.toggleHidden,
       setFilter: s.setFilter,
       select: s.select,
+      selectPaths: s.selectPaths,
+      folderNames: s.folderNames,
       setDialog: s.setDialog,
       transfer: s.transfer,
       openEdit: s.openEdit,
@@ -668,6 +717,15 @@ export function FilePane({ side, title, subtitle, placeholder, alone = false }: 
     return current.includes(entry.path) ? current : [entry.path];
   };
 
+  // A rectangle dragged over the rows picks those it touches, added to the selection with a modifier held.
+  const bandRef = useRef<HTMLDivElement>(null);
+  const bandBase = useRef<string[]>([]);
+  const startBand = useBandSelect(listRef, bandRef, (range, additive, started) => {
+    if (started) bandBase.current = additive ? useSftpStore.getState()[side].selected : [];
+    const touched = range ? entries.slice(range[0], range[1] + 1).map((entry) => entry.path) : [];
+    selectPaths(side, [...new Set([...bandBase.current, ...touched])]);
+  });
+
   const ctx = useContextMenu();
   const [ctxEntry, setCtxEntry] = useState<FileEntry | null>(null);
   const openMenuFor = (entry: FileEntry) => {
@@ -758,7 +816,8 @@ export function FilePane({ side, title, subtitle, placeholder, alone = false }: 
     select(side, entry.path, mode);
   });
   const openRow = useLatestCallback(openEntry);
-  const pressRow = useLatestCallback((event: PointerEvent, entry: FileEntry) =>
+  const pressRow = useLatestCallback((event: PointerEvent, entry: FileEntry) => {
+    if (!onDragHandle(event)) return;
     drag.startPress(
       event,
       () => dragPaths(entry),
@@ -766,8 +825,8 @@ export function FilePane({ side, title, subtitle, placeholder, alone = false }: 
         const count = dragPaths(entry).length;
         return count === 1 ? entry.name : `${count} items`;
       },
-    ),
-  );
+    );
+  });
   const menuRow = useLatestCallback((event: MouseEvent, entry: FileEntry) => {
     openMenuFor(entry);
     ctx.open(event);
@@ -850,6 +909,7 @@ export function FilePane({ side, title, subtitle, placeholder, alone = false }: 
           error={error}
           disabled={!usable}
           onGo={(typed) => void navigate(side, typed)}
+          foldersIn={(dir) => folderNames(side, dir)}
         />
       </header>
       {/* Wraps in a narrow pane rather than squeezing the filter or hiding buttons. */}
@@ -986,7 +1046,7 @@ export function FilePane({ side, title, subtitle, placeholder, alone = false }: 
         <div className="flex-1 overflow-y-auto">{placeholder}</div>
       ) : (
         <div
-          className="group/list min-h-0 flex-1 overflow-y-auto p-1"
+          className="group/list relative min-h-0 flex-1 overflow-y-auto p-1"
           role="list"
           aria-label={`Files on ${title}`}
           aria-busy={loading}
@@ -996,6 +1056,7 @@ export function FilePane({ side, title, subtitle, placeholder, alone = false }: 
           onKeyDown={onListKeyDown}
           onFocus={onListFocus}
           onPointerDownCapture={onListPointerDown}
+          onPointerDown={(e) => !onDragHandle(e) && startBand(e)}
           onPointerMove={(e) => delete e.currentTarget.dataset.keys}
           data-testid={`files-list-${side}`}
         >
@@ -1043,6 +1104,13 @@ export function FilePane({ side, title, subtitle, placeholder, alone = false }: 
             onPress={pressRow}
             onMenu={menuRow}
             onRowKeyDown={onRowKeyDown}
+          />
+          <div
+            ref={bandRef}
+            hidden
+            aria-hidden="true"
+            className="pointer-events-none absolute z-10 rounded-sm border border-primary bg-primary/15"
+            data-testid={`files-band-${side}`}
           />
           {entries.length === 0 && !loading && !error && (
             <p className="p-3 text-center text-xs text-muted-foreground" data-testid={`files-empty-${side}`}>

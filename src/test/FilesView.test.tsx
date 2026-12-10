@@ -119,6 +119,8 @@ async function show({ connect = true } = {}) {
 }
 
 const pane = (side: "local" | "remote") => within(screen.getByTestId(`files-pane-${side}`));
+/** A row's name, which is what drags it: a press elsewhere in the row starts a rectangle. */
+const nameOf = (row: HTMLElement) => row.querySelector<HTMLElement>("span[data-drag-handle]")!;
 const row = (side: "local" | "remote", name: string) => {
   const found = pane(side)
     .getAllByTestId("file-row")
@@ -1876,7 +1878,7 @@ describe("dragging", () => {
   }
 
   const drag = (from: HTMLElement, over: Element | null, point = { x: 50, y: 50 }) => {
-    fireEvent.pointerDown(from, { button: 0, clientX: 0, clientY: 0 });
+    fireEvent.pointerDown(nameOf(from), { button: 0, clientX: 0, clientY: 0 });
     pointerOver(over);
     fireEvent.pointerMove(window, { clientX: point.x, clientY: point.y, buttons: 1 });
   };
@@ -1948,13 +1950,151 @@ describe("dragging", () => {
   });
 });
 
+describe("a rectangle dragged over the rows", () => {
+  withPointerCoordinates();
+
+  // jsdom lays nothing out: rows 24 px high, one under the other, in the order shown,
+  // in a list 400 by 300 at the window's corner.
+  beforeEach(() => {
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 400, 300));
+    document.elementFromPoint = vi.fn(() => null);
+    vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) {
+      return Number(this.dataset.rovingIndex ?? 0) * 24;
+    });
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(24);
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(400);
+  });
+
+  const band = () => screen.getByTestId("files-band-local");
+  const press = (on: HTMLElement, y: number, modifiers = {}) =>
+    fireEvent.pointerDown(on, { button: 0, clientX: 350, clientY: y, ...modifiers });
+  const moveTo = (y: number) => fireEvent.pointerMove(window, { clientX: 350, clientY: y, buttons: 1 });
+  const picked = () => useSftpStore.getState().local.selected;
+
+  it("picks the rows it touches, shows itself meanwhile, and is not a click on the last row", async () => {
+    await show({ connect: false });
+    expect(band()).not.toBeVisible();
+    // Rows in order: docs, a.txt, b.txt, link. From the first row's empty part down into the third.
+    press(row("local", "docs"), 10);
+    moveTo(12);
+    expect(picked()).toEqual([]);
+    moveTo(60);
+    expect(band()).toBeVisible();
+    expect(band().style.top).toBe("10px");
+    expect(band().style.height).toBe("50px");
+    expect(picked()).toEqual(["/work/docs", "/work/a.txt", "/work/b.txt"]);
+    // Back up: the rows it left are unpicked.
+    moveTo(30);
+    expect(picked()).toEqual(["/work/docs", "/work/a.txt"]);
+
+    fireEvent.pointerUp(window, { clientX: 350, clientY: 30 });
+    fireEvent.click(row("local", "a.txt"));
+    expect(band()).not.toBeVisible();
+    expect(picked()).toEqual(["/work/docs", "/work/a.txt"]);
+    expect(screen.queryByTestId("files-drag-chip")).not.toBeInTheDocument();
+    // The next click is a click again.
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve)));
+    fireEvent.click(row("local", "link"));
+    expect(picked()).toEqual(["/work/link"]);
+  });
+
+  it("adds to the selection with Ctrl held, and clears it over no row", async () => {
+    await show({ connect: false });
+    fireEvent.click(row("local", "link"));
+    press(row("local", "docs"), 10, { ctrlKey: true });
+    moveTo(40);
+    expect(picked()).toEqual(["/work/link", "/work/docs", "/work/a.txt"]);
+    fireEvent.pointerUp(window, { clientX: 350, clientY: 40 });
+
+    // Under the last row there is nothing to touch.
+    press(screen.getByTestId("files-list-local"), 200);
+    moveTo(230);
+    expect(picked()).toEqual([]);
+    fireEvent.pointerUp(window, { clientX: 350, clientY: 230 });
+  });
+
+  it("scrolls the list after a pointer taken past its edge, and reaches further with it", async () => {
+    await show({ connect: false });
+    const list = screen.getByTestId("files-list-local");
+    press(row("local", "docs"), 10);
+    moveTo(320);
+    expect(list.scrollTop).toBe(20);
+    // From 10 down to where the pointer is in the scrolled rows: 320 + 20.
+    expect(band().style.height).toBe("330px");
+    expect(picked()).toHaveLength(4);
+    fireEvent.pointerUp(window, { clientX: 350, clientY: 320 });
+  });
+
+  it("leaves a press on a name to drag the file, and one on the scrollbar to scroll", async () => {
+    await show({ connect: false });
+    press(nameOf(row("local", "a.txt")), 30);
+    moveTo(80);
+    expect(band()).not.toBeVisible();
+    expect(screen.getByTestId("files-drag-chip")).toHaveTextContent("a.txt");
+    fireEvent.pointerUp(window, { clientX: 350, clientY: 80 });
+
+    fireEvent.pointerDown(screen.getByTestId("files-list-local"), { button: 0, clientX: 405, clientY: 10 });
+    moveTo(80);
+    expect(band()).not.toBeVisible();
+    expect(picked()).toEqual([]);
+    fireEvent.pointerUp(window, { clientX: 405, clientY: 80 });
+  });
+});
+
+describe("a path being typed", () => {
+  const field = () => screen.getByTestId("files-path-local") as HTMLInputElement;
+  const type = (text: string) => fireEvent.change(field(), { target: { value: text } });
+
+  it("is completed with the first folder that starts that way, the added part selected", async () => {
+    answer({ sftp_list: (input) => listing(input.path as string, /^\/work\/?$/.test(input.path as string) ? LOCAL : []) });
+    await show({ connect: false });
+    act(() => field().focus());
+    type("/work/");
+    type("/work/d");
+    await waitFor(() => expect(field().value).toBe("/work/docs/"));
+    expect([field().selectionStart, field().selectionEnd]).toEqual([7, 11]);
+    // Files are not offered, and one listing serves every letter of the name.
+    expect(calls("sftp_list").filter((c) => (c as { path: string }).path === "/work/")).toHaveLength(1);
+
+    // Backspace removes what was added, and it does not come back.
+    type("/work/d");
+    await act(async () => {});
+    expect(field().value).toBe("/work/d");
+    // Typing on asks again; Enter opens what the field shows.
+    type("/work/do");
+    await waitFor(() => expect(field().value).toBe("/work/docs/"));
+    fireEvent.keyDown(field(), { key: "Enter" });
+    await waitFor(() =>
+      expect(calls("sftp_list")).toContainEqual({ target: { side: "local" }, path: "/work/docs/" }),
+    );
+  });
+
+  it("is left as typed when no folder starts that way, or the folder cannot be listed", async () => {
+    await show({ connect: false });
+    act(() => field().focus());
+    type("/work/a");
+    await act(async () => {});
+    expect(field().value).toBe("/work/a");
+
+    answer({
+      sftp_list: () => {
+        throw "Permission denied";
+      },
+    });
+    type("/root/x");
+    await act(async () => {});
+    expect(field().value).toBe("/root/x");
+    expect(screen.queryByTestId("files-error-local")).not.toBeInTheDocument();
+  });
+});
+
 describe("a drag cancelled with Escape", () => {
   withPointerCoordinates();
 
   it("does not select the row the release lands on", async () => {
     await show();
     fireEvent.click(row("local", "b.txt"));
-    fireEvent.pointerDown(row("local", "a.txt"), { button: 0, clientX: 0, clientY: 0 });
+    fireEvent.pointerDown(nameOf(row("local", "a.txt")), { button: 0, clientX: 0, clientY: 0 });
     document.elementFromPoint = vi.fn(() => screen.getByTestId("files-list-remote"));
     fireEvent.pointerMove(window, { clientX: 50, clientY: 50, buttons: 1 });
     fireEvent.keyDown(document.body, { key: "Escape" });

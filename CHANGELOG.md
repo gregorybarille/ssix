@@ -12,6 +12,11 @@ every commit since the release before it.
   folder shown, on either side. A name already there is refused.
 - **Files: a double-click opens a file on the server for editing**, as the Edit
   button does.
+- **Files: drag a rectangle over the rows to select them.** It starts anywhere in
+  the list but on a name or its icon, shows as it is drawn, and picks every row it
+  touches; Shift, Ctrl or Cmd adds to the selection.
+- **Files: a path being typed is completed** with the first folder that starts
+  that way, the added part selected.
 
 ### Changed
 
@@ -25,6 +30,8 @@ every commit since the release before it.
   green when done, red where it failed, grey where it was cancelled. A small file
   was done before its bar could be seen.
 - **Files: Disconnect is a button that says so**, in place of a bare square.
+- **Files: a row is dragged to the other pane by its name or icon.** A press on
+  the rest of the row now starts the selection rectangle.
 - Files: a pane goes no narrower than 272 pixels (256 before), which fits the
   toolbar's new button.
 
