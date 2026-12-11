@@ -363,6 +363,8 @@ export interface AppSettings {
   sidebar_hidden: string[];
   /** Files view: list names that start with a dot. */
   files_show_hidden: boolean;
+  /** The same choice for the server's pane of the Files view. */
+  files_show_hidden_remote: boolean;
   /** Files view: the column rows are sorted by. */
   files_sort: FilesSort;
   /** Files view: largest, newest or last name first. */

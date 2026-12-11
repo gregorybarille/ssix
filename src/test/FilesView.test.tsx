@@ -782,7 +782,7 @@ describe("sorting, filtering and hidden files", () => {
     expect(screen.getByTestId("files-delete-local")).toBeDisabled();
   });
 
-  it("shows or hides hidden files on each pane by itself, saving only this computer's choice", async () => {
+  it("shows or hides hidden files on each pane by itself, and saves each pane's choice", async () => {
     answer({
       sftp_list: (input) =>
         (input.target as PaneTarget).side === "remote"
@@ -793,7 +793,7 @@ describe("sorting, filtering and hidden files", () => {
     await show();
     expect(names("remote")).toEqual([".profile", "conf.txt"]);
 
-    // The server's pane: its own, and nothing saved.
+    // The server's pane: its own setting, and this computer's is left as it was.
     fireEvent.click(row("remote", ".profile"));
     fireEvent.click(screen.getByTestId("files-hidden-remote"));
     await waitFor(() => expect(names("remote")).toEqual(["conf.txt"]));
@@ -801,12 +801,16 @@ describe("sorting, filtering and hidden files", () => {
     expect(useSftpStore.getState().remote.selected).toEqual([]);
     expect(screen.getByTestId("files-hidden-local")).toHaveAttribute("aria-pressed", "true");
     expect(names()).toContain(".env");
-    expect(calls("save_settings")).toEqual([]);
+    const saved = () =>
+      (calls("save_settings").slice(-1) as { settings: Record<string, unknown> }[])[0].settings;
+    expect(calls("save_settings")).toHaveLength(1);
+    expect(saved()).toMatchObject({ files_show_hidden: true, files_show_hidden_remote: false });
 
-    // This computer's: saved, and the server's pane stays as it was left.
+    // This computer's: saved too, and the server's pane stays as it was left.
     fireEvent.click(screen.getByTestId("files-hidden-local"));
     await waitFor(() => expect(names()).not.toContain(".env"));
-    expect(calls("save_settings")).toHaveLength(1);
+    expect(calls("save_settings")).toHaveLength(2);
+    expect(saved()).toMatchObject({ files_show_hidden: false, files_show_hidden_remote: false });
     fireEvent.click(screen.getByTestId("files-hidden-remote"));
     await waitFor(() => expect(names("remote")).toEqual([".profile", "conf.txt"]));
     expect(names()).not.toContain(".env");
@@ -825,6 +829,20 @@ describe("sorting, filtering and hidden files", () => {
     await waitFor(() => expect(names()).not.toContain(".env"));
     expect(names("remote")).toEqual([".profile"]);
     expect(screen.getByTestId("files-hidden-remote")).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("opens each pane with its saved hidden files choice", async () => {
+    useSettingsStore.setState((s) => ({ settings: { ...s.settings, files_show_hidden_remote: false } }));
+    answer({
+      sftp_list: (input) =>
+        (input.target as PaneTarget).side === "remote"
+          ? listing("/home/me", [entry("/home/me", ".profile"), entry("/home/me", "conf.txt")])
+          : listing("/work", HIDDEN),
+    });
+    await show();
+    expect(names("remote")).toEqual(["conf.txt"]);
+    expect(screen.getByTestId("files-hidden-remote")).toHaveAttribute("aria-pressed", "false");
+    expect(names()).toContain(".env");
   });
 
   it("filters by a part of the name, and Escape clears it", async () => {

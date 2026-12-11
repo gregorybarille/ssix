@@ -444,7 +444,6 @@ export function FilePane({ side, title, subtitle, placeholder, alone = false }: 
     connected,
     editBusy,
     rowEdit,
-    remoteShowHidden,
     navigate,
     refresh,
     dismissError,
@@ -469,7 +468,6 @@ export function FilePane({ side, title, subtitle, placeholder, alone = false }: 
         (s.dialog?.kind === "rename" || s.dialog?.kind === "chmod") && s.dialog.side === side
           ? s.dialog
           : null,
-      remoteShowHidden: s.remoteShowHidden,
       navigate: s.navigate,
       refresh: s.refresh,
       dismissError: s.dismissError,
@@ -504,11 +502,12 @@ export function FilePane({ side, title, subtitle, placeholder, alone = false }: 
   const saved = useSettingsStore(
     useShallow((s) => ({
       files_show_hidden: s.settings.files_show_hidden,
+      files_show_hidden_remote: s.settings.files_show_hidden_remote,
       files_sort: s.settings.files_sort,
       files_sort_descending: s.settings.files_sort_descending,
     })),
   );
-  const files = useMemo(() => paneSettings(side, saved, remoteShowHidden), [side, saved, remoteShowHidden]);
+  const files = useMemo(() => paneSettings(side, saved), [side, saved]);
   // What the pane shows, in its order: every row index below counts in it.
   const entries = useMemo(
     () => visibleEntries({ entries: pane.entries, filter }, files),

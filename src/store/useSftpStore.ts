@@ -54,15 +54,15 @@ interface PaneState {
 
 type FilesSettings = Pick<AppSettings, "files_show_hidden" | "files_sort" | "files_sort_descending">;
 
-/** The Files settings as a pane applies them: the server's pane may have its own hidden files choice. */
-export function paneSettings<S extends FilesSettings>(
+/** The setting that holds a pane's hidden files choice. */
+const hiddenKey = (side: PaneSide) => (side === "remote" ? "files_show_hidden_remote" : "files_show_hidden");
+
+/** The Files settings as a pane applies them: `files_show_hidden` is the pane's own choice. */
+export function paneSettings<S extends FilesSettings & Pick<AppSettings, "files_show_hidden_remote">>(
   side: PaneSide,
   settings: S,
-  remoteShowHidden: boolean | null,
 ): S {
-  return side === "remote" && remoteShowHidden !== null
-    ? { ...settings, files_show_hidden: remoteShowHidden }
-    : settings;
+  return { ...settings, files_show_hidden: settings[hiddenKey(side)] };
 }
 
 /** The rows a pane shows, in the order it shows them. */
@@ -166,12 +166,7 @@ interface SftpState {
   /** Only the server's pane shows: the view was opened from a connection, not the sidebar. */
   remoteOnly: boolean;
   setRemoteOnly: (remoteOnly: boolean) => void;
-  /**
-   * Hidden files on the server's pane, from the first press of either pane's
-   * button until the app quits; before that, as the saved setting.
-   */
-  remoteShowHidden: boolean | null;
-  /** Show or hide a pane's hidden files; this computer's choice is the saved one. */
+  /** Show or hide a pane's hidden files; each pane's choice is a saved setting. */
   toggleHidden: (side: PaneSide) => void;
   /** The Local pane's share of the width, in percent, as the divider was left; kept until the app quits. */
   paneSplit: number;
@@ -339,7 +334,7 @@ export const useSftpStore = create<SftpState>((set, get) => {
     set((state) => ({ [side]: { ...state[side], ...patch } }) as Partial<SftpState>);
 
   const settingsOf = (side: PaneSide) =>
-    paneSettings(side, useSettingsStore.getState().settings, get().remoteShowHidden);
+    paneSettings(side, useSettingsStore.getState().settings);
 
   /** A row filtered out or hidden is no longer picked: no action may reach a row not shown. */
   const keepVisibleSelection = (side: PaneSide) => {
@@ -352,9 +347,8 @@ export const useSftpStore = create<SftpState>((set, get) => {
     }
   };
   useSettingsStore.subscribe((state, prev) => {
-    if (state.settings.files_show_hidden !== prev.settings.files_show_hidden) {
-      keepVisibleSelection("local");
-      keepVisibleSelection("remote");
+    for (const side of ["local", "remote"] as const) {
+      if (state.settings[hiddenKey(side)] !== prev.settings[hiddenKey(side)]) keepVisibleSelection(side);
     }
   });
 
@@ -572,17 +566,9 @@ export const useSftpStore = create<SftpState>((set, get) => {
     label: null,
     remoteOnly: false,
     setRemoteOnly: (remoteOnly) => set({ remoteOnly }),
-    remoteShowHidden: null,
     toggleHidden: (side) => {
       const { settings, saveSettings } = useSettingsStore.getState();
-      const remote = get().remoteShowHidden ?? settings.files_show_hidden;
-      // Pinned by a press on Local too, so the server's pane does not follow it.
-      set({ remoteShowHidden: side === "remote" ? !remote : remote });
-      if (side === "remote") {
-        keepVisibleSelection("remote");
-        return;
-      }
-      saveSettings({ ...settings, files_show_hidden: !settings.files_show_hidden }).catch((error) =>
+      saveSettings({ ...settings, [hiddenKey(side)]: !settings[hiddenKey(side)] }).catch((error) =>
         appLog.error("settings", `Failed to save the hidden files choice: ${errorMessage(error)}`),
       );
     },

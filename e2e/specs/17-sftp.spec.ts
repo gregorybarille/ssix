@@ -393,9 +393,22 @@ describe("Files view (SFTP)", () => {
       timeoutMsg: "The server's pane never hid its dot names",
     });
     expect(await shows("local")).toBe("false");
+    // Each choice is a saved setting of its own.
+    const savedChoices = () => {
+      const { settings } = JSON.parse(readFileSync(join(currentTestDataDir() ?? "", "data.json"), "utf8"));
+      return [settings.files_show_hidden, settings.files_show_hidden_remote];
+    };
+    await browser.waitUntil(async () => savedChoices().join() === "false,false", {
+      timeout: 5_000,
+      timeoutMsg: "Both panes' hidden files choices should be saved",
+    });
     await click(sel.filesHidden("local"));
     await rowAppears("local", ".hidden-e2e");
     expect(await shows("remote")).toBe("false");
+    await browser.waitUntil(async () => savedChoices().join() === "true,false", {
+      timeout: 5_000,
+      timeoutMsg: "This computer's choice should be saved without the server pane's",
+    });
     await click(sel.filesHidden("remote"));
 
     // By name the large file comes first; smallest first puts it after, largest first back before.

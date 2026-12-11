@@ -23,9 +23,9 @@ every commit since the release before it.
 - **Files: opening a file for editing no longer logs in again.** The copy comes
   down over the connection the pane already has, so it opens at once; the pane
   waits meanwhile.
-- **Files: hidden files are shown or hidden on each pane by itself.** This
-  computer's choice is the saved one; the server's pane starts with it and keeps
-  its own until the app quits.
+- **Files: hidden files are shown or hidden on each pane by itself.** Both
+  choices are saved; the server's pane starts with the choice both panes had.
+  The data file's schema version is now 4, so version 2.0.0 opens it read-only.
 - **Files: every transfer keeps a bar**, with a percentage while it runs: full and
   green when done, red where it failed, grey where it was cancelled. A small file
   was done before its bar could be seen.
