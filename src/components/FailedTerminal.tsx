@@ -17,6 +17,12 @@ interface FailedTerminalProps {
    * of the pane, over the mounted terminal, so the scrollback stays readable.
    */
   reconnect?: ReconnectState;
+  /**
+   * The shell ended by itself (`exit`, or the server closed it). Docked like a
+   * lost connection, with Reconnect and Close: nothing is left to end, so
+   * closing the pane asks nothing.
+   */
+  ended?: boolean;
   onCancelReconnect?: () => void;
   onRetry: (conn: Connection) => void;
   onEdit: (conn: Connection) => void;
@@ -42,11 +48,13 @@ export function FailedTerminal({
   isVisible,
   retrying = false,
   reconnect,
+  ended = false,
   onCancelReconnect,
   onRetry,
   onEdit,
   onClose,
 }: FailedTerminalProps) {
+  const docked = !!reconnect || ended;
   const mismatch = parseHostKeyMismatch(error);
   // The button below only shows with a connection to retry.
   const {
@@ -60,22 +68,23 @@ export function FailedTerminal({
   return (
     <div
       className={
-        reconnect
+        docked
           ? "absolute inset-x-0 top-0 z-10 flex justify-center border-b border-border bg-card py-3 shadow-sm"
           : "absolute inset-0 flex items-center justify-center bg-background"
       }
       style={{ display: isVisible ? "flex" : "none" }}
       data-testid="failed-terminal"
       data-error={error || ""}
+      data-ended={ended || undefined}
       data-reconnect-phase={reconnect?.phase}
       data-reconnect-attempt={waiting?.attempt}
     >
       <div
-        className={`flex flex-col items-center max-w-md w-full mx-6 text-center ${reconnect ? "gap-2" : "gap-4"}`}
+        className={`flex flex-col items-center max-w-md w-full mx-6 text-center ${docked ? "gap-2" : "gap-4"}`}
       >
         <AlertCircle
           aria-hidden="true"
-          className={`${reconnect ? "h-5 w-5" : "h-10 w-10"} shrink-0 ${error || waiting ? "text-destructive" : "text-muted-foreground"}`}
+          className={`${docked ? "h-5 w-5" : "h-10 w-10"} shrink-0 ${error || waiting ? "text-destructive" : "text-muted-foreground"}`}
         />
         {/*
           Connection failures are announced to screen readers: the status
@@ -96,7 +105,9 @@ export function FailedTerminal({
                   : `Could not connect to ${connectionName}`
               : waiting
                 ? `Connection to ${connectionName} lost`
-                : `Connecting to ${connectionName}…`}
+                : ended
+                  ? `Connection to ${connectionName} closed`
+                  : `Connecting to ${connectionName}…`}
           </p>
           {waiting && (
             <>
@@ -111,6 +122,11 @@ export function FailedTerminal({
                 {waiting.message}
               </p>
             </>
+          )}
+          {ended && connection && (
+            <p className="text-xs text-muted-foreground" data-testid="ended-terminal-hint">
+              Press R in the terminal to reconnect.
+            </p>
           )}
           {error && mismatch && (
             <>
@@ -164,18 +180,21 @@ export function FailedTerminal({
                   aria-hidden="true"
                   className={`h-3.5 w-3.5 mr-1.5 ${retrying ? "animate-spin" : ""}`}
                 />
-                {retrying ? "Retrying…" : "Retry"}
+                {retrying ? "Retrying…" : ended ? "Reconnect" : "Retry"}
               </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={retrying}
-                onClick={() => onEdit(connection)}
-                data-testid="failed-terminal-edit"
-              >
-                <Pencil aria-hidden="true" className="h-3.5 w-3.5 mr-1.5" />
-                Edit Connection
-              </Button>
+              {/* A shell that ended had nothing wrong with its connection to edit. */}
+              {!ended && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={retrying}
+                  onClick={() => onEdit(connection)}
+                  data-testid="failed-terminal-edit"
+                >
+                  <Pencil aria-hidden="true" className="h-3.5 w-3.5 mr-1.5" />
+                  Edit Connection
+                </Button>
+              )}
             </>
           )}
           {!waiting && (
@@ -185,7 +204,7 @@ export function FailedTerminal({
               onClick={onClose}
               data-testid="failed-terminal-dismiss"
             >
-              {retrying && !error ? "Cancel" : reconnect ? "Close terminal" : "Dismiss"}
+              {retrying && !error ? "Cancel" : docked ? "Close terminal" : "Dismiss"}
             </Button>
           )}
         </div>

@@ -36,6 +36,33 @@ describe("ConfirmDialog", () => {
     );
   });
 
+  it("moves between its buttons with the Left and Right arrows, and stops at the ends", async () => {
+    render(
+      <ConfirmDialog open onOpenChange={vi.fn()} title="Delete it?" description="x" onConfirm={vi.fn()} />,
+    );
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+    const confirm = screen.getByRole("button", { name: "Confirm" });
+    await waitFor(() => expect(cancel).toHaveFocus());
+    await userEvent.keyboard("{ArrowRight}");
+    expect(confirm).toHaveFocus();
+    await userEvent.keyboard("{ArrowRight}");
+    expect(confirm).toHaveFocus();
+    await userEvent.keyboard("{ArrowLeft}");
+    expect(cancel).toHaveFocus();
+    await userEvent.keyboard("{ArrowLeft}");
+    expect(cancel).toHaveFocus();
+  });
+
+  it("skips a button that cannot be pressed", async () => {
+    render(
+      <ConfirmDialog open onOpenChange={vi.fn()} title="Delete it?" description="x" onConfirm={vi.fn()} confirmDisabled />,
+    );
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+    await waitFor(() => expect(cancel).toHaveFocus());
+    await userEvent.keyboard("{ArrowRight}");
+    expect(cancel).toHaveFocus();
+  });
+
   it("calls onConfirm and closes on confirm click", async () => {
     const onConfirm = vi.fn().mockResolvedValue(undefined);
     const onOpenChange = vi.fn();

@@ -45,7 +45,10 @@ const MAX_BUFFERED_BYTES = 4 * 1024 * 1024;
  */
 const ACK_BATCH_BYTES = 256 * 1024;
 
-export type OutputEvent = { kind: "error"; message: string } | { kind: "closed" };
+export type OutputEvent =
+  | { kind: "error"; message: string }
+  /** `exit_status`: what the shell exited with; absent when it was killed or the server never said. */
+  | { kind: "closed"; exit_status?: number };
 
 /** A dropped shell's recovery; see `src/lib/reconnect.ts`. */
 export type ReconnectEvent =
@@ -247,8 +250,10 @@ function toBytes(payload: unknown): Uint8Array | null {
 
 function toEvent(payload: unknown): OutputEvent | null {
   if (typeof payload !== "object" || payload === null) return null;
-  const p = payload as { kind?: unknown; message?: unknown };
-  if (p.kind === "closed") return { kind: "closed" };
+  const p = payload as { kind?: unknown; message?: unknown; exit_status?: unknown };
+  if (p.kind === "closed") {
+    return { kind: "closed", exit_status: typeof p.exit_status === "number" ? p.exit_status : undefined };
+  }
   if (p.kind === "error") return { kind: "error", message: String(p.message ?? "") };
   return null;
 }

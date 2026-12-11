@@ -2,8 +2,9 @@ import { useDialogsStore } from "@/store/useDialogsStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import type { TerminalSession } from "@/components/TerminalTabs";
 
-/** A pane still connecting or failed has no shell; one reconnecting keeps its shell. */
-const hasShell = (pane: TerminalSession) => !pane.error && !(pane.retrying && !pane.reconnect);
+/** A pane still connecting, failed, or whose shell ended has no shell; one reconnecting keeps its shell. */
+const hasShell = (pane: TerminalSession) =>
+  !pane.error && !pane.ended && !(pane.retrying && !pane.reconnect);
 
 /**
  * Closing panes and tabs from a window's tab bar: at once when nothing has a
@@ -12,8 +13,8 @@ const hasShell = (pane: TerminalSession) => !pane.error && !(pane.retrying && !p
 export function useTerminalCloseRequests() {
   /**
    * Show a confirmation before closing a live (non-failed) pane.
-   * A failed pane, or one still connecting, has no shell, so it closes
-   * without prompting. One whose worker is reconnecting keeps its shell
+   * A failed pane, one still connecting, or one whose shell ended has no
+   * shell, so it closes without prompting. One whose worker is reconnecting keeps its shell
    * and asks, as closing its tab does.
    */
   const closePane = (sessionId: string) => {

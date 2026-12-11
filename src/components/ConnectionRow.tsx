@@ -433,7 +433,9 @@ export const ConnectionRow = React.memo(function ConnectionRow({
         "group rounded-lg cursor-pointer transition-colors hover:bg-accent",
         // Rows off screen skip layout and paint, as in the Files view.
         "[content-visibility:auto]",
-        tile ? "[contain-intrinsic-size:auto_132px]" : "[contain-intrinsic-size:auto_62px]",
+        // The content's height: a tile is 142 px with its padding and border, on screen or
+        // not, so a row sized before its tiles are drawn cannot cut their buttons.
+        tile ? "[contain-intrinsic-size:auto_116px]" : "[contain-intrinsic-size:auto_62px]",
         "focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
         tile ? "border p-3 flex flex-col gap-2 h-full" : "flex flex-wrap items-center gap-3 p-3",
         className,
@@ -448,22 +450,28 @@ export const ConnectionRow = React.memo(function ConnectionRow({
     >
       {tile ? (
         <>
-          <div className="flex items-start justify-between gap-2">
+          {/* Each line of a tile has one height, with or without a badge: every tile is as high as the others. */}
+          <div className="flex h-6 items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
-              <ConnIcon conn={conn} />
+              <ConnIcon conn={conn} className="shrink-0" />
               <span className="font-medium text-sm truncate">{conn.name}</span>
             </div>
             <TypeBadge conn={conn} />
           </div>
-          <p className="text-xs text-muted-foreground truncate">
+          <p className="h-4 text-xs text-muted-foreground truncate">
             {describe(conn)}
             {credentialName && (
               <span className="ml-1 text-muted-foreground-soft">· {credentialName}</span>
             )}
           </p>
-          {/* Always rendered (empty when untagged) so the action row
-              sits on the same baseline across every tile. */}
-          <div className="flex flex-wrap gap-1 min-h-[18px]">
+          {/* Always rendered (empty when untagged), and one line cut at the
+              tile's edge, so the action row sits on the same baseline across
+              every tile. What does not fit shows on hover. */}
+          <div
+            className="flex h-6 items-center gap-1 overflow-hidden"
+            title={conn.tags?.join(", ")}
+            data-testid="connection-tile-tags"
+          >
             <OpenForwardBadge conn={conn} />
             <TagBadges tags={conn.tags} />
           </div>

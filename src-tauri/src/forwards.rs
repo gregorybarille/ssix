@@ -200,7 +200,7 @@ impl ForwardEvents for SessionContext {
         if let Some(message) = error {
             self.emit_error(message);
         }
-        self.finish();
+        self.finish(None);
     }
 }
 

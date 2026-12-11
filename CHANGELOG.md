@@ -8,6 +8,14 @@ every commit since the release before it.
 
 ### Added
 
+- **Dialogs: the Left and Right arrow keys move between the buttons** of a
+  confirmation or a panel's footer, as Tab and Shift+Tab do.
+- **R reconnects a shell that ended.** In the pane of a shell that ended by
+  itself, pressing R in the terminal opens a new one, like the Reconnect button.
+- **Close a terminal when its shell exits** (Settings → Sessions, off by
+  default). On, the pane closes by itself after `exit`; it stays when the shell
+  was killed, or exited with an error before any key was pressed, so a login
+  command that failed can still be read.
 - **Files: New file.** A button beside New folder creates an empty file in the
   folder shown, on either side. A name already there is refused.
 - **Files: a double-click opens a file on the server for editing**, as the Edit
@@ -20,12 +28,21 @@ every commit since the release before it.
 
 ### Changed
 
+- **Port forwards: a row keeps its height.** "Connecting…" and a running
+  forward's speed now show beside the name instead of on a line of their own,
+  which made the row higher and moved the rows under it. The **open to the
+  network** warning is a yellow triangle beside the name there, with its words
+  on hover.
+- **A shell that ended asks nothing.** After `exit`, or when the server closes
+  the shell, the pane used to ask "Close terminal?". It now stays, with a bar
+  along its top: **Reconnect** opens a new shell in the same pane, **Close
+  terminal** closes it. Closing a pane or a tab whose shells all ended no longer
+  asks for confirmation.
 - **Files: opening a file for editing no longer logs in again.** The copy comes
   down over the connection the pane already has, so it opens at once; the pane
   waits meanwhile.
 - **Files: hidden files are shown or hidden on each pane by itself.** Both
   choices are saved; the server's pane starts with the choice both panes had.
-  The data file's schema version is now 4, so version 2.0.0 opens it read-only.
 - **Files: every transfer keeps a bar**, with a percentage while it runs: full and
   green when done, red where it failed, grey where it was cancelled. A small file
   was done before its bar could be seen.
@@ -34,9 +51,23 @@ every commit since the release before it.
   the rest of the row now starts the selection rectangle.
 - Files: a pane goes no narrower than 272 pixels (256 before), which fits the
   toolbar's new button.
+- The data file's schema version is now 4, for the two new settings above (the
+  server pane's hidden files, and closing a terminal when its shell exits), so
+  version 2.0.0 opens it read-only.
 
 ### Fixed
 
+- **A key pressed in a shell that ended says nothing.** It printed "Input
+  dropped — SSH session lost: Session not found" in red under "Connection
+  closed.", as a second Ctrl+C did on a shell that leaves on the first.
+- **Connections: every tile has the same size.** A tile whose tags took two
+  lines, or that showed a forward's badge, was higher than the others, and so
+  was its whole row; a long tag ran out of its tile, and a long name squeezed
+  the icon. A tile now shows its tags on one line, cut at its edge, with the
+  whole list on hover. A tile off screen also kept the height of the list row
+  it had been after a switch from the list, so its row could be too low for
+  the buttons at the bottom of its tiles: it now takes a tile's room from the
+  start.
 - **Files: Retry after a folder refused to open only hid the refusal.** It listed
   the folder still on screen again. A refusal to open another folder now shows
   **Dismiss**; Retry stays for a folder that failed to load, and asks for that

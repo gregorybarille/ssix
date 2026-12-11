@@ -357,10 +357,84 @@ describe("Session resilience", () => {
     await typeIntoTerminal("exit\n");
 
     await waitForTerminalContains("Connection closed.", 15_000);
-    await (await browser.$(sel.confirmClosePane)).waitForExist({ timeout: 10_000 });
+    // The pane says so and waits for the user, with no question.
+    await (await browser.$(sel.endedTerminal)).waitForExist({ timeout: 10_000 });
     await browser.pause(NO_RETRY_WINDOW_MS);
+    expect(await (await browser.$(sel.confirmClosePane)).isExisting()).toBe(false);
     expect(await (await browser.$(sel.reconnectStatus)).isExisting()).toBe(false);
     expect(await readTerminalText()).not.toContain(RECONNECTED);
+  });
+
+  // However the server ends the shell: a status, a kill, a program in its place, or a
+  // shell that leaves on Ctrl+C (the second one then lands in a shell already gone).
+  for (const [n, [how, input, shown]] of [
+    ["exits with a status after its output", "seq 1 3000; echo LAST-$((40+2)); exit 3\n", "LAST-42"],
+    ["is killed", "kill -9 $$\n", ""],
+    ["was replaced by a program that ended", "exec true\n", ""],
+    ["leaves on Ctrl+C, pressed twice", "trap 'exit 130' INT\n\x03\x03", ""],
+  ].entries()) {
+    it(`shows a shell that ${how} as closed, and drops what is typed afterwards without a word`, async () => {
+      await createShellConnection(`conn-15-ends-${n}`);
+      await openShell(`conn-15-ends-${n}`);
+
+      await typeIntoTerminal(input);
+
+      await (await browser.$(sel.endedTerminal)).waitForExist({ timeout: 15_000 });
+      const text = await readTerminalText();
+      expect(text).toContain(shown);
+      expect(text).toContain("Connection closed.");
+      await typeIntoTerminal("x\n");
+      await browser.pause(500);
+      expect(await readTerminalText()).not.toContain("Input dropped");
+      expect(await (await browser.$(sel.reconnectStatus)).isExisting()).toBe(false);
+    });
+  }
+
+  it("opens a new shell in the pane of one that ended when R is pressed there", async () => {
+    await createShellConnection("conn-15-r");
+    await openShell("conn-15-r");
+    await typeIntoTerminal("exit\n");
+    await (await browser.$(sel.endedTerminal)).waitForExist({ timeout: 15_000 });
+    expect(await textContentOf(await browser.$(sel.endedTerminal))).toContain("Press R in the terminal to reconnect.");
+
+    // Any other key does nothing; R is not sent to the new shell either.
+    await typeIntoTerminal("xr");
+
+    await (await browser.$(sel.endedTerminal)).waitForExist({ reverse: true, timeout: 30_000 });
+    await waitForTerminalContains(PROMPT, 30_000);
+    await expectShellAnswers("AFTER-R");
+    expect(await readTerminalText()).not.toContain("Connection closed.");
+  });
+
+  it("closes the pane of a shell that exits when the settings say so, and keeps one that was killed", async () => {
+    const panes = () => browser.$$(sel.terminalPane).length;
+    await createShellConnection("conn-15-close");
+    await navigateTo("settings");
+    await setSwitch(sel.settingsCloseOnExit, true);
+    try {
+      await openShell("conn-15-close");
+      await typeIntoTerminal("exit\n");
+      await browser.waitUntil(async () => (await panes()) === 0, {
+        timeout: 15_000,
+        timeoutMsg: "The pane stayed after exit",
+      });
+
+      // `exit` after a command that failed carries that command's status: still an exit.
+      await openShell("conn-15-close");
+      await typeIntoTerminal("false; exit\n");
+      await browser.waitUntil(async () => (await panes()) === 0, {
+        timeout: 15_000,
+        timeoutMsg: "The pane stayed after an exit with a status",
+      });
+
+      await openShell("conn-15-close");
+      await typeIntoTerminal("kill -9 $$\n");
+      await (await browser.$(sel.endedTerminal)).waitForExist({ timeout: 15_000 });
+      expect(await panes()).toBe(1);
+    } finally {
+      await navigateTo("settings");
+      await setSwitch(sel.settingsCloseOnExit, false);
+    }
   });
 
   it("with auto-reconnect off, waits for the user instead of trying", async () => {

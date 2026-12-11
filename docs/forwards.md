@@ -30,7 +30,8 @@ The SSH server can be an alias from `~/.ssh/config`, as for any connection (see
   use it, and a SOCKS forward becomes an open proxy to whatever the SSH server can
   reach. The form warns about any address that is not loopback, and once saved
   the forward carries an **open to the network** mark on its row in Connections
-  and in Port forwards. There is no list
+  and in Port forwards (there a yellow triangle beside the name, with the words on
+  hover). There is no list
   of this computer's addresses to choose from: type the one you want.
 - A remote forward asks the server for `localhost`, which is what `ssh -R`
   sends when it is given no address. The port is on the server's loopback
@@ -74,6 +75,10 @@ refused port, an unknown name and an unreachable host all reply `0x05`.
 | Connection lost (red) | It ran and then ended on its own; the details say why |
 
 A forward that is not running shows the play button (**Connect**). A running one shows the stop button (**Disconnect**), which asks first because it drops every client. A connecting one shows a spinner and a ✕ button (**Cancel**), so it never looks like either.
+
+A row is two lines in every state, the name and the address: **Connecting…**, a
+running forward's speed and the open to the network triangle show beside the name,
+so the rows under it never move.
 
 A running forward's row also shows its speed each way, measured over about a
 second. Up is what goes to the SSH server and down is what comes from it, for

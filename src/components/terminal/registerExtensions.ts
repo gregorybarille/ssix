@@ -1,5 +1,6 @@
 import { autoCopySelection } from "./autoCopySelection";
 import { broadcastInput } from "./broadcastInput";
+import { endedShell } from "./endedShell";
 import { registerTerminalExtension } from "./extensions";
 import { keywordHighlight } from "./keywordHighlight";
 import { paneFocus } from "./paneFocus";
@@ -12,6 +13,8 @@ import { terminalSearch } from "./terminalSearch";
  * Every terminal extension, in the order their hooks run. `Terminal.tsx`
  * imports this file for its effect. Add yours under your stream's anchor.
  */
+// First: nothing typed into the pane of a shell that ended reaches the others.
+registerTerminalExtension(endedShell);
 registerTerminalExtension(autoCopySelection);
 // roadmap:terminal-ux
 registerTerminalExtension(terminalSearch);

@@ -446,6 +446,10 @@ pub struct AppSettings {
     /// Write every shell session's output to a log file.
     #[serde(default)]
     pub session_log_enabled: bool,
+    /// Close a terminal's pane by itself when its shell exits. Off: the pane
+    /// stays, with Reconnect and Close.
+    #[serde(default)]
+    pub close_on_exit: bool,
     /// Where session logs go; `None` is `<data_dir>/session-logs`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session_log_dir: Option<String>,
@@ -756,6 +760,7 @@ impl Default for AppSettings {
             auto_reconnect: true,
             reconnect_max_attempts: default_reconnect_max_attempts(),
             session_log_enabled: false,
+            close_on_exit: false,
             session_log_dir: None,
             sidebar_top: Vec::new(),
             sidebar_bottom: Vec::new(),
@@ -814,8 +819,9 @@ pub struct AppData {
 ///   view's sort and columns, and highlighted words. No migration; raised for
 ///   the same reason (1.1.0 would save the settings without them).
 /// - 4 — the Files view's hidden files choice is one per pane
-///   (`files_show_hidden_remote`). The server's pane starts with the choice
-///   both panes had; raised so 2.0.0 does not save the settings without it.
+///   (`files_show_hidden_remote`): the server's pane starts with the choice
+///   both panes had. Settings also gained `close_on_exit`, with no migration.
+///   Raised so 2.0.0 does not save the settings without them.
 pub const CURRENT_SCHEMA_VERSION: u32 = 4;
 
 impl Default for AppData {
@@ -1487,7 +1493,7 @@ mod tests {
             (
                 4,
                 "auto_copy_selection auto_reconnect backup_enabled backup_interval_hours \
-                 backup_keep color_scheme connection_layout credential_layout \
+                 backup_keep close_on_exit color_scheme connection_layout credential_layout \
                  default_open_mode files_show_hidden files_show_hidden_remote files_show_size files_sort \
                  files_sort_descending font_family font_size git_sync_branch \
                  git_sync_remote git_sync_repo_path highlight_rules highlight_timestamps \

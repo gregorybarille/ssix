@@ -407,6 +407,8 @@ export const sel = {
   // roadmap:resilience
   // The status view of a shell that lost its connection (phase: waiting | stopped).
   reconnectStatus: '[data-testid="failed-terminal"][data-reconnect-phase]',
+  /** The bar along the top of a pane whose shell ended by itself: Reconnect and Close terminal. */
+  endedTerminal: '[data-testid="failed-terminal"][data-ended]',
   reconnectStatusPhase: (phase: "waiting" | "stopped") =>
     `[data-testid="failed-terminal"][data-reconnect-phase="${phase}"]`,
   reconnectCancelButton: '[data-testid="reconnect-cancel-button"]',
@@ -421,6 +423,7 @@ export const sel = {
   settingsAutoReconnect: '[data-testid="settings-auto-reconnect"]',
   settingsReconnectMaxAttempts: '[data-testid="settings-reconnect-max-attempts"]',
   settingsSessionLogEnabled: '[data-testid="settings-session-log-enabled"]',
+  settingsCloseOnExit: '[data-testid="settings-close-on-exit"]',
   settingsSessionLogDir: '[data-testid="settings-session-log-dir"]',
   settingsHighlightWord: '[data-testid="settings-highlight-word"]',
   settingsHighlightAdd: '[data-testid="settings-highlight-add"]',

@@ -123,13 +123,10 @@ function stubPaneSize(width: number, height: number) {
 }
 
 describe("a terminal off screen", () => {
-  const onDisconnect = vi.fn();
-
   const element = (props: Partial<Parameters<typeof Terminal>[0]> = {}) => (
     <Terminal
       sessionId="s1"
       isVisible
-      onDisconnect={onDisconnect}
       settings={settings}
       connection={connection}
       {...props}
@@ -151,7 +148,6 @@ describe("a terminal off screen", () => {
     mocks.fit.mockClear();
     mocks.invoke.mockReset();
     mocks.invoke.mockResolvedValue(undefined);
-    onDisconnect.mockClear();
     useViewStore.setState({ view: "terminals" });
     useTerminalsStore.setState({
       tabs: [{ id: "t1", panes: [{ sessionId: "s1", connectionName: "prod" }] }],
@@ -507,28 +503,10 @@ describe("a terminal off screen", () => {
   });
 
   describe("when its shell ends", () => {
-    it("asks at once on screen", () => {
-      render(element());
-      mocks.output?.onEvent({ kind: "closed" });
-      expect(onDisconnect).toHaveBeenCalledOnce();
-    });
-
-    it("waits until it is shown again off screen, and asks once", () => {
-      const view = render(element({ isVisible: false }));
-      mocks.output?.onEvent({ kind: "closed" });
-      expect(onDisconnect).not.toHaveBeenCalled();
-      expect(term().written.join("")).toContain("Connection closed.");
-
-      view.rerender(element());
-      expect(onDisconnect).toHaveBeenCalledOnce();
-      view.rerender(element({ isVisible: false }));
-      view.rerender(element());
-      expect(onDisconnect).toHaveBeenCalledOnce();
-    });
-
-    it("marks the pane, so broadcast input leaves it out from then on", () => {
+    it("says so in the terminal and marks the pane, so broadcast input leaves it out from then on", () => {
       render(element({ isVisible: false }));
       mocks.output?.onEvent({ kind: "closed" });
+      expect(term().written.join("")).toContain("Connection closed.");
       expect(useTerminalsStore.getState().tabs[0].panes[0].ended).toBe(true);
     });
   });
