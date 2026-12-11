@@ -365,6 +365,31 @@ describe("Session resilience", () => {
     expect(await readTerminalText()).not.toContain(RECONNECTED);
   });
 
+  // However the server ends the shell: a status, a kill, a program in its place, or a
+  // shell that leaves on Ctrl+C (the second one then lands in a shell already gone).
+  for (const [n, [how, input, shown]] of [
+    ["exits with a status after its output", "seq 1 3000; echo LAST-$((40+2)); exit 3\n", "LAST-42"],
+    ["is killed", "kill -9 $$\n", ""],
+    ["was replaced by a program that ended", "exec true\n", ""],
+    ["leaves on Ctrl+C, pressed twice", "trap 'exit 130' INT\n\x03\x03", ""],
+  ].entries()) {
+    it(`shows a shell that ${how} as closed, and drops what is typed afterwards without a word`, async () => {
+      await createShellConnection(`conn-15-ends-${n}`);
+      await openShell(`conn-15-ends-${n}`);
+
+      await typeIntoTerminal(input);
+
+      await (await browser.$(sel.endedTerminal)).waitForExist({ timeout: 15_000 });
+      const text = await readTerminalText();
+      expect(text).toContain(shown);
+      expect(text).toContain("Connection closed.");
+      await typeIntoTerminal("x\n");
+      await browser.pause(500);
+      expect(await readTerminalText()).not.toContain("Input dropped");
+      expect(await (await browser.$(sel.reconnectStatus)).isExisting()).toBe(false);
+    });
+  }
+
   it("with auto-reconnect off, waits for the user instead of trying", async () => {
     await createShellConnection("conn-15-off", { autoReconnect: "Off" });
     await openShell("conn-15-off");

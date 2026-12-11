@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { SnippetPalette } from "@/components/SnippetPalette";
 import { Terminal } from "@/components/Terminal";
 import {
@@ -378,6 +378,15 @@ describe("Terminal extension hooks", () => {
     mount();
     mocks.term?.onDataListener("ls\r");
     expect(mocks.invoke).toHaveBeenCalledWith("ssh_write", { sessionId: "s1", data: "ls\r" });
+  });
+
+  it("sends nothing typed after the shell ended", () => {
+    mount();
+    const output = outputHandler() as unknown as { onEvent: (event: { kind: string }) => void };
+    act(() => output.onEvent({ kind: "closed" }));
+    mocks.invoke.mockClear();
+    mocks.term?.onDataListener("\x03");
+    expect(mocks.invoke).not.toHaveBeenCalledWith("ssh_write", expect.anything());
   });
 
   it("sends what onData returns", () => {

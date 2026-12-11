@@ -136,7 +136,10 @@ Terminals and press **Retry** to use the new values.
 After `exit`, or when the server closes the shell, the terminal prints
 "Connection closed." and a bar along the top of the pane says **Connection to
 _name_ closed**, with **Reconnect** and **Close terminal**. Nothing is asked: the
-pane stays, with what it showed, until you choose. **Reconnect** opens a new shell
+pane stays, with what it showed, until you choose. It is the same however the
+shell ended: `exit` with any status, from a script or typed, a shell killed or
+replaced by a program that ended, or one that leaves on Ctrl+C. What is typed
+into the pane afterwards goes nowhere. **Reconnect** opens a new shell
 in the same pane, which starts empty (the scrollback of the shell that ended goes
 with it). Closing the pane, or its tab, asks no question either, since no shell is
 left to end; a tab with another pane still live asks about that one.

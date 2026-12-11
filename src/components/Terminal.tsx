@@ -239,7 +239,11 @@ export function Terminal({ sessionId, isVisible, settings, connection }: Termina
     };
 
     let writeFailed = false;
+    // Set by `closed` below: a key pressed in a shell that ended goes nowhere, and
+    // says nothing (the bar over the pane already does).
+    let ended = false;
     const send = (data: string, binary?: true) => {
+      if (ended) return;
       invoke("ssh_write", { sessionId, data, binary }).catch((err) => {
         if (!writeFailed) {
           writeFailed = true;
@@ -280,6 +284,7 @@ export function Terminal({ sessionId, isVisible, settings, connection }: Termina
         if (event.kind === "error") {
           term.write(`\r\n\x1b[31mSSH Error: ${event.message}\x1b[0m\r\n`);
         } else {
+          ended = true;
           term.write("\r\n\x1b[33mConnection closed.\x1b[0m\r\n");
           // The pane stays, with Reconnect and Close along its top (see `PaneView`).
           useTerminalsStore.getState().markSessionEnded(sessionId);

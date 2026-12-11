@@ -13,6 +13,9 @@ every commit since the release before it.
 
 ### Fixed
 
+- **A key pressed in a shell that ended says nothing.** It printed "Input
+  dropped — SSH session lost: Session not found" in red under "Connection
+  closed.", as a second Ctrl+C did on a shell that leaves on the first.
 - **Connections: every tile has the same size.** A tile whose tags took two
   lines, or that showed a forward's badge, was higher than the others, and so
   was its whole row; a long tag ran out of its tile, and a long name squeezed
