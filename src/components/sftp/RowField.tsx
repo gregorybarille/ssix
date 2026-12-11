@@ -97,7 +97,8 @@ export function RowField({ kind, side, entry }: { kind: RowFieldKind; side: Pane
       onDoubleClick={stop}
       onContextMenu={stop}
     >
-      <span className="flex min-w-0 items-center gap-2">
+      {/* As high as the row with its padding, so the rows under it stay where they are. */}
+      <span className="-my-1 flex min-w-0 items-center gap-2">
         <Input
           ref={inputRef}
           value={value}

@@ -11,10 +11,12 @@
 
 use super::browse::{
     pass_over_a_timeout, sftp_chmod, sftp_connect_sync, sftp_delete, sftp_disconnect,
-    sftp_folder_size, sftp_list, sftp_mkdir, sftp_rename, FolderSize, PaneTarget, TempDir,
+    sftp_folder_size, sftp_list, sftp_mkdir, sftp_new_file, sftp_rename, FolderSize, PaneTarget,
+    TempDir,
 };
 use super::edit::{
-    edit_close, edit_open, edit_save, edit_status, open_sftp, EditSaveOutcome, BEFORE_COMMIT,
+    edit_close, edit_open, edit_open_over, edit_save, edit_status, open_sftp, EditSaveOutcome,
+    BEFORE_COMMIT,
 };
 use super::transfer::{
     commit_upload, limit_tidying, sftp_cancel_transfer, stage_upload, start_transfer, Emit,
@@ -954,6 +956,72 @@ fn live_sftp_edit_detects_a_change_on_the_server_and_asks() {
         assert!(folder.exists());
         edit_close(&edit.edit_id).unwrap();
         assert!(!folder.exists(), "closing removes the copy");
+    });
+}
+
+#[test]
+#[ignore]
+fn live_sftp_an_edit_opens_over_the_pane_session_without_a_login() {
+    with_connection(|id| {
+        let dir = RemoteDir::new(id);
+        let path = dir.child("conf.txt");
+        sh(id, &format!("printf one > {}", path));
+        let session = sftp_connect_sync(id).unwrap();
+        let set_port = |port: u16| {
+            with_data_mut(|data| {
+                data.connections[0].port = port;
+                Ok(())
+            })
+            .unwrap()
+        };
+        let port = find_connection(id).unwrap().1.port;
+
+        // No login can succeed now: only the session already open reaches the file.
+        set_port(1);
+        assert!(edit_open(id, &path).is_err());
+        let edit = edit_open_over(&session.session_id, id, &path)
+            .expect("the pane's session")
+            .unwrap();
+        assert_eq!(fs::read_to_string(&edit.temp_path).unwrap(), "one");
+        edit_close(&edit.edit_id).unwrap();
+
+        // A refusal is the answer, not a reason to log in, and the pane goes on after it.
+        let err = edit_open_over(&session.session_id, id, &dir.path)
+            .expect("the pane's session")
+            .unwrap_err();
+        assert!(err.contains("is not a file"), "{}", err);
+        let listing = block_on(sftp_list(remote(&session.session_id), dir.path.clone())).unwrap();
+        assert_eq!(listing.entries.len(), 1);
+
+        // Another connection's session, or one that is gone: the caller logs in.
+        assert!(edit_open_over(&session.session_id, "another", &path).is_none());
+        sftp_disconnect(session.session_id.clone());
+        assert!(edit_open_over(&session.session_id, id, &path).is_none());
+        set_port(port);
+    });
+}
+
+#[test]
+#[ignore]
+fn live_sftp_a_new_file_is_empty_and_never_replaces_what_is_there() {
+    with_connection(|id| {
+        let dir = RemoteDir::new(id);
+        let session = sftp_connect_sync(id).unwrap();
+        let sid = || remote(&session.session_id);
+
+        let made = block_on(sftp_new_file(sid(), dir.path.clone(), "a.txt".to_string())).unwrap();
+        assert_eq!(made, dir.child("a.txt"));
+        assert_eq!(sh(id, &format!("stat -c %s:%a {}", made)).trim(), "0:644");
+
+        sh(id, &format!("printf kept > {}", made));
+        let err =
+            block_on(sftp_new_file(sid(), dir.path.clone(), "a.txt".to_string())).unwrap_err();
+        assert!(err.contains("already exists"), "{}", err);
+        assert_eq!(sh(id, &format!("cat {}", made)), "kept");
+        let err =
+            block_on(sftp_new_file(sid(), dir.path.clone(), "../up".to_string())).unwrap_err();
+        assert!(err.contains("cannot contain"), "{}", err);
+        sftp_disconnect(session.session_id.clone());
     });
 }
 

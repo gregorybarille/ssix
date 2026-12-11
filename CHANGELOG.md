@@ -15,8 +15,45 @@ every commit since the release before it.
 - **Close a terminal when its shell exits** (Settings → Sessions, off by
   default). On, the pane closes by itself after `exit`; it stays when the shell
   was killed, or exited with an error before any key was pressed, so a login
-  command that failed can still be read. The data file's schema version is now
-  4, so version 2.0.0 opens it read-only.
+  command that failed can still be read.
+- **Files: New file.** A button beside New folder creates an empty file in the
+  folder shown, on either side. A name already there is refused.
+- **Files: a double-click opens a file on the server for editing**, as the Edit
+  button does.
+- **Files: drag a rectangle over the rows to select them.** It starts anywhere in
+  the list but on a name or its icon, shows as it is drawn, and picks every row it
+  touches; Shift, Ctrl or Cmd adds to the selection.
+- **Files: a path being typed is completed** with the first folder that starts
+  that way, the added part selected.
+
+### Changed
+
+- **Port forwards: a row keeps its height.** "Connecting…" and a running
+  forward's speed now show beside the name instead of on a line of their own,
+  which made the row higher and moved the rows under it. The **open to the
+  network** warning is a yellow triangle beside the name there, with its words
+  on hover.
+- **A shell that ended asks nothing.** After `exit`, or when the server closes
+  the shell, the pane used to ask "Close terminal?". It now stays, with a bar
+  along its top: **Reconnect** opens a new shell in the same pane, **Close
+  terminal** closes it. Closing a pane or a tab whose shells all ended no longer
+  asks for confirmation.
+- **Files: opening a file for editing no longer logs in again.** The copy comes
+  down over the connection the pane already has, so it opens at once; the pane
+  waits meanwhile.
+- **Files: hidden files are shown or hidden on each pane by itself.** Both
+  choices are saved; the server's pane starts with the choice both panes had.
+- **Files: every transfer keeps a bar**, with a percentage while it runs: full and
+  green when done, red where it failed, grey where it was cancelled. A small file
+  was done before its bar could be seen.
+- **Files: Disconnect is a button that says so**, in place of a bare square.
+- **Files: a row is dragged to the other pane by its name or icon.** A press on
+  the rest of the row now starts the selection rectangle.
+- Files: a pane goes no narrower than 272 pixels (256 before), which fits the
+  toolbar's new button.
+- The data file's schema version is now 4, for the two new settings above (the
+  server pane's hidden files, and closing a terminal when its shell exits), so
+  version 2.0.0 opens it read-only.
 
 ### Fixed
 
@@ -31,19 +68,12 @@ every commit since the release before it.
   it had been after a switch from the list, so its row could be too low for
   the buttons at the bottom of its tiles: it now takes a tile's room from the
   start.
-
-### Changed
-
-- **Port forwards: a row keeps its height.** "Connecting…" and a running
-  forward's speed now show beside the name instead of on a line of their own,
-  which made the row higher and moved the rows under it. The **open to the
-  network** warning is a yellow triangle beside the name there, with its words
-  on hover.
-- **A shell that ended asks nothing.** After `exit`, or when the server closes
-  the shell, the pane used to ask "Close terminal?". It now stays, with a bar
-  along its top: **Reconnect** opens a new shell in the same pane, **Close
-  terminal** closes it. Closing a pane or a tab whose shells all ended no longer
-  asks for confirmation.
+- **Files: Retry after a folder refused to open only hid the refusal.** It listed
+  the folder still on screen again. A refusal to open another folder now shows
+  **Dismiss**; Retry stays for a folder that failed to load, and asks for that
+  folder.
+- **Files: renaming a row or changing its mode moved the rows under it.** The
+  field was higher than the row.
 
 ## [2.0.0] - 2026-12-09
 

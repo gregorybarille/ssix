@@ -92,9 +92,14 @@ update_check: boolean,
  */
 sidebar_hidden: Array<string>, 
 /**
- * Files view: list names that start with a dot.
+ * Files view: list names that start with a dot, in the pane of this computer.
  */
 files_show_hidden: boolean, 
+/**
+ * Files view: the same choice for the server's pane. A file from before
+ * schema 4 takes `files_show_hidden` for it (see `migrate_to_current`).
+ */
+files_show_hidden_remote: boolean, 
 /**
  * Files view: the column rows are sorted by, one of `FILES_SORTS`.
  */

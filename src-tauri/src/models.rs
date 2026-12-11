@@ -466,9 +466,13 @@ pub struct AppSettings {
     /// View ids the sidebar shows no button for. Their place in the order is kept.
     #[serde(default)]
     pub sidebar_hidden: Vec<String>,
-    /// Files view: list names that start with a dot.
+    /// Files view: list names that start with a dot, in the pane of this computer.
     #[serde(default = "default_true")]
     pub files_show_hidden: bool,
+    /// Files view: the same choice for the server's pane. A file from before
+    /// schema 4 takes `files_show_hidden` for it (see `migrate_to_current`).
+    #[serde(default = "default_true")]
+    pub files_show_hidden_remote: bool,
     /// Files view: the column rows are sorted by, one of `FILES_SORTS`.
     #[serde(default = "default_files_sort")]
     pub files_sort: String,
@@ -763,6 +767,7 @@ impl Default for AppSettings {
             update_check: true,
             sidebar_hidden: Vec::new(),
             files_show_hidden: true,
+            files_show_hidden_remote: true,
             files_sort: default_files_sort(),
             files_sort_descending: false,
             files_show_size: true,
@@ -813,8 +818,10 @@ pub struct AppData {
 /// - 3 — settings gained the update check, hidden sidebar views, the Files
 ///   view's sort and columns, and highlighted words. No migration; raised for
 ///   the same reason (1.1.0 would save the settings without them).
-/// - 4 — settings gained `close_on_exit`. No migration; raised for the same
-///   reason (2.0.0 would save the settings without it).
+/// - 4 — the Files view's hidden files choice is one per pane
+///   (`files_show_hidden_remote`): the server's pane starts with the choice
+///   both panes had. Settings also gained `close_on_exit`, with no migration.
+///   Raised so 2.0.0 does not save the settings without them.
 pub const CURRENT_SCHEMA_VERSION: u32 = 4;
 
 impl Default for AppData {
@@ -931,6 +938,10 @@ impl AppData {
         //       // migrate v1 → v2
         //   }
         //   if self.schema_version < 3 { … }
+        if loaded_version < 4 {
+            // One choice for both panes until then: the server's pane keeps it.
+            self.settings.files_show_hidden_remote = self.settings.files_show_hidden;
+        }
 
         self.schema_version = CURRENT_SCHEMA_VERSION;
         migrated
@@ -1445,6 +1456,25 @@ mod tests {
     /// saves, unless the version tells it to open the file read-only. A new
     /// key fails here until the version is raised with it.
     #[test]
+    fn a_file_from_before_schema_4_keeps_its_hidden_files_choice_for_the_server_pane() {
+        let mut old: AppData = serde_json::from_str(
+            r#"{"schema_version": 3, "credentials": [], "connections": [],
+                "settings": {"files_show_hidden": false}}"#,
+        )
+        .unwrap();
+        assert!(old.settings.files_show_hidden_remote);
+        assert!(old.migrate_to_current());
+        assert!(!old.settings.files_show_hidden_remote);
+        assert_eq!(old.schema_version, 4);
+
+        // From then on the two are separate: a later load leaves them alone.
+        old.settings.files_show_hidden_remote = true;
+        assert!(!old.migrate_to_current());
+        assert!(old.settings.files_show_hidden_remote);
+        assert!(!old.settings.files_show_hidden);
+    }
+
+    #[test]
     fn a_new_stored_settings_key_comes_with_a_schema_version() {
         let all = AppSettings {
             session_log_dir: Some("/logs".into()),
@@ -1464,7 +1494,7 @@ mod tests {
                 4,
                 "auto_copy_selection auto_reconnect backup_enabled backup_interval_hours \
                  backup_keep close_on_exit color_scheme connection_layout credential_layout \
-                 default_open_mode files_show_hidden files_show_size files_sort \
+                 default_open_mode files_show_hidden files_show_hidden_remote files_show_size files_sort \
                  files_sort_descending font_family font_size git_sync_branch \
                  git_sync_remote git_sync_repo_path highlight_rules highlight_timestamps \
                  keepalive_interval reconnect_max_attempts session_log_dir \

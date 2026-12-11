@@ -16,7 +16,7 @@ use crate::commands::ssh::{connect_session, find_connection};
 use crate::logs::log_local;
 use dashmap::DashMap;
 use serde::{Deserialize, Serialize};
-use ssh2::{ErrorCode, FileStat, Session, Sftp};
+use ssh2::{ErrorCode, FileStat, OpenFlags, OpenType, Session, Sftp};
 use std::cell::Cell;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -62,15 +62,17 @@ pub enum PaneTarget {
     Remote { session_id: String },
 }
 
-struct Browser {
+pub(super) struct Browser {
     session: Session,
-    sftp: Sftp,
+    pub(super) sftp: Sftp,
+    /// The saved connection this session is to.
+    pub(super) connection_id: String,
     /// The login folder, which `~` and relative paths resolve against.
     home: String,
     /// Set when a call's timeout was passed over. libssh2 then hands that
     /// call's late reply to the next `stat`, so `sftp` must not be used
     /// again: the worker opens a new SFTP channel after the job that set it.
-    stale_reply: Cell<bool>,
+    pub(super) stale_reply: Cell<bool>,
 }
 
 /// Returns whether the session is gone, which ends the worker.
@@ -83,7 +85,7 @@ fn lost() -> String {
 }
 
 /// Run `f` on the thread that owns session `session_id`, and wait for it.
-fn with_browser<T, F>(session_id: &str, f: F) -> Result<T, String>
+pub(super) fn with_browser<T, F>(session_id: &str, f: F) -> Result<T, String>
 where
     T: Send + 'static,
     F: FnOnce(&Browser) -> Result<T, String> + Send + 'static,
@@ -185,6 +187,7 @@ pub(super) fn sftp_connect_sync(connection_id: &str) -> Result<SftpSessionInfo, 
     let browser = Browser {
         session: ssh.session,
         sftp,
+        connection_id: connection_id.to_string(),
         home,
         stale_reply: Cell::new(false),
     };
@@ -268,6 +271,22 @@ pub async fn sftp_mkdir(target: PaneTarget, dir: String, name: String) -> Result
             with_browser(&session_id, move |b| mkdir_remote(&b.sftp, &dir, &name))
         }
         PaneTarget::Local => mkdir_local(&dir, &name),
+    })
+    .await
+}
+
+/// A new, empty file.
+#[tauri::command]
+pub async fn sftp_new_file(
+    target: PaneTarget,
+    dir: String,
+    name: String,
+) -> Result<String, String> {
+    blocking(move || match target {
+        PaneTarget::Remote { session_id } => {
+            with_browser(&session_id, move |b| new_file_remote(&b.sftp, &dir, &name))
+        }
+        PaneTarget::Local => new_file_local(&dir, &name),
     })
     .await
 }
@@ -658,6 +677,24 @@ fn mkdir_remote(sftp: &Sftp, dir: &str, name: &str) -> Result<String, String> {
     Ok(path)
 }
 
+fn new_file_remote(sftp: &Sftp, dir: &str, name: &str) -> Result<String, String> {
+    check_remote_path(dir)?;
+    validate_name(name)?;
+    let path = join_remote(dir, name);
+    if remote_exists(sftp, &path)? {
+        return Err(format!("{} already exists", name));
+    }
+    // Exclusive: a file that appeared since the check is never emptied.
+    sftp.open_mode(
+        Path::new(&path),
+        OpenFlags::WRITE | OpenFlags::CREATE | OpenFlags::EXCLUSIVE,
+        0o644,
+        OpenType::File,
+    )
+    .map_err(|e| call_error("Could not create", &path, &e))?;
+    Ok(path)
+}
+
 fn rename_remote(sftp: &Sftp, path: &str, new_name: &str) -> Result<String, String> {
     check_remote_path(path)?;
     validate_name(new_name)?;
@@ -898,6 +935,27 @@ fn mkdir_local(dir: &str, name: &str) -> Result<String, String> {
         return Err(format!("{} already exists", name));
     }
     fs::create_dir(&path).map_err(|e| format!("Could not create {}: {}", path.display(), e))?;
+    local_path_string(&path)
+}
+
+fn new_file_local(dir: &str, name: &str) -> Result<String, String> {
+    check_local_path(dir)?;
+    validate_local_name(name)?;
+    let path = Path::new(dir).join(name);
+    // `create_new` never opens what is there, a link included.
+    fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&path)
+        .map_err(|e| {
+            // Windows answers "Access is denied" when the name is a folder's.
+            if e.kind() == std::io::ErrorKind::AlreadyExists || fs::symlink_metadata(&path).is_ok()
+            {
+                format!("{} already exists", name)
+            } else {
+                format!("Could not create {}: {}", path.display(), e)
+            }
+        })?;
     local_path_string(&path)
 }
 
@@ -1317,6 +1375,28 @@ mod tests {
         let renamed = rename_local(&tmp.path("a.txt"), "c.txt").unwrap();
         assert_eq!(renamed, tmp.path("c.txt"));
         assert_eq!(fs::read_to_string(tmp.0.join("c.txt")).unwrap(), "a");
+    }
+
+    #[test]
+    fn a_new_file_is_empty_and_never_replaces_what_is_there() {
+        let tmp = TempDir::new("new-file");
+        let dir = tmp.0.to_str().unwrap();
+        let made = new_file_local(dir, "notes.txt").unwrap();
+        assert_eq!(made, tmp.path("notes.txt"));
+        assert_eq!(fs::read(&made).unwrap(), b"");
+
+        fs::write(&made, "kept").unwrap();
+        let err = new_file_local(dir, "notes.txt").unwrap_err();
+        assert_eq!(err, "notes.txt already exists");
+        assert_eq!(fs::read_to_string(&made).unwrap(), "kept");
+        fs::create_dir(tmp.0.join("sub")).unwrap();
+        assert_eq!(
+            new_file_local(dir, "sub").unwrap_err(),
+            "sub already exists"
+        );
+        for bad in ["../up", "a/b", "..", ""] {
+            assert!(new_file_local(dir, bad).is_err(), "{}", bad);
+        }
     }
 
     #[cfg(unix)]

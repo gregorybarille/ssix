@@ -49,6 +49,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   update_check: true,
   sidebar_hidden: [],
   files_show_hidden: true,
+  files_show_hidden_remote: true,
   files_sort: "name",
   files_sort_descending: false,
   files_show_size: true,
