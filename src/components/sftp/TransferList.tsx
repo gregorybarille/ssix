@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, RotateCw, X } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { Button } from "../ui/button";
 import { formatSize } from "@/lib/sftp";
+import { cn } from "@/lib/utils";
 import { useSftpStore, type Transfer } from "@/store/useSftpStore";
 
 function percent(transfer: Transfer): number {
@@ -10,6 +11,15 @@ function percent(transfer: Transfer): number {
   if (transfer.bytesTotal <= 0) return 0;
   return Math.min(100, Math.floor((transfer.bytesDone / transfer.bytesTotal) * 100));
 }
+
+/** The bar's colour says how the copy ended. */
+const BAR_COLOR: Record<Transfer["status"], string> = {
+  running: "bg-primary",
+  done: "bg-green-500",
+  failed: "bg-destructive",
+  cancelled: "bg-muted-foreground",
+  conflict: "",
+};
 
 function plural(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? "" : "s"}`;
@@ -20,7 +30,7 @@ function statusText(transfer: Transfer): string {
     case "running":
       if (transfer.cancelling) return "Cancelling…";
       if (transfer.bytesTotal === 0 && transfer.filesTotal === 0) return "Starting…";
-      return `${formatSize(transfer.bytesDone)} of ${formatSize(transfer.bytesTotal)}`;
+      return `${percent(transfer)}%, ${formatSize(transfer.bytesDone)} of ${formatSize(transfer.bytesTotal)}`;
     case "conflict":
       return "Already exists, waiting for your answer";
     case "cancelled":
@@ -76,16 +86,18 @@ const TransferRow = memo(function TransferRow({ transfer }: { transfer: Transfer
             {statusText(transfer)}
           </span>
         </div>
-        {transfer.status === "running" && (
+        {/* On every row but a question: a small file is done before a bar shown only while it runs is seen. */}
+        {transfer.status !== "conflict" && (
           <div
             role="progressbar"
             aria-label={`Copying ${transfer.name}`}
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={value}
-            className="h-1 overflow-hidden rounded bg-muted"
+            className="h-1.5 overflow-hidden rounded bg-muted"
+            data-testid="files-transfer-progress"
           >
-            <div className="h-full bg-primary" style={{ width: `${value}%` }} />
+            <div className={cn("h-full", BAR_COLOR[transfer.status])} style={{ width: `${value}%` }} />
           </div>
         )}
       </div>

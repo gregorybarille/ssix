@@ -20,11 +20,12 @@ function deleteTitle(entries: FileEntry[]): string {
  * Rename and Permissions are not here: they change the row in place (`RowField`).
  */
 export function FileDialogs() {
-  const { dialog, setDialog, mkdir, remove, resolveConflict } = useSftpStore(
+  const { dialog, setDialog, mkdir, mkfile, remove, resolveConflict } = useSftpStore(
     useShallow((s) => ({
       dialog: s.dialog,
       setDialog: s.setDialog,
       mkdir: s.mkdir,
+      mkfile: s.mkfile,
       remove: s.remove,
       resolveConflict: s.resolveConflict,
     })),
@@ -46,18 +47,21 @@ export function FileDialogs() {
 
   return (
     <>
-      {dialog?.kind === "mkdir" && (
+      {(dialog?.kind === "mkdir" || dialog?.kind === "mkfile") && (
         <SingleFieldDialog
+          // A new dialog for the other kind, should one replace the other.
+          key={dialog.kind}
           idPrefix="files-name"
-          title="New folder"
-          description={`Create a folder in ${dialog.dir} on ${whereLabel(dialog.side)}.`}
+          title={dialog.kind === "mkdir" ? "New folder" : "New file"}
+          description={`Create ${dialog.kind === "mkdir" ? "a folder" : "an empty file"} in ${dialog.dir} on ${whereLabel(dialog.side)}.`}
           label="Name"
           submitLabel="Create"
           onSubmit={(text) => {
             // The listing knows the folder only while the pane still shows it.
             const pane = useSftpStore.getState()[dialog.side];
             const taken = pane.path === dialog.dir ? pane.entries : [];
-            return mkdir(dialog.side, dialog.dir, requireFree(requireName(text, dialog.side), taken));
+            const create = dialog.kind === "mkdir" ? mkdir : mkfile;
+            return create(dialog.side, dialog.dir, requireFree(requireName(text, dialog.side), taken));
           }}
           onClose={close}
         />

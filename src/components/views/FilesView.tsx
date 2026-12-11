@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { FolderOpen, Square, SquareTerminal } from "lucide-react";
+import { FolderOpen, SquareTerminal, Unplug } from "lucide-react";
 import { Group, Panel, Separator, useGroupRef } from "react-resizable-panels";
 import { Button } from "../ui/button";
 import { EmptyState } from "../ui/EmptyState";
@@ -177,7 +177,7 @@ export function FilesView() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center gap-3 border-b border-border px-6 py-4">
+      <div className="@container flex items-center gap-3 border-b border-border px-6 py-4">
         <h1 className="text-lg font-semibold">Files</h1>
         <div className="flex-1" />
         <span
@@ -227,15 +227,18 @@ export function FilesView() {
           New terminal here
         </Button>
         <Button
-          variant="ghost"
-          size="icon"
+          variant="outline"
+          size="sm"
+          className="shrink-0"
           disabled={!connected && !connecting}
           onClick={disconnect}
           aria-label="Disconnect"
           title="Disconnect"
           data-testid="files-disconnect"
         >
-          <Square className="h-4 w-4" aria-hidden="true" />
+          <Unplug className="h-4 w-4" aria-hidden="true" />
+          {/* The word goes when the header runs out of room, as "+ Connection" does. */}
+          <span className="@max-[44rem]:sr-only">Disconnect</span>
         </Button>
       </div>
       {connectError && <ConnectFailure error={connectError} />}
@@ -271,7 +274,7 @@ export function FilesView() {
       >
         {!remoteOnly && (
           // A floor that keeps the name column readable; read once, so a drag does not redraw the panes.
-          <Panel id="files-local" defaultSize={`${paneSplit}%`} minSize="16rem" className="flex">
+          <Panel id="files-local" defaultSize={`${paneSplit}%`} minSize="17rem" className="flex">
             <FilePane side="local" title="Local" />
           </Panel>
         )}
@@ -292,7 +295,7 @@ export function FilesView() {
         <Panel
           id="files-remote"
           defaultSize={remoteOnly ? "100%" : `${100 - paneSplit}%`}
-          minSize="16rem"
+          minSize="17rem"
           className="flex"
         >
           {remotePane}

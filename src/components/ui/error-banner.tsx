@@ -6,10 +6,12 @@ interface ErrorBannerProps {
   message: React.ReactNode;
   /** When set, a Retry button calls it. */
   onRetry?: () => void;
+  /** When set, a Dismiss button calls it: for an error nothing can try again. */
+  onDismiss?: () => void;
   className?: string;
   /**
    * Optional `data-testid` prefix: the banner gets `${testId}` and its
-   * Retry button `${testId}-retry`.
+   * Retry button `${testId}-retry`, its Dismiss button `${testId}-dismiss`.
    */
   testId?: string;
 }
@@ -19,7 +21,7 @@ interface ErrorBannerProps {
  * must interrupt, so it is role=alert + aria-live=assertive;
  * `text-destructive` resolves to the AA-safe destructive-text token.
  */
-export function ErrorBanner({ message, onRetry, className, testId }: ErrorBannerProps) {
+export function ErrorBanner({ message, onRetry, onDismiss, className, testId }: ErrorBannerProps) {
   return (
     <div
       role="alert"
@@ -41,6 +43,18 @@ export function ErrorBanner({ message, onRetry, className, testId }: ErrorBanner
           data-testid={testId ? `${testId}-retry` : undefined}
         >
           Retry
+        </Button>
+      )}
+      {onDismiss && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="shrink-0"
+          onClick={onDismiss}
+          data-testid={testId ? `${testId}-dismiss` : undefined}
+        >
+          Dismiss
         </Button>
       )}
     </div>

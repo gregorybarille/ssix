@@ -127,6 +127,14 @@ async function downloaded(name: string): Promise<Buffer> {
   return readFileSync(join(dir, name));
 }
 
+/** How high a row is drawn: a field opened in it must not change that, or the rows under it move. */
+async function rowHeight(side: Side, name: string): Promise<number> {
+  return browser.execute(
+    (s: string) => document.querySelector<HTMLElement>(s)!.getBoundingClientRect().height,
+    sel.fileRow(side, name),
+  );
+}
+
 async function makeFolder(side: Side, name: string): Promise<void> {
   await click(sel.filesMkdir(side));
   await fill(sel.filesNameInput, name);
@@ -293,10 +301,13 @@ describe("Files view (SFTP)", () => {
     await makeFolder("remote", `${REMOTE_DIR}-old`);
 
     await pick("remote", `${REMOTE_DIR}-old`);
+    const high = await rowHeight("remote", `${REMOTE_DIR}-old`);
     await click(sel.filesRename("remote"));
     // In the row itself: no panel opens.
     const renaming = `${sel.fileRow("remote", `${REMOTE_DIR}-old`)} ${sel.filesRenameInput}`;
     await (await browser.$(renaming)).waitForExist({ timeout: 10_000 });
+    // And the row stays as high as it was, so nothing under it moves.
+    expect(await rowHeight("remote", `${REMOTE_DIR}-old`)).toBe(high);
     expect(await (await browser.$('[data-testid="files-name-dialog"]')).isExisting()).toBe(false);
     await typeInRowField(sel.filesRenameInput, `${REMOTE_DIR}-new`);
     await browser.keys(["Enter"]);
@@ -324,6 +335,7 @@ describe("Files view (SFTP)", () => {
     await (await browser.$(`${sel.fileRow("remote", `${REMOTE_DIR}-new`)} ${sel.filesChmodInput}`)).waitForExist({
       timeout: 10_000,
     });
+    expect(await rowHeight("remote", `${REMOTE_DIR}-new`)).toBe(high);
     await typeInRowField(sel.filesChmodInput, "750");
     await browser.keys(["Enter"]);
     await nothingMatches(sel.filesChmodInput, "The mode field stayed open");
@@ -340,6 +352,11 @@ describe("Files view (SFTP)", () => {
     await browser.keys(["Enter"]);
     await (await browser.$(sel.filesError("remote"))).waitForExist({ timeout: 30_000 });
     expect(await (await browser.$(sel.filesPath("remote"))).getValue()).toBe(shown);
+    // Nothing to try again, since the folder listed is fine: the refusal is only dismissed.
+    expect(await (await browser.$(sel.filesErrorRetry("remote"))).isExisting()).toBe(false);
+    await click(sel.filesErrorDismiss("remote"));
+    await nothingMatches(sel.filesError("remote"), "Dismiss left the refusal on screen");
+    expect(await panePath("remote")).toBe(shown);
   });
 
   it("refuses a mode that is not octal", async () => {
@@ -364,10 +381,35 @@ describe("Files view (SFTP)", () => {
     await goTo("local", uploads);
     await rowAppears("local", ".hidden-e2e");
 
+    // Each pane has its own: hiding them here leaves the server's pane showing its own.
+    const shows = async (side: Side) =>
+      (await browser.$(sel.filesHidden(side))).getAttribute("aria-pressed");
     await click(sel.filesHidden("local"));
     await rowGoes("local", ".hidden-e2e");
+    expect(await shows("remote")).toBe("true");
+    await click(sel.filesHidden("remote"));
+    await browser.waitUntil(async () => (await shows("remote")) === "false", {
+      timeout: 5_000,
+      timeoutMsg: "The server's pane never hid its dot names",
+    });
+    expect(await shows("local")).toBe("false");
+    // Each choice is a saved setting of its own.
+    const savedChoices = () => {
+      const { settings } = JSON.parse(readFileSync(join(currentTestDataDir() ?? "", "data.json"), "utf8"));
+      return [settings.files_show_hidden, settings.files_show_hidden_remote];
+    };
+    await browser.waitUntil(async () => savedChoices().join() === "false,false", {
+      timeout: 5_000,
+      timeoutMsg: "Both panes' hidden files choices should be saved",
+    });
     await click(sel.filesHidden("local"));
     await rowAppears("local", ".hidden-e2e");
+    expect(await shows("remote")).toBe("false");
+    await browser.waitUntil(async () => savedChoices().join() === "true,false", {
+      timeout: 5_000,
+      timeoutMsg: "This computer's choice should be saved without the server pane's",
+    });
+    await click(sel.filesHidden("remote"));
 
     // By name the large file comes first; smallest first puts it after, largest first back before.
     const largeFirst = async () => {
@@ -414,9 +456,28 @@ describe("Files view (SFTP)", () => {
     writeFileSync(join(uploads, "round.bin"), payload);
     await goTo("local", uploads);
 
-    await copyAndFinish("local", "round.bin");
+    // A file this small is done at once: its row still shows a bar, full.
+    await pick("local", "round.bin");
+    await click(sel.filesTransfer("local"));
+    await waitForTransfer("round.bin", "done");
+    expect(await (await browser.$(sel.filesTransferProgress("round.bin"))).getAttribute("aria-valuenow")).toBe("100");
+    await clearTransfers();
     await rowAppears("remote", "round.bin");
     expect((await downloaded("round.bin")).equals(payload)).toBe(true);
+  });
+
+  it("creates an empty file, and refuses a name already there", async () => {
+    await click(sel.filesMkfile("remote"));
+    await fill(sel.filesNameInput, "round.bin");
+    await click(sel.filesNameSubmit);
+    const refusal = await browser.$('[data-testid="files-name-dialog"] [role="alert"]');
+    await refusal.waitForExist({ timeout: 10_000 });
+    expect(await refusal.getText()).toContain("already exists");
+    await fill(sel.filesNameInput, "empty-e2e.txt");
+    await click(sel.filesNameSubmit);
+    await rowAppears("remote", "empty-e2e.txt");
+    expect(await textContentOf(await browser.$(sel.fileRowSize("remote", "empty-e2e.txt")))).toBe("0 B");
+    await deleteRow("remote", "empty-e2e.txt");
   });
 
   it("keeps a file's modification time both ways", async () => {
@@ -560,7 +621,8 @@ describe("Files view (SFTP)", () => {
     const from = await browser.execute(
       (el: HTMLElement) => {
         const r = el.getBoundingClientRect();
-        return { x: Math.round(r.left + 30), y: Math.round(r.top + r.height / 2) };
+        // On the name: the rest of the row starts a rectangle that picks rows.
+        return { x: Math.round(r.left + 40), y: Math.round(r.top + r.height / 2) };
       },
       row as unknown as HTMLElement,
     );
@@ -584,6 +646,70 @@ describe("Files view (SFTP)", () => {
     await clearTransfers();
     await rowAppears("remote", "dragged.txt");
     expect((await downloaded("dragged.txt")).toString()).toBe("dragged\n");
+  });
+
+  it("picks the rows under a rectangle dragged from a row's empty part", async () => {
+    const dir = mkdtempSync(join(uploads, "band-"));
+    for (const name of ["band-1.txt", "band-2.txt", "band-3.txt"]) writeFileSync(join(dir, name), "x");
+    await goTo("local", dir);
+    const middleOf = (name: string) =>
+      browser.execute(
+        (s: string) => {
+          const r = document.querySelector<HTMLElement>(s)!.getBoundingClientRect();
+          return { x: Math.round(r.right - 40), y: Math.round(r.top + r.height / 2) };
+        },
+        sel.fileRow("local", name),
+      );
+    await rowAppears("local", "band-3.txt");
+    const from = await middleOf("band-1.txt");
+    const to = await middleOf("band-2.txt");
+    // Held down: the rectangle shows, and the rows it touches are picked as it goes.
+    await browser
+      .action("pointer", { parameters: { pointerType: "mouse" } })
+      .move({ x: from.x, y: from.y })
+      .down({ button: 0 })
+      .move({ x: from.x - 60, y: to.y, duration: 200 })
+      .perform(true);
+    expect(await (await browser.$(sel.filesBand("local"))).isDisplayed()).toBe(true);
+    const selected = (name: string) =>
+      browser.execute(
+        (s: string) => document.querySelector<HTMLElement>(s)?.getAttribute("aria-current") === "true",
+        sel.fileRow("local", name),
+      );
+    await browser.waitUntil(async () => (await selected("band-1.txt")) && (await selected("band-2.txt")), {
+      timeout: 5_000,
+      timeoutMsg: "The rectangle did not pick the two rows it covers",
+    });
+    expect(await selected("band-3.txt")).toBe(false);
+    // Let go: the rectangle goes, and the selection stays (the release is not a click on a row).
+    await browser.action("pointer", { parameters: { pointerType: "mouse" } }).up({ button: 0 }).perform();
+    expect(await (await browser.$(sel.filesBand("local"))).isDisplayed()).toBe(false);
+    expect(await textContentOf(await browser.$(sel.filesFooter("local")))).toContain("2 selected");
+    await goTo("local", uploads);
+    rmSync(dir, { recursive: true });
+  });
+
+  it("completes a folder's name as its path is typed", async () => {
+    mkdirSync(join(uploads, "complete-me"));
+    await goTo("local", uploads);
+    const field = await browser.$(sel.filesPath("local"));
+    // Typed after what the field holds; the rest of the name comes by itself, selected.
+    await field.addValue("/comp");
+    await browser.waitUntil(async () => (await field.getValue()) === `${uploads}/complete-me/`, {
+      timeout: 10_000,
+      timeoutMsg: "The folder's name was never completed",
+    });
+    const picked = await browser.execute((s: string) => {
+      const input = document.querySelector<HTMLInputElement>(s)!;
+      return input.value.slice(input.selectionStart ?? 0, input.selectionEnd ?? 0);
+    }, sel.filesPath("local"));
+    expect(picked).toBe("lete-me/");
+    await browser.keys(["Enter"]);
+    await paneIs("local", `${uploads}/complete-me`);
+    await goTo("local", uploads);
+    rmSync(join(uploads, "complete-me"), { recursive: true });
+    await refreshPane("local");
+    await rowGoes("local", "complete-me");
   });
 
   it("hides the Size column when Settings turns it off", async () => {
@@ -726,8 +852,10 @@ describe("Files view (SFTP)", () => {
     await copyAndFinish("local", "conf.txt");
     await rowAppears("remote", "conf.txt");
 
-    await pick("remote", "conf.txt");
-    await click(sel.filesEdit);
+    // A double-click opens a file as the Edit button does.
+    const file = await rowAppears("remote", "conf.txt");
+    await file.scrollIntoView({ block: "center" });
+    await file.doubleClick();
     const panel = await browser.$(sel.filesEditPanel);
     await panel.waitForExist({ timeout: 30_000 });
     tempPath = (await panel.getAttribute("data-temp-path")) ?? "";
@@ -825,7 +953,7 @@ describe("Files view (SFTP)", () => {
     // The keys move it, down to the floor that keeps names readable.
     await focusDivider();
     await browser.keys(["Home"]);
-    const floor = await settlesAt((w) => w >= 254 && w < before - 20, "Home did not narrow Local");
+    const floor = await settlesAt((w) => w >= 270 && w < before - 20, "Home did not narrow Local");
     // That narrow, the toolbar wraps: the filter keeps its width and no button is pushed out.
     const bar = await browser.execute((s: string) => {
       const filter = document.querySelector<HTMLElement>(s)!;

@@ -6,6 +6,44 @@ every commit since the release before it.
 
 ## [Unreleased]
 
+### Added
+
+- **Files: New file.** A button beside New folder creates an empty file in the
+  folder shown, on either side. A name already there is refused.
+- **Files: a double-click opens a file on the server for editing**, as the Edit
+  button does.
+- **Files: drag a rectangle over the rows to select them.** It starts anywhere in
+  the list but on a name or its icon, shows as it is drawn, and picks every row it
+  touches; Shift, Ctrl or Cmd adds to the selection.
+- **Files: a path being typed is completed** with the first folder that starts
+  that way, the added part selected.
+
+### Changed
+
+- **Files: opening a file for editing no longer logs in again.** The copy comes
+  down over the connection the pane already has, so it opens at once; the pane
+  waits meanwhile.
+- **Files: hidden files are shown or hidden on each pane by itself.** Both
+  choices are saved; the server's pane starts with the choice both panes had.
+  The data file's schema version is now 4, so version 2.0.0 opens it read-only.
+- **Files: every transfer keeps a bar**, with a percentage while it runs: full and
+  green when done, red where it failed, grey where it was cancelled. A small file
+  was done before its bar could be seen.
+- **Files: Disconnect is a button that says so**, in place of a bare square.
+- **Files: a row is dragged to the other pane by its name or icon.** A press on
+  the rest of the row now starts the selection rectangle.
+- Files: a pane goes no narrower than 272 pixels (256 before), which fits the
+  toolbar's new button.
+
+### Fixed
+
+- **Files: Retry after a folder refused to open only hid the refusal.** It listed
+  the folder still on screen again. A refusal to open another folder now shows
+  **Dismiss**; Retry stays for a folder that failed to load, and asks for that
+  folder.
+- **Files: renaming a row or changing its mode moved the rows under it.** The
+  field was higher than the row.
+
 ## [2.0.0] - 2026-12-09
 
 ### Added

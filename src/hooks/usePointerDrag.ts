@@ -7,7 +7,7 @@ import {
 } from "react";
 
 /** How far the pointer moves before a press counts as a drag, not a click. */
-const DRAG_THRESHOLD = 5;
+export const DRAG_THRESHOLD = 5;
 
 interface PointerDragChip<T> {
   x: number;
@@ -25,7 +25,7 @@ interface PointerDragChip<T> {
  * click in the same task as the release, so a timer is late enough to stop
  * listening without eating a later, real click.
  */
-function swallowTrailingClick() {
+export function swallowTrailingClick() {
   const swallow = (event: MouseEvent) => {
     event.stopPropagation();
     event.preventDefault();
@@ -40,7 +40,7 @@ function swallowTrailingClick() {
  * on one regardless, and as the pointer moves that selection runs across the
  * page to whatever can be selected, lighting up the search box.
  */
-function preventSelection(): () => void {
+export function preventSelection(): () => void {
   const prevent = (event: Event) => event.preventDefault();
   window.addEventListener("selectstart", prevent, true);
   return () => window.removeEventListener("selectstart", prevent, true);

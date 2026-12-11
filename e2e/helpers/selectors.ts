@@ -483,7 +483,10 @@ export const sel = {
   /** Under the pane's title: where its files are (`user@host:port` for the server). */
   filesSubtitle: (side: "local" | "remote") => `[data-testid="files-subtitle-${side}"]`,
   filesRefresh: (side: "local" | "remote") => `[data-testid="files-refresh-${side}"]`,
+  /** The rectangle a drag over the rows draws; hidden when none is being dragged. */
+  filesBand: (side: "local" | "remote") => `[data-testid="files-band-${side}"]`,
   filesMkdir: (side: "local" | "remote") => `[data-testid="files-mkdir-${side}"]`,
+  filesMkfile: (side: "local" | "remote") => `[data-testid="files-mkfile-${side}"]`,
   filesRename: (side: "local" | "remote") => `[data-testid="files-rename-${side}"]`,
   filesChmod: (side: "local" | "remote") => `[data-testid="files-chmod-${side}"]`,
   filesDelete: (side: "local" | "remote") => `[data-testid="files-delete-${side}"]`,
@@ -517,6 +520,12 @@ export const sel = {
   filesConflictForOthers: '[data-testid="files-conflict-for-others"]',
   filesTransferRetry: '[data-testid="files-transfer-retry"]',
   filesError: (side: "local" | "remote") => `[data-testid="files-error-${side}"]`,
+  /** On a refusal to open another folder, in place of Retry. */
+  filesErrorDismiss: (side: "local" | "remote") => `[data-testid="files-error-${side}-dismiss"]`,
+  filesErrorRetry: (side: "local" | "remote") => `[data-testid="files-error-${side}-retry"]`,
+  /** A transfer row's bar; `aria-valuenow` is its percentage. */
+  filesTransferProgress: (name: string) =>
+    `[data-testid="files-transfer"][data-name="${name}"] [data-testid="files-transfer-progress"]`,
   filesTransferRow: (name: string, status?: string) =>
     `[data-testid="files-transfer"][data-name="${name}"]${status ? `[data-status="${status}"]` : ""}`,
   filesTransferCancel: '[data-testid="files-transfer-cancel"]',
