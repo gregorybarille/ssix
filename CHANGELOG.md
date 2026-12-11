@@ -17,10 +17,16 @@ every commit since the release before it.
   lines, or that showed a forward's badge, was higher than the others, and so
   was its whole row; a long tag ran out of its tile, and a long name squeezed
   the icon. A tile now shows its tags on one line, cut at its edge, with the
-  whole list on hover.
+  whole list on hover, and takes the same room before it is drawn as after, so
+  a row is never too low for the buttons at the bottom of its tiles.
 
 ### Changed
 
+- **Port forwards: a row keeps its height.** "Connecting…" and a running
+  forward's speed now show beside the name instead of on a line of their own,
+  which made the row higher and moved the rows under it. The **open to the
+  network** warning is a yellow triangle beside the name there, with its words
+  on hover.
 - **A shell that ended asks nothing.** After `exit`, or when the server closes
   the shell, the pane used to ask "Close terminal?". It now stays, with a bar
   along its top: **Reconnect** opens a new shell in the same pane, **Close

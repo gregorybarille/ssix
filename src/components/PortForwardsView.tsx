@@ -219,28 +219,32 @@ export function PortForwardsView({
                         />
                       )}
                       <span className="min-w-0">
-                        <span className="block truncate text-sm font-medium">{conn.name}</span>
+                        {/* The warning and the status sit beside the name: a row is two
+                            lines high whatever its state, so the rows under it never move. */}
+                        <span className="flex items-center gap-2" data-testid={`forward-title-${conn.id}`}>
+                          <span className="truncate text-sm font-medium">{conn.name}</span>
+                          <OpenForwardBadge conn={conn} compact />
+                          {status === "connecting" && (
+                            <span
+                              className="shrink-0 text-xs text-amber-600 dark:text-amber-400"
+                              data-testid={`forward-connecting-${conn.id}`}
+                            >
+                              Connecting…
+                            </span>
+                          )}
+                          {status === "connected" && (
+                            <span
+                              className="shrink-0 text-xs text-muted-foreground-soft"
+                              data-testid={`forward-speed-${conn.id}`}
+                            >
+                              Up {formatSpeed(session?.sentPerSecond)}, down{" "}
+                              {formatSpeed(session?.receivedPerSecond)}
+                            </span>
+                          )}
+                        </span>
                         <span className="block truncate text-xs text-muted-foreground">
                           {forwardEndpoint(conn)}
                         </span>
-                        <OpenForwardBadge conn={conn} />
-                        {status === "connecting" && (
-                          <span
-                            className="block truncate text-xs text-amber-600 dark:text-amber-400"
-                            data-testid={`forward-connecting-${conn.id}`}
-                          >
-                            Connecting…
-                          </span>
-                        )}
-                        {status === "connected" && (
-                          <span
-                            className="block truncate text-xs text-muted-foreground-soft"
-                            data-testid={`forward-speed-${conn.id}`}
-                          >
-                            Up {formatSpeed(session?.sentPerSecond)}, down{" "}
-                            {formatSpeed(session?.receivedPerSecond)}
-                          </span>
-                        )}
                       </span>
                     </button>
                     {status === "connected" || status === "connecting" ? (
