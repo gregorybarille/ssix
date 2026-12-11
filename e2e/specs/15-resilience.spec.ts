@@ -390,6 +390,53 @@ describe("Session resilience", () => {
     });
   }
 
+  it("opens a new shell in the pane of one that ended when R is pressed there", async () => {
+    await createShellConnection("conn-15-r");
+    await openShell("conn-15-r");
+    await typeIntoTerminal("exit\n");
+    await (await browser.$(sel.endedTerminal)).waitForExist({ timeout: 15_000 });
+    expect(await textContentOf(await browser.$(sel.endedTerminal))).toContain("Press R in the terminal to reconnect.");
+
+    // Any other key does nothing; R is not sent to the new shell either.
+    await typeIntoTerminal("xr");
+
+    await (await browser.$(sel.endedTerminal)).waitForExist({ reverse: true, timeout: 30_000 });
+    await waitForTerminalContains(PROMPT, 30_000);
+    await expectShellAnswers("AFTER-R");
+    expect(await readTerminalText()).not.toContain("Connection closed.");
+  });
+
+  it("closes the pane of a shell that exits when the settings say so, and keeps one that was killed", async () => {
+    const panes = () => browser.$$(sel.terminalPane).length;
+    await createShellConnection("conn-15-close");
+    await navigateTo("settings");
+    await setSwitch(sel.settingsCloseOnExit, true);
+    try {
+      await openShell("conn-15-close");
+      await typeIntoTerminal("exit\n");
+      await browser.waitUntil(async () => (await panes()) === 0, {
+        timeout: 15_000,
+        timeoutMsg: "The pane stayed after exit",
+      });
+
+      // `exit` after a command that failed carries that command's status: still an exit.
+      await openShell("conn-15-close");
+      await typeIntoTerminal("false; exit\n");
+      await browser.waitUntil(async () => (await panes()) === 0, {
+        timeout: 15_000,
+        timeoutMsg: "The pane stayed after an exit with a status",
+      });
+
+      await openShell("conn-15-close");
+      await typeIntoTerminal("kill -9 $$\n");
+      await (await browser.$(sel.endedTerminal)).waitForExist({ timeout: 15_000 });
+      expect(await panes()).toBe(1);
+    } finally {
+      await navigateTo("settings");
+      await setSwitch(sel.settingsCloseOnExit, false);
+    }
+  });
+
   it("with auto-reconnect off, waits for the user instead of trying", async () => {
     await createShellConnection("conn-15-off", { autoReconnect: "Off" });
     await openShell("conn-15-off");

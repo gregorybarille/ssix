@@ -123,6 +123,11 @@ export function FailedTerminal({
               </p>
             </>
           )}
+          {ended && connection && (
+            <p className="text-xs text-muted-foreground" data-testid="ended-terminal-hint">
+              Press R in the terminal to reconnect.
+            </p>
+          )}
           {error && mismatch && (
             <>
               <p className="text-xs text-muted-foreground break-words">{mismatch.message}</p>

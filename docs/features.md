@@ -608,7 +608,9 @@ accidental Enter press never destroys data. The Left and Right arrow keys move
 between the buttons of a confirmation, or of a panel's footer, as Tab and
 Shift+Tab do, and stop at the first and the last. Failed sessions, ones
 still connecting, and ones whose shell ended by itself can be dismissed without
-confirmation, as a pane or as a whole tab, since there is nothing to lose.
+confirmation, as a pane or as a whole tab, since there is nothing to lose. In the
+pane of a shell that ended, **R** opens a new one; Settings → Sessions can close
+such a pane by itself instead (see [session-resilience.md](session-resilience.md#a-shell-that-ended-by-itself)).
 
 When a panel or confirmation closes — whether through Cancel, Confirm or the
 Escape key — focus returns to the control that opened it. This holds even when the panel is opened from React state rather

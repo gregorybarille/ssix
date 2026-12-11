@@ -13,9 +13,9 @@ import {
   unregisterTerminal,
 } from "@/lib/terminalRegistry";
 import { terminalAppearance } from "@/lib/terminalTheme";
-import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { AppSettings, Connection } from "@/types";
 import { clipboardKeyAction } from "./terminal/clipboardKeys";
+import { shellEnded } from "./terminal/endedShell";
 import {
   runTerminalCreate,
   runTerminalData,
@@ -286,8 +286,9 @@ export function Terminal({ sessionId, isVisible, settings, connection }: Termina
         } else {
           ended = true;
           term.write("\r\n\x1b[33mConnection closed.\x1b[0m\r\n");
-          // The pane stays, with Reconnect and Close along its top (see `PaneView`).
-          useTerminalsStore.getState().markSessionEnded(sessionId);
+          // The pane stays, with Reconnect and Close along its top (see `PaneView`),
+          // or goes with its shell when the settings say so.
+          shellEnded(extensionContext, event.exit_status);
         }
       },
     });

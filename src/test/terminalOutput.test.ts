@@ -106,6 +106,16 @@ describe("deliverChannelMessage", () => {
     expect(text(got)).toBe("abc");
     expect(events).toEqual([{ kind: "error", message: "boom" }, { kind: "closed" }]);
   });
+
+  it("passes on what a shell exited with, and nothing for one that was killed", () => {
+    const sink = new OutputSink();
+    const { events, handler } = collector();
+    sink.attach(handler);
+    deliverChannelMessage(sink, { kind: "closed", exit_status: 3 });
+    deliverChannelMessage(sink, { kind: "closed", exit_status: null });
+    expect(events).toEqual([{ kind: "closed", exit_status: 3 }, { kind: "closed", exit_status: undefined }]);
+    expect(events[1]).not.toHaveProperty("exit_status", null);
+  });
 });
 
 describe("output registry", () => {

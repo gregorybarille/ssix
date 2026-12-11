@@ -423,6 +423,7 @@ export const sel = {
   settingsAutoReconnect: '[data-testid="settings-auto-reconnect"]',
   settingsReconnectMaxAttempts: '[data-testid="settings-reconnect-max-attempts"]',
   settingsSessionLogEnabled: '[data-testid="settings-session-log-enabled"]',
+  settingsCloseOnExit: '[data-testid="settings-close-on-exit"]',
   settingsSessionLogDir: '[data-testid="settings-session-log-dir"]',
   settingsHighlightWord: '[data-testid="settings-highlight-word"]',
   settingsHighlightAdd: '[data-testid="settings-highlight-add"]',

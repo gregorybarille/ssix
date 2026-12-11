@@ -10,6 +10,13 @@ every commit since the release before it.
 
 - **Dialogs: the Left and Right arrow keys move between the buttons** of a
   confirmation or a panel's footer, as Tab and Shift+Tab do.
+- **R reconnects a shell that ended.** In the pane of a shell that ended by
+  itself, pressing R in the terminal opens a new one, like the Reconnect button.
+- **Close a terminal when its shell exits** (Settings → Sessions, off by
+  default). On, the pane closes by itself after `exit`; it stays when the shell
+  was killed, or exited with an error before any key was pressed, so a login
+  command that failed can still be read. The data file's schema version is now
+  4, so version 2.0.0 opens it read-only.
 
 ### Fixed
 

@@ -446,6 +446,10 @@ pub struct AppSettings {
     /// Write every shell session's output to a log file.
     #[serde(default)]
     pub session_log_enabled: bool,
+    /// Close a terminal's pane by itself when its shell exits. Off: the pane
+    /// stays, with Reconnect and Close.
+    #[serde(default)]
+    pub close_on_exit: bool,
     /// Where session logs go; `None` is `<data_dir>/session-logs`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session_log_dir: Option<String>,
@@ -752,6 +756,7 @@ impl Default for AppSettings {
             auto_reconnect: true,
             reconnect_max_attempts: default_reconnect_max_attempts(),
             session_log_enabled: false,
+            close_on_exit: false,
             session_log_dir: None,
             sidebar_top: Vec::new(),
             sidebar_bottom: Vec::new(),
@@ -808,7 +813,9 @@ pub struct AppData {
 /// - 3 — settings gained the update check, hidden sidebar views, the Files
 ///   view's sort and columns, and highlighted words. No migration; raised for
 ///   the same reason (1.1.0 would save the settings without them).
-pub const CURRENT_SCHEMA_VERSION: u32 = 3;
+/// - 4 — settings gained `close_on_exit`. No migration; raised for the same
+///   reason (2.0.0 would save the settings without it).
+pub const CURRENT_SCHEMA_VERSION: u32 = 4;
 
 impl Default for AppData {
     fn default() -> Self {
@@ -1454,9 +1461,9 @@ mod tests {
         assert_eq!(
             (CURRENT_SCHEMA_VERSION, keys.join(" ")),
             (
-                3,
+                4,
                 "auto_copy_selection auto_reconnect backup_enabled backup_interval_hours \
-                 backup_keep color_scheme connection_layout credential_layout \
+                 backup_keep close_on_exit color_scheme connection_layout credential_layout \
                  default_open_mode files_show_hidden files_show_size files_sort \
                  files_sort_descending font_family font_size git_sync_branch \
                  git_sync_remote git_sync_repo_path highlight_rules highlight_timestamps \

@@ -227,7 +227,12 @@ pub enum OutputEvent {
     Error {
         message: String,
     },
-    Closed,
+    /// The session is over. `exit_status` is what its shell exited with, when it
+    /// exited by itself and the server said so: `None` for a shell that a signal
+    /// killed, a session the user closed, or a server that hung up first.
+    Closed {
+        exit_status: Option<i32>,
+    },
     /// The connection is lost: attempt `attempt` of `max_attempts` starts in
     /// `delay_ms`. `message` says what went wrong last.
     Reconnecting {
@@ -286,11 +291,11 @@ impl SessionContext {
     }
 
     /// Drop the session from the registry and tell the frontend it is gone.
-    pub(crate) fn finish(&self) {
+    pub(crate) fn finish(&self, exit_status: Option<i32>) {
         if let Some(state) = self.app.try_state::<SshState>() {
             state.sessions.remove(&self.session_id);
         }
-        self.send_event(OutputEvent::Closed);
+        self.send_event(OutputEvent::Closed { exit_status });
     }
 }
 
@@ -1515,10 +1520,10 @@ fn spawn_shell_worker(
         };
         let mut shell = shell;
         let mut attempts = AttemptCount::default();
-        loop {
+        let exit_status = loop {
             let opened = Instant::now();
             let reason = match run_io_loop(shell, &mut io) {
-                ShellEnd::Closed => break,
+                ShellEnd::Closed(exit_status) => break exit_status,
                 ShellEnd::Dropped(reason) => reason,
             };
             attempts.shell_ended(opened.elapsed());
@@ -1543,10 +1548,10 @@ fn spawn_shell_worker(
                     io.out.report_reconnected(source);
                     shell = next;
                 }
-                None => break,
+                None => break None,
             }
-        }
-        io.out.ctx.finish();
+        };
+        io.out.ctx.finish(exit_status);
     });
 }
 
@@ -1723,12 +1728,28 @@ pub(crate) fn close_channel(channel: &mut ssh2::Channel) -> bool {
 /// shut first, as for a shell the watchdog drops, and the frees finish. A close
 /// that got no reply (a network gone silent) holds the frees up the same way,
 /// so the socket is shut then too; the session goes right after either way.
-fn close_shell(channel: &mut ssh2::Channel, fd: wake::Fd) {
+fn close_shell(channel: &mut ssh2::Channel, fd: wake::Fd) -> bool {
     if !wake::is_writable(fd) {
         wake::shutdown(fd);
     }
-    if !close_channel(channel) {
+    let closed = close_channel(channel);
+    if !closed {
         wake::shutdown(fd);
+    }
+    closed
+}
+
+/// What a shell exited with, read once its channel has closed both ways: the
+/// server sends it before its close. `None` for a shell that a signal killed.
+/// libssh2 answers 0 for a server that sent no status at all.
+fn exit_status(channel: &ssh2::Channel) -> Option<i32> {
+    let killed = channel
+        .exit_signal()
+        .map_or(true, |signal| signal.exit_signal.is_some());
+    if killed {
+        None
+    } else {
+        channel.exit_status().ok()
     }
 }
 
@@ -1850,7 +1871,9 @@ impl KeepaliveWatchdog {
 /// How a shell's connection ended.
 enum ShellEnd {
     /// The shell exited or the user closed the session: nothing to reconnect.
-    Closed,
+    /// With the status the shell exited with, where it did and the server said
+    /// so (see [`exit_status`]).
+    Closed(Option<i32>),
     /// The connection died under a live shell.
     Dropped(String),
 }
@@ -1860,7 +1883,7 @@ enum ShellEnd {
 fn after_io_error(channel: &mut ssh2::Channel, reason: String) -> ShellEnd {
     if server_sent_eof(channel) {
         close_channel(channel);
-        ShellEnd::Closed
+        ShellEnd::Closed(None)
     } else {
         ShellEnd::Dropped(reason)
     }
@@ -1963,7 +1986,7 @@ fn run_io_loop<O: ShellOutput>(shell: OpenShell, io: &mut ShellIo<O>) -> ShellEn
                 }
                 Ok(SessionMsg::Disconnect) | Err(TryRecvError::Disconnected) => {
                     close_shell(&mut channel, fds[0]);
-                    return ShellEnd::Closed;
+                    return ShellEnd::Closed(None);
                 }
                 Ok(SessionMsg::Reconnect | SessionMsg::CancelReconnect) => {}
                 Err(TryRecvError::Empty) => break,
@@ -1991,8 +2014,8 @@ fn run_io_loop<O: ShellOutput>(shell: OpenShell, io: &mut ShellIo<O>) -> ShellEn
         // libssh2 reports a lost connection as a failed read, so a read of 0
         // always comes from the server's own EOF or close.
         if eof || channel.eof() {
-            close_shell(&mut channel, fds[0]);
-            return ShellEnd::Closed;
+            let closed = close_shell(&mut channel, fds[0]);
+            return ShellEnd::Closed(closed.then(|| exit_status(&channel)).flatten());
         }
 
         // Before giving up on the connection, end it: while the socket still
@@ -3379,7 +3402,16 @@ mod tests {
             }),
             r#"{"kind":"error","message":"x"}"#
         );
-        assert_eq!(json(OutputEvent::Closed), r#"{"kind":"closed"}"#);
+        assert_eq!(
+            json(OutputEvent::Closed { exit_status: None }),
+            r#"{"kind":"closed","exit_status":null}"#
+        );
+        assert_eq!(
+            json(OutputEvent::Closed {
+                exit_status: Some(3)
+            }),
+            r#"{"kind":"closed","exit_status":3}"#
+        );
         assert_eq!(
             json(OutputEvent::Reconnecting {
                 attempt: 2,
@@ -4089,7 +4121,7 @@ Pv4aLitteKRQNKvBk3xAE+aA==
             assert!(
                 matches!(
                     after_io_error(&mut channel, error.to_string()),
-                    ShellEnd::Closed
+                    ShellEnd::Closed(None)
                 ),
                 "the shell ended, so nothing should reconnect it"
             );

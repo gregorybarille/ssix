@@ -128,6 +128,7 @@ describe("SessionSection", () => {
     auto_reconnect: true,
     reconnect_max_attempts: 5,
     session_log_enabled: false,
+    close_on_exit: false,
   } as AppSettings;
 
   function renderSection(overrides: Partial<AppSettings> = {}) {
@@ -146,6 +147,8 @@ describe("SessionSection", () => {
     expect(applySettings).toHaveBeenLastCalledWith({ auto_reconnect: false });
     fireEvent.click(screen.getByTestId("settings-session-log-enabled"));
     expect(applySettings).toHaveBeenLastCalledWith({ session_log_enabled: true });
+    fireEvent.click(screen.getByTestId("settings-close-on-exit"));
+    expect(applySettings).toHaveBeenLastCalledWith({ close_on_exit: true });
   });
 
   it("holds typed numbers in range and saves them on blur", () => {
