@@ -240,7 +240,27 @@ describe("Connections CRUD", () => {
       credentialName: "cred-a",
       tags: ["web", "production", "europe-west", "customer-facing", "critical", "a-tag-too-long-for-a-tile-of-any-width"],
     });
+    // Enough of them that some tiles are off screen: those are sized before they are drawn.
+    const file = join(currentTestDataDir() ?? "", "data.json");
+    const rewrite = (change: (all: { id: string; name: string }[]) => typeof all) => {
+      const data = JSON.parse(readFileSync(file, "utf8"));
+      data.connections = change(data.connections);
+      writeFileSync(file, JSON.stringify(data, null, 2));
+    };
+    rewrite((all) => [
+      ...all,
+      ...Array.from({ length: 40 }, (_, n) => ({
+        ...all.find((c) => c.name === "conn-a")!,
+        id: randomUUID(),
+        name: `conn-a-tile-${n}`,
+      })),
+    ]);
+    await browser.refresh();
+    await waitForAppReady();
+    // From the list, whose rows are lower: a tile must not keep the height of the row it replaces.
     await ensureConnectionRowsLayout();
+    await click(sel.layoutToggleList);
+    await (await browser.$('[data-testid="connection-list-rows"]')).waitForExist({ timeout: 10_000 });
     await click(sel.layoutToggleTile);
     await (await browser.$('[data-testid="connection-grid"]')).waitForExist({ timeout: 10_000 });
     const sizes = await browser.execute(() =>
@@ -250,11 +270,17 @@ describe("Connections CRUD", () => {
         return `${Math.round(box.width)}x${Math.round(box.height)} ${card.scrollWidth <= card.clientWidth}`;
       }),
     );
-    expect(sizes.length).toBeGreaterThan(1);
-    expect(new Set(sizes).size).toBe(1);
+    expect(sizes.length).toBeGreaterThan(40);
+    // One size, named in the failure when there are more.
+    expect([...new Set(sizes)]).toEqual([sizes[0]]);
     expect(sizes[0].endsWith("true")).toBe(true);
     await click(sel.layoutToggleList);
     await (await browser.$('[data-testid="connection-list-rows"]')).waitForExist({ timeout: 10_000 });
+    rewrite((all) => all.filter((c) => !c.name.startsWith("conn-a-tile-")));
+    await browser.refresh();
+    await waitForAppReady();
+    await ensureConnectionRowsLayout();
+    await (await browser.$(sel.connectionRowByName("conn-a-tagged"))).waitForExist({ timeout: 10_000 });
   });
 
   it("keeps the optional fields in a closed fold that a refused save opens", async () => {

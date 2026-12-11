@@ -471,6 +471,7 @@ describe("Remote and dynamic forwards", () => {
         (el: HTMLElement) => el.getBoundingClientRect().height,
         (await rowOf("forward-16-traffic")) as unknown as HTMLElement,
       );
+    await navigateTo("forwards");
     const stopped = await height();
     await startForward("forward-16-traffic");
     const row = await rowOf("forward-16-traffic");

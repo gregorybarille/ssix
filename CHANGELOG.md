@@ -17,8 +17,10 @@ every commit since the release before it.
   lines, or that showed a forward's badge, was higher than the others, and so
   was its whole row; a long tag ran out of its tile, and a long name squeezed
   the icon. A tile now shows its tags on one line, cut at its edge, with the
-  whole list on hover, and takes the same room before it is drawn as after, so
-  a row is never too low for the buttons at the bottom of its tiles.
+  whole list on hover. A tile off screen also kept the height of the list row
+  it had been after a switch from the list, so its row could be too low for
+  the buttons at the bottom of its tiles: it now takes a tile's room from the
+  start.
 
 ### Changed
 
