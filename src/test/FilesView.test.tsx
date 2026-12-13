@@ -2087,6 +2087,29 @@ describe("a path being typed", () => {
     );
   });
 
+  it("does not select a completion that a key typed meanwhile already went past", async () => {
+    let list: () => void = () => {};
+    answer({
+      // The folder shown comes at once; the one a name is typed in waits for `list`.
+      sftp_list: (input) =>
+        input.path === "/work/"
+          ? new Promise((resolve) => {
+              list = () => resolve(listing("/work/", LOCAL));
+            })
+          : listing(input.path as string, input.path === "/work" ? LOCAL : []),
+    });
+    await show({ connect: false });
+    act(() => field().focus());
+    type("/work/docs");
+    // The listing comes back and the completion is on its way to the screen when
+    // the user types the slash it would add: the next key must not replace that slash.
+    list();
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    type("/work/docs/");
+    expect(field().value).toBe("/work/docs/");
+    expect([field().selectionStart, field().selectionEnd]).toEqual([11, 11]);
+  });
+
   it("is left as typed when no folder starts that way, or the folder cannot be listed", async () => {
     await show({ connect: false });
     act(() => field().focus());
