@@ -63,7 +63,9 @@ export function FileDialogs() {
             const create = dialog.kind === "mkdir" ? mkdir : mkfile;
             return create(dialog.side, dialog.dir, requireFree(requireName(text, dialog.side), taken));
           }}
-          onClose={close}
+          // Only this dialog: the panel is not modal, so a slow create can end after
+          // another dialog was opened, which must stay.
+          onClose={() => useSftpStore.getState().dialog === dialog && close()}
         />
       )}
       {dialog?.kind === "delete" && (

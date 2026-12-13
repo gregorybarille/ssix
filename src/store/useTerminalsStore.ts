@@ -240,11 +240,21 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
           nextActive = next[next.length - 1].id;
         } else {
           nextActive = null;
-          useViewStore.getState().setView("connections");
+          leaveEmptyTerminals();
         }
       }
       return { tabs: next, activeTabId: nextActive };
     });
+  };
+
+  /**
+   * The last tab is gone: Terminals has nothing to show, so go to Connections. Only from
+   * Terminals: a shell that closes its pane by itself must not take the user out of Files
+   * or a form they are filling in.
+   */
+  const leaveEmptyTerminals = () => {
+    const view = useViewStore.getState();
+    if (view.view === "terminals") view.setView("connections");
   };
 
   const updateSessionEverywhere = (
@@ -546,7 +556,7 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
             nextActive = remaining[remaining.length - 1].id;
           } else {
             nextActive = null;
-            useViewStore.getState().setView("connections");
+            leaveEmptyTerminals();
           }
         }
         return { tabs: remaining, activeTabId: nextActive };

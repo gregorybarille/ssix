@@ -20,7 +20,7 @@ use super::browse::{
 };
 use super::{
     call_error, check_remote_path, join_remote, open_channel, path_string, refuse_forward,
-    remote_parent, safe_local_name, temp_name, validate_name, MAX_DEPTH,
+    remote_parent, safe_local_name, temp_name, validate_remote_name, MAX_DEPTH,
 };
 use crate::commands::blocking;
 use crate::commands::scripts::connect_unless_cancelled;
@@ -907,7 +907,10 @@ fn walk_local(
     for entry in entries {
         let entry = entry.map_err(|e| format!("Could not read {}: {}", dir.display(), e))?;
         let file_name = entry.file_name();
-        let Some(name) = file_name.to_str().filter(|n| validate_name(n).is_ok()) else {
+        let Some(name) = file_name
+            .to_str()
+            .filter(|n| validate_remote_name(n).is_ok())
+        else {
             plan.skip_name(rel, &file_name, "on the server");
             continue;
         };
@@ -1062,7 +1065,7 @@ fn run_upload(
 ) -> Result<String, Stop> {
     let source = Path::new(&input.source);
     let name = local_entry_name(source)?;
-    validate_name(name)?;
+    validate_remote_name(name)?;
     let mut target = join_remote(&input.target_dir, name);
     let is_dir = readable_local(source)?;
 

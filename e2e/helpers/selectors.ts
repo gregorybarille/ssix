@@ -485,6 +485,7 @@ export const sel = {
   filesUp: (side: "local" | "remote") => `[data-testid="files-up-${side}"]`,
   /** Under the pane's title: where its files are (`user@host:port` for the server). */
   filesSubtitle: (side: "local" | "remote") => `[data-testid="files-subtitle-${side}"]`,
+  filesList: (side: "local" | "remote") => `[data-testid="files-list-${side}"]`,
   filesRefresh: (side: "local" | "remote") => `[data-testid="files-refresh-${side}"]`,
   /** The rectangle a drag over the rows draws; hidden when none is being dragged. */
   filesBand: (side: "local" | "remote") => `[data-testid="files-band-${side}"]`,

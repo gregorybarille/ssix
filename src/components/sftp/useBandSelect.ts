@@ -40,13 +40,20 @@ export function useBandSelect(
         return { x: x - left + list.scrollLeft, y: y - top + list.scrollTop };
       };
       const from = inList(event.clientX, event.clientY);
+      // What the list holds, measured before the rectangle shows: the rectangle stops
+      // there, or it would make the list longer and wider, and the list follow it.
+      const extent = { x: list.clientWidth + list.scrollLeft, y: list.scrollHeight };
       let pointer = { x: event.clientX, y: event.clientY };
       let drawn = false;
       let picked = "";
       const allowSelection = preventSelection();
 
       const draw = () => {
-        const to = inList(pointer.x, pointer.y);
+        const at = inList(pointer.x, pointer.y);
+        const to = {
+          x: Math.min(Math.max(at.x, 0), extent.x),
+          y: Math.min(Math.max(at.y, 0), extent.y),
+        };
         const top = Math.min(from.y, to.y);
         const bottom = Math.max(from.y, to.y);
         Object.assign(band.style, {

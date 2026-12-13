@@ -9,7 +9,7 @@ use super::transfer::CALL_TIMEOUT_MS;
 use super::{
     call_error, check_remote_path, is_local_root, is_not_found, join_remote, open_channel,
     path_string, permission_bits, refuse_forward, remote_name, remote_parent, transport_failed,
-    validate_name, FileEntry, FileKind, FileListing, MAX_DEPTH, SESSION_LOST,
+    validate_name, validate_remote_name, FileEntry, FileKind, FileListing, MAX_DEPTH, SESSION_LOST,
 };
 use crate::commands::blocking;
 use crate::commands::ssh::{connect_session, find_connection};
@@ -667,7 +667,7 @@ fn remote_exists(sftp: &Sftp, path: &str) -> Result<bool, String> {
 
 fn mkdir_remote(sftp: &Sftp, dir: &str, name: &str) -> Result<String, String> {
     check_remote_path(dir)?;
-    validate_name(name)?;
+    validate_remote_name(name)?;
     let path = join_remote(dir, name);
     if remote_exists(sftp, &path)? {
         return Err(format!("{} already exists", name));
@@ -679,7 +679,7 @@ fn mkdir_remote(sftp: &Sftp, dir: &str, name: &str) -> Result<String, String> {
 
 fn new_file_remote(sftp: &Sftp, dir: &str, name: &str) -> Result<String, String> {
     check_remote_path(dir)?;
-    validate_name(name)?;
+    validate_remote_name(name)?;
     let path = join_remote(dir, name);
     if remote_exists(sftp, &path)? {
         return Err(format!("{} already exists", name));
@@ -697,10 +697,19 @@ fn new_file_remote(sftp: &Sftp, dir: &str, name: &str) -> Result<String, String>
 
 fn rename_remote(sftp: &Sftp, path: &str, new_name: &str) -> Result<String, String> {
     check_remote_path(path)?;
-    validate_name(new_name)?;
+    validate_remote_name(new_name)?;
     let dir = remote_parent(path).ok_or_else(|| "The root cannot be renamed".to_string())?;
     let target = join_remote(&dir, new_name);
-    if remote_exists(sftp, &target)? {
+    if remote_exists(sftp, &target)?
+        && !is_the_source(remote_entry_name(path)?, new_name, || {
+            let entries =
+                read_remote_dir(sftp, &dir).map_err(|e| call_error("Could not read", &dir, &e))?;
+            Ok(entries
+                .into_iter()
+                .map(|(entry, _)| entry.to_string_lossy().into_owned())
+                .collect())
+        })?
+    {
         return Err(format!("{} already exists", new_name));
     }
     sftp.rename(Path::new(path), Path::new(&target), None)
@@ -967,6 +976,26 @@ fn validate_local_name(name: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Whether a rename's target, found to exist, is only its source under another
+/// case: a change of case alone on a system that folds case, which is left to
+/// that system. It is when the names differ by case alone and the folder's
+/// names (`listed`) hold no other entry that matches the new name in any case:
+/// in a folder that keeps case, or one whose system folds a character Rust does
+/// not (the Kelvin sign and `K`), that other entry is never replaced.
+fn is_the_source(
+    old_name: &str,
+    new_name: &str,
+    listed: impl FnOnce() -> Result<Vec<String>, String>,
+) -> Result<bool, String> {
+    let folded = new_name.to_lowercase();
+    if old_name == new_name || old_name.to_lowercase() != folded {
+        return Ok(false);
+    }
+    Ok(!listed()?
+        .iter()
+        .any(|entry| entry != old_name && entry.to_lowercase() == folded))
+}
+
 /// Whether `a` and `b` are one directory entry, which a case-only rename on
 /// a case-insensitive disk looks like: that target "exists" but is the source.
 fn same_entry(a: &Path, b: &Path) -> bool {
@@ -987,6 +1016,35 @@ fn same_entry(a: &Path, b: &Path) -> bool {
     }
 }
 
+/// Whether a rename's existing target is its source. On Windows there is no
+/// file identity in stable Rust, and comparing paths would say yes for two
+/// files of a folder that keeps case (as WSL's do) and no for `é` and `É`: the
+/// folder's listing says which spelling is there.
+fn renames_itself(source: &Path, target: &Path) -> Result<bool, String> {
+    #[cfg(unix)]
+    {
+        Ok(same_entry(source, target))
+    }
+    #[cfg(not(unix))]
+    {
+        let (Some(old_name), Some(new_name), Some(dir)) = (
+            source.file_name().and_then(|n| n.to_str()),
+            target.file_name().and_then(|n| n.to_str()),
+            target.parent(),
+        ) else {
+            return Ok(false);
+        };
+        is_the_source(old_name, new_name, || {
+            let entries = fs::read_dir(dir)
+                .map_err(|e| format!("Could not read {}: {}", dir.display(), e))?;
+            Ok(entries
+                .filter_map(|entry| entry.ok())
+                .map(|entry| entry.file_name().to_string_lossy().into_owned())
+                .collect())
+        })
+    }
+}
+
 fn rename_local(path: &str, new_name: &str) -> Result<String, String> {
     check_local_path(path)?;
     validate_local_name(new_name)?;
@@ -995,7 +1053,7 @@ fn rename_local(path: &str, new_name: &str) -> Result<String, String> {
         .parent()
         .ok_or_else(|| "The root cannot be renamed".to_string())?;
     let target = dir.join(new_name);
-    if fs::symlink_metadata(&target).is_ok() && !same_entry(source, &target) {
+    if fs::symlink_metadata(&target).is_ok() && !renames_itself(source, &target)? {
         return Err(format!("{} already exists", new_name));
     }
     fs::rename(source, &target).map_err(|e| format!("Could not rename {}: {}", path, e))?;
@@ -1375,6 +1433,54 @@ mod tests {
         let renamed = rename_local(&tmp.path("a.txt"), "c.txt").unwrap();
         assert_eq!(renamed, tmp.path("c.txt"));
         assert_eq!(fs::read_to_string(tmp.0.join("c.txt")).unwrap(), "a");
+    }
+
+    #[test]
+    fn only_a_change_of_case_alone_with_no_other_match_is_the_source() {
+        let listed = |names: &[&str]| {
+            let names: Vec<String> = names.iter().map(|n| n.to_string()).collect();
+            move || Ok(names)
+        };
+        // A system that folds case: only the source is listed.
+        assert!(is_the_source("readme.txt", "README.txt", listed(&["readme.txt", "b"])).unwrap());
+        assert!(is_the_source("école.txt", "École.txt", listed(&["école.txt"])).unwrap());
+        // A folder that keeps case holds both: the other one is never replaced.
+        assert!(!is_the_source("readme", "README", listed(&["readme", "README"])).unwrap());
+        // Another spelling a folding system matches: Kelvin sign to `k`, with `K.txt` there.
+        assert!(
+            !is_the_source("\u{212A}.txt", "k.txt", listed(&["\u{212A}.txt", "K.txt"])).unwrap()
+        );
+        // Another name, which a folding system matched to another file.
+        assert!(!is_the_source("a.txt", "B.txt", listed(&["a.txt", "b.txt"])).unwrap());
+        assert!(!is_the_source("a.txt", "a.txt", listed(&["a.txt"])).unwrap());
+        // The listing is read only for a change of case.
+        assert!(!is_the_source("a", "b", || panic!("listed")).unwrap());
+        assert!(is_the_source("a", "A", || Err("gone".to_string())).is_err());
+    }
+
+    /// Windows folds case on NTFS: a change of case is allowed, another file is not replaced.
+    #[cfg(windows)]
+    #[test]
+    fn a_change_of_case_renames_on_a_disk_that_folds_case() {
+        let tmp = TempDir::new("case");
+        fs::write(tmp.0.join("readme.txt"), "a").unwrap();
+        fs::write(tmp.0.join("école.txt"), "e").unwrap();
+        fs::write(tmp.0.join("b.txt"), "b").unwrap();
+        assert_eq!(
+            rename_local(&tmp.path("readme.txt"), "README.txt").unwrap(),
+            tmp.path("README.txt")
+        );
+        rename_local(&tmp.path("école.txt"), "École.txt").unwrap();
+        let names: Vec<_> = fs::read_dir(&tmp.0)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        assert!(names.contains(&"README.txt".to_string()), "{:?}", names);
+        assert!(names.contains(&"École.txt".to_string()), "{:?}", names);
+        assert!(rename_local(&tmp.path("README.txt"), "B.txt")
+            .unwrap_err()
+            .contains("already exists"));
+        assert_eq!(fs::read_to_string(tmp.0.join("b.txt")).unwrap(), "b");
     }
 
     #[test]

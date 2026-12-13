@@ -1,8 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Terminal as XTerm } from "@xterm/xterm";
+import { broadcastInput } from "@/components/terminal/broadcastInput";
 import { endedShell, shellEnded } from "@/components/terminal/endedShell";
 import type { TerminalExtensionContext } from "@/components/terminal/extensions";
+import { registerTerminal, unregisterTerminal } from "@/lib/terminalRegistry";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import type { AppSettings, Connection } from "@/types";
+
+vi.mock("@/lib/tauri", () => ({ invoke: vi.fn(async () => undefined) }));
 
 const connection = { id: "c1", name: "prod" } as Connection;
 const real = useTerminalsStore.getState();
@@ -78,6 +83,40 @@ describe("a shell that ended", () => {
 
     expect(key({ key: "R" })).toBe(false);
     expect(connect).toHaveBeenCalledWith(connection, { replaceSessionId: "s1" });
+  });
+
+  it("forgets what was typed in a shell whose connection dropped: the next shell is a new login", () => {
+    key({ key: "x" });
+    const reconnecting = { sessionId: "s1", connectionName: "prod", connection, reconnect: { phase: "waiting" } };
+    useTerminalsStore.setState({ tabs: [{ id: "t1", panes: [reconnecting as never] }] });
+    // Keys pressed while it reconnects reach no shell either.
+    key({ key: "y" });
+    useTerminalsStore.setState({
+      tabs: [{ id: "t1", panes: [{ sessionId: "s1", connectionName: "prod", connection }] }],
+    });
+    // Its login command fails: the error stays on screen.
+    shellEnded(ctx(true), 1);
+    expect(closePane).not.toHaveBeenCalled();
+    expect(pane().ended).toBe(true);
+  });
+
+  it("counts what broadcast typed into another pane as typed there", () => {
+    const other = { sessionId: "s2", connectionName: "web", connection };
+    useTerminalsStore.setState({
+      tabs: [{ id: "t1", broadcast: 1, panes: [{ sessionId: "s1", connectionName: "prod", connection }, other] }],
+    });
+    const releaseOther = endedShell.onCreate?.({ ...ctx(true), sessionId: "s2" });
+    registerTerminal("s2", {} as XTerm);
+    try {
+      key({ key: "e" });
+      broadcastInput.onData?.(ctx(true), "exit\r");
+      // The last command on s2 had failed, so its shell exits with that status.
+      shellEnded({ ...ctx(true), sessionId: "s2" }, 1);
+      expect(closePane).toHaveBeenCalledWith("s2");
+    } finally {
+      unregisterTerminal("s2");
+      releaseOther?.();
+    }
   });
 
   it("leaves the keys of a live shell alone", () => {
