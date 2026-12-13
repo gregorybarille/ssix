@@ -154,13 +154,16 @@ as above, when:
 
 - the shell was **killed** by a signal, or the server hung up without saying how
   the shell ended;
-- the shell exited with an error **before any key was pressed** in the terminal.
-  That is a login command that failed, or an account with no shell, and closing
-  the pane would take the message with it. Once a key was pressed the status no
-  longer matters: `exit` after a command that failed carries that command's
-  status, and the pane closes all the same.
+- the shell exited with an error **before any key was pressed** in it. That is a
+  login command that failed, or an account with no shell, and closing the pane
+  would take the message with it. Once a key was pressed the status no longer
+  matters: `exit` after a command that failed carries that command's status, and
+  the pane closes all the same. Text that broadcast input typed into the pane
+  counts as pressed there; keys pressed while it was reconnecting do not, and a
+  shell that came back after a drop starts with no key pressed.
 
-The last pane of a tab takes the tab with it. A server that sends no exit status
+The last pane of a tab takes the tab with it. With the last tab gone, the app goes
+to Connections if Terminals was on screen, and stays where it is otherwise. A server that sends no exit status
 at all counts as a clean exit.
 
 Each attempt reads the connection and its credentials again, so a password or

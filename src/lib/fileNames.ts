@@ -11,12 +11,16 @@ type Side = "local" | "remote";
 
 /**
  * The name typed, as typed: spaces at its ends are part of it. The same checks
- * as the backend's `validate_name`, plus no blank name, and on this computer
+ * as the backend's `validate_name` (`validate_remote_name` for the server), plus no blank name, and on this computer
  * under Windows `is_safe_windows_name`.
  */
 export function requireName(name: string, side: Side): string {
   if (!name.trim()) throw new Error("Name is required");
   if (name === "." || name === "..") throw new Error(`"${name}" is not a valid name`);
+  // validate_remote_name: a Windows server reads `\` as a separator, so `..\x` would climb out.
+  if (side === "remote" && name.split("\\").some((part) => part === "." || part === "..")) {
+    throw new Error(`"${name}" is not a valid name`);
+  }
   if (new TextEncoder().encode(name).length > 255) {
     throw new Error("A name must be 255 bytes or shorter");
   }

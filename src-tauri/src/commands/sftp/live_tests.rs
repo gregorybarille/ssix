@@ -253,6 +253,16 @@ fn live_sftp_browses_and_changes_files() {
         assert_eq!(renamed, dir.child("b.txt"));
         let err = block_on(sftp_rename(sid(), dir.child("b.txt"), "sub".to_string())).unwrap_err();
         assert!(err.contains("already exists"), "{}", err);
+        // A change of case onto another file, which a server that keeps case lists: refused.
+        sh(id, &format!("printf other > {}", dir.child("B.txt")));
+        let err =
+            block_on(sftp_rename(sid(), dir.child("b.txt"), "B.txt".to_string())).unwrap_err();
+        assert!(err.contains("already exists"), "{}", err);
+        sh(id, &format!("rm {}", dir.child("B.txt")));
+        // With nothing there, a change of case renames.
+        let renamed =
+            block_on(sftp_rename(sid(), dir.child("b.txt"), "B.txt".to_string())).unwrap();
+        block_on(sftp_rename(sid(), renamed, "b.txt".to_string())).unwrap();
 
         block_on(sftp_chmod(sid(), dir.child("b.txt"), 0o640)).unwrap();
         let listing = block_on(sftp_list(sid(), dir.path.clone())).unwrap();

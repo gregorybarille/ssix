@@ -74,6 +74,16 @@ every commit since the release before it.
   folder.
 - **Files: renaming a row or changing its mode moved the rows under it.** The
   field was higher than the row.
+- **Files: a name with `.` or `..` between backslashes is refused on the
+  server.** A file named `..\x`, which Linux and macOS allow, could land outside
+  the folder it was uploaded to on a Windows server. Such a file is now refused
+  when uploaded, and skipped with a note inside a folder upload.
+- **Files: a change of case alone renames on a Windows server.** Renaming
+  `readme.txt` to `README.txt` there was refused as "already exists".
+- **Files, on Windows: a change of case alone is judged by the folder's listing.**
+  In a folder that keeps case (a WSL folder, say), renaming `readme` to `README`
+  replaced the other `README` without a question; and `école.txt` could not be
+  renamed `École.txt`.
 
 ## [2.0.0] - 2026-12-09
 

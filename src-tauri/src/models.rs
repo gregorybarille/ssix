@@ -1452,9 +1452,6 @@ mod tests {
         assert_eq!(data.schema_version, CURRENT_SCHEMA_VERSION);
     }
 
-    /// A stored key an older build does not know is dropped when that build
-    /// saves, unless the version tells it to open the file read-only. A new
-    /// key fails here until the version is raised with it.
     #[test]
     fn a_file_from_before_schema_4_keeps_its_hidden_files_choice_for_the_server_pane() {
         let mut old: AppData = serde_json::from_str(
@@ -1474,6 +1471,9 @@ mod tests {
         assert!(!old.settings.files_show_hidden);
     }
 
+    /// A stored key an older build does not know is dropped when that build
+    /// saves, unless the version tells it to open the file read-only. A new
+    /// key fails here until the version is raised with it.
     #[test]
     fn a_new_stored_settings_key_comes_with_a_schema_version() {
         let all = AppSettings {

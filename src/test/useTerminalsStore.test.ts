@@ -237,6 +237,24 @@ describe("a shell that lost its connection", () => {
     expect(useTerminalsStore.getState().tabs).toHaveLength(0);
     expect(invokeMock).toHaveBeenCalledWith("ssh_disconnect", { sessionId: "session-1" });
   });
+
+  it("leaves Terminals for Connections with its last tab, and leaves any other view alone", async () => {
+    const { useViewStore } = await import("@/store/useViewStore");
+    for (const close of ["pane", "tab"] as const) {
+      // A shell that closes its pane by itself while the user is in Files.
+      await connectLive();
+      useViewStore.setState({ view: "files" });
+      if (close === "pane") await useTerminalsStore.getState().closePane("session-1");
+      else await useTerminalsStore.getState().closeTab(useTerminalsStore.getState().tabs[0].id);
+      expect(useTerminalsStore.getState().tabs).toHaveLength(0);
+      expect(useViewStore.getState().view).toBe("files");
+    }
+
+    await connectLive();
+    useViewStore.setState({ view: "terminals" });
+    await useTerminalsStore.getState().closePane("session-1");
+    expect(useViewStore.getState().view).toBe("connections");
+  });
 });
 
 describe("a first connection", () => {

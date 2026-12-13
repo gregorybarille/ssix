@@ -681,10 +681,37 @@ describe("Files view (SFTP)", () => {
       timeoutMsg: "The rectangle did not pick the two rows it covers",
     });
     expect(await selected("band-3.txt")).toBe(false);
-    // Let go: the rectangle goes, and the selection stays (the release is not a click on a row).
+    // Taken below and right of the list, past three short rows: the rectangle stops at
+    // the list's edges, so the list has nothing more to scroll, either way.
+    // The list reaches almost to the window's bottom: the pointer goes as far as the window lets it.
+    const edge = await browser.execute((s: string) => {
+      const box = document.querySelector<HTMLElement>(s)!.getBoundingClientRect();
+      return { right: box.right, bottom: box.bottom, window: window.innerHeight };
+    }, sel.filesList("local"));
+    for (const step of [1, 2, 3, 4]) {
+      await browser
+        .action("pointer", { parameters: { pointerType: "mouse" } })
+        .move({
+          x: Math.round(edge.right + 10 * step),
+          y: Math.round(Math.min(edge.bottom + 4 * step, edge.window - 2)),
+          duration: 50,
+        })
+        .perform(true);
+    }
+    const scrolled = await browser.execute((s: string) => {
+      const list = document.querySelector<HTMLElement>(s)!;
+      return { top: list.scrollTop, wider: list.scrollWidth > list.clientWidth };
+    }, sel.filesList("local"));
+    const third = await selected("band-3.txt");
+    const shown = await (await browser.$(sel.filesBand("local"))).isDisplayed();
+    // Let go first, so a failure here leaves no button held for the tests after it.
     await browser.action("pointer", { parameters: { pointerType: "mouse" } }).up({ button: 0 }).perform();
+    expect(scrolled).toEqual({ top: 0, wider: false });
+    expect(third).toBe(true);
+    expect(shown).toBe(true);
+    // Let go: the rectangle goes, and the selection stays (the release is not a click on a row).
     expect(await (await browser.$(sel.filesBand("local"))).isDisplayed()).toBe(false);
-    expect(await textContentOf(await browser.$(sel.filesFooter("local")))).toContain("2 selected");
+    expect(await textContentOf(await browser.$(sel.filesFooter("local")))).toContain("3 selected");
     await goTo("local", uploads);
     rmSync(dir, { recursive: true });
   });

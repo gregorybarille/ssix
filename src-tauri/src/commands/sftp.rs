@@ -159,6 +159,17 @@ pub(crate) fn validate_name(name: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// [`validate_name`] for a name written to a server, which may run Windows and
+/// read `\` as a separator: `..\x` would climb out of the folder. A name read
+/// from a server is not held to it, so a Linux server's `..\x` stays visible.
+pub(crate) fn validate_remote_name(name: &str) -> Result<(), String> {
+    validate_name(name)?;
+    if name.split('\\').any(|part| part == "." || part == "..") {
+        return Err(format!("\"{}\" is not a valid name", name));
+    }
+    Ok(())
+}
+
 /// What Windows cannot store or would read as something else: a name with
 /// `\` or `:` would land outside its folder or in an alternate stream.
 fn is_safe_windows_name(name: &str) -> bool {
@@ -298,9 +309,20 @@ mod tests {
             "ünï",
             "..three",
             "a\\b",
+            "a\\..b",
             &"n".repeat(255),
         ] {
             assert!(validate_name(ok).is_ok(), "{}", ok);
+            assert!(validate_remote_name(ok).is_ok(), "{}", ok);
+        }
+        // Only a name written to a server, which may be Windows, is held to `\`.
+        for windows_climb in ["..\\up", "a\\..\\..\\b", "a\\."] {
+            assert!(validate_name(windows_climb).is_ok(), "{:?}", windows_climb);
+            assert!(
+                validate_remote_name(windows_climb).is_err(),
+                "{:?}",
+                windows_climb
+            );
         }
         for bad in [
             "",
@@ -314,6 +336,7 @@ mod tests {
             &"n".repeat(256),
         ] {
             assert!(validate_name(bad).is_err(), "{:?}", bad);
+            assert!(validate_remote_name(bad).is_err(), "{:?}", bad);
         }
     }
 

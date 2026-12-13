@@ -402,9 +402,15 @@ function PathField({ side, title, path, error, disabled, onGo, foldersIn }: Path
       disabled={disabled}
       className="h-7 min-w-0 flex-1 font-mono text-xs"
       aria-label={`Folder on ${title}`}
+      // Listed again once the field is come back to: a folder made meanwhile, or another server.
+      onBlur={() => (listed.current = null)}
       onChange={(e) => {
         const text = e.target.value;
-        const grew = text.length > typedText.current.length && e.target.selectionStart === text.length;
+        // A delete is never completed, even one that leaves more than was typed: the
+        // Backspace after a completion kept with End or Right.
+        const deleted = (e.nativeEvent as InputEvent).inputType?.startsWith("delete");
+        const grew =
+          !deleted && text.length > typedText.current.length && e.target.selectionStart === text.length;
         // A completion not drawn yet is for a text that is gone: selecting its part
         // now would select what was just typed, for the next key to replace.
         completed.current = null;

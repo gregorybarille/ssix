@@ -1,6 +1,7 @@
 import { preparePaste } from "@/lib/snippets";
 import { acceptsBracketedPaste, isLiveShell, writeToSession } from "@/lib/terminalRegistry";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
+import { noteTyped } from "./endedShell";
 import type { TerminalExtension } from "./extensions";
 
 /**
@@ -63,7 +64,8 @@ export const broadcastInput: TerminalExtension = {
       if (pane === source || !isLiveShell(pane)) continue;
       const text = paste ? pasteFor(pane.sessionId, data, paste[1]) : data;
       if (text === null) skipped.push(pane.connectionName);
-      else writeToSession(pane.sessionId, text);
+      // Typed into that shell too, as far as closing it on exit goes.
+      else if (writeToSession(pane.sessionId, text)) noteTyped(pane.sessionId);
     }
     if (paste) useTerminalsStore.getState().noteBroadcastSkipped(tab.id, skipped);
     return data;

@@ -1219,6 +1219,22 @@ describe("changing files", () => {
     await waitFor(() => expect(calls("sftp_rename")).toHaveLength(1));
   });
 
+  it("keeps a dialog opened while a slow New folder was being made", async () => {
+    let made: () => void = () => {};
+    answer({ sftp_mkdir: () => new Promise<void>((resolve) => (made = resolve)) });
+    await show();
+    fireEvent.click(screen.getByTestId("files-mkdir-remote"));
+    fireEvent.change(await screen.findByTestId("files-name-input"), { target: { value: "new" } });
+    fireEvent.click(screen.getByTestId("files-name-submit"));
+    await waitFor(() => expect(calls("sftp_mkdir")).toHaveLength(1));
+    fireEvent.click(screen.getByTestId("files-mkfile-remote"));
+    await waitFor(() => expect(screen.getByTestId("files-name-dialog")).toHaveTextContent("New file"));
+
+    await act(async () => made());
+    await act(async () => {});
+    expect(screen.getByTestId("files-name-dialog")).toHaveTextContent("New file");
+  });
+
   it("creates a folder where the dialog was opened, even after the pane moved on", async () => {
     await show();
     fireEvent.click(screen.getByTestId("files-mkdir-remote"));
@@ -1972,7 +1988,7 @@ describe("a rectangle dragged over the rows", () => {
   withPointerCoordinates();
 
   // jsdom lays nothing out: rows 24 px high, one under the other, in the order shown,
-  // in a list 400 by 300 at the window's corner.
+  // in a list 400 by 300 at the window's corner, as if it held 1000 px of rows.
   beforeEach(() => {
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 400, 300));
     document.elementFromPoint = vi.fn(() => null);
@@ -1981,6 +1997,7 @@ describe("a rectangle dragged over the rows", () => {
     });
     vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(24);
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(400);
+    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(1000);
   });
 
   const band = () => screen.getByTestId("files-band-local");
@@ -2041,6 +2058,21 @@ describe("a rectangle dragged over the rows", () => {
     expect(band().style.height).toBe("330px");
     expect(picked()).toHaveLength(4);
     fireEvent.pointerUp(window, { clientX: 350, clientY: 320 });
+  });
+
+  it("stops at the edges of what the list holds, which a browser would otherwise grow to follow it", async () => {
+    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(300);
+    await show({ connect: false });
+    press(row("local", "docs"), 10);
+    fireEvent.pointerMove(window, { clientX: 600, clientY: 360, buttons: 1 });
+    // From 10 to the list's bottom, 300 (360 past the edge, plus the 60 it scrolled), and
+    // from 350 to its right edge.
+    expect(band().style.height).toBe("290px");
+    expect(band().style.width).toBe("50px");
+    fireEvent.pointerMove(window, { clientX: -50, clientY: -40, buttons: 1 });
+    expect(band().style.top).toBe("0px");
+    expect(band().style.left).toBe("0px");
+    fireEvent.pointerUp(window, { clientX: -50, clientY: -40 });
   });
 
   it("leaves a press on a name to drag the file, and one on the scrollbar to scroll", async () => {
@@ -2108,6 +2140,34 @@ describe("a path being typed", () => {
     type("/work/docs/");
     expect(field().value).toBe("/work/docs/");
     expect([field().selectionStart, field().selectionEnd]).toEqual([11, 11]);
+  });
+
+  it("deletes on the first Backspace after a completion was kept", async () => {
+    answer({ sftp_list: (input) => listing(input.path as string, /^\/work\/?$/.test(input.path as string) ? LOCAL : []) });
+    await show({ connect: false });
+    act(() => field().focus());
+    type("/work/d");
+    await waitFor(() => expect(field().value).toBe("/work/docs/"));
+    // End keeps it, which changes nothing; Backspace then removes the slash.
+    fireEvent.input(field(), { target: { value: "/work/docs" }, inputType: "deleteContentBackward" });
+    await act(async () => {});
+    expect(field().value).toBe("/work/docs");
+  });
+
+  it("lists a folder again once the field is come back to", async () => {
+    let names = LOCAL;
+    answer({ sftp_list: (input) => listing(input.path as string, /^\/work\/?$/.test(input.path as string) ? names : []) });
+    await show({ connect: false });
+    act(() => field().focus());
+    type("/work/d");
+    await waitFor(() => expect(field().value).toBe("/work/docs/"));
+    // A folder made meanwhile, or the same path on another server.
+    names = [...LOCAL, entry("/work", "data", { kind: "dir", size: null, mode: 0o755 })];
+    act(() => field().blur());
+    act(() => field().focus());
+    type("/work/");
+    type("/work/da");
+    await waitFor(() => expect(field().value).toBe("/work/data/"));
   });
 
   it("is left as typed when no folder starts that way, or the folder cannot be listed", async () => {

@@ -25,3 +25,21 @@ describe("requireName on this computer under Windows", () => {
     expect(requireName("CON", "remote")).toBe("CON");
   });
 });
+
+describe("requireName on any system", () => {
+  afterEach(() => vi.restoreAllMocks());
+  // A Windows server reads `\` as a separator, as the backend's validate_name knows.
+  it.each(["..", "..\\up", "a\\..\\..\\b", "a\\."])("refuses %j, which would climb out of its folder", (name) => {
+    expect(() => requireName(name, "remote")).toThrow("is not a valid name");
+  });
+
+  it.each(["a\\b", "a\\..b", "..three"])("takes %j", (name) => {
+    expect(requireName(name, "remote")).toBe(name);
+  });
+
+  it("leaves `\\` alone on this Mac, which stores it as a plain character", () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 15_0)");
+    expect(requireName("..\\up", "local")).toBe("..\\up");
+    expect(() => requireName("..", "local")).toThrow("is not a valid name");
+  });
+});

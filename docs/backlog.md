@@ -86,6 +86,10 @@ Notes left by the audit of 2026-12-07:
 - A forward carrying under 1 byte a second sends no traffic update, so its totals lag by those bytes until the next one. `forwards.rs` `TrafficMeter::sample`.
 - After Cancel on a script run with hosts still waiting for their turn, each of them is still asked of the backend (which answers "cancelled" at once), 32 at a time. `useScriptsStore.ts` `runScript`.
 
+Notes left by the review of 2026-12-13 (not reproduced):
+
+- A proxy command whose server stops reading (frozen, not closed) can outlive its session: the thread that ends it is blocked writing to the command's stdin, so it never sees the socket close. The command and its three threads stay until the command exits or the app quits (`stop_all`). Killing the command from the stdout thread, or from a watcher, when the session's side closes would end it; on Windows the blocked write has no portable way out. `proxy.rs` `pump`.
+
 ## Storage, import, sync and backups
 
 41. `update_credential`: a crash between the secrets write and the `data.json` write leaves new secrets under the old row. Not reproduced: it needs a crash failpoint. A fix would write old and new secrets together first, save `data.json`, then drop the old ones.

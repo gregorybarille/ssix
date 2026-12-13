@@ -1,11 +1,19 @@
+import { isLiveShell } from "@/lib/terminalRegistry";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import type { TerminalExtension, TerminalExtensionContext } from "./extensions";
 
 /**
- * Sessions a key was pressed in. A shell that exits with an error before any
- * key is a login command that failed: its pane stays, so the error can be read.
+ * Sessions whose current shell was typed in, here or by broadcast from another
+ * pane. A shell that exits with an error before any key is a login command that
+ * failed: its pane stays, so the error can be read. A reconnect starts a new shell
+ * under the same id, so a dropped connection forgets what was typed in the old one.
  */
 const typedIn = new Set<string>();
+
+/** Text reached this session's shell from what the user typed. */
+export function noteTyped(sessionId: string): void {
+  typedIn.add(sessionId);
+}
 
 const paneOf = (sessionId: string) =>
   useTerminalsStore
@@ -30,11 +38,21 @@ export function shellEnded({ sessionId, settings }: TerminalExtensionContext, ex
 /** In the pane of a shell that ended, R opens a new one and nothing else is sent anywhere. */
 export const endedShell: TerminalExtension = {
   id: "ended-shell",
-  onCreate: ({ sessionId }) => () => void typedIn.delete(sessionId),
+  onCreate({ sessionId }) {
+    const dropped = useTerminalsStore.subscribe((state) => {
+      const pane = state.tabs.flatMap((t) => t.panes).find((p) => p.sessionId === sessionId);
+      if (pane?.reconnect) typedIn.delete(sessionId);
+    });
+    return () => {
+      dropped();
+      typedIn.delete(sessionId);
+    };
+  },
   onKey({ sessionId }, event) {
     const pane = paneOf(sessionId);
     if (!pane?.ended) {
-      typedIn.add(sessionId);
+      // Keys pressed while reconnecting or at a login prompt reach no shell.
+      if (pane && isLiveShell(pane)) typedIn.add(sessionId);
       return;
     }
     if (event.key.toLowerCase() !== "r" || event.ctrlKey || event.metaKey || event.altKey) return;
