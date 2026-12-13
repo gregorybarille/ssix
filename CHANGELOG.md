@@ -6,6 +6,8 @@ every commit since the release before it.
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-13
+
 ### Added
 
 - **Dialogs: the Left and Right arrow keys move between the buttons** of a
@@ -707,7 +709,8 @@ including over an installed beta.
 Pre-releases `v1.0.0-beta.4` to `v1.0.0-beta.18`. See
 [GitHub Releases](https://github.com/gregorybarille/ssix/releases).
 
-[Unreleased]: https://github.com/gregorybarille/ssix/compare/v2.0.0...main
+[Unreleased]: https://github.com/gregorybarille/ssix/compare/v2.1.0...main
+[2.1.0]: https://github.com/gregorybarille/ssix/releases/tag/v2.1.0
 [2.0.0]: https://github.com/gregorybarille/ssix/releases/tag/v2.0.0
 [1.1.0]: https://github.com/gregorybarille/ssix/releases/tag/v1.1.0
 [1.0.6]: https://github.com/gregorybarille/ssix/releases/tag/v1.0.6
