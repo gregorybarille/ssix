@@ -94,6 +94,26 @@ export function SessionSection({
         <div className="flex items-start justify-between gap-4">
           <div className="space-y-1">
             <FieldLabel
+              htmlFor="close-on-exit"
+              className="cursor-pointer"
+              helpId="close-on-exit-description"
+              help="On: after exit, the pane closes by itself. A shell that was killed, or that failed before anything was typed, keeps its pane. Off: the pane always stays, and R opens a new shell in it."
+            >
+              Close a terminal when its shell exits
+            </FieldLabel>
+          </div>
+          <Switch
+            id="close-on-exit"
+            checked={form.close_on_exit}
+            onCheckedChange={(v) => applySettings({ close_on_exit: v })}
+            aria-describedby="close-on-exit-description"
+            data-testid="settings-close-on-exit"
+          />
+        </div>
+
+        <div className="flex items-start justify-between gap-4">
+          <div className="space-y-1">
+            <FieldLabel
               htmlFor="session-log-enabled"
               className="cursor-pointer"
               helpId="session-log-enabled-help"

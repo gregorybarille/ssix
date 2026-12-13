@@ -170,6 +170,10 @@ async function typeIn(id: string, text: string): Promise<void> {
 
 const findShortcut = () => browser.keys(["Control", "Shift", "f"]);
 
+/** A tab's cross shows on hover only, so it is clicked from inside the page, as `closeAllTabs` does. */
+const clickTabClose = () =>
+  browser.execute((target: string) => document.querySelector<HTMLElement>(target)?.click(), sel.terminalTabCloseAny);
+
 async function expectGone(selector: string): Promise<void> {
   await browser.pause(SETTLE_MS);
   expect(await (await browser.$(selector)).isExisting()).toBe(false);
@@ -497,9 +501,9 @@ describe("Terminal UX", () => {
       );
     }
 
-    /** End the shell in `second`, and answer the question that follows. */
+    /** Close the pane of `second` by its cross, and answer the question about its live shell. */
     async function closePane(second: string): Promise<void> {
-      await typeIn(second, "exit\n");
+      await click(sel.terminalPaneClose(second));
       await clickDialogFooterButton(sel.confirmClosePaneConfirm);
       await browser.waitUntil(async () => (await sessionIds()).length === 1, {
         timeout: 10_000,
@@ -720,20 +724,66 @@ describe("Terminal UX", () => {
       await waitForText(id, "AFTER-DROP-42");
     });
 
-    it("asks about a shell that ended only once its terminal is back", async () => {
+    it("offers Reconnect and Close in the pane of a shell that ended, and asks nothing", async () => {
       await createConnectionA("conn-20-ended");
       const id = await openShell("conn-20-ended");
-      await typeIn(id, "exec sh -c 'sleep 10'\n");
-      await navigateTo("connections");
-
+      await typeIn(id, "echo OLD-$((40+2)); exit\n");
       await waitForText(id, CLOSED);
+      const bar = await browser.$(sel.endedTerminal);
+      await bar.waitForExist({ timeout: 10_000 });
+      expect(await textContentOf(bar)).toContain("Connection to conn-20-ended closed");
       await expectGone(sel.confirmClosePane);
 
-      await click(sel.navTerminals);
-      await (await browser.$(sel.confirmClosePane)).waitForExist({ timeout: 10_000 });
+      // Reconnect: a new shell in the same pane.
+      await click(sel.failedTerminalRetry);
+      await browser.waitUntil(
+        async () => {
+          const ids = await sessionIds();
+          return ids.length === 1 && ids[0] !== id && !ids[0].startsWith("failed-");
+        },
+        { timeout: 30_000, timeoutMsg: "The pane never got a new shell" },
+      );
+      const [again] = await sessionIds();
+      await waitForText(again, PROMPT_A);
+      await expectGone(sel.endedTerminal);
+      await typeIn(again, "echo NEW-$((40+2))\n");
+      await waitForText(again, "NEW-42");
+
+      // Close: at once, as nothing is left to end.
+      await typeIn(again, "exit\n");
+      await (await browser.$(sel.endedTerminal)).waitForExist({ timeout: 15_000 });
+      await click(sel.failedTerminalDismiss);
+      await browser.waitUntil(async () => (await sessionIds()).length === 0, {
+        timeout: 10_000,
+        timeoutMsg: "The pane did not close",
+      });
+      await expectGone(sel.confirmClosePane);
     });
 
-    it("asks about each shell of a split that ended off screen, one after the other", async () => {
+    it("moves between the buttons of the close question with the arrow keys", async () => {
+      await createConnectionA("conn-20-arrows");
+      await openShell("conn-20-arrows");
+      await clickTabClose();
+      const hasKeyboard = (selector: string) =>
+        browser.waitUntil(
+          () => browser.execute((s: string) => document.activeElement === document.querySelector(s), selector),
+          { timeout: 10_000, timeoutMsg: `${selector} never got the keyboard` },
+        );
+      await hasKeyboard(sel.confirmClosePaneCancel);
+      await browser.keys(["ArrowRight"]);
+      await hasKeyboard(sel.confirmClosePaneConfirm);
+      await browser.keys(["ArrowLeft"]);
+      await hasKeyboard(sel.confirmClosePaneCancel);
+      await browser.keys(["ArrowRight"]);
+      await hasKeyboard(sel.confirmClosePaneConfirm);
+      await browser.keys(["Enter"]);
+      await browser.waitUntil(async () => (await sessionIds()).length === 0, {
+        timeout: 10_000,
+        timeoutMsg: "Enter on the button the arrows reached did not close the terminal",
+      });
+    });
+
+    it("keeps a split whose shells both ended off screen, a bar in each pane, and closes its tab unasked", async () => {
       await createConnectionA("conn-20-ended-one");
       await createConnectionA("conn-20-ended-two");
       const first = await openShell("conn-20-ended-one");
@@ -745,34 +795,20 @@ describe("Terminal UX", () => {
 
       await waitForText(first, CLOSED);
       await waitForText(second, CLOSED);
-      await expectGone(sel.confirmClosePane);
 
       await click(sel.navTerminals);
-      const question = await browser.$(sel.confirmClosePane);
-      await question.waitForExist({ timeout: 10_000 });
-      expect(await textContentOf(question)).toContain("conn-20-ended-one");
-
-      await clickDialogFooterButton(sel.confirmClosePaneCancel);
-      await browser.waitUntil(
-        async () => (await textContentOf(await browser.$(sel.confirmClosePane))).includes("conn-20-ended-two"),
-        { timeout: 10_000, timeoutMsg: "The second shell's question never came" },
-      );
-      // A careless Enter must not answer it for the one just answered.
-      await browser.waitUntil(
-        () =>
-          browser.execute(
-            (selector: string) => document.activeElement === document.querySelector(selector),
-            sel.confirmClosePaneCancel,
-          ),
-        { timeout: 10_000, timeoutMsg: "The next question did not start on Cancel" },
-      );
-
-      await clickDialogFooterButton(sel.confirmClosePaneConfirm);
-      await browser.waitUntil(async () => (await sessionIds()).length === 1, {
+      await browser.waitUntil(async () => (await browser.$$(sel.endedTerminal).length) === 2, {
         timeout: 10_000,
-        timeoutMsg: "The second pane did not close",
+        timeoutMsg: "Each pane should say that its shell ended",
       });
-      expect(await sessionIds()).toEqual([first]);
+      await expectGone(sel.confirmClosePane);
+      expect(await sessionIds()).toEqual([first, second]);
+
+      await clickTabClose();
+      await browser.waitUntil(async () => (await sessionIds()).length === 0, {
+        timeout: 10_000,
+        timeoutMsg: "The tab did not close",
+      });
       await expectGone(sel.confirmClosePane);
     });
   });

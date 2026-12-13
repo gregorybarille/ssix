@@ -94,6 +94,36 @@ describe("PortForwardsView", () => {
     expect(within(screen.getByTestId("forward-row-pf-1")).queryByTestId("open-forward-badge")).toBeNull();
   });
 
+  it("keeps the warning and the status beside the name, so a row has two lines in every state", () => {
+    const open = { ...portForwardConn, id: "pf-open", name: "open-tunnel", bind_address: "0.0.0.0" };
+    const view = render(<PortForwardsView {...defaultProps} connections={[open]} />);
+    const title = () => screen.getByTestId("forward-title-pf-open");
+    // A name, and under it the address: nothing else takes a line.
+    const lines = () => title().parentElement!.children.length;
+    expect(lines()).toBe(2);
+    // The triangle alone: its words are its name, and show on hover.
+    const mark = within(title()).getByTestId("open-forward-badge");
+    expect(mark).toHaveTextContent("");
+    expect(mark).toHaveAccessibleName("Open to the network");
+
+    act(() =>
+      usePortForwardsStore.setState({
+        sessions: [{ sessionId: "s", connectionName: "open-tunnel", connection: open, retrying: true }],
+      }),
+    );
+    expect(within(title()).getByTestId("forward-connecting-pf-open")).toHaveTextContent("Connecting…");
+    expect(lines()).toBe(2);
+
+    act(() =>
+      usePortForwardsStore.setState({
+        sessions: [{ sessionId: "s", connectionName: "open-tunnel", connection: open }],
+      }),
+    );
+    expect(within(title()).getByTestId("forward-speed-pf-open")).toBeInTheDocument();
+    expect(lines()).toBe(2);
+    view.unmount();
+  });
+
   it("renders active session names", () => {
     const sessions: ForwardSession[] = [
       {

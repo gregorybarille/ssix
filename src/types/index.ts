@@ -351,6 +351,8 @@ export interface AppSettings {
   reconnect_max_attempts: number;
   /** Write every shell session's output to a log file. */
   session_log_enabled: boolean;
+  /** Close a terminal's pane by itself when its shell exits. Off: the pane stays, with Reconnect and Close. */
+  close_on_exit: boolean;
   /** Session log directory; absent means `<data_dir>/session-logs`. */
   session_log_dir?: string;
   /** View ids of the sidebar's top group, in order. Both empty means the default order. */

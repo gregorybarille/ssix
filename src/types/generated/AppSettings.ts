@@ -66,6 +66,11 @@ reconnect_max_attempts: number,
  */
 session_log_enabled: boolean, 
 /**
+ * Close a terminal's pane by itself when its shell exits. Off: the pane
+ * stays, with Reconnect and Close.
+ */
+close_on_exit: boolean, 
+/**
  * Where session logs go; `None` is `<data_dir>/session-logs`.
  */
 session_log_dir?: string | null, 

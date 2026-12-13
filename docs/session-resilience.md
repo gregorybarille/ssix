@@ -18,6 +18,7 @@ the global switch off.
 | Auto-reconnect | on | `auto_reconnect` |
 | Reconnect attempts | 5 (1 to 20) | no |
 | Session log | off | `log_session` |
+| Close a terminal when its shell exits | off | no |
 | Session log folder | `session-logs/` in the data folder | no |
 
 A stored setting outside these limits (a hand edit, a restored backup, an older
@@ -130,6 +131,37 @@ session goes straight to this state.
 
 **Edit Connection** keeps the session and its scrollback: save, go back to
 Terminals and press **Retry** to use the new values.
+
+### A shell that ended by itself
+
+After `exit`, or when the server closes the shell, the terminal prints
+"Connection closed." and a bar along the top of the pane says **Connection to
+_name_ closed**, with **Reconnect** and **Close terminal**. Nothing is asked: the
+pane stays, with what it showed, until you choose. It is the same however the
+shell ended: `exit` with any status, from a script or typed, a shell killed or
+replaced by a program that ended, or one that leaves on Ctrl+C. What is typed
+into the pane afterwards goes nowhere, except **R**, which reconnects like the
+button (the terminal must have the keyboard; Ctrl+R and the like do nothing).
+**Reconnect** opens a new shell
+in the same pane, which starts empty (the scrollback of the shell that ended goes
+with it). Closing the pane, or its tab, asks no question either, since no shell is
+left to end; a tab with another pane still live asks about that one.
+
+With **Close a terminal when its shell exits** on (Settings → Sessions), the
+pane closes by itself instead when the shell exited on its own: `exit`, `logout`,
+Ctrl+D, or a program that took the shell's place and ended. The pane still stays,
+as above, when:
+
+- the shell was **killed** by a signal, or the server hung up without saying how
+  the shell ended;
+- the shell exited with an error **before any key was pressed** in the terminal.
+  That is a login command that failed, or an account with no shell, and closing
+  the pane would take the message with it. Once a key was pressed the status no
+  longer matters: `exit` after a command that failed carries that command's
+  status, and the pane closes all the same.
+
+The last pane of a tab takes the tab with it. A server that sends no exit status
+at all counts as a clean exit.
 
 Each attempt reads the connection and its credentials again, so a password or
 host edited meanwhile applies, and a deleted connection stops the retries. The

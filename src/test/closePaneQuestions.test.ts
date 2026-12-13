@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useTerminalCloseRequests } from "@/hooks/useTerminalCloseRequests";
 import type { TerminalTab } from "@/components/TerminalTabs";
 import { useDialogsStore, type ClosePaneTarget } from "@/store/useDialogsStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
@@ -34,6 +35,30 @@ describe("the questions about closing a terminal", () => {
 
     dialogs().closePaneAnswered();
     expect(onScreen()).toBeNull();
+  });
+
+  it("closes a pane whose shell ended without asking, and asks for its tab only about a live one", () => {
+    const { closePane: realClosePane, closeTab: realCloseTab } = useTerminalsStore.getState();
+    const closePane = vi.fn();
+    const closeTab = vi.fn();
+    const ended = (id: string) => ({ sessionId: id, connectionName: id, ended: true });
+    useTerminalsStore.setState({
+      tabs: [{ id: "t1", panes: [ended("a"), { sessionId: "b", connectionName: "b" }] }, { id: "t2", panes: [ended("c")] }],
+      closePane,
+      closeTab,
+    });
+    const requests = useTerminalCloseRequests();
+    requests.closePane("a");
+    expect(closePane).toHaveBeenCalledWith("a");
+    expect(onScreen()).toBeNull();
+
+    requests.closeTab("t2");
+    expect(closeTab).toHaveBeenCalledWith("t2");
+    expect(onScreen()).toBeNull();
+
+    requests.closeTab("t1");
+    expect(onScreen()).toEqual({ kind: "tab", tabId: "t1", name: "a + b" });
+    useTerminalsStore.setState({ closePane: realClosePane, closeTab: realCloseTab });
   });
 
   it("does not replace an open question with an unrelated one", () => {

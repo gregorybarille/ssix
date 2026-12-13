@@ -143,7 +143,7 @@ impl LiveShell {
                     "the session dropped after {:?} waiting for {needle:?}: {reason}",
                     start.elapsed()
                 ),
-                Ok(ShellEnd::Closed) => panic!("the shell closed waiting for {needle:?}"),
+                Ok(ShellEnd::Closed(_)) => panic!("the shell closed waiting for {needle:?}"),
                 Err(_) => {}
             }
             assert!(
@@ -368,7 +368,7 @@ fn live_a_server_gone_silent_under_a_paste_is_judged_by_the_watchdog() {
                 eprintln!("dropped after {:?}: {reason}", start.elapsed());
                 assert!(reason.contains("did not answer"), "{reason}");
             }
-            Ok(ShellEnd::Closed) => panic!("a frozen server reads as a closed shell"),
+            Ok(ShellEnd::Closed(_)) => panic!("a frozen server reads as a closed shell"),
             Err(e) => panic!("the watchdog never ended it: {e}"),
         }
     });
@@ -389,7 +389,7 @@ fn live_closing_a_session_does_not_wait_for_a_stuck_paste() {
         shell.handle.send(SessionMsg::Disconnect).unwrap();
         assert!(matches!(
             shell.ended.recv_timeout(CLOSE_TIMEOUT * 2),
-            Ok(ShellEnd::Closed)
+            Ok(ShellEnd::Closed(_))
         ));
     });
 }
@@ -410,7 +410,7 @@ fn live_closing_a_session_on_a_full_socket_ends_it_at_once() {
         shell.handle.send(SessionMsg::Disconnect).unwrap();
         assert!(matches!(
             shell.ended.recv_timeout(CLOSE_TIMEOUT * 2),
-            Ok(ShellEnd::Closed)
+            Ok(ShellEnd::Closed(_))
         ));
         assert!(
             start.elapsed() < CLOSE_TIMEOUT / 2,
@@ -945,14 +945,14 @@ fn shell_ends_during_a_pause(hang_up: bool) {
             Ok(ShellEnd::Dropped(reason)) => {
                 panic!("dropped before its output was shown: {reason}")
             }
-            Ok(ShellEnd::Closed) => panic!("closed before its output was shown"),
+            Ok(ShellEnd::Closed(_)) => panic!("closed before its output was shown"),
             Err(_) => {}
         }
 
         shell.keeps_up.store(true, Ordering::SeqCst);
         shell.handle.ack_output(u64::MAX);
         match shell.ended.recv_timeout(Duration::from_secs(20)) {
-            Ok(ShellEnd::Closed) => {}
+            Ok(ShellEnd::Closed(_)) => {}
             Ok(ShellEnd::Dropped(reason)) => panic!("counted as a lost connection: {reason}"),
             Err(_) => panic!("never closed; {} bytes printed", shell.total()),
         }
@@ -966,6 +966,35 @@ fn shell_ends_during_a_pause(hang_up: bool) {
             shell.total()
         );
         assert!(shell.contains("last42"), "the last line is missing");
+    });
+}
+
+/// The status a shell exited with comes back with its end: it is what closes
+/// the pane by itself, or keeps it, under "Close a terminal when its shell exits".
+#[test]
+#[ignore]
+fn live_a_shell_that_exits_says_with_what_and_a_killed_one_does_not() {
+    let target = Target::from_env();
+    if target.windows() {
+        return;
+    }
+    with_isolated_data_dir(|| {
+        for (input, expected) in [
+            ("exit\n", Some(0)),
+            ("exit 3\n", Some(3)),
+            ("kill -9 $$\n", None),
+        ] {
+            let shell = LiveShell::open(&target, 0);
+            shell.wait_for_prompt();
+            shell.send(input.as_bytes());
+            match shell.ended.recv_timeout(Duration::from_secs(20)) {
+                Ok(ShellEnd::Closed(status)) => assert_eq!(status, expected, "after {input:?}"),
+                Ok(ShellEnd::Dropped(reason)) => {
+                    panic!("{input:?} counted as a lost connection: {reason}")
+                }
+                Err(_) => panic!("{input:?} never closed the shell"),
+            }
+        }
     });
 }
 
@@ -993,7 +1022,7 @@ fn live_a_connection_lost_during_a_pause_is_noticed() {
             Ok(ShellEnd::Dropped(reason)) => {
                 println!("dropped {:?} after the cut: {reason}", cut.elapsed())
             }
-            Ok(ShellEnd::Closed) => panic!("a lost connection counted as a closed shell"),
+            Ok(ShellEnd::Closed(_)) => panic!("a lost connection counted as a closed shell"),
             Err(_) => panic!("not noticed within 5 s"),
         }
     });

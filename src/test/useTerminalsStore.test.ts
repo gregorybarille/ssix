@@ -89,6 +89,28 @@ describe("a shell opened at a folder", () => {
   });
 });
 
+describe("a shell that ended", () => {
+  it("is opened again in its pane, which is a live one from then on", async () => {
+    await connectLive();
+    useTerminalsStore.getState().markSessionEnded("session-1");
+    expect(pane()).toMatchObject({ sessionId: "session-1", ended: true });
+
+    let whileConnecting: unknown;
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command !== "ssh_connect") return undefined;
+      whileConnecting = { ...pane() };
+      return "session-2";
+    });
+    await useTerminalsStore.getState().connect(conn, { replaceSessionId: "session-1" });
+    // Connecting: nothing of the old shell is left to type into or to ask about.
+    expect(whileConnecting).toMatchObject({ sessionId: "session-1", retrying: true });
+    expect((whileConnecting as { ended?: boolean }).ended).toBeUndefined();
+    expect(useTerminalsStore.getState().tabs).toHaveLength(1);
+    expect(pane()!.sessionId).toBe("session-2");
+    expect(pane()!.ended).toBeUndefined();
+  });
+});
+
 describe("a long command that ended off screen", () => {
   it("marks the pane until its tab is shown", async () => {
     await connectLive();

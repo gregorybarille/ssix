@@ -466,8 +466,17 @@ describe("Remote and dynamic forwards", () => {
       port: TRAFFIC_PORT,
       target: { host: "server-c", port: 22 },
     });
+    const height = async () =>
+      browser.execute(
+        (el: HTMLElement) => el.getBoundingClientRect().height,
+        (await rowOf("forward-16-traffic")) as unknown as HTMLElement,
+      );
+    await navigateTo("forwards");
+    const stopped = await height();
     await startForward("forward-16-traffic");
     const row = await rowOf("forward-16-traffic");
+    // The speed sits beside the name: the row is as high running as stopped.
+    expect(await height()).toBe(stopped);
     expect(await row.getAttribute("data-bytes-sent")).toBe("0");
     expect(await row.getAttribute("data-bytes-received")).toBe("0");
     expect(await textContentOf(row)).toContain("Up 0 B/s, down 0 B/s");
@@ -602,6 +611,13 @@ describe("Remote and dynamic forwards", () => {
     await navigateTo("forwards");
     const inForwards = await (await rowOf("forward-16-open")).$(sel.openForwardBadge);
     await inForwards.waitForDisplayed({ timeoutMsg: "No warning on the forward's row" });
+    // Here it is the triangle alone, beside the name: its words are its name, and the
+    // row is no higher than the one of a forward on loopback.
+    expect(await inForwards.getAttribute("aria-label")).toBe("Open to the network");
+    expect(await textContentOf(inForwards)).toBe("");
+    const heightOf = async (name: string) =>
+      browser.execute((el: HTMLElement) => el.getBoundingClientRect().height, (await rowOf(name)) as unknown as HTMLElement);
+    expect(await heightOf("forward-16-open")).toBe(await heightOf("forward-16-bind"));
     // The forward on loopback has none.
     expect(await (await (await rowOf("forward-16-bind")).$(sel.openForwardBadge)).isExisting()).toBe(false);
   });

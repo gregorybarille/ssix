@@ -405,6 +405,9 @@ function PathField({ side, title, path, error, disabled, onGo, foldersIn }: Path
       onChange={(e) => {
         const text = e.target.value;
         const grew = text.length > typedText.current.length && e.target.selectionStart === text.length;
+        // A completion not drawn yet is for a text that is gone: selecting its part
+        // now would select what was just typed, for the next key to replace.
+        completed.current = null;
         typedText.current = text;
         setDraft(text);
         if (grew && !(e.nativeEvent as InputEvent).isComposing) void complete(text);

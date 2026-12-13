@@ -157,7 +157,8 @@ describe("more panes in a tab", () => {
 
     // b ends: the left column takes the whole tab, a and c as they were.
     await press("exit\n");
-    await clickDialogFooterButton(sel.confirmClosePaneConfirm);
+    // Its pane offers to close it, and closing a shell that ended asks nothing.
+    await click(sel.failedTerminalDismiss);
     await browser.waitUntil(async () => (await panes()).length === 2, {
       timeout: 10_000,
       timeoutMsg: "The pane did not close",
