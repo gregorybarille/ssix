@@ -8,6 +8,8 @@ every commit since the release before it.
 
 ### Added
 
+- **Tick tag… and Tick folder…** in Scripts add a tag's or a folder's hosts to
+  those a script or command runs on.
 - **Duplicate tab** in a terminal tab's menu opens its hosts again in a new
   tab (leaving out a host deleted since). **Mod+Shift+B** opens a new
   broadcast group.
