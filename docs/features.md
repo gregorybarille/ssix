@@ -869,6 +869,10 @@ hover reveal, so they work for keyboard and touch users too):
   It is the same menu as a right click or Shift+F10 on the row; a
   second press on `⋯` closes it. Its items go from the host to the
   connection itself:
+  - where to open it this once, whatever the default open mode: **Open in
+    split** (beside the active terminal, while one is open) and **Open in new
+    window** (a tab here, moved to a window of its own once its shell is live:
+    a login question is answered here first);
   - on the host: Browse files, Transfer files…, Run a command…, Run a
     script…, Paste a snippet…, and while a terminal of it is open **Go to
     its terminal**; while anything of it is open here (a terminal, a port
@@ -919,6 +923,12 @@ tabindex pattern (via the shared `useRovingFocus` hook in
   **connects** (the Connections tab wires no selection handler, so a
   click on a row opens a shell). On a credential it opens the **Edit**
   form.
+- `Delete` (`Cmd+Backspace` on macOS) on a connection row asks to delete
+  it, or the rows picked when it is one of them; the delete can be undone
+  for a few seconds. On the row's own buttons the key is theirs.
+- The list layout is at most 64rem wide, so a row's buttons stay near its
+  name on a wide window. A row's spoken name gives its kind when it is not a
+  plain connection ("inner, jump host").
 - The buttons inside a row (**Connect** and **More actions** `⋯`)
   keep their own focus and their own keyboard semantics: pressing `↵`
   on `⋯` opens the row's menu, not row selection.
@@ -1063,6 +1073,7 @@ the app runs them from (`shortcutHelp` in `src/hooks/useGlobalShortcuts.ts`).
 | `Cmd+V` on macOS, `Ctrl+Shift+V` elsewhere | Paste into the terminal. Plain `Ctrl+C` and `Ctrl+V` always go to the program |
 | `Mod+Shift+Up`, `Mod+Shift+Down` | Scroll the focused terminal to the prompt above or below, when its shell marks them: see [Terminal UX](terminal-ux.md#shell-integration) |
 | `Mod+Alt+Left/Right/Up/Down` | From a terminal, move the keyboard to the pane that way in its tab: see [More panes](windows.md) |
+| `Delete` (`Cmd+Backspace` on macOS) | On a connection row: delete it, or the rows picked, after asking |
 
 On macOS the shortcuts work everywhere, including while a terminal
 has focus: `Cmd+K`, `Cmd+W` or `Cmd+1` are never consumed by the shell

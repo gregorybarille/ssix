@@ -305,5 +305,6 @@ export function shortcutHelp(mac: boolean = isMac): ShortcutHelp[] {
       inTerminal: true,
     },
     { keys: formatCombo("mod+alt+arrows", mac), description: "Move to the pane that way, from a terminal", inTerminal: true },
+    { keys: mac ? "⌘⌫" : "Delete", description: "Delete the connection row in focus, or the rows picked", inTerminal: mac },
   ];
 }

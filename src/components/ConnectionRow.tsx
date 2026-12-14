@@ -1,6 +1,7 @@
 import React from "react";
 import { useLatestCallback } from "@/hooks/useLatestCallback";
 import {
+  AppWindow,
   ArrowRight,
   ArrowUpDown,
   Braces,
@@ -15,6 +16,7 @@ import {
   FolderOpen,
   Play,
   Server,
+  SplitSquareHorizontal,
   SquareTerminal,
   Unplug,
   Trash2,
@@ -31,6 +33,9 @@ import { useDialogsStore } from "@/store/useDialogsStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { describeOpen, openHere } from "@/lib/disconnect";
 import { focusSession } from "@/lib/terminalRegistry";
+import { openInNewWindow } from "@/lib/windowMove";
+import { runGroupAction } from "@/lib/groupActions";
+import { useConnectionsStore } from "@/store/useConnectionsStore";
 import type { Connection, Credential } from "@/types";
 import { Badge } from "./ui/badge";
 import { OpenForwardBadge } from "./OpenForwardBadge";
@@ -89,7 +94,8 @@ function OpenSessionMark({ id }: { id: string }) {
   return (
     <span
       aria-hidden="true"
-      className="inline-block h-2 w-2 shrink-0 rounded-full bg-green-500"
+      // 600, not 500: 3:1 against a light row, as a mark that carries meaning must be.
+      className="inline-block h-2 w-2 shrink-0 rounded-full bg-green-600 dark:bg-green-500"
       title="A terminal of it is open"
       data-testid={`connection-open-${id}`}
     />
@@ -201,11 +207,28 @@ function tabOf(connectionId: string): number {
 function rowMenuItems(
   conn: Connection,
   credentials: Credential[],
-  { onEdit, onDelete, onClone, onScp, onBrowse, onRunCommand, onRunScript, onPasteSnippet, onMove }: ConnectionRowActions,
+  { onEdit, onDelete, onClone, onConnect, onScp, onBrowse, onRunCommand, onRunScript, onPasteSnippet, onMove }: ConnectionRowActions,
 ): ContextMenuItem[] {
   // No Connect: the row itself (click, Enter) and its play button connect.
   const items: ContextMenuItem[] = [];
   const onHost = !isForwardConnection(conn);
+  // Where to open it this once, when the default open mode is not wanted.
+  if (onConnect && onHost) {
+    if (useTerminalsStore.getState().tabs.length > 0) {
+      items.push({
+        label: "Open in split",
+        icon: <SplitSquareHorizontal className="h-3.5 w-3.5" />,
+        onClick: () => void useTerminalsStore.getState().connect(conn, { mode: "split_right" }).catch(() => {}),
+        testId: `open-in-split-${conn.id}`,
+      });
+    }
+    items.push({
+      label: "Open in new window",
+      icon: <AppWindow className="h-3.5 w-3.5" />,
+      onClick: () => void openInNewWindow(conn).catch(() => {}),
+      testId: `open-in-window-${conn.id}`,
+    });
+  }
   if (onBrowse && onHost) {
     items.push({
       label: "Browse files",
@@ -347,6 +370,20 @@ export function useConnectionRowMenu(credentials: Credential[], actions: Connect
         setCtxConn(conn);
         setMenuButton(null);
         ctx.openAt(e.currentTarget);
+        return;
+      }
+      // Delete (or Cmd+Backspace on macOS) on the row itself, not on one of its buttons:
+      // the rows picked when this is one of them, else this one. Both ask first, and can be undone.
+      if (e.target !== e.currentTarget) return;
+      if (e.key !== "Delete" && !(e.metaKey && e.key === "Backspace")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const { selected } = useConnectionSelectionStore.getState();
+      if (selected.size > 1 && selected.has(conn.id)) {
+        const picked = useConnectionsStore.getState().connections.filter((c) => selected.has(c.id));
+        runGroupAction("delete", { label: `${picked.length} selected`, connections: picked, selection: true });
+      } else {
+        actions.onDelete(conn.id);
       }
     },
   );
@@ -480,7 +517,7 @@ function ChangedSinceSync() {
   return (
     <span
       aria-hidden="true"
-      className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-orange-500"
+      className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-orange-600 dark:bg-orange-500"
       title="Changed since the last Git Sync commit"
       data-testid="connection-changed-since-sync"
     >
@@ -541,7 +578,7 @@ export const ConnectionRow = React.memo(function ConnectionRow({
       {...rowProps}
       data-testid={`connection-row-${conn.id}`}
       data-name={conn.name}
-      aria-label={`${conn.name}${isOpenToNetwork(conn) ? ", open to the network" : ""}${conn.tags && conn.tags.length > 0 ? `, tagged ${conn.tags.join(", ")}` : ""}${openInTerminal ? ", open in a terminal" : ""}${changedSinceSync ? ", changed since the last Git Sync commit" : ""}${selected ? ", selected" : ""}`}
+      aria-label={`${conn.name}${conn.type === "direct" ? "" : `, ${KIND_LABELS[conn.type].toLowerCase()}`}${isOpenToNetwork(conn) ? ", open to the network" : ""}${conn.tags && conn.tags.length > 0 ? `, tagged ${conn.tags.join(", ")}` : ""}${openInTerminal ? ", open in a terminal" : ""}${changedSinceSync ? ", changed since the last Git Sync commit" : ""}${selected ? ", selected" : ""}`}
       data-selected={selected || undefined}
       className={cn(
         "group rounded-lg cursor-pointer transition-colors hover:bg-accent",

@@ -16,6 +16,7 @@ import {
   ensureConnectionRowsLayout,
   navigateTo,
   rowAction,
+  closeAllTabs,
 } from "../helpers/flows.js";
 import { sel } from "../helpers/selectors.js";
 
@@ -157,8 +158,39 @@ describe("Editing and deleting several connections", () => {
     await (await rowAction(await row(), sel.connectionRowDisconnect)).click();
     await (await browser.$(sel.confirmTagAction)).waitForExist({ timeout: 10_000 });
     expect(await (await browser.$(sel.confirmTagAction)).getText()).toMatch(/conn-31-c/);
+    // One connection: its button says the act alone.
+    expect(await (await browser.$(sel.confirmTagActionConfirm)).getText()).toBe("Disconnect");
     await clickDialogFooterButton(sel.confirmTagActionConfirm);
     await (await browser.$(sel.terminalTabByName("conn-31-c"))).waitForExist({ reverse: true, timeout: 10_000 });
     await (await (await row()).$(sel.connectionRowOpenMark)).waitForExist({ reverse: true, timeout: 10_000 });
+  });
+
+  it("opens a connection beside the current terminal from its row menu", async () => {
+    await navigateTo("connections");
+    await ensureConnectionRowsLayout();
+    const row = () => browser.$(sel.connectionRowByName("conn-31-c"));
+    await (await row()).click();
+    await (await browser.$(sel.terminalTabByName("conn-31-c"))).waitForExist({ timeout: 10_000 });
+    const panes = await browser.$$(sel.terminalPane).length;
+
+    await navigateTo("connections");
+    await ensureConnectionRowsLayout();
+    await (await rowAction(await row(), sel.connectionRowOpenInSplit)).click();
+    await browser.waitUntil(async () => (await browser.$$(sel.terminalPane).length) === panes + 1, {
+      timeout: 15_000,
+      timeoutMsg: "Open in split added no pane",
+    });
+    await closeAllTabs();
+  });
+
+  it("asks before deleting the focused row on Delete", async () => {
+    await navigateTo("connections");
+    await ensureConnectionRowsLayout();
+    const row = await browser.$(sel.connectionRowByName("conn-31-c"));
+    await browser.execute((el: HTMLElement) => el.focus(), row as unknown as HTMLElement);
+    await browser.keys(["Delete"]);
+    await (await browser.$(sel.confirmDeleteConnection)).waitForExist({ timeout: 10_000 });
+    await clickDialogFooterButton(sel.confirmDeleteConnectionCancel);
+    expect(await (await browser.$(sel.connectionRowByName("conn-31-c"))).isExisting()).toBe(true);
   });
 });

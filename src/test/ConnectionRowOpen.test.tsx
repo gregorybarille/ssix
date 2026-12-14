@@ -4,6 +4,12 @@ import { ConnectionList } from "@/components/ConnectionList";
 import { useDialogsStore } from "@/store/useDialogsStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import type { Connection } from "@/types";
+import { openInNewWindow } from "@/lib/windowMove";
+
+vi.mock("@/lib/windowMove", async (original) => ({
+  ...(await original<typeof import("@/lib/windowMove")>()),
+  openInNewWindow: vi.fn().mockResolvedValue(undefined),
+}));
 
 const web: Connection = { id: "c1", name: "web", host: "example.com", port: 22, type: "direct" };
 const db: Connection = { id: "c2", name: "db", host: "db.example", port: 22, type: "direct" };
@@ -99,5 +105,61 @@ describe("a row", () => {
     expect(kind).toHaveTextContent(/jump/i);
     expect(kind.className).not.toMatch(/border/);
     expect(row.querySelector("svg.lucide-chevron-right")).toBeNull();
+  });
+
+  it("names its kind for a screen reader", () => {
+    list();
+    expect(screen.getByTestId("connection-row-c3")).toHaveAccessibleName(/^inner, jump host/);
+  });
+});
+
+describe("where a row opens, this once", () => {
+  it("offers a split only while a terminal is open, and a new window always", async () => {
+    const connect = vi.fn().mockResolvedValue(undefined);
+    const original = useTerminalsStore.getState().connect;
+    useTerminalsStore.setState({ connect });
+    list();
+    fireEvent.contextMenu(screen.getByTestId("connection-row-c2"));
+    expect(screen.queryByRole("menuitem", { name: "Open in split" })).toBeNull();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Open in new window" }));
+    await Promise.resolve();
+    expect(openInNewWindow).toHaveBeenCalledWith(db);
+
+    openTerminalOf(web);
+    fireEvent.contextMenu(screen.getByTestId("connection-row-c2"));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Open in split" }));
+    await Promise.resolve();
+    expect(connect).toHaveBeenCalledWith(db, { mode: "split_right" });
+    useTerminalsStore.setState({ connect: original });
+  });
+});
+
+describe("Delete on a row", () => {
+  it("asks to delete the focused row, not when a button of it has the key", () => {
+    const onDelete = vi.fn();
+    render(
+      <ConnectionList connections={[web, db]} credentials={[]} onEdit={vi.fn()} onClone={vi.fn()} onDelete={onDelete} onConnect={vi.fn()} />,
+    );
+    const row = screen.getByTestId("connection-row-c1");
+    fireEvent.keyDown(within(row).getByRole("button", { name: "More actions for web" }), { key: "Delete" });
+    expect(onDelete).not.toHaveBeenCalled();
+    fireEvent.keyDown(row, { key: "Delete" });
+    expect(onDelete).toHaveBeenCalledWith("c1");
+  });
+
+  it("asks once for the rows picked when the focused row is one of them", async () => {
+    const { useConnectionSelectionStore } = await import("@/store/useConnectionSelectionStore");
+    const { useConnectionsStore } = await import("@/store/useConnectionsStore");
+    useConnectionsStore.setState({ connections: [web, db] });
+    const onDelete = vi.fn();
+    render(
+      <ConnectionList connections={[web, db]} credentials={[]} onEdit={vi.fn()} onClone={vi.fn()} onDelete={onDelete} onConnect={vi.fn()} />,
+    );
+    useConnectionSelectionStore.getState().set(["c1", "c2"]);
+    fireEvent.keyDown(screen.getByTestId("connection-row-c2"), { key: "Delete" });
+    expect(onDelete).not.toHaveBeenCalled();
+    expect(useDialogsStore.getState().confirmTagAction).toMatchObject({ kind: "delete", selection: true });
+    expect(useDialogsStore.getState().confirmTagAction?.connections).toHaveLength(2);
+    useConnectionSelectionStore.getState().clear();
   });
 });

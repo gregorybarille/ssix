@@ -8,6 +8,9 @@ every commit since the release before it.
 
 ### Added
 
+- **Open in split, Open in new window** in a connection's row menu, for the
+  one time the default open mode is not wanted.
+- **Delete key on a connection row** asks to delete it, or the rows picked.
 - **Undo a delete.** Deleted connections leave the lists at once (their port
   forwards stop) and a toast offers **Undo** for 8 seconds before they are
   deleted for good; closing SSIX, or saving a connection meanwhile, deletes
@@ -80,6 +83,10 @@ every commit since the release before it.
 
 ### Changed
 
+- **Connection rows.** The list is at most 64rem wide, so a row's buttons stay
+  near its name; a row's spoken name includes its kind; the open-terminal and
+  Git Sync dots are darker, for contrast; a row's Disconnect… confirms with
+  "Disconnect".
 - **One menu per row everywhere.** Credentials, port forwards, scripts and
   snippets have the row menu connections have: right-click, Shift+F10 or the
   row's **⋯**. It replaces the Edit and Delete icons (and a key credential's

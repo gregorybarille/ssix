@@ -230,6 +230,7 @@ describe("rows keep what rows have elsewhere", () => {
     const menu = screen.getByRole("menu", { name: "Actions for top" });
     // In the menu's order: the host first, then the copy, then the connection itself.
     expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "Open in new window",
       "Browse files",
       "Transfer files…",
       "Copy SSH command",

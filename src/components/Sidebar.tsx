@@ -58,7 +58,7 @@ function NavButton({
   badge,
   dot,
   dotLabel = "pending changes",
-  dotTone = "bg-orange-500",
+  dotTone = "bg-orange-600 dark:bg-orange-500",
   disabled,
   waiting,
   finished,

@@ -22,6 +22,7 @@ import { isLiveShell, registeredTerminal } from "./terminalRegistry";
 import { outputHeld, outputMoved, releaseOutput } from "./terminalOutput";
 import { useTerminalsStore, type MovedTabPanes } from "@/store/useTerminalsStore";
 import type { TerminalTab } from "@/components/TerminalTabs";
+import type { Connection } from "@/types";
 
 const EVENTS = {
   ready: "ssix:window:ready",
@@ -283,4 +284,42 @@ export async function receiveMovedTabs(): Promise<() => void> {
 export async function announceReady(): Promise<void> {
   const { emit } = await import("@tauri-apps/api/event");
   await emit(EVENTS.ready, { label: windowLabel() });
+}
+
+/** How long a new tab may take to become a live shell before it is left where it is. */
+const OPEN_IN_WINDOW_MS = 5 * 60_000;
+
+/**
+ * Open `conn` in a window of its own: a new tab here, moved to a new window once
+ * its shell is live (a login question is answered here first, where it was
+ * asked). A tab that fails, ends or closes first stays here, or is gone.
+ */
+export async function openInNewWindow(conn: Connection): Promise<void> {
+  const store = useTerminalsStore;
+  const before = new Set(store.getState().tabs.map((t) => t.id));
+  await store.getState().connect(conn, { mode: "tab" });
+  const tabId = store.getState().tabs.find((t) => !before.has(t.id))?.id;
+  if (!tabId) return;
+  const ready = await new Promise<boolean>((resolve) => {
+    let off = () => {};
+    const timer = setTimeout(() => settle(false), OPEN_IN_WINDOW_MS);
+    const settle = (value: boolean) => {
+      clearTimeout(timer);
+      off();
+      resolve(value);
+    };
+    const check = () => {
+      const tab = store.getState().tabs.find((t) => t.id === tabId);
+      if (!tab || tab.panes.some((p) => p.error || p.ended)) return settle(false);
+      if (tabMovable(tab)) settle(true);
+    };
+    off = store.subscribe(check);
+    check();
+  });
+  if (!ready) return;
+  try {
+    await moveTab(tabId, "new");
+  } catch (err) {
+    appLog.warn("window", `Could not open ${conn.name} in a new window: ${errorMessage(err)}`);
+  }
 }

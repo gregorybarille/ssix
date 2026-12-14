@@ -399,6 +399,8 @@ describe("ConnectionList", () => {
     const menu = openRowMenu("prod-server");
     // No Connect: the row and its play button do that.
     expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      // No terminal open: no split to open in.
+      "Open in new window",
       "Browse files",
       "Transfer files…",
       "Copy SSH command",
