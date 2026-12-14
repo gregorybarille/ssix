@@ -434,6 +434,20 @@ describe("Terminal UX", () => {
       await (await browser.$(sel.connectPickerInput)).waitForExist({ reverse: true, timeout: 10_000 });
     });
 
+    it("duplicates a tab, and opens a new broadcast group from the keyboard", async () => {
+      await openThreeTabs();
+      await rightClick(sel.terminalTabByName(names[0]));
+      await click(sel.terminalTabDuplicate);
+      await browser.waitUntil(async () => (await sessionIds()).length === 4, {
+        timeout: 30_000,
+        timeoutMsg: "Duplicate tab opened nothing",
+      });
+      await browser.keys(["Control", "Shift", "b"]);
+      await (await browser.$(sel.connectPickerInput)).waitForDisplayed({ timeout: 10_000 });
+      await browser.keys(["Escape"]);
+      await (await browser.$(sel.connectPickerInput)).waitForExist({ reverse: true, timeout: 10_000 });
+    });
+
     it("asks once before closing the other tabs, and closes them all", async () => {
       await openThreeTabs();
       await rightClick(sel.terminalTabByName(names[0]));

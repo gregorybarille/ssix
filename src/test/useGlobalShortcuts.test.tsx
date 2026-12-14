@@ -221,6 +221,15 @@ describe("tabs, splits and the shortcut list", () => {
     useTerminalsStore.setState({ tabs: [], activeTabId: null });
   });
 
+  it("opens the picker for a new broadcast group, from inside a terminal too", () => {
+    const entry = SHORTCUTS.find((s) => s.combo === "mod+shift+b")!;
+    expect(entry.allowInTypingSurface).toBe(true);
+    useDialogsStore.getState().setPickerOpen(false);
+    entry.handler(new KeyboardEvent("keydown"));
+    expect(useDialogsStore.getState()).toMatchObject({ pickerOpen: true, pickerGroup: true });
+    useDialogsStore.getState().setPickerOpen(false);
+  });
+
   it("does not split with no tab, nor a full one, as the menu does not", () => {
     const entry = SHORTCUTS.find((s) => s.combo === "mod+shift+e")!;
     useDialogsStore.getState().setPickerOpen(false);

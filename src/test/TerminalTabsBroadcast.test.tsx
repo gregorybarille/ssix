@@ -299,7 +299,7 @@ describe("the broadcast toggle", () => {
     };
     // No group to join, and three tabs: which ones is not for the menu to guess. One tab carries the tag.
     expect(item("Broadcast in this tab")).toBeDisabled();
-    expect(item("Broadcast in tabs tagged web")).toBeDisabled();
+    expect(item("Broadcast to tag web")).toBeDisabled();
     expect(item("Broadcast in all tabs")).toBeEnabled();
     fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
 
@@ -329,7 +329,7 @@ describe("the broadcast toggle", () => {
       { id: "t2", panes: [live("c"), live("d")], broadcast: 1 },
     ]);
     fireEvent.contextMenu(screen.getAllByRole("tab")[0]);
-    expect(screen.getByRole("menuitem", { name: "Broadcast in tabs tagged prod" })).toBeDisabled();
+    expect(screen.getByRole("menuitem", { name: "Broadcast to tag prod" })).toBeDisabled();
   });
 
   it("sets the group from a tab's menu: all tabs, the tabs of a tag, or none", async () => {
@@ -360,7 +360,7 @@ describe("the broadcast toggle", () => {
     };
 
     // The tag as the connection has it now, matched ignoring case.
-    await menu(0, "Broadcast in tabs tagged Prod", ["t1", "t2"]);
+    await menu(0, "Broadcast to tag Prod", ["t1", "t2"]);
     await menu(2, "Broadcast in all tabs", ["t1", "t2", "t3", "t4"]);
     await menu(2, "Stop broadcasting in this tab", ["t1", "t2", "t4"]);
     await menu(1, "Stop broadcast in every tab", []);
@@ -555,7 +555,7 @@ describe("the broadcast toggle", () => {
     useTerminalsStore.setState({ tabs, activeTabId: "t1" });
     render(<TerminalTabs {...callbacks} tabs={tabs} activeTabId="t1" />);
     fireEvent.contextMenu(screen.getAllByRole("tab")[1]);
-    fireEvent.click(screen.getByRole("menuitem", { name: "Broadcast in tabs tagged web" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Broadcast to tag web" }));
     await waitFor(() =>
       expect(useTerminalsStore.getState().tabs.map((t) => t.broadcast ?? 0)).toEqual([1, 2, 2]),
     );

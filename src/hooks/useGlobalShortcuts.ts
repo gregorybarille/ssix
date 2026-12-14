@@ -59,6 +59,7 @@ export const NEXT_TAB_COMBO = nextTabCombo(isMac);
 export const PREVIOUS_TAB_COMBO = previousTabCombo(isMac);
 export const SPLIT_RIGHT_COMBO = "mod+shift+e";
 export const SPLIT_DOWN_COMBO = "mod+shift+o";
+export const BROADCAST_GROUP_COMBO = "mod+shift+b";
 
 /**
  * The tab `delta` places after the one on screen, round the ends. From another
@@ -136,6 +137,12 @@ export const SHORTCUTS: readonly ShortcutEntry[] = [
     combo: SPLIT_DOWN_COMBO,
     description: "Split down: open a connection under the pane",
     handler: () => split("split_down"),
+    allowInTypingSurface: true,
+  },
+  {
+    combo: BROADCAST_GROUP_COMBO,
+    description: "New broadcast group: pick the hosts to open side by side and type into at once",
+    handler: () => useDialogsStore.getState().openPicker("broadcast"),
     allowInTypingSurface: true,
   },
   {
