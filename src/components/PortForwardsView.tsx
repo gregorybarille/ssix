@@ -392,7 +392,7 @@ export function PortForwardsView({
             ? `Disconnecting "${pendingClose.name}" ${stopConsequence(pendingClose)} and drops every connection using it.`
             : ""
         }
-        confirmLabel="Disconnect"
+        confirmLabel="Disconnect forward"
         variant="destructive"
         testId="confirm-stop-forward"
         onConfirm={() => {

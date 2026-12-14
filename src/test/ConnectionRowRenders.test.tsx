@@ -5,16 +5,16 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { ConnectionList } from "@/components/ConnectionList";
 import type { Connection, Credential } from "@/types";
 
-// Each row draws exactly one chevron, so this counts row renders.
+// Each row draws exactly one ⋯ (its More actions button), so this counts row renders.
 const rowRenders = vi.hoisted(() => ({ count: 0 }));
 vi.mock("lucide-react", async (importOriginal) => {
   const icons = await importOriginal<typeof import("lucide-react")>();
-  const Chevron = icons.ChevronRight;
+  const More = icons.Ellipsis;
   return {
     ...icons,
-    ChevronRight: (props: React.ComponentProps<typeof Chevron>) => {
+    Ellipsis: (props: React.ComponentProps<typeof More>) => {
       rowRenders.count += 1;
-      return <Chevron {...props} />;
+      return <More {...props} />;
     },
   };
 });

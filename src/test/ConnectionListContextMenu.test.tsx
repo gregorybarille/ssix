@@ -155,7 +155,7 @@ describe("ConnectionList right-click context menu", () => {
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     fireEvent.keyDown(row, { key: "F10", shiftKey: true });
     expect(await screen.findByRole("menu")).toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: "Edit" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Edit…" })).toBeInTheDocument();
   });
 
   it("opens via the dedicated ContextMenu key on a focused row", async () => {

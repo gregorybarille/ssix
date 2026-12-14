@@ -114,7 +114,7 @@ describe("Import connections", () => {
     chooseSelectValue(screen.getByTestId("import-connections-action-2"), "skip");
     await user.click(screen.getByTestId("import-connections-confirm"));
     expect(await screen.findByTestId("import-connections-result")).toHaveTextContent(
-      "1 imported, 0 replaced, 2 tag colours added.",
+      "1 imported, 0 replaced, 2 tag colors added.",
     );
     await waitFor(() => expect(calls("get_settings")).toHaveLength(1));
   });

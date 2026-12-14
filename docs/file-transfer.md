@@ -85,7 +85,7 @@ SFTP and legacy `scp`, either direction, files and folders, and a transfer still
 connecting. Close, Escape and the X stay inert until the transfer has ended, so Stop
 is the way out and the outcome is always shown.
 
-- **It waits for the call in progress**, so the button says *Stopping...* and is
+- **It waits for the call in progress**, so the button says *Stopping…* and is
   disabled until then. When measured, a stop took under a second on a working link,
   including a 1 MiB/s one. On a link that fell to 100 kbit/s mid-copy it took about 20
   seconds. On a stalled link it took 29 to 33 seconds, since a chunk has a 30-second limit.
