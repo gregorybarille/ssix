@@ -124,9 +124,35 @@ To tell its own output from an edit, each export records a SHA-256 per generated
 
 An edit is only noticed in the working tree: a hand edit that is staged while the file on disk holds SSIX's output is not listed, and an agreement is per file, so a further edit made while the dialog is open is lost with the one you agreed to.
 
+## Checking The Repository In Settings
+
+Once the repository path, remote and branch are saved, Settings checks them
+and says under the fields what is missing, with a button where SSIX can
+create it. Nothing is created without the button.
+
+| Found | Offered |
+|---|---|
+| The folder does not exist | **Create folder and repository**: the folder, then `git init`, its first branch named after the branch override |
+| The folder is not a git repository | **Make it a repository**: `git init` there; files already in it stay |
+| The remote is a name the repository has no remote for | Nothing: add it with `git remote add`, or type the remote's URL |
+| The remote does not have the branch, and the repository has a commit | **Create it on the remote**: pushes the current commit as that branch, the repository's pre-push hooks run as for Sync |
+| The remote does not have the branch, and there is no commit yet | Nothing: the first Sync creates it |
+| The remote does not answer within 20 seconds, or refuses | git's message |
+
+The path must be a full one, from the root of the disk: `~/cfg` or `cfg` is
+refused rather than made a folder under wherever SSIX was started. A path
+that is a file is refused too.
+
+What is on disk is checked each time Settings opens. The remote is asked for
+the branch (`git ls-remote`, which changes nothing) only after the path,
+remote or branch was changed, or on **Check "branch" on remote**: an SSH
+remote may want a key touched or a request approved, which opening Settings
+should not cause. It waits 20 seconds at most. A URL remote is shown without
+the credentials it may hold.
+
 ## Notes
 
-- The sync repository must already exist and be a valid git checkout.
+- Sync needs the repository to exist and be a valid git checkout: Settings offers to create it.
 - A `data.json` saved by a newer version of SSIX is not exported: this version would leave out what it does not know.
 - The configured remote defaults to `origin`. It is either the name of a remote of that repository or a URL or path; anything else fails when Sync tries to reach it.
 - Branch override is optional; otherwise the current branch is used. The status and Sync use the same branch.

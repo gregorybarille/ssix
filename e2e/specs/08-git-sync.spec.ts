@@ -19,9 +19,9 @@
  * repo); export also requires a worktree.
  */
 import { execSync } from "node:child_process";
-import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { waitForAppReady } from "../helpers/app.js";
 import {
   click,
@@ -86,7 +86,7 @@ describe("Git sync export", () => {
     // Configure the repo path via the Settings UI. The settings panel
     // now auto-saves git-sync text fields on blur instead of exposing
     // a dedicated Save button. Saves are debounced (~300 ms), so wait
-    // for the "Settings saved!" confirmation before leaving the panel:
+    // for the "Settings saved" confirmation before leaving the panel:
     // GitSyncView fetches status on mount and would otherwise race the
     // flush that leaving the panel triggers.
     await openSettingsTab("sync");
@@ -266,5 +266,30 @@ describe("Git sync export", () => {
 
     expect(readFileSync(readme, "utf8")).not.toContain("edited by hand");
     expect(execSync("git log --format=%s main", { cwd: remote, encoding: "utf8" })).toContain("other");
+  });
+
+  it("Settings says a typed folder does not exist, and creates the repository", async () => {
+    const fresh = join(mkdtempSync(join(tmpdir(), "ssix-gitsync-new-")), "cfg");
+    await openSettingsTab("sync");
+    const repoInput = await browser.$(sel.settingsGitSyncRepoPath);
+    await repoInput.setValue(fresh);
+    await browser.execute((el: HTMLElement) => el.blur(), repoInput);
+    const check = await browser.$(sel.settingsGitSyncCheck);
+    await browser.waitUntil(async () => /does not exist/i.test(await check.getText()), {
+      timeout: 10_000,
+      timeoutMsg: "the check did not say the folder is missing",
+    });
+    await click(sel.settingsGitSyncCreateRepo);
+    // A new repository has no remote yet: that is what it says next.
+    await browser.waitUntil(async () => /no remote named/i.test(await check.getText()), {
+      timeout: 10_000,
+      timeoutMsg: "the folder was not made a repository",
+    });
+    expect(existsSync(join(fresh, ".git"))).toBe(true);
+
+    // Leave Settings as the other specs expect it: no sync repository.
+    await repoInput.clearValue();
+    await browser.execute((el: HTMLElement) => el.blur(), repoInput);
+    rmSync(dirname(fresh), { recursive: true, force: true, maxRetries: 5 });
   });
 });
