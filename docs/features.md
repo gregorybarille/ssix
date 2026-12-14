@@ -219,8 +219,8 @@ See [Port Forwards](forwards.md) for details.
 
 ## Creating Several Connections
 
-In a new connection's form, with the type **Direct**, **Create several
-connections** (under the type) turns the name and host fields into a table, for
+In a new connection's form, with the type **Direct**, **Several connections
+at once** (under the type) turns the name and host fields into a table, for
 servers that share most of their settings, as a row of servers does.
 
 - **Shared by all**: everything else in the form: the port, the

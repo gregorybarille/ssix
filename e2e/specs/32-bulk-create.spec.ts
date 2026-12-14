@@ -1,6 +1,6 @@
 /**
  * Spec 32: creating several connections at once from the connection form's
- * "Create several connections" box, with pasted rows, then opening one of
+ * "Several connections at once" box, with pasted rows, then opening one of
  * them with the password typed once in the form.
  *
  * Names end in `-32` so the suite's shared data folder stays apart.

@@ -355,7 +355,7 @@ export function ConnectionForm({
   const updateAdvanced = (partial: Partial<ConnectionAdvanced>) =>
     setAdvanced((current) => ({ ...current, ...partial }));
   const firstFieldRef = useRef<HTMLInputElement | null>(null);
-  // "Create several": a new direct connection's name, host (and port, tags)
+  // "Several connections at once": a new direct connection's name, host (and port, tags)
   // come from a table, a row per connection; the rest of the form is shared.
   const [several, setSeveral] = useState(false);
   const [bulkRows, setBulkRows] = useState<BulkRow[]>([{ ...EMPTY_ROW }]);
@@ -664,7 +664,7 @@ export function ConnectionForm({
         // host to connect would show as a changed key.
         if (isSeveral && hostKeyAlias && !aliasError) {
           newFieldErrors.host_key_alias =
-            "A host key alias names one host: leave it empty to create several connections";
+            "A host key alias names one host: leave it empty for several connections at once";
         }
         // A number field holding text its range refuses shows that itself.
         const badNumber = formRef.current?.querySelector("[data-invalid-input]");
@@ -1273,7 +1273,7 @@ export function ConnectionForm({
           helpId="connection-form-several-help"
           help="A table takes the place of the name and host: a row per connection, with its port and tags too if they vary. Everything else in this form is shared by all of them, and they are created in one save, or none."
         >
-          Create several connections
+          Several connections at once
         </FieldLabel>
       </div>
     </div>

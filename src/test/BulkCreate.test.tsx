@@ -11,7 +11,7 @@ import {
   EMPTY_ROW,
 } from "@/components/connection-form/BulkRows";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
-import type { Connection, Credential } from "@/types";
+import type { Connection, ConnectionInput, Credential } from "@/types";
 import { chooseSelectValue } from "./radixSelect";
 
 vi.mock("@/lib/tauri", () => ({ invoke: vi.fn() }));
@@ -118,9 +118,9 @@ function pasteRows(text: string) {
 }
 
 describe("Create several connections in the connection form", () => {
-  let addConnections: ReturnType<typeof vi.fn>;
+  let addConnections: ReturnType<typeof vi.fn<(inputs: ConnectionInput[]) => Promise<Connection[]>>>;
   beforeEach(() => {
-    addConnections = vi.fn().mockResolvedValue([]);
+    addConnections = vi.fn<(inputs: ConnectionInput[]) => Promise<Connection[]>>().mockResolvedValue([]);
     useConnectionsStore.setState({ connections: [], addConnections });
   });
 
@@ -197,7 +197,7 @@ describe("Create several connections in the connection form", () => {
     await waitFor(() => expect(addConnections).toHaveBeenCalledTimes(1));
     expect(onCreateCredential).toHaveBeenCalledTimes(1);
     expect(onCreateCredential.mock.calls[0][0]).toMatchObject({ name: "web-cred", is_private: false });
-    expect(addConnections.mock.calls[0][0].map((c: Connection) => c.credential_id)).toEqual(["new-cred", "new-cred"]);
+    expect(addConnections.mock.calls[0][0].map((c) => c.credential_id)).toEqual(["new-cred", "new-cred"]);
   });
 
   it("shows a refused save with the table's row number, keeps the table, and drops the credential made for it", async () => {

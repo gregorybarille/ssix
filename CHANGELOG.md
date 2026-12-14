@@ -9,7 +9,7 @@ every commit since the release before it.
 ### Added
 
 - **Create several connections at once.** In a new direct connection's form,
-  **Create several connections** replaces the name and host with a table, a
+  **Several connections at once** replaces the name and host with a table, a
   row per connection (and its port or tags when they vary); everything else in
   the form is shared. Rows can be pasted from a spreadsheet; all are created in
   one save, or none.
