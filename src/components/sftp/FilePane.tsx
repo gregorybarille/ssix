@@ -973,7 +973,7 @@ export function FilePane({ side, title, subtitle, placeholder, alone = false }: 
             Edit
           </Button>
         )}
-        {/* Filter and icons wrap as one group, kept on the right; 16rem is a 64 px filter and the icons, so the filter shrinks before the row wraps. */}
+        {/* Filter and icons wrap as one group, kept on the right; 16rem is a 64 px filter and the six icons (the last three hidden until a row is picked, still taking their place), so the filter shrinks before the row wraps. */}
         <div className="ml-auto flex grow basis-64 flex-wrap items-center justify-end gap-1">
           <Input
             value={filter}
@@ -1015,10 +1015,10 @@ export function FilePane({ side, title, subtitle, placeholder, alone = false }: 
             disabled={!usable || !path}
             onClick={() => setDialog({ kind: "mkdir", side, dir: path })}
           />
-          {/* What acts on the rows picked shows once some are: an empty pane's bar stays short. */}
-          {chosen.length > 0 && (
+          {/* What acts on the rows picked shows once some are. Hidden, not removed: the bar
+              keeps its width, so picking a row never wraps it and moves the list. */}
+          <span className={cn("contents", chosen.length === 0 && "invisible")} data-selection-tools>
             <>
-              <span aria-hidden="true" className="mx-0.5 h-4 w-px shrink-0 bg-border" />
               <ToolButton
                 label="Rename"
                 icon={TextCursorInput}
@@ -1042,7 +1042,7 @@ export function FilePane({ side, title, subtitle, placeholder, alone = false }: 
                 onClick={() => setDialog({ kind: "delete", side, entries: chosen })}
               />
             </>
-          )}
+          </span>
         </div>
       </div>
       {error && (

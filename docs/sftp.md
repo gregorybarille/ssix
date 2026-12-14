@@ -12,8 +12,10 @@ the session; it is a quiet button, set apart from **New terminal here** by a
 rule.
 
 A pane's toolbar shows **Rename** (a text cursor), **Permissions** (a shield)
-and **Delete** once a row is picked, after a rule; Rename and Permissions are
-greyed out with more than one row picked.
+and **Delete** once a row is picked; until then they keep their place, so the
+toolbar never moves. Rename and Permissions are greyed out with more than one
+row picked, and Permissions also on a symlink or where the system has no
+permission bits.
 
 **Browse files** shows the server's pane alone, full width. Its row menu then
 offers **Download to…**, which asks for a folder on this computer, and on a
