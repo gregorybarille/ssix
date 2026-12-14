@@ -16,7 +16,8 @@ interface KindText {
   title: string;
   /** "Open SSH sessions" in "Open SSH sessions for 3 connections tagged prod?" */
   verb: string;
-  confirmLabel: string;
+  /** The button, where it does not count the connections (`confirmLabelFor`). */
+  confirmLabel?: string;
   /** A line under the question, if the action needs one. */
   note?: string;
   /** In place of `note` for connections picked in the list, which share no tag. */
@@ -24,7 +25,7 @@ interface KindText {
 }
 
 const TEXT: Record<TagActionKind, KindText> = {
-  connect: { title: "Connect to all?", verb: "Open SSH sessions", confirmLabel: "Connect" },
+  connect: { title: "Connect to all?", verb: "Open SSH sessions" },
   broadcast: {
     title: "Open as a broadcast group?",
     verb: "Open side by side in one tab, typing into all of them at once,",
@@ -38,17 +39,30 @@ const TEXT: Record<TagActionKind, KindText> = {
   disconnect: {
     title: "Disconnect all?",
     verb: "Close the terminals, port forwards and Files session",
-    confirmLabel: "Disconnect",
     note: "Their terminals in other windows close too. Transfers and files open for editing are left alone.",
   },
   delete: {
     title: "Delete these connections?",
     verb: "Permanently delete",
-    confirmLabel: "Delete",
     note: "This cannot be undone. A connection that also carries other tags is deleted too, not only untagged.",
     selectionNote: "This cannot be undone.",
   },
 };
+
+/** The button names what it acts on, in the words of the question: "Delete 3 connections", not "Delete". */
+function confirmLabelFor(kind: TagActionKind, count: number): string {
+  const connections = `${count} connection${count === 1 ? "" : "s"}`;
+  switch (kind) {
+    case "connect":
+      return `Connect ${connections}`;
+    case "disconnect":
+      return `Disconnect ${connections}`;
+    case "delete":
+      return `Delete ${connections}`;
+    default:
+      return TEXT[kind].confirmLabel ?? "";
+  }
+}
 
 /** The actions that open sessions or transfers: port forwards take no part in them. */
 function actsOn(kind: TagActionKind, conn: Connection): boolean {
@@ -138,7 +152,8 @@ export function TagActionConfirm() {
       open={!!payload}
       onOpenChange={(open) => !open && setPayload(null)}
       title={text.title}
-      variant={kind === "delete" ? "destructive" : "default"}
+      // Both end something for good: the connections, or the sessions on them.
+      variant={kind === "delete" || kind === "disconnect" ? "destructive" : "default"}
       description={
         payload ? (
           <>
@@ -171,7 +186,7 @@ export function TagActionConfirm() {
           </>
         ) : null
       }
-      confirmLabel={text.confirmLabel}
+      confirmLabel={confirmLabelFor(kind, picked.length)}
       confirmDisabled={picked.length === 0 || !!tooMany}
       testId="confirm-tag-action"
       onConfirm={run}

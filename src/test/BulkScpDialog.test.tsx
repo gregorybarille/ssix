@@ -65,7 +65,7 @@ describe("BulkScpDialog Stop", () => {
     fireEvent.click(stop);
     expect(invoke).toHaveBeenCalledWith("scp_stop", { connectionId: "b" });
     expect(screen.getByTestId("bulk-scp-stop")).toBeDisabled();
-    expect(screen.getByTestId("bulk-scp-stop")).toHaveTextContent("Stopping...");
+    expect(screen.getByTestId("bulk-scp-stop")).toHaveTextContent("Stopping…");
     expect(screen.queryByTestId("bulk-scp-summary")).toBeNull();
 
     await act(async () =>

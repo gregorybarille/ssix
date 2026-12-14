@@ -548,7 +548,7 @@ impl HighlightRule {
             ));
         }
         if !HIGHLIGHT_COLORS.contains(&self.color.as_str()) {
-            return Some(format!("{:?} is not a highlight colour", self.color));
+            return Some(format!("{:?} is not a highlight color", self.color));
         }
         None
     }
@@ -740,20 +740,20 @@ impl AppSettings {
     /// `TAG_COLORS_MAX`.
     pub fn check_tag_colors(&self) -> Result<(), String> {
         if self.tag_colors.len() > TAG_COLORS_MAX {
-            return Err(format!("At most {TAG_COLORS_MAX} tag colours"));
+            return Err(format!("At most {TAG_COLORS_MAX} tag colors"));
         }
         let mut seen = std::collections::HashSet::new();
         for entry in &self.tag_colors {
             if entry.tag.trim().is_empty() || entry.tag.trim() != entry.tag {
                 return Err(
-                    "A coloured tag must not be empty or start or end with a space".to_string(),
+                    "A colored tag must not be empty or start or end with a space".to_string(),
                 );
             }
             if !OPEN_COLORS.contains(&entry.color.as_str()) {
-                return Err(format!("Tag {:?} has no colour SSIX knows", entry.tag));
+                return Err(format!("Tag {:?} has no color SSIX knows", entry.tag));
             }
             if !seen.insert(entry.tag.to_lowercase()) {
-                return Err(format!("Tag {:?} is coloured twice", entry.tag));
+                return Err(format!("Tag {:?} is colored twice", entry.tag));
             }
         }
         Ok(())

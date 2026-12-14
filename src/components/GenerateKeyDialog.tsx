@@ -275,7 +275,7 @@ export function GenerateKeyDialog({
               Cancel
             </Button>
             <Button type="submit" disabled={isSubmitting} aria-busy={isSubmitting} data-testid="generate-key-submit">
-              {isSubmitting ? "Generating..." : "Generate"}
+              {isSubmitting ? "Generating…" : "Generate"}
             </Button>
           </DialogFooter>
         </form>

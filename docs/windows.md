@@ -159,7 +159,7 @@ Spec `29-windows` covers both; both are built.
   window the tab came from reports the move failed and keeps a copy of the tab
   that no longer receives output; closing that copy ends the session.
 - The serialized scrollback is what xterm keeps (10 000 lines), sent as one
-  message; a very wide, very colourful scrollback is several megabytes.
+  message; a very wide, very colorful scrollback is several megabytes.
 - Connections edited in the main window are not sent to detached windows: a
   pane there keeps the connection it was opened with, as a pane in the main
   window does until it reconnects.

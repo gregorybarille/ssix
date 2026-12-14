@@ -54,19 +54,19 @@ function ThirdPartyLicenses({ packages }: { packages: ThirdPartyPackage[] }) {
   return (
     <div className="space-y-2">
       <p className="text-xs text-muted-foreground-soft">
-        The licence each one declares. Where several are listed with OR, SSIX
+        The license each one declares. Where several are listed with OR, SSIX
         uses it under any one of them.
       </p>
       <Input
         value={query}
         onChange={(event) => setQuery(event.target.value)}
-        placeholder="Filter by name or licence"
-        aria-label="Filter third-party libraries by name or licence"
+        placeholder="Filter by name or license"
+        aria-label="Filter third-party libraries by name or license"
         data-testid="about-licenses-filter"
       />
       <ul
         tabIndex={0}
-        aria-label="Third-party libraries and their licences"
+        aria-label="Third-party libraries and their licenses"
         className="max-h-64 divide-y overflow-y-auto rounded-md border text-xs"
         data-testid="about-licenses-list"
       >
@@ -222,7 +222,7 @@ export function AboutSection({ form, applySettings }: Pick<SettingsSectionProps,
             onError={setLinkError}
           />
         </dd>
-        <dt className="text-muted-foreground">Licence</dt>
+        <dt className="text-muted-foreground">License</dt>
         <dd>
           <BrowserLink
             url={APP_LICENSE_URL}
@@ -250,7 +250,7 @@ export function AboutSection({ form, applySettings }: Pick<SettingsSectionProps,
         data-testid="about-licenses-toggle"
         onClick={toggle}
       >
-        {open ? "Hide third-party licences" : "Show third-party licences"}
+        {open ? "Hide third-party licenses" : "Show third-party licenses"}
       </Button>
       {open && loadError && (
         <p role="alert" className="text-sm text-destructive">
