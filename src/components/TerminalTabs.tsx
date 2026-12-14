@@ -269,7 +269,8 @@ const TabBody = React.memo(function TabBody({
                 <Button
                   variant="ghost"
                   size="icon-xs"
-                  className="size-5"
+                  // Set apart from Close by a rule: a press a little off must not do the other.
+                  className="size-5 mr-1"
                   // Only a live shell moves; the other panes stay, whatever they show.
                   disabled={!isLiveShell(pane)}
                   aria-label={`${moveLabel}: pane ${pane.connectionName}`}
@@ -281,6 +282,7 @@ const TabBody = React.memo(function TabBody({
                   <AppWindow aria-hidden="true" />
                 </Button>
               )}
+              {moveLabel && <span aria-hidden="true" className="mr-1 h-3 w-px shrink-0 bg-border" />}
               <Button
                 variant="ghost"
                 size="icon-xs"
@@ -811,7 +813,11 @@ export function TerminalTabs({
               <span
                 aria-hidden="true"
                 data-testid={`close-tab-${tab.id}`}
-                className="ml-1 rounded p-0.5 opacity-0 group-hover:opacity-100 hover:bg-destructive/20 hover:text-destructive transition-opacity"
+                // Always there on the tab on screen, as a browser shows it; on the others on hover.
+                className={cn(
+                  "ml-1 rounded p-0.5 hover:bg-destructive/20 hover:text-destructive transition-opacity",
+                  isActive ? "opacity-100" : "opacity-0 group-hover:opacity-100",
+                )}
                 onClick={(e) => {
                   e.stopPropagation();
                   onCloseTab(tab.id);
@@ -824,18 +830,31 @@ export function TerminalTabs({
         })}
 
         {onNewTab && (
+          // A split button, as Broadcast is: + opens a tab at once, the arrow the other ways.
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-7 w-7 ml-1 shrink-0"
+            title="New tab"
+            aria-label="New tab"
+            onClick={() => onNewTab("tab")}
+            data-testid="terminal-new-tab"
+          >
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+          </Button>
+        )}
+        {onNewTab && (
           <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
             <DropdownMenuTrigger asChild>
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-7 w-auto px-1 mx-1 shrink-0"
-                title="Open a new tab or split"
-                aria-label="Open a new tab or split"
+                className="h-7 w-5 mr-1 shrink-0"
+                title="Split, or a new broadcast group"
+                aria-label="More ways to open: split or broadcast group"
                 data-testid="terminal-new-menu"
               >
-                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                <ChevronDown className="h-3 w-3 ml-0.5" aria-hidden="true" />
+                <ChevronDown className="h-3 w-3" aria-hidden="true" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">

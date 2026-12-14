@@ -11,6 +11,10 @@ import {
   FIND_COMBO,
   findCombo,
   TABLE_SHORTCUTS,
+  NEXT_TAB_COMBO,
+  PREVIOUS_TAB_COMBO,
+  formatCombo,
+  shortcutHelp,
 } from "@/hooks/useGlobalShortcuts";
 import { useDialogsStore } from "@/store/useDialogsStore";
 import { useTerminalSearchStore } from "@/store/useTerminalSearchStore";
@@ -174,6 +178,65 @@ describe("useGlobalShortcuts", () => {
     // On any platform a Ctrl+Cmd combo is unusual; we don't want to claim it.
     dispatch({ key: "k", ctrlKey: true, metaKey: true });
     expect(onK).not.toHaveBeenCalled();
+  });
+});
+
+describe("tabs, splits and the shortcut list", () => {
+  it("steps to the next and previous tab, round the ends", () => {
+    const selectTabByIndex = vi.fn();
+    const original = useTerminalsStore.getState().selectTabByIndex;
+    useTerminalsStore.setState({
+      selectTabByIndex,
+      tabs: [{ id: "a", panes: [] }, { id: "b", panes: [] }, { id: "c", panes: [] }] as never,
+      activeTabId: "c",
+    });
+    SHORTCUTS.find((s) => s.combo === NEXT_TAB_COMBO)!.handler(new KeyboardEvent("keydown"));
+    SHORTCUTS.find((s) => s.combo === PREVIOUS_TAB_COMBO)!.handler(new KeyboardEvent("keydown"));
+    expect(selectTabByIndex.mock.calls).toEqual([[0], [1]]);
+    useTerminalsStore.setState({ selectTabByIndex: original, tabs: [], activeTabId: null });
+  });
+
+  it("splits right and down through the picker, from inside a terminal too", () => {
+    for (const [combo, mode] of [
+      ["mod+shift+e", "split_right"],
+      ["mod+shift+o", "split_down"],
+    ] as const) {
+      const entry = SHORTCUTS.find((s) => s.combo === combo)!;
+      expect(entry.allowInTypingSurface).toBe(true);
+      useDialogsStore.getState().setPickerOpen(false);
+      entry.handler(new KeyboardEvent("keydown"));
+      expect(useDialogsStore.getState()).toMatchObject({ pickerOpen: true, pickerMode: mode });
+    }
+    useDialogsStore.getState().setPickerOpen(false);
+  });
+
+  it("reads Ctrl+Shift+] by position, whatever the bracket key types with Shift", () => {
+    const handler = vi.fn();
+    renderHook(() => useGlobalShortcuts({ "mod+shift+]": handler }));
+    dispatch({ key: "}", code: "BracketRight", shiftKey: true, [MOD]: true });
+    expect(handler).toHaveBeenCalledOnce();
+  });
+
+  it("writes combos the platform's way", () => {
+    expect(formatCombo("mod+shift+e", true)).toBe("⇧⌘E");
+    expect(formatCombo("mod+shift+e", false)).toBe("Ctrl+Shift+E");
+    expect(formatCombo("mod+alt+arrows", true)).toBe("⌥⌘ arrows");
+    expect(formatCombo("mod+tab", false)).toBe("Ctrl+Tab");
+  });
+
+  it("lists every shortcut once, the table's included, the digits as one row", () => {
+    const rows = shortcutHelp(false);
+    const keys = rows.map((r) => r.keys);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(keys).toContain("Ctrl+1 … Ctrl+9");
+    expect(keys).not.toContain("Ctrl+5");
+    for (const s of SHORTCUTS.filter((s) => !/^mod\+[1-9]$/.test(s.combo))) {
+      expect(rows.some((r) => r.description === s.description)).toBe(true);
+    }
+    // Ctrl+K waits outside a terminal on Linux; the find bar works from one.
+    expect(rows.find((r) => r.keys === "Ctrl+K")?.inTerminal).toBe(false);
+    expect(rows.find((r) => r.keys === "Ctrl+Shift+F")?.inTerminal).toBe(true);
+    expect(shortcutHelp(true).every((r) => r.inTerminal)).toBe(true);
   });
 });
 

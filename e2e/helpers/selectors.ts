@@ -260,7 +260,7 @@ export const sel = {
   settingsUpdateCheck: '[data-testid="settings-update-check"]',
   settingsFilesShowSize: '[data-testid="settings-files-show-size"]',
   /** One of the tabs down the left of Settings. */
-  settingsTab: (id: "appearance" | "terminal" | "sessions" | "files" | "sync" | "security" | "about") =>
+  settingsTab: (id: "appearance" | "terminal" | "sessions" | "files" | "sync" | "security" | "shortcuts" | "about") =>
     `[data-testid="settings-tab-${id}"]`,
   aboutAuthor: '[data-testid="about-author"]',
   aboutRepositoryLink: '[data-testid="about-repository-link"]',
@@ -417,6 +417,8 @@ export const sel = {
   navTerminalsWaiting: '[data-testid="nav-terminals-waiting"]',
   terminalTabPromptWaiting: '[data-testid="terminal-tab-prompt-waiting"]',
   terminalNewMenu: '[data-testid="terminal-new-menu"]',
+  terminalNewTab: '[data-testid="terminal-new-tab"]',
+  settingsShortcuts: '[data-testid="settings-shortcuts"]',
   terminalNewSplitRight: '[data-testid="terminal-new-split-right"]',
   terminalNewSplitDown: '[data-testid="terminal-new-split-down"]',
   terminalSplitSeparator: '[data-testid="terminal-split-separator"]',
