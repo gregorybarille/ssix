@@ -217,6 +217,43 @@ Saved commands with `{{variable}}` prompts, pasted into the active terminal and 
 
 See [Port Forwards](forwards.md) for details.
 
+## Export And Import
+
+The Connections header's **Import** menu holds three things: import from an
+SSH config file ([SSH config import](ssh-config-import.md)), import from an
+SSIX export, and export.
+
+**Export connections…** lists every connection, all ticked. Untick the ones to
+leave out, choose whether their **tags** and **folders** go with them, then
+**Copy JSON** to the clipboard or **Save to file…**. The JSON holds each
+connection's own fields (name, host, kinds and ports, options, color) and no
+credential: no credential id or name, no password, no key. A proxy command,
+login command and extra SSH arguments go out as written, so keep secrets out of
+them, as for [Git Sync](git-sync.md). It is marked
+`"format": "ssix-connections"` with a version, so another JSON is refused on
+import and an export from a newer SSIX says so.
+
+**From an SSIX export…** takes the JSON pasted in its box or opened from a
+file, and lists the connections in it. Nothing is saved until **Import**.
+
+- Each row says what is already here that it matches: the same name (ignoring
+  case), or the same kind going to the same host and port. A match starts on
+  **Skip**; a new one on **Import**. **Keep both** adds it as `name (2)`,
+  **Replace** writes it over the match, which keeps its id and its own
+  credentials. Import of a name already taken, in any case, is reported, not
+  saved, and two rows replacing the same connection replace it once.
+- A connection that runs something on this computer or reaches past it says
+  so under its name: a proxy command, a login command, extra SSH arguments, a
+  forward listening for other computers. It starts on **Skip**, as in the SSH
+  config import.
+- Import sends the JSON as it was read: edited since, it asks to be read again.
+- **Import tags** and **Import folders** leave those out when unticked.
+- **Credential**: what the added and copied connections sign in with, through a jump
+  host as well. With none picked, a direct connection asks for its login when
+  it opens (see [A connection without a credential](auth.md)); a jump host or
+  forward needs one, and Import waits until one is picked or they are skipped.
+- One that cannot be saved is reported with its reason; the others are saved.
+
 ## Search, Tags, And Colors
 
 - search filters the loaded list in the frontend (`src/lib/search.ts`); no backend call per keystroke

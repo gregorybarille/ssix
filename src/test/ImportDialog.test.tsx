@@ -7,7 +7,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import { PanelSlot, PanelSlotProvider } from "@/components/ui/panel-slot";
 import userEvent from "@testing-library/user-event";
-import { ImportButton, ImportDialog } from "@/components/ImportDialog";
+import { ImportDialog } from "@/components/ImportDialog";
+import { ImportExportMenu } from "@/components/ConnectionTransfer";
 import { ConnectionsView } from "@/components/views/ConnectionsView";
 import { invoke } from "@/lib/tauri";
 import { pickFile } from "@/lib/dialog";
@@ -676,11 +677,12 @@ describe("ImportDialog", () => {
   it("starts over each time it opens and forgets the preview when it closes", async () => {
     const user = userEvent.setup();
     backendWith();
-    render(<ImportButton />);
+    render(<ImportExportMenu />);
     expect(screen.queryByTestId("import-dialog")).toBeNull();
     expect(calls("import_ssh_config_preview")).toEqual([]);
 
     await user.click(screen.getByTestId("import-config-button"));
+    await user.click(await screen.findByTestId("import-menu-ssh-config"));
     await screen.findAllByTestId("import-item");
     await user.click(checkbox("web"));
     await user.clear(screen.getByTestId("import-path"));
@@ -691,6 +693,7 @@ describe("ImportDialog", () => {
     expect(useImportStore.getState().preview).toBeNull();
 
     await user.click(screen.getByTestId("import-config-button"));
+    await user.click(await screen.findByTestId("import-menu-ssh-config"));
     await screen.findAllByTestId("import-item");
     expect(checkbox("web")).toBeChecked();
     expect(screen.getByTestId("import-path")).toHaveValue("~/.ssh/config");
@@ -718,6 +721,7 @@ describe("ImportDialog", () => {
       />,
     );
     await user.click(screen.getByTestId("import-config-button"));
+    await user.click(await screen.findByTestId("import-menu-ssh-config"));
     expect(await screen.findByTestId("import-dialog")).toBeInTheDocument();
   });
 });

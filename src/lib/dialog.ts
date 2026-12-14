@@ -45,3 +45,21 @@ export async function pickPaths(
     return [];
   }
 }
+
+/**
+ * Where to save a new file on this computer; null when cancelled or there is
+ * no dialog. The native dialog asks before overwriting a file.
+ */
+export async function pickSavePath(options: PickFileOptions = {}): Promise<string | null> {
+  try {
+    const dialog = await import("@tauri-apps/plugin-dialog");
+    const result = await dialog.save({
+      title: options.title,
+      defaultPath: options.defaultPath,
+      filters: options.filters,
+    });
+    return typeof result === "string" ? result : null;
+  } catch {
+    return null;
+  }
+}
