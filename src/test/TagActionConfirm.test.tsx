@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TagActionConfirm } from "@/components/TagActionConfirm";
 import { useDialogsStore, type TagActionKind } from "@/store/useDialogsStore";
-import { useConnectionsStore } from "@/store/useConnectionsStore";
+import { useUndoDeleteStore } from "@/store/useUndoDeleteStore";
 import { connectMany, openBroadcastSplit } from "@/lib/bulk-actions";
 import { disconnectConnections } from "@/lib/disconnect";
 import type { Connection } from "@/types";
@@ -102,16 +102,16 @@ describe("TagActionConfirm", () => {
     expect(screen.getByTestId("confirm-tag-action-confirm")).toBeDisabled();
   });
 
-  it("delete lists port forwards too, warns, and deletes each ticked one", async () => {
-    const deleteConnection = vi.fn().mockResolvedValue(undefined);
-    useConnectionsStore.setState({ deleteConnection });
+  it("delete lists port forwards too, says it can be undone, and hands each ticked one to Undo", async () => {
+    const deleteWithUndo = vi.fn().mockResolvedValue(undefined);
+    useUndoDeleteStore.setState({ deleteWithUndo });
     render(<TagActionConfirm />);
     open("delete", [shell("a"), tunnel]);
     expect(within(screen.getByTestId("tag-action-hosts")).getAllByRole("checkbox")).toHaveLength(2);
-    expect(screen.getByRole("dialog")).toHaveTextContent(/cannot be undone/);
+    expect(screen.getByRole("dialog")).toHaveTextContent(/undo it for a few seconds/);
     fireEvent.click(screen.getByTestId("confirm-tag-action-confirm"));
-    await waitFor(() => expect(deleteConnection).toHaveBeenCalledTimes(2));
-    expect(deleteConnection.mock.calls.map((c) => c[0])).toEqual(["a", "t"]);
+    await waitFor(() => expect(deleteWithUndo).toHaveBeenCalledTimes(1));
+    expect(deleteWithUndo.mock.calls[0][0].map((c: Connection) => c.id)).toEqual(["a", "t"]);
   });
 
   it("ticks every host again when it opens for another tag", () => {
@@ -121,22 +121,6 @@ describe("TagActionConfirm", () => {
     act(() => useDialogsStore.getState().setConfirmTagAction(null));
     open("scp", [shell("a"), shell("b")]);
     expect(screen.getByRole("dialog")).toHaveTextContent(/for 2 connections tagged prod/);
-  });
-
-  it("a delete that fails says which host and which were already deleted", async () => {
-    const deleteConnection = vi
-      .fn()
-      .mockResolvedValueOnce(undefined)
-      .mockRejectedValueOnce(new Error("disk full"));
-    useConnectionsStore.setState({ deleteConnection });
-    render(<TagActionConfirm />);
-    open("delete", [shell("a"), shell("b")]);
-    fireEvent.click(screen.getByTestId("confirm-tag-action-confirm"));
-    await waitFor(() =>
-      expect(screen.getByRole("dialog")).toHaveTextContent(
-        "Could not delete host-b: disk full. Deleted already: host-a.",
-      ),
-    );
   });
 
   it("the transfer panel gets the ticked hosts and the port forwards, to list as skipped", async () => {

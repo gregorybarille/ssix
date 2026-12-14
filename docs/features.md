@@ -296,7 +296,8 @@ picked and offers:
 
 - **Connect…**, **Disconnect…** and **Delete…**: the same confirmation as a
   tag's, with the connections listed and ticked. Disconnect closes everything
-  they have open, as a tag's does. Delete warns that it cannot be undone.
+  they have open, as a tag's does. Delete can be undone for a few seconds (see
+  [Undo a delete](#undo-a-delete)).
 - **Edit…**: a panel where each field has a tick; only the fields ticked change,
   on every connection picked: credential (a direct connection's, and a jump
   host's target; a forward keeps its own), port (direct connections), tags to add
@@ -308,6 +309,17 @@ picked and offers:
   another layout.
 
 A tag's menu has **Edit connections…** too, for all of the tag's connections.
+
+## Undo a delete
+
+Deleting connections (one from its row, or several from a tag, a folder or the
+bar of selected connections) still asks first. Once confirmed they leave the
+lists at once, their port forwards stop, and a toast at the bottom says
+**Deleted …** with **Undo** for 8 seconds. Undo brings them back as they are
+saved; nothing was deleted yet. After that, or when another delete starts, or
+when SSIX closes, they are deleted for good, with the private credential only
+they used. A delete that fails puts them back and says why
+(`src/store/useUndoDeleteStore.ts`).
 
 ## Search, Tags, And Colors
 
@@ -1104,7 +1116,7 @@ tag's hosts:
   their own take (see [Search, Tags, And Colors](#search-tags-and-colors)).
   Not on the Untagged tile.
 - **Delete connections…** deletes the hosts left ticked, after a warning
-  that it cannot be undone. A connection that also carries other tags is
+  that Undo is offered for a few seconds only. A connection that also carries other tags is
   deleted too. If one fails, the message names it and those already deleted.
 
 There is no Paste a snippet here: the snippet list pastes in its own pane,

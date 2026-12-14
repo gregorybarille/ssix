@@ -5,6 +5,7 @@ import { runningForwardCount, usePortForwardsStore } from "@/store/usePortForwar
 import { useScriptsStore } from "@/store/useScriptsStore";
 import { editUnsaved, useSftpStore } from "@/store/useSftpStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
+import { useUndoDeleteStore } from "@/store/useUndoDeleteStore";
 import { invoke } from "@/lib/tauri";
 import { unsavedFormCount } from "@/hooks/useUnsavedChangesGuard";
 import { isDetachedWindow } from "@/lib/windowLabel";
@@ -70,6 +71,8 @@ export function CloseWindowGuard() {
           try {
             // The editor may have saved since the last poll, two seconds ago.
             await useSftpStore.getState().pollEdit();
+            // Connections deleted with Undo still offered go now, or they would come back.
+            await useUndoDeleteStore.getState().flush();
             // Closing the main window ends the app, and every window with it.
             // Not known, it is not asked about: the window must still close.
             const elsewhere = detached

@@ -8,6 +8,8 @@ every commit since the release before it.
 
 ### Added
 
+- **Undo a delete.** Deleted connections leave the lists at once and a toast
+  offers **Undo** for 8 seconds before they are deleted for good.
 - **Disconnect several hosts at once.** A tag's menu and the bar of selected
   connections have **Disconnect…**, the counterpart of Connect…: it closes the
   hosts' terminals in every window, their port forwards and the Files view's

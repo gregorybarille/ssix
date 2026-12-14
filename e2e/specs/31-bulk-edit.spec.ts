@@ -68,11 +68,25 @@ describe("Editing and deleting several connections", () => {
     // Still picked from the test before.
     await click(sel.selectionDelete);
     await (await browser.$(sel.confirmTagAction)).waitForExist({ timeout: 10_000 });
-    expect(await (await browser.$(sel.confirmTagAction)).getText()).toMatch(/cannot be undone/i);
+    expect(await (await browser.$(sel.confirmTagAction)).getText()).toMatch(/undo it for a few seconds/i);
     await clickDialogFooterButton(sel.confirmTagActionConfirm);
     await (await browser.$(sel.connectionRowByName("conn-31-a"))).waitForExist({ reverse: true, timeout: 10_000 });
     expect(await (await browser.$(sel.connectionRowByName("conn-31-b"))).isExisting()).toBe(false);
     expect(await (await browser.$(sel.connectionRowByName("conn-31-c"))).isExisting()).toBe(true);
+  });
+
+  it("brings a deleted connection back with Undo", async () => {
+    if (await (await browser.$(sel.selectionClear)).isExisting()) await click(sel.selectionClear);
+    await ctrlClick("conn-31-c");
+    await click(sel.selectionDelete);
+    await clickDialogFooterButton(sel.confirmTagActionConfirm);
+    await (await browser.$(sel.connectionRowByName("conn-31-c"))).waitForExist({ reverse: true, timeout: 10_000 });
+    const toast = await browser.$(sel.undoDeleteToast);
+    await toast.waitForExist({ timeout: 10_000 });
+    expect(await toast.getText()).toContain("Deleted conn-31-c.");
+    await click(sel.undoDelete);
+    await (await browser.$(sel.connectionRowByName("conn-31-c"))).waitForExist({ timeout: 10_000 });
+    await toast.waitForExist({ reverse: true, timeout: 10_000 });
   });
 
   it("disconnects the connections picked, closing their terminals", async () => {

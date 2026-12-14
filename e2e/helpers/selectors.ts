@@ -351,6 +351,7 @@ export const sel = {
   selectionBar: '[data-testid="connection-selection-bar"]',
   selectionEdit: '[data-testid="selection-edit"]',
   selectionDelete: '[data-testid="selection-delete"]',
+  selectionClear: '[data-testid="selection-clear"]',
   selectionDisconnect: '[data-testid="selection-disconnect"]',
   selectionConnect: '[data-testid="selection-connect"]',
   connectionSelectionBar: '[data-testid="connection-selection-bar"]',
@@ -382,6 +383,8 @@ export const sel = {
   // Tag-action confirm dialog (Connect-all / SCP-all gate)
   confirmTagAction: '[data-testid="confirm-tag-action"]',
   confirmTagActionConfirm: '[data-testid="confirm-tag-action-confirm"]',
+  undoDeleteToast: '[data-testid="undo-delete-toast"]',
+  undoDelete: '[data-testid="undo-delete"]',
   confirmTagActionCancel: '[data-testid="confirm-tag-action-cancel"]',
 
   // Load-error banners (shown instead of an empty list when a load fails)
