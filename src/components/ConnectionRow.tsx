@@ -1,10 +1,10 @@
 import React from "react";
 import { useLatestCallback } from "@/hooks/useLatestCallback";
 import {
+  ArrowRight,
   ArrowUpDown,
   Braces,
   Cable,
-  ChevronRight,
   Clipboard,
   Copy,
   CornerDownRight,
@@ -16,6 +16,7 @@ import {
   Play,
   Server,
   SquareTerminal,
+  Unplug,
   Trash2,
 } from "lucide-react";
 import { KIND_LABELS, forwardEndpoint, isForwardConnection } from "@/lib/sshTerms";
@@ -24,6 +25,9 @@ import { useTagColors } from "@/hooks/useTagColors";
 import { buildSshCommand } from "@/lib/ssh-command";
 import { cn } from "@/lib/utils";
 import { useGitSyncStore } from "@/store/useGitSyncStore";
+import { useDialogsStore } from "@/store/useDialogsStore";
+import { useTerminalsStore } from "@/store/useTerminalsStore";
+import { describeOpen, openHere } from "@/lib/disconnect";
 import type { Connection, Credential } from "@/types";
 import { Badge } from "./ui/badge";
 import { OpenForwardBadge } from "./OpenForwardBadge";
@@ -60,12 +64,32 @@ function describe(conn: Connection): React.ReactNode {
   );
 }
 
+/**
+ * The kind of a connection that is not a plain one, as a small capitalised
+ * word with no outline: drawn unlike the tag chips beside it, so a kind is not
+ * read as a tag.
+ */
 function TypeBadge({ conn }: { conn: Connection }) {
   if (conn.type === "direct") return null;
   return (
-    <Badge variant="secondary" className="text-xs shrink-0">
+    <span
+      className="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground"
+      data-testid="connection-kind"
+    >
       {KIND_LABELS[conn.type].toLowerCase()}
-    </Badge>
+    </span>
+  );
+}
+
+/** A live terminal of this connection is open: a green dot; the row's name says it in words. */
+function OpenSessionMark({ id }: { id: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="inline-block h-2 w-2 shrink-0 rounded-full bg-green-500"
+      title="A terminal of it is open"
+      data-testid={`connection-open-${id}`}
+    />
   );
 }
 
@@ -159,6 +183,18 @@ function RowActions({
   );
 }
 
+/** The first tab showing a live terminal of `connectionId`, or -1. */
+function tabOf(connectionId: string): number {
+  return useTerminalsStore
+    .getState()
+    .tabs.findIndex((tab) => tab.panes.some((p) => p.connection?.id === connectionId && !p.error && !p.ended));
+}
+
+/**
+ * The row's menu, most used first: what to do on the host, then copying its
+ * command, then changing the connection itself, and Delete apart at the end.
+ * An item that asks more before acting (a form, a dialog, a question) ends in "…".
+ */
 function rowMenuItems(
   conn: Connection,
   credentials: Credential[],
@@ -166,34 +202,8 @@ function rowMenuItems(
 ): ContextMenuItem[] {
   // No Connect: the row itself (click, Enter) and its play button connect.
   const items: ContextMenuItem[] = [];
-  items.push({
-    label: "Edit",
-    icon: <Edit className="h-3.5 w-3.5" />,
-    onClick: () => onEdit(conn),
-    testId: `edit-connection-${conn.id}`,
-  });
-  items.push({
-    label: "Clone",
-    icon: <Copy className="h-3.5 w-3.5" />,
-    onClick: () => onClone(conn),
-    testId: `clone-connection-${conn.id}`,
-  });
-  if (onMove) {
-    items.push({
-      label: "Move to folder…",
-      icon: <FolderInput className="h-3.5 w-3.5" />,
-      onClick: () => onMove(conn),
-    });
-  }
-  if (onScp && !isForwardConnection(conn)) {
-    items.push({
-      label: "Transfer files",
-      icon: <ArrowUpDown className="h-3.5 w-3.5" />,
-      onClick: () => onScp(conn),
-      testId: `scp-open-${conn.id}`,
-    });
-  }
-  if (onBrowse && !isForwardConnection(conn)) {
+  const onHost = !isForwardConnection(conn);
+  if (onBrowse && onHost) {
     items.push({
       label: "Browse files",
       icon: <FolderOpen className="h-3.5 w-3.5" />,
@@ -201,7 +211,15 @@ function rowMenuItems(
       testId: `browse-files-${conn.id}`,
     });
   }
-  if (onRunCommand && !isForwardConnection(conn)) {
+  if (onScp && onHost) {
+    items.push({
+      label: "Transfer files…",
+      icon: <ArrowUpDown className="h-3.5 w-3.5" />,
+      onClick: () => onScp(conn),
+      testId: `scp-open-${conn.id}`,
+    });
+  }
+  if (onRunCommand && onHost) {
     items.push({
       label: "Run a command…",
       icon: <SquareTerminal className="h-3.5 w-3.5" />,
@@ -209,7 +227,7 @@ function rowMenuItems(
       testId: `run-command-${conn.id}`,
     });
   }
-  if (onRunScript && !isForwardConnection(conn)) {
+  if (onRunScript && onHost) {
     items.push({
       label: "Run a script…",
       icon: <FileCode className="h-3.5 w-3.5" />,
@@ -217,7 +235,7 @@ function rowMenuItems(
       testId: `run-script-${conn.id}`,
     });
   }
-  if (onPasteSnippet && !isForwardConnection(conn)) {
+  if (onPasteSnippet && onHost) {
     items.push({
       label: "Paste a snippet…",
       icon: <Braces className="h-3.5 w-3.5" />,
@@ -225,7 +243,28 @@ function rowMenuItems(
       testId: `paste-snippet-${conn.id}`,
     });
   }
-  items.push({ separator: true });
+  // What it has open here: a way to it, and a way to close it all.
+  const tab = tabOf(conn.id);
+  if (tab >= 0) {
+    items.push({
+      label: "Go to its terminal",
+      icon: <ArrowRight className="h-3.5 w-3.5" />,
+      onClick: () => useTerminalsStore.getState().selectTabByIndex(tabOf(conn.id)),
+      testId: `go-to-terminal-${conn.id}`,
+    });
+  }
+  if (describeOpen(openHere(conn.id))) {
+    items.push({
+      label: "Disconnect…",
+      icon: <Unplug className="h-3.5 w-3.5" />,
+      onClick: () =>
+        useDialogsStore
+          .getState()
+          .setConfirmTagAction({ kind: "disconnect", label: conn.name, connections: [conn], row: true }),
+      testId: `disconnect-connection-${conn.id}`,
+    });
+  }
+  if (items.length > 0) items.push({ separator: true });
   items.push({
     label: "Copy SSH command",
     icon: <Clipboard className="h-3.5 w-3.5" />,
@@ -240,7 +279,27 @@ function rowMenuItems(
   });
   items.push({ separator: true });
   items.push({
-    label: "Delete",
+    label: "Edit…",
+    icon: <Edit className="h-3.5 w-3.5" />,
+    onClick: () => onEdit(conn),
+    testId: `edit-connection-${conn.id}`,
+  });
+  items.push({
+    label: "Clone…",
+    icon: <Copy className="h-3.5 w-3.5" />,
+    onClick: () => onClone(conn),
+    testId: `clone-connection-${conn.id}`,
+  });
+  if (onMove) {
+    items.push({
+      label: "Move to folder…",
+      icon: <FolderInput className="h-3.5 w-3.5" />,
+      onClick: () => onMove(conn),
+    });
+  }
+  items.push({ separator: true });
+  items.push({
+    label: "Delete…",
     icon: <Trash2 className="h-3.5 w-3.5" />,
     destructive: true,
     onClick: () => onDelete(conn.id),
@@ -444,6 +503,10 @@ export const ConnectionRow = React.memo(function ConnectionRow({
 }: ConnectionRowProps) {
   // Unsynced: a boolean per row, so only a row whose mark changes redraws.
   const changedSinceSync = useGitSyncStore((s) => s.changedConnections.has(conn.name));
+  // A boolean per row, as above: only a row whose mark changes redraws.
+  const openInTerminal = useTerminalsStore((s) =>
+    s.tabs.some((tab) => tab.panes.some((p) => p.connection?.id === conn.id && !p.error && !p.ended)),
+  );
   const colorName = connectionColorName(conn, useTagColors());
   const color = getColorHex(colorName);
   const credentialName = conn.credential_id
@@ -455,7 +518,7 @@ export const ConnectionRow = React.memo(function ConnectionRow({
       {...rowProps}
       data-testid={`connection-row-${conn.id}`}
       data-name={conn.name}
-      aria-label={`${conn.name}${isOpenToNetwork(conn) ? ", open to the network" : ""}${conn.tags && conn.tags.length > 0 ? `, tagged ${conn.tags.join(", ")}` : ""}${changedSinceSync ? ", changed since the last Git Sync commit" : ""}${selected ? ", selected" : ""}`}
+      aria-label={`${conn.name}${isOpenToNetwork(conn) ? ", open to the network" : ""}${conn.tags && conn.tags.length > 0 ? `, tagged ${conn.tags.join(", ")}` : ""}${openInTerminal ? ", open in a terminal" : ""}${changedSinceSync ? ", changed since the last Git Sync commit" : ""}${selected ? ", selected" : ""}`}
       data-selected={selected || undefined}
       className={cn(
         "group rounded-lg cursor-pointer transition-colors hover:bg-accent",
@@ -490,6 +553,7 @@ export const ConnectionRow = React.memo(function ConnectionRow({
             <div className="flex items-center gap-2 min-w-0">
               <ConnIcon conn={conn} className="shrink-0" />
               <span className="font-medium text-sm truncate">{conn.name}</span>
+              {openInTerminal && <OpenSessionMark id={conn.id} />}
               {changedSinceSync && <ChangedSinceSync />}
             </div>
             <TypeBadge conn={conn} />
@@ -530,6 +594,7 @@ export const ConnectionRow = React.memo(function ConnectionRow({
           <div className="flex-1 min-w-40">
             <div className="flex items-center gap-2 flex-wrap">
               <span className="font-medium text-sm truncate">{conn.name}</span>
+              {openInTerminal && <OpenSessionMark id={conn.id} />}
               {changedSinceSync && <ChangedSinceSync />}
               <TypeBadge conn={conn} />
               <OpenForwardBadge conn={conn} />
@@ -551,10 +616,6 @@ export const ConnectionRow = React.memo(function ConnectionRow({
               tabIndex={actionTabIndex}
             />
           </div>
-          <ChevronRight
-            className="h-4 w-4 text-muted-foreground-soft shrink-0"
-            aria-hidden="true"
-          />
         </>
       )}
     </div>

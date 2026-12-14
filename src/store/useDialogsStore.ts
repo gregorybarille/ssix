@@ -135,6 +135,8 @@ interface DialogsState {
     connections: Connection[];
     /** Picked in the list rather than sharing a tag: no tag to name. */
     selection?: boolean;
+    /** One connection, from its row's menu: named, not counted. */
+    row?: boolean;
   } | null;
 
   // Mutators

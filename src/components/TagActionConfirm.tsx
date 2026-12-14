@@ -142,22 +142,30 @@ export function TagActionConfirm() {
       description={
         payload ? (
           <>
-            <span className="block">
-              {text.verb} for <strong>{picked.length}</strong>{" "}
-              {payload.selection ? "selected " : ""}connection
-              {picked.length === 1 ? "" : "s"}
-              {!payload.selection && (
-                <>
-                  {" "}
-                  tagged <strong>{payload.label}</strong>
-                </>
-              )}
-              ?
-            </span>
-            <span className="block mt-1">
-              This acts on several hosts at once. Untick the ones to leave out.
-              {skipped > 0 && ` Port forwards take no part and are not listed.`}
-            </span>
+            {payload.row ? (
+              <span className="block">
+                {text.verb} of <strong>{payload.label}</strong>?
+              </span>
+            ) : (
+              <>
+                <span className="block">
+                  {text.verb} for <strong>{picked.length}</strong>{" "}
+                  {payload.selection ? "selected " : ""}connection
+                  {picked.length === 1 ? "" : "s"}
+                  {!payload.selection && (
+                    <>
+                      {" "}
+                      tagged <strong>{payload.label}</strong>
+                    </>
+                  )}
+                  ?
+                </span>
+                <span className="block mt-1">
+                  This acts on several hosts at once. Untick the ones to leave out.
+                  {skipped > 0 && ` Port forwards take no part and are not listed.`}
+                </span>
+              </>
+            )}
             {tooMany && (
               <span className="block mt-1 text-destructive" data-testid="tag-action-too-many">
                 {tooMany}

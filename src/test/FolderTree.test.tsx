@@ -172,7 +172,7 @@ describe("rows keep what rows have elsewhere", () => {
 
     await user.click(within(row).getByRole("button", { name: "Connect to top" }));
     expect(handlers.onConnect).toHaveBeenCalledWith(expect.objectContaining({ id: "top" }));
-    for (const item of ["Browse files", "Transfer files", "Clone", "Edit", "Delete"]) {
+    for (const item of ["Browse files", "Transfer files…", "Clone…", "Edit…", "Delete…"]) {
       await user.click(within(row).getByRole("button", { name: "More actions for top" }));
       await user.click(
         within(screen.getByRole("menu", { name: "Actions for top" })).getByRole("menuitem", {
@@ -226,17 +226,16 @@ describe("rows keep what rows have elsewhere", () => {
     show();
     fireEvent.contextMenu(connectionRow("top")!);
     const menu = screen.getByRole("menu", { name: "Actions for top" });
-    for (const name of [
-      "Edit",
-      "Clone",
-      "Move to folder…",
-      "Transfer files",
+    // In the menu's order: the host first, then the copy, then the connection itself.
+    expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
       "Browse files",
+      "Transfer files…",
       "Copy SSH command",
-      "Delete",
-    ]) {
-      expect(within(menu).getByRole("menuitem", { name })).toBeInTheDocument();
-    }
+      "Edit…",
+      "Clone…",
+      "Move to folder…",
+      "Delete…",
+    ]);
   });
 });
 
@@ -268,7 +267,7 @@ describe("keyboard", () => {
     expect(buttons).toEqual(["Connect to top", "More actions for top"]);
     fireEvent.contextMenu(row);
     const rowMenu = screen.getByRole("menu", { name: "Actions for top" });
-    for (const name of ["Browse files", "Transfer files", "Clone", "Edit", "Delete"]) {
+    for (const name of ["Browse files", "Transfer files…", "Clone…", "Edit…", "Delete…"]) {
       expect(within(rowMenu).getByRole("menuitem", { name })).toBeInTheDocument();
     }
     // Connect is the row's own action (Enter), so the menu does not repeat it.

@@ -138,7 +138,7 @@ describe("ConnectionList", () => {
     );
     for (const name of ["webhook", "socks"]) {
       const menu = openRowMenu(name);
-      expect(within(menu).queryByRole("menuitem", { name: "Transfer files" })).toBeNull();
+      expect(within(menu).queryByRole("menuitem", { name: "Transfer files…" })).toBeNull();
       fireEvent.keyDown(menu, { key: "Escape" });
     }
   });
@@ -171,7 +171,7 @@ describe("ConnectionList", () => {
     );
     const offered = mockConnections.filter((conn) => {
       const menu = openRowMenu(conn.name);
-      const found = within(menu).queryByRole("menuitem", { name: "Transfer files" }) !== null;
+      const found = within(menu).queryByRole("menuitem", { name: "Transfer files…" }) !== null;
       fireEvent.keyDown(menu, { key: "Escape" });
       return found;
     });
@@ -314,7 +314,7 @@ describe("ConnectionList", () => {
         layout="tile"
       />
     );
-    await chooseRowAction("prod-server", "Clone");
+    await chooseRowAction("prod-server", "Clone…");
     expect(onClone).toHaveBeenCalledWith(mockConnections[0]);
     expect(onConnect).not.toHaveBeenCalled();
   });
@@ -333,7 +333,7 @@ describe("ConnectionList", () => {
         layout="tile"
       />
     );
-    await chooseRowAction("prod-server", "Edit");
+    await chooseRowAction("prod-server", "Edit…");
     expect(onEdit).toHaveBeenCalledWith(mockConnections[0]);
     expect(onConnect).not.toHaveBeenCalled();
   });
@@ -352,7 +352,7 @@ describe("ConnectionList", () => {
         layout="tile"
       />
     );
-    await chooseRowAction("prod-server", "Delete");
+    await chooseRowAction("prod-server", "Delete…");
     expect(onDelete).toHaveBeenCalledWith(mockConnections[0].id);
     expect(onConnect).not.toHaveBeenCalled();
   });
@@ -443,7 +443,8 @@ describe("ConnectionList", () => {
     const menu = screen.getByRole("menu", { name: "Actions for api-tunnel" });
     expect(menu).not.toBe(firstMenu);
     await act(() => Promise.resolve());
-    expect(document.activeElement).toHaveTextContent("Edit");
+    // A tunnel has nothing to do on a host: its menu starts at Copy SSH command.
+    expect(document.activeElement).toHaveTextContent("Copy SSH command");
 
     fireEvent.keyDown(menu, { key: "Escape" });
     await act(() => Promise.resolve());
