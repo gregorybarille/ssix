@@ -613,10 +613,11 @@ mod tests {
     }
 
     fn data() -> AppData {
-        let mut data = AppData::default();
-        data.credentials = vec![credential("c1"), credential("c2")];
-        data.connections = vec![direct("a", "web", "10.0.0.1"), jump("b", "db")];
-        data
+        AppData {
+            credentials: vec![credential("c1"), credential("c2")],
+            connections: vec![direct("a", "web", "10.0.0.1"), jump("b", "db")],
+            ..AppData::default()
+        }
     }
 
     fn all(data: &AppData, tags: bool, folders: bool) -> String {
