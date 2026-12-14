@@ -175,7 +175,7 @@ interface DialogsState {
   closePaneAnswered: () => void;
   setConfirmTagAction: (
     payload:
-      | { kind: "connect" | "scp"; label: string; connections: Connection[] }
+      | { kind: TagActionKind; label: string; connections: Connection[] }
       | null,
   ) => void;
 }
