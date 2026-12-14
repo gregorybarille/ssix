@@ -235,4 +235,37 @@ describe("GitSyncView", () => {
     const btn = screen.getByRole("button", { name: /^sync$/i });
     expect(btn).toHaveAttribute("aria-busy", "true");
   });
+
+  it("lists the changes since the last commit item by item, and the history", () => {
+    useGitSyncStore.setState({
+      changes: [
+        { list: "connections", name: "web-01", change: "added", fields: [] },
+        {
+          list: "settings",
+          name: "settings",
+          change: "changed",
+          fields: [{ field: "theme", now: "dark", restored: "light", secret: false }],
+        },
+      ],
+      history: [
+        { hash: "0123456789abcdef0123456789abcdef01234567", subject: "sync ssix config snapshot", author: "me", date: "2026-12-14T10:00:00+01:00" },
+      ],
+    });
+    render(<GitSyncView />);
+    expect(screen.getByText("2 changes since the last commit")).toBeInTheDocument();
+    const added = screen.getAllByTestId("git-sync-change").find((el) => el.dataset.name === "web-01");
+    expect(added).toHaveAttribute("data-change", "added");
+    expect(added).toHaveTextContent("Added");
+    expect(screen.getByTestId("git-sync-changes")).toHaveTextContent("dark → light");
+    const commit = screen.getByTestId("git-sync-commit");
+    expect(commit).toHaveTextContent("sync ssix config snapshot");
+    expect(commit).toHaveTextContent("0123456");
+  });
+
+  it("says when nothing changed and nothing was committed", () => {
+    useGitSyncStore.setState({ changes: [], history: [] });
+    render(<GitSyncView />);
+    expect(screen.getByText("No changes since the last commit")).toBeInTheDocument();
+    expect(screen.getByText("No commit of the snapshot yet.")).toBeInTheDocument();
+  });
 });

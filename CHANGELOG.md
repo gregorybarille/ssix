@@ -6,6 +6,15 @@ every commit since the release before it.
 
 ## [Unreleased]
 
+### Changed
+
+- **Git Sync view: changes item by item, and the history.** It lists what
+  changed since the last commit by connection, credential, script, snippet and
+  setting, with each field before and after, beside the latest commits of the
+  snapshot. The commit message box sits under the changes. Connections changed
+  since the last commit get a dot in the list. The files and the exact diff
+  stay below.
+
 ### Fixed
 
 - **Git Sync: a change made since the last export shows at once.** Adding or

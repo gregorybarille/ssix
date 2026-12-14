@@ -8,6 +8,14 @@ import { Badge } from "./ui/badge";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { useGitSyncStore } from "@/store/useGitSyncStore";
 import { GitBranch, FileDiff, WandSparkles } from "lucide-react";
+import { ItemChanges } from "./ui/item-changes";
+import type { ChangeKind } from "@/types";
+
+const CHANGE_LABELS: Record<ChangeKind, string> = {
+  added: "Added",
+  removed: "Removed",
+  changed: "Changed",
+};
 
 export function GitSyncView() {
   const [commitMessage, setCommitMessage] = React.useState("");
@@ -25,6 +33,9 @@ export function GitSyncView() {
     atRisk,
     confirmAtRisk,
     declineAtRisk,
+    changes,
+    history,
+    changesError,
   } = useGitSyncStore();
   // ConfirmDialog closes after onConfirm too, and the rerun may have asked again: only Cancel declines.
   const confirmed = React.useRef(false);
@@ -84,13 +95,42 @@ export function GitSyncView() {
                   Refresh diff
                 </Button>
               </div>
-              <div className="space-y-2">
+            </div>
+
+            {/*
+              What changed since the last commit, item by item, beside the
+              snapshot's history: a commit is read here before it is made.
+            */}
+            <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
+              <section className="rounded-lg border p-4 space-y-4" aria-labelledby="git-sync-changes-heading" data-testid="git-sync-changes">
+                <div>
+                  <h2 id="git-sync-changes-heading" className="text-sm font-medium">
+                    {changesError
+                      ? "Changes since the last commit"
+                      : changes.length === 0
+                        ? "No changes since the last commit"
+                        : `${changes.length} change${changes.length === 1 ? "" : "s"} since the last commit`}
+                  </h2>
+                  <p className="text-xs text-muted-foreground">
+                    Your config now, against the snapshot the last commit holds. Passwords and keys are
+                    never in it.
+                  </p>
+                </div>
+                {changesError ? (
+                  <p className="text-xs text-destructive" data-testid="git-sync-changes-error">
+                    Could not read them: {changesError}
+                  </p>
+                ) : (
+                  <ItemChanges items={changes} labels={CHANGE_LABELS} testId="git-sync-change" />
+                )}
+                <div className="space-y-2">
                 <Label htmlFor="git-commit-message" className="text-xs font-medium">
                   Commit message
                 </Label>
                 <div className="flex gap-2">
                   <Input
                     id="git-commit-message"
+                    data-testid="git-sync-commit-message"
                     placeholder="sync ssix config snapshot"
                     value={commitMessage}
                     onChange={(e) => setCommitMessage(e.target.value)}
@@ -105,11 +145,34 @@ export function GitSyncView() {
                   </Button>
                 </div>
               </div>
+              </section>
+
+              <section className="rounded-lg border p-4 space-y-3" aria-labelledby="git-sync-history-heading" data-testid="git-sync-history">
+                <h2 id="git-sync-history-heading" className="text-sm font-medium">
+                  History
+                </h2>
+                {history.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">No commit of the snapshot yet.</p>
+                ) : (
+                  <ol className="space-y-2">
+                    {history.map((commit) => (
+                      <li key={commit.hash} className="text-xs" data-testid="git-sync-commit">
+                        <p className="text-sm break-words">{commit.subject}</p>
+                        <p className="text-muted-foreground">
+                          {commit.author} · <time dateTime={commit.date}>{new Date(commit.date).toLocaleString()}</time> ·{" "}
+                          <span className="font-mono">{commit.hash.slice(0, 7)}</span>
+                        </p>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </section>
             </div>
 
+            <h2 className="text-sm font-medium">Files</h2>
             <div className="grid gap-6 lg:grid-cols-[280px_1fr]">
               <section className="rounded-lg border p-4 space-y-3">
-                <h2 className="text-sm font-medium">Changed files</h2>
+                <h3 className="text-sm font-medium">Changed files</h3>
                 {status.changed_files.length === 0 && status.unexported_files.length === 0 ? (
                   <p className="text-xs text-muted-foreground">No local changes.</p>
                 ) : (
@@ -138,7 +201,7 @@ export function GitSyncView() {
 
               <section className="rounded-lg border overflow-hidden">
                 <div className="px-4 py-3 border-b border-border">
-                  <h2 className="text-sm font-medium">Exact diff</h2>
+                  <h3 className="text-sm font-medium">Exact diff</h3>
                   <p className="text-xs text-muted-foreground">
                     Tracks only the sanitized export under `.ssix-sync/`.
                   </p>

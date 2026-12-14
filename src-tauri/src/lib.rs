@@ -160,6 +160,8 @@ pub fn run() {
             commands::git_sync::git_sync_diff,
             commands::git_sync::git_sync_commit,
             commands::git_sync::git_sync_run,
+            commands::git_sync::git_sync_changes,
+            commands::git_sync::git_sync_history,
             commands::ssh::ssh_connect,
             commands::ssh::ssh_write,
             commands::ssh::ssh_output_ack,

@@ -49,6 +49,29 @@ The Git Sync view counts two kinds of local change:
 The status is asked again whenever anything it exports changes: a connection,
 credential, script, snippet or setting.
 
+## The Git Sync View
+
+- **Changes since the last commit**: item by item, grouped by list (connections,
+  credentials, scripts, snippets, settings), each **Added**, **Removed** or
+  **Changed** with its fields as `before → after`. It compares your config now,
+  sanitized as it is exported, with the snapshot the last commit holds
+  (`git cat-file blob HEAD:.ssix-sync/data.json`), and writes nothing. Passwords
+  and keys are never in the snapshot; a passphrase added or removed shows as
+  `has_passphrase`. Before the first commit, every item is added and every
+  setting changed from not set. When the commit cannot be read, the list says why
+  rather than "no changes".
+- The commit message and **Commit** sit under that list, so a commit is read
+  before it is made. **Sync** commits as "sync ssix config snapshot".
+- **History**: the latest 50 commits that touched `.ssix-sync/`, newest first,
+  with their author, date and short hash. Read from the repository: nothing is
+  fetched for it.
+- **Files**: the files git sees changed, those the next export rewrites, and the
+  exact diff, as before.
+- In the connection list, a connection changed since the last commit has an
+  orange dot beside its name ("changed since the last Git Sync commit" to a
+  screen reader), and the sidebar's Git Sync button its dot while anything is
+  to sync.
+
 ## Manual Actions
 
 The Git Sync view supports:

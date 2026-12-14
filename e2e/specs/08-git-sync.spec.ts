@@ -27,6 +27,7 @@ import {
   click,
   createPasswordCredential,
   createDirectConnection,
+  ensureConnectionRowsLayout,
   navigateTo,
   openSettingsTab,
 } from "../helpers/flows.js";
@@ -154,6 +155,21 @@ describe("Git sync export", () => {
     expect(await unexported.getText()).toContain(".ssix-sync/data.json");
     // The status only compares: the snapshot on disk is unchanged.
     expect(readFileSync(dataFile, "utf8")).not.toContain("conn-gitsync-unexported");
+  });
+
+  it("names the added connection among the changes since the last commit, and marks its row", async () => {
+    const change = await browser.$(sel.gitSyncChange("conn-gitsync-unexported"));
+    await change.waitForExist({ timeout: 10_000 });
+    expect(await change.getAttribute("data-change")).toBe("added");
+    // The first sync's commit is in the history.
+    expect(await (await browser.$(sel.gitSyncHistoryCommit)).getText()).toContain("sync ssix config snapshot");
+    await ensureConnectionRowsLayout();
+    const row = await browser.$(sel.connectionRowByName("conn-gitsync-unexported"));
+    await browser.waitUntil(async () => /changed since the last git sync commit/i.test((await row.getAttribute("aria-label")) ?? ""), {
+      timeout: 10_000,
+      timeoutMsg: "the row was not marked as changed",
+    });
+    await navigateTo("git-sync");
   });
 
   it("exports over SSIX's own uncommitted output without asking", async () => {

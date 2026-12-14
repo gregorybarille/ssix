@@ -822,3 +822,12 @@ export interface EditStatus {
 export type EditSaveOutcome =
   | { outcome: "saved"; size: number }
   | { outcome: "remote_changed"; deleted: boolean; size: number | null; modified: number | null };
+
+/** A commit of the Git Sync repository that touched the snapshot. */
+export interface GitSyncCommit {
+  hash: string;
+  subject: string;
+  author: string;
+  /** ISO 8601. */
+  date: string;
+}

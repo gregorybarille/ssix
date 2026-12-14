@@ -1,7 +1,8 @@
 import { create } from "zustand";
 import { invoke } from "@/lib/tauri";
-import { GitSyncActionResult, GitSyncCommitInput, GitSyncDiff, GitSyncRunInput, GitSyncRunResult, GitSyncSnapshot, GitSyncStatus } from "@/types";
+import { GitSyncActionResult, GitSyncCommit, GitSyncCommitInput, ItemChange, GitSyncDiff, GitSyncRunInput, GitSyncRunResult, GitSyncSnapshot, GitSyncStatus } from "@/types";
 import { runAsync, runAsyncRethrow } from "@/lib/asyncAction";
+import { errorMessage } from "@/lib/errors";
 
 interface GitSyncState {
   status: GitSyncStatus;
@@ -13,7 +14,17 @@ interface GitSyncState {
   atRisk: string[];
   /** Reruns the action that stopped, with the user's agreement. */
   rerunAgreed: ((agreed: string[]) => Promise<unknown>) | null;
+  /** What changed since the last commit of the snapshot, item by item. */
+  changes: ItemChange[];
+  /** The names of the connections among `changes`, for their rows' mark. */
+  changedConnections: ReadonlySet<string>;
+  /** The snapshot's latest commits, newest first. */
+  history: GitSyncCommit[];
+  /** Why the changes or the history could not be read: never shown as "no changes". */
+  changesError: string | null;
   fetchStatus: () => Promise<void>;
+  /** Item by item and the history; asked whenever the status comes in (`useGitSyncChanges`). */
+  fetchChanges: () => Promise<void>;
   fetchDiff: () => Promise<void>;
   /** `agreed`, here and below: the files the user agreed to lose edits in. */
   exportSnapshot: (agreed?: string[]) => Promise<GitSyncSnapshot>;
@@ -32,6 +43,8 @@ const DEFAULT_STATUS: GitSyncStatus = {
   changed_files: [],
   unexported_files: [],
 };
+
+let changesRequest = 0;
 
 const DEFAULT_DIFF: GitSyncDiff = {
   staged: "",
@@ -63,6 +76,10 @@ export const useGitSyncStore = create<GitSyncState>((set, get) => ({
   error: null,
   atRisk: [],
   rerunAgreed: null,
+  changes: [],
+  changedConnections: new Set(),
+  history: [],
+  changesError: null,
 
   // Audit-4 Dup H1: actions that the caller awaits and reacts to
   // (commit, run, exportSnapshot) use
@@ -73,6 +90,33 @@ export const useGitSyncStore = create<GitSyncState>((set, get) => ({
       const status = await invoke<GitSyncStatus>("git_sync_status");
       set({ status });
     }).then(() => undefined),
+
+  // Apart from `runAsync`: a failure here must neither end another action's busy
+  // state nor take the place of its error. The list is a view of the status.
+  fetchChanges: async () => {
+    // Only the latest request's answer counts: an older one may land last.
+    const request = ++changesRequest;
+    if (!get().status.configured) {
+      set({ changes: [], changedConnections: new Set(), history: [], changesError: null });
+      return;
+    }
+    try {
+      const [changes, history] = await Promise.all([
+        invoke<ItemChange[]>("git_sync_changes"),
+        invoke<GitSyncCommit[]>("git_sync_history"),
+      ]);
+      if (request !== changesRequest) return;
+      set({
+        changes,
+        history,
+        changesError: null,
+        changedConnections: new Set(changes.filter((c) => c.list === "connections").map((c) => c.name)),
+      });
+    } catch (err) {
+      if (request !== changesRequest) return;
+      set({ changes: [], changedConnections: new Set(), history: [], changesError: errorMessage(err) });
+    }
+  },
 
   fetchDiff: () =>
     runAsync(set, async () => {
