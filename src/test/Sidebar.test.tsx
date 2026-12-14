@@ -78,7 +78,7 @@ describe("Sidebar", () => {
     // The first view under it stays in the same place whether or not a terminal is open.
     const nav = screen.getByRole("navigation", { name: "Primary" });
     const ids = () =>
-      Array.from(nav.querySelectorAll<HTMLElement>("button[data-testid^='nav-']")).map((b) => b.dataset.testid);
+      Array.from(nav.querySelectorAll<HTMLElement>("button[data-testid^='nav-']")).map((b) => (b as HTMLElement).dataset.testid);
     expect(ids()[0]).toBe("nav-terminals");
   });
 
