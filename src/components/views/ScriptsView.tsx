@@ -27,6 +27,9 @@ import {
   type ScriptRunStep,
 } from "@/lib/scripts";
 import { cn } from "@/lib/utils";
+import { groupConnectionsByTag } from "@/lib/tags";
+import { connectionsInFolder, knownFolderPaths } from "@/lib/folders";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu";
 
 const ROW = "group flex items-center gap-1 rounded-md pr-1";
 const ROW_BUTTON =
@@ -375,6 +378,14 @@ function ScriptRunArea({
       return next;
     });
   const plan = planScriptRun(hosts, picked);
+  // Groups to tick at once, as a tag's or a folder's menu acts on them elsewhere.
+  const tagGroups = useMemo(() => groupConnectionsByTag(hosts, false), [hosts]);
+  const folderGroups = useMemo(
+    () =>
+      knownFolderPaths(hosts).map((path) => ({ path, ids: connectionsInFolder(hosts, path).map((h) => h.id) })),
+    [hosts],
+  );
+  const tick = (ids: readonly string[]) => setPicked((prev) => new Set([...prev, ...ids]));
 
   return (
     <div className="flex-1 min-w-0 overflow-y-auto p-6 space-y-5" data-testid="script-run-area">
@@ -399,6 +410,48 @@ function ScriptRunArea({
               />
               All hosts
             </label>
+            {(tagGroups.length > 0 || folderGroups.length > 0) && (
+              <div className="flex flex-wrap gap-2 pl-6">
+                {tagGroups.length > 0 && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button size="xs" variant="outline" disabled={running} data-testid="script-hosts-tag">
+                        Tick tag…
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start">
+                      {tagGroups.map((group) => (
+                        <DropdownMenuItem
+                          key={group.key}
+                          onSelect={() => tick(group.connections.map((c) => c.id))}
+                          data-testid="script-hosts-tag-item"
+                        >
+                          {group.label}
+                          <span className="ml-auto pl-3 text-xs text-muted-foreground">{group.connections.length}</span>
+                        </DropdownMenuItem>
+                      ))}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                )}
+                {folderGroups.length > 0 && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button size="xs" variant="outline" disabled={running} data-testid="script-hosts-folder">
+                        Tick folder…
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start">
+                      {folderGroups.map(({ path, ids }) => (
+                        <DropdownMenuItem key={path} onSelect={() => tick(ids)} data-testid="script-hosts-folder-item">
+                          {path}
+                          <span className="ml-auto pl-3 text-xs text-muted-foreground">{ids.length}</span>
+                        </DropdownMenuItem>
+                      ))}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                )}
+              </div>
+            )}
             <div className="grid gap-1.5 pl-6 sm:grid-cols-2">
               {hosts.map((host) => (
                 <label

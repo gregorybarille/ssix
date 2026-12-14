@@ -328,6 +328,11 @@ export const sel = {
   // Scoped under a script row.
   scriptRowSelect: '[data-testid="script-row-select"]',
   scriptHostByName: (name: string) => `[data-testid="script-host"][data-name="${name}"]`,
+  scriptHostsAll: '[data-testid="script-hosts-all"]',
+  scriptHostsTag: '[data-testid="script-hosts-tag"]',
+  scriptHostsFolder: '[data-testid="script-hosts-folder"]',
+  scriptHostsTagItem: (tag: string) =>
+    `//*[@data-testid="script-hosts-tag-item"][starts-with(normalize-space(), "${tag}")]`,
   // The selected script's platform badge.
   scriptPlatform: '[data-testid="script-platform"]',
   scriptRun: '[data-testid="script-run"]',

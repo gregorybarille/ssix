@@ -8,6 +8,7 @@ import { useSnippetsStore } from "@/store/useSnippetsStore";
 import { useViewStore } from "@/store/useViewStore";
 import type { Connection, Script, ScriptResult } from "@/types";
 import { renderInPanel } from "./panel";
+import userEvent from "@testing-library/user-event";
 import { chooseFromItemMenu } from "./itemMenu";
 
 vi.mock("@/lib/tauri", () => ({
@@ -453,6 +454,33 @@ describe("ScriptsView", () => {
     await running;
     expect(mockInvoke).not.toHaveBeenCalledWith("run_script", expect.anything());
     expect(useScriptsStore.getState().running).toBe(false);
+  });
+
+  it("ticks the hosts of a tag or a folder at once, keeping those ticked", async () => {
+    const user = userEvent.setup();
+    useConnectionsStore.setState({
+      connections: [
+        { ...connections[0], tags: ["prod"], folder: "eu/paris" },
+        { ...connections[1], tags: ["prod"] },
+        { id: "c", name: "cache", host: "cache", port: 22, type: "direct", credential_id: "c", folder: "eu" },
+        connections[2],
+      ],
+    });
+    respond({ get_scripts: () => [] });
+    renderInPanel(<ScriptsView />);
+    const ticked = () =>
+      screen
+        .getAllByTestId("script-host")
+        .filter((row) => within(row).getByRole("checkbox").getAttribute("data-state") === "checked")
+        .map((row) => row.getAttribute("data-name"));
+    await user.click(await screen.findByTestId("script-hosts-folder"));
+    const folders = await screen.findAllByTestId("script-hosts-folder-item");
+    expect(folders.map((item) => item.textContent)).toEqual(["eu2", "eu/paris1"]);
+    await user.click(folders[1]);
+    expect(ticked()).toEqual(["web"]);
+    await user.click(screen.getByTestId("script-hosts-tag"));
+    await user.click(await screen.findByTestId("script-hosts-tag-item"));
+    expect(ticked()).toEqual(["web", "db"]);
   });
 
   describe("the command to run once", () => {

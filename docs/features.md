@@ -414,7 +414,9 @@ once, and runs a command you do not want to keep.
   the small helper that lets Cancel stop it.
 - Select a script to see its body and the hosts it can run on: every
   direct and jump host connection (port forwards cannot run scripts).
-  Tick hosts, or **All hosts**, and **Run on N hosts**.
+  Tick hosts, or **All hosts**, and **Run on N hosts**. **Tick tag…** and
+  **Tick folder…** add the hosts of a tag, or of a folder and its subfolders,
+  to those ticked, so a group means the same thing here as in Connections.
 - **Run a script…** in a connection's menu (`⋯` or a right click in the
   Connections view) opens this view with that connection as the one host
   ticked. It stays ticked while you choose the script, until you leave the

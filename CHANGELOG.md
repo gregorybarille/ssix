@@ -8,6 +8,8 @@ every commit since the release before it.
 
 ### Added
 
+- **Tick tag… and Tick folder…** in Scripts add a tag's or a folder's hosts to
+  those a script or command runs on.
 - **Undo a delete.** Deleted connections leave the lists at once (their port
   forwards stop) and a toast offers **Undo** for 8 seconds before they are
   deleted for good; closing SSIX, or saving a connection meanwhile, deletes
