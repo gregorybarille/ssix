@@ -556,6 +556,36 @@ export interface GitSyncStatus {
   ahead: number;
   behind: number;
   changed_files: string[];
+  /** Generated files the next export would change: the config changed since the last one. */
+  unexported_files: string[];
+}
+
+/** The repository, remote and branch typed in Settings, to check or create. */
+export interface GitSyncRepoInput {
+  repo_path: string;
+  remote: string;
+  /** Empty or absent for the current branch. */
+  branch?: string;
+  /** Ask the remote for the branch (`ls-remote`); off, only what is on disk is checked. */
+  ask_remote?: boolean;
+}
+
+/** What `git_sync_check_repo` found: what is missing, so Settings can offer to create it. */
+export interface GitSyncRepoCheck {
+  path_exists: boolean;
+  is_repo: boolean;
+  /** A remote name this repository has no remote for (a URL or a path never is). */
+  remote_unknown: boolean;
+  /** The branch Sync uses: the override, else the current one. */
+  branch?: string;
+  /** Whether the remote has that branch; absent when not asked or no answer. */
+  branch_on_remote?: boolean;
+  /** Why the remote did not answer. */
+  remote_error?: string;
+  /** HEAD has a commit, so the branch can be created on the remote now. */
+  has_commit: boolean;
+  /** The remote as it may be shown: a URL's credentials left out. */
+  remote_shown: string;
 }
 
 export interface GitSyncDiff {
@@ -848,4 +878,13 @@ export interface ConnectionsPatch {
   login_command?: string;
   /** Empty: none. */
   remote_path?: string;
+}
+
+/** A commit of the Git Sync repository that touched the snapshot. */
+export interface GitSyncCommit {
+  hash: string;
+  subject: string;
+  author: string;
+  /** ISO 8601. */
+  date: string;
 }

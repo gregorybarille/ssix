@@ -49,8 +49,8 @@ function highlightCount(): Promise<number> {
 }
 
 /**
- * The status line is always there; only its text says a save went through.
- * Then wait for the text to go, so the next wait cannot pass on this save's.
+ * The status line is always there; only its text says a save went through. An
+ * edit turns it to "Saving…" at once, so after one, "saved" is that edit's save.
  */
 async function waitForSaved(): Promise<void> {
   const status = await browser.$(sel.settingsSavedStatus);
@@ -58,7 +58,6 @@ async function waitForSaved(): Promise<void> {
     timeout: 10_000,
     timeoutMsg: "the highlighted words were not saved",
   });
-  await browser.waitUntil(async () => !/settings saved/i.test(await status.getText()), { timeout: 10_000 });
 }
 
 async function setTimestamps(on: boolean): Promise<void> {

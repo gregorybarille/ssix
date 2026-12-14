@@ -23,6 +23,7 @@ import { connectionColorName, getColorHex } from "@/lib/colors";
 import { useTagColors } from "@/hooks/useTagColors";
 import { buildSshCommand } from "@/lib/ssh-command";
 import { cn } from "@/lib/utils";
+import { useGitSyncStore } from "@/store/useGitSyncStore";
 import type { Connection, Credential } from "@/types";
 import { Badge } from "./ui/badge";
 import { OpenForwardBadge } from "./OpenForwardBadge";
@@ -403,6 +404,19 @@ interface ConnectionRowProps extends Omit<React.ComponentProps<"div">, "onClick"
   actionTabIndex?: number;
 }
 
+/** A connection changed since the last Git Sync commit: a dot; the row's name says it in words. */
+function ChangedSinceSync() {
+  return (
+    <span
+      aria-hidden="true"
+      className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-orange-500"
+      title="Changed since the last Git Sync commit"
+      data-testid="connection-changed-since-sync"
+    >
+    </span>
+  );
+}
+
 /**
  * One connection, in any layout. Everything else on the element (its role, the
  * roving-focus props, a tree row's ARIA) comes from the layout through the
@@ -428,6 +442,8 @@ export const ConnectionRow = React.memo(function ConnectionRow({
   style,
   ...rowProps
 }: ConnectionRowProps) {
+  // Unsynced: a boolean per row, so only a row whose mark changes redraws.
+  const changedSinceSync = useGitSyncStore((s) => s.changedConnections.has(conn.name));
   const colorName = connectionColorName(conn, useTagColors());
   const color = getColorHex(colorName);
   const credentialName = conn.credential_id
@@ -439,7 +455,7 @@ export const ConnectionRow = React.memo(function ConnectionRow({
       {...rowProps}
       data-testid={`connection-row-${conn.id}`}
       data-name={conn.name}
-      aria-label={`${conn.name}${isOpenToNetwork(conn) ? ", open to the network" : ""}${conn.tags && conn.tags.length > 0 ? `, tagged ${conn.tags.join(", ")}` : ""}${selected ? ", selected" : ""}`}
+      aria-label={`${conn.name}${isOpenToNetwork(conn) ? ", open to the network" : ""}${conn.tags && conn.tags.length > 0 ? `, tagged ${conn.tags.join(", ")}` : ""}${changedSinceSync ? ", changed since the last Git Sync commit" : ""}${selected ? ", selected" : ""}`}
       data-selected={selected || undefined}
       className={cn(
         "group rounded-lg cursor-pointer transition-colors hover:bg-accent",
@@ -474,6 +490,7 @@ export const ConnectionRow = React.memo(function ConnectionRow({
             <div className="flex items-center gap-2 min-w-0">
               <ConnIcon conn={conn} className="shrink-0" />
               <span className="font-medium text-sm truncate">{conn.name}</span>
+              {changedSinceSync && <ChangedSinceSync />}
             </div>
             <TypeBadge conn={conn} />
           </div>
@@ -513,6 +530,7 @@ export const ConnectionRow = React.memo(function ConnectionRow({
           <div className="flex-1 min-w-40">
             <div className="flex items-center gap-2 flex-wrap">
               <span className="font-medium text-sm truncate">{conn.name}</span>
+              {changedSinceSync && <ChangedSinceSync />}
               <TypeBadge conn={conn} />
               <OpenForwardBadge conn={conn} />
               <TagBadges tags={conn.tags} />

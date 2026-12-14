@@ -194,6 +194,11 @@ export const sel = {
   gitSyncRunButton: '[data-testid="git-sync-run"]',
   gitSyncRefreshDiff: '[data-testid="git-sync-refresh-diff"]',
   gitSyncHandEdits: '[data-testid="git-sync-hand-edits"]',
+  gitSyncUnexported: '[data-testid="git-sync-unexported"]',
+  gitSyncChange: (name: string) => `[data-testid="git-sync-change"][data-name="${name}"]`,
+  gitSyncCommitMessage: '[data-testid="git-sync-commit-message"]',
+  gitSyncHistoryCommit: '[data-testid="git-sync-commit"]',
+  connectionChangedSinceSync: '[data-testid="connection-changed-since-sync"]',
   gitSyncStatus: '[data-testid="git-sync-status"]',
   gitSyncDiscard: '[data-testid="git-sync-discard"]',
   gitSyncDiscardConfirm: '[data-testid="git-sync-discard-confirm"]',
@@ -233,6 +238,8 @@ export const sel = {
   masterPasswordConfirmError: '[data-testid="master-password-confirm-error"]',
   secretsUnlockDialog: '[data-testid="secrets-unlock-dialog"]',
   settingsGitSyncRepoPath: '[data-testid="settings-git-sync-repo-path"]',
+  settingsGitSyncCheck: '[data-testid="settings-git-sync-check"]',
+  settingsGitSyncCreateRepo: '[data-testid="settings-git-sync-create-repo"]',
   settingsSavedStatus: '[data-testid="settings-saved-status"]',
 
   // The name in the title bar.

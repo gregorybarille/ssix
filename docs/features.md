@@ -242,6 +242,7 @@ A tag's menu has **Edit connections…** too, for all of the tag's connections.
 
 - search filters the loaded list in the frontend (`src/lib/search.ts`); no backend call per keystroke
 - query terms are AND-matched, case-insensitive
+- in every tag field (connections, snippets), Enter, comma or Space adds the tag being typed, and pasted text is split on spaces and commas; Backspace in an empty field removes the last one. A tag saved earlier with a space in it is kept as it is
 - matches run across connection name, host, jump host / SSH server, target / remote host, tags and folder path; the same matcher powers the Connect Picker
 - color accents appear on connection cards and terminal tabs
 - a tag can have a color (**Color…** in the tag's menu, in the Tag groups layout). A connection with no color of its own shows the color of its first tag that has one, in the order its tags were given; the connection form says so beside **None**. Tag colors are saved in Settings (`tag_colors`) and go with Git Sync
@@ -465,19 +466,23 @@ Sessions, Files, Sync and backups (Git Sync and backups), Security and About.
 One tab shows at a time, and Settings opens at the tab it was left on while
 the app runs. A tab holding a value refused under its field (a Git remote or branch,
 a session log folder) carries a red dot, so the reason is found; a save the
-backend refuses shows below the tabs, whichever is open. Every control auto-saves; there is no Save button. Writes are debounced
+backend refuses shows at the top of the panel, whichever tab is open. Every control auto-saves; there is no Save button. Writes are debounced
 (300 ms after the last edit, `SETTINGS_SAVE_DEBOUNCE_MS` in
 `SettingsPanel.tsx`) so toggling several switches or clicking through
 swatches produces a single `save_settings` call carrying the final
 state. The pending save is flushed immediately when the panel is
 closed, when the window loses focus or is hidden, and on page unload,
-so the persisted state always equals what the panel shows. A green
-"Settings saved!" confirmation appears once the write lands. A text
-field saves when it is left or the panel closes. A value the backend
+so the persisted state always equals what the panel shows. Beside the
+panel's title, "Saving…" shows from an edit until its write lands, then a
+green "Settings saved" stays until the next edit. A text field saves when
+it is left, on Enter, or when the panel closes. **Revert changes** puts
+back every setting changed in the panel since it opened, and only those:
+a change made elsewhere meanwhile (a sidebar reorder, the theme shortcut)
+stays. It is greyed out while there is nothing to put back. A value the backend
 would refuse (a relative session log folder, a Git remote or branch git
 would read as an option) stays in its field with the reason under it and
 is not sent, so the other settings keep saving; any other refusal is
-shown below the panel for the final state of the burst.
+shown at the top of the panel for the final state of the burst.
 
 - theme (light / dark; switching previews immediately and auto-saves on
   change; terminal panes follow it too, swapping between the Tokyo Night
