@@ -471,6 +471,9 @@ pub struct AppSettings {
     /// View ids the sidebar shows no button for. Their place in the order is kept.
     #[serde(default)]
     pub sidebar_hidden: Vec<String>,
+    /// Show each sidebar button's name under its icon.
+    #[serde(default)]
+    pub sidebar_labels: bool,
     /// Files view: list names that start with a dot, in the pane of this computer.
     #[serde(default = "default_true")]
     pub files_show_hidden: bool,
@@ -735,6 +738,19 @@ impl AppSettings {
         true
     }
 
+    /// Snippets started the bottom group until schema 5; it now starts beside
+    /// Scripts. A stored order that still has it where it started (first of the
+    /// bottom group, Scripts last of the top one) was never moved by the user:
+    /// it goes to the end of the top group. Any other order is the user's, kept.
+    pub fn move_snippets_beside_scripts(&mut self) {
+        if self.sidebar_bottom.first().map(String::as_str) == Some("snippets")
+            && self.sidebar_top.last().map(String::as_str) == Some("scripts")
+        {
+            let snippets = self.sidebar_bottom.remove(0);
+            self.sidebar_top.push(snippets);
+        }
+    }
+
     /// Refuse tag colours the settings could not have made: blank, a colour
     /// not in `OPEN_COLORS`, twice the same tag (ignoring case), or more than
     /// `TAG_COLORS_MAX`.
@@ -836,6 +852,7 @@ impl Default for AppSettings {
             sidebar_bottom: Vec::new(),
             update_check: true,
             sidebar_hidden: Vec::new(),
+            sidebar_labels: false,
             files_show_hidden: true,
             files_show_hidden_remote: true,
             files_sort: default_files_sort(),
@@ -893,7 +910,10 @@ pub struct AppData {
 ///   (`files_show_hidden_remote`): the server's pane starts with the choice
 ///   both panes had. Settings also gained `close_on_exit`, with no migration.
 ///   Raised so 2.0.0 does not save the settings without them.
-pub const CURRENT_SCHEMA_VERSION: u32 = 4;
+/// - 5 — settings gained `sidebar_labels`. A sidebar order saved while Snippets
+///   started the bottom group, and never moved from there, moves it to the end
+///   of the top group, beside Scripts, where it now starts.
+pub const CURRENT_SCHEMA_VERSION: u32 = 5;
 
 impl Default for AppData {
     fn default() -> Self {
@@ -1012,6 +1032,9 @@ impl AppData {
         if loaded_version < 4 {
             // One choice for both panes until then: the server's pane keeps it.
             self.settings.files_show_hidden_remote = self.settings.files_show_hidden;
+        }
+        if loaded_version < 5 {
+            self.settings.move_snippets_beside_scripts();
         }
 
         self.schema_version = CURRENT_SCHEMA_VERSION;
@@ -1524,6 +1547,44 @@ mod tests {
     }
 
     #[test]
+    fn a_file_from_before_schema_5_moves_snippets_beside_scripts_only_where_it_started() {
+        let load = |top: &str, bottom: &str| -> AppData {
+            let mut data: AppData = serde_json::from_str(&format!(
+                r#"{{"schema_version": 4, "credentials": [], "connections": [],
+                    "settings": {{"sidebar_top": {top}, "sidebar_bottom": {bottom}}}}}"#
+            ))
+            .unwrap();
+            assert!(data.migrate_to_current());
+            data
+        };
+        let moved = load(
+            r#"["files","connections","forwards","scripts"]"#,
+            r#"["snippets","credentials","logs"]"#,
+        );
+        assert_eq!(
+            moved.settings.sidebar_top,
+            ["files", "connections", "forwards", "scripts", "snippets"]
+        );
+        assert_eq!(moved.settings.sidebar_bottom, ["credentials", "logs"]);
+        assert!(!moved.settings.sidebar_labels);
+
+        // Put elsewhere by the user: kept.
+        let kept = load(
+            r#"["scripts","connections"]"#,
+            r#"["credentials","snippets"]"#,
+        );
+        assert_eq!(kept.settings.sidebar_top, ["scripts", "connections"]);
+        assert_eq!(kept.settings.sidebar_bottom, ["credentials", "snippets"]);
+
+        // Once at schema 5, a later load leaves the order alone, as the user set it.
+        let mut again = moved;
+        again.settings.sidebar_top.pop();
+        again.settings.sidebar_bottom.insert(0, "snippets".into());
+        assert!(!again.migrate_to_current());
+        assert_eq!(again.settings.sidebar_bottom[0], "snippets");
+    }
+
+    #[test]
     fn a_file_from_before_schema_4_keeps_its_hidden_files_choice_for_the_server_pane() {
         let mut old: AppData = serde_json::from_str(
             r#"{"schema_version": 3, "credentials": [], "connections": [],
@@ -1533,7 +1594,7 @@ mod tests {
         assert!(old.settings.files_show_hidden_remote);
         assert!(old.migrate_to_current());
         assert!(!old.settings.files_show_hidden_remote);
-        assert_eq!(old.schema_version, 4);
+        assert_eq!(old.schema_version, CURRENT_SCHEMA_VERSION);
 
         // From then on the two are separate: a later load leaves them alone.
         old.settings.files_show_hidden_remote = true;
@@ -1562,14 +1623,14 @@ mod tests {
         assert_eq!(
             (CURRENT_SCHEMA_VERSION, keys.join(" ")),
             (
-                4,
+                5,
                 "auto_copy_selection auto_reconnect backup_enabled backup_interval_hours \
                  backup_keep close_on_exit color_scheme connection_layout credential_layout \
                  default_open_mode files_show_hidden files_show_hidden_remote files_show_size files_sort \
                  files_sort_descending font_family font_size git_sync_branch \
                  git_sync_remote git_sync_repo_path highlight_rules highlight_timestamps \
                  keepalive_interval reconnect_max_attempts session_log_dir \
-                 session_log_enabled sidebar_bottom sidebar_hidden sidebar_top theme \
+                 session_log_enabled sidebar_bottom sidebar_hidden sidebar_labels sidebar_top theme \
                  tunnel_layout update_check"
                     .to_string()
             )

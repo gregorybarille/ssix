@@ -645,8 +645,9 @@ Snippets. The bottom group is for what you use now and then: Credentials, Logs
 and Git Sync. Terminals is first, above both, and always in its place: greyed
 out (its name ends "none open") while no terminal is open, so opening the first
 one moves no other button. Settings is last, under both groups, and carries the
-update dot. An order saved before Snippets joined the top group keeps it where
-it was.
+update dot. An order saved while Snippets started the bottom group, with
+Snippets still first there and Scripts last of the top group, moves it beside
+Scripts once (schema 5); an order where it was moved is kept.
 
 To reorder the groups, press and hold a button until it is outlined, then drag
 it: within a group, or to the other one. A line shows where it will land, Escape
@@ -660,7 +661,9 @@ on the order as it is then; the banner goes once settings reload (a backup
 restore, for instance), and a later save of the other kind leaves it. A view added by a later
 version goes at the end of its group. Terminals and Settings do not move.
 
-**Settings › Appearance › Sidebar** has a switch per button to show or hide
+**Settings › Appearance › Sidebar** has **Show names under the icons**
+(`sidebar_labels`, off by default), which widens the sidebar a little and writes
+each button's name under it, and a switch per button to show or hide
 it. Connections, Terminals and Settings are always shown.
 A hidden view keeps its data and its place in the order: moves skip over it,
 and shown again it comes back after the button it followed. Hidden views are stored as `sidebar_hidden` in settings.

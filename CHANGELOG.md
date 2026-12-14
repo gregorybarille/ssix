@@ -8,6 +8,8 @@ every commit since the release before it.
 
 ### Added
 
+- **Names under the sidebar icons**, as an option in Settings › Appearance ›
+  Sidebar.
 - **Tick tag… and Tick folder…** in Scripts add a tag's or a folder's hosts to
   those a script or command runs on.
 - **Duplicate tab** in a terminal tab's menu opens its hosts again in a new
@@ -98,8 +100,10 @@ every commit since the release before it.
 - **A steadier sidebar.** Terminals keeps its place at the top, greyed out
   while no terminal is open, so opening the first one no longer pushes every
   button down. Settings moved from the title bar to the foot of the sidebar,
-  with the update dot. Snippets is now in the top group, next to Scripts; an
-  order you saved yourself is kept.
+  with the update dot. Snippets is now in the top group, next to Scripts, in a
+  saved order too where Snippets was still first in the bottom group and
+  Scripts last in the top one (the data file's schema is 5: older builds open
+  it read-only); any other order you saved is kept.
 - **One list of actions on several connections.** A tag's menu, a folder's
   menu and the bar of selected connections offer the same actions, in the same
   order; the bar gains **More…** with broadcast, transfer, command, script and
