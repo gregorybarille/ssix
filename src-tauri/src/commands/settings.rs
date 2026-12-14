@@ -118,6 +118,7 @@ fn check_settings(settings: &AppSettings) -> Result<(), String> {
     settings.check_layouts()?;
     settings.check_sidebar_order()?;
     settings.check_highlight_rules()?;
+    settings.check_tag_colors()?;
     validate_git_remote(&settings.git_sync_remote)?;
     validate_keepalive_interval(settings.keepalive_interval)?;
     if !RECONNECT_ATTEMPTS.contains(&settings.reconnect_max_attempts) {
@@ -499,5 +500,25 @@ mod tests {
                 remote
             );
         }
+    }
+
+    #[test]
+    fn save_settings_refuses_a_tag_coloured_twice() {
+        let mut settings = AppSettings::default();
+        let entry = |tag: &str| crate::models::TagColor {
+            tag: tag.into(),
+            color: "red".into(),
+        };
+        settings.tag_colors = vec![entry("prod"), entry("db")];
+        assert!(check_settings(&settings).is_ok());
+        settings.tag_colors.push(entry("Prod"));
+        assert!(check_settings(&settings).unwrap_err().contains("twice"));
+        settings.tag_colors = vec![entry(" prod")];
+        assert!(check_settings(&settings).is_err());
+        settings.tag_colors = vec![crate::models::TagColor {
+            tag: "prod".into(),
+            color: "purple".into(),
+        }];
+        assert!(check_settings(&settings).is_err());
     }
 }

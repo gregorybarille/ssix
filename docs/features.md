@@ -223,6 +223,7 @@ See [Port Forwards](forwards.md) for details.
 - query terms are AND-matched, case-insensitive
 - matches run across connection name, host, jump host / SSH server, target / remote host, tags and folder path; the same matcher powers the Connect Picker
 - color accents appear on connection cards and terminal tabs
+- a tag can have a color (**Color…** in the tag's menu, in the Tag groups layout). A connection with no color of its own shows the color of its first tag that has one, in the order its tags were given; the connection form says so beside **None**. Tag colors are saved in Settings (`tag_colors`) and go with Git Sync
 
 ## SCP File Transfer
 
@@ -995,6 +996,9 @@ tag's hosts:
 - **Run a command…** and **Run a script…** open the Scripts view with the
   tag's hosts picked, to untick there.
 - **Copy SSH commands** copies one `ssh` command per host, a line each.
+- **Color…** picks the tag's color, which its connections with none of
+  their own take (see [Search, Tags, And Colors](#search-tags-and-colors)).
+  Not on the Untagged tile.
 - **Delete connections…** deletes the hosts left ticked, after a warning
   that it cannot be undone. A connection that also carries other tags is
   deleted too. If one fails, the message names it and those already deleted.

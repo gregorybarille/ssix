@@ -1,6 +1,7 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, onTestFinished } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { TagGroupGrid } from "@/components/TagGroupGrid";
+import { useSettingsStore } from "@/store/useSettingsStore";
 import type { Connection } from "@/types";
 
 const direct = (id: string, name: string, tags?: string[]): Connection => ({
@@ -186,5 +187,21 @@ describe("TagGroupGrid", () => {
     expect(screen.queryByTestId("tag-more-prod")).toBeNull();
     fireEvent.contextMenu(screen.getByTestId("tag-group-prod"));
     expect(screen.queryByTestId("tag-menu-connect")).toBeNull();
+  });
+
+  it("a tag's colour shows on its tile, and its menu offers Color…", () => {
+    useSettingsStore.setState((s) => ({ settings: { ...s.settings, tag_colors: [{ tag: "prod", color: "red" }] } }));
+    onTestFinished(() => useSettingsStore.setState((s) => ({ settings: { ...s.settings, tag_colors: [] } })));
+    render(
+      <TagGroupGrid
+        connections={[direct("1", "alpha", ["prod"]), { ...direct("2", "beta", ["prod"]), color: "blue" }]}
+        onConnectAll={vi.fn()}
+        onScpAll={vi.fn()}
+        onAction={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId("tag-group-prod")).toHaveAttribute("data-color", "red");
+    fireEvent.contextMenu(screen.getByTestId("tag-group-prod"));
+    expect(screen.getByTestId("tag-menu-color")).toBeEnabled();
   });
 });

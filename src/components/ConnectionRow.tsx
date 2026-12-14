@@ -19,7 +19,8 @@ import {
   Trash2,
 } from "lucide-react";
 import { KIND_LABELS, forwardEndpoint, isForwardConnection } from "@/lib/sshTerms";
-import { getColorHex } from "@/lib/colors";
+import { connectionColorName, getColorHex } from "@/lib/colors";
+import { useTagColors } from "@/hooks/useTagColors";
 import { buildSshCommand } from "@/lib/ssh-command";
 import { cn } from "@/lib/utils";
 import type { Connection, Credential } from "@/types";
@@ -418,7 +419,8 @@ export const ConnectionRow = React.memo(function ConnectionRow({
   style,
   ...rowProps
 }: ConnectionRowProps) {
-  const color = getColorHex(conn.color);
+  const colorName = connectionColorName(conn, useTagColors());
+  const color = getColorHex(colorName);
   const credentialName = conn.credential_id
     ? (credentials.find((c) => c.id === conn.credential_id)?.name ?? null)
     : null;
@@ -441,6 +443,7 @@ export const ConnectionRow = React.memo(function ConnectionRow({
         className,
       )}
       style={color ? { ...style, borderLeft: `3px solid ${color}` } : style}
+      data-color={colorName}
       // The second click of a double-click must not activate again
       // (it used to open two sessions).
       onClick={(e) => e.detail <= 1 && onActivate(conn)}

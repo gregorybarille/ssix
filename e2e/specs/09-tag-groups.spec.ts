@@ -262,4 +262,24 @@ describe("Tag-group view + bulk actions", () => {
     expect(await (await browser.$(sel.terminalTabByName("conn-09-b"))).isExisting()).toBe(false);
     await closeAllTabs();
   });
+
+  it("a tag's colour shows on its tile and on its connections' rows", async () => {
+    await navigateTo("connections");
+    await (await browser.$(sel.layoutToggleTags)).click();
+    await (await browser.$(sel.tagMore(TAG))).click();
+    await (await browser.$(sel.tagMenuItem("color"))).click();
+    await (await browser.$(sel.tagColorDialog)).waitForExist({ timeout: 10_000 });
+    await (await browser.$(sel.tagColorSwatch("grape"))).click();
+    await clickDialogFooterButton(sel.tagColorConfirm);
+    const tile = await browser.$(sel.tagGroup(TAG));
+    await browser.waitUntil(async () => (await tile.getAttribute("data-color")) === "grape", {
+      timeout: 10_000,
+      timeoutMsg: "the tag tile did not take its colour",
+    });
+    await ensureConnectionRowsLayout();
+    const row = await browser.$(sel.connectionRowByName("conn-09-a"));
+    expect(await row.getAttribute("data-color")).toBe("grape");
+    // The untagged connection keeps none.
+    expect(await (await browser.$(sel.connectionRowByName("conn-09-untagged"))).getAttribute("data-color")).toBeNull();
+  });
 });

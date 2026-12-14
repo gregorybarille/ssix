@@ -8,6 +8,9 @@ every commit since the release before it.
 
 ### Added
 
+- **Tag colors.** Give a tag a color from its menu in the Tag groups layout. A
+  connection with no color of its own takes the color of its first tag that
+  has one, on its row, in the connect picker and on its terminal tabs.
 - **Tag groups: a menu on each tag**, by right-click, Shift+F10 or its ⋯
   button, with a connection's actions done for all the tag's hosts:
   connect, open as a broadcast group, transfer files, run a command or a

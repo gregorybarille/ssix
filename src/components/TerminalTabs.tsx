@@ -20,7 +20,8 @@ import {
 import { cn } from "@/lib/utils";
 import { useLatestCallback } from "@/hooks/useLatestCallback";
 import { AppSettings, Connection, OpenMode } from "@/types";
-import { getColorHex } from "@/lib/colors";
+import { connectionColorName, getColorHex } from "@/lib/colors";
+import { useTagColors } from "@/hooks/useTagColors";
 import { isPanelOpen, markArrowed, nobodyTypingElsewhere } from "@/lib/focus";
 import { activeSessionId, focusSession, isLiveShell } from "@/lib/terminalRegistry";
 import type { ReconnectState } from "@/lib/reconnect";
@@ -494,6 +495,7 @@ export function TerminalTabs({
 
   // Right-click context menu for terminal tabs.
   const ctx = useContextMenu();
+  const tagColors = useTagColors();
   const [ctxTabId, setCtxTabId] = React.useState<string | null>(null);
   const openTabContextMenu = (e: React.MouseEvent, tabId: string) => {
     setCtxTabId(tabId);
@@ -694,7 +696,7 @@ export function TerminalTabs({
         {tabs.map((tab, idx) => {
           const headSession = tab.panes[0];
           // Use first pane's color as the tab accent.
-          const color = getColorHex(headSession?.connection?.color);
+          const color = getColorHex(connectionColorName(headSession?.connection, tagColors));
           const isActive = activeTabId === tab.id;
           const label = tabLabel(tab);
           /*

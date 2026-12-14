@@ -44,6 +44,7 @@ import type { TagGroup, TagMenuAction } from "./lib/tags";
 import { buildSshCommand } from "./lib/ssh-command";
 import { runCommandOn, runScriptOn } from "./store/useScriptsStore";
 import { TagActionConfirm } from "./components/TagActionConfirm";
+import { TagColorDialog } from "./components/TagColorDialog";
 import { VIEWS } from "./lib/views";
 
 /**
@@ -245,9 +246,14 @@ function App() {
       connections: group.connections,
     });
   };
+  /** The tag whose colour is being picked. */
+  const [colorTag, setColorTag] = React.useState<string | null>(null);
   /** An item of a tag tile's menu: the actions on hosts ask first, with the hosts listed. */
   const handleTagAction = (action: TagMenuAction, group: TagGroup) => {
     switch (action) {
+      case "color":
+        setColorTag(group.label);
+        break;
       case "command":
         runCommandOn(group.connections);
         break;
@@ -587,6 +593,7 @@ function App() {
 
         {/* Tag-group bulk action confirm (see handleConnectAllInTag). */}
         <TagActionConfirm />
+        <TagColorDialog tag={colorTag} onClose={() => setColorTag(null)} />
       </div>
     </PanelSlotProvider>
   );
