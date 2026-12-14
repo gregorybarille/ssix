@@ -6,6 +6,14 @@ every commit since the release before it.
 
 ## [Unreleased]
 
+### Added
+
+- **Git Sync settings check the repository.** Once a repository path, remote
+  and branch are saved, Settings says what is missing: a folder that does not
+  exist or is not a git repository, a remote name the repository does not
+  have, a branch the remote does not have yet. Where it can, it offers to
+  create it: the folder and `git init`, or the branch on the remote.
+
 ## [2.1.0] - 2026-12-13
 
 ### Added
