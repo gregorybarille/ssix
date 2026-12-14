@@ -37,6 +37,7 @@ import {
   textContentOf,
   typeIntoTerminal,
   waitForTerminalContains,
+  rowAction,
 } from "../helpers/flows.js";
 import { clickStart, rowOf, startForward, stopForward, waitForRow, waitForStatus } from "../helpers/forwards.js";
 import { BOGUS_KEYS, plantBogusHostKeys, removeBogusHostKeys } from "../helpers/known-hosts.js";
@@ -379,7 +380,7 @@ describe("Remote and dynamic forwards", () => {
     expect(await statusLabel("forward-16-remote-taken")).toContain("Error connecting");
 
     const row = await rowOf("forward-16-remote-taken");
-    await (await row.$("button[aria-expanded]")).click();
+    await (await row.$(sel.forwardExpand)).click();
     expect(await textContentOf(row)).toContain("refused to listen on port");
 
     await waitForStatus("forward-16-remote", "connected");
@@ -635,8 +636,7 @@ describe("Remote and dynamic forwards", () => {
     const editFromForwards = async () => {
       await navigateTo("forwards");
       const row = await rowOf("forward-16-edited");
-      await (await row.$("button[aria-expanded]")).click();
-      const edit = await row.$(sel.forwardEditButton);
+      const edit = await rowAction(row, sel.forwardEditButton, sel.forwardMoreButton);
       await edit.waitForClickable({ timeout: 10_000 });
       await edit.click();
       await (await browser.$(sel.connectionFormCancel)).waitForDisplayed();
@@ -654,6 +654,19 @@ describe("Remote and dynamic forwards", () => {
     await saveConnectionForm();
     await browser.pause(300);
     expect(await current(sel.navConnections)).toBe(true);
+  });
+
+  it("opens a new forward's form from + Forward, and goes back on Cancel", async () => {
+    await navigateTo("forwards");
+    await click(sel.addForwardButton);
+    await (await browser.$(sel.connectionFormCancel)).waitForDisplayed({ timeout: 10_000 });
+    // A local forward's form: it asks for the local port.
+    await (await browser.$(sel.connectionFormLocalPort)).waitForExist({ timeout: 10_000 });
+    await clickDialogFooterButton(sel.connectionFormCancel);
+    await browser.waitUntil(
+      async () => (await (await browser.$(sel.navForwards)).getAttribute("aria-current")) === "page",
+      { timeout: 5_000, timeoutMsg: "Cancel did not go back to Port forwards" },
+    );
   });
 
   it("shows an idle forward as lost when its session dies, and starts again", async () => {
@@ -763,7 +776,7 @@ describe("Remote and dynamic forwards", () => {
       await waitForStatus("forward-16-rekeyed", "error");
 
       const row = await rowOf("forward-16-rekeyed");
-      await (await row.$("button[aria-expanded]")).click();
+      await (await row.$(sel.forwardExpand)).click();
       const trust = await row.$(sel.forwardTrustHostKey);
       await trust.waitForClickable({ timeout: 10_000 });
       expect(await textContentOf(row)).toContain("SHA256:");
@@ -800,8 +813,7 @@ describe("Remote and dynamic forwards", () => {
     expect(await canConnect("127.0.0.1", DELETED_SOCKS_PORT)).toBe(true);
 
     const row = await rowOf("forward-16-deleted");
-    await (await row.$("button[aria-expanded]")).click();
-    const remove = await row.$('[data-testid^="forward-delete-"]');
+    const remove = await rowAction(row, sel.forwardDeleteButton, sel.forwardMoreButton);
     await remove.waitForClickable({ timeout: 10_000 });
     await remove.click();
     await clickDialogFooterButton(sel.confirmDeleteConnectionConfirm);

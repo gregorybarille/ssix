@@ -81,12 +81,17 @@ export async function buttonInRow(
   return button;
 }
 
-/** Open a connection row's "More actions" menu and return its item matching `item`. */
+/**
+ * Open a row's "More actions" menu and return its item matching `item`. A
+ * connection row's by default; `more` names another kind's ⋯ (a credential's,
+ * a forward's, a snippet's).
+ */
 export async function rowAction(
   row: WebdriverIO.Element,
   item: string,
+  more: string = sel.connectionRowMoreButton,
 ): Promise<WebdriverIO.Element> {
-  await (await buttonInRow(row, sel.connectionRowMoreButton)).click();
+  await (await buttonInRow(row, more)).click();
   const entry = await browser.$(`[role="menu"] ${item}`);
   await entry.waitForClickable({ timeout: 10_000 });
   return entry;
@@ -215,12 +220,8 @@ export async function openCredentialEditor(name: string): Promise<void> {
   await navigateTo("credentials");
   const row = await browser.$(sel.credentialRowByName(name));
   await row.waitForExist({ timeout: 10_000 });
-  // The action strip is hidden until the row is hovered or focused; focus
-  // the row (its tabindex comes from the roving-focus hook) to reveal it.
-  await browser.execute((el: HTMLElement) => el.focus(), row as unknown as HTMLElement);
-  const edit = await row.$(sel.credentialRowEditButton);
-  await edit.waitForClickable({ timeout: 10_000 });
-  await edit.click();
+  // Edit… is in the row's menu, under its ⋯.
+  await (await rowAction(row, sel.credentialRowEditButton, sel.credentialRowMoreButton)).click();
   const loaded = await browser.$(sel.credentialFormSecretsState("loaded"));
   await loaded.waitForExist({ timeout: 10_000 });
 }

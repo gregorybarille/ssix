@@ -33,6 +33,7 @@ import {
   createDirectConnection,
   navigateTo,
   waitForTerminalContains,
+  rowAction,
 } from "../helpers/flows.js";
 import { sel } from "../helpers/selectors.js";
 
@@ -89,9 +90,8 @@ async function generateInstallAndConnect(input: {
     `${sel.credentialList} [data-name="${input.credentialName}"]`,
   );
   await keyRow.waitForExist({ timeout: 10_000 });
-  // Actions are hidden until hover — move the pointer over the row.
-  await keyRow.moveTo();
-  const installBtn = await keyRow.$('[data-testid^="install-key-"]');
+  // Install public key… is in the row's menu, under its ⋯.
+  const installBtn = await rowAction(keyRow, '[data-testid^="install-key-"]', sel.credentialRowMoreButton);
   await installBtn.waitForClickable({ timeout: 10_000 });
   await installBtn.click();
   const installDialog = await browser.$(sel.installKeyDialog);

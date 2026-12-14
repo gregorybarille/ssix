@@ -71,6 +71,7 @@ export function ConnectionsView({
       connFormOpen: s.connFormOpen,
       editingConn: s.editingConn,
       cloningConn: s.cloningConn,
+      newConnType: s.newConnType,
       openNewConnection: s.openNewConnection,
       setConnFormOpen: s.setConnFormOpen,
       openEditConnection: s.openEditConnection,
@@ -236,6 +237,7 @@ export function ConnectionsView({
         onCreateCredential={onCreateCredential}
         onDiscardCredential={onDiscardCredential}
         isClone={!!dialogs.cloningConn}
+        initialType={dialogs.newConnType}
       />
       <BulkEditDialog />
     </>

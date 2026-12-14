@@ -215,6 +215,9 @@ Saved commands with `{{variable}}` prompts, pasted into the active terminal and 
   expanded
 - stopping a forward drops its clients, and a forward whose session dies closes
   its port and says so
+- **+ Forward** in the view's header opens the connection form on a local
+  forward (its type can still be changed); Cancel comes back to Port forwards
+- each row's `⋯` (or a right-click) has Edit…, Clone… and Delete…
 
 See [Port Forwards](forwards.md) for details.
 
@@ -922,7 +925,8 @@ primitive is keyboard-navigable end-to-end:
   or the dedicated `ContextMenu` key on a focused trigger opens the
   menu anchored to the bottom-left of the trigger element. This is the
   WCAG 2.1.1 keyboard-equivalent for the right-click gesture and is
-  wired up on connection rows/tiles, terminal tabs, sidebar buttons and the folder tree.
+  wired up on connection rows/tiles, credential, port forward, script and
+  snippet rows, terminal tabs, sidebar buttons and the folder tree.
 - `↑` / `↓` move between items, `Home` / `End` jump to ends, disabled
   items are skipped automatically.
 - `↵` / `Space` activate the focused item; `Esc`, `Tab`, click-outside, or the
@@ -946,6 +950,13 @@ Wired surfaces today:
   `src/lib/ssh-command.ts` and writes it to the clipboard. Agent forwarding
   adds `-A`. An IPv6 address followed by a port, in `-L`, `-R` or `-J`, is
   written in brackets, as `ssh` needs.
+- **Credentials, port forwards, scripts and snippets** — the same pattern as a
+  connection row: right-click, Shift+F10 or the row's `⋯` button
+  (`useItemMenu` in `src/components/ItemMenu.tsx`) open one menu. A credential's
+  has Install public key… (SSH keys only), Edit… and Delete…; a forward's
+  Edit…, Clone… and Delete…; a script's and a snippet's Edit… and Delete….
+  A forward's row keeps its Connect or Disconnect button beside the `⋯`; a
+  script's row still picks the script to run.
 - **Sidebar buttons** — Move up, Move down, Hide (not on Connections), Reset order (see
   [Sidebar](#sidebar)).
 - **Terminal tabs** — Move to new window (in a detached window, Move back to

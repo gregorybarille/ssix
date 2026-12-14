@@ -8,6 +8,7 @@ import { useSnippetsStore } from "@/store/useSnippetsStore";
 import { useViewStore } from "@/store/useViewStore";
 import type { Connection, Script, ScriptResult } from "@/types";
 import { renderInPanel } from "./panel";
+import { chooseFromItemMenu } from "./itemMenu";
 
 vi.mock("@/lib/tauri", () => ({
   invoke: vi.fn(),
@@ -196,7 +197,7 @@ describe("ScriptsView", () => {
       update_script: (args) => ({ id: args!.id, ...(args!.input as object) }),
     });
     renderInPanel(<ScriptsView />);
-    fireEvent.click(await screen.findByTestId("script-row-edit"));
+    await chooseFromItemMenu(await screen.findByTestId("script-row-more"), "script-row-edit");
     fireEvent.change(await screen.findByTestId("script-form-body"), { target: { value: "w" } });
     fireEvent.submit(screen.getByTestId("script-form"));
     await waitFor(() =>
@@ -331,7 +332,7 @@ describe("ScriptsView", () => {
   it("deletes a script only after confirming", async () => {
     respond({ get_scripts: () => [script], delete_script: () => null });
     renderInPanel(<ScriptsView />);
-    fireEvent.click(await screen.findByTestId("script-row-delete"));
+    await chooseFromItemMenu(await screen.findByTestId("script-row-more"), "script-row-delete");
     expect(mockInvoke).not.toHaveBeenCalledWith("delete_script", expect.anything());
     fireEvent.click(screen.getByTestId("script-delete-dialog-confirm"));
     await waitFor(() => expect(mockInvoke).toHaveBeenCalledWith("delete_script", { id: "s1" }));
@@ -342,10 +343,10 @@ describe("ScriptsView", () => {
   it("asks before replacing an editor with unsaved changes", async () => {
     respond({ get_scripts: () => [script, { ...script, id: "s2", name: "other" }] });
     renderInPanel(<ScriptsView />);
-    const [first, second] = await screen.findAllByTestId("script-row-edit");
-    fireEvent.click(first);
+    const [first, second] = await screen.findAllByTestId("script-row-more");
+    await chooseFromItemMenu(first, "script-row-edit");
     fireEvent.change(await screen.findByTestId("script-form-body"), { target: { value: "id" } });
-    fireEvent.click(second);
+    await chooseFromItemMenu(second, "script-row-edit");
     expect(await screen.findByText("Discard unsaved changes?")).toBeInTheDocument();
     expect(screen.getByTestId("script-form-name")).toHaveValue("uptime");
     fireEvent.click(screen.getByRole("button", { name: "Discard" }));
@@ -356,7 +357,7 @@ describe("ScriptsView", () => {
     respond({ get_scripts: () => [script] });
     useViewStore.setState({ view: "scripts", leaveGuard: null });
     renderInPanel(<ScriptsView />);
-    fireEvent.click(await screen.findByTestId("script-row-edit"));
+    await chooseFromItemMenu(await screen.findByTestId("script-row-more"), "script-row-edit");
     fireEvent.change(await screen.findByTestId("script-form-body"), { target: { value: "id" } });
 
     act(() => useViewStore.getState().setView("connections"));
@@ -377,7 +378,7 @@ describe("ScriptsView", () => {
     respond({ get_scripts: () => [script] });
     useViewStore.setState({ view: "scripts", leaveGuard: null });
     renderInPanel(<ScriptsView />);
-    fireEvent.click(await screen.findByTestId("script-row-edit"));
+    await chooseFromItemMenu(await screen.findByTestId("script-row-more"), "script-row-edit");
     await screen.findByTestId("script-form");
     act(() => useViewStore.getState().setView("logs"));
     expect(useViewStore.getState().view).toBe("logs");

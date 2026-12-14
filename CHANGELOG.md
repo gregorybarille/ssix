@@ -8,6 +8,8 @@ every commit since the release before it.
 
 ### Added
 
+- **+ Forward** in the Port forwards view opens the connection form on a new
+  local forward.
 - **Select mode, and picking in every layout.** **Select** in the Connections
   header puts a tick box on each row, and a plain click picks it. Rows of the
   folder tree can be picked too, and in Tag groups a Ctrl-click on a tile picks
@@ -74,6 +76,11 @@ every commit since the release before it.
 
 ### Changed
 
+- **One menu per row everywhere.** Credentials, port forwards, scripts and
+  snippets have the row menu connections have: right-click, Shift+F10 or the
+  row's **⋯**. It replaces the Edit and Delete icons (and a key credential's
+  Install public key icon, all shown only on hover for credentials) and the
+  Edit, Clone and Delete buttons in a forward's details.
 - **A steadier sidebar.** Terminals keeps its place at the top, greyed out
   while no terminal is open, so opening the first one no longer pushes every
   button down. Settings moved from the title bar to the foot of the sidebar,

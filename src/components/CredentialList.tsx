@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Credential, CredentialType, LayoutMode } from "@/types";
+import { useItemMenu } from "./ItemMenu";
 import { Button } from "./ui/button";
 import { Badge } from "./ui/badge";
 import { Key, KeyRound, Lock, Edit, Plus, Trash2, UploadCloud, type LucideIcon } from "lucide-react";
@@ -37,6 +38,42 @@ export function CredentialList({
   const [installCred, setInstallCred] = useState<Credential | null>(null);
   // Opening another row's dialog would drop the one installing, and its result.
   const [installBusy, setInstallBusy] = useState(false);
+  const rowMenu = useItemMenu<Credential>(
+    (cred) => [
+      ...(cred.type === "ssh_key"
+        ? [
+            {
+              label: "Install public key…",
+              icon: <UploadCloud className="h-3.5 w-3.5" />,
+              onClick: () => setInstallCred(cred),
+              disabled: installBusy,
+              testId: `install-key-${cred.id}`,
+            },
+            { separator: true as const },
+          ]
+        : []),
+      {
+        label: "Edit…",
+        icon: <Edit className="h-3.5 w-3.5" />,
+        onClick: () => onEdit(cred),
+        testId: `edit-credential-${cred.id}`,
+      },
+      { separator: true as const },
+      {
+        label: "Delete…",
+        icon: <Trash2 className="h-3.5 w-3.5" />,
+        destructive: true,
+        onClick: () => onDelete(cred.id),
+        testId: `delete-credential-${cred.id}`,
+      },
+    ],
+    {
+      keyOf: (cred) => cred.id,
+      moreTestId: (cred) => `credential-more-${cred.id}`,
+      // The list is one tab stop: Shift+F10 on a row opens the same menu.
+      buttonTabIndex: -1,
+    },
+  );
 
   const roving = useRovingFocus({
     itemCount: credentials.length,
@@ -68,49 +105,8 @@ export function CredentialList({
     );
   }
 
-  // The action strip is hover-only for pointer users; it is also revealed
-  // while the row (roving tabindex) or any of its buttons has focus, so
-  // keyboard users and automation can reach Edit / Delete.
-  const renderActions = (cred: Credential) => (
-    <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
-      {cred.type === "ssh_key" && (
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-7 w-7"
-          onClick={() => setInstallCred(cred)}
-          disabled={installBusy}
-          data-testid={`install-key-${cred.id}`}
-          aria-label={`Install public key for ${cred.name} on a remote host`}
-          title="Install the public key on a host"
-        >
-          <UploadCloud className="h-3.5 w-3.5" aria-hidden="true" />
-        </Button>
-      )}
-      <Button
-        variant="ghost"
-        size="icon"
-        className="h-7 w-7"
-        onClick={() => onEdit(cred)}
-        data-testid={`edit-credential-${cred.id}`}
-        aria-label={`Edit credential ${cred.name}`}
-        title="Edit"
-      >
-        <Edit className="h-3.5 w-3.5" aria-hidden="true" />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon"
-        className="h-7 w-7 text-destructive hover:text-destructive"
-        onClick={() => onDelete(cred.id)}
-        data-testid={`delete-credential-${cred.id}`}
-        aria-label={`Delete credential ${cred.name}`}
-        title="Delete"
-      >
-        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-      </Button>
-    </div>
-  );
+  // The row's menu: right-click, Shift+F10 or its ⋯, as a connection row has.
+  const renderActions = (cred: Credential) => rowMenu.moreButton(cred);
 
   const installDialog = installCred && (
     <InstallKeyDialog
@@ -141,6 +137,7 @@ export function CredentialList({
               <div
                 key={cred.id}
                 {...itemProps}
+                {...rowMenu.rowProps(cred)}
                 role="listitem"
                 data-testid={`credential-row-${cred.id}`}
                 data-name={cred.name}
@@ -168,6 +165,7 @@ export function CredentialList({
           })}
         </div>
         {installDialog}
+        {rowMenu.menu}
       </>
     );
   }
@@ -186,6 +184,7 @@ export function CredentialList({
           <div
             key={cred.id}
             {...itemProps}
+            {...rowMenu.rowProps(cred)}
             role="listitem"
             data-testid={`credential-row-${cred.id}`}
             data-name={cred.name}
@@ -221,6 +220,7 @@ export function CredentialList({
         );
       })}
       {installDialog}
+      {rowMenu.menu}
     </div>
   );
 }
