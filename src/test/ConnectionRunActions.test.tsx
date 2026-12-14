@@ -94,7 +94,7 @@ describe("a connection's menu", () => {
     expect(onPasteSnippet).toHaveBeenCalledExactlyOnceWith(web);
 
     menuOf("tunnel");
-    expect(item("Edit")).not.toBeNull();
+    expect(item("Edit…")).not.toBeNull();
     expect(item("Run a command…")).toBeNull();
     expect(item("Run a script…")).toBeNull();
     expect(item("Paste a snippet…")).toBeNull();

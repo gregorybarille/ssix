@@ -8,6 +8,10 @@ every commit since the release before it.
 
 ### Added
 
+- **Disconnect one connection from its row.** While a connection has a
+  terminal, a port forward or the Files view open, its row menu has
+  **Disconnect…**; with a terminal open, a green dot follows its name and the
+  menu has **Go to its terminal**.
 - **Disconnect several hosts at once.** A tag's menu and the bar of selected
   connections have **Disconnect…**, the counterpart of Connect…: it closes the
   hosts' terminals in every window, their port forwards and the Files view's
@@ -62,6 +66,20 @@ every commit since the release before it.
   button down. Settings moved from the title bar to the foot of the sidebar,
   with the update dot. Snippets is now in the top group, next to Scripts; an
   order you saved yourself is kept.
+- **Files toolbar.** Rename and Permissions have icons of their own (no
+  longer a credential's key and an edit pencil), and show with Delete only
+  once a row is picked. Disconnect is quieter and set apart from New terminal
+  here.
+- **Connection rows.** The row menu starts with what to do on the host and
+  ends with Edit…, Clone…, Move to folder… and, apart, Delete…; items that
+  ask more before acting end in "…". A connection's kind is no longer drawn
+  like a tag, and the arrow at the end of each row is gone.
+- **Clearer buttons.** Confirmation buttons say what they act on ("Delete 3
+  connections", "Disconnect 2 connections", "Delete backup", "Close terminal"),
+  a form saving what exists says **Save** (was Update), busy labels all end in
+  "…", and the app spells color and license the American way throughout.
+  Disconnecting a group, and restoring a backup, now ask with a red button like
+  the other actions that end something.
 - **A new broadcast group opens side by side.** Open as a broadcast group (a
   tag's menu), New broadcast group… and New group from saved connections… now
   open the hosts tiled in one tab, instead of a tab each, so every host you type

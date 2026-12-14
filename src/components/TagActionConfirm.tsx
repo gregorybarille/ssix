@@ -16,15 +16,18 @@ interface KindText {
   title: string;
   /** "Open SSH sessions" in "Open SSH sessions for 3 connections tagged prod?" */
   verb: string;
-  confirmLabel: string;
+  /** The button, where it does not count the connections (`confirmLabelFor`). */
+  confirmLabel?: string;
   /** A line under the question, if the action needs one. */
   note?: string;
   /** In place of `note` for connections picked in the list, which share no tag. */
   selectionNote?: string;
+  /** In place of `note` for the one connection of a row's menu. */
+  rowNote?: string;
 }
 
 const TEXT: Record<TagActionKind, KindText> = {
-  connect: { title: "Connect to all?", verb: "Open SSH sessions", confirmLabel: "Connect" },
+  connect: { title: "Connect to all?", verb: "Open SSH sessions" },
   broadcast: {
     title: "Open as a broadcast group?",
     verb: "Open side by side in one tab, typing into all of them at once,",
@@ -38,17 +41,31 @@ const TEXT: Record<TagActionKind, KindText> = {
   disconnect: {
     title: "Disconnect all?",
     verb: "Close the terminals, port forwards and Files session",
-    confirmLabel: "Disconnect",
     note: "Their terminals in other windows close too. Transfers and files open for editing are left alone.",
+    rowNote: "Its terminals in other windows close too. Transfers and files open for editing are left alone.",
   },
   delete: {
     title: "Delete these connections?",
     verb: "Permanently delete",
-    confirmLabel: "Delete",
     note: "This cannot be undone. A connection that also carries other tags is deleted too, not only untagged.",
     selectionNote: "This cannot be undone.",
   },
 };
+
+/** The button names what it acts on, in the words of the question: "Delete 3 connections", not "Delete". */
+function confirmLabelFor(kind: TagActionKind, count: number): string {
+  const connections = `${count} connection${count === 1 ? "" : "s"}`;
+  switch (kind) {
+    case "connect":
+      return `Connect ${connections}`;
+    case "disconnect":
+      return `Disconnect ${connections}`;
+    case "delete":
+      return `Delete ${connections}`;
+    default:
+      return TEXT[kind].confirmLabel ?? "";
+  }
+}
 
 /** The actions that open sessions or transfers: port forwards take no part in them. */
 function actsOn(kind: TagActionKind, conn: Connection): boolean {
@@ -137,41 +154,53 @@ export function TagActionConfirm() {
     <ConfirmDialog
       open={!!payload}
       onOpenChange={(open) => !open && setPayload(null)}
-      title={text.title}
-      variant={kind === "delete" ? "destructive" : "default"}
+      title={payload?.row ? `Disconnect ${payload.label}?` : text.title}
+      // Both end something for good: the connections, or the sessions on them.
+      variant={kind === "delete" || kind === "disconnect" ? "destructive" : "default"}
       description={
         payload ? (
           <>
-            <span className="block">
-              {text.verb} for <strong>{picked.length}</strong>{" "}
-              {payload.selection ? "selected " : ""}connection
-              {picked.length === 1 ? "" : "s"}
-              {!payload.selection && (
-                <>
-                  {" "}
-                  tagged <strong>{payload.label}</strong>
-                </>
-              )}
-              ?
-            </span>
-            <span className="block mt-1">
-              This acts on several hosts at once. Untick the ones to leave out.
-              {skipped > 0 && ` Port forwards take no part and are not listed.`}
-            </span>
+            {payload.row ? (
+              <span className="block">
+                {text.verb} of <strong>{payload.label}</strong>?
+              </span>
+            ) : (
+              <>
+                <span className="block">
+                  {text.verb} for <strong>{picked.length}</strong>{" "}
+                  {payload.selection ? "selected " : ""}connection
+                  {picked.length === 1 ? "" : "s"}
+                  {!payload.selection && (
+                    <>
+                      {" "}
+                      tagged <strong>{payload.label}</strong>
+                    </>
+                  )}
+                  ?
+                </span>
+                <span className="block mt-1">
+                  This acts on several hosts at once. Untick the ones to leave out.
+                  {skipped > 0 && ` Port forwards take no part and are not listed.`}
+                </span>
+              </>
+            )}
             {tooMany && (
               <span className="block mt-1 text-destructive" data-testid="tag-action-too-many">
                 {tooMany}
               </span>
             )}
-            {(payload.selection ? (text.selectionNote ?? text.note) : text.note) && (
-              <span className="block mt-1">
-                {payload.selection ? (text.selectionNote ?? text.note) : text.note}
-              </span>
-            )}
+            {(() => {
+              const note = payload.row
+                ? (text.rowNote ?? text.note)
+                : payload.selection
+                  ? (text.selectionNote ?? text.note)
+                  : text.note;
+              return note && <span className="block mt-1">{note}</span>;
+            })()}
           </>
         ) : null
       }
-      confirmLabel={text.confirmLabel}
+      confirmLabel={confirmLabelFor(kind, picked.length)}
       confirmDisabled={picked.length === 0 || !!tooMany}
       testId="confirm-tag-action"
       onConfirm={run}
@@ -190,11 +219,14 @@ export function TagActionConfirm() {
               const open = kind === "disconnect" ? (describeOpen(openHere(conn.id)) ?? "nothing open in this window") : null;
               return (
                 <li key={conn.id} className="flex items-center gap-2" data-name={conn.name}>
-                  <Checkbox
-                    id={id}
-                    checked={ticked.has(conn.id)}
-                    onCheckedChange={(on) => toggle(conn.id, on === true)}
-                  />
+                  {/* One connection, from its row: nothing to leave out. */}
+                  {!payload.row && (
+                    <Checkbox
+                      id={id}
+                      checked={ticked.has(conn.id)}
+                      onCheckedChange={(on) => toggle(conn.id, on === true)}
+                    />
+                  )}
                   <label htmlFor={id} className="min-w-0 flex-1 truncate text-sm">
                     {conn.name}
                     <span className="ml-2 text-xs text-muted-foreground">
