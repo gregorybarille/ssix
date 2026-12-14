@@ -133,6 +133,8 @@ interface DialogsState {
     kind: TagActionKind;
     label: string;
     connections: Connection[];
+    /** Picked in the list rather than sharing a tag: no tag to name. */
+    selection?: boolean;
   } | null;
 
   // Mutators
@@ -175,7 +177,7 @@ interface DialogsState {
   closePaneAnswered: () => void;
   setConfirmTagAction: (
     payload:
-      | { kind: TagActionKind; label: string; connections: Connection[] }
+      | { kind: TagActionKind; label: string; connections: Connection[]; selection?: boolean }
       | null,
   ) => void;
 }

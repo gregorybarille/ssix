@@ -45,6 +45,7 @@ import { buildSshCommand } from "./lib/ssh-command";
 import { runCommandOn, runScriptOn } from "./store/useScriptsStore";
 import { TagActionConfirm } from "./components/TagActionConfirm";
 import { TagColorDialog } from "./components/TagColorDialog";
+import { useBulkEditStore } from "./components/BulkEditDialog";
 import { VIEWS } from "./lib/views";
 
 /**
@@ -254,6 +255,9 @@ function App() {
     switch (action) {
       case "color":
         setColorTag(group.label);
+        break;
+      case "edit":
+        useBulkEditStore.getState().open(group.connections.map((c) => c.id));
         break;
       case "command":
         runCommandOn(group.connections);

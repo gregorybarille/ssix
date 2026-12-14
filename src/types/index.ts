@@ -861,6 +861,25 @@ export type EditSaveOutcome =
   | { outcome: "saved"; size: number }
   | { outcome: "remote_changed"; deleted: boolean; size: number | null; modified: number | null };
 
+/** What `update_connections` changes on every connection; absent: left as each has it. */
+export interface ConnectionsPatch {
+  /** A direct connection's and a jump host's target; forwards keep theirs. */
+  credential_id?: string;
+  /** Direct connections only. */
+  port?: number;
+  add_tags?: string[];
+  remove_tags?: string[];
+  /** Empty: out of any folder. */
+  folder?: string;
+  /** Empty: no colour of its own. */
+  color?: string;
+  verbosity?: number;
+  /** Empty: none. */
+  login_command?: string;
+  /** Empty: none. */
+  remote_path?: string;
+}
+
 /** A commit of the Git Sync repository that touched the snapshot. */
 export interface GitSyncCommit {
   hash: string;

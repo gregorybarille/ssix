@@ -8,6 +8,11 @@ every commit since the release before it.
 
 ### Added
 
+- **Edit or delete several connections at once.** Ctrl/Cmd-click and
+  Shift-click pick connections in the list; a bar above it connects, edits or
+  deletes them. Edit changes only the fields ticked (credential, port, tags to
+  add or remove, folder, color, login command, remote folder), on all of them in
+  one save. A tag's menu offers Edit connections… for its hosts.
 - **Tag colors.** Give a tag a color from its menu in the Tag groups layout. A
   connection with no color of its own takes the color of its first tag that
   has one, on its row, in the connect picker and on its terminal tabs.

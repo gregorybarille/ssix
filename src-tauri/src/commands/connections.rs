@@ -471,7 +471,7 @@ fn update_connection_sync(input: UpdateConnectionInput) -> Result<Connection, St
 /// The edit itself, on the loaded data. Never touches the keychain: a
 /// private credential the edit leaves unused is removed from `data` and its
 /// id returned, for the caller to delete its secrets after the save.
-fn apply_update(
+pub(crate) fn apply_update(
     data: &mut AppData,
     input: UpdateConnectionInput,
 ) -> Result<(Connection, Vec<String>), String> {

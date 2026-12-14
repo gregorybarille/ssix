@@ -8,6 +8,8 @@ import { SearchBar } from "../SearchBar";
 import { LayoutToggle } from "../ui/layout-toggle";
 import { Button, HEADER_BUTTON_WHEN_ROOM } from "../ui/button";
 import { ViewFallback } from "../ViewFallback";
+import { BulkEditDialog, SelectionBar } from "../BulkEditDialog";
+import { useConnectionSelectionStore } from "@/store/useConnectionSelectionStore";
 import { useShallow } from "zustand/react/shallow";
 import { useDialogsStore } from "@/store/useDialogsStore";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
@@ -86,6 +88,10 @@ export function ConnectionsView({
   // filters tag labels itself and always receives every connection.
   // The list follows the box without holding up the typing.
   const listQuery = React.useDeferredValue(searchQuery);
+  // Rows picked stay picked only while they are the ones on screen.
+  React.useEffect(() => {
+    useConnectionSelectionStore.getState().clear();
+  }, [listQuery, layout]);
   const visibleConnections = React.useMemo(
     () => filterConnections(connections, listQuery),
     [connections, listQuery],
@@ -151,6 +157,19 @@ export function ConnectionsView({
           />
         </div>
       )}
+      {(layout === "list" || layout === "tile") && (
+        <SelectionBar
+          onAction={(kind) => {
+            const picked = useConnectionSelectionStore.getState().selected;
+            useDialogsStore.getState().setConfirmTagAction({
+              kind,
+              label: "",
+              connections: connections.filter((c) => picked.has(c.id)),
+              selection: true,
+            });
+          }}
+        />
+      )}
       <div className="px-6 py-3 border-b border-border">
         <SearchBar
           value={searchQuery}
@@ -203,6 +222,7 @@ export function ConnectionsView({
         onDiscardCredential={onDiscardCredential}
         isClone={!!dialogs.cloningConn}
       />
+      <BulkEditDialog />
     </>
   );
 }

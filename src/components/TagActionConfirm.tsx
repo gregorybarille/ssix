@@ -15,6 +15,8 @@ interface KindText {
   confirmLabel: string;
   /** A line under the question, if the action needs one. */
   note?: string;
+  /** In place of `note` for connections picked in the list, which share no tag. */
+  selectionNote?: string;
 }
 
 const TEXT: Record<TagActionKind, KindText> = {
@@ -34,6 +36,7 @@ const TEXT: Record<TagActionKind, KindText> = {
     verb: "Permanently delete",
     confirmLabel: "Delete",
     note: "This cannot be undone. A connection that also carries other tags is deleted too, not only untagged.",
+    selectionNote: "This cannot be undone.",
   },
 };
 
@@ -120,14 +123,26 @@ export function TagActionConfirm() {
         payload ? (
           <>
             <span className="block">
-              {text.verb} for <strong>{picked.length}</strong> connection
-              {picked.length === 1 ? "" : "s"} tagged <strong>{payload.label}</strong>?
+              {text.verb} for <strong>{picked.length}</strong>{" "}
+              {payload.selection ? "selected " : ""}connection
+              {picked.length === 1 ? "" : "s"}
+              {!payload.selection && (
+                <>
+                  {" "}
+                  tagged <strong>{payload.label}</strong>
+                </>
+              )}
+              ?
             </span>
             <span className="block mt-1">
               This acts on several hosts at once. Untick the ones to leave out.
               {skipped > 0 && ` Port forwards take no part and are not listed.`}
             </span>
-            {text.note && <span className="block mt-1">{text.note}</span>}
+            {(payload.selection ? (text.selectionNote ?? text.note) : text.note) && (
+              <span className="block mt-1">
+                {payload.selection ? (text.selectionNote ?? text.note) : text.note}
+              </span>
+            )}
           </>
         ) : null
       }
