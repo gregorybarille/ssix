@@ -9,7 +9,8 @@ every commit since the release before it.
 ### Added
 
 - **Duplicate tab** in a terminal tab's menu opens its hosts again in a new
-  tab. **Mod+Shift+B** opens a new broadcast group.
+  tab (leaving out a host deleted since). **Mod+Shift+B** opens a new
+  broadcast group.
 - **Undo a delete.** Deleted connections leave the lists at once (their port
   forwards stop) and a toast offers **Undo** for 8 seconds before they are
   deleted for good; closing SSIX, or saving a connection meanwhile, deletes

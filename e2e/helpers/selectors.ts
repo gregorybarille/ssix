@@ -705,6 +705,7 @@ export const sel = {
   broadcastIndicator: '[data-testid="broadcast-indicator"]',
   broadcastSkipped: '[data-testid="broadcast-skipped"]',
   terminalTabBroadcast: '[data-testid="terminal-tab-broadcast"]',
+  terminalTabDuplicate: '[data-testid="terminal-tab-duplicate"]',
   terminalTabBroadcastAll: '[data-testid="terminal-tab-broadcast-all"]',
   terminalTabBroadcastTag: '[data-testid="terminal-tab-broadcast-tag"]',
   terminalTabBroadcastStop: '[data-testid="terminal-tab-broadcast-stop"]',

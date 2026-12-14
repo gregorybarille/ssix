@@ -437,7 +437,7 @@ describe("Terminal UX", () => {
     it("duplicates a tab, and opens a new broadcast group from the keyboard", async () => {
       await openThreeTabs();
       await rightClick(sel.terminalTabByName(names[0]));
-      await click(sel.sidebarMenuItem("Duplicate tab"));
+      await click(sel.terminalTabDuplicate);
       await browser.waitUntil(async () => (await sessionIds()).length === 4, {
         timeout: 30_000,
         timeoutMsg: "Duplicate tab opened nothing",

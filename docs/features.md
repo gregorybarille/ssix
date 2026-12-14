@@ -1076,7 +1076,7 @@ instance, because `Ctrl+K`, `Ctrl+W` and friends are readline bindings
 inside the shell. `Mod+Shift+S`, `Mod+Shift+P`, the split, broadcast-group and next-tab shortcuts are the
 exceptions and work everywhere: they are useful from inside a terminal, and
 neither the shell nor a text field has a use for them: xterm sends nothing for
-`Ctrl+Shift+E` or `Ctrl+Shift+O`, and the terminal lets `Ctrl+Tab` and
+`Ctrl+Shift+E`, `Ctrl+Shift+O` or `Ctrl+Shift+B`, and the terminal lets `Ctrl+Tab` and
 `Ctrl+Shift+Tab` through to the window rather than sending a Tab
 (`src/components/terminal/windowKeys.ts`). The split shortcuts do nothing with
 no tab open or a tab already full, as the menu's items are then greyed out. From

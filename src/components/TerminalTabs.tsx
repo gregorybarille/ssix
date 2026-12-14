@@ -65,11 +65,13 @@ import {
 /**
  * Open the hosts of a tab again in a new tab, as saved now: one alone in a tab,
  * several side by side (tiled, as a new split is). A failure shows in its pane.
+ * A host deleted since (or waiting out its Undo) is left out.
  */
 function duplicateTab(hosts: Connection[]): void {
   const saved = useConnectionsStore.getState().connections;
-  const current = hosts.map((host) => saved.find((c) => c.id === host.id) ?? host);
+  const current = hosts.flatMap((host) => saved.filter((c) => c.id === host.id));
   const store = useTerminalsStore.getState();
+  if (current.length === 0) return;
   if (current.length === 1) void store.connect(current[0], { mode: "tab" }).catch(() => {});
   else store.connectSplit(current);
 }

@@ -12,8 +12,8 @@ import type { TerminalExtension } from "./extensions";
  * The window's tab and split shortcuts, kept from xterm so they reach the
  * window. xterm takes Ctrl+Tab as a plain Tab and Ctrl+Shift+Tab as a
  * back-tab, and stops them there; the shell would complete a word instead of
- * the tab changing (in every pane of a broadcast group). The split combos
- * already pass, as xterm sends nothing for them; they are here so that stays
+ * the tab changing (in every pane of a broadcast group). The split and
+ * broadcast-group combos already pass, as xterm sends nothing for them; they are here so that stays
  * true whatever xterm does.
  */
 const WINDOW_COMBOS = new Set([
