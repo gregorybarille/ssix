@@ -8,6 +8,9 @@ every commit since the release before it.
 
 ### Added
 
+- **Empty lists show how to fill them.** With no connections, the list offers
+  **+ Connection** and **Import from SSH config**; empty Credentials, Snippets
+  and Scripts offer their **+** button.
 - **Settings › Shortcuts** lists every keyboard shortcut, with the keys of
   your platform.
 - **Next and previous tab**: Ctrl+Tab and Ctrl+Shift+Tab (Cmd+Shift+] and

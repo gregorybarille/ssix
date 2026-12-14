@@ -9,7 +9,7 @@ import {
   useStableRowActions,
   type ConnectionRowActions,
 } from "./ConnectionRow";
-import { EmptyState } from "./ui/EmptyState";
+import { NoConnectionsYet } from "./NoConnectionsYet";
 import { selectionClick, useConnectionSelectionStore } from "@/store/useConnectionSelectionStore";
 
 interface ConnectionListProps extends ConnectionRowActions {
@@ -67,11 +67,7 @@ export const ConnectionList = memo(function ConnectionList({
 
   if (connections.length === 0) {
     return (
-      <EmptyState
-        icon={Server}
-        title="No connections yet"
-        hint="Create your first SSH connection"
-      />
+      <NoConnectionsYet icon={Server} hint="Create your first SSH connection, or import those you already have" />
     );
   }
 
