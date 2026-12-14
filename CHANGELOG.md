@@ -8,6 +8,11 @@ every commit since the release before it.
 
 ### Added
 
+- **Select mode, and picking in every layout.** **Select** in the Connections
+  header puts a tick box on each row, and a plain click picks it. Rows of the
+  folder tree can be picked too, and in Tag groups a Ctrl-click on a tile picks
+  all its connections. A folder's menu offers what a tag's menu does, for the
+  folder's connections.
 - **Empty lists show how to fill them.** With no connections, the list offers
   **+ Connection** and **Import from SSH config**; empty Credentials, Snippets
   and Scripts offer their **+** button.
@@ -69,6 +74,10 @@ every commit since the release before it.
 
 ### Changed
 
+- **One list of actions on several connections.** A tag's menu, a folder's
+  menu and the bar of selected connections offer the same actions, in the same
+  order; the bar gains **More…** with broadcast, transfer, command, script and
+  Copy SSH commands.
 - **Terminal tab bar**: **+** opens a new tab at once; the arrow beside it
   holds Split right, Split down and New broadcast group. The tab on screen
   always shows its close cross. In a split, a pane's move and close buttons

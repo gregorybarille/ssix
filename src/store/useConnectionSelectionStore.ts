@@ -2,7 +2,8 @@ import { create } from "zustand";
 
 /**
  * The connections picked in the list with Ctrl/Cmd-click and Shift-click, for
- * the actions on several at once. A plain click still connects.
+ * the actions on several at once. A plain click still connects, except in
+ * Select mode, where it picks too and each row shows a tick box.
  */
 interface ConnectionSelectionState {
   selected: ReadonlySet<string>;
@@ -13,7 +14,13 @@ interface ConnectionSelectionState {
   /** Shift-click: every row from the anchor to `id`, in the order shown. */
   extend: (id: string, shown: readonly string[]) => void;
   set: (ids: readonly string[]) => void;
+  /** A whole group (a tag's tile): all in when any is out, else all out. */
+  toggleMany: (ids: readonly string[]) => void;
   clear: () => void;
+  /** Select mode: a plain click picks a row rather than connecting. */
+  selecting: boolean;
+  /** Turning it off lets go of the rows picked too. */
+  setSelecting: (on: boolean) => void;
 }
 
 export const useConnectionSelectionStore = create<ConnectionSelectionState>((set, get) => ({
@@ -37,8 +44,34 @@ export const useConnectionSelectionStore = create<ConnectionSelectionState>((set
     set({ selected: new Set([...selected, ...shown.slice(start, end + 1)]) });
   },
   set: (ids) => set({ selected: new Set(ids), anchor: ids[ids.length - 1] ?? null }),
+  toggleMany: (ids) =>
+    set((state) => {
+      const selected = new Set(state.selected);
+      if (ids.every((id) => selected.has(id))) ids.forEach((id) => selected.delete(id));
+      else ids.forEach((id) => selected.add(id));
+      return { selected, anchor: null };
+    }),
   clear: () => set({ selected: new Set(), anchor: null }),
+  selecting: false,
+  setSelecting: (on) => set(on ? { selecting: true } : { selecting: false, selected: new Set(), anchor: null }),
 }));
+
+/**
+ * Escape in a list: lets go of the rows picked, then leaves Select mode. True
+ * when it did one, so nothing else hears the key.
+ */
+export function escapeSelection(): boolean {
+  const store = useConnectionSelectionStore.getState();
+  if (store.selected.size > 0) {
+    store.clear();
+    return true;
+  }
+  if (store.selecting) {
+    store.setSelecting(false);
+    return true;
+  }
+  return false;
+}
 
 /** What a click on a row does with its modifier: pick it, or nothing (connect). */
 export function selectionClick(
@@ -51,7 +84,7 @@ export function selectionClick(
     store.extend(id, shown);
     return true;
   }
-  if (e.ctrlKey || e.metaKey) {
+  if (e.ctrlKey || e.metaKey || store.selecting) {
     store.toggle(id);
     return true;
   }
