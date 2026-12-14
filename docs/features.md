@@ -149,13 +149,14 @@ changes, because the unsaved-changes baseline follows the fetched values.
 
 ## Terminals
 
-- tabbed shell sessions
+- tabbed shell sessions: **+** at the end of the tab bar opens a new tab (the Connect picker); the arrow beside it offers Split right, Split down and New broadcast group…
+- the tab on screen shows its close cross all the time, the others when the pointer is over them; `Delete` on a focused tab or `Mod+W` closes from the keyboard
 - split right and split down, up to 8 panes per tab: each split splits the pane the keyboard was last in, so splits nest (see [More panes](windows.md))
 - a split's divider keeps each pane at 15% of its split or more (less once more than 6 sit side by side)
 - `Mod+Alt+Arrow` moves the keyboard to the pane that way
 - When the tab bar runs out of room its tabs narrow before the bar scrolls: the name is cut with "…", down to a few letters, and shows in full when the pointer rests on the tab. When it does scroll, its scrollbar is a thin bar under the tabs, never over them
 - **Move to new window** (the window button at the right of the tab bar, or a tab's right-click menu) puts a tab of live shells in a window of its own without reconnecting, and **Move back to the main window** returns it; the window button in a pane's header moves that pane of a split alone (see [Detached windows](windows.md#l2b-detached-windows))
-- each pane of a split has a header with its connection's name, a window button that moves that pane alone to another window, and a cross that closes that pane alone
+- each pane of a split has a header with its connection's name, a window button that moves that pane alone to another window, and, set apart from it by a rule, a cross that closes that pane alone
 - closing a pane gives its room to the other panes of its split, and the keyboard stays in the pane you were typing in, or goes to the tab's last pane with a shell, once any question about it is answered
 - retry failed sessions
 - edit source connection from failure UI
@@ -289,10 +290,20 @@ file, and lists the connections in it. Nothing is saved until **Import**.
 
 ## Selecting Several Connections
 
-In the list and tile layouts, **Ctrl-click** (Cmd-click on macOS) picks a
+In the list, tile and folder layouts, **Ctrl-click** (Cmd-click on macOS) picks a
 connection without connecting, and **Shift-click** picks every row from the last
-one picked. A plain click still connects. A bar above the list says how many are
-picked and offers:
+one picked, in the order shown. A plain click still connects. In the Tag groups
+layout, Ctrl-click on a tile picks all of the tag's connections, and again lets
+go of them; a tile whose connections are all picked is marked.
+
+**Select** in the header turns on Select mode: each row shows a tick box and a
+plain click picks it (a tile, its tag's connections) rather than connecting.
+**Done** on the bar, Escape with nothing picked, or leaving Connections ends it.
+
+A bar above the list says how many are picked and offers the actions every
+group of connections has, from the one list a tag's and a folder's menu use too
+(`GROUP_ACTIONS` in `src/lib/groupActions.tsx`): the four most used as buttons,
+the rest under **More…**. Enter or Space on a row in Select mode picks it too.
 
 - **Connect…**, **Disconnect…** and **Delete…**: the same confirmation as a
   tag's, with the connections listed and ticked. Disconnect closes everything
@@ -304,10 +315,14 @@ picked and offers:
   folder. An empty text clears that field. Every connection is checked as its
   form would check it; if one is refused nothing is saved, and the message names
   it.
+- **More…**: the rest of that list: Open as a broadcast group…, Transfer files…,
+  Run a command…, Run a script… and Copy SSH commands, as in
+  [the tag's menu](#the-tags-menu).
 - **Clear**, or Escape in the list, lets go of the rows, as does a new search or
   another layout.
 
-A tag's menu has **Edit connections…** too, for all of the tag's connections.
+A tag's menu has **Edit connections…** too, for all of the tag's connections,
+and so does a folder's (see [Folders](folders.md)).
 
 ## Search, Tags, And Colors
 
@@ -533,7 +548,7 @@ half-written backup in the list.
 ## Settings
 
 Settings is split into tabs, listed down its left side: Appearance, Terminal,
-Sessions, Files, Sync and backups (Git Sync and backups), Security and About.
+Sessions, Files, Sync and backups (Git Sync and backups), Security, Shortcuts and About.
 One tab shows at a time, and Settings opens at the tab it was left on while
 the app runs. A tab holding a value refused under its field (a Git remote or branch,
 a session log folder) carries a red dot, so the reason is found; a save the
@@ -858,6 +873,17 @@ that is not a plain one (a jump shell, a port forward) shows its kind as a
 small capitalised word, not as a chip, so it is not taken for a tag. Rows
 end with their two buttons: there is no arrow after them.
 
+### Empty lists
+
+An empty list says what goes in it and offers the way to fill it, under its
+words: Connections (in every layout) has **+ Connection** and **Import from
+SSH config**, which opens the same panel as the header's Import menu (not while
+the list is loading or failed to load). The folder layout, which leaves port
+forwards out, says so when they are all there is;
+Credentials has **+ Credential**, Snippets **+ Snippet** and Scripts
+**+ Script**. The words are a polite live region; the buttons sit outside it
+(`EmptyState` in `src/components/ui/EmptyState.tsx`).
+
 ### List Keyboard Navigation
 
 The connection list and the credential list both implement a roving
@@ -990,7 +1016,9 @@ panel first opens against an existing connection.
 ## Global Keyboard Shortcuts
 
 SSIX listens for a small set of platform shortcuts. `Mod` is `Cmd` on
-macOS and `Ctrl` everywhere else.
+macOS and `Ctrl` everywhere else. **Settings › Shortcuts** lists them all in
+the app, with the keys of the platform it runs on; it is built from the table
+the app runs them from (`shortcutHelp` in `src/hooks/useGlobalShortcuts.ts`).
 
 | Shortcut       | Action                                                   |
 | -------------- | -------------------------------------------------------- |
@@ -999,6 +1027,8 @@ macOS and `Ctrl` everywhere else.
 | `Mod+,`        | Open Settings                                            |
 | `Mod+W`        | Close the active terminal tab (with confirm if live)     |
 | `Mod+1`…`Mod+9`| Switch to terminal tab N (the digit row, on any layout)   |
+| `Ctrl+Tab`, `Ctrl+Shift+Tab` (`Cmd+Shift+]`, `Cmd+Shift+[` on macOS) | Next and previous terminal tab, round the ends; works from inside a terminal |
+| `Mod+Shift+E`, `Mod+Shift+O` | Split right, split down: the Connect picker opens a connection beside or under the pane; works from inside a terminal |
 | `Mod+Shift+S`  | Paste a snippet into the active terminal ([Snippets](snippets.md)) |
 | `Mod+Shift+P`  | Save a screenshot of the window to the desktop           |
 | `Cmd+F` on macOS, `Ctrl+Shift+F` elsewhere | Find in the visible terminal: see [Terminal UX](terminal-ux.md#find) |
@@ -1014,9 +1044,14 @@ picker without clicking out of the terminal first. On Linux and
 Windows, `Ctrl` combos are suppressed when focus is in an input,
 textarea, `contenteditable` element, or anywhere inside an `xterm`
 instance, because `Ctrl+K`, `Ctrl+W` and friends are readline bindings
-inside the shell. `Mod+Shift+S` and `Mod+Shift+P` are the exceptions and
-work everywhere: they are useful from inside a terminal, and neither the
-shell nor a text field has a use for `Ctrl+Shift+S` or `Ctrl+Shift+P`. To
+inside the shell. `Mod+Shift+S`, `Mod+Shift+P`, the split and next-tab shortcuts are the
+exceptions and work everywhere: they are useful from inside a terminal, and
+neither the shell nor a text field has a use for them: xterm sends nothing for
+`Ctrl+Shift+E` or `Ctrl+Shift+O`, and the terminal lets `Ctrl+Tab` and
+`Ctrl+Shift+Tab` through to the window rather than sending a Tab
+(`src/components/terminal/windowKeys.ts`). The split shortcuts do nothing with
+no tab open or a tab already full, as the menu's items are then greyed out. From
+another view, next or previous tab first shows the tab that was on screen. To
 avoid swallowing those bindings,
 combos that mix `Ctrl` and `Cmd` simultaneously are ignored on every
 platform.
@@ -1034,7 +1069,7 @@ section.
 
 ## Connect Picker (Command Palette)
 
-`Cmd/Ctrl+K`, or New tab, Split right or Split down in the tab bar's **+** menu, opens the
+`Cmd/Ctrl+K`, the tab bar's **+** (a new tab), or Split right or Split down in the arrow menu beside it, opens the
 **Connect Picker**, a focused command-palette UI for jumping to any
 saved connection without leaving the keyboard:
 

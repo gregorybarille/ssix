@@ -264,7 +264,7 @@ export const sel = {
   settingsUpdateCheck: '[data-testid="settings-update-check"]',
   settingsFilesShowSize: '[data-testid="settings-files-show-size"]',
   /** One of the tabs down the left of Settings. */
-  settingsTab: (id: "appearance" | "terminal" | "sessions" | "files" | "sync" | "security" | "about") =>
+  settingsTab: (id: "appearance" | "terminal" | "sessions" | "files" | "sync" | "security" | "shortcuts" | "about") =>
     `[data-testid="settings-tab-${id}"]`,
   aboutAuthor: '[data-testid="about-author"]',
   aboutRepositoryLink: '[data-testid="about-repository-link"]',
@@ -354,6 +354,12 @@ export const sel = {
   tagActionHosts: '[data-testid="tag-action-hosts"]',
   selectionBar: '[data-testid="connection-selection-bar"]',
   selectionEdit: '[data-testid="selection-edit"]',
+  selectionMore: '[data-testid="selection-more"]',
+  selectionDone: '[data-testid="selection-done"]',
+  selectionMenuItem: (action: string) => `[data-testid="selection-menu-${action}"]`,
+  connectionsSelectMode: '[data-testid="connections-select-mode"]',
+  connectionSelectBox: '[data-testid^="connection-select-"]',
+  folderMenuItem: (action: string) => `[data-testid="folder-menu-${action}"]`,
   selectionDelete: '[data-testid="selection-delete"]',
   selectionDisconnect: '[data-testid="selection-disconnect"]',
   selectionConnect: '[data-testid="selection-connect"]',
@@ -421,6 +427,8 @@ export const sel = {
   navTerminalsWaiting: '[data-testid="nav-terminals-waiting"]',
   terminalTabPromptWaiting: '[data-testid="terminal-tab-prompt-waiting"]',
   terminalNewMenu: '[data-testid="terminal-new-menu"]',
+  terminalNewTab: '[data-testid="terminal-new-tab"]',
+  settingsShortcuts: '[data-testid="settings-shortcuts"]',
   terminalNewSplitRight: '[data-testid="terminal-new-split-right"]',
   terminalNewSplitDown: '[data-testid="terminal-new-split-down"]',
   terminalSplitSeparator: '[data-testid="terminal-split-separator"]',
@@ -584,6 +592,11 @@ export const sel = {
   // roadmap:snippets
   navSnippets: '[data-testid="nav-snippets"]',
   addSnippetButton: '[data-testid="add-snippet-button"]',
+  emptyAddSnippet: '[data-testid="empty-add-snippet"]',
+  emptyAddConnection: '[data-testid="empty-add-connection"]',
+  emptyImportSshConfig: '[data-testid="empty-import-ssh-config"]',
+  emptyAddCredential: '[data-testid="empty-add-credential"]',
+  emptyAddScript: '[data-testid="empty-add-script"]',
   snippetForm: '[data-testid="snippet-form"]',
   snippetFormName: '[data-testid="snippet-form-name"]',
   snippetFormCommand: '[data-testid="snippet-form-command"]',

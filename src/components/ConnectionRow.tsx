@@ -25,6 +25,8 @@ import { useTagColors } from "@/hooks/useTagColors";
 import { buildSshCommand } from "@/lib/ssh-command";
 import { cn } from "@/lib/utils";
 import { useGitSyncStore } from "@/store/useGitSyncStore";
+import { useConnectionSelectionStore } from "@/store/useConnectionSelectionStore";
+import { Checkbox } from "./ui/checkbox";
 import { useDialogsStore } from "@/store/useDialogsStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { describeOpen, openHere } from "@/lib/disconnect";
@@ -513,6 +515,17 @@ export const ConnectionRow = React.memo(function ConnectionRow({
 }: ConnectionRowProps) {
   // Unsynced: a boolean per row, so only a row whose mark changes redraws.
   const changedSinceSync = useGitSyncStore((s) => s.changedConnections.has(conn.name));
+  const selecting = useConnectionSelectionStore((s) => s.selecting);
+  // In Select mode, a tick box says what a click does; the row's name says "selected".
+  const tickBox = selecting && (
+    <Checkbox
+      checked={selected}
+      tabIndex={-1}
+      aria-hidden="true"
+      className="pointer-events-none shrink-0"
+      data-testid={`connection-select-${conn.id}`}
+    />
+  );
   // A boolean per row, as above: only a row whose mark changes redraws.
   const openInTerminal = useTerminalsStore((s) =>
     s.tabs.some((tab) => tab.panes.some((p) => p.connection?.id === conn.id && !p.error && !p.ended)),
@@ -561,6 +574,7 @@ export const ConnectionRow = React.memo(function ConnectionRow({
           {/* Each line of a tile has one height, with or without a badge: every tile is as high as the others. */}
           <div className="flex h-6 items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
+              {tickBox}
               <ConnIcon conn={conn} className="shrink-0" />
               <span className="font-medium text-sm truncate">{conn.name}</span>
               {openInTerminal && <OpenSessionMark id={conn.id} />}
@@ -597,6 +611,7 @@ export const ConnectionRow = React.memo(function ConnectionRow({
         </>
       ) : (
         <>
+          {tickBox}
           <div className="flex-shrink-0">
             <ConnIcon conn={conn} />
           </div>

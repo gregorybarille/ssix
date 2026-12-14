@@ -173,7 +173,13 @@ export function TagActionConfirm() {
                   {!payload.selection && (
                     <>
                       {" "}
-                      tagged <strong>{payload.label}</strong>
+                      {payload.folder && !payload.label ? (
+                        "in no folder"
+                      ) : (
+                        <>
+                          {payload.folder ? "in folder" : "tagged"} <strong>{payload.label}</strong>
+                        </>
+                      )}
                     </>
                   )}
                   ?
@@ -190,9 +196,10 @@ export function TagActionConfirm() {
               </span>
             )}
             {(() => {
+              // The tag note speaks of other tags: a row, a selection or a folder has its own.
               const note = payload.row
                 ? (text.rowNote ?? text.note)
-                : payload.selection
+                : payload.selection || payload.folder
                   ? (text.selectionNote ?? text.note)
                   : text.note;
               return note && <span className="block mt-1">{note}</span>;

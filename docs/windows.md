@@ -113,7 +113,7 @@ Spec `29-windows` covers both; both are built.
   **Browse files** (the Files view is in the main window), and **Edit** on a
   failed pane opens the form in the main window.
 - Broadcast, find, highlighted words, right-click paste, the `Mod+1`…`Mod+9`
-  tab keys, `Mod+W` and `Mod+Alt+Arrow` work in each window for its own tabs. Settings saved in
+  tab keys, next and previous tab, `Mod+W` and `Mod+Alt+Arrow` work in each window for its own tabs. Settings saved in
   the main window change the look of every window.
 - Closing a detached window asks, as closing its tabs does, and ends its
   sessions. Closing the main window ends the app: its question counts the

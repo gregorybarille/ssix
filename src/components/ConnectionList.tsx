@@ -9,8 +9,8 @@ import {
   useStableRowActions,
   type ConnectionRowActions,
 } from "./ConnectionRow";
-import { EmptyState } from "./ui/EmptyState";
-import { selectionClick, useConnectionSelectionStore } from "@/store/useConnectionSelectionStore";
+import { NoConnectionsYet } from "./NoConnectionsYet";
+import { escapeSelection, selectionClick, useConnectionSelectionStore } from "@/store/useConnectionSelectionStore";
 
 interface ConnectionListProps extends ConnectionRowActions {
   connections: Connection[];
@@ -38,7 +38,11 @@ export const ConnectionList = memo(function ConnectionList({
   // Roving tabindex + activation for the list / grid. Click, Enter and
   // Space on a row connect. Action buttons inside the row stop propagation
   // and keep their own behaviour.
-  const activateRow = useLatestCallback((conn: Connection) => onConnect?.(conn));
+  // Enter or Space: connects, or in Select mode picks, as a click does.
+  const activateRow = useLatestCallback((conn: Connection) => {
+    if (useConnectionSelectionStore.getState().selecting) useConnectionSelectionStore.getState().toggle(conn.id);
+    else onConnect?.(conn);
+  });
   const roving = useRovingFocus({
     itemCount: connections.length,
     onActivate: (index) => {
@@ -67,11 +71,7 @@ export const ConnectionList = memo(function ConnectionList({
 
   if (connections.length === 0) {
     return (
-      <EmptyState
-        icon={Server}
-        title="No connections yet"
-        hint="Create your first SSH connection"
-      />
+      <NoConnectionsYet icon={Server} hint="Create your first SSH connection, or import those you already have" />
     );
   }
 
@@ -87,8 +87,7 @@ export const ConnectionList = memo(function ConnectionList({
         aria-label="Connections"
         onKeyDown={(e) => {
           // Escape lets go of the rows picked, before anything else hears it.
-          if (e.key === "Escape" && useConnectionSelectionStore.getState().selected.size > 0) {
-            useConnectionSelectionStore.getState().clear();
+          if (e.key === "Escape" && escapeSelection()) {
             e.stopPropagation();
             return;
           }
