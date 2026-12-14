@@ -107,7 +107,7 @@ export function EditorPanel({
                 data-testid={`${testIdPrefix}-form-submit`}
                 aria-describedby={error ? errorId : undefined}
               >
-                {isSubmitting ? "Saving..." : submitLabel}
+                {isSubmitting ? "Saving…" : submitLabel}
               </Button>
             </DialogFooter>
           </form>

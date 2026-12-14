@@ -137,6 +137,8 @@ interface DialogsState {
     selection?: boolean;
     /** The connections of a folder, `label` its path. */
     folder?: boolean;
+    /** One connection, from its row's menu: named, not counted. */
+    row?: boolean;
   } | null;
 
   // Mutators
@@ -185,6 +187,7 @@ interface DialogsState {
           connections: Connection[];
           selection?: boolean;
           folder?: boolean;
+          row?: boolean;
         }
       | null,
   ) => void;

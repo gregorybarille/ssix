@@ -15,6 +15,7 @@ import {
   createPasswordCredential,
   ensureConnectionRowsLayout,
   navigateTo,
+  rowAction,
 } from "../helpers/flows.js";
 import { sel } from "../helpers/selectors.js";
 
@@ -91,6 +92,8 @@ describe("Editing and deleting several connections", () => {
     await click(sel.selectionDelete);
     await (await browser.$(sel.confirmTagAction)).waitForExist({ timeout: 10_000 });
     expect(await (await browser.$(sel.confirmTagAction)).getText()).toMatch(/cannot be undone/i);
+    // The button says what it deletes.
+    expect(await (await browser.$(sel.confirmTagActionConfirm)).getText()).toBe("Delete 2 connections");
     await clickDialogFooterButton(sel.confirmTagActionConfirm);
     await (await browser.$(sel.connectionRowByName("conn-31-a"))).waitForExist({ reverse: true, timeout: 10_000 });
     expect(await (await browser.$(sel.connectionRowByName("conn-31-b"))).isExisting()).toBe(false);
@@ -112,8 +115,36 @@ describe("Editing and deleting several connections", () => {
     await click(sel.selectionDisconnect);
     await (await browser.$(sel.confirmTagAction)).waitForExist({ timeout: 10_000 });
     expect(await (await browser.$(sel.confirmTagAction)).getText()).toMatch(/1 terminal/);
+    expect(await (await browser.$(sel.confirmTagActionConfirm)).getText()).toBe("Disconnect 1 connection");
     await clickDialogFooterButton(sel.confirmTagActionConfirm);
     await (await browser.$(sel.terminalTabByName("conn-31-c"))).waitForExist({ reverse: true, timeout: 10_000 });
     expect(await browser.$$(sel.terminalTabCloseAny).length).toBe(before);
+  });
+
+  it("marks a row with a terminal open, goes to it and disconnects it from the row menu", async () => {
+    await navigateTo("connections");
+    await ensureConnectionRowsLayout();
+    const row = () => browser.$(sel.connectionRowByName("conn-31-c"));
+    await (await row()).click();
+    await (await browser.$(sel.terminalTabByName("conn-31-c"))).waitForExist({ timeout: 10_000 });
+
+    await navigateTo("connections");
+    await ensureConnectionRowsLayout();
+    await (await (await row()).$(sel.connectionRowOpenMark)).waitForExist({ timeout: 10_000 });
+    expect(await labelOf("conn-31-c")).toContain("open in a terminal");
+    await (await rowAction(await row(), sel.connectionRowGoToTerminal)).click();
+    await browser.waitUntil(
+      async () => (await (await browser.$(sel.navTerminals)).getAttribute("aria-current")) === "page",
+      { timeout: 10_000, timeoutMsg: "Go to its terminal did not show the terminals" },
+    );
+
+    await navigateTo("connections");
+    await ensureConnectionRowsLayout();
+    await (await rowAction(await row(), sel.connectionRowDisconnect)).click();
+    await (await browser.$(sel.confirmTagAction)).waitForExist({ timeout: 10_000 });
+    expect(await (await browser.$(sel.confirmTagAction)).getText()).toMatch(/conn-31-c/);
+    await clickDialogFooterButton(sel.confirmTagActionConfirm);
+    await (await browser.$(sel.terminalTabByName("conn-31-c"))).waitForExist({ reverse: true, timeout: 10_000 });
+    await (await (await row()).$(sel.connectionRowOpenMark)).waitForExist({ reverse: true, timeout: 10_000 });
   });
 });

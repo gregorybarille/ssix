@@ -316,7 +316,7 @@ export function BulkScpDialog({
             data-testid="bulk-scp-start"
           >
             {running
-              ? "Transferring..."
+              ? "Transferring…"
               : steps.length > 0
                 ? "Run again"
                 : `Start ${mode}`}

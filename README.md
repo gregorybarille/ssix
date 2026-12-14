@@ -59,7 +59,7 @@ cd src-tauri && cargo test
 2. Create a connection: direct, jump host, or a local, remote or dynamic forward.
 3. Connect from the Connections view.
 4. Optionally set a login command and remote path on the connection.
-5. Use the Files view for SFTP, `Transfer files` for SCP, or `Git Sync` for sanitized config sync.
+5. Use the Files view for SFTP, `Transfer files…` for SCP, or `Git Sync` for sanitized config sync.
 
 ## Documentation
 
