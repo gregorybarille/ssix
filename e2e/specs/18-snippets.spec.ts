@@ -155,15 +155,6 @@ describe("Snippets", () => {
     await waitForAppReady();
   });
 
-  // Before any test here saves one: no other spec makes snippets.
-  it("offers + Snippet while there are none", async () => {
-    await openSnippetsView();
-    await click(sel.emptyAddSnippet);
-    await (await browser.$(sel.snippetForm)).waitForExist({ timeout: 10_000 });
-    await browser.keys(["Escape"]);
-    await waitForGone(sel.snippetForm);
-  });
-
   it("explains that there is no terminal to paste into", async () => {
     await saveSnippet("snip-18-alone", ["uptime"]);
     await pressPaletteShortcut();

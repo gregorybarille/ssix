@@ -479,7 +479,14 @@ export const FolderTree = React.memo(function FolderTree({
   );
 
   if (shells.length === 0) {
-    return (
+    // Port forwards alone: they are listed in Port forwards, not in folders.
+    return connections.length > 0 ? (
+      <EmptyState
+        icon={Server}
+        title="No shell connections"
+        hint="Port forwards are not filed in folders: they are in the Port forwards view."
+      />
+    ) : (
       <NoConnectionsYet icon={Server} hint="Create your first SSH connection, or import those you already have" />
     );
   }

@@ -98,7 +98,7 @@ export function SnippetsView() {
           title="No snippets yet"
           hint="Save a command once, with {{variables}} for what changes, and paste it into any terminal."
           actions={
-            <Button size="sm" className="min-w-28" onClick={() => openEditor(null)} data-testid="empty-add-snippet">
+            <Button size="sm" className="min-w-28" onClick={() => openEditor(null)} aria-label="New snippet" data-testid="empty-add-snippet">
               <Plus className="h-4 w-4" aria-hidden="true" />
               Snippet
             </Button>

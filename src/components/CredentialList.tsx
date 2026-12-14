@@ -57,6 +57,7 @@ export function CredentialList({
             size="sm"
             className="min-w-28"
             onClick={() => useDialogsStore.getState().openNewCredential()}
+            aria-label="New credential"
             data-testid="empty-add-credential"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />

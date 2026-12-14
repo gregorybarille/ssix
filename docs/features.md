@@ -842,7 +842,9 @@ three.
 
 An empty list says what goes in it and offers the way to fill it, under its
 words: Connections (in every layout) has **+ Connection** and **Import from
-SSH config**, which opens the same panel as the header's Import menu;
+SSH config**, which opens the same panel as the header's Import menu (not while
+the list is loading or failed to load). The folder layout, which leaves port
+forwards out, says so when they are all there is;
 Credentials has **+ Credential**, Snippets **+ Snippet** and Scripts
 **+ Script**. The words are a polite live region; the buttons sit outside it
 (`EmptyState` in `src/components/ui/EmptyState.tsx`).

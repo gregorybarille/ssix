@@ -150,7 +150,7 @@ export function ScriptsView() {
           {scripts.length === 0 && (
             <li className="flex items-center justify-between gap-2 px-2 py-1.5 text-xs text-muted-foreground-soft">
               No scripts yet
-              <Button size="xs" variant="ghost" onClick={() => openEditor(null)} data-testid="empty-add-script">
+              <Button size="xs" variant="ghost" onClick={() => openEditor(null)} aria-label="New script" data-testid="empty-add-script">
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 Script
               </Button>
