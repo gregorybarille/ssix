@@ -8,6 +8,8 @@ every commit since the release before it.
 
 ### Added
 
+- **Names under the sidebar icons**, as an option in Settings › Appearance ›
+  Sidebar.
 - **Undo a delete.** Deleted connections leave the lists at once (their port
   forwards stop) and a toast offers **Undo** for 8 seconds before they are
   deleted for good; closing SSIX, or saving a connection meanwhile, deletes
@@ -80,6 +82,9 @@ every commit since the release before it.
 
 ### Changed
 
+- **Snippets beside Scripts for everyone.** A sidebar order saved before, with
+  Snippets never moved from the bottom group, now has it beside Scripts too.
+  The data file's schema is 5: older builds open it read-only.
 - **One menu per row everywhere.** Credentials, port forwards, scripts and
   snippets have the row menu connections have: right-click, Shift+F10 or the
   row's **⋯**. It replaces the Edit and Delete icons (and a key credential's

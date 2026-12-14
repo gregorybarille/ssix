@@ -4,6 +4,7 @@ import { Sidebar } from "@/components/Sidebar";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { useAuthPromptStore } from "@/store/useAuthPromptStore";
 import { useUpdateStore } from "@/store/useUpdateStore";
+import { useSettingsStore } from "@/store/useSettingsStore";
 
 describe("Sidebar", () => {
   it("renders nav items", () => {
@@ -102,6 +103,18 @@ describe("Sidebar", () => {
     expect(screen.getByTestId("nav-settings-dot")).toBeInTheDocument();
     expect(screen.getByTestId("nav-settings")).toHaveAccessibleName("Settings, update available");
     act(() => useUpdateStore.setState({ result: null }));
+  });
+
+  it("shows each button's name under its icon when the setting asks", () => {
+    const before = useSettingsStore.getState().settings;
+    render(<Sidebar active="connections" onNavigate={vi.fn()} />);
+    const connections = screen.getByTestId("nav-connections");
+    expect(connections).not.toHaveTextContent("Connections");
+    act(() => useSettingsStore.setState({ settings: { ...before, sidebar_labels: true } }));
+    expect(connections).toHaveTextContent("Connections");
+    // The spoken name is the aria-label, once: the shown name is not read again.
+    expect(connections).toHaveAccessibleName("Connections");
+    act(() => useSettingsStore.setState({ settings: before }));
   });
 
   it("puts Snippets beside Scripts by default", () => {

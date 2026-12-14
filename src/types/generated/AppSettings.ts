@@ -93,6 +93,10 @@ update_check: boolean,
  */
 sidebar_hidden: Array<string>, 
 /**
+ * Show each sidebar button's name under its icon.
+ */
+sidebar_labels: boolean, 
+/**
  * Files view: list names that start with a dot, in the pane of this computer.
  */
 files_show_hidden: boolean, 

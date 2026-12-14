@@ -60,6 +60,7 @@ function NavButton({
   dotLabel = "pending changes",
   dotTone = "bg-orange-500",
   disabled,
+  showLabel = false,
   waiting,
   finished,
   testId,
@@ -84,6 +85,8 @@ function NavButton({
   dotTone?: string;
   /** Nothing behind it yet (Terminals with none open): it keeps its place, greyed out. */
   disabled?: boolean;
+  /** Its name under its icon (Settings › Appearance › Sidebar). */
+  showLabel?: boolean;
   /** What is waiting for the user behind this button, in words. */
   waiting?: string;
   /** Something the user started ended behind this button, in words. */
@@ -141,7 +144,8 @@ function NavButton({
           data-lifted={lifted ? "true" : undefined}
           data-drop-line={dropLine}
           className={cn(
-            "w-10 h-10 rounded-lg flex items-center justify-center transition-colors relative",
+            "rounded-lg flex items-center justify-center transition-colors relative",
+            showLabel ? "w-[4.5rem] min-h-12 flex-col gap-0.5 py-1" : "w-10 h-10",
             lifted && "ring-2 ring-primary",
             dimmed && "opacity-40",
             disabled && "opacity-40 cursor-default",
@@ -154,6 +158,11 @@ function NavButton({
           )}
         >
           {icon}
+          {showLabel && (
+            <span className="w-full truncate px-0.5 text-[10px] leading-tight" aria-hidden="true">
+              {label}
+            </span>
+          )}
           {dropLine && (
             <span
               className={cn(
@@ -230,6 +239,7 @@ export function Sidebar({
   const storedTop = useSettingsStore((state) => state.settings.sidebar_top);
   const storedBottom = useSettingsStore((state) => state.settings.sidebar_bottom);
   const hidden = useSettingsStore((state) => state.settings.sidebar_hidden);
+  const showLabels = useSettingsStore((state) => state.settings.sidebar_labels);
   const defaults = useMemo(() => defaultSidebarOrder(VIEWS), []);
   const fullOrder = useMemo(
     () => arrangeSidebar(VIEWS, { top: storedTop, bottom: storedBottom }),
@@ -439,6 +449,7 @@ export function Sidebar({
       dotTone={dotTones[view.id]}
       hint={view.id === "terminals" && terminalCount === 0 ? "No terminal open: connect to a host to open one" : view.description}
       disabled={view.id === "terminals" && terminalCount === 0}
+      showLabel={showLabels}
       waiting={waiting[view.id]}
       finished={finished[view.id]}
       testId={testIdOf(view.id)}
@@ -496,7 +507,10 @@ export function Sidebar({
         Drop the aria-label here so AT only surfaces a single
         'Primary' navigation landmark.
       */
-      className="w-16 bg-card border-r border-border flex flex-col items-center py-4 gap-2 shrink-0 overflow-hidden"
+      className={cn(
+        "bg-card border-r border-border flex flex-col items-center py-4 gap-2 shrink-0 overflow-hidden",
+        showLabels ? "w-20" : "w-16",
+      )}
       data-testid="sidebar"
     >
       <TooltipProvider>

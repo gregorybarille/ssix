@@ -365,6 +365,7 @@ export interface AppSettings {
   update_check: boolean;
   /** View ids the sidebar shows no button for; their place in the order is kept. */
   sidebar_hidden: string[];
+  sidebar_labels: boolean;
   /** Files view: list names that start with a dot. */
   files_show_hidden: boolean;
   /** The same choice for the server's pane of the Files view. */

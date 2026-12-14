@@ -32,6 +32,7 @@ export const sel = {
   sidebarGroup: (group: "top" | "bottom") => `[data-testid="sidebar-${group}"]`,
   sidebarDragChip: '[data-testid="sidebar-drag-chip"]',
   settingsSidebarShow: (view: string) => `[data-testid="sidebar-show-${view.replace("_", "-")}"]`,
+  settingsSidebarLabels: '[data-testid="sidebar-labels"]',
   sidebarMenuItem: (name: string) => `//*[@role="menuitem"][normalize-space()="${name}"]`,
   contextMenu: '[role="menu"]',
   screenshotToast: '[data-testid="screenshot-toast"]',
