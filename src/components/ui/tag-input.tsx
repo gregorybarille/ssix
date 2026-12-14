@@ -20,10 +20,13 @@ interface TagInputProps {
 /**
  * Chip-style tag editor.
  *
- * Commit keys: Enter or Comma. Space is intentionally NOT a commit
- * key (P2-A9) — multi-word tags like "needs review" are valid and
- * the previous Space-as-commit behavior silently mangled them.
- * Backspace on an empty buffer removes the last chip. Duplicates
+ * Commit keys: Enter, Comma or Space, the same in every tag field, so
+ * `web prod eu` typed in one go gives three tags. A tag is one word: text
+ * pasted or left on blur is split on spaces and commas too. (This replaces
+ * P2-A9, which kept Space for multi-word tags; tags saved before with a
+ * space are kept and shown as they are.) A key pressed while an input
+ * method is composing (Japanese, Chinese) belongs to the composition,
+ * never commits. Backspace on an empty buffer removes the last chip. Duplicates
  * are deduped case-insensitively. The chip strip is exposed as a
  * `role="list"` so AT announces "list, 3 items" rather than a
  * shapeless run of badges.
@@ -40,15 +43,14 @@ export function TagInput({
   const [draft, setDraft] = useState("");
 
   const commit = (raw: string) => {
-    const trimmed = raw.trim();
-    if (!trimmed) return;
-    const lower = trimmed.toLowerCase();
-    if (value.some((t) => t.toLowerCase() === lower)) {
-      setDraft("");
-      return;
+    const next = [...value];
+    for (const word of raw.split(/[\s,]+/)) {
+      if (!word) continue;
+      const lower = word.toLowerCase();
+      if (!next.some((t) => t.toLowerCase() === lower)) next.push(word);
     }
-    onChange([...value, trimmed]);
     setDraft("");
+    if (next.length !== value.length) onChange(next);
   };
 
   const removeAt = (idx: number) => {
@@ -56,7 +58,10 @@ export function TagInput({
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter" || e.key === ",") {
+    // WebKit ends the composition before the keydown of the key that confirms
+    // it, which then only shows as keyCode 229.
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+    if (e.key === "Enter" || e.key === "," || e.key === " ") {
       e.preventDefault();
       commit(draft);
     } else if (e.key === "Backspace" && draft === "" && value.length > 0) {
