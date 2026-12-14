@@ -33,6 +33,22 @@ A connection's proxy command, login command and extra SSH arguments, and scripts
 
 For a full local copy that includes the secrets, use [Local Backups](features.md#local-backups) instead.
 
+## Status
+
+The Git Sync view counts two kinds of local change:
+
+- **Changed files**: what `git status` reports in `.ssix-sync/`, such as an export
+  not committed yet.
+- **Not exported yet**: your config changed since the last export, so the next
+  Sync or Export rewrites these files. Asking for the status compares the config
+  with the files on disk and writes nothing. A file with a hand edit is not listed
+  here, as the config did not change: it shows under Changed files. While saved
+  secrets are locked behind the master password this list stays empty: the export
+  says why when it runs.
+
+The status is asked again whenever anything it exports changes: a connection,
+credential, script, snippet or setting.
+
 ## Manual Actions
 
 The Git Sync view supports:

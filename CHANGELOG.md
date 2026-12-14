@@ -30,6 +30,11 @@ every commit since the release before it.
 
 ### Fixed
 
+- **Git Sync: a change made since the last export shows at once.** Adding or
+  editing a connection, credential, script or snippet used to show "no changes"
+  until **Export** or **Refresh diff** wrote the snapshot again. The status now
+  compares your config with the snapshot on disk, without writing it, and lists
+  the files the next Sync or Export will change.
 - **Linux: text selected in a field now shows as selected.** In some virtual
   machines (seen on CachyOS) and with some GPU drivers, the window was not
   redrawn when dragging over text or using Shift+arrows, so the selection

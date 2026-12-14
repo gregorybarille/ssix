@@ -16,6 +16,7 @@ describe("GitSyncView", () => {
         ahead: 1,
         behind: 2,
         changed_files: [".ssix-sync/data.json"],
+        unexported_files: [],
       },
       diff: { staged: "", unstaged: "diff --git a/.ssix-sync/data.json b/.ssix-sync/data.json", at_risk: [] },
       isLoading: false,
@@ -41,6 +42,21 @@ describe("GitSyncView", () => {
     expect(unstaged.textContent).toMatch(/diff --git/);
     expect(screen.getByPlaceholderText(/sync ssix config snapshot/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /sync/i })).toBeInTheDocument();
+  });
+
+  it("lists files a config change has not exported yet", () => {
+    useGitSyncStore.setState({
+      status: {
+        ...useGitSyncStore.getState().status,
+        changed_files: [],
+        unexported_files: [".ssix-sync/data.json"],
+      },
+    });
+    render(<GitSyncView />);
+    const unexported = screen.getByTestId("git-sync-unexported");
+    expect(unexported).toHaveTextContent("Your config changed since the last export");
+    expect(unexported).toHaveTextContent(".ssix-sync/data.json");
+    expect(screen.queryByText("No local changes.")).toBeNull();
   });
 
   it("invokes the consolidated runSync action when Sync is clicked", async () => {
