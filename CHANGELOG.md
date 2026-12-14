@@ -6,6 +6,15 @@ every commit since the release before it.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Linux: text selected in a field now shows as selected.** In some virtual
+  machines (seen on CachyOS) and with some GPU drivers, the window was not
+  redrawn when dragging over text or using Shift+arrows, so the selection
+  stayed invisible. SSIX now starts WebKitGTK with
+  `WEBKIT_DISABLE_DMABUF_RENDERER=1`, unless you set that variable yourself
+  (`=0` keeps the previous renderer).
+
 ## [2.1.0] - 2026-12-13
 
 ### Added
