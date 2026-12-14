@@ -87,6 +87,9 @@ every commit since the release before it.
 
 ### Changed
 
+- **Picks follow what is on screen.** Closing a folder lets go of the rows it
+  hides, and letting go of a tag keeps the hosts another picked tag shares
+  (one inside it, or just like it, keeps nothing).
 - **Shorter broadcast items.** "Broadcast in tabs tagged web" is now
   "Broadcast to tag web".
 - **Port forwards keeps its own form.** Edit…, Clone… and + Forward open the

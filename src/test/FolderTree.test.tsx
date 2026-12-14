@@ -259,6 +259,18 @@ describe("acting on several", () => {
     expect(useConnectionSelectionStore.getState().selected.size).toBe(0);
   });
 
+  it("lets go of the rows a folder hides as it closes", async () => {
+    show();
+    fireEvent.click(connectionRow("west")!, { ctrlKey: true, detail: 1 });
+    fireEvent.click(connectionRow("loose")!, { ctrlKey: true, detail: 1 });
+    expect(useConnectionSelectionStore.getState().selected.size).toBe(2);
+    fireEvent.contextMenu(folderRow("prod/eu")!);
+    fireEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Collapse" }));
+    await waitFor(() => expect(connectionRow("west")).toBeNull());
+    expect([...useConnectionSelectionStore.getState().selected]).toHaveLength(1);
+    expect(connectionRow("loose")).toHaveAttribute("data-selected", "true");
+  });
+
   it("offers a tag's actions in a folder's menu, for its connections and its subfolders'", async () => {
     show();
     fireEvent.contextMenu(folderRow("prod")!);

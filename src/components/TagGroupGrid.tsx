@@ -99,6 +99,27 @@ export function TagGroupGrid({
     [connections, query],
   );
 
+  /**
+   * Pick a tag's connections, or let go of them: but not of those another tag
+   * still picked holds too, so letting go of `db` leaves `prod` picked whole.
+   * A tag that only looks picked because it lies inside this one (`db` inside
+   * `all`) keeps nothing, and if the others would keep every host, this one
+   * lets go of them all: its tile always un-picks.
+   */
+  const toggleGroup = (group: TagGroup) => {
+    const { selected, toggleMany } = useConnectionSelectionStore.getState();
+    const ids = group.connections.map((c) => c.id);
+    const inGroup = new Set(ids);
+    const keep = new Set<string>();
+    for (const other of groups) {
+      if (other.key === group.key) continue;
+      if (!other.connections.every((c) => selected.has(c.id))) continue;
+      if (other.connections.every((c) => inGroup.has(c.id))) continue;
+      other.connections.forEach((c) => keep.add(c.id));
+    }
+    toggleMany(ids, ids.every((id) => keep.has(id)) ? undefined : keep);
+  };
+
   // Roving focus across the grid mirrors the tile-mode behaviour
   // for ConnectionList: arrow keys move between tiles, Enter/Space
   // triggers the primary (Connect-all) action.
@@ -108,7 +129,7 @@ export function TagGroupGrid({
       const group = groups[index];
       // In Select mode, Enter or Space picks the tag's connections, as a click does.
       if (group && useConnectionSelectionStore.getState().selecting) {
-        useConnectionSelectionStore.getState().toggleMany(group.connections.map((c) => c.id));
+        toggleGroup(group);
         return;
       }
       // As the disabled Connect-all button: forwards alone have nothing to open.
@@ -195,7 +216,7 @@ export function TagGroupGrid({
             onClick={(e) => {
               // Ctrl/Cmd-click, or any click in Select mode, picks the tag's connections.
               if (!(e.ctrlKey || e.metaKey || selecting)) return;
-              useConnectionSelectionStore.getState().toggleMany(group.connections.map((c) => c.id));
+              toggleGroup(group);
             }}
             data-selected={picked || undefined}
             role="listitem"
