@@ -160,7 +160,7 @@ changes, because the unsaved-changes baseline follows the fetched values.
 - closing a pane gives its room to the other panes of its split, and the keyboard stays in the pane you were typing in, or goes to the tab's last pane with a shell, once any question about it is answered
 - retry failed sessions
 - edit source connection from failure UI
-- a connection edited from a terminal or from Port forwards opens in Connections; Cancel goes back to that view (not to the terminals when the pane it closed was the last one), a save stays in Connections. Only the view comes back: Port forwards shows its rows folded
+- a connection edited from a terminal opens in Connections; Cancel goes back to the terminals (not when the pane it closed was the last one), a save stays in Connections. From Port forwards the form opens beside its list instead; a forward saved as another kind goes to Connections, where it is listed
 - GPU-accelerated rendering (xterm WebGL addon) when the WebView supports it, 10 000 lines of scrollback
 - right-click pastes into the terminal under the cursor only
 - keepalive, auto-reconnect in the same tab and session logs: see [Session resilience](session-resilience.md)
@@ -215,9 +215,12 @@ Saved commands with `{{variable}}` prompts, pasted into the active terminal and 
   expanded
 - stopping a forward drops its clients, and a forward whose session dies closes
   its port and says so
-- **+ Forward** in the view's header opens the connection form on a local
-  forward (its type can still be changed); Cancel comes back to Port forwards
+- **+ Forward**, in the view's header and in the empty list, opens the
+  connection form on a local forward (its type can still be changed)
 - each row's `⋯` (or a right-click) has Edit…, Clone… and Delete…
+- the connection form opens beside the list, in the panel column, as it does
+  in Connections: the forward being edited stays in view, and the form closes
+  back to Port forwards (`ConnectionFormPanel`, mounted by both views)
 
 See [Port Forwards](forwards.md) for details.
 

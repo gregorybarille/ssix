@@ -80,6 +80,9 @@ every commit since the release before it.
 
 ### Changed
 
+- **Port forwards keeps its own form.** Edit…, Clone… and + Forward open the
+  connection form beside the Port forwards list instead of switching to
+  Connections, and the empty list offers + Forward.
 - **One menu per row everywhere.** Credentials, port forwards, scripts and
   snippets have the row menu connections have: right-click, Shift+F10 or the
   row's **⋯**. It replaces the Edit and Delete icons (and a key credential's
