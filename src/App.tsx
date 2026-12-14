@@ -11,6 +11,8 @@ import { PanelSlot, PanelSlotProvider } from "./components/ui/panel-slot";
 import { ConnectPicker } from "./components/ConnectPicker";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { ScreenshotToast } from "./components/ScreenshotToast";
+import { UndoDeleteToast } from "./components/UndoDeleteToast";
+import { useUndoDeleteStore } from "./store/useUndoDeleteStore";
 import { CloseWindowGuard } from "./components/CloseWindowGuard";
 import { ClosePaneConfirm } from "./components/ClosePaneConfirm";
 import { DeleteCredentialConfirm } from "./components/DeleteCredentialConfirm";
@@ -87,7 +89,6 @@ function App() {
     fetchConnections,
     addConnection,
     updateConnection,
-    deleteConnection,
     cloneConnection,
   } = useConnectionsStore(
     useShallow((s) => ({
@@ -95,7 +96,6 @@ function App() {
       fetchConnections: s.fetchConnections,
       addConnection: s.addConnection,
       updateConnection: s.updateConnection,
-      deleteConnection: s.deleteConnection,
       cloneConnection: s.cloneConnection,
     })),
   );
@@ -549,6 +549,7 @@ function App() {
         )}
 
         <ScreenshotToast />
+        <UndoDeleteToast />
         <CloseWindowGuard />
         <SecretsDialogs />
 
@@ -559,8 +560,8 @@ function App() {
           description={
             dialogs.confirmDeleteConn ? (
               <>
-                Permanently delete <strong>{dialogs.confirmDeleteConn.name}</strong>?
-                This cannot be undone.
+                Delete <strong>{dialogs.confirmDeleteConn.name}</strong>? You can undo it for a
+                few seconds after.
               </>
             ) : null
           }
@@ -569,7 +570,7 @@ function App() {
           testId="confirm-delete-connection"
           onConfirm={async () => {
             if (dialogs.confirmDeleteConn) {
-              await deleteConnection(dialogs.confirmDeleteConn.id);
+              await useUndoDeleteStore.getState().deleteWithUndo([dialogs.confirmDeleteConn]);
             }
           }}
         />

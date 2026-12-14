@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { Connection, ConnectionInput, type ConnectionsPatch } from "@/types";
 import { invoke } from "@/lib/tauri";
 import { runAsync, runAsyncRethrow } from "@/lib/asyncAction";
+import { pendingDeleteIds } from "@/lib/pendingDeletes";
 import { usePortForwardsStore } from "./usePortForwardsStore";
 
 interface ConnectionsState {
@@ -56,7 +57,8 @@ async function replaceAll(set: Set, load: () => Promise<Connection[]>) {
       break;
     }
   }
-  changed(set, () => ({ connections }));
+  // Deleted a moment ago, with Undo still offered: not on the lists.
+  changed(set, () => ({ connections: connections.filter((c) => !pendingDeleteIds.has(c.id)) }));
 }
 
 // The store always holds the full, unfiltered list. Search is a pure

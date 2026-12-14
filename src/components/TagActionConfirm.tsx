@@ -2,14 +2,13 @@ import React from "react";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { Checkbox } from "./ui/checkbox";
 import { useDialogsStore, type TagActionKind } from "@/store/useDialogsStore";
-import { useConnectionsStore } from "@/store/useConnectionsStore";
+import { useUndoDeleteStore } from "@/store/useUndoDeleteStore";
 import { usePortForwardsStore } from "@/store/usePortForwardsStore";
 import { useSftpStore } from "@/store/useSftpStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { broadcastSplitProblem, connectMany, isBulkActionable, openBroadcastSplit } from "@/lib/bulk-actions";
 import { describeOpen, disconnectConnections, openHere } from "@/lib/disconnect";
 import { endpointSubtitle } from "@/lib/sshTerms";
-import { errorMessage } from "@/lib/errors";
 import type { Connection } from "@/types";
 
 interface KindText {
@@ -46,9 +45,9 @@ const TEXT: Record<TagActionKind, KindText> = {
   },
   delete: {
     title: "Delete these connections?",
-    verb: "Permanently delete",
-    note: "This cannot be undone. A connection that also carries other tags is deleted too, not only untagged.",
-    selectionNote: "This cannot be undone.",
+    verb: "Delete",
+    note: "You can undo it for a few seconds after. A connection that also carries other tags is deleted too, not only untagged.",
+    selectionNote: "You can undo it for a few seconds after.",
   },
 };
 
@@ -132,21 +131,10 @@ export function TagActionConfirm() {
       case "disconnect":
         await disconnectConnections(picked.map((c) => c.id));
         break;
-      case "delete": {
-        const { deleteConnection } = useConnectionsStore.getState();
-        const done: string[] = [];
-        for (const conn of picked) {
-          try {
-            await deleteConnection(conn.id);
-            done.push(conn.name);
-          } catch (e) {
-            // Says which went, so the list left on screen is not taken for all still there.
-            const deleted = done.length > 0 ? ` Deleted already: ${done.join(", ")}.` : "";
-            throw new Error(`Could not delete ${conn.name}: ${errorMessage(e)}.${deleted}`);
-          }
-        }
+      case "delete":
+        // Off the lists at once; deleted once Undo has been offered for a few seconds.
+        await useUndoDeleteStore.getState().deleteWithUndo(picked);
         break;
-      }
     }
   };
 

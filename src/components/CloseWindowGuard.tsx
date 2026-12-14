@@ -5,6 +5,7 @@ import { runningForwardCount, usePortForwardsStore } from "@/store/usePortForwar
 import { useScriptsStore } from "@/store/useScriptsStore";
 import { editUnsaved, useSftpStore } from "@/store/useSftpStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
+import { useUndoDeleteStore } from "@/store/useUndoDeleteStore";
 import { invoke } from "@/lib/tauri";
 import { unsavedFormCount } from "@/hooks/useUnsavedChangesGuard";
 import { isDetachedWindow } from "@/lib/windowLabel";
@@ -76,7 +77,11 @@ export function CloseWindowGuard() {
               ? 0
               : Number(await invoke<number>("ssh_sessions_elsewhere").catch(() => 0)) || 0;
             const found = windowCloseRisks(elsewhere);
-            if (found.length === 0) return;
+            if (found.length === 0) {
+              // Closing: connections deleted with Undo still offered go now, or they would come back.
+              await useUndoDeleteStore.getState().flush();
+              return;
+            }
             event.preventDefault();
             setRisks(found);
           } catch {
@@ -109,6 +114,8 @@ export function CloseWindowGuard() {
       variant="destructive"
       testId="confirm-close-window"
       onConfirm={async () => {
+        // Closing after all: what waits for Undo is deleted first. Cancel keeps it waiting.
+        await useUndoDeleteStore.getState().flush();
         const { getCurrentWindow } = await import("@tauri-apps/api/window");
         await getCurrentWindow().destroy();
       }}
