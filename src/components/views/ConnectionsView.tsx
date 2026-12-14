@@ -1,7 +1,7 @@
 import React, { Suspense, lazy } from "react";
 import { ListChecks, Plus, Server } from "lucide-react";
 import { ConnectionList } from "../ConnectionList";
-import { ConnectionForm } from "../ConnectionForm";
+import { ConnectionFormPanel } from "../ConnectionFormPanel";
 import { FolderTree } from "../FolderTree";
 import { ImportExportMenu } from "../ConnectionTransfer";
 import { SearchBar } from "../SearchBar";
@@ -68,12 +68,7 @@ export function ConnectionsView({
 }: ConnectionsViewProps) {
   const dialogs = useDialogsStore(
     useShallow((s) => ({
-      connFormOpen: s.connFormOpen,
-      editingConn: s.editingConn,
-      cloningConn: s.cloningConn,
-      newConnType: s.newConnType,
       openNewConnection: s.openNewConnection,
-      setConnFormOpen: s.setConnFormOpen,
       openEditConnection: s.openEditConnection,
       openCloneConnection: s.openCloneConnection,
       openScp: s.openScp,
@@ -224,20 +219,12 @@ export function ConnectionsView({
           />
         )}
       </div>
-      <ConnectionForm
-        open={dialogs.connFormOpen}
-        onOpenChange={dialogs.setConnFormOpen}
-        connection={dialogs.cloningConn ?? dialogs.editingConn}
+      <ConnectionFormPanel
         credentials={credentials}
-        onSubmit={async (data) => {
-          const { connFormOpening, connFormSaved } = useDialogsStore.getState();
-          await (dialogs.cloningConn ? onCloneSubmit : onSubmit)(data);
-          connFormSaved(connFormOpening);
-        }}
+        onSubmit={onSubmit}
+        onCloneSubmit={onCloneSubmit}
         onCreateCredential={onCreateCredential}
         onDiscardCredential={onDiscardCredential}
-        isClone={!!dialogs.cloningConn}
-        initialType={dialogs.newConnType}
       />
       <BulkEditDialog />
     </>

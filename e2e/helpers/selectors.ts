@@ -198,6 +198,7 @@ export const sel = {
   forwardDeleteButton: '[data-testid^="forward-delete-"]',
   forwardExpand: '[data-testid^="forward-expand-"]',
   addForwardButton: '[data-testid="add-forward-button"]',
+  emptyAddForward: '[data-testid="empty-add-forward"]',
   forwardRowByName: (name: string) =>
     `[data-testid^="forward-row-"][data-name="${name}"]`,
   forwardStartButton: (id: string) => `[data-testid="connect-button-${id}"]`,
