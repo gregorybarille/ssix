@@ -3,6 +3,7 @@ import {
   normalizeEvent,
   PREVIOUS_TAB_COMBO,
   SPLIT_DOWN_COMBO,
+  BROADCAST_GROUP_COMBO,
   SPLIT_RIGHT_COMBO,
 } from "@/hooks/useGlobalShortcuts";
 import type { TerminalExtension } from "./extensions";
@@ -15,7 +16,13 @@ import type { TerminalExtension } from "./extensions";
  * already pass, as xterm sends nothing for them; they are here so that stays
  * true whatever xterm does.
  */
-const WINDOW_COMBOS = new Set([NEXT_TAB_COMBO, PREVIOUS_TAB_COMBO, SPLIT_RIGHT_COMBO, SPLIT_DOWN_COMBO]);
+const WINDOW_COMBOS = new Set([
+  NEXT_TAB_COMBO,
+  PREVIOUS_TAB_COMBO,
+  SPLIT_RIGHT_COMBO,
+  SPLIT_DOWN_COMBO,
+  BROADCAST_GROUP_COMBO,
+]);
 
 export const windowKeys: TerminalExtension = {
   id: "window-keys",

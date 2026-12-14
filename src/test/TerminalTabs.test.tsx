@@ -779,3 +779,35 @@ describe("TerminalTabs", () => {
     });
   });
 });
+
+describe("Duplicate tab", () => {
+  const other: Connection = { ...mockConn, id: "conn-2", name: "db" };
+  const tabs: TerminalTab[] = [
+    tab("one", [{ sessionId: "s1", connectionName: "prod-server", connection: mockConn }]),
+    tab("two", [
+      { sessionId: "s2", connectionName: "prod-server", connection: mockConn },
+      { sessionId: "s3", connectionName: "db", connection: other },
+    ]),
+  ];
+
+  it("opens a tab's hosts again: one in a new tab, several side by side", async () => {
+    const connect = vi.fn().mockResolvedValue(undefined);
+    const connectSplit = vi.fn().mockReturnValue("t9");
+    const original = useTerminalsStore.getState();
+    useTerminalsStore.setState({ connect, connectSplit });
+    render(<TerminalTabs {...defaultProps} tabs={tabs} activeTabId="one" />);
+    fireEvent.contextMenu(screen.getAllByRole("tab")[0]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Duplicate tab" }));
+    await waitFor(() => expect(connect).toHaveBeenCalledWith(mockConn, { mode: "tab" }));
+    fireEvent.contextMenu(screen.getAllByRole("tab")[1]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Duplicate tab" }));
+    await waitFor(() => expect(connectSplit).toHaveBeenCalledWith([mockConn, other]));
+    useTerminalsStore.setState({ connect: original.connect, connectSplit: original.connectSplit });
+  });
+
+  it("is not offered where no connection can be opened, a detached window", () => {
+    render(<TerminalTabs {...defaultProps} onNewTab={undefined} tabs={tabs} activeTabId="one" />);
+    fireEvent.contextMenu(screen.getAllByRole("tab")[0]);
+    expect(screen.queryByRole("menuitem", { name: "Duplicate tab" })).toBeNull();
+  });
+});

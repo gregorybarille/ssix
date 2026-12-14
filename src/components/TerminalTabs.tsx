@@ -16,6 +16,7 @@ import {
   FolderOpen,
   CircleCheck,
   AppWindow,
+  Copy,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useLatestCallback } from "@/hooks/useLatestCallback";
@@ -60,6 +61,18 @@ import {
   useContextMenu,
   type ContextMenuItem,
 } from "./ContextMenu";
+
+/**
+ * Open the hosts of a tab again in a new tab, as saved now: one alone in a tab,
+ * several side by side (tiled, as a new split is). A failure shows in its pane.
+ */
+function duplicateTab(hosts: Connection[]): void {
+  const saved = useConnectionsStore.getState().connections;
+  const current = hosts.map((host) => saved.find((c) => c.id === host.id) ?? host);
+  const store = useTerminalsStore.getState();
+  if (current.length === 1) void store.connect(current[0], { mode: "tab" }).catch(() => {});
+  else store.connectSplit(current);
+}
 
 export interface TerminalSession {
   /** Unique ID returned by ssh_connect, or a synthetic ID for failed sessions. */
@@ -541,7 +554,7 @@ export function TerminalTabs({
           t.panes.every((pane) => tagsOf(pane).some((x) => x.toLowerCase() === key)),
         );
         return {
-          label: `Broadcast in tabs tagged ${tag}`,
+          label: `Broadcast to tag ${tag}`,
           icon,
           // One pane is no broadcast, and picking it would quietly end the tab's group.
           disabled: panesIn(tagged) < 2,
@@ -596,7 +609,21 @@ export function TerminalTabs({
           { separator: true as const },
         ]
       : [];
+    // The same hosts again, in a new tab: a split comes back tiled. Main window only.
+    const hosts = tab.panes.flatMap((pane) => (pane.connection ? [pane.connection] : []));
+    const duplicateItems: ContextMenuItem[] =
+      onNewTab && hosts.length > 0
+        ? [
+            {
+              label: "Duplicate tab",
+              icon: <Copy className="h-3.5 w-3.5" />,
+              onClick: () => duplicateTab(hosts),
+              testId: "terminal-tab-duplicate",
+            },
+          ]
+        : [];
     return [
+      ...duplicateItems,
       ...moveItems,
       ...browseItems,
       ...(browseItems.length > 0 ? [{ separator: true as const }] : []),

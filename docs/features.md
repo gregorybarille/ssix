@@ -975,7 +975,8 @@ Wired surfaces today:
   script's row still picks the script to run.
 - **Sidebar buttons** — Move up, Move down, Hide (not on Connections), Reset order (see
   [Sidebar](#sidebar)).
-- **Terminal tabs** — Move to new window (in a detached window, Move back to
+- **Terminal tabs** — Duplicate tab (main window only: the tab's hosts again,
+  in a new tab; a split comes back tiled), Move to new window (in a detached window, Move back to
   the main window), Browse files, which opens the tab's server in the
   [Files view](sftp.md) (one item per server on a split; main window only), the
   broadcast items (see [Broadcast input](terminal-ux.md#broadcast-input)), Close
@@ -1056,6 +1057,7 @@ the app runs them from (`shortcutHelp` in `src/hooks/useGlobalShortcuts.ts`).
 | `Mod+1`…`Mod+9`| Switch to terminal tab N (the digit row, on any layout)   |
 | `Ctrl+Tab`, `Ctrl+Shift+Tab` (`Cmd+Shift+]`, `Cmd+Shift+[` on macOS) | Next and previous terminal tab, round the ends; works from inside a terminal |
 | `Mod+Shift+E`, `Mod+Shift+O` | Split right, split down: the Connect picker opens a connection beside or under the pane; works from inside a terminal |
+| `Mod+Shift+B` | New broadcast group: the Connect picker, to tick the hosts to open side by side and type into at once; works from inside a terminal |
 | `Mod+Shift+S`  | Paste a snippet into the active terminal ([Snippets](snippets.md)) |
 | `Mod+Shift+P`  | Save a screenshot of the window to the desktop           |
 | `Cmd+F` on macOS, `Ctrl+Shift+F` elsewhere | Find in the visible terminal: see [Terminal UX](terminal-ux.md#find) |
@@ -1071,7 +1073,7 @@ picker without clicking out of the terminal first. On Linux and
 Windows, `Ctrl` combos are suppressed when focus is in an input,
 textarea, `contenteditable` element, or anywhere inside an `xterm`
 instance, because `Ctrl+K`, `Ctrl+W` and friends are readline bindings
-inside the shell. `Mod+Shift+S`, `Mod+Shift+P`, the split and next-tab shortcuts are the
+inside the shell. `Mod+Shift+S`, `Mod+Shift+P`, the split, broadcast-group and next-tab shortcuts are the
 exceptions and work everywhere: they are useful from inside a terminal, and
 neither the shell nor a text field has a use for them: xterm sends nothing for
 `Ctrl+Shift+E` or `Ctrl+Shift+O`, and the terminal lets `Ctrl+Tab` and
