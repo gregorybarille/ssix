@@ -1,10 +1,12 @@
+import { useEffect } from "react";
 import { X } from "lucide-react";
+import { isTypingSurface } from "@/lib/focus";
 import { Button } from "./ui/button";
 import { useUndoDeleteStore } from "@/store/useUndoDeleteStore";
 
 /**
- * Bottom-left, after connections are deleted: Undo for a few seconds, or why a
- * delete failed. Bottom-right is the screenshot's. The live regions stay
+ * Bottom-left, after connections are deleted: Undo for a few seconds (or Mod+Z,
+ * or × to delete at once and clear the corner), or why a delete failed. Bottom-right is the screenshot's. The live regions stay
  * mounted, empty, so a screen reader hears the words when they come; the time
  * stops while the pointer or the keyboard is on the toast.
  */
@@ -13,6 +15,21 @@ export function UndoDeleteToast() {
   const undo = useUndoDeleteStore((s) => s.undo);
   const dismiss = useUndoDeleteStore((s) => s.dismiss);
   const hold = useUndoDeleteStore((s) => s.hold);
+  const offersUndo = !!toast?.undo;
+  // Mod+Z undoes while Undo is offered, except where Z is typed or undoes text.
+  useEffect(() => {
+    if (!offersUndo) return;
+    const mac = /Mac|iPhone|iPad|iPod/i.test(navigator.platform || "");
+    const onKeyDown = (e: KeyboardEvent) => {
+      const mod = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
+      if (!mod || e.shiftKey || e.altKey || e.key.toLowerCase() !== "z") return;
+      if (isTypingSurface(e.target)) return;
+      e.preventDefault();
+      void undo();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [offersUndo, undo]);
   return (
     <div
       className="fixed bottom-4 left-20 z-[9999] max-w-md"
@@ -41,23 +58,23 @@ export function UndoDeleteToast() {
           <span className="min-w-0 break-words" aria-hidden="true">
             {toast.message}
           </span>
-          {toast.undo ? (
+          {toast.undo && (
             <Button size="sm" variant="outline" onClick={() => void undo()} data-testid="undo-delete">
               Undo
             </Button>
-          ) : (
-            <Button
-              size="icon"
-              variant="ghost"
-              className="h-7 w-7 shrink-0"
-              onClick={dismiss}
-              aria-label="Dismiss"
-              title="Dismiss"
-              data-testid="undo-delete-dismiss"
-            >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-            </Button>
           )}
+          {/* With Undo offered, dismissing it deletes now; a failure, it just goes. */}
+          <Button
+            size="icon"
+            variant="ghost"
+            className="h-7 w-7 shrink-0"
+            onClick={dismiss}
+            aria-label={toast.undo ? "Delete now, without Undo" : "Dismiss"}
+            title={toast.undo ? "Delete now" : "Dismiss"}
+            data-testid="undo-delete-dismiss"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+          </Button>
         </div>
       )}
     </div>

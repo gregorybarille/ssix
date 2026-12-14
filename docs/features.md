@@ -332,10 +332,13 @@ and so does a folder's (see [Folders](folders.md)).
 
 Deleting connections (one from its row, or several from a tag or the bar of
 selected connections) still asks first. Once confirmed they leave the lists at
-once, their port forwards stop (Undo does not start them again), and a toast at
-the bottom says **Deleted …** with **Undo** for 8 seconds; the time stops while
-the pointer or the keyboard is on it. Undo brings them back as they are saved:
-nothing was deleted yet. They are deleted for good, with the private credential
+once, their running port forwards stop, a connection form open on one of them
+closes (what was typed in it is not kept), and their terminals waiting to
+reconnect stop trying (Retry stays). A toast at the bottom says **Deleted …**
+with **Undo** for 8 seconds; the time stops while the pointer or the keyboard
+is on it, and `Mod+Z` does the same as Undo outside a text field. Undo brings
+them back as they are saved (nothing was deleted yet) and starts again the
+forwards the delete stopped. The toast's **×** deletes them at once. They are deleted for good, with the private credential
 only they used, when the time is up, when another delete starts, when the
 window closes, and before anything that must agree with the screen: saving or
 importing a connection, deleting a credential, a backup or its restore, an

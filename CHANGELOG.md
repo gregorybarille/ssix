@@ -9,9 +9,9 @@ every commit since the release before it.
 ### Added
 
 - **Undo a delete.** Deleted connections leave the lists at once (their port
-  forwards stop) and a toast offers **Undo** for 8 seconds before they are
-  deleted for good; closing SSIX, or saving a connection meanwhile, deletes
-  them first.
+  forwards stop, and start again on Undo) and a toast offers **Undo**, or
+  Mod+Z, for 8 seconds before they are deleted for good; its × deletes at once.
+  Closing SSIX, or saving a connection meanwhile, deletes them first.
 - **+ Forward** in the Port forwards view opens the connection form on a new
   local forward.
 - **Select mode, and picking in every layout.** **Select** in the Connections

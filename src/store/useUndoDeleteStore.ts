@@ -6,6 +6,8 @@ import { useConnectionSelectionStore } from "./useConnectionSelectionStore";
 import { useConnectionsStore } from "./useConnectionsStore";
 import { useGitSyncStore } from "./useGitSyncStore";
 import { usePortForwardsStore } from "./usePortForwardsStore";
+import { useDialogsStore } from "./useDialogsStore";
+import { useTerminalsStore } from "./useTerminalsStore";
 
 /** How long Undo is offered before the connections are deleted for good. */
 export const UNDO_DELETE_MS = 8000;
@@ -31,6 +33,8 @@ interface UndoDeleteState {
 
 let timer: ReturnType<typeof setTimeout> | null = null;
 let waiting: Connection[] = [];
+// The forwards the waiting delete stopped: Undo starts them again.
+let stoppedForwards: string[] = [];
 // The delete under way, which a flush or the next delete waits for.
 let running: Promise<void> = Promise.resolve();
 
@@ -52,6 +56,7 @@ export const useUndoDeleteStore = create<UndoDeleteState>((set, get) => {
     stopTimer();
     const going = waiting;
     waiting = [];
+    stoppedForwards = [];
     running = running.then(async () => {
       if (going.length === 0) return;
       // Its own toast only: a newer delete's Undo stays.
@@ -91,6 +96,26 @@ export const useUndoDeleteStore = create<UndoDeleteState>((set, get) => {
       }));
       // Gone from the lists, gone from the picks: brought back, they come back unpicked.
       useConnectionSelectionStore.getState().clear();
+      const ids = new Set(connections.map((c) => c.id));
+      // A form open on one of them would save a connection about to go: it closes.
+      const dialogs = useDialogsStore.getState();
+      const formOn = dialogs.editingConn ?? dialogs.cloningConn;
+      if (dialogs.connFormOpen && formOn && ids.has(formOn.id)) dialogs.setConnFormOpen(false);
+      // A dropped terminal of one of them stops trying to come back; Retry is still there.
+      const terminals = useTerminalsStore.getState();
+      for (const pane of terminals.tabs.flatMap((t) => t.panes)) {
+        if (pane.reconnect && pane.connection && ids.has(pane.connection.id)) {
+          void terminals.cancelReconnect(pane.sessionId).catch(() => {});
+        }
+      }
+      stoppedForwards = [
+        ...new Set(
+          usePortForwardsStore
+            .getState()
+            .sessions.filter((s) => ids.has(s.connection.id) && !s.error)
+            .map((s) => s.connection.id),
+        ),
+      ];
       await Promise.all(connections.map((c) => usePortForwardsStore.getState().stopForwardsOf(c.id)));
       // A failure of the delete before stays said, ahead of this one.
       const before = get().toast;
@@ -102,9 +127,17 @@ export const useUndoDeleteStore = create<UndoDeleteState>((set, get) => {
       stopTimer();
       for (const conn of waiting) pendingDeleteIds.delete(conn.id);
       waiting = [];
+      const restart = stoppedForwards;
+      stoppedForwards = [];
       set({ toast: null });
       // Read again rather than put the old copies back: they may have changed meanwhile.
       await useConnectionsStore.getState().fetchConnections();
+      // The forwards the delete stopped run again, as saved now.
+      const saved = useConnectionsStore.getState().connections;
+      for (const id of restart) {
+        const conn = saved.find((c) => c.id === id);
+        if (conn) void usePortForwardsStore.getState().startForward(conn).catch(() => {});
+      }
     },
     flush: () => commit(),
     hold: (held) => {
@@ -113,7 +146,11 @@ export const useUndoDeleteStore = create<UndoDeleteState>((set, get) => {
       else startTimer();
     },
     dismiss: () => {
-      if (get().toast?.undo) return;
+      // Dismissing the Undo is choosing the delete: it is done now.
+      if (get().toast?.undo) {
+        void commit();
+        return;
+      }
       set({ toast: null });
     },
   };
