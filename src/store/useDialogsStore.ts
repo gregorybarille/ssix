@@ -135,6 +135,8 @@ interface DialogsState {
     connections: Connection[];
     /** Picked in the list rather than sharing a tag: no tag to name. */
     selection?: boolean;
+    /** The connections of a folder, `label` its path. */
+    folder?: boolean;
   } | null;
 
   // Mutators
@@ -177,7 +179,13 @@ interface DialogsState {
   closePaneAnswered: () => void;
   setConfirmTagAction: (
     payload:
-      | { kind: TagActionKind; label: string; connections: Connection[]; selection?: boolean }
+      | {
+          kind: TagActionKind;
+          label: string;
+          connections: Connection[];
+          selection?: boolean;
+          folder?: boolean;
+        }
       | null,
   ) => void;
 }

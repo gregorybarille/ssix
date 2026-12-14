@@ -2,22 +2,11 @@ import React from "react";
 import type { Connection } from "@/types";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
-import {
-  ArrowUpDown,
-  Clipboard,
-  Palette,
-  Pencil,
-  Ellipsis,
-  FileCode,
-  Play,
-  Radio,
-  SquareTerminal,
-  Tags as TagsIcon,
-  Trash2,
-  Unplug,
-} from "lucide-react";
+import { ArrowUpDown, Ellipsis, Play, Tags as TagsIcon } from "lucide-react";
 import { ContextMenu, isContextMenuKey, useContextMenu, type ContextMenuItem } from "./ContextMenu";
 import { cn } from "@/lib/utils";
+import { groupMenuItems } from "@/lib/groupActions";
+import { escapeSelection, useConnectionSelectionStore } from "@/store/useConnectionSelectionStore";
 import { connectionColorName, getColorHex, tagColorName } from "@/lib/colors";
 import { useTagColors } from "@/hooks/useTagColors";
 import { useRovingFocus } from "@/hooks/useRovingFocus";
@@ -47,38 +36,15 @@ interface TagGroupGridProps {
   onAction?: (action: TagMenuAction, group: TagGroup) => void;
 }
 
-/** What a tile's menu offers, as a connection's menu does, for all of its hosts. */
+/** What a tile's menu offers: the list every group shows, and the tag's color. */
 function tagMenuItems(
   group: TagGroup,
   onAction: (action: TagMenuAction, group: TagGroup) => void,
 ): ContextMenuItem[] {
-  const shells = group.connections.some(isBulkActionable);
-  const item = (action: TagMenuAction, label: string, icon: React.ReactNode, disabled = !shells) => ({
-    label,
-    icon,
-    disabled,
-    onClick: () => onAction(action, group),
-    testId: `tag-menu-${action}`,
+  return groupMenuItems(group.connections, (action) => onAction(action, group), {
+    testPrefix: "tag-menu",
+    color: { enabled: group.key !== UNTAGGED_KEY },
   });
-  const icon = "h-3.5 w-3.5";
-  return [
-    item("connect", "Connect…", <Play className={icon} />),
-    item("broadcast", "Open as a broadcast group…", <Radio className={icon} />),
-    item("scp", "Transfer files…", <ArrowUpDown className={icon} />),
-    item("command", "Run a command…", <SquareTerminal className={icon} />),
-    item("script", "Run a script…", <FileCode className={icon} />),
-    // Forwards too: everything the hosts have open closes.
-    item("disconnect", "Disconnect…", <Unplug className={icon} />, false),
-    { separator: true },
-    item("copy-ssh", "Copy SSH commands", <Clipboard className={icon} />),
-    item("edit", "Edit connections…", <Pencil className={icon} />, false),
-    item("color", "Color…", <Palette className={icon} />, group.key === UNTAGGED_KEY),
-    { separator: true },
-    {
-      ...item("delete", "Delete connections…", <Trash2 className={icon} />, false),
-      destructive: true,
-    },
-  ];
 }
 
 /**
@@ -123,6 +89,9 @@ export function TagGroupGrid({
 }: TagGroupGridProps) {
   const ctx = useContextMenu();
   const [menuGroup, setMenuGroup] = React.useState<TagGroup | null>(null);
+  // A tile picks all its connections at once, for the bar of selected connections.
+  const selected = useConnectionSelectionStore((s) => s.selected);
+  const selecting = useConnectionSelectionStore((s) => s.selecting);
   const tagColors = useTagColors();
   const groups = React.useMemo(
     () => filterTagGroups(groupConnectionsByTag(connections), query),
@@ -168,7 +137,14 @@ export function TagGroupGrid({
       data-testid="tag-group-grid"
       role="list"
       aria-label="Connections grouped by tag"
-      onKeyDown={roving.onKeyDown}
+      onKeyDown={(e) => {
+        // Escape lets go of the tags picked, then leaves Select mode.
+        if (e.key === "Escape" && escapeSelection()) {
+          e.stopPropagation();
+          return;
+        }
+        roving.onKeyDown(e);
+      }}
       style={{ gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))" }}
     >
       {groups.map((group, index) => {
@@ -187,6 +163,7 @@ export function TagGroupGrid({
         const isUntagged = group.key === UNTAGGED_KEY;
         const tagId = isUntagged ? "untagged" : slugifyTagId(group.label);
         const ownColor = isUntagged ? undefined : getColorHex(tagColorName(group.label, tagColors));
+        const picked = group.connections.every((c) => selected.has(c.id));
         return (
           <div
             key={group.key}
@@ -210,14 +187,21 @@ export function TagGroupGrid({
                   }
                 : undefined
             }
+            onClick={(e) => {
+              // Ctrl/Cmd-click, or any click in Select mode, picks the tag's connections.
+              if (!(e.ctrlKey || e.metaKey || selecting)) return;
+              useConnectionSelectionStore.getState().toggleMany(group.connections.map((c) => c.id));
+            }}
+            data-selected={picked || undefined}
             role="listitem"
             data-testid={`tag-group-${tagId}`}
             data-tag={isUntagged ? "" : group.label}
-            aria-label={`Tag ${group.label}, ${group.connections.length} connection${group.connections.length === 1 ? "" : "s"}`}
+            aria-label={`Tag ${group.label}, ${group.connections.length} connection${group.connections.length === 1 ? "" : "s"}${picked ? ", selected" : ""}`}
             className={cn(
               "group rounded-lg border p-3 flex flex-col gap-2 transition-colors hover:bg-accent",
               "focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
               isUntagged && "border-dashed",
+              picked && "bg-accent ring-2 ring-primary/60",
             )}
             // The tag's own colour, as a connection row shows its colour.
             style={ownColor ? { borderLeft: `3px solid ${ownColor}` } : undefined}

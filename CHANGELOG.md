@@ -8,6 +8,11 @@ every commit since the release before it.
 
 ### Added
 
+- **Select mode, and picking in every layout.** **Select** in the Connections
+  header puts a tick box on each row, and a plain click picks it. Rows of the
+  folder tree can be picked too, and in Tag groups a Ctrl-click on a tile picks
+  all its connections. A folder's menu offers what a tag's menu does, for the
+  folder's connections.
 - **Disconnect several hosts at once.** A tag's menu and the bar of selected
   connections have **Disconnect…**, the counterpart of Connect…: it closes the
   hosts' terminals in every window, their port forwards and the Files view's
@@ -57,6 +62,10 @@ every commit since the release before it.
 
 ### Changed
 
+- **One list of actions on several connections.** A tag's menu, a folder's
+  menu and the bar of selected connections offer the same actions, in the same
+  order and words; the bar gains a **⋯** with broadcast, transfer, command,
+  script and Copy SSH commands.
 - **A new broadcast group opens side by side.** Open as a broadcast group (a
   tag's menu), New broadcast group… and New group from saved connections… now
   open the hosts tiled in one tab, instead of a tab each, so every host you type

@@ -65,7 +65,16 @@ row's menu offers the other actions.
 | `Enter` / `Space` | Open or close it | Connect |
 | A letter | Jump to the next row starting with what was typed | Same |
 | `Space` right after a letter | Part of the word being typed, not an activation | Same |
-| `Shift+F10` / `Menu` | Expand or collapse, rename, delete | The row's menu, with **Move to folder…** |
+| `Shift+F10` / `Menu` | The folder's menu | The row's menu, with **Move to folder…** |
+
+A folder's menu (right-click, `Shift+F10` or `Menu`) starts with the actions
+a tag's menu has, for the connections in the folder and its subfolders
+(Connect…, Open as a broadcast group…, Transfer files…, Run a command…, Run a
+script…, Disconnect…, Copy SSH commands, Edit connections…, Delete
+connections…); their confirmation names the folder. Then come Expand or
+Collapse, Rename folder… and Delete folder…. Rows of the tree can be picked
+for the bar of selected connections as in the list (see
+[Selecting Several Connections](features.md#selecting-several-connections)).
 
 ### Search
 

@@ -10,7 +10,7 @@ import {
   type ConnectionRowActions,
 } from "./ConnectionRow";
 import { EmptyState } from "./ui/EmptyState";
-import { selectionClick, useConnectionSelectionStore } from "@/store/useConnectionSelectionStore";
+import { escapeSelection, selectionClick, useConnectionSelectionStore } from "@/store/useConnectionSelectionStore";
 
 interface ConnectionListProps extends ConnectionRowActions {
   connections: Connection[];
@@ -87,8 +87,7 @@ export const ConnectionList = memo(function ConnectionList({
         aria-label="Connections"
         onKeyDown={(e) => {
           // Escape lets go of the rows picked, before anything else hears it.
-          if (e.key === "Escape" && useConnectionSelectionStore.getState().selected.size > 0) {
-            useConnectionSelectionStore.getState().clear();
+          if (e.key === "Escape" && escapeSelection()) {
             e.stopPropagation();
             return;
           }

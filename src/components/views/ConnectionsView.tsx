@@ -1,5 +1,5 @@
 import React, { Suspense, lazy } from "react";
-import { Plus, Server } from "lucide-react";
+import { ListChecks, Plus, Server } from "lucide-react";
 import { ConnectionList } from "../ConnectionList";
 import { ConnectionForm } from "../ConnectionForm";
 import { FolderTree } from "../FolderTree";
@@ -21,6 +21,7 @@ import { ErrorBanner } from "../ui/error-banner";
 import { EmptyState } from "../ui/EmptyState";
 import { filterConnections } from "@/lib/search";
 import { useLatestCallback } from "@/hooks/useLatestCallback";
+import { runGroupAction } from "@/lib/groupActions";
 import type { TagGroup, TagMenuAction } from "@/lib/tags";
 import type { AppSettings, Connection, ConnectionInput, ConnectionLayout, Credential } from "@/types";
 
@@ -82,6 +83,10 @@ export function ConnectionsView({
     useShallow((s) => ({ loadError: s.error, retryLoad: s.fetchConnections })),
   );
   const [searchQuery, setSearchQuery] = React.useState("");
+  const selecting = useConnectionSelectionStore((s) => s.selecting);
+  const setSelecting = useConnectionSelectionStore((s) => s.setSelecting);
+  // Select mode is this view's: leaving it ends it.
+  React.useEffect(() => () => useConnectionSelectionStore.getState().setSelecting(false), []);
   const layout = settings.connection_layout;
 
   // Search is a pure filter over the loaded list; the tag-groups view
@@ -134,6 +139,19 @@ export function ConnectionsView({
             showTags
             showFolders
           />
+          <Button
+            size="sm"
+            variant={selecting ? "secondary" : "outline"}
+            className={HEADER_BUTTON_WHEN_ROOM}
+            onClick={() => setSelecting(!selecting)}
+            aria-pressed={selecting}
+            title={selecting ? "Stop selecting" : "Select connections to act on several at once"}
+            aria-label="Select"
+            data-testid="connections-select-mode"
+          >
+            <ListChecks className="h-4 w-4" aria-hidden="true" />
+            <span className="@max-[33rem]:sr-only">Select</span>
+          </Button>
           <ImportExportMenu />
           <Button
             size="sm"
@@ -157,19 +175,17 @@ export function ConnectionsView({
           />
         </div>
       )}
-      {(layout === "list" || layout === "tile") && (
-        <SelectionBar
-          onAction={(kind) => {
-            const picked = useConnectionSelectionStore.getState().selected;
-            useDialogsStore.getState().setConfirmTagAction({
-              kind,
-              label: "",
-              connections: connections.filter((c) => picked.has(c.id)),
-              selection: true,
-            });
-          }}
-        />
-      )}
+      {/* Every layout picks: rows in the list, tiles and the tree; whole tags in Tags. */}
+      <SelectionBar
+        onAction={(action) => {
+          const picked = useConnectionSelectionStore.getState().selected;
+          runGroupAction(action, {
+            label: "",
+            connections: connections.filter((c) => picked.has(c.id)),
+            selection: true,
+          });
+        }}
+      />
       <div className="px-6 py-3 border-b border-border">
         <SearchBar
           value={searchQuery}

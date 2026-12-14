@@ -149,7 +149,7 @@ export function TagActionConfirm() {
               {!payload.selection && (
                 <>
                   {" "}
-                  tagged <strong>{payload.label}</strong>
+                  {payload.folder ? "in folder" : "tagged"} <strong>{payload.label}</strong>
                 </>
               )}
               ?
@@ -163,11 +163,11 @@ export function TagActionConfirm() {
                 {tooMany}
               </span>
             )}
-            {(payload.selection ? (text.selectionNote ?? text.note) : text.note) && (
-              <span className="block mt-1">
-                {payload.selection ? (text.selectionNote ?? text.note) : text.note}
-              </span>
-            )}
+            {(() => {
+              // The tag note speaks of other tags: a selection or a folder has its own.
+              const note = payload.selection || payload.folder ? (text.selectionNote ?? text.note) : text.note;
+              return note && <span className="block mt-1">{note}</span>;
+            })()}
           </>
         ) : null
       }

@@ -14,6 +14,7 @@ import {
   connectionRowKey,
   describeFolderContents,
   flattenFolderTree,
+  connectionsInFolder,
   folderContents,
   folderParent,
   folderRenameError,
@@ -29,7 +30,9 @@ import {
 import { filterConnections, tokenize } from "@/lib/search";
 import { isForwardConnection } from "@/lib/sshTerms";
 import { cn } from "@/lib/utils";
+import { groupMenuItems, runGroupAction } from "@/lib/groupActions";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
+import { escapeSelection, selectionClick, useConnectionSelectionStore } from "@/store/useConnectionSelectionStore";
 import type { Connection, Credential } from "@/types";
 import { ConfirmDialog } from "./ConfirmDialog";
 import {
@@ -286,6 +289,11 @@ export const FolderTree = React.memo(function FolderTree({
   const typeahead = useTypeahead();
 
   const onTreeKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
+    // Escape lets go of the rows picked, before anything else hears it.
+    if (e.key === "Escape" && escapeSelection()) {
+      e.stopPropagation();
+      return;
+    }
     const index = Number((e.target as HTMLElement).dataset.rovingIndex);
     const row = rows[index];
     // A key on a row's own buttons is theirs: they have no index.
@@ -331,6 +339,16 @@ export const FolderTree = React.memo(function FolderTree({
     actions,
   );
   const connectRow = useLatestCallback((connection: Connection) => onConnect?.(connection));
+  // Rows picked for an action on several, as in the list: Ctrl/Cmd-click, Shift-click
+  // over the rows in the order shown, or a plain click in Select mode.
+  const selected = useConnectionSelectionStore((s) => s.selected);
+  const selectClick = useLatestCallback((connection: Connection, e: React.MouseEvent) =>
+    selectionClick(
+      e,
+      connection.id,
+      rows.flatMap((row) => (row.kind === "connection" ? [row.connection.id] : [])),
+    ),
+  );
   const pressRow = useLatestCallback(
     (connection: Connection, e: React.PointerEvent<HTMLElement>) => {
       // A press on one of the row's own buttons is that button's.
@@ -347,6 +365,24 @@ export const FolderTree = React.memo(function FolderTree({
   const [menuFolder, setMenuFolder] = React.useState<FolderTreeFolderRow | null>(null);
   const folderMenuItems = (row: FolderTreeFolderRow): ContextMenuItem[] => {
     const items: ContextMenuItem[] = [];
+    // What a tag's menu does for its hosts, for the folder's, subfolders included.
+    // As the tree, without the port forwards it leaves out.
+    const inFolder = connectionsInFolder(connections, row.path).filter((c) => !isForwardConnection(c));
+    if (inFolder.length > 0) {
+      items.push(
+        ...groupMenuItems(
+          inFolder,
+          (action) =>
+            runGroupAction(action, {
+              label: row.path === NO_FOLDER ? "No folder" : row.path,
+              connections: inFolder,
+              folder: true,
+            }),
+          { testPrefix: "folder-menu" },
+        ),
+      );
+      items.push({ separator: true });
+    }
     if (row.count > 0) {
       items.push({
         label: row.open ? "Collapse" : "Expand",
@@ -355,7 +391,7 @@ export const FolderTree = React.memo(function FolderTree({
       });
     }
     if (row.path !== NO_FOLDER) {
-      items.push({ separator: true });
+      if (row.count > 0) items.push({ separator: true });
       items.push({
         label: "Rename folder…",
         icon: <Edit className="h-3.5 w-3.5" />,
@@ -456,6 +492,8 @@ export const FolderTree = React.memo(function FolderTree({
             actionTabIndex={-1}
             onActivate={connectRow}
             onRowPointerDown={pressRow}
+            selected={selected.has(row.connection.id)}
+            onSelectClick={selectClick}
           />
         ),
       ),
@@ -474,6 +512,8 @@ export const FolderTree = React.memo(function FolderTree({
       onRowMenuButton,
       connectRow,
       pressRow,
+      selected,
+      selectClick,
     ],
   );
 

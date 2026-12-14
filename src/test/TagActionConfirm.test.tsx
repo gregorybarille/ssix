@@ -56,6 +56,18 @@ describe("TagActionConfirm", () => {
     expect(screen.getByRole("dialog")).toHaveTextContent(/several hosts at once/);
   });
 
+  it("names a folder's connections by their folder, without the note on other tags", () => {
+    render(<TagActionConfirm />);
+    act(() =>
+      useDialogsStore
+        .getState()
+        .setConfirmTagAction({ kind: "delete", label: "prod/eu", connections: [shell("a")], folder: true }),
+    );
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent(/for 1 connection in folder prod\/eu\?/);
+    expect(dialog).not.toHaveTextContent(/other tags/);
+  });
+
   it("disconnects every host ticked, port forwards included, saying what each has open here", async () => {
     render(<TagActionConfirm />);
     open("disconnect", [shell("a"), shell("b"), tunnel]);

@@ -289,6 +289,13 @@ export function typeaheadMatch(labels: string[], from: number, text: string): nu
   return -1;
 }
 
+/** The connections filed in `path` or under it; with {@link NO_FOLDER}, those in no folder. */
+export function connectionsInFolder(connections: Connection[], path: string): Connection[] {
+  return connections.filter((c) =>
+    path === NO_FOLDER ? !c.folder : !!c.folder && isWithinFolder(c.folder, path),
+  );
+}
+
 /** How many connections a rename or delete of `path` touches, by what they are. */
 export function folderContents(
   connections: Connection[],

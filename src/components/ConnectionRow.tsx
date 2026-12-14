@@ -24,6 +24,8 @@ import { useTagColors } from "@/hooks/useTagColors";
 import { buildSshCommand } from "@/lib/ssh-command";
 import { cn } from "@/lib/utils";
 import { useGitSyncStore } from "@/store/useGitSyncStore";
+import { useConnectionSelectionStore } from "@/store/useConnectionSelectionStore";
+import { Checkbox } from "./ui/checkbox";
 import type { Connection, Credential } from "@/types";
 import { Badge } from "./ui/badge";
 import { OpenForwardBadge } from "./OpenForwardBadge";
@@ -444,6 +446,17 @@ export const ConnectionRow = React.memo(function ConnectionRow({
 }: ConnectionRowProps) {
   // Unsynced: a boolean per row, so only a row whose mark changes redraws.
   const changedSinceSync = useGitSyncStore((s) => s.changedConnections.has(conn.name));
+  const selecting = useConnectionSelectionStore((s) => s.selecting);
+  // In Select mode, a tick box says what a click does; the row's name says "selected".
+  const tickBox = selecting && (
+    <Checkbox
+      checked={selected}
+      tabIndex={-1}
+      aria-hidden="true"
+      className="pointer-events-none shrink-0"
+      data-testid={`connection-select-${conn.id}`}
+    />
+  );
   const colorName = connectionColorName(conn, useTagColors());
   const color = getColorHex(colorName);
   const credentialName = conn.credential_id
@@ -488,6 +501,7 @@ export const ConnectionRow = React.memo(function ConnectionRow({
           {/* Each line of a tile has one height, with or without a badge: every tile is as high as the others. */}
           <div className="flex h-6 items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
+              {tickBox}
               <ConnIcon conn={conn} className="shrink-0" />
               <span className="font-medium text-sm truncate">{conn.name}</span>
               {changedSinceSync && <ChangedSinceSync />}
@@ -523,6 +537,7 @@ export const ConnectionRow = React.memo(function ConnectionRow({
         </>
       ) : (
         <>
+          {tickBox}
           <div className="flex-shrink-0">
             <ConnIcon conn={conn} />
           </div>

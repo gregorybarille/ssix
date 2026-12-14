@@ -7,6 +7,8 @@ import { FolderTree } from "@/components/FolderTree";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { loadCollapsedFolders } from "@/lib/folders";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
+import { useConnectionSelectionStore } from "@/store/useConnectionSelectionStore";
+import { useDialogsStore } from "@/store/useDialogsStore";
 import type { Connection } from "@/types";
 import { renderInPanel } from "./panel";
 import { withPointerCoordinates } from "./pointerEvents";
@@ -237,6 +239,41 @@ describe("rows keep what rows have elsewhere", () => {
     ]) {
       expect(within(menu).getByRole("menuitem", { name })).toBeInTheDocument();
     }
+  });
+});
+
+describe("acting on several", () => {
+  afterEach(() => {
+    useConnectionSelectionStore.getState().clear();
+    useDialogsStore.getState().setConfirmTagAction(null);
+  });
+
+  it("picks rows with Ctrl-click and Shift-click in the order shown, and Escape lets go", () => {
+    show();
+    fireEvent.click(connectionRow("west")!, { ctrlKey: true, detail: 1 });
+    fireEvent.click(connectionRow("top")!, { shiftKey: true, detail: 1 });
+    const picked = [...useConnectionSelectionStore.getState().selected];
+    expect(picked).toHaveLength(3);
+    expect(connectionRow("eu-one")).toHaveAttribute("data-selected", "true");
+    expect(handlers.onConnect).not.toHaveBeenCalled();
+    fireEvent.keyDown(connectionRow("top")!, { key: "Escape" });
+    expect(useConnectionSelectionStore.getState().selected.size).toBe(0);
+  });
+
+  it("offers a tag's actions in a folder's menu, for its connections and its subfolders'", async () => {
+    show();
+    fireEvent.contextMenu(folderRow("prod")!);
+    const menu = screen.getByRole("menu", { name: "Actions for prod" });
+    expect(within(menu).getByTestId("folder-menu-connect")).toBeInTheDocument();
+    expect(within(menu).queryByTestId("folder-menu-color")).toBeNull();
+    fireEvent.click(within(menu).getByTestId("folder-menu-disconnect"));
+    await act(() => Promise.resolve());
+    expect(useDialogsStore.getState().confirmTagAction).toMatchObject({
+      kind: "disconnect",
+      label: "prod",
+      folder: true,
+    });
+    expect(useDialogsStore.getState().confirmTagAction?.connections).toHaveLength(3);
   });
 });
 
