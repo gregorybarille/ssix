@@ -59,10 +59,14 @@ async function saveSnippet(name: string, lines: string[]): Promise<void> {
   await (await browser.$(sel.snippetRowByName(name))).waitForExist({ timeout: 10_000 });
 }
 
+/** An item of a snippet row's menu, opened from its ⋯. */
 async function snippetRowButton(name: string, button: string): Promise<WebdriverIO.Element> {
   const row = await browser.$(sel.snippetRowByName(name));
   await row.waitForExist({ timeout: 10_000 });
-  return row.$(button);
+  await (await row.$(sel.snippetRowMore)).click();
+  const item = await browser.$(`[role="menu"] ${button}`);
+  await item.waitForClickable({ timeout: 10_000 });
+  return item;
 }
 
 function savedSnippets(): { id: string; name: string; command: string; tags?: string[] }[] {

@@ -215,10 +215,9 @@ export async function openCredentialEditor(name: string): Promise<void> {
   await navigateTo("credentials");
   const row = await browser.$(sel.credentialRowByName(name));
   await row.waitForExist({ timeout: 10_000 });
-  // The action strip is hidden until the row is hovered or focused; focus
-  // the row (its tabindex comes from the roving-focus hook) to reveal it.
-  await browser.execute((el: HTMLElement) => el.focus(), row as unknown as HTMLElement);
-  const edit = await row.$(sel.credentialRowEditButton);
+  // Edit… is in the row's menu, under its ⋯.
+  await (await row.$(sel.credentialRowMoreButton)).click();
+  const edit = await browser.$(`[role="menu"] ${sel.credentialRowEditButton}`);
   await edit.waitForClickable({ timeout: 10_000 });
   await edit.click();
   const loaded = await browser.$(sel.credentialFormSecretsState("loaded"));

@@ -7,6 +7,7 @@ import { saveAsSnippet, useSnippetsStore } from "@/store/useSnippetsStore";
 import { useViewStore } from "@/store/useViewStore";
 import type { Snippet, SnippetInput } from "@/types";
 import { renderInPanel } from "./panel";
+import { chooseFromItemMenu } from "./itemMenu";
 
 vi.mock("@/lib/tauri", () => ({ invoke: vi.fn() }));
 
@@ -113,10 +114,14 @@ describe("SnippetsView", () => {
     expect(useSnippetsStore.getState().paletteOpen).toBe(true);
   });
 
-  it("names the icon buttons after their snippet", async () => {
+  it("offers Edit… and Delete… in a row's menu, from its ⋯ or a right-click", async () => {
     await renderView([disk]);
-    expect(screen.getByRole("button", { name: "Edit disk" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Delete disk" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "More actions for disk" }));
+    expect(screen.getByRole("menu", { name: "Actions for disk" })).toBeInTheDocument();
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Edit…", "Delete…"]);
+    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.contextMenu(screen.getByTestId("snippet-row"));
+    expect(screen.getByRole("menu", { name: "Actions for disk" })).toBeInTheDocument();
   });
 
   describe("the form", () => {
@@ -248,7 +253,7 @@ describe("SnippetsView", () => {
       }));
       await renderView([tail, disk]);
       respond({ update_snippet: update });
-      fireEvent.click(screen.getByRole("button", { name: "Edit tail" }));
+      await chooseFromItemMenu(screen.getByRole("button", { name: "More actions for tail" }), "snippet-row-edit");
       await screen.findByTestId("snippet-form");
       expect(screen.getByText("Edit Snippet")).toBeInTheDocument();
       expect(screen.getByTestId("snippet-form-command")).toHaveValue("tail -f {{file}}");
@@ -289,7 +294,7 @@ describe("SnippetsView", () => {
 
     it("counts a changed tag list as unsaved", async () => {
       await renderView([tail]);
-      fireEvent.click(screen.getByRole("button", { name: "Edit tail" }));
+      await chooseFromItemMenu(screen.getByRole("button", { name: "More actions for tail" }), "snippet-row-edit");
       await screen.findByTestId("snippet-form");
       fireEvent.click(screen.getByRole("button", { name: "Remove tag logs" }));
       fireEvent.click(screen.getByTestId("snippet-form-cancel"));
@@ -298,10 +303,10 @@ describe("SnippetsView", () => {
 
     it("asks before another row replaces a dirty form", async () => {
       await renderView([tail, disk]);
-      fireEvent.click(screen.getByRole("button", { name: "Edit tail" }));
+      await chooseFromItemMenu(screen.getByRole("button", { name: "More actions for tail" }), "snippet-row-edit");
       await screen.findByTestId("snippet-form");
       fill("snippet-form-name", "changed");
-      fireEvent.click(screen.getByRole("button", { name: "Edit disk" }));
+      await chooseFromItemMenu(screen.getByRole("button", { name: "More actions for disk" }), "snippet-row-edit");
       fireEvent.click(await screen.findByTestId("snippet-discard-confirm"));
       await waitFor(() => expect(screen.getByTestId("snippet-form-name")).toHaveValue("disk"));
     });
@@ -322,7 +327,7 @@ describe("SnippetsView", () => {
     it("goes through a confirmation", async () => {
       await renderView([tail, disk]);
       respond({ delete_snippet: () => undefined });
-      fireEvent.click(screen.getByRole("button", { name: "Delete tail" }));
+      await chooseFromItemMenu(screen.getByRole("button", { name: "More actions for tail" }), "snippet-row-delete");
       const dialog = await screen.findByTestId("snippet-delete-dialog");
       expect(dialog).toHaveTextContent("tail");
       expect(mockInvoke.mock.calls.some(([cmd]) => cmd === "delete_snippet")).toBe(false);
@@ -334,7 +339,7 @@ describe("SnippetsView", () => {
 
     it("leaves the row alone on cancel", async () => {
       await renderView([tail]);
-      fireEvent.click(screen.getByRole("button", { name: "Delete tail" }));
+      await chooseFromItemMenu(screen.getByRole("button", { name: "More actions for tail" }), "snippet-row-delete");
       fireEvent.click(await screen.findByTestId("snippet-delete-dialog-cancel"));
       await waitFor(() =>
         expect(screen.queryByTestId("snippet-delete-dialog")).not.toBeInTheDocument(),
@@ -345,9 +350,9 @@ describe("SnippetsView", () => {
     it("closes the editor of the snippet it deleted", async () => {
       await renderView([tail]);
       respond({ delete_snippet: () => undefined });
-      fireEvent.click(screen.getByRole("button", { name: "Edit tail" }));
+      await chooseFromItemMenu(screen.getByRole("button", { name: "More actions for tail" }), "snippet-row-edit");
       await screen.findByTestId("snippet-form");
-      fireEvent.click(screen.getByRole("button", { name: "Delete tail" }));
+      await chooseFromItemMenu(screen.getByRole("button", { name: "More actions for tail" }), "snippet-row-delete");
       fireEvent.click(await screen.findByTestId("snippet-delete-dialog-confirm"));
       await waitFor(() => expect(screen.queryByTestId("snippet-form")).not.toBeInTheDocument());
     });
@@ -359,7 +364,7 @@ describe("SnippetsView", () => {
           throw "disk full";
         },
       });
-      fireEvent.click(screen.getByRole("button", { name: "Delete tail" }));
+      await chooseFromItemMenu(screen.getByRole("button", { name: "More actions for tail" }), "snippet-row-delete");
       fireEvent.click(await screen.findByTestId("snippet-delete-dialog-confirm"));
       expect(await screen.findByTestId("snippet-delete-dialog-error")).toHaveTextContent(
         "disk full",

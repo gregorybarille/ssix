@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { create } from "zustand";
-import type { Connection, Credential, OpenMode } from "@/types";
+import type { Connection, ConnectionType, Credential, OpenMode } from "@/types";
 import { useTerminalsStore } from "./useTerminalsStore";
 import type { NavItem } from "@/lib/views";
 import { useViewStore } from "./useViewStore";
@@ -80,6 +80,8 @@ interface DialogsState {
   deleteCredAfterEdit: Credential | null;
   editingConn: Connection | null;
   cloningConn: Connection | null;
+  /** The kind a new connection's form starts on ("+ Forward" starts on a forward). */
+  newConnType: ConnectionType;
 
   // Credential form
   credFormOpen: boolean;
@@ -138,7 +140,8 @@ interface DialogsState {
   } | null;
 
   // Mutators
-  openNewConnection: () => void;
+  /** `from` as for editing; `type` the kind the form starts on, direct by default. */
+  openNewConnection: (from?: NavItem, type?: ConnectionType) => void;
   /**
    * `from`: the view the form was opened from, outside Connections. Closing it
    * without a save goes back there; a save stays in Connections.
@@ -199,6 +202,7 @@ export const useDialogsStore = create<DialogsState>((set, get) => ({
   connFormOpening: 0,
   deleteCredAfterEdit: null,
   cloningConn: null,
+  newConnType: "direct",
   credFormOpen: false,
   editingCred: null,
   pickerOpen: false,
@@ -219,13 +223,14 @@ export const useDialogsStore = create<DialogsState>((set, get) => ({
   closePaneTurn: 0,
   confirmTagAction: null,
 
-  openNewConnection: () =>
+  openNewConnection: (from, type = "direct") =>
     guarded(get().connFormOpen, get().connFormGuard, () =>
       set((s) => ({
         editingConn: null,
         cloningConn: null,
+        newConnType: type,
         connFormOpen: true,
-        connFormFrom: null,
+        connFormFrom: from ?? null,
         connFormOpening: s.connFormOpening + 1,
         deleteCredAfterEdit: null,
       })),

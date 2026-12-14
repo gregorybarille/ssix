@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { Button, HEADER_BUTTON, HEADER_BUTTON_WHEN_ROOM } from "@/components/ui/button";
 import { LayoutToggle } from "@/components/ui/layout-toggle";
-import { ItemRowActions } from "@/components/ItemActions";
+import { useItemMenu } from "@/components/ItemMenu";
 import { ConnectionList } from "@/components/ConnectionList";
 import { ConnectionsView } from "@/components/views/ConnectionsView";
 import { CredentialsView } from "@/components/views/CredentialsView";
@@ -76,9 +76,13 @@ describe("a button's title", () => {
     hover(screen.getByRole("button", { name: "Connect to web" }));
     expect((await screen.findByRole("tooltip")).textContent).toBe("Connect");
     unmount();
-    render(<ItemRowActions name="disk" testIdPrefix="script" onEdit={vi.fn()} onDelete={vi.fn()} />);
-    hover(screen.getByRole("button", { name: "Delete disk" }));
-    expect(await screen.findByRole("tooltip")).toHaveTextContent("Delete");
+    function Row() {
+      const menu = useItemMenu<{ name: string }>(() => [], () => "script-row-more");
+      return menu.moreButton({ name: "disk" });
+    }
+    render(<Row />);
+    hover(screen.getByRole("button", { name: "More actions for disk" }));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("More actions");
   });
 });
 

@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { CredentialList } from "@/components/CredentialList";
 import { Credential } from "@/types";
+import { chooseFromItemMenu } from "./itemMenu";
 
 const mockCredentials: Credential[] = [
   { id: "1", name: "prod-key", username: "ubuntu", type: "ssh_key", private_key_path: "/home/user/.ssh/id_rsa" },
@@ -109,7 +110,7 @@ describe("CredentialList", () => {
     expect(screen.getByText("Password")).toBeInTheDocument();
   });
 
-  it("calls onEdit when Edit is clicked in tile layout", () => {
+  it("calls onEdit when Edit… is chosen in tile layout", async () => {
     const onEdit = vi.fn();
     render(
       <CredentialList
@@ -119,11 +120,11 @@ describe("CredentialList", () => {
         layout="tile"
       />
     );
-    fireEvent.click(screen.getByRole("button", { name: /^Edit credential / }));
+    await chooseFromItemMenu(screen.getByRole("button", { name: "More actions for prod-key" }), "edit-credential-1");
     expect(onEdit).toHaveBeenCalledWith(mockCredentials[0]);
   });
 
-  it("calls onDelete when Delete is clicked in tile layout", () => {
+  it("calls onDelete when Delete… is chosen in tile layout", async () => {
     const onDelete = vi.fn();
     render(
       <CredentialList
@@ -133,7 +134,7 @@ describe("CredentialList", () => {
         layout="tile"
       />
     );
-    fireEvent.click(screen.getByRole("button", { name: /^Delete credential / }));
+    await chooseFromItemMenu(screen.getByRole("button", { name: "More actions for dev-pass" }), "delete-credential-2");
     expect(onDelete).toHaveBeenCalledWith(mockCredentials[1].id);
   });
 
@@ -146,9 +147,13 @@ describe("CredentialList", () => {
         layout="tile"
       />
     );
-    // Only the ssh_key credential should have an install button
-    const installBtns = screen.getAllByRole("button", { name: /^Install public key for / });
-    expect(installBtns).toHaveLength(1);
+    // Only the ssh_key credential's menu offers to install its key.
+    fireEvent.click(screen.getByRole("button", { name: "More actions for prod-key" }));
+    expect(screen.getByTestId("install-key-1")).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.contextMenu(screen.getByTestId("credential-row-2"));
+    expect(screen.getByRole("menu", { name: "Actions for dev-pass" })).toBeInTheDocument();
+    expect(screen.queryByTestId("install-key-2")).toBeNull();
   });
 
   it("opens no other row's install while one is under way, which would drop its result", async () => {
@@ -160,14 +165,22 @@ describe("CredentialList", () => {
       { id: "k2", name: "key-two", username: "root", type: "ssh_key" },
     ];
     render(<CredentialList credentials={keys} onEdit={vi.fn()} onDelete={vi.fn()} />);
-    const other = screen.getByRole("button", { name: "Install public key for key-two on a remote host" });
-    fireEvent.click(screen.getByRole("button", { name: "Install public key for key-one on a remote host" }));
+    await chooseFromItemMenu(screen.getByRole("button", { name: "More actions for key-one" }), "install-key-k1");
     fireEvent.change(screen.getByLabelText(/^Host/i), { target: { value: "a.example" } });
     fireEvent.change(screen.getByLabelText(/One-time Password/i), { target: { value: "p" } });
     fireEvent.click(screen.getByRole("button", { name: /^Install$/i }));
 
-    await waitFor(() => expect(other).toBeDisabled());
+    // key-two's menu offers no install while key-one's is under way.
+    const otherInstall = async () => {
+      fireEvent.click(screen.getByRole("button", { name: "More actions for key-two" }));
+      const item = await screen.findByTestId("install-key-k2");
+      const disabled = item.hasAttribute("disabled") || item.getAttribute("aria-disabled") === "true";
+      fireEvent.keyDown(document, { key: "Escape" });
+      await waitFor(() => expect(screen.queryByTestId("install-key-k2")).toBeNull());
+      return disabled;
+    };
+    await waitFor(async () => expect(await otherInstall()).toBe(true));
     finish(undefined);
-    await waitFor(() => expect(other).toBeEnabled());
+    await waitFor(async () => expect(await otherInstall()).toBe(false));
   });
 });

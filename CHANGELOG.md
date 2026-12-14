@@ -8,6 +8,8 @@ every commit since the release before it.
 
 ### Added
 
+- **+ Forward** in the Port forwards view opens the connection form on a new
+  local forward.
 - **Disconnect several hosts at once.** A tag's menu and the bar of selected
   connections have **Disconnect…**, the counterpart of Connect…: it closes the
   hosts' terminals in every window, their port forwards and the Files view's
@@ -57,6 +59,10 @@ every commit since the release before it.
 
 ### Changed
 
+- **One menu per row everywhere.** Credentials, port forwards, scripts and
+  snippets have the row menu connections have: right-click, Shift+F10 or the
+  row's **⋯**. It replaces the Edit and Delete icons (shown only on hover for
+  credentials) and the Edit, Clone and Delete buttons in a forward's details.
 - **A new broadcast group opens side by side.** Open as a broadcast group (a
   tag's menu), New broadcast group… and New group from saved connections… now
   open the hosts tiled in one tab, instead of a tab each, so every host you type

@@ -150,6 +150,25 @@ describe("ConnectionForm with remote and dynamic forwards", () => {
     ]);
   });
 
+  it("starts on a local forward when opened from + Forward, and closes untouched without asking", () => {
+    const onOpenChange = vi.fn();
+    render(
+      <ConnectionForm
+        open
+        onOpenChange={onOpenChange}
+        connection={null}
+        credentials={[credential]}
+        onSubmit={vi.fn()}
+        initialType="port_forward"
+      />,
+    );
+    expect(screen.getByTestId("connection-form-local-port")).toBeInTheDocument();
+    expect(screen.getByTestId("connection-form-type")).toHaveTextContent("Local forward");
+    fireEvent.click(screen.getByTestId("connection-form-cancel"));
+    expect(screen.queryByText(/Discard unsaved changes/)).toBeNull();
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
   it("asks for the remote port when remote forward is chosen", () => {
     renderForm(null);
     expect(screen.queryByTestId("connection-form-remote-port")).not.toBeInTheDocument();

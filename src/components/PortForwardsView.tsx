@@ -6,7 +6,8 @@ import { formatSize } from "@/lib/sftp";
 import { forwardEndpoint, hopTerms, isForwardConnection } from "@/lib/sshTerms";
 import { OpenForwardBadge } from "./OpenForwardBadge";
 import { usePortForwardsStore } from "@/store/usePortForwardsStore";
-import { Button } from "./ui/button";
+import { Button, HEADER_BUTTON } from "./ui/button";
+import { useItemMenu } from "./ItemMenu";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { HostKeyChanged } from "./HostKeyChanged";
 import {
@@ -16,6 +17,7 @@ import {
   Copy,
   Pencil,
   Play,
+  Plus,
   Loader2,
   Square,
   X,
@@ -81,6 +83,8 @@ interface PortForwardsViewProps {
   onEdit: (conn: Connection) => void;
   onDelete: (id: string) => void;
   onClone: (conn: Connection) => void;
+  /** "+ Forward": the connection form, set to a local port forward. */
+  onNew?: () => void;
 }
 
 export function PortForwardsView({
@@ -91,6 +95,7 @@ export function PortForwardsView({
   onEdit,
   onDelete,
   onClone,
+  onNew,
 }: PortForwardsViewProps) {
   // Here, not in App: a forward with clients updates this every second.
   const sessions = usePortForwardsStore((s) => s.sessions);
@@ -103,6 +108,32 @@ export function PortForwardsView({
    * same standard that gates "close live terminal pane" applies here.
    */
   const [pendingClose, setPendingClose] = useState<ForwardConnection | null>(null);
+  // Edit…, Clone… and Delete… in the row's menu: right-click, Shift+F10 or its ⋯.
+  const rowMenu = useItemMenu<ForwardConnection>(
+    (conn) => [
+      {
+        label: "Edit…",
+        icon: <Pencil className="h-3.5 w-3.5" />,
+        onClick: () => onEdit(conn),
+        testId: `forward-edit-${conn.id}`,
+      },
+      {
+        label: "Clone…",
+        icon: <Copy className="h-3.5 w-3.5" />,
+        onClick: () => onClone(conn),
+        testId: `forward-clone-${conn.id}`,
+      },
+      { separator: true },
+      {
+        label: "Delete…",
+        icon: <Trash2 className="h-3.5 w-3.5" />,
+        destructive: true,
+        onClick: () => onDelete(conn.id),
+        testId: `forward-delete-${conn.id}`,
+      },
+    ],
+    (conn) => `forward-more-${conn.id}`,
+  );
 
   const getCredentialName = (id?: string) =>
     id ? credentials.find((c) => c.id === id)?.name ?? "Unknown credential" : "No credential";
@@ -145,9 +176,24 @@ export function PortForwardsView({
           Port forwards
           <span className="font-mono text-xs font-normal text-muted-foreground-soft">ssh -L -R -D</span>
         </h1>
-        <span className="text-xs text-muted-foreground">
-          {forwardDefs.length} configured
-        </span>
+        <div className="flex items-center gap-3">
+          <span className="text-xs text-muted-foreground">
+            {forwardDefs.length} configured
+          </span>
+          {onNew && (
+            <Button
+              size="sm"
+              className={HEADER_BUTTON}
+              onClick={onNew}
+              title="New port forward"
+              aria-label="New port forward"
+              data-testid="add-forward-button"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Forward
+            </Button>
+          )}
+        </div>
       </div>
 
       <div className="flex-1 overflow-y-auto px-6 py-4">
@@ -183,6 +229,7 @@ export function PortForwardsView({
                   data-bytes-sent={session?.bytesSent ?? 0}
                   data-bytes-received={session?.bytesReceived ?? 0}
                   className="rounded-lg border bg-card overflow-hidden"
+                  {...rowMenu.rowProps(conn)}
                 >
                   <div className="flex items-center gap-3 px-3 py-2">
                     <button
@@ -282,6 +329,7 @@ export function PortForwardsView({
                         <Play className="h-4 w-4" aria-hidden="true" />
                       </Button>
                     )}
+                    {rowMenu.moreButton(conn)}
                   </div>
                   {isExpanded && (
                     <div
@@ -348,30 +396,6 @@ export function PortForwardsView({
                           </>
                         )}
                       </dl>
-                      <div className="mt-3 flex flex-wrap gap-2">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => onEdit(conn)}
-                          data-testid={`forward-edit-${conn.id}`}
-                        >
-                          <Pencil className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                          Edit
-                        </Button>
-                        <Button variant="outline" size="sm" onClick={() => onClone(conn)}>
-                          <Copy className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                          Clone
-                        </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => onDelete(conn.id)}
-                          data-testid={`forward-delete-${conn.id}`}
-                        >
-                          <Trash2 className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                          Delete
-                        </Button>
-                      </div>
                     </div>
                   )}
                 </section>
@@ -381,6 +405,7 @@ export function PortForwardsView({
         )}
       </div>
 
+      {rowMenu.menu}
       <ConfirmDialog
         open={pendingClose !== null}
         onOpenChange={(open) => {

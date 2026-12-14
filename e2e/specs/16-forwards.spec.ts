@@ -635,8 +635,8 @@ describe("Remote and dynamic forwards", () => {
     const editFromForwards = async () => {
       await navigateTo("forwards");
       const row = await rowOf("forward-16-edited");
-      await (await row.$("button[aria-expanded]")).click();
-      const edit = await row.$(sel.forwardEditButton);
+      await (await row.$(sel.forwardMoreButton)).click();
+      const edit = await browser.$(`[role="menu"] ${sel.forwardEditButton}`);
       await edit.waitForClickable({ timeout: 10_000 });
       await edit.click();
       await (await browser.$(sel.connectionFormCancel)).waitForDisplayed();
@@ -654,6 +654,18 @@ describe("Remote and dynamic forwards", () => {
     await saveConnectionForm();
     await browser.pause(300);
     expect(await current(sel.navConnections)).toBe(true);
+  });
+
+  it("opens a new forward's form from + Forward, and goes back on Cancel", async () => {
+    await navigateTo("forwards");
+    await click(sel.addForwardButton);
+    await (await browser.$(sel.connectionFormCancel)).waitForDisplayed({ timeout: 10_000 });
+    expect(await (await browser.$(sel.connectionFormType)).getText()).toContain("Local forward");
+    await clickDialogFooterButton(sel.connectionFormCancel);
+    await browser.waitUntil(
+      async () => (await (await browser.$(sel.navForwards)).getAttribute("aria-current")) === "page",
+      { timeout: 5_000, timeoutMsg: "Cancel did not go back to Port forwards" },
+    );
   });
 
   it("shows an idle forward as lost when its session dies, and starts again", async () => {

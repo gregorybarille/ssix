@@ -497,6 +497,10 @@ function App() {
                       dialogs.openCloneConnection(conn, "forwards");
                       setView("connections");
                     }}
+                    onNew={() => {
+                      dialogs.openNewConnection("forwards", "port_forward");
+                      setView("connections");
+                    }}
                   />
                 )}
 

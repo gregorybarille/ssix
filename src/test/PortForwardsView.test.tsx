@@ -1,5 +1,6 @@
 import { beforeEach, describe, it, expect, vi } from "vitest";
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { chooseFromItemMenu } from "./itemMenu";
 import userEvent from "@testing-library/user-event";
 import { PortForwardsView, ForwardSession } from "@/components/PortForwardsView";
 import { usePortForwardsStore } from "@/store/usePortForwardsStore";
@@ -539,5 +540,29 @@ describe("PortForwardsView", () => {
   it("shows the configured forward count", () => {
     render(<PortForwardsView {...defaultProps} />);
     expect(screen.getByText(/1 configured/i)).toBeInTheDocument();
+  });
+
+  it("offers Edit…, Clone… and Delete… in a row's menu, from its ⋯ or a right-click", async () => {
+    const onEdit = vi.fn();
+    const onClone = vi.fn();
+    render(<PortForwardsView {...defaultProps} onEdit={onEdit} onClone={onClone} />);
+    await chooseFromItemMenu(screen.getByTestId("forward-more-pf-1"), "forward-edit-pf-1");
+    expect(onEdit).toHaveBeenCalledWith(portForwardConn);
+    fireEvent.contextMenu(screen.getByTestId("forward-row-pf-1"));
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Edit…", "Clone…", "Delete…"]);
+    fireEvent.click(screen.getByTestId("forward-clone-pf-1"));
+    await act(() => Promise.resolve());
+    expect(onClone).toHaveBeenCalledWith(portForwardConn);
+  });
+
+  it("adds a forward from its header, only when it can", async () => {
+    const { unmount } = render(<PortForwardsView {...defaultProps} />);
+    expect(screen.queryByTestId("add-forward-button")).toBeNull();
+    unmount();
+    const onNew = vi.fn();
+    render(<PortForwardsView {...defaultProps} onNew={onNew} />);
+    expect(screen.getByTestId("add-forward-button")).toHaveTextContent("Forward");
+    fireEvent.click(screen.getByTestId("add-forward-button"));
+    expect(onNew).toHaveBeenCalledOnce();
   });
 });
