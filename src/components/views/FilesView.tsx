@@ -226,8 +226,10 @@ export function FilesView() {
           <SquareTerminal className="h-4 w-4" aria-hidden="true" />
           New terminal here
         </Button>
+        {/* Ending the session is apart from opening a terminal, and quieter. */}
+        <span aria-hidden="true" className="h-5 w-px shrink-0 bg-border" />
         <Button
-          variant="outline"
+          variant="ghost"
           size="sm"
           className="shrink-0"
           disabled={!connected && !connecting}

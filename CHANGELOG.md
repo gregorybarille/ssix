@@ -61,6 +61,10 @@ every commit since the release before it.
 
 ### Changed
 
+- **Files toolbar.** Rename and Permissions have icons of their own (no
+  longer a credential's key and an edit pencil), and show with Delete only
+  once a row is picked. Disconnect is quieter and set apart from New terminal
+  here.
 - **Connection rows.** The row menu starts with what to do on the host and
   ends with Edit…, Clone…, Move to folder… and, apart, Delete…; items that
   ask more before acting end in "…". A connection's kind is no longer drawn
