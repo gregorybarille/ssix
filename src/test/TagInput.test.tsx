@@ -3,11 +3,17 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import { useState } from "react";
 import { TagInput } from "@/components/ui/tag-input";
 
-function Harness({ initial = [] as string[] }: { initial?: string[] }) {
+function Harness({
+  initial = [] as string[],
+  commitOnSpace = false,
+}: {
+  initial?: string[];
+  commitOnSpace?: boolean;
+}) {
   const [tags, setTags] = useState<string[]>(initial);
   return (
     <div>
-      <TagInput value={tags} onChange={setTags} placeholder="add" />
+      <TagInput value={tags} onChange={setTags} placeholder="add" commitOnSpace={commitOnSpace} />
       <div data-testid="dump">{tags.join("|")}</div>
     </div>
   );
@@ -23,6 +29,34 @@ describe("TagInput", () => {
     expect(screen.getByTestId("dump").textContent).toBe("");
     fireEvent.keyDown(input, { key: "Enter" });
     expect(screen.getByTestId("dump").textContent).toBe("needs review");
+  });
+
+  it("commits on Space when commitOnSpace is set, and keeps the space out", () => {
+    render(<Harness commitOnSpace />);
+    const input = screen.getByPlaceholderText("add") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "web" } });
+    expect(fireEvent.keyDown(input, { key: " " })).toBe(false);
+    expect(screen.getByTestId("dump").textContent).toBe("web");
+    expect(input.value).toBe("");
+    fireEvent.change(input, { target: { value: "prod" } });
+    fireEvent.keyDown(input, { key: " " });
+    expect(screen.getByTestId("dump").textContent).toBe("web|prod");
+  });
+
+  it("a Space on an empty buffer adds nothing", () => {
+    render(<Harness commitOnSpace />);
+    const input = screen.getByPlaceholderText("add");
+    fireEvent.keyDown(input, { key: " " });
+    expect(screen.getByTestId("dump").textContent).toBe("");
+  });
+
+  it("never commits while an input method is composing", () => {
+    render(<Harness commitOnSpace />);
+    const input = screen.getByPlaceholderText("add");
+    fireEvent.change(input, { target: { value: "にほん" } });
+    fireEvent.keyDown(input, { key: " ", isComposing: true });
+    fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+    expect(screen.getByTestId("dump").textContent).toBe("");
   });
 
   it("creates a chip when pressing enter", () => {

@@ -1342,6 +1342,7 @@ export function ConnectionForm({
           // A tag still being typed belongs to the item it was typed for.
           key={opening}
           id="tags"
+          commitOnSpace
           value={form.tags ?? []}
           onChange={(tags) => {
             setForm({ ...form, tags });

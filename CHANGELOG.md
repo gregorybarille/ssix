@@ -6,6 +6,12 @@ every commit since the release before it.
 
 ## [Unreleased]
 
+### Changed
+
+- **Connection form: Space adds a tag**, as Enter and comma do, so `web prod eu`
+  typed in one go gives three tags. A tag of several words is still possible on a
+  snippet, where Space stays part of the tag.
+
 ## [2.1.0] - 2026-12-13
 
 ### Added

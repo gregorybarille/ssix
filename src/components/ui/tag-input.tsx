@@ -15,14 +15,20 @@ interface TagInputProps {
    */
   "aria-describedby"?: string;
   "aria-invalid"?: boolean;
+  /**
+   * Space adds the tag too, for one-word tags typed in a row ("web prod eu").
+   * Off by default: a snippet's tags can be several words ("needs review").
+   */
+  commitOnSpace?: boolean;
 }
 
 /**
  * Chip-style tag editor.
  *
- * Commit keys: Enter or Comma. Space is intentionally NOT a commit
- * key (P2-A9) — multi-word tags like "needs review" are valid and
- * the previous Space-as-commit behavior silently mangled them.
+ * Commit keys: Enter or Comma, and Space with `commitOnSpace`. Space is
+ * not a commit key by default (P2-A9): multi-word tags like "needs review"
+ * are valid where they are wanted. A key pressed while an input method is
+ * composing (Japanese, Chinese) belongs to the composition, never commits.
  * Backspace on an empty buffer removes the last chip. Duplicates
  * are deduped case-insensitively. The chip strip is exposed as a
  * `role="list"` so AT announces "list, 3 items" rather than a
@@ -36,6 +42,7 @@ export function TagInput({
   className,
   "aria-describedby": ariaDescribedBy,
   "aria-invalid": ariaInvalid,
+  commitOnSpace = false,
 }: TagInputProps) {
   const [draft, setDraft] = useState("");
 
@@ -56,7 +63,8 @@ export function TagInput({
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter" || e.key === ",") {
+    if (e.nativeEvent.isComposing) return;
+    if (e.key === "Enter" || e.key === "," || (commitOnSpace && e.key === " ")) {
       e.preventDefault();
       commit(draft);
     } else if (e.key === "Backspace" && draft === "" && value.length > 0) {
