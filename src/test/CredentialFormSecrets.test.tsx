@@ -142,7 +142,7 @@ describe("CredentialForm — fetch-on-edit secrets", () => {
 
     await user.clear(screen.getByLabelText(/^username/i));
     await user.type(screen.getByLabelText(/^username/i), "deploy");
-    await user.click(screen.getByRole("button", { name: /update/i }));
+    await user.click(screen.getByRole("button", { name: /^save$/i }));
     await waitFor(() => expect(onSubmit).toHaveBeenCalled());
     expect(onSubmit.mock.calls[0][0]).toMatchObject({
       id: "cred-pw",
@@ -205,7 +205,7 @@ describe("CredentialForm — fetch-on-edit secrets", () => {
     );
     await waitFor(() => expect(secretsState()).toBe("loaded"));
     await user.type(screen.getByTestId("credential-form-password"), "x");
-    await user.click(screen.getByRole("button", { name: /update/i }));
+    await user.click(screen.getByRole("button", { name: /^save$/i }));
     await waitFor(() => expect(onSubmit).toHaveBeenCalled());
     expect(onSubmit.mock.calls[0][0]).toMatchObject({
       id: "cred-pw",
@@ -230,7 +230,7 @@ describe("CredentialForm — fetch-on-edit secrets", () => {
     await waitFor(() => expect(secretsState()).toBe("loaded"));
     await user.clear(screen.getByLabelText(/^username/i));
     await user.type(screen.getByLabelText(/^username/i), "deploy");
-    await user.click(screen.getByRole("button", { name: /update/i }));
+    await user.click(screen.getByRole("button", { name: /^save$/i }));
 
     await waitFor(() => expect(onSubmit).toHaveBeenCalled());
     expect(onSubmit.mock.calls[0][0]).toMatchObject({
