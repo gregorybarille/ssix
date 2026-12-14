@@ -199,7 +199,10 @@ export function normalizeEvent(e: KeyboardEvent): string | null {
       ? "["
       : e.code === "BracketRight"
         ? "]"
-        : e.key.toLowerCase();
+        : // Shift+Tab is "ISO_Left_Tab" to some GTK builds: the key by position.
+          e.code === "Tab"
+          ? "tab"
+          : e.key.toLowerCase();
   parts.push(key);
   return parts.join("+");
 }

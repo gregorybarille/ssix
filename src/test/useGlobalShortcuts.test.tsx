@@ -252,6 +252,13 @@ describe("tabs, splits and the shortcut list", () => {
     expect(handler).toHaveBeenCalledOnce();
   });
 
+  it("reads Shift+Tab by position, whatever the system calls the key", () => {
+    const handler = vi.fn();
+    renderHook(() => useGlobalShortcuts({ "mod+shift+tab": { handler, allowInTypingSurface: true } }));
+    dispatch({ key: "ISO_Left_Tab", code: "Tab", shiftKey: true, [MOD]: true });
+    expect(handler).toHaveBeenCalledOnce();
+  });
+
   it("writes combos the platform's way", () => {
     expect(formatCombo("mod+shift+e", true)).toBe("⇧⌘E");
     expect(formatCombo("mod+shift+e", false)).toBe("Ctrl+Shift+E");
