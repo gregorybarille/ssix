@@ -8,6 +8,15 @@ every commit since the release before it.
 
 ### Added
 
+- **Export and import connections as JSON.** The Import menu of the
+  Connections view exports the connections ticked, with or without their tags
+  (and those tags' colours) and folders, to the clipboard or a file, and
+  imports such an export: each
+  connection shows what it matches here, by name or address, and can be
+  imported, kept as a copy, written over the match, or skipped. No credential
+  or secret is in the export; an import picks the credential to use, or leaves
+  direct connections to ask for their login. A tag colour imported never
+  replaces one set here.
 - **A connection without a credential.** In a direct connection's form,
   **Ask when connecting** saves no credential: each time a terminal opens it,
   the pane asks for a user name and password, used for that login and its

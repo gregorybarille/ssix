@@ -3,7 +3,7 @@ import { Plus, Server } from "lucide-react";
 import { ConnectionList } from "../ConnectionList";
 import { ConnectionForm } from "../ConnectionForm";
 import { FolderTree } from "../FolderTree";
-import { ImportButton } from "../ImportDialog";
+import { ImportExportMenu } from "../ConnectionTransfer";
 import { SearchBar } from "../SearchBar";
 import { LayoutToggle } from "../ui/layout-toggle";
 import { Button, HEADER_BUTTON_WHEN_ROOM } from "../ui/button";
@@ -134,7 +134,7 @@ export function ConnectionsView({
             showTags
             showFolders
           />
-          <ImportButton />
+          <ImportExportMenu />
           <Button
             size="sm"
             className={HEADER_BUTTON_WHEN_ROOM}

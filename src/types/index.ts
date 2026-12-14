@@ -863,6 +863,58 @@ export type EditSaveOutcome =
   | { outcome: "saved"; size: number }
   | { outcome: "remote_changed"; deleted: boolean; size: number | null; modified: number | null };
 
+/** What an export holds besides the connections' own fields. */
+export interface ConnectionsExportInput {
+  ids: string[];
+  tags: boolean;
+  folders: boolean;
+}
+
+/** A connection here that an imported one matches: by name, or by kind, host and port. */
+export interface ConnectionImportMatch {
+  id: string;
+  name: string;
+  by: "name" | "address";
+}
+
+export interface ImportedConnection {
+  /** Its position in the file, which the import names it by. */
+  index: number;
+  name: string;
+  type: ConnectionType | "tunnel";
+  address: string;
+  tags: string[];
+  folder?: string | null;
+  /** Through a jump host or SSH server: imported only with a credential picked. */
+  needs_credential: boolean;
+  matches?: ConnectionImportMatch | null;
+  /** What it runs on this computer or opens to the network: it starts on Skip. */
+  warnings: string[];
+}
+
+export interface ConnectionsImportPreview {
+  connections: ImportedConnection[];
+}
+
+export type ConnectionImportAction = "skip" | "add" | "copy" | "replace";
+
+export interface ConnectionsImportInput {
+  text: string;
+  choices: { index: number; action: ConnectionImportAction }[];
+  tags: boolean;
+  folders: boolean;
+  /** For the added connections; absent: a direct one asks for its login. */
+  credential_id?: string;
+}
+
+export interface ConnectionsImportResult {
+  added: number;
+  replaced: number;
+  skipped: { name: string; reason: string }[];
+  /** Tag colours taken from the export, for tags with none here. */
+  tag_colors: number;
+}
+
 /** What `update_connections` changes on every connection; absent: left as each has it. */
 export interface ConnectionsPatch {
   /** A direct connection's and a jump host's target; forwards keep theirs. */
