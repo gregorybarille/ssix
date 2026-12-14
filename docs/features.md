@@ -160,7 +160,7 @@ changes, because the unsaved-changes baseline follows the fetched values.
 - closing a pane gives its room to the other panes of its split, and the keyboard stays in the pane you were typing in, or goes to the tab's last pane with a shell, once any question about it is answered
 - retry failed sessions
 - edit source connection from failure UI
-- a connection edited from a terminal or from Port forwards opens in Connections; Cancel goes back to that view (not to the terminals when the pane it closed was the last one), a save stays in Connections. Only the view comes back: Port forwards shows its rows folded
+- a connection edited from a terminal opens in Connections; Cancel goes back to the terminals (not when the pane it closed was the last one), a save stays in Connections. From Port forwards the form opens beside its list instead; a forward saved as another kind goes to Connections, where it is listed
 - GPU-accelerated rendering (xterm WebGL addon) when the WebView supports it, 10 000 lines of scrollback
 - right-click pastes into the terminal under the cursor only
 - keepalive, auto-reconnect in the same tab and session logs: see [Session resilience](session-resilience.md)
@@ -215,9 +215,12 @@ Saved commands with `{{variable}}` prompts, pasted into the active terminal and 
   expanded
 - stopping a forward drops its clients, and a forward whose session dies closes
   its port and says so
-- **+ Forward** in the view's header opens the connection form on a local
-  forward (its type can still be changed); Cancel comes back to Port forwards
+- **+ Forward**, in the view's header and in the empty list, opens the
+  connection form on a local forward (its type can still be changed)
 - each row's `⋯` (or a right-click) has Edit…, Clone… and Delete…
+- the connection form opens beside the list, in the panel column, as it does
+  in Connections: the forward being edited stays in view, and the form closes
+  back to Port forwards (`ConnectionFormPanel`, mounted by both views)
 
 See [Port Forwards](forwards.md) for details.
 
@@ -977,7 +980,8 @@ Wired surfaces today:
   script's row still picks the script to run.
 - **Sidebar buttons** — Move up, Move down, Hide (not on Connections), Reset order (see
   [Sidebar](#sidebar)).
-- **Terminal tabs** — Move to new window (in a detached window, Move back to
+- **Terminal tabs** — Duplicate tab (main window only: the tab's hosts again,
+  in a new tab; a split comes back tiled), Move to new window (in a detached window, Move back to
   the main window), Browse files, which opens the tab's server in the
   [Files view](sftp.md) (one item per server on a split; main window only), the
   broadcast items (see [Broadcast input](terminal-ux.md#broadcast-input)), Close
@@ -1058,6 +1062,7 @@ the app runs them from (`shortcutHelp` in `src/hooks/useGlobalShortcuts.ts`).
 | `Mod+1`…`Mod+9`| Switch to terminal tab N (the digit row, on any layout)   |
 | `Ctrl+Tab`, `Ctrl+Shift+Tab` (`Cmd+Shift+]`, `Cmd+Shift+[` on macOS) | Next and previous terminal tab, round the ends; works from inside a terminal |
 | `Mod+Shift+E`, `Mod+Shift+O` | Split right, split down: the Connect picker opens a connection beside or under the pane; works from inside a terminal |
+| `Mod+Shift+B` | New broadcast group: the Connect picker, to tick the hosts to open side by side and type into at once; works from inside a terminal |
 | `Mod+Shift+S`  | Paste a snippet into the active terminal ([Snippets](snippets.md)) |
 | `Mod+Shift+P`  | Save a screenshot of the window to the desktop           |
 | `Cmd+F` on macOS, `Ctrl+Shift+F` elsewhere | Find in the visible terminal: see [Terminal UX](terminal-ux.md#find) |
@@ -1073,10 +1078,10 @@ picker without clicking out of the terminal first. On Linux and
 Windows, `Ctrl` combos are suppressed when focus is in an input,
 textarea, `contenteditable` element, or anywhere inside an `xterm`
 instance, because `Ctrl+K`, `Ctrl+W` and friends are readline bindings
-inside the shell. `Mod+Shift+S`, `Mod+Shift+P`, the split and next-tab shortcuts are the
+inside the shell. `Mod+Shift+S`, `Mod+Shift+P`, the split, broadcast-group and next-tab shortcuts are the
 exceptions and work everywhere: they are useful from inside a terminal, and
 neither the shell nor a text field has a use for them: xterm sends nothing for
-`Ctrl+Shift+E` or `Ctrl+Shift+O`, and the terminal lets `Ctrl+Tab` and
+`Ctrl+Shift+E`, `Ctrl+Shift+O` or `Ctrl+Shift+B`, and the terminal lets `Ctrl+Tab` and
 `Ctrl+Shift+Tab` through to the window rather than sending a Tab
 (`src/components/terminal/windowKeys.ts`). The split shortcuts do nothing with
 no tab open or a tab already full, as the menu's items are then greyed out. From

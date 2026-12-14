@@ -6,8 +6,11 @@ import { formatSize } from "@/lib/sftp";
 import { forwardEndpoint, hopTerms, isForwardConnection } from "@/lib/sshTerms";
 import { OpenForwardBadge } from "./OpenForwardBadge";
 import { usePortForwardsStore } from "@/store/usePortForwardsStore";
+import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { Button, HEADER_BUTTON } from "./ui/button";
 import { useItemMenu } from "./ItemMenu";
+import { ConnectionFormPanel, type ConnectionFormHandlers } from "./ConnectionFormPanel";
+import { EmptyState } from "./ui/EmptyState";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { HostKeyChanged } from "./HostKeyChanged";
 import {
@@ -85,6 +88,8 @@ interface PortForwardsViewProps {
   onClone: (conn: Connection) => void;
   /** "+ Forward": the connection form, set to a local port forward. */
   onNew?: () => void;
+  /** Saving the connection form, which opens beside this list for Edit, Clone and + Forward. */
+  form?: ConnectionFormHandlers;
 }
 
 export function PortForwardsView({
@@ -96,7 +101,9 @@ export function PortForwardsView({
   onDelete,
   onClone,
   onNew,
+  form,
 }: PortForwardsViewProps) {
+  const listUnknown = useConnectionsStore((s) => s.isLoading || s.error !== null);
   // Here, not in App: a forward with clients updates this every second.
   const sessions = usePortForwardsStore((s) => s.sessions);
   const forwardDefs = connections.filter(isForwardConnection);
@@ -202,9 +209,26 @@ export function PortForwardsView({
 
       <div className="flex-1 overflow-y-auto px-6 py-4">
         {forwardDefs.length === 0 ? (
-          <p className="text-sm text-muted-foreground italic">
-            No port forwards configured yet.
-          </p>
+          <EmptyState
+            icon={Cable}
+            title="No port forwards yet"
+            hint="A local, remote or dynamic forward, started and stopped from here."
+            actions={
+              // Not while the list is loading or failed to load: it may not be empty.
+              onNew && !listUnknown && (
+                <Button
+                  size="sm"
+                  className="min-w-28"
+                  onClick={onNew}
+                  aria-label="New port forward"
+                  data-testid="empty-add-forward"
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  Forward
+                </Button>
+              )
+            }
+          />
         ) : (
           <div className="space-y-3">
             {forwardDefs.map((conn) => {
@@ -411,6 +435,7 @@ export function PortForwardsView({
       </div>
 
       {rowMenu.menu}
+      {form && <ConnectionFormPanel credentials={credentials} {...form} />}
       <ConfirmDialog
         open={pendingClose !== null}
         onOpenChange={(open) => {

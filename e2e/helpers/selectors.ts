@@ -198,6 +198,7 @@ export const sel = {
   forwardDeleteButton: '[data-testid^="forward-delete-"]',
   forwardExpand: '[data-testid^="forward-expand-"]',
   addForwardButton: '[data-testid="add-forward-button"]',
+  emptyAddForward: '[data-testid="empty-add-forward"]',
   forwardRowByName: (name: string) =>
     `[data-testid^="forward-row-"][data-name="${name}"]`,
   forwardStartButton: (id: string) => `[data-testid="connect-button-${id}"]`,
@@ -712,6 +713,7 @@ export const sel = {
   broadcastIndicator: '[data-testid="broadcast-indicator"]',
   broadcastSkipped: '[data-testid="broadcast-skipped"]',
   terminalTabBroadcast: '[data-testid="terminal-tab-broadcast"]',
+  terminalTabDuplicate: '[data-testid="terminal-tab-duplicate"]',
   terminalTabBroadcastAll: '[data-testid="terminal-tab-broadcast-all"]',
   terminalTabBroadcastTag: '[data-testid="terminal-tab-broadcast-tag"]',
   terminalTabBroadcastStop: '[data-testid="terminal-tab-broadcast-stop"]',
