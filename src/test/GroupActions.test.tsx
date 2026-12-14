@@ -160,4 +160,22 @@ describe("picking tags", () => {
     expect(screen.getByTestId("tag-group-prod")).toHaveAttribute("data-selected", "true");
     useConnectionSelectionStore.getState().clear();
   });
+
+  it("lets go of a tag whose hosts lie in other tags it picked, or in a tag just like it", () => {
+    const hosts = [shell("a", ["all", "db", "same"]), shell("b", ["all", "web", "same"])];
+    render(<TagGroupGrid connections={hosts} onConnectAll={vi.fn()} onScpAll={vi.fn()} />);
+    const picked = () => [...useConnectionSelectionStore.getState().selected].sort();
+    // all{a,b} picks db{a}, web{b} and same{a,b} with it; its tile still un-picks.
+    fireEvent.click(screen.getByTestId("tag-group-all"), { ctrlKey: true });
+    expect(picked()).toEqual(["a", "b"]);
+    fireEvent.click(screen.getByTestId("tag-group-all"), { ctrlKey: true });
+    expect(picked()).toEqual([]);
+    // Tags picked that would keep all of db{a} do not stop its tile un-picking it.
+    fireEvent.click(screen.getByTestId("tag-group-web"), { ctrlKey: true });
+    fireEvent.click(screen.getByTestId("tag-group-db"), { ctrlKey: true });
+    expect(picked()).toEqual(["a", "b"]);
+    fireEvent.click(screen.getByTestId("tag-group-db"), { ctrlKey: true });
+    expect(picked()).toEqual(["b"]);
+    useConnectionSelectionStore.getState().clear();
+  });
 });

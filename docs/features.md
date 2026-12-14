@@ -325,7 +325,9 @@ the rest under **More…**. Enter or Space on a row in Select mode picks it too.
 - **Clear**, or Escape in the list, lets go of the rows, as does a new search or
   another layout. Closing a folder lets go of the rows it hides. Letting go of a
   tag keeps the connections another picked tag holds too, so that tag stays
-  picked whole.
+  picked whole; a tag that lies inside the one let go of (or holds the same
+  connections) keeps nothing, and a tag's tile always lets go of all its
+  connections when the other tags would keep every one.
 
 A tag's menu has **Edit connections…** too, for all of the tag's connections,
 and so does a folder's (see [Folders](folders.md)).
