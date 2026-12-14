@@ -220,7 +220,7 @@ describe("Typing into many tabs", () => {
     await click(sel.connectPickerOpenGroup);
     await (await browser.$(sel.connectPickerInput)).waitForExist({ reverse: true, timeout: 10_000 });
 
-    // Two more tabs, each at its prompt; the last one opened is on screen.
+    // One more tab, the two hosts side by side in it, each at its prompt.
     let added: string[] = [];
     await browser.waitUntil(
       async () => {
@@ -229,8 +229,19 @@ describe("Typing into many tabs", () => {
         const texts = await Promise.all(added.map(textOf));
         return texts[0].includes("server-a:~$") && texts[1].includes("server-b:~$");
       },
-      { timeout: 30_000, timeoutMsg: "The group's two tabs never showed their prompts" },
+      { timeout: 30_000, timeoutMsg: "The group's two panes never showed their prompts" },
     );
+    // In one tab: every host typed to is on screen.
+    const splitTab = await browser.execute(
+      (a: string, b: string) => {
+        const tabOf = (id: string) =>
+          document.querySelector(`[data-testid="terminal-pane"][data-session-id="${id}"]`)?.closest('[role="tabpanel"]')?.id;
+        return !!tabOf(a) && tabOf(a) === tabOf(b);
+      },
+      added[0],
+      added[1],
+    );
+    expect(splitTab).toBe(true);
     // The tabs that were broadcasting still are, as group 1 now that there are two.
     const labelOf = async (name: string) =>
       (await (await browser.$(sel.terminalTabByName(name))).getAttribute("aria-label")) ?? "";
@@ -242,7 +253,7 @@ describe("Typing into many tabs", () => {
       });
     await buttonSays("Group 2: 2 of 2 panes");
 
-    // Typed in the tab on screen (the second of the group), it shows in both, and in no older tab.
+    // Typed in the second pane of the split tab, it shows in both, and in no older tab.
     await click(sel.terminalContainerBySession(added[1]));
     for (const key of "echo GROUP-$((40+2))\n") await browser.keys([key]);
     for (const id of added) {
@@ -256,18 +267,7 @@ describe("Typing into many tabs", () => {
       expect(await textOf(sessions[name])).not.toContain("GROUP-");
     }
 
-    // One more saved connection, opened into the group of the tab on screen. Five tabs
-    // make the bar scroll: its scrollbar is under what is in the bar, not over it, so the
-    // lower half of a button there is still the button, and takes a pointer.
-    const hit = await browser.execute((target: string) => {
-      const button = document.querySelector<HTMLElement>(target);
-      const bar = button?.closest<HTMLElement>('[role="tablist"]');
-      if (!button || !bar) return null;
-      const box = button.getBoundingClientRect();
-      const under = document.elementFromPoint(box.left + box.width / 2, box.bottom - 2);
-      return { scrolls: bar.scrollWidth > bar.clientWidth, onButton: !!under && button.contains(under) };
-    }, sel.broadcastPick);
-    expect(hit).toEqual({ scrolls: true, onButton: true });
+    // One more saved connection, opened into the group of the tab on screen: a tab of its own.
     await click(sel.broadcastPick);
     await click(sel.broadcastAddSaved);
     const add = await browser.$(sel.connectPickerOpenGroup);
@@ -292,6 +292,17 @@ describe("Typing into many tabs", () => {
       { timeout: 30_000, timeoutMsg: "The connection added to the group never showed its prompt" },
     );
     await buttonSays("Group 2: 3 of 3 panes");
+    // Five tabs make the bar scroll: its scrollbar is under what is in the bar, not over it,
+    // so the lower half of a button there is still the button, and takes a pointer.
+    const hit = await browser.execute((target: string) => {
+      const button = document.querySelector<HTMLElement>(target);
+      const bar = button?.closest<HTMLElement>('[role="tablist"]');
+      if (!button || !bar) return null;
+      const box = button.getBoundingClientRect();
+      const under = document.elementFromPoint(box.left + box.width / 2, box.bottom - 2);
+      return { scrolls: bar.scrollWidth > bar.clientWidth, onButton: !!under && button.contains(under) };
+    }, sel.broadcastPick);
+    expect(hit).toEqual({ scrolls: true, onButton: true });
     await click(sel.terminalContainerBySession(third));
     for (const key of "echo MORE-$((40+2))\n") await browser.keys([key]);
     for (const id of [...added, third]) {
@@ -309,7 +320,8 @@ describe("Typing into many tabs", () => {
     }
 
     // One of the first group's two tabs out: one pane alone is no broadcast, so the other is out too.
-    // Counted, not named: two tabs carry OTHER's name by now. Five were broadcasting, the second group's three stay.
+    // Counted, not named: two tabs carry OTHER's name by now. Four were broadcasting: the first
+    // group's two tabs, and the second group's split tab and the tab added to it, which stay.
     const broadcastingTabs = () =>
       browser.execute(
         () =>
@@ -317,9 +329,9 @@ describe("Typing into many tabs", () => {
             (tab.getAttribute("aria-label") ?? "").includes("broadcasting input"),
           ).length,
       );
-    expect(await broadcastingTabs()).toBe(5);
+    expect(await broadcastingTabs()).toBe(4);
     await click(sel.broadcastToggle);
-    await browser.waitUntil(async () => (await broadcastingTabs()) === 3, {
+    await browser.waitUntil(async () => (await broadcastingTabs()) === 2, {
       timeout: 10_000,
       timeoutMsg: "The group of two did not end when one of its tabs was taken out",
     });
@@ -329,10 +341,10 @@ describe("Typing into many tabs", () => {
     // the list opens, for it to be ticked, or to start its own group again beside that one.
     await click(sel.broadcastToggle);
     await (await browser.$(sel.broadcastPickAnother)).waitForExist({ timeout: 10_000 });
-    expect(await broadcastingTabs()).toBe(3);
+    expect(await broadcastingTabs()).toBe(2);
     await click(sel.broadcastPickAnother);
     await (await browser.$(sel.broadcastPickHint)).waitForExist({ timeout: 10_000 });
-    // Two tabs carry this name too: the first is the one that was in the first group.
+    // The split tab's name starts with this one too: the first is the one that was in the first group.
     const firstNamedBroadcasts = (name: string) =>
       browser.execute(
         (target: string) =>
@@ -341,7 +353,7 @@ describe("Typing into many tabs", () => {
       );
     expect(await firstNamedBroadcasts(TAGGED_A)).toBe(false);
     await showTab(sel.broadcastPickTab(TAGGED_A));
-    await browser.waitUntil(async () => (await broadcastingTabs()) === 5 && (await firstNamedBroadcasts(TAGGED_A)), {
+    await browser.waitUntil(async () => (await broadcastingTabs()) === 4 && (await firstNamedBroadcasts(TAGGED_A)), {
       timeout: 10_000,
       timeoutMsg: "The first group did not start again beside the second",
     });

@@ -1,7 +1,7 @@
 import { errorMessage } from "./errors";
 import type { Connection, ScpResult } from "@/types";
 import { invoke } from "@/lib/tauri";
-import { freeBroadcastGroup } from "@/lib/paneLayout";
+import { freeBroadcastGroup, MAX_PANES } from "@/lib/paneLayout";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { suffixedLocalDownloadPath } from "@/lib/tags";
 import { isForwardConnection } from "@/lib/sshTerms";
@@ -41,20 +41,51 @@ export async function connectMany(
 }
 
 /**
- * Open each connection in a tab of its own and put those tabs in a broadcast
- * group: the one given, with the tabs already in it, else a new one beside the
- * groups there are. The tabs are there at once, while their shells connect: a
- * pane gets what is typed once it is live.
+ * Open each connection in a tab of its own and add those tabs to the broadcast
+ * group `group`, with the tabs already in it. The tabs are there at once, while
+ * their shells connect: a pane gets what is typed once it is live. A new group
+ * opens side by side instead (`openBroadcastSplit`).
  */
-export async function connectAsBroadcastGroup(connections: Connection[], group?: number): Promise<void> {
+export async function connectAsBroadcastGroup(connections: Connection[], group: number): Promise<void> {
   const before = new Set(useTerminalsStore.getState().tabs.map((t) => t.id));
   await connectMany(connections);
   const { tabs, setBroadcast } = useTerminalsStore.getState();
-  const target = group ?? freeBroadcastGroup(tabs);
   setBroadcast(
-    tabs.filter((t) => !before.has(t.id) || t.broadcast === target).map((t) => t.id),
-    target,
+    tabs.filter((t) => !before.has(t.id) || t.broadcast === group).map((t) => t.id),
+    group,
   );
+}
+
+/** A new broadcast group opens side by side in one tab: at most this many hosts. */
+export const MAX_BROADCAST_SPLIT = MAX_PANES;
+
+/** Why these connections cannot open as a new broadcast group, if they cannot. */
+export function broadcastSplitProblem(connections: Connection[]): string | null {
+  const count = connections.filter(isBulkActionable).length;
+  if (count > MAX_BROADCAST_SPLIT) {
+    return `A broadcast group opens side by side in one tab, of ${MAX_BROADCAST_SPLIT} hosts at most: untick ${count - MAX_BROADCAST_SPLIT}.`;
+  }
+  return null;
+}
+
+/**
+ * Open the connections side by side in one new tab, tiled, and make that tab a
+ * new broadcast group beside the groups there are: every host typed to is on
+ * screen. Refused past `MAX_BROADCAST_SPLIT`; one host is a plain tab.
+ */
+export function openBroadcastSplit(connections: Connection[]): void {
+  const problem = broadcastSplitProblem(connections);
+  if (problem) throw new Error(problem);
+  const targets = connections.filter(isBulkActionable);
+  if (targets.length === 0) return;
+  const store = useTerminalsStore.getState();
+  if (targets.length === 1) {
+    void store.connect(targets[0], { mode: "tab" }).catch(() => {});
+    return;
+  }
+  const tabId = store.connectSplit(targets);
+  const { tabs, setBroadcast } = useTerminalsStore.getState();
+  setBroadcast([tabId], freeBroadcastGroup(tabs));
 }
 
 /** Progress of one host in a batch operation (bulk SCP, script runs). */

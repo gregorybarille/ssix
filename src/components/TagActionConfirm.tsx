@@ -6,7 +6,7 @@ import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { usePortForwardsStore } from "@/store/usePortForwardsStore";
 import { useSftpStore } from "@/store/useSftpStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
-import { connectAsBroadcastGroup, connectMany, isBulkActionable } from "@/lib/bulk-actions";
+import { broadcastSplitProblem, connectMany, isBulkActionable, openBroadcastSplit } from "@/lib/bulk-actions";
 import { describeOpen, disconnectConnections, openHere } from "@/lib/disconnect";
 import { endpointSubtitle } from "@/lib/sshTerms";
 import { errorMessage } from "@/lib/errors";
@@ -27,7 +27,7 @@ const TEXT: Record<TagActionKind, KindText> = {
   connect: { title: "Connect to all?", verb: "Open SSH sessions", confirmLabel: "Connect" },
   broadcast: {
     title: "Open as a broadcast group?",
-    verb: "Open a tab, typing into all of them at once,",
+    verb: "Open side by side in one tab, typing into all of them at once,",
     confirmLabel: "Open and broadcast",
   },
   scp: {
@@ -85,6 +85,8 @@ export function TagActionConfirm() {
   const text = TEXT[kind];
   const picked = payload ? payload.connections.filter((c) => ticked.has(c.id)) : [];
   const skipped = payload ? payload.connections.filter((c) => !actsOn(kind, c)).length : 0;
+  // A new broadcast group is one tab, side by side: too many hosts is refused before opening.
+  const tooMany = kind === "broadcast" ? broadcastSplitProblem(picked) : null;
   const toggle = (id: string, on: boolean) =>
     setTicked((before) => {
       const next = new Set(before);
@@ -100,9 +102,8 @@ export function TagActionConfirm() {
         await connectMany(picked);
         break;
       case "broadcast":
-        // One host is no group to type into: a plain tab.
-        if (picked.length > 1) await connectAsBroadcastGroup(picked);
-        else await connectMany(picked);
+        // One host is no group to type into: a plain tab (`openBroadcastSplit` opens one).
+        openBroadcastSplit(picked);
         break;
       case "scp":
         // Port forwards ride along: the transfer panel lists them as skipped.
@@ -157,6 +158,11 @@ export function TagActionConfirm() {
               This acts on several hosts at once. Untick the ones to leave out.
               {skipped > 0 && ` Port forwards take no part and are not listed.`}
             </span>
+            {tooMany && (
+              <span className="block mt-1 text-destructive" data-testid="tag-action-too-many">
+                {tooMany}
+              </span>
+            )}
             {(payload.selection ? (text.selectionNote ?? text.note) : text.note) && (
               <span className="block mt-1">
                 {payload.selection ? (text.selectionNote ?? text.note) : text.note}
@@ -166,7 +172,7 @@ export function TagActionConfirm() {
         ) : null
       }
       confirmLabel={text.confirmLabel}
-      confirmDisabled={picked.length === 0}
+      confirmDisabled={picked.length === 0 || !!tooMany}
       testId="confirm-tag-action"
       onConfirm={run}
     >

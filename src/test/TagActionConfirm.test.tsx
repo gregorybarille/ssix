@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TagActionConfirm } from "@/components/TagActionConfirm";
 import { useDialogsStore, type TagActionKind } from "@/store/useDialogsStore";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
-import { connectMany } from "@/lib/bulk-actions";
+import { connectMany, openBroadcastSplit } from "@/lib/bulk-actions";
 import { disconnectConnections } from "@/lib/disconnect";
 import type { Connection } from "@/types";
 
@@ -16,6 +16,7 @@ vi.mock("@/lib/disconnect", async (original) => ({
 vi.mock("@/lib/bulk-actions", async (original) => ({
   ...(await original<typeof import("@/lib/bulk-actions")>()),
   connectMany: vi.fn().mockResolvedValue({ started: 0, skipped: 0 }),
+  openBroadcastSplit: vi.fn(),
 }));
 
 const shell = (id: string) =>
@@ -68,6 +69,20 @@ describe("TagActionConfirm", () => {
     fireEvent.click(screen.getByTestId("confirm-tag-action-confirm"));
     await waitFor(() => expect(disconnectConnections).toHaveBeenCalledTimes(1));
     expect(vi.mocked(disconnectConnections).mock.calls[0][0]).toEqual(["a", "t"]);
+  });
+
+  it("opens a broadcast group side by side, and refuses more than 8 hosts until some are unticked", async () => {
+    render(<TagActionConfirm />);
+    const nine = ["a", "b", "c", "d", "e", "f", "g", "h", "i"].map(shell);
+    open("broadcast", nine);
+    expect(screen.getByRole("dialog")).toHaveTextContent(/side by side in one tab/);
+    expect(screen.getByTestId("tag-action-too-many")).toHaveTextContent(/untick 1/);
+    expect(screen.getByTestId("confirm-tag-action-confirm")).toBeDisabled();
+    fireEvent.click(screen.getByLabelText(/host-i/));
+    expect(screen.queryByTestId("tag-action-too-many")).toBeNull();
+    fireEvent.click(screen.getByTestId("confirm-tag-action-confirm"));
+    await waitFor(() => expect(openBroadcastSplit).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(openBroadcastSplit).mock.calls[0][0]).toHaveLength(8);
   });
 
   it("connects only the hosts left ticked", async () => {

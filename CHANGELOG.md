@@ -57,6 +57,12 @@ every commit since the release before it.
 
 ### Changed
 
+- **A new broadcast group opens side by side.** Open as a broadcast group (a
+  tag's menu), New broadcast group… and New group from saved connections… now
+  open the hosts tiled in one tab, instead of a tab each, so every host you type
+  to is on screen. As a tab holds 8 panes, a new group is 8 hosts at most.
+  Groups made from tabs already open, and saved connections added to a group,
+  work as before.
 - **Git Sync view: changes item by item, and the history.** It lists what
   changed since the last commit by connection, credential, script, snippet and
   setting, with each field before and after, beside the latest commits of the

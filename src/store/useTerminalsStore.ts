@@ -16,6 +16,7 @@ import {
   broadcastStart,
   broadcastTarget,
   endLoneGroups,
+  gridLayout,
   layoutOf,
   MAX_PANES,
   removePane,
@@ -120,6 +121,13 @@ interface TerminalsState {
 
   /** The keyboard went into this pane: the next split of its tab splits it. */
   focusPane: (sessionId: string) => void;
+
+  /**
+   * Open the connections side by side in one new tab, tiled (`gridLayout`), at
+   * most `MAX_PANES`. The tab is there at once, each pane connecting as a new
+   * tab's does. Returns the tab's id.
+   */
+  connectSplit: (connections: Connection[]) => string;
 
   /** Close one pane. If it's the only pane in its tab, the tab closes too. */
   closePane: (sessionId: string) => Promise<void>;
@@ -496,6 +504,35 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
       set((state) => ({
         tabs: state.tabs.map((t) => (t.id === tab.id ? { ...t, focusedPaneId: sessionId } : t)),
       }));
+    },
+
+    connectSplit: (connections) => {
+      const panes: TerminalSession[] = connections.slice(0, MAX_PANES).map((conn) => ({
+        sessionId: `failed-${conn.id}-${++placeholderSeq}`,
+        connectionName: conn.name,
+        connection: conn,
+        retrying: true,
+      }));
+      const tabId = `tab-${++tabSeq}`;
+      set((state) => ({
+        tabs: [
+          ...state.tabs,
+          {
+            id: tabId,
+            panes,
+            layout: panes.length > 1 ? gridLayout(panes.map((p) => p.sessionId)) : undefined,
+          },
+        ],
+        activeTabId: tabId,
+      }));
+      useViewStore.getState().setView("terminals");
+      // Each pane connects as a retry of its placeholder does: same flow, same pane.
+      panes.forEach((pane) => {
+        void get()
+          .connect(pane.connection!, { replaceSessionId: pane.sessionId })
+          .catch(() => {});
+      });
+      return tabId;
     },
 
     closePane: async (sessionId) => {

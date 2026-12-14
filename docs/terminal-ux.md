@@ -186,11 +186,14 @@ joins at one press.
   saved connections…** at the end of the arrow's list, open the connection
   picker with a box to tick on each row (a click or `Enter` ticks; port forwards
   are left out; a tick stays while a search hides its row). **Open N and
-  broadcast**, once two or more are ticked, opens each in a tab of its own and
-  makes those tabs a new group, beside the groups there are: the tabs already
-  broadcasting go on as before, among themselves. The tabs are there at once
-  and each pane receives from the moment its shell is up, so wait for the count
-  on the button before typing. Not in a detached window, which opens no
+  broadcast**, once two or more are ticked, opens them **side by side in one
+  tab**, tiled (one row up to three, two rows past that), and makes that tab a
+  new group, beside the groups there are: every host you type to is on screen,
+  and the tabs already broadcasting go on as before, among themselves. A tab
+  holds 8 panes at most, so a new group is 8 hosts at most: with more ticked,
+  the button reads **8 at most side by side** until some are unticked. The panes
+  are there at once and each receives from the moment its shell is up, so wait
+  for the count on the button before typing. Not in a detached window, which opens no
   connections.
 - **Add saved connections to this group…**, in the arrow's list while the tab on
   screen is in a group, opens the same picker: **Open N and add to the group**,

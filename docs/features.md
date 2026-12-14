@@ -1087,8 +1087,10 @@ its **⋯** button, for what a connection's menu offers, done for the
 tag's hosts:
 
 - **Connect…**, as the play button.
-- **Open as a broadcast group…**: a tab per host, and what is typed in one
-  goes to all of them (see [broadcast input](terminal-ux.md)).
+- **Open as a broadcast group…**: the hosts side by side in one tab, tiled,
+  and what is typed in one goes to all of them, every one on screen (see
+  [broadcast input](terminal-ux.md)). 8 hosts at most, as a tab holds 8 panes:
+  with more ticked, the confirmation says how many to untick.
 - **Transfer files…**, as the transfer button.
 - **Run a command…** and **Run a script…** open the Scripts view with the
   tag's hosts picked, to untick there.
