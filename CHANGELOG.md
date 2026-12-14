@@ -8,9 +8,10 @@ every commit since the release before it.
 
 ### Changed
 
-- **Connection form: Space adds a tag**, as Enter and comma do, so `web prod eu`
-  typed in one go gives three tags. A tag of several words is still possible on a
-  snippet, where Space stays part of the tag.
+- **Space adds a tag**, as Enter and comma do, in every tag field (connections
+  and snippets), so `web prod eu` typed in one go gives three tags. Pasted text
+  is split on spaces and commas the same way. Tags saved earlier with a space in
+  them are kept as they are.
 
 ## [2.1.0] - 2026-12-13
 

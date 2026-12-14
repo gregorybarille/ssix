@@ -1342,13 +1342,12 @@ export function ConnectionForm({
           // A tag still being typed belongs to the item it was typed for.
           key={opening}
           id="tags"
-          commitOnSpace
           value={form.tags ?? []}
           onChange={(tags) => {
             setForm({ ...form, tags });
             clearFieldError("tags");
           }}
-          placeholder="Press Enter or comma to add a tag"
+          placeholder="Press Space, Enter or comma to add a tag"
           {...invalidAria(fieldErrors.tags, "tags-error")}
         />
         <FieldError id="tags-error" message={fieldErrors.tags} />

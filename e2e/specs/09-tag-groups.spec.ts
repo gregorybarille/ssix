@@ -251,7 +251,7 @@ describe("Tag-group view + bulk actions", () => {
     await closeAllTabs();
   });
 
-  it("Space adds a tag in the connection form, so one line types several", async () => {
+  it("Space adds a tag, so one line types several", async () => {
     await createDirectConnection({
       name: "conn-09-space",
       host: TARGETS.a.host,

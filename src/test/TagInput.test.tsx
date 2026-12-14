@@ -3,36 +3,19 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import { useState } from "react";
 import { TagInput } from "@/components/ui/tag-input";
 
-function Harness({
-  initial = [] as string[],
-  commitOnSpace = false,
-}: {
-  initial?: string[];
-  commitOnSpace?: boolean;
-}) {
+function Harness({ initial = [] as string[] }: { initial?: string[] }) {
   const [tags, setTags] = useState<string[]>(initial);
   return (
     <div>
-      <TagInput value={tags} onChange={setTags} placeholder="add" commitOnSpace={commitOnSpace} />
+      <TagInput value={tags} onChange={setTags} placeholder="add" />
       <div data-testid="dump">{tags.join("|")}</div>
     </div>
   );
 }
 
 describe("TagInput", () => {
-  it("does NOT commit on Space (multi-word tags are valid; P2-A9)", () => {
+  it("commits on Space, and keeps the space out", () => {
     render(<Harness />);
-    const input = screen.getByPlaceholderText("add") as HTMLInputElement;
-    fireEvent.change(input, { target: { value: "needs review" } });
-    fireEvent.keyDown(input, { key: " " });
-    // Buffer is unchanged, no chip created.
-    expect(screen.getByTestId("dump").textContent).toBe("");
-    fireEvent.keyDown(input, { key: "Enter" });
-    expect(screen.getByTestId("dump").textContent).toBe("needs review");
-  });
-
-  it("commits on Space when commitOnSpace is set, and keeps the space out", () => {
-    render(<Harness commitOnSpace />);
     const input = screen.getByPlaceholderText("add") as HTMLInputElement;
     fireEvent.change(input, { target: { value: "web" } });
     expect(fireEvent.keyDown(input, { key: " " })).toBe(false);
@@ -44,18 +27,44 @@ describe("TagInput", () => {
   });
 
   it("a Space on an empty buffer adds nothing", () => {
-    render(<Harness commitOnSpace />);
+    render(<Harness />);
     const input = screen.getByPlaceholderText("add");
     fireEvent.keyDown(input, { key: " " });
     expect(screen.getByTestId("dump").textContent).toBe("");
   });
 
+  it("splits pasted text on spaces and commas, without duplicates", () => {
+    render(<Harness initial={["Prod"]} />);
+    const input = screen.getByPlaceholderText("") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: " web  prod,eu, web " } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(screen.getByTestId("dump").textContent).toBe("Prod|web|eu");
+    expect(input.value).toBe("");
+  });
+
+  it("splits what is left in the field on blur", () => {
+    render(<Harness />);
+    const input = screen.getByPlaceholderText("add");
+    fireEvent.change(input, { target: { value: "needs review" } });
+    fireEvent.blur(input);
+    expect(screen.getByTestId("dump").textContent).toBe("needs|review");
+  });
+
+  it("keeps a tag saved earlier with a space as it is", () => {
+    render(<Harness initial={["needs review"]} />);
+    expect(screen.getByTestId("dump").textContent).toBe("needs review");
+    expect(screen.getByLabelText("Remove tag needs review")).toBeInTheDocument();
+  });
+
   it("never commits while an input method is composing", () => {
-    render(<Harness commitOnSpace />);
+    render(<Harness />);
     const input = screen.getByPlaceholderText("add");
     fireEvent.change(input, { target: { value: "にほん" } });
     fireEvent.keyDown(input, { key: " ", isComposing: true });
     fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+    // WebKit: the confirming key after the composition ended.
+    fireEvent.keyDown(input, { key: " ", keyCode: 229 });
+    fireEvent.keyDown(input, { key: "Enter", keyCode: 229 });
     expect(screen.getByTestId("dump").textContent).toBe("");
   });
 
