@@ -1,0 +1,76 @@
+/**
+ * Spec 31: picking several connections in the list and changing or deleting
+ * them at once.
+ *
+ * A click with Ctrl held is sent as a DOM event: the WebKit driver has no
+ * modifier on a pointer click. Names end in `-31` so the suite's shared data
+ * folder stays apart.
+ */
+import { waitForAppReady } from "../helpers/app.js";
+import { TARGETS } from "../helpers/docker.js";
+import {
+  click,
+  clickDialogFooterButton,
+  createDirectConnection,
+  createPasswordCredential,
+  ensureConnectionRowsLayout,
+} from "../helpers/flows.js";
+import { sel } from "../helpers/selectors.js";
+
+const NAMES = ["conn-31-a", "conn-31-b", "conn-31-c"];
+
+async function ctrlClick(name: string): Promise<void> {
+  const row = await browser.$(sel.connectionRowByName(name));
+  await row.waitForExist({ timeout: 10_000 });
+  await browser.execute((el: HTMLElement) => {
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true, detail: 1 }));
+  }, row);
+}
+
+const labelOf = async (name: string) =>
+  (await (await browser.$(sel.connectionRowByName(name))).getAttribute("aria-label")) ?? "";
+
+describe("Editing and deleting several connections", () => {
+  before(async () => {
+    await waitForAppReady();
+    await createPasswordCredential({ name: "cred-31", username: TARGETS.a.user, password: TARGETS.a.password });
+    for (const name of NAMES) {
+      await createDirectConnection({ name, host: TARGETS.a.host, port: TARGETS.a.sshPort, credentialName: "cred-31" });
+    }
+    await ensureConnectionRowsLayout();
+  });
+
+  it("adds a tag to the connections picked, and only to them", async () => {
+    await ctrlClick("conn-31-a");
+    await ctrlClick("conn-31-b");
+    const bar = await browser.$(sel.selectionBar);
+    await bar.waitForExist({ timeout: 10_000 });
+    expect(await bar.getText()).toContain("2 selected");
+    await click(sel.selectionEdit);
+    await (await browser.$(sel.bulkEditDialog)).waitForExist({ timeout: 10_000 });
+    await click(sel.bulkChange("addTags"));
+    const tags = await browser.$(`${sel.bulkEditDialog} [data-testid="bulk-field-addTags"] input:not([type])`);
+    await tags.click();
+    await tags.setValue("bulk31");
+    await browser.keys(["Enter"]);
+    await clickDialogFooterButton(sel.bulkEditSave);
+    await (await browser.$(sel.bulkEditDialog)).waitForExist({ reverse: true, timeout: 10_000 });
+    await browser.waitUntil(async () => (await labelOf("conn-31-a")).includes("bulk31"), {
+      timeout: 10_000,
+      timeoutMsg: "the tag was not added",
+    });
+    expect(await labelOf("conn-31-b")).toContain("bulk31");
+    expect(await labelOf("conn-31-c")).not.toContain("bulk31");
+  });
+
+  it("deletes the connections picked after a warning", async () => {
+    // Still picked from the test before.
+    await click(sel.selectionDelete);
+    await (await browser.$(sel.confirmTagAction)).waitForExist({ timeout: 10_000 });
+    expect(await (await browser.$(sel.confirmTagAction)).getText()).toMatch(/cannot be undone/i);
+    await clickDialogFooterButton(sel.confirmTagActionConfirm);
+    await (await browser.$(sel.connectionRowByName("conn-31-a"))).waitForExist({ reverse: true, timeout: 10_000 });
+    expect(await (await browser.$(sel.connectionRowByName("conn-31-b"))).isExisting()).toBe(false);
+    expect(await (await browser.$(sel.connectionRowByName("conn-31-c"))).isExisting()).toBe(true);
+  });
+});

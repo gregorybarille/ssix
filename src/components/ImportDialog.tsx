@@ -1,8 +1,8 @@
 import React from "react";
-import { FolderOpen, Import } from "lucide-react";
+import { FolderOpen } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { Badge } from "./ui/badge";
-import { Button, HEADER_BUTTON_WHEN_ROOM } from "./ui/button";
+import { Button } from "./ui/button";
 import { Checkbox } from "./ui/checkbox";
 import {
   Dialog,
@@ -456,26 +456,5 @@ export function ImportDialog({ open, onOpenChange }: ImportDialogProps) {
         </DialogFooter>
       </DialogContent>
     </Dialog>
-  );
-}
-
-/** The Connections header's Import button and the panel it opens. */
-export function ImportButton() {
-  const [open, setOpen] = React.useState(false);
-  return (
-    <>
-      <Button
-        size="sm"
-        variant="outline"
-        className={HEADER_BUTTON_WHEN_ROOM}
-        onClick={() => setOpen(true)}
-        title="Import from an SSH config file"
-        data-testid="import-config-button"
-      >
-        <Import className="h-4 w-4" aria-hidden="true" />
-        <span className="@max-[33rem]:sr-only">Import</span>
-      </Button>
-      <ImportDialog open={open} onOpenChange={setOpen} />
-    </>
   );
 }

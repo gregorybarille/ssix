@@ -33,6 +33,10 @@ pub struct GitSyncStatus {
     pub ahead: u32,
     pub behind: u32,
     pub changed_files: Vec<String>,
+    /// Generated files the next export would change: the config changed since
+    /// the last export (a connection added, a setting changed), which `git
+    /// status` cannot see until the snapshot is written again.
+    pub unexported_files: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -91,6 +95,49 @@ pub struct GitSyncCommitInput {
     /// The files the user agreed to lose edits in. Anything else at risk asks again.
     pub agreed: Vec<String>,
 }
+
+/// The repository, remote and branch typed in Settings, checked before they are
+/// used: what is missing, so the panel can offer to create it.
+#[derive(Debug, Deserialize)]
+pub struct GitSyncRepoInput {
+    pub repo_path: String,
+    pub remote: String,
+    /// Empty for the current branch.
+    pub branch: Option<String>,
+    /// Ask the remote whether it has the branch (`ls-remote`). Not on every
+    /// opening of Settings: an SSH remote may want a key touched or approved.
+    #[serde(default)]
+    pub ask_remote: bool,
+}
+
+#[derive(Debug, Default, PartialEq, Serialize)]
+pub struct GitSyncRepoCheck {
+    /// The folder exists.
+    pub path_exists: bool,
+    /// The folder is a git checkout.
+    pub is_repo: bool,
+    /// The remote is a name this repository has no remote for. A URL or a path
+    /// never is: only reaching it tells.
+    pub remote_unknown: bool,
+    /// The branch Sync uses: the override, else the current one (none on a
+    /// detached HEAD or before the repository is created).
+    pub branch: Option<String>,
+    /// Whether the remote has that branch; `None` when it was not asked (no
+    /// branch, unknown remote) or did not answer.
+    pub branch_on_remote: Option<bool>,
+    /// Why the remote did not answer: git's message, the command in it without
+    /// a URL's credentials.
+    pub remote_error: Option<String>,
+    /// HEAD has a commit, so the branch can be created on the remote now.
+    /// Before the first commit the first Sync creates it.
+    pub has_commit: bool,
+    /// The remote as the panel may show it: a URL's credentials left out.
+    pub remote_shown: String,
+}
+
+/// How long the check waits for the remote. It runs while Settings is open, so
+/// it gives up long before Sync would (`GIT_DEADLINE`).
+const CHECK_DEADLINE: Duration = Duration::from_secs(20);
 
 /// Reject a remote git could read as an option. A remote may be a name
 /// (`origin`), a URL (`git@host:me/cfg.git`, `https://...`) or a local path
@@ -156,14 +203,16 @@ fn git_sync_status_sync() -> Result<GitSyncStatus, String> {
             ahead: 0,
             behind: 0,
             changed_files: Vec::new(),
+            unexported_files: Vec::new(),
         });
     };
 
     ensure_repo_exists(&repo_path)?;
-    status_in(&repo_path, &data.settings)
+    status_in(&repo_path, &data)
 }
 
-fn status_in(repo_path: &Path, settings: &AppSettings) -> Result<GitSyncStatus, String> {
+fn status_in(repo_path: &Path, data: &AppData) -> Result<GitSyncStatus, String> {
+    let settings = &data.settings;
     let branch = sync_branch(repo_path, settings)?;
     let remote = configured_remote(settings)?;
     let porcelain = snapshot_status(repo_path)?;
@@ -172,7 +221,8 @@ fn status_in(repo_path: &Path, settings: &AppSettings) -> Result<GitSyncStatus, 
         .lines()
         .filter_map(parse_status_path)
         .collect::<Vec<_>>();
-    let has_local_changes = !changed_files.is_empty();
+    let unexported_files = unexported_files(repo_path, data);
+    let has_local_changes = !changed_files.is_empty() || !unexported_files.is_empty();
     let (ahead, behind) = ahead_behind(repo_path, &remote, branch.as_deref())?;
 
     Ok(GitSyncStatus {
@@ -185,7 +235,318 @@ fn status_in(repo_path: &Path, settings: &AppSettings) -> Result<GitSyncStatus, 
         ahead,
         behind,
         changed_files,
+        unexported_files,
     })
+}
+
+/// The generated files whose content on disk differs from what an export would
+/// write now, without writing anything: the status must not touch the folder.
+/// A file not exported yet counts. A hand edit SSIX recorded it did not write is
+/// left out: git status lists it, and the config did not change. When the
+/// snapshot cannot be built (secrets locked behind the master password) the list
+/// is empty and the status still answers: the export says why when it runs. Not
+/// logged, as the status is asked after every change.
+fn unexported_files(repo_path: &Path, data: &AppData) -> Vec<String> {
+    let Ok(files) = snapshot_files(data) else {
+        return Vec::new();
+    };
+    let last_export = read_last_export(repo_path);
+    files
+        .into_iter()
+        .filter(|(path, next)| match fs::read(repo_path.join(path)) {
+            Ok(current) => {
+                let hand_edited = last_export
+                    .get(path)
+                    .is_some_and(|written| *written != sha256_hex(&current));
+                current != next.as_bytes() && !hand_edited
+            }
+            Err(_) => true,
+        })
+        .map(|(path, _)| path)
+        .collect()
+}
+
+fn repo_input(input: &GitSyncRepoInput) -> Result<(PathBuf, String, Option<String>), String> {
+    let path = input.repo_path.trim();
+    if path.is_empty() {
+        return Err("Repository path is required.".to_string());
+    }
+    // `~/cfg` or `cfg` would be a folder under wherever the app was started,
+    // not the one meant: nothing is checked or created there.
+    if !Path::new(path).is_absolute() {
+        return Err(format!(
+            "Type the full path of the repository, from the root of the disk: {path} is not one."
+        ));
+    }
+    let remote = input.remote.trim();
+    validate_git_remote(remote)?;
+    let branch = input
+        .branch
+        .as_deref()
+        .map(str::trim)
+        .filter(|branch| !branch.is_empty());
+    if let Some(branch) = branch {
+        validate_git_branch(branch)?;
+    }
+    Ok((
+        PathBuf::from(path),
+        remote.to_string(),
+        branch.map(str::to_string),
+    ))
+}
+
+#[tauri::command]
+pub async fn git_sync_check_repo(input: GitSyncRepoInput) -> Result<GitSyncRepoCheck, String> {
+    blocking(move || {
+        let (path, remote, branch) = repo_input(&input)?;
+        check_repo(&path, &remote, branch.as_deref(), input.ask_remote)
+    })
+    .await
+}
+
+/// Reads only: with `ask_remote`, asks the remote for the branch (`ls-remote`).
+fn check_repo(
+    path: &Path,
+    remote: &str,
+    branch: Option<&str>,
+    ask_remote: bool,
+) -> Result<GitSyncRepoCheck, String> {
+    if path.exists() && !path.is_dir() {
+        return Err(format!("{} is a file, not a folder", path.display()));
+    }
+    let mut check = GitSyncRepoCheck {
+        path_exists: path.is_dir(),
+        remote_shown: without_url_credentials(remote),
+        ..GitSyncRepoCheck::default()
+    };
+    check.is_repo = check.path_exists && ensure_repo_exists(path).is_ok();
+    if !check.is_repo {
+        check.branch = branch.map(str::to_string);
+        return Ok(check);
+    }
+    check.branch = match branch {
+        Some(branch) => Some(branch.to_string()),
+        None => current_branch(path)?,
+    };
+    check.has_commit = ref_exists(path, "HEAD");
+    // A name git does not know is not a URL either: it is a remote not added yet.
+    check.remote_unknown = !is_named_remote(path, remote)? && !looks_like_url_or_path(remote);
+    if check.remote_unknown || !ask_remote {
+        return Ok(check);
+    }
+    if let Some(branch) = check.branch.as_deref() {
+        let wanted = format!("refs/heads/{}", branch);
+        match git_within(
+            path,
+            &["ls-remote", "--heads", remote, &wanted],
+            CHECK_DEADLINE,
+        ) {
+            Ok(found) => check.branch_on_remote = Some(!found.stdout.trim().is_empty()),
+            // The command in the message is already without credentials.
+            Err(e) => check.remote_error = Some(e),
+        }
+    }
+    Ok(check)
+}
+
+/// A remote setting that names a place rather than a configured remote:
+/// `scheme://`, scp-like `user@host:path`, or a filesystem path.
+fn looks_like_url_or_path(remote: &str) -> bool {
+    remote.contains(':')
+        || remote.contains('/')
+        || remote.contains('\\')
+        || remote.starts_with('.')
+        || remote.starts_with('~')
+}
+
+/// Creates the folder if it is missing and makes it a git repository, its first
+/// branch named as Sync will push it. Files already in the folder are kept.
+#[tauri::command]
+pub async fn git_sync_create_repo(input: GitSyncRepoInput) -> Result<GitSyncRepoCheck, String> {
+    blocking(move || {
+        let (path, remote, branch) = repo_input(&input)?;
+        create_repo(&path, branch.as_deref())?;
+        check_repo(&path, &remote, branch.as_deref(), false)
+    })
+    .await
+}
+
+fn create_repo(path: &Path, branch: Option<&str>) -> Result<(), String> {
+    if ensure_repo_exists(path).is_ok() {
+        return Err(format!("{} is already a git repository", path.display()));
+    }
+    fs::create_dir_all(path).map_err(|e| format!("Could not create {}: {}", path.display(), e))?;
+    let initial = branch.map(|branch| format!("--initial-branch={}", branch));
+    let mut args = vec!["init", "-q"];
+    if let Some(initial) = initial.as_deref() {
+        args.push(initial);
+    }
+    git(path, &args)?;
+    Ok(())
+}
+
+/// Pushes HEAD as the branch, which the remote does not have yet. Before the
+/// first commit there is nothing to push: the first Sync creates the branch.
+#[tauri::command]
+pub async fn git_sync_create_branch(input: GitSyncRepoInput) -> Result<GitSyncRepoCheck, String> {
+    blocking(move || {
+        let (path, remote, branch) = repo_input(&input)?;
+        ensure_repo_exists(&path)?;
+        let branch = match branch {
+            Some(branch) => branch,
+            None => current_branch(&path)?
+                .ok_or_else(|| "Could not determine current git branch".to_string())?,
+        };
+        create_branch(&path, &remote, &branch)?;
+        check_repo(&path, &remote, Some(&branch), true)
+    })
+    .await
+}
+
+fn create_branch(path: &Path, remote: &str, branch: &str) -> Result<(), String> {
+    if !ref_exists(path, "HEAD") {
+        return Err(
+            "The repository has no commit yet: the first Sync creates the branch.".to_string(),
+        );
+    }
+    let refspec = format!("HEAD:refs/heads/{}", branch);
+    // As Sync pushes: the repository's pre-push hooks run.
+    git(path, &["push", remote, &refspec])?;
+    // As Sync after a push: a URL has no remote-tracking ref of its own.
+    if !is_named_remote(path, remote)? {
+        git(path, &["update-ref", &url_tracking_ref(branch), "HEAD"])?;
+    }
+    Ok(())
+}
+
+/// One commit of the sync repository that touched the snapshot.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct GitSyncCommit {
+    pub hash: String,
+    pub subject: String,
+    pub author: String,
+    /// ISO 8601, as git prints `%aI`.
+    pub date: String,
+}
+
+/// What the config holds now that the last commit of the snapshot does not,
+/// item by item (a connection added, a port changed), as a restore preview
+/// says it: `now` is the commit's value, `restored` the config's. Reads only.
+#[tauri::command]
+pub async fn git_sync_changes() -> Result<Vec<crate::backup_diff::ItemChange>, String> {
+    blocking(|| {
+        let (data, repo_path) = require_configured_repo()?;
+        changes_in(&repo_path, &data)
+    })
+    .await
+}
+
+fn changes_in(
+    repo_path: &Path,
+    data: &AppData,
+) -> Result<Vec<crate::backup_diff::ItemChange>, String> {
+    let path = format!("HEAD:{}/{}", EXPORT_DIR, DATA_FILE);
+    let current = with_secret_markers(
+        serde_json::to_value(sanitize_app_data(data)?).map_err(|e| e.to_string())?,
+    );
+    // Before the first commit, or one without the snapshot: every item is new,
+    // against lists as empty and settings with nothing set.
+    let committed = if ref_exists(repo_path, &path) {
+        // `cat-file blob`: the bytes as committed, whatever a textconv driver says.
+        let blob = git(repo_path, &["cat-file", "blob", &path])?;
+        with_secret_markers(
+            serde_json::from_str(&blob.stdout)
+                .map_err(|e| format!("The committed snapshot cannot be read: {e}"))?,
+        )
+    } else {
+        empty_like(&current)
+    };
+    let (no_secrets, no_hosts) = (HashMap::new(), "");
+    let diff = crate::backup_diff::diff(&crate::backup_diff::Sides {
+        data: (&committed, &current),
+        secrets: (&no_secrets, &no_secrets),
+        known_hosts: (no_hosts, no_hosts),
+    });
+    Ok(diff.items)
+}
+
+/// The snapshot's redacted markers as fields the diff keeps: it drops a
+/// credential's secret fields, so a passphrase added or removed would not show.
+fn with_secret_markers(mut snapshot: serde_json::Value) -> serde_json::Value {
+    let rows = snapshot
+        .get_mut("credentials")
+        .and_then(serde_json::Value::as_array_mut)
+        .into_iter()
+        .flatten()
+        .filter_map(serde_json::Value::as_object_mut);
+    for row in rows {
+        if row.get("passphrase").and_then(serde_json::Value::as_str) == Some(keychain::REDACTED) {
+            row.insert("has_passphrase".into(), serde_json::Value::Bool(true));
+        }
+    }
+    snapshot
+}
+
+/// `snapshot` with every list empty and every object without fields.
+fn empty_like(snapshot: &serde_json::Value) -> serde_json::Value {
+    let fields = snapshot
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter_map(|(key, value)| match value {
+            serde_json::Value::Array(_) => {
+                Some((key.clone(), serde_json::Value::Array(Vec::new())))
+            }
+            serde_json::Value::Object(_) => Some((
+                key.clone(),
+                serde_json::Value::Object(serde_json::Map::new()),
+            )),
+            _ => None,
+        })
+        .collect();
+    serde_json::Value::Object(fields)
+}
+
+/// The latest commits of the snapshot folder, newest first. Reads only, from
+/// the repository: nothing is fetched.
+#[tauri::command]
+pub async fn git_sync_history() -> Result<Vec<GitSyncCommit>, String> {
+    blocking(|| {
+        let (_, repo_path) = require_configured_repo()?;
+        history_in(&repo_path, 50)
+    })
+    .await
+}
+
+fn history_in(repo_path: &Path, limit: usize) -> Result<Vec<GitSyncCommit>, String> {
+    if !ref_exists(repo_path, "HEAD") {
+        return Ok(Vec::new());
+    }
+    let count = format!("-n{limit}");
+    let log = git(
+        repo_path,
+        &[
+            "log",
+            "--no-show-signature",
+            &count,
+            "--format=%H%x1f%s%x1f%an%x1f%aI%x1e",
+            "--",
+            EXPORT_DIR,
+        ],
+    )?;
+    Ok(log
+        .stdout
+        .split('\u{1e}')
+        .filter_map(|record| {
+            let mut parts = record.trim().split('\u{1f}');
+            Some(GitSyncCommit {
+                hash: parts.next().filter(|hash| !hash.is_empty())?.to_string(),
+                subject: parts.next()?.to_string(),
+                author: parts.next()?.to_string(),
+                date: parts.next()?.to_string(),
+            })
+        })
+        .collect())
 }
 
 #[tauri::command]
@@ -1372,7 +1733,7 @@ mod tests {
     }
 
     fn assert_in_step(fixture: &Fixture, data: &AppData) {
-        let status = status_in(&fixture.repo, &data.settings).unwrap();
+        let status = status_in(&fixture.repo, data).unwrap();
         assert_eq!((status.ahead, status.behind), (0, 0), "{status:?}");
     }
 
@@ -1380,7 +1741,7 @@ mod tests {
     fn first_sync_into_an_empty_remote_commits_and_pushes() {
         let Some(fx) = Fixture::new(true) else { return };
         let data = data_with("one", "origin", None);
-        let status = status_in(&fx.repo, &data.settings).unwrap();
+        let status = status_in(&fx.repo, &data).unwrap();
         assert_eq!((status.ahead, status.behind), (0, 0));
 
         let result = sync_in(&fx.repo, &data, &[]).unwrap();
@@ -1404,7 +1765,7 @@ mod tests {
         let data = data_with("one", "origin", None);
         sync_in(&fx.repo, &data, &[]).unwrap();
 
-        let status = status_in(&fx.repo, &data.settings).unwrap();
+        let status = status_in(&fx.repo, &data).unwrap();
         assert!(status.changed_files.is_empty(), "{status:?}");
         assert!(!status.has_local_changes);
         let commit = commit_in(&fx.repo, &data, "again", &[]).unwrap();
@@ -1434,13 +1795,278 @@ mod tests {
         assert!(!diff.unstaged.contains('\u{1b}'));
     }
 
+    /// A connection added after the last sync is a change before anything is
+    /// exported again, and asking for the status writes nothing.
+    #[test]
+    fn a_config_change_since_the_last_export_is_a_local_change() {
+        let Some(fx) = Fixture::new(true) else { return };
+        let data = data_with("one", "origin", None);
+        sync_in(&fx.repo, &data, &[]).unwrap();
+        let synced = status_in(&fx.repo, &data).unwrap();
+        assert!(!synced.has_local_changes, "{synced:?}");
+        assert!(synced.unexported_files.is_empty(), "{synced:?}");
+
+        let mut changed = data.clone();
+        changed.connections.push(Connection::new(
+            "web-01".into(),
+            "10.0.0.1".into(),
+            22,
+            None,
+            ConnectionKind::Direct,
+        ));
+        let before = fs::read(fx.repo.join(DATA)).unwrap();
+        let status = status_in(&fx.repo, &changed).unwrap();
+        assert!(status.has_local_changes, "{status:?}");
+        assert_eq!(status.unexported_files, agreed(&[DATA, README]));
+        assert!(status.changed_files.is_empty(), "{status:?}");
+        assert_eq!(fs::read(fx.repo.join(DATA)).unwrap(), before);
+
+        sync_in(&fx.repo, &changed, &[]).unwrap();
+        let again = status_in(&fx.repo, &changed).unwrap();
+        assert!(!again.has_local_changes, "{again:?}");
+        assert!(fx.remote_has("main", DATA));
+    }
+
+    /// A kept hand edit is git's change to report, not a config change.
+    #[test]
+    fn a_hand_edit_is_not_an_unexported_config_change() {
+        let Some(fx) = Fixture::new(true) else { return };
+        let data = data_with("one", "origin", None);
+        sync_in(&fx.repo, &data, &[]).unwrap();
+        fs::write(fx.repo.join(README), "mine\n").unwrap();
+
+        let status = status_in(&fx.repo, &data).unwrap();
+        assert!(status.unexported_files.is_empty(), "{status:?}");
+        assert_eq!(status.changed_files, agreed(&[README]));
+        assert!(status.has_local_changes);
+    }
+
+    #[test]
+    fn changes_are_said_item_by_item_since_the_last_commit() {
+        let Some(fx) = Fixture::new(true) else { return };
+        let data = data_with("one", "origin", None);
+        // Nothing committed yet: the settings are new.
+        assert!(!changes_in(&fx.repo, &data).unwrap().is_empty());
+        sync_in(&fx.repo, &data, &[]).unwrap();
+        assert!(changes_in(&fx.repo, &data).unwrap().is_empty());
+
+        let mut changed = data.clone();
+        changed.connections.push(Connection::new(
+            "web-01".into(),
+            "10.0.0.1".into(),
+            22,
+            None,
+            ConnectionKind::Direct,
+        ));
+        changed.settings.theme = "two".into();
+        let changes = changes_in(&fx.repo, &changed).unwrap();
+        let web = changes.iter().find(|c| c.list == "connections").unwrap();
+        assert_eq!(web.name, "web-01");
+        assert_eq!(web.change, crate::backup_diff::ChangeKind::Added);
+        let settings = changes.iter().find(|c| c.list == "settings").unwrap();
+        assert!(settings.fields.iter().any(|f| f.field == "theme"
+            && f.now.as_deref() == Some("one")
+            && f.restored.as_deref() == Some("two")));
+    }
+
+    #[test]
+    fn before_the_first_commit_each_item_is_new_and_a_passphrase_shows() {
+        let Some(fx) = Fixture::new(true) else { return };
+        let data = data_with("one", "origin", None);
+        let changes = changes_in(&fx.repo, &data).unwrap();
+        // Settings against nothing set: a change to settings, not a loose "data" item.
+        assert!(changes.iter().all(|c| c.list != "data"), "{changes:?}");
+        assert!(changes.iter().any(|c| c.list == "settings"));
+
+        let marked = with_secret_markers(serde_json::json!({
+            "credentials": [{"name": "k", "passphrase": keychain::REDACTED}, {"name": "p"}]
+        }));
+        assert_eq!(
+            marked["credentials"][0]["has_passphrase"],
+            serde_json::json!(true)
+        );
+        assert!(marked["credentials"][1].get("has_passphrase").is_none());
+    }
+
+    #[test]
+    fn the_history_lists_the_snapshot_commits_newest_first() {
+        let Some(fx) = Fixture::new(true) else { return };
+        assert!(history_in(&fx.repo, 10).unwrap().is_empty());
+        run(
+            &fx.repo,
+            &[
+                "commit",
+                "-q",
+                "--allow-empty",
+                "-m",
+                "outside the snapshot",
+            ],
+        );
+        sync_in(&fx.repo, &data_with("one", "origin", None), &[]).unwrap();
+        commit_in(
+            &fx.repo,
+            &data_with("two", "origin", None),
+            "second | with a bar",
+            &[],
+        )
+        .unwrap();
+        let history = history_in(&fx.repo, 10).unwrap();
+        assert_eq!(history.len(), 2, "{history:?}");
+        assert_eq!(history[0].subject, "second | with a bar");
+        assert_eq!(history[1].subject, DEFAULT_COMMIT_MESSAGE);
+        assert_eq!(history[0].author, "test");
+        assert_eq!(history[0].hash.len(), 40);
+        assert!(history[0].date.contains('T'));
+    }
+
+    /// Before the first export every generated file is still to be written.
+    #[test]
+    fn a_repository_never_exported_to_has_every_file_unexported() {
+        let Some(fx) = Fixture::new(false) else {
+            return;
+        };
+        let data = data_with("one", "origin", None);
+        let status = status_in(&fx.repo, &data).unwrap();
+        assert!(status.has_local_changes, "{status:?}");
+        assert_eq!(
+            status.unexported_files,
+            agreed(&[".ssix-sync/.gitattributes", DATA, README])
+        );
+    }
+
+    #[test]
+    fn a_missing_folder_and_a_plain_folder_are_told_apart_and_created() {
+        let Some(fx) = Fixture::new(false) else {
+            return;
+        };
+        let missing = fx.root.join("not-yet");
+        let check = check_repo(&missing, "origin", Some("snapshots"), true).unwrap();
+        assert!(!check.path_exists && !check.is_repo, "{check:?}");
+        assert_eq!(check.branch.as_deref(), Some("snapshots"));
+
+        let plain = fx.root.join("plain");
+        fs::create_dir_all(&plain).unwrap();
+        fs::write(plain.join("keep.txt"), "mine").unwrap();
+        let check = check_repo(&plain, "origin", None, true).unwrap();
+        assert!(check.path_exists && !check.is_repo, "{check:?}");
+
+        for path in [&missing, &plain] {
+            create_repo(path, Some("snapshots")).unwrap();
+            let check = check_repo(path, "origin", None, true).unwrap();
+            assert!(check.is_repo, "{check:?}");
+            assert_eq!(check.branch.as_deref(), Some("snapshots"));
+            assert!(!check.has_commit);
+            assert!(check.remote_unknown, "{check:?}");
+        }
+        assert_eq!(fs::read_to_string(plain.join("keep.txt")).unwrap(), "mine");
+        assert!(create_repo(&plain, None)
+            .unwrap_err()
+            .contains("already a git repository"));
+    }
+
+    #[test]
+    fn the_check_asks_the_remote_for_the_branch_and_creates_it() {
+        let Some(fx) = Fixture::new(true) else { return };
+        let check = check_repo(&fx.repo, "origin", Some("snapshots"), true).unwrap();
+        assert!(!check.remote_unknown, "{check:?}");
+        assert_eq!(check.branch_on_remote, Some(false), "{check:?}");
+        assert!(!check.has_commit);
+        // Nothing to push before the first commit.
+        assert!(create_branch(&fx.repo, "origin", "snapshots").is_err());
+
+        run(&fx.repo, &["commit", "-q", "--allow-empty", "-m", "first"]);
+        create_branch(&fx.repo, "origin", "snapshots").unwrap();
+        let check = check_repo(&fx.repo, "origin", Some("snapshots"), true).unwrap();
+        assert_eq!(check.branch_on_remote, Some(true), "{check:?}");
+        assert!(fx.remote_subjects("snapshots").contains("first"));
+        assert_in_step(&fx, &data_with("one", "origin", Some("snapshots")));
+    }
+
+    #[test]
+    fn a_url_remote_is_asked_too_and_keeps_its_tracking_ref() {
+        let Some(fx) = Fixture::new(false) else {
+            return;
+        };
+        let url = fx.url();
+        let check = check_repo(&fx.repo, &url, Some("main"), true).unwrap();
+        assert!(!check.remote_unknown, "{check:?}");
+        assert_eq!(check.branch_on_remote, Some(false));
+
+        run(&fx.repo, &["commit", "-q", "--allow-empty", "-m", "first"]);
+        create_branch(&fx.repo, &url, "main").unwrap();
+        assert_eq!(
+            check_repo(&fx.repo, &url, Some("main"), true)
+                .unwrap()
+                .branch_on_remote,
+            Some(true)
+        );
+        assert!(ref_exists(&fx.repo, &url_tracking_ref("main")));
+    }
+
+    #[test]
+    fn an_unreachable_remote_is_reported_not_failed() {
+        let Some(fx) = Fixture::new(false) else {
+            return;
+        };
+        let gone = format!("file://{}", fx.root.join("nowhere.git").display());
+        let check = check_repo(&fx.repo, &gone, Some("main"), true).unwrap();
+        assert_eq!(check.branch_on_remote, None);
+        assert!(check.remote_error.is_some(), "{check:?}");
+    }
+
+    #[test]
+    fn the_remote_is_asked_only_when_asked_and_a_relative_path_is_refused() {
+        let Some(fx) = Fixture::new(true) else { return };
+        let quiet = check_repo(&fx.repo, "origin", Some("snapshots"), false).unwrap();
+        assert_eq!(quiet.branch_on_remote, None, "{quiet:?}");
+        assert_eq!(quiet.remote_shown, "origin");
+
+        let token = "https://me:secret@127.0.0.1:1/r.git";
+        let shown = check_repo(&fx.repo, token, Some("main"), false).unwrap();
+        assert_eq!(shown.remote_shown, "https://127.0.0.1:1/r.git");
+
+        let input = |path: &str| GitSyncRepoInput {
+            repo_path: path.into(),
+            remote: "origin".into(),
+            branch: None,
+            ask_remote: false,
+        };
+        for relative in ["~/cfg", "cfg", "./cfg"] {
+            let err = repo_input(&input(relative)).unwrap_err();
+            assert!(err.contains("full path"), "{relative}: {err}");
+        }
+        assert!(repo_input(&input(fx.repo.to_str().unwrap())).is_ok());
+
+        let file = fx.root.join("a-file");
+        fs::write(&file, "x").unwrap();
+        let err = check_repo(&file, "origin", None, false).unwrap_err();
+        assert!(err.contains("is a file"), "{err}");
+    }
+
+    #[test]
+    fn a_remote_setting_is_a_name_unless_it_names_a_place() {
+        for remote in [
+            "https://h/r.git",
+            "git@h:r.git",
+            "/srv/r.git",
+            "../r.git",
+            "~/r.git",
+            "C:\\r",
+        ] {
+            assert!(looks_like_url_or_path(remote), "{remote}");
+        }
+        for remote in ["origin", "backup", "my-remote"] {
+            assert!(!looks_like_url_or_path(remote), "{remote}");
+        }
+    }
+
     #[test]
     fn hidden_untracked_files_still_get_synced() {
         let Some(fx) = Fixture::new(true) else { return };
         run(&fx.repo, &["config", "status.showUntrackedFiles", "no"]);
         let data = data_with("one", "origin", None);
         export_all(&fx.repo, &data);
-        let status = status_in(&fx.repo, &data.settings).unwrap();
+        let status = status_in(&fx.repo, &data).unwrap();
         assert!(status.has_local_changes, "{status:?}");
 
         sync_in(&fx.repo, &data, &[]).unwrap();
@@ -1460,7 +2086,7 @@ mod tests {
         );
         let data = data_with("one", secret_url, None);
         let synced = sync_in(&fx.repo, &data, &[]).unwrap();
-        let status = status_in(&fx.repo, &data.settings).unwrap();
+        let status = status_in(&fx.repo, &data).unwrap();
         for shown in synced.steps.iter().chain([&synced.output.stdout]) {
             assert!(!shown.contains("secret"), "{shown}");
         }
@@ -1480,7 +2106,7 @@ mod tests {
         let Some(fx) = Fixture::new(true) else { return };
         let data = data_with("one", "origin", None);
         run(&fx.repo, &["commit", "-q", "--allow-empty", "-m", "first"]);
-        let status = status_in(&fx.repo, &data.settings).unwrap();
+        let status = status_in(&fx.repo, &data).unwrap();
         assert_eq!((status.ahead, status.behind), (1, 0));
 
         sync_in(&fx.repo, &data, &[]).unwrap();
@@ -1493,7 +2119,7 @@ mod tests {
         fx.remote_commit("main", "from-other.txt", "x");
         let data = data_with("one", "origin", None);
         run(&fx.repo, &["fetch", "-q", "origin"]);
-        let status = status_in(&fx.repo, &data.settings).unwrap();
+        let status = status_in(&fx.repo, &data).unwrap();
         assert_eq!((status.ahead, status.behind), (0, 1));
 
         sync_in(&fx.repo, &data, &[]).unwrap();
@@ -1557,7 +2183,7 @@ mod tests {
             return;
         };
         let data = data_with("one", "origin", None);
-        assert!(status_in(&fx.repo, &data.settings).is_ok());
+        assert!(status_in(&fx.repo, &data).is_ok());
         let err = sync_in(&fx.repo, &data, &[]).err().unwrap();
         assert!(err.contains("origin"), "{err}");
     }
@@ -1572,7 +2198,7 @@ mod tests {
         run(&fx.repo, &["fetch", "-q", "origin"]);
         let data = data_with("one", "origin", Some("snapshots"));
 
-        let status = status_in(&fx.repo, &data.settings).unwrap();
+        let status = status_in(&fx.repo, &data).unwrap();
         assert_eq!(status.branch.as_deref(), Some("snapshots"));
         assert_eq!((status.ahead, status.behind), (1, 0));
 
@@ -1603,7 +2229,7 @@ mod tests {
         run(&fx.repo, &["commit", "-q", "--allow-empty", "-m", "first"]);
         run(&fx.repo, &["checkout", "-q", "--detach"]);
         let data = data_with("one", "origin", None);
-        let status = status_in(&fx.repo, &data.settings).unwrap();
+        let status = status_in(&fx.repo, &data).unwrap();
         assert_eq!(status.branch, None);
     }
 

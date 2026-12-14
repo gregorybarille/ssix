@@ -23,6 +23,7 @@ SSIX is a Tauri v2 desktop application with a React frontend and a Rust backend.
 ### Backend
 
 - `src-tauri/src/lib.rs` builds the Tauri app and registers commands.
+- `src-tauri/src/linux_webview.rs` sets `WEBKIT_DISABLE_DMABUF_RENDERER=1` on Linux before the webview starts, unless the user set it, so WebKitGTK does not hand frames over through DMA-BUF, which misdraws (virtual machines, some GPU drivers; see [Troubleshooting](troubleshooting.md#linux-the-window-does-not-redraw)).
 - `src-tauri/src/models.rs` defines shared persisted models.
 - `src-tauri/src/storage.rs` loads and saves `~/.ssix/data.json`.
 - `src-tauri/src/keychain.rs` stores secret material in `~/.ssix/secrets.json`, encrypted by `secret_store.rs` under a key from the OS keychain or a master password (see [secrets.md](secrets.md)).

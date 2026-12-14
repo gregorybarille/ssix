@@ -11,9 +11,10 @@ import {
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { cn } from "@/lib/utils";
-import { getColorHex } from "@/lib/colors";
+import { connectionColorName, getColorHex } from "@/lib/colors";
+import { useTagColors } from "@/hooks/useTagColors";
 import { connectionMatches, tokenize } from "@/lib/search";
-import { forwardEndpoint, isForwardConnection } from "@/lib/sshTerms";
+import { endpointSubtitle } from "@/lib/sshTerms";
 import { isBulkActionable } from "@/lib/bulk-actions";
 import { useListboxNavigation } from "@/hooks/useListboxNavigation";
 import { useLatestCallback } from "@/hooks/useLatestCallback";
@@ -31,16 +32,6 @@ interface ConnectPickerProps {
   onConnectGroup?: (connections: Connection[]) => void;
   /** The ticked connections join a broadcast group that is there, so one is enough. */
   joinsGroup?: boolean;
-}
-
-function endpointSubtitle(conn: Connection): string {
-  if (isForwardConnection(conn)) {
-    return forwardEndpoint(conn);
-  }
-  if (conn.type === "jump_shell") {
-    return `${conn.destination_host}:${conn.destination_port} via ${conn.gateway_host}`;
-  }
-  return `${conn.host}:${conn.port}`;
 }
 
 /** One row; memo with stable props, so an arrow key redraws only the two rows it changes. */
@@ -62,7 +53,7 @@ const PickerRow = memo(function PickerRow({
   onHover: (index: number) => void;
   onChoose: (connection: Connection) => void;
 }) {
-  const color = getColorHex(conn.color);
+  const color = getColorHex(connectionColorName(conn, useTagColors()));
   return (
     <div
       data-index={idx}

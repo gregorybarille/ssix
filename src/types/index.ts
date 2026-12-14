@@ -379,6 +379,16 @@ export interface AppSettings {
   highlight_rules: HighlightRule[];
   /** Colour dates and times in terminal output. */
   highlight_timestamps: boolean;
+  /** A colour per tag, taken by a connection with none of its own. Absent while there are none. */
+  tag_colors?: TagColor[];
+}
+
+/** The colour a tag gives its connections, those with no colour of their own. */
+export interface TagColor {
+  /** The tag as first coloured; another spelling of it is the same tag. */
+  tag: string;
+  /** An Open Color name, as a connection's `color`. */
+  color: string;
 }
 
 export type FilesSort = "name" | "size" | "modified";
@@ -548,6 +558,36 @@ export interface GitSyncStatus {
   ahead: number;
   behind: number;
   changed_files: string[];
+  /** Generated files the next export would change: the config changed since the last one. */
+  unexported_files: string[];
+}
+
+/** The repository, remote and branch typed in Settings, to check or create. */
+export interface GitSyncRepoInput {
+  repo_path: string;
+  remote: string;
+  /** Empty or absent for the current branch. */
+  branch?: string;
+  /** Ask the remote for the branch (`ls-remote`); off, only what is on disk is checked. */
+  ask_remote?: boolean;
+}
+
+/** What `git_sync_check_repo` found: what is missing, so Settings can offer to create it. */
+export interface GitSyncRepoCheck {
+  path_exists: boolean;
+  is_repo: boolean;
+  /** A remote name this repository has no remote for (a URL or a path never is). */
+  remote_unknown: boolean;
+  /** The branch Sync uses: the override, else the current one. */
+  branch?: string;
+  /** Whether the remote has that branch; absent when not asked or no answer. */
+  branch_on_remote?: boolean;
+  /** Why the remote did not answer. */
+  remote_error?: string;
+  /** HEAD has a commit, so the branch can be created on the remote now. */
+  has_commit: boolean;
+  /** The remote as it may be shown: a URL's credentials left out. */
+  remote_shown: string;
 }
 
 export interface GitSyncDiff {
@@ -822,3 +862,83 @@ export interface EditStatus {
 export type EditSaveOutcome =
   | { outcome: "saved"; size: number }
   | { outcome: "remote_changed"; deleted: boolean; size: number | null; modified: number | null };
+
+/** What an export holds besides the connections' own fields. */
+export interface ConnectionsExportInput {
+  ids: string[];
+  tags: boolean;
+  folders: boolean;
+}
+
+/** A connection here that an imported one matches: by name, or by kind, host and port. */
+export interface ConnectionImportMatch {
+  id: string;
+  name: string;
+  by: "name" | "address";
+}
+
+export interface ImportedConnection {
+  /** Its position in the file, which the import names it by. */
+  index: number;
+  name: string;
+  type: ConnectionType | "tunnel";
+  address: string;
+  tags: string[];
+  folder?: string | null;
+  /** Through a jump host or SSH server: imported only with a credential picked. */
+  needs_credential: boolean;
+  matches?: ConnectionImportMatch | null;
+  /** What it runs on this computer or opens to the network: it starts on Skip. */
+  warnings: string[];
+}
+
+export interface ConnectionsImportPreview {
+  connections: ImportedConnection[];
+}
+
+export type ConnectionImportAction = "skip" | "add" | "copy" | "replace";
+
+export interface ConnectionsImportInput {
+  text: string;
+  choices: { index: number; action: ConnectionImportAction }[];
+  tags: boolean;
+  folders: boolean;
+  /** For the added connections; absent: a direct one asks for its login. */
+  credential_id?: string;
+}
+
+export interface ConnectionsImportResult {
+  added: number;
+  replaced: number;
+  skipped: { name: string; reason: string }[];
+  /** Tag colours taken from the export, for tags with none here. */
+  tag_colors: number;
+}
+
+/** What `update_connections` changes on every connection; absent: left as each has it. */
+export interface ConnectionsPatch {
+  /** A direct connection's and a jump host's target; forwards keep theirs. */
+  credential_id?: string;
+  /** Direct connections only. */
+  port?: number;
+  add_tags?: string[];
+  remove_tags?: string[];
+  /** Empty: out of any folder. */
+  folder?: string;
+  /** Empty: no colour of its own. */
+  color?: string;
+  verbosity?: number;
+  /** Empty: none. */
+  login_command?: string;
+  /** Empty: none. */
+  remote_path?: string;
+}
+
+/** A commit of the Git Sync repository that touched the snapshot. */
+export interface GitSyncCommit {
+  hash: string;
+  subject: string;
+  author: string;
+  /** ISO 8601. */
+  date: string;
+}

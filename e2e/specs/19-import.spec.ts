@@ -106,6 +106,7 @@ async function credentialOf(id: string | undefined): Promise<StoredCredential> {
 async function openImportOf(path: string): Promise<void> {
   await navigateTo("connections");
   await click(sel.importConfigButton);
+  await click(sel.importMenuSshConfig);
   await (await browser.$(sel.importDialog)).waitForExist({ timeout: 10_000 });
   await fill(sel.importPath, path);
   await click(sel.importLoad);

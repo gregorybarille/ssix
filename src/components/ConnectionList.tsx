@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, type MouseEvent as ReactMouseEvent } from "react";
 import { Connection, Credential, LayoutMode } from "@/types";
 import { Server } from "lucide-react";
 import { useLatestCallback } from "@/hooks/useLatestCallback";
@@ -10,6 +10,7 @@ import {
   type ConnectionRowActions,
 } from "./ConnectionRow";
 import { EmptyState } from "./ui/EmptyState";
+import { selectionClick, useConnectionSelectionStore } from "@/store/useConnectionSelectionStore";
 
 interface ConnectionListProps extends ConnectionRowActions {
   connections: Connection[];
@@ -58,6 +59,11 @@ export const ConnectionList = memo(function ConnectionList({
     onPasteSnippet,
   });
   const { onRowContextMenu, onRowKeyDown, onRowMenuButton, menuButtonOpenFor, menu } = useConnectionRowMenu(credentials, actions);
+  const selected = useConnectionSelectionStore((s) => s.selected);
+  // In the order shown, for a Shift-click range.
+  const selectClick = useLatestCallback((conn: Connection, e: ReactMouseEvent) =>
+    selectionClick(e, conn.id, connections.map((c) => c.id)),
+  );
 
   if (connections.length === 0) {
     return (
@@ -79,7 +85,15 @@ export const ConnectionList = memo(function ConnectionList({
         data-testid={isTile ? "connection-grid" : "connection-list-rows"}
         role="list"
         aria-label="Connections"
-        onKeyDown={roving.onKeyDown}
+        onKeyDown={(e) => {
+          // Escape lets go of the rows picked, before anything else hears it.
+          if (e.key === "Escape" && useConnectionSelectionStore.getState().selected.size > 0) {
+            useConnectionSelectionStore.getState().clear();
+            e.stopPropagation();
+            return;
+          }
+          roving.onKeyDown(e);
+        }}
         style={isTile ? { gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))" } : undefined}
       >
         {connections.map((conn, index) => (
@@ -95,6 +109,8 @@ export const ConnectionList = memo(function ConnectionList({
             tile={isTile}
             actions={actions}
             onActivate={activateRow}
+            selected={selected.has(conn.id)}
+            onSelectClick={selectClick}
           />
         ))}
       </div>

@@ -5,7 +5,7 @@ import { useGitSyncStore } from "@/store/useGitSyncStore";
 vi.mock("@/lib/tauri", () => ({ invoke: vi.fn() }));
 const invokeMock = vi.mocked(invoke);
 
-const STATUS = { configured: true, has_local_changes: true, has_remote_changes: true, ahead: 0, behind: 1, changed_files: [] };
+const STATUS = { configured: true, has_local_changes: true, has_remote_changes: true, ahead: 0, behind: 1, changed_files: [], unexported_files: [] };
 const runResult = (at_risk: string[]) => ({
   steps: at_risk.length ? ["Fetched origin"] : ["Pulled 1 commit(s) from origin/main"],
   output: { stdout: at_risk.length ? "" : "committed", stderr: "" },
@@ -143,5 +143,42 @@ describe("useGitSyncStore busy flag", () => {
     finishExport();
     await exporting;
     expect(useGitSyncStore.getState().isLoading).toBe(false);
+  });
+
+  it("keeps only the latest answer when two requests cross", async () => {
+    let answerFirst!: (value: unknown) => void;
+    invokeMock.mockImplementationOnce(() => new Promise((resolve) => (answerFirst = resolve)));
+    invokeMock.mockImplementationOnce(async () => []);
+    invokeMock.mockImplementation(async (command: string) =>
+      command === "git_sync_changes" ? [{ list: "connections", name: "new", change: "added", fields: [] }] : [],
+    );
+    useGitSyncStore.setState({ status: { ...STATUS, configured: true } });
+    const first = useGitSyncStore.getState().fetchChanges();
+    await useGitSyncStore.getState().fetchChanges();
+    answerFirst([{ list: "connections", name: "old", change: "added", fields: [] }]);
+    await first;
+    expect(useGitSyncStore.getState().changedConnections).toEqual(new Set(["new"]));
+  });
+
+  it("fetches the changes and history only for a configured repository, and drops them on failure", async () => {
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === "git_sync_changes") return [{ list: "connections", name: "web", change: "changed", fields: [] }];
+      if (command === "git_sync_history") return [];
+      throw new Error(`unexpected ${command}`);
+    });
+    useGitSyncStore.setState({ status: { ...STATUS, configured: true }, error: null });
+    await useGitSyncStore.getState().fetchChanges();
+    expect(useGitSyncStore.getState().changedConnections).toEqual(new Set(["web"]));
+
+    invokeMock.mockRejectedValue(new Error("no repository"));
+    await useGitSyncStore.getState().fetchChanges();
+    expect(useGitSyncStore.getState().changes).toEqual([]);
+    expect(useGitSyncStore.getState().changesError).toBe("no repository");
+    expect(useGitSyncStore.getState().error).toBeNull();
+
+    invokeMock.mockClear();
+    useGitSyncStore.setState({ status: { ...STATUS, configured: false } });
+    await useGitSyncStore.getState().fetchChanges();
+    expect(invokeMock).not.toHaveBeenCalled();
   });
 });
