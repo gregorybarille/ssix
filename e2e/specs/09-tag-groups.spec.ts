@@ -261,7 +261,20 @@ describe("Tag-group view + bulk actions", () => {
         await openFoldFor("#tags");
         const tags = await browser.$("#tags");
         await tags.click();
-        await browser.keys([..."alpha09 beta09 "]);
+        // A word, then Space, each sent once the field shows the last: the chip
+        // of the first word must be there before the second is typed.
+        for (const word of ["alpha09", "beta09"]) {
+          await browser.keys([...word]);
+          await browser.waitUntil(async () => (await tags.getValue()) === word, {
+            timeout: 5_000,
+            timeoutMsg: `the tag field did not show ${word}`,
+          });
+          await browser.keys([" "]);
+          await browser.waitUntil(async () => (await tags.getValue()) === "", {
+            timeout: 5_000,
+            timeoutMsg: `Space did not add ${word}`,
+          });
+        }
       },
     });
     await navigateTo("connections");
