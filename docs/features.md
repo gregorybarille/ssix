@@ -160,7 +160,7 @@ changes, because the unsaved-changes baseline follows the fetched values.
 - closing a pane gives its room to the other panes of its split, and the keyboard stays in the pane you were typing in, or goes to the tab's last pane with a shell, once any question about it is answered
 - retry failed sessions
 - edit source connection from failure UI
-- a connection edited from a terminal or from Port forwards opens in Connections; Cancel goes back to that view (not to the terminals when the pane it closed was the last one), a save stays in Connections. Only the view comes back: Port forwards shows its rows folded
+- a connection edited from a terminal opens in Connections; Cancel goes back to the terminals (not when the pane it closed was the last one), a save stays in Connections. From Port forwards the form opens beside its list instead; a forward saved as another kind goes to Connections, where it is listed
 - GPU-accelerated rendering (xterm WebGL addon) when the WebView supports it, 10 000 lines of scrollback
 - right-click pastes into the terminal under the cursor only
 - keepalive, auto-reconnect in the same tab and session logs: see [Session resilience](session-resilience.md)
@@ -215,9 +215,12 @@ Saved commands with `{{variable}}` prompts, pasted into the active terminal and 
   expanded
 - stopping a forward drops its clients, and a forward whose session dies closes
   its port and says so
-- **+ Forward** in the view's header opens the connection form on a local
-  forward (its type can still be changed); Cancel comes back to Port forwards
+- **+ Forward**, in the view's header and in the empty list, opens the
+  connection form on a local forward (its type can still be changed)
 - each row's `⋯` (or a right-click) has Edit…, Clone… and Delete…
+- the connection form opens beside the list, in the panel column, as it does
+  in Connections: the forward being edited stays in view, and the form closes
+  back to Port forwards (`ConnectionFormPanel`, mounted by both views)
 
 See [Port Forwards](forwards.md) for details.
 
@@ -336,10 +339,13 @@ and so does a folder's (see [Folders](folders.md)).
 
 Deleting connections (one from its row, or several from a tag or the bar of
 selected connections) still asks first. Once confirmed they leave the lists at
-once, their port forwards stop (Undo does not start them again), and a toast at
-the bottom says **Deleted …** with **Undo** for 8 seconds; the time stops while
-the pointer or the keyboard is on it. Undo brings them back as they are saved:
-nothing was deleted yet. They are deleted for good, with the private credential
+once, their running port forwards stop, a connection form open on one of them
+closes (what was typed in it is not kept), and their terminals waiting to
+reconnect stop trying (Retry stays). A toast at the bottom says **Deleted …**
+with **Undo** for 8 seconds; the time stops while the pointer or the keyboard
+is on it, and `Mod+Z` does the same as Undo outside a text field, a terminal or a dialog. Undo brings
+them back as they are saved (nothing was deleted yet) and starts again the
+forwards the delete stopped. The toast's **×** deletes them at once. They are deleted for good, with the private credential
 only they used, when the time is up, when another delete starts, when the
 window closes, and before anything that must agree with the screen: saving or
 importing a connection, deleting a credential, a backup or its restore, an
@@ -418,7 +424,9 @@ once, and runs a command you do not want to keep.
   the small helper that lets Cancel stop it.
 - Select a script to see its body and the hosts it can run on: every
   direct and jump host connection (port forwards cannot run scripts).
-  Tick hosts, or **All hosts**, and **Run on N hosts**.
+  Tick hosts, or **All hosts**, and **Run on N hosts**. **Tick tag…** and
+  **Tick folder…** add the hosts of a tag, or of a folder and its subfolders,
+  to those ticked, so a group means the same thing here as in Connections.
 - **Run a script…** in a connection's menu (`⋯` or a right click in the
   Connections view) opens this view with that connection as the one host
   ticked. It stays ticked while you choose the script, until you leave the
@@ -644,8 +652,9 @@ Snippets. The bottom group is for what you use now and then: Credentials, Logs
 and Git Sync. Terminals is first, above both, and always in its place: greyed
 out (its name ends "none open") while no terminal is open, so opening the first
 one moves no other button. Settings is last, under both groups, and carries the
-update dot. An order saved before Snippets joined the top group keeps it where
-it was.
+update dot. An order saved while Snippets started the bottom group, with
+Snippets still first there and Scripts last of the top group, moves it beside
+Scripts once (schema 5); an order where it was moved is kept.
 
 To reorder the groups, press and hold a button until it is outlined, then drag
 it: within a group, or to the other one. A line shows where it will land, Escape
@@ -659,7 +668,9 @@ on the order as it is then; the banner goes once settings reload (a backup
 restore, for instance), and a later save of the other kind leaves it. A view added by a later
 version goes at the end of its group. Terminals and Settings do not move.
 
-**Settings › Appearance › Sidebar** has a switch per button to show or hide
+**Settings › Appearance › Sidebar** has **Show names under the icons**
+(`sidebar_labels`, off by default), which widens the sidebar a little and writes
+each button's name under it, and a switch per button to show or hide
 it. Connections, Terminals and Settings are always shown.
 A hidden view keeps its data and its place in the order: moves skip over it,
 and shown again it comes back after the button it followed. Hidden views are stored as `sidebar_hidden` in settings.
@@ -979,7 +990,8 @@ Wired surfaces today:
   script's row still picks the script to run.
 - **Sidebar buttons** — Move up, Move down, Hide (not on Connections), Reset order (see
   [Sidebar](#sidebar)).
-- **Terminal tabs** — Move to new window (in a detached window, Move back to
+- **Terminal tabs** — Duplicate tab (main window only: the tab's hosts again,
+  in a new tab; a split comes back tiled), Move to new window (in a detached window, Move back to
   the main window), Browse files, which opens the tab's server in the
   [Files view](sftp.md) (one item per server on a split; main window only), the
   broadcast items (see [Broadcast input](terminal-ux.md#broadcast-input)), Close
@@ -1060,8 +1072,10 @@ the app runs them from (`shortcutHelp` in `src/hooks/useGlobalShortcuts.ts`).
 | `Mod+1`…`Mod+9`| Switch to terminal tab N (the digit row, on any layout)   |
 | `Ctrl+Tab`, `Ctrl+Shift+Tab` (`Cmd+Shift+]`, `Cmd+Shift+[` on macOS) | Next and previous terminal tab, round the ends; works from inside a terminal |
 | `Mod+Shift+E`, `Mod+Shift+O` | Split right, split down: the Connect picker opens a connection beside or under the pane; works from inside a terminal |
+| `Mod+Shift+B` | New broadcast group: the Connect picker, to tick the hosts to open side by side and type into at once; works from inside a terminal |
 | `Mod+Shift+S`  | Paste a snippet into the active terminal ([Snippets](snippets.md)) |
 | `Mod+Shift+P`  | Save a screenshot of the window to the desktop           |
+| `Mod+Z`        | Undo a delete of connections while its toast offers Undo, outside a text field, a terminal or a dialog |
 | `Cmd+F` on macOS, `Ctrl+Shift+F` elsewhere | Find in the visible terminal: see [Terminal UX](terminal-ux.md#find) |
 | `Cmd+C` on macOS, `Ctrl+Shift+C` elsewhere | Copy the terminal's selection: see [Terminal UX](terminal-ux.md#copy-and-paste) |
 | `Cmd+V` on macOS, `Ctrl+Shift+V` elsewhere | Paste into the terminal. Plain `Ctrl+C` and `Ctrl+V` always go to the program |
@@ -1075,10 +1089,10 @@ picker without clicking out of the terminal first. On Linux and
 Windows, `Ctrl` combos are suppressed when focus is in an input,
 textarea, `contenteditable` element, or anywhere inside an `xterm`
 instance, because `Ctrl+K`, `Ctrl+W` and friends are readline bindings
-inside the shell. `Mod+Shift+S`, `Mod+Shift+P`, the split and next-tab shortcuts are the
+inside the shell. `Mod+Shift+S`, `Mod+Shift+P`, the split, broadcast-group and next-tab shortcuts are the
 exceptions and work everywhere: they are useful from inside a terminal, and
 neither the shell nor a text field has a use for them: xterm sends nothing for
-`Ctrl+Shift+E` or `Ctrl+Shift+O`, and the terminal lets `Ctrl+Tab` and
+`Ctrl+Shift+E`, `Ctrl+Shift+O` or `Ctrl+Shift+B`, and the terminal lets `Ctrl+Tab` and
 `Ctrl+Shift+Tab` through to the window rather than sending a Tab
 (`src/components/terminal/windowKeys.ts`). The split shortcuts do nothing with
 no tab open or a tab already full, as the menu's items are then greyed out. From

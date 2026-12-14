@@ -44,6 +44,7 @@ const defaults: AppSettings = {
   sidebar_bottom: [],
   update_check: true,
   sidebar_hidden: [],
+  sidebar_labels: false,
   files_show_hidden: true,
   files_show_hidden_remote: true,
   files_sort: "name",

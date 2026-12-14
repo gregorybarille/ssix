@@ -233,6 +233,17 @@ export function AppearanceSection({ form, applySettings }: SettingsSectionProps)
           helpId="settings-sidebar-desc"
           help="Hold a sidebar button, then drag it to move it. Right-click a button to move it, hide it or reset the order. Connections, Terminals and Settings are always shown."
         />
+        <div className="flex items-center justify-between gap-4">
+          <Label htmlFor="sidebar-labels" className="cursor-pointer">
+            Show names under the icons
+          </Label>
+          <Switch
+            id="sidebar-labels"
+            checked={form.sidebar_labels}
+            onCheckedChange={(on) => applySettings({ sidebar_labels: on })}
+            data-testid="sidebar-labels"
+          />
+        </div>
         {HIDEABLE_VIEWS.map((view) => {
           const id = `sidebar-show-${view.id}`;
           return (

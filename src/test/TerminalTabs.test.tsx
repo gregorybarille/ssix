@@ -9,6 +9,7 @@ import {
 import { MAX_PANES } from "@/lib/paneLayout";
 import * as windowMove from "@/lib/windowMove";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
+import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { shellMarks, type ShellMarks } from "@/lib/shellMarks";
 import { Connection } from "@/types";
 
@@ -777,5 +778,54 @@ describe("TerminalTabs", () => {
         screen.getByRole("tab", { name: "Terminal bravo" }),
       ).toBeInTheDocument();
     });
+  });
+});
+
+describe("Duplicate tab", () => {
+  const other: Connection = { ...mockConn, id: "conn-2", name: "db" };
+  const tabs: TerminalTab[] = [
+    tab("one", [{ sessionId: "s1", connectionName: "prod-server", connection: mockConn }]),
+    tab("two", [
+      { sessionId: "s2", connectionName: "prod-server", connection: mockConn },
+      { sessionId: "s3", connectionName: "db", connection: other },
+    ]),
+  ];
+
+  it("opens a tab's hosts again: one in a new tab, several side by side", async () => {
+    const connect = vi.fn().mockResolvedValue(undefined);
+    const connectSplit = vi.fn().mockReturnValue("t9");
+    const original = useTerminalsStore.getState();
+    useTerminalsStore.setState({ connect, connectSplit });
+    useConnectionsStore.setState({ connections: [mockConn, other] });
+    render(<TerminalTabs {...defaultProps} tabs={tabs} activeTabId="one" />);
+    fireEvent.contextMenu(screen.getAllByRole("tab")[0]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Duplicate tab" }));
+    await waitFor(() => expect(connect).toHaveBeenCalledWith(mockConn, { mode: "tab" }));
+    fireEvent.contextMenu(screen.getAllByRole("tab")[1]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Duplicate tab" }));
+    await waitFor(() => expect(connectSplit).toHaveBeenCalledWith([mockConn, other]));
+    useTerminalsStore.setState({ connect: original.connect, connectSplit: original.connectSplit });
+    useConnectionsStore.setState({ connections: [] });
+  });
+
+  it("leaves out a host deleted since", async () => {
+    const connect = vi.fn().mockResolvedValue(undefined);
+    const connectSplit = vi.fn().mockReturnValue("t9");
+    const original = useTerminalsStore.getState();
+    useTerminalsStore.setState({ connect, connectSplit });
+    useConnectionsStore.setState({ connections: [other] });
+    render(<TerminalTabs {...defaultProps} tabs={tabs} activeTabId="two" />);
+    fireEvent.contextMenu(screen.getAllByRole("tab")[1]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Duplicate tab" }));
+    await waitFor(() => expect(connect).toHaveBeenCalledWith(other, { mode: "tab" }));
+    expect(connectSplit).not.toHaveBeenCalled();
+    useTerminalsStore.setState({ connect: original.connect, connectSplit: original.connectSplit });
+    useConnectionsStore.setState({ connections: [] });
+  });
+
+  it("is not offered where no connection can be opened, a detached window", () => {
+    render(<TerminalTabs {...defaultProps} onNewTab={undefined} tabs={tabs} activeTabId="one" />);
+    fireEvent.contextMenu(screen.getAllByRole("tab")[0]);
+    expect(screen.queryByRole("menuitem", { name: "Duplicate tab" })).toBeNull();
   });
 });
