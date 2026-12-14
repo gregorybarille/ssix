@@ -660,7 +660,8 @@ describe("Remote and dynamic forwards", () => {
     await navigateTo("forwards");
     await click(sel.addForwardButton);
     await (await browser.$(sel.connectionFormCancel)).waitForDisplayed({ timeout: 10_000 });
-    expect(await (await browser.$(sel.connectionFormType)).getText()).toContain("Local forward");
+    // A local forward's form: it asks for the local port.
+    await (await browser.$(sel.connectionFormLocalPort)).waitForExist({ timeout: 10_000 });
     await clickDialogFooterButton(sel.connectionFormCancel);
     await browser.waitUntil(
       async () => (await (await browser.$(sel.navForwards)).getAttribute("aria-current")) === "page",
