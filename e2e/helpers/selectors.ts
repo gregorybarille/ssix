@@ -234,6 +234,8 @@ export const sel = {
   masterPasswordConfirmError: '[data-testid="master-password-confirm-error"]',
   secretsUnlockDialog: '[data-testid="secrets-unlock-dialog"]',
   settingsGitSyncRepoPath: '[data-testid="settings-git-sync-repo-path"]',
+  settingsGitSyncCheck: '[data-testid="settings-git-sync-check"]',
+  settingsGitSyncCreateRepo: '[data-testid="settings-git-sync-create-repo"]',
   settingsSavedStatus: '[data-testid="settings-saved-status"]',
 
   // The name in the title bar.

@@ -1,6 +1,16 @@
 import { create } from "zustand";
 import { invoke } from "@/lib/tauri";
-import { GitSyncActionResult, GitSyncCommitInput, GitSyncDiff, GitSyncRunInput, GitSyncRunResult, GitSyncSnapshot, GitSyncStatus } from "@/types";
+import {
+  GitSyncActionResult,
+  GitSyncCommitInput,
+  GitSyncDiff,
+  GitSyncRepoCheck,
+  GitSyncRepoInput,
+  GitSyncRunInput,
+  GitSyncRunResult,
+  GitSyncSnapshot,
+  GitSyncStatus,
+} from "@/types";
 import { runAsync, runAsyncRethrow } from "@/lib/asyncAction";
 
 interface GitSyncState {
@@ -21,6 +31,28 @@ interface GitSyncState {
   runSync: (agreed?: string[]) => Promise<void>;
   confirmAtRisk: () => Promise<void>;
   declineAtRisk: () => void;
+}
+
+/** What is missing of the repository, remote and branch typed in Settings. Reads only. */
+export function checkGitSyncRepo(input: GitSyncRepoInput): Promise<GitSyncRepoCheck> {
+  return invoke<GitSyncRepoCheck>("git_sync_check_repo", { input });
+}
+
+/**
+ * Create the folder if missing and `git init` it, or push HEAD as the branch the
+ * remote lacks; answers with the check after. The status is asked again, as the
+ * repository it reads may have just come to be.
+ */
+export async function createGitSyncRepoPart(
+  part: "repo" | "branch",
+  input: GitSyncRepoInput,
+): Promise<GitSyncRepoCheck> {
+  const check = await invoke<GitSyncRepoCheck>(
+    part === "repo" ? "git_sync_create_repo" : "git_sync_create_branch",
+    { input },
+  );
+  void useGitSyncStore.getState().fetchStatus();
+  return check;
 }
 
 const DEFAULT_STATUS: GitSyncStatus = {
