@@ -9,7 +9,7 @@ use crate::commands::blocking;
 use crate::commands::connections::{
     apply_update, check_connection, insert_new_connection, ConnectionFields,
 };
-use crate::models::{AppData, Connection, ConnectionKind};
+use crate::models::{AppData, Connection, ConnectionKind, TagColor, OPEN_COLORS, TAG_COLORS_MAX};
 use crate::storage::{atomic_write, load_data, with_data_mut};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -59,12 +59,71 @@ fn export_text(data: &AppData, input: &ExportInput) -> Result<String, String> {
             .ok_or_else(|| "A connection to export no longer exists".to_string())?;
         connections.push(exported(conn, input)?);
     }
-    let file = serde_json::json!({
+    let mut file = serde_json::json!({
         "format": FORMAT,
         "version": VERSION,
         "connections": connections,
     });
+    // With the tags, the colours of those the exported connections carry.
+    if input.tags {
+        let used: std::collections::HashSet<String> = data
+            .connections
+            .iter()
+            .filter(|c| input.ids.contains(&c.id))
+            .flat_map(|c| c.tags.iter().map(|tag| tag.to_lowercase()))
+            .collect();
+        let colors: Vec<&TagColor> = data
+            .settings
+            .tag_colors
+            .iter()
+            .filter(|entry| used.contains(&entry.tag.to_lowercase()))
+            .collect();
+        if !colors.is_empty() {
+            file["tag_colors"] = serde_json::to_value(colors).map_err(|e| e.to_string())?;
+        }
+    }
     serde_json::to_string_pretty(&file).map_err(|e| e.to_string())
+}
+
+/// The tag colours of an export, those SSIX could have written: others are
+/// left out rather than refusing the file (older exports have none).
+fn file_tag_colors(text: &str) -> Vec<TagColor> {
+    let Ok(file) = serde_json::from_str::<Value>(text) else {
+        return Vec::new();
+    };
+    let Some(entries) = file.get("tag_colors").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    entries
+        .iter()
+        .take(TAG_COLORS_MAX)
+        .filter_map(|entry| serde_json::from_value::<TagColor>(entry.clone()).ok())
+        .filter(|entry| {
+            !entry.tag.trim().is_empty()
+                && entry.tag.trim() == entry.tag
+                && OPEN_COLORS.contains(&entry.color.as_str())
+        })
+        .collect()
+}
+
+/// Gives the imported tags the colours the export has for them, unless a tag
+/// already has a colour here: this computer's choice wins. Returns how many.
+fn import_tag_colors(data: &mut AppData, colors: Vec<TagColor>, imported_tags: &[String]) -> usize {
+    let mut added = 0;
+    for entry in colors {
+        let key = entry.tag.to_lowercase();
+        let used = imported_tags.iter().any(|tag| tag.to_lowercase() == key);
+        let known = data
+            .settings
+            .tag_colors
+            .iter()
+            .any(|have| have.tag.to_lowercase() == key);
+        if used && !known && data.settings.tag_colors.len() < TAG_COLORS_MAX {
+            data.settings.tag_colors.push(entry);
+            added += 1;
+        }
+    }
+    added
 }
 
 /// One connection as exported: its fields, less what belongs to this machine.
@@ -401,6 +460,8 @@ pub struct ConnectionsImportResult {
     pub added: usize,
     pub replaced: usize,
     pub skipped: Vec<ImportedSkip>,
+    /// Tag colours taken from the export, for tags with none here.
+    pub tag_colors: usize,
 }
 
 /// Imports the connections as chosen, in one save. One that cannot be saved
@@ -448,6 +509,8 @@ fn apply(
     }
     let mut result = ConnectionsImportResult::default();
     let mut orphaned = Vec::new();
+    // The tags of the connections imported, for their colours.
+    let mut imported_tags: Vec<String> = Vec::new();
     // Two rows of the file must not both write over one connection.
     let mut replaced_ids: Vec<String> = Vec::new();
     for choice in &input.choices {
@@ -490,6 +553,7 @@ fn apply(
                 set_credentials(&mut f, credential.as_deref(), None);
                 match check_connection(data, &mut f, None) {
                     Ok(()) => {
+                        imported_tags.extend(f.tags.iter().cloned());
                         insert_new_connection(data, f);
                         result.added += 1;
                     }
@@ -520,6 +584,7 @@ fn apply(
                 if found.by == "address" {
                     f.name = found.name.clone();
                 }
+                let tags = f.tags.clone();
                 let update = crate::commands::connections::UpdateConnectionInput {
                     id: found.id.clone(),
                     fields: f,
@@ -527,12 +592,16 @@ fn apply(
                 match apply_update(data, update) {
                     Ok((_, freed)) => {
                         orphaned.extend(freed);
+                        imported_tags.extend(tags);
                         result.replaced += 1;
                     }
                     Err(e) => skip(&mut result, e),
                 }
             }
         }
+    }
+    if input.tags {
+        result.tag_colors = import_tag_colors(data, file_tag_colors(&input.text), &imported_tags);
     }
     Ok((result, orphaned))
 }
@@ -781,6 +850,78 @@ mod tests {
             result.skipped[0].reason.contains("credential is required"),
             "{result:?}"
         );
+    }
+
+    fn tag_color(tag: &str, color: &str) -> TagColor {
+        TagColor {
+            tag: tag.into(),
+            color: color.into(),
+        }
+    }
+
+    #[test]
+    fn tag_colors_go_with_the_tags_and_never_replace_one_here() {
+        let mut source = data();
+        source.connections[0].tags = vec!["Prod".into(), "eu".into()];
+        source.settings.tag_colors = vec![
+            tag_color("prod", "red"),
+            tag_color("eu", "teal"),
+            // No exported connection carries it.
+            tag_color("lab", "lime"),
+        ];
+        let text = all(&source, true, true);
+        let file: Value = serde_json::from_str(&text).unwrap();
+        let tags: Vec<&str> = file["tag_colors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|entry| entry["tag"].as_str().unwrap())
+            .collect();
+        assert_eq!(tags, ["prod", "eu"]);
+        // Without the tags, no colour either.
+        assert!(
+            serde_json::from_str::<Value>(&all(&source, false, true)).unwrap()["tag_colors"]
+                .is_null()
+        );
+
+        let mut here = AppData {
+            settings: crate::models::AppSettings {
+                tag_colors: vec![tag_color("EU", "blue")],
+                ..Default::default()
+            },
+            ..AppData::default()
+        };
+        let result = apply(&mut here, &choose(&text, &[(0, ImportAction::Add)], None))
+            .unwrap()
+            .0;
+        assert_eq!(result.tag_colors, 1);
+        assert_eq!(
+            here.settings.tag_colors,
+            vec![tag_color("EU", "blue"), tag_color("prod", "red")]
+        );
+        assert!(here.settings.check_tag_colors().is_ok());
+
+        // Not wanted, or for a connection skipped: none taken.
+        let mut none = AppData::default();
+        let mut input = choose(&text, &[(0, ImportAction::Add)], None);
+        input.tags = false;
+        apply(&mut none, &input).unwrap();
+        let mut skipped = AppData::default();
+        apply(
+            &mut skipped,
+            &choose(&text, &[(0, ImportAction::Skip)], None),
+        )
+        .unwrap();
+        assert!(none.settings.tag_colors.is_empty() && skipped.settings.tag_colors.is_empty());
+    }
+
+    #[test]
+    fn a_tag_colour_ssix_could_not_have_written_is_left_out() {
+        let text = r#"{"format":"ssix-connections","version":1,"connections":[],
+            "tag_colors":[{"tag":"a","color":"chartreuse"},{"tag":" b","color":"red"},
+            {"tag":"c"},"d",{"tag":"e","color":"red"}]}"#;
+        assert_eq!(file_tag_colors(text), vec![tag_color("e", "red")]);
+        assert!(file_tag_colors("{}").is_empty());
     }
 
     #[test]

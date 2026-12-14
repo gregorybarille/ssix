@@ -1,5 +1,6 @@
 import { invoke } from "@/lib/tauri";
 import { useConnectionsStore } from "./useConnectionsStore";
+import { useSettingsStore } from "./useSettingsStore";
 import type {
   ConnectionsExportInput,
   ConnectionsImportInput,
@@ -26,6 +27,8 @@ export function previewConnectionsImport(text: string): Promise<ConnectionsImpor
 export async function applyConnectionsImport(input: ConnectionsImportInput): Promise<ConnectionsImportResult> {
   const result = await invoke<ConnectionsImportResult>("import_connections_apply", { input });
   await useConnectionsStore.getState().fetchConnections();
+  // Tag colours live in the settings.
+  if (result.tag_colors > 0) await useSettingsStore.getState().fetchSettings();
   return result;
 }
 

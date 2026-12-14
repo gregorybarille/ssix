@@ -2,9 +2,23 @@ import React from "react";
 import type { Connection } from "@/types";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
-import { ArrowUpDown, Play, Tags as TagsIcon } from "lucide-react";
+import {
+  ArrowUpDown,
+  Clipboard,
+  Palette,
+  Pencil,
+  Ellipsis,
+  FileCode,
+  Play,
+  Radio,
+  SquareTerminal,
+  Tags as TagsIcon,
+  Trash2,
+} from "lucide-react";
+import { ContextMenu, isContextMenuKey, useContextMenu, type ContextMenuItem } from "./ContextMenu";
 import { cn } from "@/lib/utils";
-import { getColorHex } from "@/lib/colors";
+import { connectionColorName, getColorHex, tagColorName } from "@/lib/colors";
+import { useTagColors } from "@/hooks/useTagColors";
 import { useRovingFocus } from "@/hooks/useRovingFocus";
 import { EmptyState } from "./ui/EmptyState";
 import {
@@ -12,6 +26,7 @@ import {
   groupConnectionsByTag,
   UNTAGGED_KEY,
   type TagGroup,
+  type TagMenuAction,
 } from "@/lib/tags";
 import { isBulkActionable } from "@/lib/bulk-actions";
 
@@ -27,6 +42,40 @@ interface TagGroupGridProps {
   onConnectAll: (group: TagGroup) => void;
   /** Open the bulk-SCP dialog for every actionable connection. */
   onScpAll: (group: TagGroup) => void;
+  /** An item of a tile's menu (right-click, Shift+F10 or its ⋯ button); no menu without it. */
+  onAction?: (action: TagMenuAction, group: TagGroup) => void;
+}
+
+/** What a tile's menu offers, as a connection's menu does, for all of its hosts. */
+function tagMenuItems(
+  group: TagGroup,
+  onAction: (action: TagMenuAction, group: TagGroup) => void,
+): ContextMenuItem[] {
+  const shells = group.connections.some(isBulkActionable);
+  const item = (action: TagMenuAction, label: string, icon: React.ReactNode, disabled = !shells) => ({
+    label,
+    icon,
+    disabled,
+    onClick: () => onAction(action, group),
+    testId: `tag-menu-${action}`,
+  });
+  const icon = "h-3.5 w-3.5";
+  return [
+    item("connect", "Connect…", <Play className={icon} />),
+    item("broadcast", "Open as a broadcast group…", <Radio className={icon} />),
+    item("scp", "Transfer files…", <ArrowUpDown className={icon} />),
+    item("command", "Run a command…", <SquareTerminal className={icon} />),
+    item("script", "Run a script…", <FileCode className={icon} />),
+    { separator: true },
+    item("copy-ssh", "Copy SSH commands", <Clipboard className={icon} />),
+    item("edit", "Edit connections…", <Pencil className={icon} />, false),
+    item("color", "Color…", <Palette className={icon} />, group.key === UNTAGGED_KEY),
+    { separator: true },
+    {
+      ...item("delete", "Delete connections…", <Trash2 className={icon} />, false),
+      destructive: true,
+    },
+  ];
 }
 
 /**
@@ -67,7 +116,11 @@ export function TagGroupGrid({
   query = "",
   onConnectAll,
   onScpAll,
+  onAction,
 }: TagGroupGridProps) {
+  const ctx = useContextMenu();
+  const [menuGroup, setMenuGroup] = React.useState<TagGroup | null>(null);
+  const tagColors = useTagColors();
   const groups = React.useMemo(
     () => filterTagGroups(groupConnectionsByTag(connections), query),
     [connections, query],
@@ -124,16 +177,36 @@ export function TagGroupGrid({
         const colors = Array.from(
           new Set(
             group.connections
-              .map((c) => getColorHex(c.color))
+              .map((c) => getColorHex(connectionColorName(c, tagColors)))
               .filter((c): c is string => Boolean(c)),
           ),
         ).slice(0, 6);
         const isUntagged = group.key === UNTAGGED_KEY;
         const tagId = isUntagged ? "untagged" : slugifyTagId(group.label);
+        const ownColor = isUntagged ? undefined : getColorHex(tagColorName(group.label, tagColors));
         return (
           <div
             key={group.key}
             {...itemProps}
+            onContextMenu={
+              onAction
+                ? (e) => {
+                    setMenuGroup(group);
+                    ctx.open(e);
+                  }
+                : undefined
+            }
+            onKeyDown={
+              onAction
+                ? (e) => {
+                    if (!isContextMenuKey(e)) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setMenuGroup(group);
+                    ctx.openAt(e.currentTarget);
+                  }
+                : undefined
+            }
             role="listitem"
             data-testid={`tag-group-${tagId}`}
             data-tag={isUntagged ? "" : group.label}
@@ -143,6 +216,9 @@ export function TagGroupGrid({
               "focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
               isUntagged && "border-dashed",
             )}
+            // The tag's own colour, as a connection row shows its colour.
+            style={ownColor ? { borderLeft: `3px solid ${ownColor}` } : undefined}
+            data-color={ownColor ? tagColorName(group.label, tagColors) : undefined}
           >
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
@@ -213,10 +289,36 @@ export function TagGroupGrid({
               >
                 <ArrowUpDown className="h-3.5 w-3.5" aria-hidden="true" />
               </Button>
+              {onAction && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-7 w-7"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setMenuGroup(group);
+                    ctx.openAt(e.currentTarget);
+                  }}
+                  aria-label={`More actions for tag ${group.label}`}
+                  title="More actions"
+                  aria-haspopup="menu"
+                  data-testid={`tag-more-${tagId}`}
+                >
+                  <Ellipsis className="h-3.5 w-3.5" aria-hidden="true" />
+                </Button>
+              )}
             </div>
           </div>
         );
       })}
+      {ctx.state && menuGroup && onAction && (
+        <ContextMenu
+          position={ctx.state}
+          items={tagMenuItems(menuGroup, onAction)}
+          onClose={ctx.close}
+          ariaLabel={`Actions for tag ${menuGroup.label}`}
+        />
+      )}
     </div>
   );
 }

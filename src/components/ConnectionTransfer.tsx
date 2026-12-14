@@ -255,6 +255,9 @@ const NO_CREDENTIAL = "__ask__";
 function resultMessage(result: ConnectionsImportResult): string {
   const parts = [`${result.added} imported`, `${result.replaced} replaced`];
   if (result.skipped.length > 0) parts.push(`${result.skipped.length} not imported`);
+  if (result.tag_colors > 0) {
+    parts.push(`${result.tag_colors} tag colour${result.tag_colors === 1 ? "" : "s"} added`);
+  }
   return `${parts.join(", ")}.`;
 }
 

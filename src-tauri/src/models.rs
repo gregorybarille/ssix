@@ -496,7 +496,31 @@ pub struct AppSettings {
     /// `src/components/terminal/keywordHighlight.ts`).
     #[serde(default = "default_true")]
     pub highlight_timestamps: bool,
+    /// A colour per tag. A connection with no colour of its own takes the
+    /// colour of its first tag that has one. Tags compare ignoring case.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tag_colors: Vec<TagColor>,
 }
+
+/// The colour a tag gives its connections, those with no colour of their own.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+pub struct TagColor {
+    /// The tag as first coloured; another spelling of it is the same tag.
+    pub tag: String,
+    /// An Open Color name, as a connection's `color`.
+    pub color: String,
+}
+
+/// More tag colours than anyone sets by hand: a list past it was not made by the app.
+pub const TAG_COLORS_MAX: usize = 1000;
+
+/// The colours a tag can have, as `OPEN_COLORS` in `src/types/index.ts`.
+pub const OPEN_COLORS: [&str; 12] = [
+    "blue", "green", "red", "yellow", "grape", "cyan", "pink", "orange", "teal", "violet",
+    "indigo", "lime",
+];
 
 /// A word or phrase coloured wherever it appears in terminal output, whole
 /// words only and ignoring case (`docs/terminal-ux.md`).
@@ -658,7 +682,24 @@ impl AppSettings {
             self.session_log_dir = None;
         }
         any |= self.keep_valid_highlight_rules();
+        any |= self.keep_valid_tag_colors();
         any
+    }
+
+    /// One colour per tag (ignoring case), the first kept; a blank tag or a
+    /// colour not in `OPEN_COLORS`, as the app never sends, is dropped.
+    fn keep_valid_tag_colors(&mut self) -> bool {
+        let before = self.tag_colors.len();
+        let mut seen = std::collections::HashSet::new();
+        self.tag_colors.retain(|entry| {
+            let tag = entry.tag.trim();
+            !tag.is_empty()
+                && tag == entry.tag
+                && OPEN_COLORS.contains(&entry.color.as_str())
+                && seen.insert(tag.to_lowercase())
+        });
+        self.tag_colors.truncate(TAG_COLORS_MAX);
+        self.tag_colors.len() != before
     }
 
     /// Refuse a sidebar order that cannot have come from the sidebar. Which ids
@@ -692,6 +733,30 @@ impl AppSettings {
         self.sidebar_bottom.clear();
         self.sidebar_hidden.clear();
         true
+    }
+
+    /// Refuse tag colours the settings could not have made: blank, a colour
+    /// not in `OPEN_COLORS`, twice the same tag (ignoring case), or more than
+    /// `TAG_COLORS_MAX`.
+    pub fn check_tag_colors(&self) -> Result<(), String> {
+        if self.tag_colors.len() > TAG_COLORS_MAX {
+            return Err(format!("At most {TAG_COLORS_MAX} tag colours"));
+        }
+        let mut seen = std::collections::HashSet::new();
+        for entry in &self.tag_colors {
+            if entry.tag.trim().is_empty() || entry.tag.trim() != entry.tag {
+                return Err(
+                    "A coloured tag must not be empty or start or end with a space".to_string(),
+                );
+            }
+            if !OPEN_COLORS.contains(&entry.color.as_str()) {
+                return Err(format!("Tag {:?} has no colour SSIX knows", entry.tag));
+            }
+            if !seen.insert(entry.tag.to_lowercase()) {
+                return Err(format!("Tag {:?} is coloured twice", entry.tag));
+            }
+        }
+        Ok(())
     }
 
     /// Refuse a rule the settings form cannot make (the same rules as
@@ -778,6 +843,7 @@ impl Default for AppSettings {
             files_show_size: true,
             highlight_rules: default_highlight_rules(),
             highlight_timestamps: true,
+            tag_colors: Vec::new(),
         }
     }
 }
@@ -1964,5 +2030,31 @@ mod tests {
             serde_json::from_str(r#"{"id":"s2","name":"ls","command":"ls -la"}"#).unwrap();
         assert!(bare.tags.is_empty());
         assert!(!serde_json::to_string(&bare).unwrap().contains("tags"));
+    }
+
+    #[test]
+    fn tag_colors_keep_one_colour_per_tag_and_drop_blanks() {
+        let mut settings = AppSettings::default();
+        let entry = |tag: &str, color: &str| TagColor {
+            tag: tag.into(),
+            color: color.into(),
+        };
+        settings.tag_colors = vec![
+            entry("prod", "red"),
+            entry("PROD", "blue"),
+            entry(" ", "green"),
+            entry("db", ""),
+            entry("api", "purple"),
+            entry(" web", "teal"),
+            entry("web", "teal"),
+        ];
+        settings.reset_unknown_choices();
+        assert_eq!(
+            settings.tag_colors,
+            vec![entry("prod", "red"), entry("web", "teal")]
+        );
+        // Not written at all while empty, read back as empty when absent.
+        let json = serde_json::to_string(&AppSettings::default()).unwrap();
+        assert!(!json.contains("tag_colors"), "{json}");
     }
 }

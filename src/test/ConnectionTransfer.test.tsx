@@ -5,6 +5,7 @@ import { ExportConnectionsDialog, ImportConnectionsDialog } from "@/components/C
 import { invoke } from "@/lib/tauri";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { useCredentialsStore } from "@/store/useCredentialsStore";
+import { useSettingsStore } from "@/store/useSettingsStore";
 import type { Connection, ConnectionsImportPreview } from "@/types";
 import { chooseSelectValue } from "./radixSelect";
 
@@ -55,7 +56,7 @@ describe("Import connections", () => {
   beforeEach(() => {
     invokeMock.mockImplementation(async (command: string) => {
       if (command === "import_connections_preview") return preview;
-      if (command === "import_connections_apply") return { added: 2, replaced: 0, skipped: [] };
+      if (command === "import_connections_apply") return { added: 2, replaced: 0, skipped: [], tag_colors: 0 };
       if (command === "get_connections") return [];
       return undefined;
     });
@@ -98,6 +99,24 @@ describe("Import connections", () => {
       },
     });
     expect(await screen.findByTestId("import-connections-result")).toHaveTextContent("2 imported, 0 replaced.");
+  });
+
+  it("says how many tag colours came with the import, and reloads the settings that hold them", async () => {
+    const user = userEvent.setup();
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === "import_connections_preview") return preview;
+      if (command === "import_connections_apply") return { added: 1, replaced: 0, skipped: [], tag_colors: 2 };
+      if (command === "get_connections") return [];
+      if (command === "get_settings") return useSettingsStore.getState().settings;
+      return undefined;
+    });
+    await read();
+    chooseSelectValue(screen.getByTestId("import-connections-action-2"), "skip");
+    await user.click(screen.getByTestId("import-connections-confirm"));
+    expect(await screen.findByTestId("import-connections-result")).toHaveTextContent(
+      "1 imported, 0 replaced, 2 tag colours added.",
+    );
+    await waitFor(() => expect(calls("get_settings")).toHaveLength(1));
   });
 
   it("offers Replace only where something here matches", async () => {

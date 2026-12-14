@@ -46,9 +46,11 @@ import type { ScriptResult as GenScriptResult } from "@/types/generated/ScriptRe
 import type { SecretsStatus as GenSecretsStatus } from "@/types/generated/SecretsStatus";
 import type { RestoreDiff as GenRestoreDiff } from "@/types/generated/RestoreDiff";
 import type { Snippet as GenSnippet } from "@/types/generated/Snippet";
+import type { TagColor as GenTagColor } from "@/types/generated/TagColor";
 import type {
   AgentKey as HandAgentKey,
   AppSettings as HandAppSettings,
+  TagColor as HandTagColor,
   Connection as HandConnection,
   Credential as HandCredential,
   CredentialSecrets as HandCredentialSecrets,
@@ -161,6 +163,7 @@ const genSettings: GenAppSettings = {
   files_show_size: true,
   highlight_rules: [],
   highlight_timestamps: true,
+  tag_colors: [{ tag: "prod", color: "red" }],
   session_log_dir: null,
 };
 
@@ -283,6 +286,7 @@ const handSettings: HandAppSettings = {
   files_show_size: true,
   highlight_rules: [],
   highlight_timestamps: true,
+  tag_colors: [{ tag: "prod", color: "red" }],
 };
 
 const handScript: HandScript = { id: "id", name: "n", body: "b", platform: "posix", interpreter: "sh -s" };
@@ -384,6 +388,12 @@ describe("Phase 6a — ts-rs parity (Rust models <-> TS index.ts)", () => {
     const handFields = fieldSet(handCredentialSecrets);
     const missing = [...genFields].filter((f) => !handFields.has(f));
     expect(missing, `Hand-written CredentialSecrets is missing: ${missing.join(", ")}`).toEqual([]);
+  });
+
+  it("TagColor: generated and hand-written fields match", () => {
+    const gen: GenTagColor = { tag: "prod", color: "red" };
+    const hand: HandTagColor = { tag: "prod", color: "red" };
+    expect([...fieldSet(hand)]).toEqual([...fieldSet(gen)]);
   });
 
   it("AgentKey: generated and hand-written fields match", () => {

@@ -10,16 +10,72 @@ every commit since the release before it.
 
 - **Export and import connections as JSON.** The Import menu of the
   Connections view exports the connections ticked, with or without their tags
-  and folders, to the clipboard or a file, and imports such an export: each
+  (and those tags' colours) and folders, to the clipboard or a file, and
+  imports such an export: each
   connection shows what it matches here, by name or address, and can be
   imported, kept as a copy, written over the match, or skipped. No credential
   or secret is in the export; an import picks the credential to use, or leaves
-  direct connections to ask for their login.
+  direct connections to ask for their login. A tag colour imported never
+  replaces one set here.
 - **A connection without a credential.** In a direct connection's form,
   **Ask when connecting** saves no credential: each time a terminal opens it,
   the pane asks for a user name and password, used for that login and its
   reconnects and never stored. Transfers, the Files view and scripts still need
   a saved credential.
+- **Edit or delete several connections at once.** Ctrl/Cmd-click and
+  Shift-click pick connections in the list; a bar above it connects, edits or
+  deletes them. Edit changes only the fields ticked (credential, port, tags to
+  add or remove, folder, color, login command, remote folder), on all of them in
+  one save. A tag's menu offers Edit connections… for its hosts.
+- **Tag colors.** Give a tag a color from its menu in the Tag groups layout. A
+  connection with no color of its own takes the color of its first tag that
+  has one, on its row, in the connect picker and on its terminal tabs.
+- **Tag groups: a menu on each tag**, by right-click, Shift+F10 or its ⋯
+  button, with a connection's actions done for all the tag's hosts:
+  connect, open as a broadcast group, transfer files, run a command or a
+  script, copy the SSH commands, and delete.
+- **Tag groups: pick the hosts.** Connecting to a tag, or any other action on
+  its hosts, now lists them with a tick each in the confirmation, so some can
+  be left out.
+- **Git Sync settings check the repository.** Once a repository path, remote
+  and branch are saved, Settings says what is missing: a folder that does not
+  exist or is not a git repository, a remote name the repository does not
+  have, a branch the remote does not have yet. Where it can, it offers to
+  create it: the folder and `git init`, or the branch on the remote.
+- **Settings: Revert changes.** A button beside the title puts back every
+  setting you changed since Settings opened, and leaves alone what changed
+  elsewhere meanwhile.
+
+### Changed
+
+- **Git Sync view: changes item by item, and the history.** It lists what
+  changed since the last commit by connection, credential, script, snippet and
+  setting, with each field before and after, beside the latest commits of the
+  snapshot. The commit message box sits under the changes. Connections changed
+  since the last commit get a dot in the list. The files and the exact diff
+  stay below.
+- **Settings: you can see that a change is saved.** "Saving…" and then
+  "Settings saved" now show beside the title and stay until the next edit,
+  instead of a message at the bottom of the panel that went away after two
+  seconds.
+- **Space adds a tag**, as Enter and comma do, in every tag field (connections
+  and snippets), so `web prod eu` typed in one go gives three tags. Pasted text
+  is split on spaces and commas the same way. Tags saved earlier with a space in
+  them are kept as they are.
+
+### Fixed
+
+- **Git Sync: a change made since the last export shows at once.** Adding or
+  editing a connection, credential, script or snippet used to show "no changes"
+  until **Export** or **Refresh diff** wrote the snapshot again. The status now
+  compares your config with the snapshot on disk, without writing it, and lists
+  the files the next Sync or Export will change.
+- **Linux: text selected in a field now shows as selected.** In some virtual
+  machines (seen on CachyOS) and with some GPU drivers, the window was not
+  redrawn when dragging over text or using Shift+arrows, so the selection
+  stayed invisible. SSIX now starts WebKitGTK with
+  `WEBKIT_DISABLE_DMABUF_RENDERER=1`, unless you set that variable yourself
+  (`=0` keeps the previous renderer).
 
 ## [2.1.0] - 2026-12-13
 

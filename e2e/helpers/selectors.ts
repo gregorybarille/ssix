@@ -195,6 +195,11 @@ export const sel = {
   gitSyncRunButton: '[data-testid="git-sync-run"]',
   gitSyncRefreshDiff: '[data-testid="git-sync-refresh-diff"]',
   gitSyncHandEdits: '[data-testid="git-sync-hand-edits"]',
+  gitSyncUnexported: '[data-testid="git-sync-unexported"]',
+  gitSyncChange: (name: string) => `[data-testid="git-sync-change"][data-name="${name}"]`,
+  gitSyncCommitMessage: '[data-testid="git-sync-commit-message"]',
+  gitSyncHistoryCommit: '[data-testid="git-sync-commit"]',
+  connectionChangedSinceSync: '[data-testid="connection-changed-since-sync"]',
   gitSyncStatus: '[data-testid="git-sync-status"]',
   gitSyncDiscard: '[data-testid="git-sync-discard"]',
   gitSyncDiscardConfirm: '[data-testid="git-sync-discard-confirm"]',
@@ -234,6 +239,8 @@ export const sel = {
   masterPasswordConfirmError: '[data-testid="master-password-confirm-error"]',
   secretsUnlockDialog: '[data-testid="secrets-unlock-dialog"]',
   settingsGitSyncRepoPath: '[data-testid="settings-git-sync-repo-path"]',
+  settingsGitSyncCheck: '[data-testid="settings-git-sync-check"]',
+  settingsGitSyncCreateRepo: '[data-testid="settings-git-sync-create-repo"]',
   settingsSavedStatus: '[data-testid="settings-saved-status"]',
 
   // The name in the title bar.
@@ -332,6 +339,19 @@ export const sel = {
     `[data-testid="tag-connect-all-${slugifyTagId(label)}"]`,
   tagScpAll: (label: string) =>
     `[data-testid="tag-scp-all-${slugifyTagId(label)}"]`,
+  tagMore: (label: string) => `[data-testid="tag-more-${slugifyTagId(label)}"]`,
+  tagMenuItem: (action: string) => `[data-testid="tag-menu-${action}"]`,
+  tagActionHosts: '[data-testid="tag-action-hosts"]',
+  selectionBar: '[data-testid="connection-selection-bar"]',
+  selectionEdit: '[data-testid="selection-edit"]',
+  selectionDelete: '[data-testid="selection-delete"]',
+  bulkEditDialog: '[data-testid="bulk-edit-dialog"]',
+  bulkChange: (field: string) => `[data-testid="bulk-change-${field}"]`,
+  bulkEditSave: '[data-testid="bulk-edit-save"]',
+  tagColorDialog: '[data-testid="tag-color-dialog"]',
+  tagColorSwatch: (color: string) => `[data-testid="tag-color-dialog"] button[role="radio"][aria-label="${color}"]`,
+  tagColorConfirm: '[data-testid="tag-color-dialog-confirm"]',
+  tagActionHost: (name: string) => `[data-testid="tag-action-hosts"] li[data-name="${name}"] button[role="checkbox"]`,
 
   // Bulk SCP dialog
   bulkScpDialog: '[data-testid="bulk-scp-dialog"]',
