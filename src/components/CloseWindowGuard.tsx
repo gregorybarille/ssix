@@ -71,15 +71,17 @@ export function CloseWindowGuard() {
           try {
             // The editor may have saved since the last poll, two seconds ago.
             await useSftpStore.getState().pollEdit();
-            // Connections deleted with Undo still offered go now, or they would come back.
-            await useUndoDeleteStore.getState().flush();
             // Closing the main window ends the app, and every window with it.
             // Not known, it is not asked about: the window must still close.
             const elsewhere = detached
               ? 0
               : Number(await invoke<number>("ssh_sessions_elsewhere").catch(() => 0)) || 0;
             const found = windowCloseRisks(elsewhere);
-            if (found.length === 0) return;
+            if (found.length === 0) {
+              // Closing: connections deleted with Undo still offered go now, or they would come back.
+              await useUndoDeleteStore.getState().flush();
+              return;
+            }
             event.preventDefault();
             setRisks(found);
           } catch {
@@ -112,6 +114,8 @@ export function CloseWindowGuard() {
       variant="destructive"
       testId="confirm-close-window"
       onConfirm={async () => {
+        // Closing after all: what waits for Undo is deleted first. Cancel keeps it waiting.
+        await useUndoDeleteStore.getState().flush();
         const { getCurrentWindow } = await import("@tauri-apps/api/window");
         await getCurrentWindow().destroy();
       }}

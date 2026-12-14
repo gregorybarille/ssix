@@ -33,6 +33,7 @@
  *   - struct fields    → snake_case from JS
  */
 import { assertTauriRuntime } from "./runtime";
+import { settlePendingDeletesBefore } from "./pendingDeletes";
 
 type InvokeFn = <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
 
@@ -47,6 +48,8 @@ let _invoke: Promise<InvokeFn> | null = null;
  */
 export async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   assertTauriRuntime();
+  // A connection deleted with Undo still offered is deleted for good first.
+  await settlePendingDeletesBefore(cmd);
   _invoke ??= import("@tauri-apps/api/core").then((tauri) => tauri.invoke as InvokeFn);
   return (await _invoke)<T>(cmd, args);
 }

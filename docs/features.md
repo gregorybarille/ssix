@@ -312,13 +312,17 @@ A tag's menu has **Edit connections…** too, for all of the tag's connections.
 
 ## Undo a delete
 
-Deleting connections (one from its row, or several from a tag, a folder or the
-bar of selected connections) still asks first. Once confirmed they leave the
-lists at once, their port forwards stop, and a toast at the bottom says
-**Deleted …** with **Undo** for 8 seconds. Undo brings them back as they are
-saved; nothing was deleted yet. After that, or when another delete starts, or
-when SSIX closes, they are deleted for good, with the private credential only
-they used. A delete that fails puts them back and says why
+Deleting connections (one from its row, or several from a tag or the bar of
+selected connections) still asks first. Once confirmed they leave the lists at
+once, their port forwards stop (Undo does not start them again), and a toast at
+the bottom says **Deleted …** with **Undo** for 8 seconds; the time stops while
+the pointer or the keyboard is on it. Undo brings them back as they are saved:
+nothing was deleted yet. They are deleted for good, with the private credential
+only they used, when the time is up, when another delete starts, when the
+window closes, and before anything that must agree with the screen: saving or
+importing a connection, deleting a credential, a backup or its restore, an
+export, a Git Sync commit (`src/lib/pendingDeletes.ts`). A delete that fails
+puts them back and the toast says which and why
 (`src/store/useUndoDeleteStore.ts`).
 
 ## Search, Tags, And Colors
@@ -1115,9 +1119,10 @@ tag's hosts:
 - **Color…** picks the tag's color, which its connections with none of
   their own take (see [Search, Tags, And Colors](#search-tags-and-colors)).
   Not on the Untagged tile.
-- **Delete connections…** deletes the hosts left ticked, after a warning
-  that Undo is offered for a few seconds only. A connection that also carries other tags is
-  deleted too. If one fails, the message names it and those already deleted.
+- **Delete connections…** deletes the hosts left ticked, after a warning;
+  Undo is offered for a few seconds (see [Undo a delete](#undo-a-delete)). A
+  connection that also carries other tags is deleted too. One that cannot be
+  deleted comes back, and the toast names it.
 
 There is no Paste a snippet here: the snippet list pastes in its own pane,
 never through a broadcast group. Open the hosts as a broadcast group and

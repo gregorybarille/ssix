@@ -80,9 +80,67 @@ describe("deleting with Undo", () => {
     await act(() => useUndoDeleteStore.getState().deleteWithUndo([all[0]]));
     await act(() => useUndoDeleteStore.getState().flush());
     expect(useUndoDeleteStore.getState().toast).toEqual({
-      message: "Could not delete host-a: disk full",
+      message: "Could not delete host-a (disk full).",
       undo: false,
     });
     expect(shown()).toEqual(["a", "b", "c"]);
+  });
+
+  it("keeps the time while the toast is held, and lets go of the picks", async () => {
+    const { useConnectionSelectionStore } = await import("@/store/useConnectionSelectionStore");
+    useConnectionSelectionStore.getState().set(["a", "c"]);
+    await act(() => useUndoDeleteStore.getState().deleteWithUndo([all[0]]));
+    expect(useConnectionSelectionStore.getState().selected.size).toBe(0);
+    act(() => useUndoDeleteStore.getState().hold(true));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(UNDO_DELETE_MS * 2);
+    });
+    expect(invokeMock).not.toHaveBeenCalledWith("delete_connection", expect.anything());
+    act(() => useUndoDeleteStore.getState().hold(false));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(UNDO_DELETE_MS);
+    });
+    expect(invokeMock).toHaveBeenCalledWith("delete_connection", { id: "a" });
+  });
+
+  it("lets a failure of the first delete leave the second one's Undo on screen", async () => {
+    invokeMock.mockImplementation(async (command: string, args?: Record<string, unknown>) => {
+      if (command === "delete_connection" && args?.id === "a") throw new Error("disk full");
+      return command === "get_connections" ? all : undefined;
+    });
+    await act(() => useUndoDeleteStore.getState().deleteWithUndo([all[0]]));
+    await act(() => useUndoDeleteStore.getState().deleteWithUndo([all[1]]));
+    expect(useUndoDeleteStore.getState().toast).toEqual({
+      message: "Could not delete host-a (disk full). Deleted host-b.",
+      undo: true,
+    });
+  });
+
+  it("waits for a delete under way when flushed, so a closing window loses none", async () => {
+    let finish!: () => void;
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === "delete_connection") await new Promise<void>((resolve) => (finish = resolve));
+      return command === "get_connections" ? all : undefined;
+    });
+    await act(() => useUndoDeleteStore.getState().deleteWithUndo([all[0]]));
+    act(() => void vi.advanceTimersByTime(UNDO_DELETE_MS));
+    let flushed = false;
+    const flushing = useUndoDeleteStore.getState().flush().then(() => (flushed = true));
+    await act(() => Promise.resolve());
+    expect(flushed).toBe(false);
+    finish();
+    await act(() => flushing);
+    expect(flushed).toBe(true);
+  });
+});
+
+describe("settling a waiting delete before the backend is asked", () => {
+  it("deletes for good before a write that must agree with the screen, not before a read", async () => {
+    const { settlePendingDeletesBefore } = await import("@/lib/pendingDeletes");
+    await act(() => useUndoDeleteStore.getState().deleteWithUndo([all[0]]));
+    await act(() => settlePendingDeletesBefore("git_sync_status"));
+    expect(invokeMock).not.toHaveBeenCalledWith("delete_connection", expect.anything());
+    await act(() => settlePendingDeletesBefore("add_connection"));
+    expect(invokeMock).toHaveBeenCalledWith("delete_connection", { id: "a" });
   });
 });

@@ -1,59 +1,83 @@
 import { create } from "zustand";
 import { errorMessage } from "@/lib/errors";
-import { invoke } from "@/lib/tauri";
-import { pendingDeleteIds } from "@/lib/pendingDeletes";
+import { pendingDeleteIds, setPendingDeleteFlusher } from "@/lib/pendingDeletes";
 import type { Connection } from "@/types";
+import { useConnectionSelectionStore } from "./useConnectionSelectionStore";
 import { useConnectionsStore } from "./useConnectionsStore";
+import { useGitSyncStore } from "./useGitSyncStore";
 import { usePortForwardsStore } from "./usePortForwardsStore";
 
 /** How long Undo is offered before the connections are deleted for good. */
 export const UNDO_DELETE_MS = 8000;
 
 interface UndoDeleteState {
-  /** What the toast offers to bring back, or why the delete failed. */
+  /** What the toast offers to bring back, or why a delete failed. */
   toast: { message: string; undo: boolean } | null;
   /**
    * Take the connections off the lists at once and delete them once Undo has
    * been offered for {@link UNDO_DELETE_MS}. Their port forwards stop now: the
-   * row with their Stop button is gone. A delete already waiting goes first.
+   * row with their Stop button is gone, and Undo does not start them again. A
+   * delete already waiting is done for good first.
    */
   deleteWithUndo: (connections: readonly Connection[]) => Promise<void>;
   /** Bring them back: nothing was deleted yet. */
   undo: () => Promise<void>;
-  /** Delete what is waiting now: the window is closing. */
+  /** Delete what is waiting now, and wait for a delete under way: the window is closing. */
   flush: () => Promise<void>;
+  /** The pointer or the keyboard is on the toast: the time does not run out under it. */
+  hold: (held: boolean) => void;
   dismiss: () => void;
 }
 
 let timer: ReturnType<typeof setTimeout> | null = null;
 let waiting: Connection[] = [];
+// The delete under way, which a flush or the next delete waits for.
+let running: Promise<void> = Promise.resolve();
 
 const named = (connections: readonly Connection[]) =>
   connections.length === 1 ? connections[0].name : `${connections.length} connections`;
 
 export const useUndoDeleteStore = create<UndoDeleteState>((set, get) => {
-  const commit = async () => {
+  const stopTimer = () => {
     if (timer) clearTimeout(timer);
     timer = null;
+  };
+  const startTimer = () => {
+    stopTimer();
+    timer = setTimeout(() => void commit(), UNDO_DELETE_MS);
+  };
+
+  /** Delete what is waiting, after any delete already under way. */
+  const commit = (): Promise<void> => {
+    stopTimer();
     const going = waiting;
     waiting = [];
-    if (going.length === 0) return;
-    set({ toast: null });
-    const failed: string[] = [];
-    for (const conn of going) {
-      try {
-        await invokeDelete(conn.id);
-      } catch (e) {
-        failed.push(`${conn.name}: ${errorMessage(e)}`);
+    running = running.then(async () => {
+      if (going.length === 0) return;
+      // Its own toast only: a newer delete's Undo stays.
+      const mine = get().toast;
+      const failed: string[] = [];
+      for (const conn of going) {
+        try {
+          // The store's delete: stops what is left, deletes, and counts the change.
+          await useConnectionsStore.getState().deleteConnection(conn.id);
+        } catch (e) {
+          failed.push(`${conn.name} (${errorMessage(e)})`);
+        }
+        pendingDeleteIds.delete(conn.id);
       }
-      pendingDeleteIds.delete(conn.id);
-    }
-    if (failed.length > 0) {
-      // Not deleted: back on the lists, and said why.
-      await useConnectionsStore.getState().fetchConnections();
-      set({ toast: { message: `Could not delete ${failed.join("; ")}`, undo: false } });
-    }
+      if (get().toast === mine && mine?.undo) set({ toast: null });
+      // The list on screen did not change, so Git Sync would not ask again by itself.
+      void useGitSyncStore.getState().fetchStatus();
+      if (failed.length > 0) {
+        // Not deleted: back on the lists, and said why, unless a newer delete is offering Undo.
+        await useConnectionsStore.getState().fetchConnections();
+        if (!get().toast?.undo) set({ toast: { message: `Could not delete ${failed.join(", ")}.`, undo: false } });
+      }
+    });
+    return running;
   };
+  setPendingDeleteFlusher(commit);
 
   return {
     toast: null,
@@ -65,13 +89,17 @@ export const useUndoDeleteStore = create<UndoDeleteState>((set, get) => {
       useConnectionsStore.setState((state) => ({
         connections: state.connections.filter((c) => !pendingDeleteIds.has(c.id)),
       }));
+      // Gone from the lists, gone from the picks: brought back, they come back unpicked.
+      useConnectionSelectionStore.getState().clear();
       await Promise.all(connections.map((c) => usePortForwardsStore.getState().stopForwardsOf(c.id)));
-      set({ toast: { message: `Deleted ${named(connections)}.`, undo: true } });
-      timer = setTimeout(() => void commit(), UNDO_DELETE_MS);
+      // A failure of the delete before stays said, ahead of this one.
+      const before = get().toast;
+      const failure = before && !before.undo ? `${before.message} ` : "";
+      set({ toast: { message: `${failure}Deleted ${named(connections)}.`, undo: true } });
+      startTimer();
     },
     undo: async () => {
-      if (timer) clearTimeout(timer);
-      timer = null;
+      stopTimer();
       for (const conn of waiting) pendingDeleteIds.delete(conn.id);
       waiting = [];
       set({ toast: null });
@@ -79,14 +107,14 @@ export const useUndoDeleteStore = create<UndoDeleteState>((set, get) => {
       await useConnectionsStore.getState().fetchConnections();
     },
     flush: () => commit(),
+    hold: (held) => {
+      if (waiting.length === 0) return;
+      if (held) stopTimer();
+      else startTimer();
+    },
     dismiss: () => {
       if (get().toast?.undo) return;
       set({ toast: null });
     },
   };
 });
-
-/** The backend delete, with its credential clean-up, as `deleteConnection` does it. */
-async function invokeDelete(id: string): Promise<void> {
-  await invoke("delete_connection", { id });
-}

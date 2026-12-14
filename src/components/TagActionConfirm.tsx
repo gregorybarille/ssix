@@ -42,7 +42,7 @@ const TEXT: Record<TagActionKind, KindText> = {
   },
   delete: {
     title: "Delete these connections?",
-    verb: "Permanently delete",
+    verb: "Delete",
     confirmLabel: "Delete",
     note: "You can undo it for a few seconds after. A connection that also carries other tags is deleted too, not only untagged.",
     selectionNote: "You can undo it for a few seconds after.",
