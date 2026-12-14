@@ -80,6 +80,10 @@ every commit since the release before it.
 
 ### Changed
 
+- **Small things.** The Files header's two buttons take the width of the other
+  headers' buttons; empty Credentials and Snippets offer their + button only
+  once their list has loaded; after the first item is made from an empty list,
+  the keyboard goes to its row.
 - **One menu per row everywhere.** Credentials, port forwards, scripts and
   snippets have the row menu connections have: right-click, Shift+F10 or the
   row's **⋯**. It replaces the Edit and Delete icons (and a key credential's

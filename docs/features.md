@@ -900,8 +900,11 @@ SSH config**, which opens the same panel as the header's Import menu (not while
 the list is loading or failed to load). The folder layout, which leaves port
 forwards out, says so when they are all there is;
 Credentials has **+ Credential**, Snippets **+ Snippet** and Scripts
-**+ Script**. The words are a polite live region; the buttons sit outside it
-(`EmptyState` in `src/components/ui/EmptyState.tsx`).
+**+ Script** (Credentials and Snippets, too, only once their list has
+loaded). The words are a polite live region; the buttons sit outside it
+(`EmptyState` in `src/components/ui/EmptyState.tsx`). Once the first item is
+made, the button is gone: closing the form gives the keyboard to the list's
+row instead.
 
 ### List Keyboard Navigation
 

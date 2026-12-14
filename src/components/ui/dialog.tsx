@@ -181,6 +181,16 @@ function DialogContent({
           if (triggerRef.current && triggerRef.current.isConnected) {
             event.preventDefault();
             triggerRef.current.focus();
+            return;
+          }
+          // What opened it is gone (the empty list's button, once its first item
+          // was made): the list's row in the tab order, rather than nowhere.
+          const row = document.querySelector<HTMLElement>(
+            'main [data-roving-index][tabindex="0"]',
+          );
+          if (row) {
+            event.preventDefault();
+            row.focus();
           }
         }}
         className={cn(KIND_CLASSES[kind], className)}

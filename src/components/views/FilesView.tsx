@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { FolderOpen, SquareTerminal, Unplug } from "lucide-react";
 import { Group, Panel, Separator, useGroupRef } from "react-resizable-panels";
-import { Button } from "../ui/button";
+import { Button, HEADER_BUTTON_WHEN_ROOM } from "../ui/button";
+import { cn } from "@/lib/utils";
 import { EmptyState } from "../ui/EmptyState";
 import { ErrorBanner } from "../ui/error-banner";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
@@ -213,7 +214,7 @@ export function FilesView() {
         <Button
           variant="outline"
           size="sm"
-          className="shrink-0"
+          className={cn("shrink-0", HEADER_BUTTON_WHEN_ROOM)}
           disabled={!connected || !remotePath || !connection || unshellable}
           onClick={() => {
             if (connection) {
@@ -231,7 +232,7 @@ export function FilesView() {
         <Button
           variant="ghost"
           size="sm"
-          className="shrink-0"
+          className={cn("shrink-0", HEADER_BUTTON_WHEN_ROOM)}
           disabled={!connected && !connecting}
           onClick={disconnect}
           aria-label="Disconnect"

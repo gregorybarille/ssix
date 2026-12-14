@@ -7,6 +7,7 @@ import { Key, KeyRound, Lock, Edit, Plus, Trash2, UploadCloud, type LucideIcon }
 import { InstallKeyDialog } from "./InstallKeyDialog";
 import { EmptyState } from "./ui/EmptyState";
 import { useDialogsStore } from "@/store/useDialogsStore";
+import { useCredentialsStore } from "@/store/useCredentialsStore";
 import { cn } from "@/lib/utils";
 import { useRovingFocus } from "@/hooks/useRovingFocus";
 
@@ -38,6 +39,7 @@ export function CredentialList({
   const [installCred, setInstallCred] = useState<Credential | null>(null);
   // Opening another row's dialog would drop the one installing, and its result.
   const [installBusy, setInstallBusy] = useState(false);
+  const listUnknown = useCredentialsStore((s) => s.isLoading || s.error !== null);
   const rowMenu = useItemMenu<Credential>(
     (cred) => [
       ...(cred.type === "ssh_key"
@@ -90,6 +92,8 @@ export function CredentialList({
         title="No credentials yet"
         hint="Add your first SSH credential"
         actions={
+          // Not while the list is loading or failed to load: it may not be empty.
+          !listUnknown && (
           <Button
             size="sm"
             className="min-w-28"
@@ -100,6 +104,7 @@ export function CredentialList({
             <Plus className="h-4 w-4" aria-hidden="true" />
             Credential
           </Button>
+          )
         }
       />
     );

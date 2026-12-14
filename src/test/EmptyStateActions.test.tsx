@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ConnectionList } from "@/components/ConnectionList";
 import { FolderTree } from "@/components/FolderTree";
 import { ImportExportMenu } from "@/components/ConnectionTransfer";
@@ -35,6 +35,14 @@ describe("an empty list offers its way to fill it", () => {
     useConnectionsStore.setState({ error: null });
   });
 
+  it("Credentials: no button while the list is loading", async () => {
+    const { useCredentialsStore } = await import("@/store/useCredentialsStore");
+    useCredentialsStore.setState({ isLoading: true });
+    render(<CredentialList credentials={[]} onEdit={vi.fn()} onDelete={vi.fn()} />);
+    expect(screen.queryByTestId("empty-add-credential")).toBeNull();
+    useCredentialsStore.setState({ isLoading: false });
+  });
+
   it("Credentials: a new credential", () => {
     render(<CredentialList credentials={[]} onEdit={vi.fn()} onDelete={vi.fn()} />);
     fireEvent.click(screen.getByTestId("empty-add-credential"));
@@ -66,5 +74,50 @@ describe("an empty list offers its way to fill it", () => {
     useTransferPanelStore.getState().setOpen("export");
     unmount();
     expect(useTransferPanelStore.getState().open).toBeNull();
+  });
+});
+
+describe("focus after the empty list's button is gone", () => {
+  it("goes to the list's row in the tab order when the form that button opened closes", async () => {
+    const React = await import("react");
+    const { Dialog, DialogContent, DialogDescription, DialogTitle } = await import("@/components/ui/dialog");
+    function Harness() {
+      const [open, setOpen] = React.useState(false);
+      const [made, setMade] = React.useState(false);
+      return (
+        <main>
+          {made ? (
+            <div role="listitem" tabIndex={0} data-roving-index={0} data-testid="first-row">
+              web
+            </div>
+          ) : (
+            <button type="button" onClick={() => setOpen(true)}>
+              + Connection
+            </button>
+          )}
+          <Dialog open={open} onOpenChange={setOpen} modal>
+            <DialogContent kind="confirm">
+              <DialogTitle>New</DialogTitle>
+              <DialogDescription>Make one</DialogDescription>
+              <button
+                type="button"
+                onClick={() => {
+                  setMade(true);
+                  setOpen(false);
+                }}
+              >
+                Create
+              </button>
+            </DialogContent>
+          </Dialog>
+        </main>
+      );
+    }
+    render(<Harness />);
+    const add = screen.getByRole("button", { name: "+ Connection" });
+    add.focus();
+    fireEvent.click(add);
+    fireEvent.click(await screen.findByRole("button", { name: "Create" }));
+    await waitFor(() => expect(screen.getByTestId("first-row")).toHaveFocus());
   });
 });
