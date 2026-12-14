@@ -3,7 +3,11 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { Checkbox } from "./ui/checkbox";
 import { useDialogsStore, type TagActionKind } from "@/store/useDialogsStore";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
+import { usePortForwardsStore } from "@/store/usePortForwardsStore";
+import { useSftpStore } from "@/store/useSftpStore";
+import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { connectAsBroadcastGroup, connectMany, isBulkActionable } from "@/lib/bulk-actions";
+import { describeOpen, disconnectConnections, openHere } from "@/lib/disconnect";
 import { endpointSubtitle } from "@/lib/sshTerms";
 import { errorMessage } from "@/lib/errors";
 import type { Connection } from "@/types";
@@ -31,6 +35,12 @@ const TEXT: Record<TagActionKind, KindText> = {
     verb: "Open a bulk file transfer dialog",
     confirmLabel: "Open transfer dialog",
   },
+  disconnect: {
+    title: "Disconnect all?",
+    verb: "Close the terminals, port forwards and Files session",
+    confirmLabel: "Disconnect",
+    note: "Their terminals in other windows close too. Transfers and files open for editing are left alone.",
+  },
   delete: {
     title: "Delete these connections?",
     verb: "Permanently delete",
@@ -42,7 +52,7 @@ const TEXT: Record<TagActionKind, KindText> = {
 
 /** The actions that open sessions or transfers: port forwards take no part in them. */
 function actsOn(kind: TagActionKind, conn: Connection): boolean {
-  return kind === "delete" || isBulkActionable(conn);
+  return kind === "delete" || kind === "disconnect" || isBulkActionable(conn);
 }
 
 /**
@@ -55,6 +65,12 @@ export function TagActionConfirm() {
   const setPayload = useDialogsStore((s) => s.setConfirmTagAction);
   const openBulkScp = useDialogsStore((s) => s.openBulkScp);
   const [ticked, setTicked] = React.useState<ReadonlySet<string>>(new Set());
+  // What each host has open, for Disconnect: redrawn as terminals, forwards or
+  // the Files view change while the question is up.
+  const watching = payload?.kind === "disconnect";
+  useTerminalsStore((s) => (watching ? s.tabs : null));
+  usePortForwardsStore((s) => (watching ? s.sessions : null));
+  useSftpStore((s) => (watching ? s.connectionId : null));
   // Every host the action can act on, ticked again each time it opens. Set while
   // rendering, so no render shows the last tag's ticks.
   const [tickedFor, setTickedFor] = React.useState(payload);
@@ -94,6 +110,9 @@ export function TagActionConfirm() {
           ...picked,
           ...payload.connections.filter((c) => !isBulkActionable(c)),
         ]);
+        break;
+      case "disconnect":
+        await disconnectConnections(picked.map((c) => c.id));
         break;
       case "delete": {
         const { deleteConnection } = useConnectionsStore.getState();
@@ -161,6 +180,8 @@ export function TagActionConfirm() {
             .filter((c) => actsOn(kind, c))
             .map((conn) => {
               const id = `tag-action-host-${conn.id}`;
+              // What closes, as this window knows it; other windows' terminals are not counted.
+              const open = kind === "disconnect" ? (describeOpen(openHere(conn.id)) ?? "nothing open in this window") : null;
               return (
                 <li key={conn.id} className="flex items-center gap-2" data-name={conn.name}>
                   <Checkbox
@@ -173,6 +194,11 @@ export function TagActionConfirm() {
                     <span className="ml-2 text-xs text-muted-foreground">
                       {endpointSubtitle(conn)}
                     </span>
+                    {open && (
+                      <span className="ml-2 text-xs text-muted-foreground" data-testid="tag-action-host-open">
+                        · {open}
+                      </span>
+                    )}
                   </label>
                 </li>
               );

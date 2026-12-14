@@ -14,6 +14,7 @@ import {
   SquareTerminal,
   Tags as TagsIcon,
   Trash2,
+  Unplug,
 } from "lucide-react";
 import { ContextMenu, isContextMenuKey, useContextMenu, type ContextMenuItem } from "./ContextMenu";
 import { cn } from "@/lib/utils";
@@ -66,6 +67,8 @@ function tagMenuItems(
     item("scp", "Transfer files…", <ArrowUpDown className={icon} />),
     item("command", "Run a command…", <SquareTerminal className={icon} />),
     item("script", "Run a script…", <FileCode className={icon} />),
+    // Forwards too: everything the hosts have open closes.
+    item("disconnect", "Disconnect…", <Unplug className={icon} />, false),
     { separator: true },
     item("copy-ssh", "Copy SSH commands", <Clipboard className={icon} />),
     item("edit", "Edit connections…", <Pencil className={icon} />, false),

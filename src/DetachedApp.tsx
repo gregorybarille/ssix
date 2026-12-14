@@ -12,6 +12,7 @@ import { useSettingsStore } from "./store/useSettingsStore";
 import { useTerminalsStore } from "./store/useTerminalsStore";
 import { MAIN_WINDOW } from "./lib/windowLabel";
 import { announceReady, EDIT_CONNECTION_EVENT, moveTab, receiveMovedTabs } from "./lib/windowMove";
+import { listenForDisconnects } from "./lib/disconnect";
 import { errorMessage } from "./lib/errors";
 import { log as appLog } from "./lib/log";
 import type { AppSettings, Connection } from "./types";
@@ -49,9 +50,12 @@ export function DetachedApp() {
         useSettingsStore.setState({ settings: payload }),
       );
       const offMoves = await receiveMovedTabs();
+      // "Disconnect…" in the main window closes this window's terminals of those hosts too.
+      const offDisconnects = await listenForDisconnects();
       stop = () => {
         offSettings();
         offMoves();
+        offDisconnects();
       };
       if (cancelled) stop();
       else await announceReady();

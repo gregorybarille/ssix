@@ -168,7 +168,7 @@ describe("TagGroupGrid", () => {
     expect(screen.getByTestId("tag-menu-connect")).toBeInTheDocument();
   });
 
-  it("only port forwards: everything but Delete is greyed out", () => {
+  it("only port forwards: the session actions are greyed out, Disconnect and Delete are not", () => {
     render(
       <TagGroupGrid
         connections={[portfwd("1", "tunnel", ["edge"])]}
@@ -180,6 +180,8 @@ describe("TagGroupGrid", () => {
     fireEvent.contextMenu(screen.getByTestId("tag-group-edge"));
     expect(screen.getByTestId("tag-menu-connect")).toBeDisabled();
     expect(screen.getByTestId("tag-menu-delete")).toBeEnabled();
+    // A running forward is stopped by Disconnect like a terminal is closed.
+    expect(screen.getByTestId("tag-menu-disconnect")).toBeEnabled();
   });
 
   it("has no menu without onAction", () => {

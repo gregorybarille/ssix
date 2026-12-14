@@ -8,6 +8,10 @@ every commit since the release before it.
 
 ### Added
 
+- **Disconnect several hosts at once.** A tag's menu and the bar of selected
+  connections have **Disconnect…**, the counterpart of Connect…: it closes the
+  hosts' terminals in every window, their port forwards and the Files view's
+  session, after listing what each has open.
 - **Create several connections at once.** In a new direct connection's form,
   **Several connections at once** replaces the name and host with a table, a
   row per connection (and its port or tags when they vary); everything else in
