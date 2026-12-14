@@ -8,6 +8,10 @@ every commit since the release before it.
 
 ### Added
 
+- **Create several connections at once.** The arrow beside + Connection opens
+  a panel where the shared settings are filled in once and a table holds a row
+  per connection: name and host, and port or tags when they vary. Rows can be
+  pasted from a spreadsheet; all are created in one save, or none.
 - **A connection without a credential.** In a direct connection's form,
   **Ask when connecting** saves no credential: each time a terminal opens it,
   the pane asks for a user name and password, used for that login and its

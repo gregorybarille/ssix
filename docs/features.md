@@ -217,6 +217,24 @@ Saved commands with `{{variable}}` prompts, pasted into the active terminal and 
 
 See [Port Forwards](forwards.md) for details.
 
+## Creating Several Connections
+
+The arrow beside **+ Connection** offers **Several at once…**, for direct
+connections that share most of their settings, as a row of servers does.
+
+- **Shared by all**: the credential (**Ask when connecting** by default), the
+  port, tags, folder and login command, filled in once.
+- **One row per connection**: a name and a host, and the port and tags too when
+  **Port varies** or **Tags vary** is ticked (a row's tags are added to the shared
+  ones). Rows are typed, or pasted: one per line, the cells separated by tabs (as
+  a spreadsheet copies them), commas or semicolons, in the order of the columns.
+  A line with a host alone takes it as its name too; a first line reading
+  `Name`, `Host` is taken for a header and skipped; a quoted cell loses its
+  quotes. A line with more cells than the columns shown is flagged rather than
+  cut short.
+- **Create** saves them all in one go. Each is checked as its form would check
+  it; if one is refused, none is saved and the message names its row.
+
 ## Search, Tags, And Colors
 
 - search filters the loaded list in the frontend (`src/lib/search.ts`); no backend call per keystroke

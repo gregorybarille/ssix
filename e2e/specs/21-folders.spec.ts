@@ -618,7 +618,7 @@ describe("Folders", () => {
               nameCut: name.scrollWidth > name.clientWidth,
             };
           },
-          [sel.importConfigButton, sel.addConnectionButton],
+          [sel.importConfigButton, sel.addConnectionButton, sel.addConnectionMore],
           sel.connectionRowByName(LOOSE),
         );
         expect(fit).toEqual({ cutOff: [], nameCut: false });

@@ -141,6 +141,7 @@ pub fn run() {
             commands::credentials::delete_credential,
             commands::connections::get_connections,
             commands::connections::add_connection,
+            commands::connections::add_connections,
             commands::connections::update_connection,
             commands::connections::delete_connection,
             commands::connections::clone_connection,
