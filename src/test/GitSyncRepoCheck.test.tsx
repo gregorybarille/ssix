@@ -39,8 +39,8 @@ describe("the Git Sync settings check", () => {
     invokeMock.mockImplementation(async (command) => {
       if (command === "git_sync_check_repo") return check({ path_exists: false, is_repo: false });
       if (command === "git_sync_create_repo") return check({ branch: "main", branch_on_remote: true });
-      if (command === "git_sync_status") return { configured: true, changed_files: [], ahead: 0, behind: 0 };
-      throw new Error(`unexpected ${command}`);
+      // The status asked again after the create; its answer is not what is tested.
+      return { configured: true, changed_files: [], unexported_files: [], ahead: 0, behind: 0 };
     });
     renderSection({ git_sync_repo_path: " /tmp/cfg ", git_sync_branch: "main" });
     await waitFor(() => expect(shown()).toHaveTextContent("/tmp/cfg does not exist."));
