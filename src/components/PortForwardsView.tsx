@@ -132,7 +132,12 @@ export function PortForwardsView({
         testId: `forward-delete-${conn.id}`,
       },
     ],
-    (conn) => `forward-more-${conn.id}`,
+    {
+      keyOf: (conn) => conn.id,
+      moreTestId: (conn) => `forward-more-${conn.id}`,
+      // As Connect and Disconnect beside it.
+      buttonClassName: "size-9",
+    },
   );
 
   const getCredentialName = (id?: string) =>
@@ -176,7 +181,7 @@ export function PortForwardsView({
           Port forwards
           <span className="font-mono text-xs font-normal text-muted-foreground-soft">ssh -L -R -D</span>
         </h1>
-        <div className="flex items-center gap-3">
+        <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">
           <span className="text-xs text-muted-foreground">
             {forwardDefs.length} configured
           </span>
@@ -185,7 +190,6 @@ export function PortForwardsView({
               size="sm"
               className={HEADER_BUTTON}
               onClick={onNew}
-              title="New port forward"
               aria-label="New port forward"
               data-testid="add-forward-button"
             >
@@ -229,15 +233,16 @@ export function PortForwardsView({
                   data-bytes-sent={session?.bytesSent ?? 0}
                   data-bytes-received={session?.bytesReceived ?? 0}
                   className="rounded-lg border bg-card overflow-hidden"
-                  {...rowMenu.rowProps(conn)}
                 >
-                  <div className="flex items-center gap-3 px-3 py-2">
+                  {/* The menu is the row's, not its details': text there keeps the system's Copy. */}
+                  <div className="flex items-center gap-3 px-3 py-2" {...rowMenu.rowProps(conn)}>
                     <button
                       type="button"
                       className="flex min-w-0 flex-1 items-center gap-3 text-left"
                       onClick={() => toggleExpanded(conn.id)}
                       aria-expanded={isExpanded}
                       aria-controls={`forward-details-${conn.id}`}
+                      data-testid={`forward-expand-${conn.id}`}
                     >
                       {isExpanded ? (
                         <ChevronDown className="h-4 w-4 text-muted-foreground" aria-hidden="true" />

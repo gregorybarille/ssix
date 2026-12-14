@@ -77,7 +77,10 @@ describe("a button's title", () => {
     expect((await screen.findByRole("tooltip")).textContent).toBe("Connect");
     unmount();
     function Row() {
-      const menu = useItemMenu<{ name: string }>(() => [], () => "script-row-more");
+      const menu = useItemMenu<{ name: string }>(() => [], {
+        keyOf: (item) => item.name,
+        moreTestId: () => "script-row-more",
+      });
       return menu.moreButton({ name: "disk" });
     }
     render(<Row />);

@@ -65,7 +65,12 @@ export function CredentialList({
         testId: `delete-credential-${cred.id}`,
       },
     ],
-    (cred) => `credential-more-${cred.id}`,
+    {
+      keyOf: (cred) => cred.id,
+      moreTestId: (cred) => `credential-more-${cred.id}`,
+      // The list is one tab stop: Shift+F10 on a row opens the same menu.
+      buttonTabIndex: -1,
+    },
   );
 
   const roving = useRovingFocus({

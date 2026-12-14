@@ -13,8 +13,21 @@ import { Button } from "./ui/button";
  */
 export function useItemMenu<T extends { name: string }>(
   itemsFor: (item: T) => ContextMenuItem[],
-  /** The ⋯ button's test id, for an item. */
-  moreTestId: (item: T) => string,
+  {
+    keyOf,
+    moreTestId,
+    buttonClassName = "h-7 w-7",
+    buttonTabIndex,
+  }: {
+    /** What tells the items apart (their id): new copies of the list keep the menu theirs. */
+    keyOf: (item: T) => string;
+    /** The ⋯ button's test id, for an item. */
+    moreTestId: (item: T) => string;
+    /** The ⋯ button's size, as the row's other buttons. */
+    buttonClassName?: string;
+    /** -1 in a list that is one tab stop: Shift+F10 on the row opens the same menu. */
+    buttonTabIndex?: number;
+  },
 ) {
   const ctx = useContextMenu();
   const [target, setTarget] = React.useState<T | null>(null);
@@ -40,12 +53,13 @@ export function useItemMenu<T extends { name: string }>(
   });
 
   const moreButton = (item: T) => {
-    const open = !!ctx.state && target === item && button !== null;
+    const open = !!ctx.state && target !== null && keyOf(target) === keyOf(item) && button !== null;
     return (
       <Button
         variant="ghost"
         size="icon"
-        className="h-7 w-7 shrink-0"
+        className={`${buttonClassName} shrink-0`}
+        tabIndex={buttonTabIndex}
         onMouseDown={() => {
           pressedOpen.current = open;
         }}
@@ -82,7 +96,7 @@ export function useItemMenu<T extends { name: string }>(
   const menu =
     ctx.state && target ? (
       <ContextMenu
-        key={moreTestId(target)}
+        key={keyOf(target)}
         position={ctx.state}
         onClose={() => {
           ctx.close();

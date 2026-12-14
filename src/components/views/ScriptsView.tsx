@@ -96,7 +96,7 @@ export function ScriptsView() {
   const [confirmDelete, setConfirmDelete] = useState<Script | null>(null);
   const rowMenu = useItemMenu<Script>(
     (script) => editDeleteItems("script", () => openEditor(script), () => setConfirmDelete(script)),
-    () => "script-row-more",
+    { keyOf: (script) => script.id, moreTestId: () => "script-row-more" },
   );
 
   const submit = async (input: ScriptInput) => {

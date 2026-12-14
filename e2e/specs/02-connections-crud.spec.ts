@@ -528,8 +528,7 @@ describe("Connections CRUD", () => {
     const row = await browser.$(sel.credentialRowByName("cred-a"));
     await row.waitForExist({ timeout: 10_000 });
     // Delete… is in the row's menu, under its ⋯.
-    await (await row.$(sel.credentialRowMoreButton)).click();
-    const deleteButton = await browser.$(`[role="menu"] ${sel.credentialRowDeleteButton}`);
+    const deleteButton = await rowAction(row, sel.credentialRowDeleteButton, sel.credentialRowMoreButton);
     await deleteButton.waitForClickable({ timeout: 10_000 });
     await deleteButton.click();
 

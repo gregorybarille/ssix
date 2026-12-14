@@ -421,7 +421,6 @@ export function ConnectionForm({
     // "+ Forward" opens a new connection on a forward: its baseline, so closing it untouched does not ask.
     if (!connection && initialType && initialType !== "direct") {
       init.connectionType = initialType;
-      init.form = { ...init.form, type: initialType };
     }
     loadedFolderRef.current = init.advanced.folder;
     setForm(init.form);

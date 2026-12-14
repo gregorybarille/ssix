@@ -61,8 +61,9 @@ every commit since the release before it.
 
 - **One menu per row everywhere.** Credentials, port forwards, scripts and
   snippets have the row menu connections have: right-click, Shift+F10 or the
-  row's **⋯**. It replaces the Edit and Delete icons (shown only on hover for
-  credentials) and the Edit, Clone and Delete buttons in a forward's details.
+  row's **⋯**. It replaces the Edit and Delete icons (and a key credential's
+  Install public key icon, all shown only on hover for credentials) and the
+  Edit, Clone and Delete buttons in a forward's details.
 - **A new broadcast group opens side by side.** Open as a broadcast group (a
   tag's menu), New broadcast group… and New group from saved connections… now
   open the hosts tiled in one tab, instead of a tab each, so every host you type

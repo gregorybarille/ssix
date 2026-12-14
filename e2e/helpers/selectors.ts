@@ -146,7 +146,7 @@ export const sel = {
   // `data-secrets-state` = none | loading | loaded | error.
   credentialFormSecretsState: (state: "none" | "loading" | "loaded" | "error") =>
     `[data-testid="credential-form"][data-secrets-state="${state}"]`,
-  // Scoped under a credential row (see credentialRowByName).
+  // Items of a credential row's menu (rowAction with credentialRowMoreButton).
   credentialRowEditButton: '[data-testid^="edit-credential-"]',
   credentialRowDeleteButton: '[data-testid^="delete-credential-"]',
   // Scoped under a credential row: its ⋯, whose menu holds Edit… and Delete….
@@ -187,10 +187,12 @@ export const sel = {
   // Port forwards
   // "Start" a forward = clicking Connect on its forward connection
   // row, so the button is the same as the generic connect button.
-  /** Scoped under a forward's row, once it is expanded. */
+  /** Items of a forward row's menu (rowAction with forwardMoreButton). */
   forwardEditButton: '[data-testid^="forward-edit-"]',
   // Scoped under a forward row: its ⋯, whose menu holds Edit…, Clone… and Delete….
   forwardMoreButton: '[data-testid^="forward-more-"]',
+  forwardDeleteButton: '[data-testid^="forward-delete-"]',
+  forwardExpand: '[data-testid^="forward-expand-"]',
   addForwardButton: '[data-testid="add-forward-button"]',
   forwardRowByName: (name: string) =>
     `[data-testid^="forward-row-"][data-name="${name}"]`,

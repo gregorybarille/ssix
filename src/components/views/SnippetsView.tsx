@@ -49,7 +49,7 @@ export function SnippetsView() {
   const [confirmDelete, setConfirmDelete] = useState<Snippet | null>(null);
   const rowMenu = useItemMenu<Snippet>(
     (snippet) => editDeleteItems("snippet", () => openEditor(snippet), () => setConfirmDelete(snippet)),
-    () => "snippet-row-more",
+    { keyOf: (snippet) => snippet.id, moreTestId: () => "snippet-row-more" },
   );
 
   const submit = (input: SnippetInput) =>

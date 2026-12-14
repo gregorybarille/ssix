@@ -63,10 +63,7 @@ async function saveSnippet(name: string, lines: string[]): Promise<void> {
 async function snippetRowButton(name: string, button: string): Promise<WebdriverIO.Element> {
   const row = await browser.$(sel.snippetRowByName(name));
   await row.waitForExist({ timeout: 10_000 });
-  await (await row.$(sel.snippetRowMore)).click();
-  const item = await browser.$(`[role="menu"] ${button}`);
-  await item.waitForClickable({ timeout: 10_000 });
-  return item;
+  return rowAction(row, button, sel.snippetRowMore);
 }
 
 function savedSnippets(): { id: string; name: string; command: string; tags?: string[] }[] {

@@ -879,7 +879,8 @@ primitive is keyboard-navigable end-to-end:
   or the dedicated `ContextMenu` key on a focused trigger opens the
   menu anchored to the bottom-left of the trigger element. This is the
   WCAG 2.1.1 keyboard-equivalent for the right-click gesture and is
-  wired up on connection rows/tiles, terminal tabs, sidebar buttons and the folder tree.
+  wired up on connection rows/tiles, credential, port forward, script and
+  snippet rows, terminal tabs, sidebar buttons and the folder tree.
 - `↑` / `↓` move between items, `Home` / `End` jump to ends, disabled
   items are skipped automatically.
 - `↵` / `Space` activate the focused item; `Esc`, `Tab`, click-outside, or the
@@ -906,8 +907,8 @@ Wired surfaces today:
   (`useItemMenu` in `src/components/ItemMenu.tsx`) open one menu. A credential's
   has Install public key… (SSH keys only), Edit… and Delete…; a forward's
   Edit…, Clone… and Delete…; a script's and a snippet's Edit… and Delete….
-  A row's own buttons are kept for its main action (Connect or Disconnect on a
-  forward, Run on a script's row).
+  A forward's row keeps its Connect or Disconnect button beside the `⋯`; a
+  script's row still picks the script to run.
 - **Sidebar buttons** — Move up, Move down, Hide (not on Connections), Reset order (see
   [Sidebar](#sidebar)).
 - **Terminal tabs** — Move to new window (in a detached window, Move back to
