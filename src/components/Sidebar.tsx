@@ -25,6 +25,7 @@ import { ContextMenu, isContextMenuKey, useContextMenu, type ContextMenuItem } f
 import { DragChip } from "@/components/ui/drag-chip";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useAuthPromptStore } from "@/store/useAuthPromptStore";
+import { useUpdateStore } from "@/store/useUpdateStore";
 import { useSettingsStore } from "@/store/useSettingsStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 
@@ -56,6 +57,9 @@ function NavButton({
   icon,
   badge,
   dot,
+  dotLabel = "pending changes",
+  dotTone = "bg-orange-500",
+  disabled,
   waiting,
   finished,
   testId,
@@ -74,6 +78,12 @@ function NavButton({
   icon: React.ReactNode;
   badge?: number;
   dot?: boolean;
+  /** What the dot says, in the button's name. */
+  dotLabel?: string;
+  /** The dot's colour class. */
+  dotTone?: string;
+  /** Nothing behind it yet (Terminals with none open): it keeps its place, greyed out. */
+  disabled?: boolean;
   /** What is waiting for the user behind this button, in words. */
   waiting?: string;
   /** Something the user started ended behind this button, in words. */
@@ -101,7 +111,8 @@ function NavButton({
   const accessibleName = [
     label,
     badge !== undefined && badge > 0 ? `${badge} active` : null,
-    dot ? "pending changes" : null,
+    dot ? dotLabel : null,
+    disabled ? "none open" : null,
     waiting ?? null,
     finished ?? null,
   ]
@@ -121,7 +132,9 @@ function NavButton({
           // "pending changes" state stay in aria-label and on the icon.
           aria-label={accessibleName}
           aria-current={active ? "page" : undefined}
-          onClick={onClick}
+          // aria-disabled rather than disabled: its tooltip still says what it is for.
+          aria-disabled={disabled || undefined}
+          onClick={disabled ? undefined : onClick}
           onPointerDown={onPointerDown}
           onContextMenu={onContextMenu}
           onKeyDown={onKeyDown}
@@ -131,10 +144,13 @@ function NavButton({
             "w-10 h-10 rounded-lg flex items-center justify-center transition-colors relative",
             lifted && "ring-2 ring-primary",
             dimmed && "opacity-40",
+            disabled && "opacity-40 cursor-default",
             "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card",
             active
               ? "bg-accent text-foreground"
-              : "text-muted-foreground hover:text-foreground hover:bg-accent/50",
+              : disabled
+                ? "text-muted-foreground"
+                : "text-muted-foreground hover:text-foreground hover:bg-accent/50",
           )}
         >
           {icon}
@@ -157,8 +173,9 @@ function NavButton({
           )}
           {dot && (
             <span
-              className="absolute top-1 right-1 h-2.5 w-2.5 rounded-full bg-orange-500"
+              className={cn("absolute top-1 right-1 h-2.5 w-2.5 rounded-full", dotTone)}
               aria-hidden="true"
+              data-testid={testId ? `${testId}-dot` : undefined}
             />
           )}
           {waiting && (
@@ -226,7 +243,10 @@ export function Sidebar({
     forwards: forwardCount,
     terminals: terminalCount,
   };
-  const dots: Partial<Record<NavItem, boolean>> = { git_sync: gitPending };
+  const updateNewer = useUpdateStore((state) => state.result?.newer ?? false);
+  const dots: Partial<Record<NavItem, boolean>> = { git_sync: gitPending, settings: updateNewer };
+  const dotLabels: Partial<Record<NavItem, string>> = { settings: "update available" };
+  const dotTones: Partial<Record<NavItem, string>> = { settings: "bg-primary" };
   const waiting: Partial<Record<NavItem, string>> = {
     terminals: promptWaiting ? "login prompt waiting" : undefined,
   };
@@ -411,11 +431,14 @@ export function Sidebar({
       key={view.id}
       active={active === view.id}
       label={view.label}
-      hint={view.description}
       onClick={() => onNavigate(view.id)}
       icon={<view.icon className="h-5 w-5" aria-hidden="true" />}
       badge={badges[view.id]}
       dot={dots[view.id]}
+      dotLabel={dotLabels[view.id]}
+      dotTone={dotTones[view.id]}
+      hint={view.id === "terminals" && terminalCount === 0 ? "No terminal open: connect to a host to open one" : view.description}
+      disabled={view.id === "terminals" && terminalCount === 0}
       waiting={waiting[view.id]}
       finished={finished[view.id]}
       testId={testIdOf(view.id)}
@@ -479,14 +502,13 @@ export function Sidebar({
       <TooltipProvider>
         {/* No tooltips popping up under a drag: the drag follows the window, not the buttons. */}
         <nav aria-label="Primary" className={cn("contents", draggingId && "pointer-events-none")}>
-          {/* What is open comes first, while anything is. */}
-          {terminalCount > 0 && (
-            <>
-              {placedIn("sessions")}
-              <div className="w-6 border-t border-border my-1" aria-hidden="true" />
-            </>
-          )}
+          {/* What is open comes first, in a place of its own: greyed out with nothing open,
+              so the buttons under it stay where they are. */}
+          {placedIn("sessions")}
+          <div className="w-6 border-t border-border my-1" aria-hidden="true" />
 
+          {/* The groups scroll in a short window, so Terminals and Settings stay in reach. */}
+          <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-2 overflow-y-auto overflow-x-hidden py-0.5 [scrollbar-width:none]">
           <div
             ref={(element) => {
               groups.current.top = element;
@@ -506,6 +528,10 @@ export function Sidebar({
           >
             {movableGroup("bottom")}
           </div>
+          </div>
+          {/* Settings closes the column, outside the groups that move. */}
+          <div className="w-6 border-t border-border my-1" aria-hidden="true" />
+          {placedIn("settings")}
         </nav>
       </TooltipProvider>
       <span role="status" className="sr-only" data-testid="sidebar-announcement">

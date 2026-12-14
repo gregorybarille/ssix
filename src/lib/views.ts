@@ -19,10 +19,11 @@ import { Braces } from "lucide-react";
  * Where a view's button starts. `main` is the sidebar's top group, for what is
  * used every day, and `footer` its bottom group, for what is used now and then:
  * the user can reorder these and move a button between them (see
- * `sidebarOrder.ts`). `sessions` shows first, above both, only while terminals
- * are open, and stays put; `titlebar` has no sidebar button.
+ * `sidebarOrder.ts`). `sessions` is first, above both, always in its place
+ * (greyed out while no terminal is open), so the buttons under it never move;
+ * `settings` is last, under both, as in most desktop apps.
  */
-export type ViewPlacement = "main" | "sessions" | "footer" | "titlebar";
+export type ViewPlacement = "main" | "sessions" | "footer" | "settings";
 
 export interface ViewDefinition<Id extends string = string> {
   id: Id;
@@ -88,7 +89,8 @@ const VIEW_TABLE = [
     label: "Snippets",
     description: "Saved commands to paste into a terminal",
     icon: Braces,
-    placement: "footer",
+    // Beside Scripts: both run commands on your hosts.
+    placement: "main",
     component: lazy(() =>
       import("@/components/views/SnippetsView").then((m) => ({ default: m.SnippetsView })),
     ),
@@ -130,7 +132,7 @@ const VIEW_TABLE = [
     label: "Settings",
     description: "Appearance, terminal, git sync and backups",
     icon: Settings,
-    placement: "titlebar",
+    placement: "settings",
   },
 ] as const satisfies readonly ViewDefinition[];
 

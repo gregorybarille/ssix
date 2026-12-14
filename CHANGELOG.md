@@ -74,6 +74,11 @@ every commit since the release before it.
 
 ### Changed
 
+- **A steadier sidebar.** Terminals keeps its place at the top, greyed out
+  while no terminal is open, so opening the first one no longer pushes every
+  button down. Settings moved from the title bar to the foot of the sidebar,
+  with the update dot. Snippets is now in the top group, next to Scripts; an
+  order you saved yourself is kept.
 - **One list of actions on several connections.** A tag's menu, a folder's
   menu and the bar of selected connections offer the same actions, in the same
   order; the bar gains **More…** with broadcast, transfer, command, script and

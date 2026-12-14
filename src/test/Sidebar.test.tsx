@@ -3,6 +3,7 @@ import { act, render, screen, fireEvent, within } from "@testing-library/react";
 import { Sidebar } from "@/components/Sidebar";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { useAuthPromptStore } from "@/store/useAuthPromptStore";
+import { useUpdateStore } from "@/store/useUpdateStore";
 
 describe("Sidebar", () => {
   it("renders nav items", () => {
@@ -66,9 +67,47 @@ describe("Sidebar", () => {
     expect(screen.queryByTestId("nav-terminals-finished")).toBeNull();
   });
 
-  it("does not show terminal icon when terminalCount is 0", () => {
-    render(<Sidebar active="connections" onNavigate={vi.fn()} terminalCount={0} />);
-    expect(screen.queryByRole("button", { name: /^Terminals/ })).not.toBeInTheDocument();
+  it("keeps the terminal icon in its place, greyed out, when terminalCount is 0", () => {
+    const onNavigate = vi.fn();
+    const ids = () =>
+      Array.from(
+        screen.getByRole("navigation", { name: "Primary" }).querySelectorAll("button[data-testid^='nav-']"),
+      ).map((b) => (b as HTMLElement).dataset.testid);
+    const { rerender } = render(<Sidebar active="connections" onNavigate={onNavigate} terminalCount={0} />);
+    const terminals = screen.getByTestId("nav-terminals");
+    expect(terminals).toHaveAttribute("aria-disabled", "true");
+    expect(terminals).toHaveAccessibleName("Terminals, none open");
+    fireEvent.click(terminals);
+    expect(onNavigate).not.toHaveBeenCalled();
+    // Opening a terminal changes no button's place: Terminals had its own already.
+    const before = ids();
+    expect(before[0]).toBe("nav-terminals");
+    rerender(<Sidebar active="connections" onNavigate={onNavigate} terminalCount={1} />);
+    expect(ids()).toEqual(before);
+    expect(screen.getByTestId("nav-terminals")).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("puts Settings last, under the movable groups, with a dot while an update is out", () => {
+    useUpdateStore.setState({ result: null });
+    render(<Sidebar active="connections" onNavigate={vi.fn()} />);
+    const nav = screen.getByRole("navigation", { name: "Primary" });
+    const buttons = Array.from(nav.querySelectorAll("button[data-testid^='nav-']"));
+    expect(buttons[buttons.length - 1]).toHaveAttribute("data-testid", "nav-settings");
+    expect(screen.queryByTestId("nav-settings-dot")).toBeNull();
+    act(() =>
+      useUpdateStore.setState({
+        result: { current: "1.1.0", latest: "1.2.0", newer: true, url: "u", notes: "" },
+      }),
+    );
+    expect(screen.getByTestId("nav-settings-dot")).toBeInTheDocument();
+    expect(screen.getByTestId("nav-settings")).toHaveAccessibleName("Settings, update available");
+    act(() => useUpdateStore.setState({ result: null }));
+  });
+
+  it("puts Snippets beside Scripts by default", () => {
+    render(<Sidebar active="connections" onNavigate={vi.fn()} />);
+    const top = screen.getByTestId("sidebar-top");
+    expect(within(top).getByTestId("nav-snippets")).toBeInTheDocument();
   });
 
   it("shows terminal icon with badge when terminalCount > 0", () => {
