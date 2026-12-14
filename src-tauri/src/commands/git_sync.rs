@@ -33,6 +33,10 @@ pub struct GitSyncStatus {
     pub ahead: u32,
     pub behind: u32,
     pub changed_files: Vec<String>,
+    /// Generated files the next export would change: the config changed since
+    /// the last export (a connection added, a setting changed), which `git
+    /// status` cannot see until the snapshot is written again.
+    pub unexported_files: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -156,14 +160,16 @@ fn git_sync_status_sync() -> Result<GitSyncStatus, String> {
             ahead: 0,
             behind: 0,
             changed_files: Vec::new(),
+            unexported_files: Vec::new(),
         });
     };
 
     ensure_repo_exists(&repo_path)?;
-    status_in(&repo_path, &data.settings)
+    status_in(&repo_path, &data)
 }
 
-fn status_in(repo_path: &Path, settings: &AppSettings) -> Result<GitSyncStatus, String> {
+fn status_in(repo_path: &Path, data: &AppData) -> Result<GitSyncStatus, String> {
+    let settings = &data.settings;
     let branch = sync_branch(repo_path, settings)?;
     let remote = configured_remote(settings)?;
     let porcelain = snapshot_status(repo_path)?;
@@ -172,7 +178,8 @@ fn status_in(repo_path: &Path, settings: &AppSettings) -> Result<GitSyncStatus, 
         .lines()
         .filter_map(parse_status_path)
         .collect::<Vec<_>>();
-    let has_local_changes = !changed_files.is_empty();
+    let unexported_files = unexported_files(repo_path, data);
+    let has_local_changes = !changed_files.is_empty() || !unexported_files.is_empty();
     let (ahead, behind) = ahead_behind(repo_path, &remote, branch.as_deref())?;
 
     Ok(GitSyncStatus {
@@ -185,7 +192,35 @@ fn status_in(repo_path: &Path, settings: &AppSettings) -> Result<GitSyncStatus, 
         ahead,
         behind,
         changed_files,
+        unexported_files,
     })
+}
+
+/// The generated files whose content on disk differs from what an export would
+/// write now, without writing anything: the status must not touch the folder.
+/// A file not exported yet counts. A hand edit SSIX recorded it did not write is
+/// left out: git status lists it, and the config did not change. When the
+/// snapshot cannot be built (secrets locked behind the master password) the list
+/// is empty and the status still answers: the export says why when it runs. Not
+/// logged, as the status is asked after every change.
+fn unexported_files(repo_path: &Path, data: &AppData) -> Vec<String> {
+    let Ok(files) = snapshot_files(data) else {
+        return Vec::new();
+    };
+    let last_export = read_last_export(repo_path);
+    files
+        .into_iter()
+        .filter(|(path, next)| match fs::read(repo_path.join(path)) {
+            Ok(current) => {
+                let hand_edited = last_export
+                    .get(path)
+                    .is_some_and(|written| *written != sha256_hex(&current));
+                current != next.as_bytes() && !hand_edited
+            }
+            Err(_) => true,
+        })
+        .map(|(path, _)| path)
+        .collect()
 }
 
 #[tauri::command]
@@ -1372,7 +1407,7 @@ mod tests {
     }
 
     fn assert_in_step(fixture: &Fixture, data: &AppData) {
-        let status = status_in(&fixture.repo, &data.settings).unwrap();
+        let status = status_in(&fixture.repo, data).unwrap();
         assert_eq!((status.ahead, status.behind), (0, 0), "{status:?}");
     }
 
@@ -1380,7 +1415,7 @@ mod tests {
     fn first_sync_into_an_empty_remote_commits_and_pushes() {
         let Some(fx) = Fixture::new(true) else { return };
         let data = data_with("one", "origin", None);
-        let status = status_in(&fx.repo, &data.settings).unwrap();
+        let status = status_in(&fx.repo, &data).unwrap();
         assert_eq!((status.ahead, status.behind), (0, 0));
 
         let result = sync_in(&fx.repo, &data, &[]).unwrap();
@@ -1404,7 +1439,7 @@ mod tests {
         let data = data_with("one", "origin", None);
         sync_in(&fx.repo, &data, &[]).unwrap();
 
-        let status = status_in(&fx.repo, &data.settings).unwrap();
+        let status = status_in(&fx.repo, &data).unwrap();
         assert!(status.changed_files.is_empty(), "{status:?}");
         assert!(!status.has_local_changes);
         let commit = commit_in(&fx.repo, &data, "again", &[]).unwrap();
@@ -1434,13 +1469,74 @@ mod tests {
         assert!(!diff.unstaged.contains('\u{1b}'));
     }
 
+    /// A connection added after the last sync is a change before anything is
+    /// exported again, and asking for the status writes nothing.
+    #[test]
+    fn a_config_change_since_the_last_export_is_a_local_change() {
+        let Some(fx) = Fixture::new(true) else { return };
+        let data = data_with("one", "origin", None);
+        sync_in(&fx.repo, &data, &[]).unwrap();
+        let synced = status_in(&fx.repo, &data).unwrap();
+        assert!(!synced.has_local_changes, "{synced:?}");
+        assert!(synced.unexported_files.is_empty(), "{synced:?}");
+
+        let mut changed = data.clone();
+        changed.connections.push(Connection::new(
+            "web-01".into(),
+            "10.0.0.1".into(),
+            22,
+            None,
+            ConnectionKind::Direct,
+        ));
+        let before = fs::read(fx.repo.join(DATA)).unwrap();
+        let status = status_in(&fx.repo, &changed).unwrap();
+        assert!(status.has_local_changes, "{status:?}");
+        assert_eq!(status.unexported_files, agreed(&[DATA, README]));
+        assert!(status.changed_files.is_empty(), "{status:?}");
+        assert_eq!(fs::read(fx.repo.join(DATA)).unwrap(), before);
+
+        sync_in(&fx.repo, &changed, &[]).unwrap();
+        let again = status_in(&fx.repo, &changed).unwrap();
+        assert!(!again.has_local_changes, "{again:?}");
+        assert!(fx.remote_has("main", DATA));
+    }
+
+    /// A kept hand edit is git's change to report, not a config change.
+    #[test]
+    fn a_hand_edit_is_not_an_unexported_config_change() {
+        let Some(fx) = Fixture::new(true) else { return };
+        let data = data_with("one", "origin", None);
+        sync_in(&fx.repo, &data, &[]).unwrap();
+        fs::write(fx.repo.join(README), "mine\n").unwrap();
+
+        let status = status_in(&fx.repo, &data).unwrap();
+        assert!(status.unexported_files.is_empty(), "{status:?}");
+        assert_eq!(status.changed_files, agreed(&[README]));
+        assert!(status.has_local_changes);
+    }
+
+    /// Before the first export every generated file is still to be written.
+    #[test]
+    fn a_repository_never_exported_to_has_every_file_unexported() {
+        let Some(fx) = Fixture::new(false) else {
+            return;
+        };
+        let data = data_with("one", "origin", None);
+        let status = status_in(&fx.repo, &data).unwrap();
+        assert!(status.has_local_changes, "{status:?}");
+        assert_eq!(
+            status.unexported_files,
+            agreed(&[".ssix-sync/.gitattributes", DATA, README])
+        );
+    }
+
     #[test]
     fn hidden_untracked_files_still_get_synced() {
         let Some(fx) = Fixture::new(true) else { return };
         run(&fx.repo, &["config", "status.showUntrackedFiles", "no"]);
         let data = data_with("one", "origin", None);
         export_all(&fx.repo, &data);
-        let status = status_in(&fx.repo, &data.settings).unwrap();
+        let status = status_in(&fx.repo, &data).unwrap();
         assert!(status.has_local_changes, "{status:?}");
 
         sync_in(&fx.repo, &data, &[]).unwrap();
@@ -1460,7 +1556,7 @@ mod tests {
         );
         let data = data_with("one", secret_url, None);
         let synced = sync_in(&fx.repo, &data, &[]).unwrap();
-        let status = status_in(&fx.repo, &data.settings).unwrap();
+        let status = status_in(&fx.repo, &data).unwrap();
         for shown in synced.steps.iter().chain([&synced.output.stdout]) {
             assert!(!shown.contains("secret"), "{shown}");
         }
@@ -1480,7 +1576,7 @@ mod tests {
         let Some(fx) = Fixture::new(true) else { return };
         let data = data_with("one", "origin", None);
         run(&fx.repo, &["commit", "-q", "--allow-empty", "-m", "first"]);
-        let status = status_in(&fx.repo, &data.settings).unwrap();
+        let status = status_in(&fx.repo, &data).unwrap();
         assert_eq!((status.ahead, status.behind), (1, 0));
 
         sync_in(&fx.repo, &data, &[]).unwrap();
@@ -1493,7 +1589,7 @@ mod tests {
         fx.remote_commit("main", "from-other.txt", "x");
         let data = data_with("one", "origin", None);
         run(&fx.repo, &["fetch", "-q", "origin"]);
-        let status = status_in(&fx.repo, &data.settings).unwrap();
+        let status = status_in(&fx.repo, &data).unwrap();
         assert_eq!((status.ahead, status.behind), (0, 1));
 
         sync_in(&fx.repo, &data, &[]).unwrap();
@@ -1557,7 +1653,7 @@ mod tests {
             return;
         };
         let data = data_with("one", "origin", None);
-        assert!(status_in(&fx.repo, &data.settings).is_ok());
+        assert!(status_in(&fx.repo, &data).is_ok());
         let err = sync_in(&fx.repo, &data, &[]).err().unwrap();
         assert!(err.contains("origin"), "{err}");
     }
@@ -1572,7 +1668,7 @@ mod tests {
         run(&fx.repo, &["fetch", "-q", "origin"]);
         let data = data_with("one", "origin", Some("snapshots"));
 
-        let status = status_in(&fx.repo, &data.settings).unwrap();
+        let status = status_in(&fx.repo, &data).unwrap();
         assert_eq!(status.branch.as_deref(), Some("snapshots"));
         assert_eq!((status.ahead, status.behind), (1, 0));
 
@@ -1603,7 +1699,7 @@ mod tests {
         run(&fx.repo, &["commit", "-q", "--allow-empty", "-m", "first"]);
         run(&fx.repo, &["checkout", "-q", "--detach"]);
         let data = data_with("one", "origin", None);
-        let status = status_in(&fx.repo, &data.settings).unwrap();
+        let status = status_in(&fx.repo, &data).unwrap();
         assert_eq!(status.branch, None);
     }
 

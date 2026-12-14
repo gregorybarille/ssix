@@ -546,6 +546,8 @@ export interface GitSyncStatus {
   ahead: number;
   behind: number;
   changed_files: string[];
+  /** Generated files the next export would change: the config changed since the last one. */
+  unexported_files: string[];
 }
 
 export interface GitSyncDiff {

@@ -110,13 +110,28 @@ export function GitSyncView() {
             <div className="grid gap-6 lg:grid-cols-[280px_1fr]">
               <section className="rounded-lg border p-4 space-y-3">
                 <h2 className="text-sm font-medium">Changed files</h2>
-                {status.changed_files.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">No local changes in the exported snapshot.</p>
+                {status.changed_files.length === 0 && status.unexported_files.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">No local changes.</p>
                 ) : (
-                  <div className="space-y-1 text-xs font-mono">
-                    {status.changed_files.map((file) => (
-                      <div key={file}>{file}</div>
-                    ))}
+                  status.changed_files.length > 0 && (
+                    <div className="space-y-1 text-xs font-mono">
+                      {status.changed_files.map((file) => (
+                        <div key={file}>{file}</div>
+                      ))}
+                    </div>
+                  )
+                )}
+                {/* The config changed since the last export: git cannot see it yet. */}
+                {status.unexported_files.length > 0 && (
+                  <div className="space-y-1" data-testid="git-sync-unexported">
+                    <p className="text-xs text-muted-foreground">
+                      Your config changed since the last export. Sync or Export writes these:
+                    </p>
+                    <div className="space-y-1 text-xs font-mono">
+                      {status.unexported_files.map((file) => (
+                        <div key={file}>{file}</div>
+                      ))}
+                    </div>
                   </div>
                 )}
               </section>

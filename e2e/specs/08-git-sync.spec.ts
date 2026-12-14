@@ -140,6 +140,22 @@ describe("Git sync export", () => {
     expect(pushed).not.toContain("passa");
   });
 
+  it("shows a connection added after the sync as a change, before any export", async () => {
+    const dataFile = join(repo, ".ssix-sync", "data.json");
+    await createDirectConnection({
+      name: "conn-gitsync-unexported",
+      host: "server-a",
+      port: 22,
+      credentialName: "cred-gitsync",
+    });
+    await navigateTo("git-sync");
+    const unexported = await browser.$(sel.gitSyncUnexported);
+    await unexported.waitForExist({ timeout: 10_000 });
+    expect(await unexported.getText()).toContain(".ssix-sync/data.json");
+    // The status only compares: the snapshot on disk is unchanged.
+    expect(readFileSync(dataFile, "utf8")).not.toContain("conn-gitsync-unexported");
+  });
+
   it("exports over SSIX's own uncommitted output without asking", async () => {
     const dataFile = join(repo, ".ssix-sync", "data.json");
     for (const name of ["conn-gitsync-2", "conn-gitsync-3"]) {

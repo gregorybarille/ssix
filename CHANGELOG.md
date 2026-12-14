@@ -6,6 +6,14 @@ every commit since the release before it.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Git Sync: a change made since the last export shows at once.** Adding or
+  editing a connection, credential, script or snippet used to show "no changes"
+  until **Export** or **Refresh diff** wrote the snapshot again. The status now
+  compares your config with the snapshot on disk, without writing it, and lists
+  the files the next Sync or Export will change.
+
 ## [2.1.0] - 2026-12-13
 
 ### Added

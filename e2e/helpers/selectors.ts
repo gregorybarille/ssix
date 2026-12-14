@@ -194,6 +194,7 @@ export const sel = {
   gitSyncRunButton: '[data-testid="git-sync-run"]',
   gitSyncRefreshDiff: '[data-testid="git-sync-refresh-diff"]',
   gitSyncHandEdits: '[data-testid="git-sync-hand-edits"]',
+  gitSyncUnexported: '[data-testid="git-sync-unexported"]',
   gitSyncStatus: '[data-testid="git-sync-status"]',
   gitSyncDiscard: '[data-testid="git-sync-discard"]',
   gitSyncDiscardConfirm: '[data-testid="git-sync-discard-confirm"]',

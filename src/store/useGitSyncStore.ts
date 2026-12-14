@@ -30,6 +30,7 @@ const DEFAULT_STATUS: GitSyncStatus = {
   ahead: 0,
   behind: 0,
   changed_files: [],
+  unexported_files: [],
 };
 
 const DEFAULT_DIFF: GitSyncDiff = {
