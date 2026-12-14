@@ -182,7 +182,7 @@ joins at one press.
   on screen is in none, turns the list to a group beside those: the one that tab
   was last in when it has ended, else a new one, this tab ticked and the others
   to tick. A split tab starts that group at once, between its own panes.
-- **New broadcast group…** in the tab bar's **+** menu, and **New group from
+- **New broadcast group…** in the menu of the arrow beside the tab bar's **+**, and **New group from
   saved connections…** at the end of the arrow's list, open the connection
   picker with a box to tick on each row (a click or `Enter` ticks; port forwards
   are left out; a tick stays while a search hides its row). **Open N and
@@ -240,7 +240,7 @@ A new tab starts outside the group.
 **What is not:**
 
 - Mouse reports, focus changes and answers to a program's queries (cursor
-  position, device attributes, colours). These describe one pane, and would land
+  position, device attributes, colors). These describe one pane, and would land
   on the other's prompt as garbage. Reports in the classic encoding (a program that
   did not ask for SGR mouse mode) are raw bytes, not text: xterm.js gives them apart
   (`onBinary`), and they go to the session byte for byte (`ssh_write` with
@@ -267,10 +267,10 @@ included, and so do the other panes of the group.
 
 ## Highlighted words
 
-Settings › Terminal › **Highlighted words** colours words and phrases wherever
+Settings › Terminal › **Highlighted words** colors words and phrases wherever
 they appear in terminal output: `error`, `denied`, `permission denied`, a host
-name. Type one, pick a colour (red, yellow, green, blue, magenta or cyan, taken
-from the terminal's colour scheme) and press **Add** or Enter. Each word's colour
+name. Type one, pick a color (red, yellow, green, blue, magenta or cyan, taken
+from the terminal's color scheme) and press **Add** or Enter. Each word's color
 can be changed in the list, and **×** removes it. A change applies to open
 terminals at once.
 
@@ -281,18 +281,18 @@ on nearly every line of a verbose log, and `info` is also a folder name. Remove
 any you do not want; an emptied list stays empty. **Add the default words**,
 under the list while some are missing, adds those back and keeps your own. The
 list is `src/lib/defaultHighlightRules.json`, which `models.rs` reads too. A
-program that colours its own output (journalctl, docker logs) loses its colour
+program that colors its own output (journalctl, docker logs) loses its color
 on these words to the highlight.
 
-**Colour timestamps** (on by default) colours dates and times in blue:
+**Color timestamps** (on by default) colors dates and times in blue:
 `2026-12-07T10:15:00.123Z`, `2026-12-07 10:15:00+01:00`, `2026-12-07`, syslog's
 `Dec  7 10:15:00`, and a bare `10:15:00`. These are fixed patterns written in the
 app, not ones you type. A time with another `:` next to it, as at either end of
 a MAC or IPv6 address (`00:1a:2b:12:34:56`, `fe80::12:34:56`), is not one, and an
 offset after a space (`10:15:00 +01:00`) is left out. A duration such as
-`00:05:12` looks like a time and is coloured too.
+`00:05:12` looks like a time and is colored too.
 
-- **Whole words, ignoring case.** `error` colours `Error:` and `ERROR`, not
+- **Whole words, ignoring case.** `error` colors `Error:` and `ERROR`, not
   `errors` or `terror`. A letter, digit or `_` on either side means it is part
   of a longer word.
 - **Plain text only**, no regular expressions: one that backtracks without end
@@ -308,7 +308,7 @@ offset after a space (`10:15:00 +01:00`) is left out. A duration such as
 - The rules are the same for every connection; there are none of its own.
 
 How it works: `keywordHighlight.ts` adds an xterm decoration over each match,
-which sets the colour of those cells. It looks only at the rows xterm draws,
+which sets the color of those cells. It looks only at the rows xterm draws,
 when it draws them: a flood of output costs one pass over the screen per frame,
 and a row whose highlights are already in place is not searched again until its
 text changes. Highlights are kept for the rows on screen only, since xterm does
@@ -390,13 +390,13 @@ Schemes: Tokyo Night, Tokyo Night Day, Dracula, Nord, Solarized Dark, Solarized
 Light, Gruvbox Dark, One Dark. Their foreground is at least 4.5:1 against their
 background. Solarized Light uses base01 rather than base00 for that.
 
-**A save applies to open terminals at once**, with no reconnect. Colours change
+**A save applies to open terminals at once**, with no reconnect. Colors change
 right away. A font waits until the terminal is shown, because a hidden terminal
 cannot measure one, and the terminal then refits and tells the server its new size.
 
 **A stored scheme this build does not know**, say from a newer version or a synced
 file, never gets in the way of a session: the connection still loads, and its
-terminals use the app's colours. Only saving refuses it, and the form says why
+terminals use the app's colors. Only saving refuses it, and the form says why
 beside the field. Pick another scheme to save. The list is in two places,
 `TERMINAL_PALETTES` (`src/lib/terminalTheme.ts`) and `TERMINAL_COLOR_SCHEMES`
 (`src-tauri/src/commands/connections.rs`); `src/test/terminalTheme.test.ts` fails

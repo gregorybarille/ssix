@@ -14,6 +14,7 @@ import { AppearanceSection } from "./settings/AppearanceSection";
 import { BackupsSection } from "./settings/BackupsSection";
 import { GitSyncSection } from "./settings/GitSyncSection";
 import { SecuritySection } from "./settings/SecuritySection";
+import { ShortcutsSection } from "./settings/ShortcutsSection";
 import { SessionSection } from "./settings/SessionSection";
 import { FilesSection } from "./settings/FilesSection";
 import { TerminalSection } from "./settings/TerminalSection";
@@ -280,6 +281,7 @@ export function SettingsPanel({ settings, onSave, onPreview }: SettingsPanelProp
       ),
     },
     { id: "security", label: "Security", content: <SecuritySection /> },
+    { id: "shortcuts", label: "Shortcuts", content: <ShortcutsSection /> },
     { id: "about", label: "About", content: <AboutSection {...section} /> },
   ];
 

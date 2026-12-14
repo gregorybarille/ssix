@@ -26,10 +26,10 @@ import {
   Folder,
   FolderPlus,
   FolderSymlink,
-  KeyRound,
+  ShieldCheck,
   Link,
   Laptop,
-  Pencil,
+  TextCursorInput,
   RefreshCw,
   SquarePen,
   Trash2,
@@ -795,13 +795,13 @@ export function FilePane({ side, title, subtitle, placeholder, alone = false }: 
     }
     items.push({
       label: "Rename",
-      icon: <Pencil className="h-3.5 w-3.5" />,
+      icon: <TextCursorInput className="h-3.5 w-3.5" />,
       disabled: !usable,
       onClick: () => setDialog({ kind: "rename", side, entry }),
     });
     items.push({
       label: "Permissions",
-      icon: <KeyRound className="h-3.5 w-3.5" />,
+      icon: <ShieldCheck className="h-3.5 w-3.5" />,
       disabled: !usable || !chmodAllowed(entry),
       onClick: () => setDialog({ kind: "chmod", side, entry }),
     });
@@ -973,7 +973,7 @@ export function FilePane({ side, title, subtitle, placeholder, alone = false }: 
             Edit
           </Button>
         )}
-        {/* Filter and icons wrap as one group, kept on the right; 16rem is a 64 px filter and the icons, so the filter shrinks before the row wraps. */}
+        {/* Filter and icons wrap as one group, kept on the right; 16rem is a 64 px filter and the six icons (the last three hidden until a row is picked, still taking their place), so the filter shrinks before the row wraps. */}
         <div className="ml-auto flex grow basis-64 flex-wrap items-center justify-end gap-1">
           <Input
             value={filter}
@@ -1015,28 +1015,34 @@ export function FilePane({ side, title, subtitle, placeholder, alone = false }: 
             disabled={!usable || !path}
             onClick={() => setDialog({ kind: "mkdir", side, dir: path })}
           />
-          <ToolButton
-            label="Rename"
-            icon={Pencil}
-            testId={`files-rename-${side}`}
-            disabled={!usable || !single}
-            onClick={() => single && setDialog({ kind: "rename", side, entry: single })}
-          />
-          <ToolButton
-            label="Permissions"
-            icon={KeyRound}
-            testId={`files-chmod-${side}`}
-            disabled={!usable || !single || !chmodAllowed(single)}
-            onClick={() => single && setDialog({ kind: "chmod", side, entry: single })}
-          />
-          <ToolButton
-            label="Delete"
-            icon={Trash2}
-            testId={`files-delete-${side}`}
-            destructive
-            disabled={!usable || chosen.length === 0}
-            onClick={() => setDialog({ kind: "delete", side, entries: chosen })}
-          />
+          {/* What acts on the rows picked shows once some are. Hidden, not removed: the bar
+              keeps its width, so picking a row never wraps it and moves the list. */}
+          <span className={cn("contents", chosen.length === 0 && "invisible")} data-selection-tools>
+            <>
+              <ToolButton
+                label="Rename"
+                icon={TextCursorInput}
+                testId={`files-rename-${side}`}
+                disabled={!usable || !single}
+                onClick={() => single && setDialog({ kind: "rename", side, entry: single })}
+              />
+              <ToolButton
+                label="Permissions"
+                icon={ShieldCheck}
+                testId={`files-chmod-${side}`}
+                disabled={!usable || !single || !chmodAllowed(single)}
+                onClick={() => single && setDialog({ kind: "chmod", side, entry: single })}
+              />
+              <ToolButton
+                label="Delete"
+                icon={Trash2}
+                testId={`files-delete-${side}`}
+                destructive
+                disabled={!usable}
+                onClick={() => setDialog({ kind: "delete", side, entries: chosen })}
+              />
+            </>
+          </span>
         </div>
       </div>
       {error && (

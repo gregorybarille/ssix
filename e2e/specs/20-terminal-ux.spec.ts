@@ -417,6 +417,23 @@ describe("Terminal UX", () => {
       await waitForText(ids[0], "ARROWED-42", 10_000);
     });
 
+    it("steps through the tabs with Ctrl+Tab from a terminal, and + opens the picker at once", async () => {
+      const ids = await openThreeTabs();
+      const selected = async (name: string) =>
+        (await (await browser.$(sel.terminalTabByName(name))).getAttribute("aria-selected")) === "true";
+      // The last one opened is on screen, its terminal has the keyboard: round the end to the first.
+      await waitForFocus(ids[2]);
+      await browser.keys(["Control", "Tab"]);
+      await browser.waitUntil(() => selected(names[0]), { timeout: 10_000, timeoutMsg: "Ctrl+Tab did not go round to the first tab" });
+      await browser.keys(["Control", "Shift", "Tab"]);
+      await browser.waitUntil(() => selected(names[2]), { timeout: 10_000, timeoutMsg: "Ctrl+Shift+Tab did not go back" });
+      // One press on + is the picker, no menu first.
+      await click(sel.terminalNewTab);
+      await (await browser.$(sel.connectPickerInput)).waitForDisplayed({ timeout: 10_000 });
+      await browser.keys(["Escape"]);
+      await (await browser.$(sel.connectPickerInput)).waitForExist({ reverse: true, timeout: 10_000 });
+    });
+
     it("asks once before closing the other tabs, and closes them all", async () => {
       await openThreeTabs();
       await rightClick(sel.terminalTabByName(names[0]));

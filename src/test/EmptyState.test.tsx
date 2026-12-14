@@ -27,6 +27,13 @@ describe("EmptyState", () => {
     expect(svg).toHaveAttribute("aria-hidden", "true");
   });
 
+  it("puts its actions under the words, outside the live region", () => {
+    render(<EmptyState icon={Key} title="Nothing here" actions={<button type="button">Add one</button>} />);
+    const button = screen.getByRole("button", { name: "Add one" });
+    expect(screen.getByRole("status")).not.toContainElement(button);
+    expect(screen.getByTestId("empty-state-actions")).toContainElement(button);
+  });
+
   it("omits the hint paragraph when no hint provided", () => {
     render(<EmptyState icon={Key} title="Nothing here" />);
     // Only one paragraph should be in the status region.

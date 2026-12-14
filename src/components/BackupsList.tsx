@@ -222,7 +222,9 @@ export function BackupsList() {
             </>
           )
         }
-        confirmLabel="Restore"
+        confirmLabel="Restore backup"
+        // It replaces everything you have now (backed up first, but still all of it).
+        variant="destructive"
         onConfirm={confirmRestore}
         testId="backup-restore-dialog"
       />
@@ -231,7 +233,7 @@ export function BackupsList() {
         onOpenChange={(open) => !open && setDeleting(null)}
         title="Delete this backup?"
         description={deleting && <>The backup from {formatDate(deleting.created_at)} is deleted for good.</>}
-        confirmLabel="Delete"
+        confirmLabel="Delete backup"
         variant="destructive"
         onConfirm={confirmDelete}
         testId="backup-delete-dialog"

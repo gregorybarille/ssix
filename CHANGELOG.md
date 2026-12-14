@@ -12,6 +12,18 @@ every commit since the release before it.
   forwards stop) and a toast offers **Undo** for 8 seconds before they are
   deleted for good; closing SSIX, or saving a connection meanwhile, deletes
   them first.
+- **Empty lists show how to fill them.** With no connections, the list offers
+  **+ Connection** and **Import from SSH config**; empty Credentials, Snippets
+  and Scripts offer their **+** button.
+- **Settings › Shortcuts** lists every keyboard shortcut, with the keys of
+  your platform.
+- **Next and previous tab**: Ctrl+Tab and Ctrl+Shift+Tab (Cmd+Shift+] and
+  Cmd+Shift+[ on macOS). **Split right** and **split down**: Mod+Shift+E and
+  Mod+Shift+O. All four work from inside a terminal.
+- **Disconnect one connection from its row.** While a connection has a
+  terminal, a port forward or the Files view open, its row menu has
+  **Disconnect…**; with a terminal open, a green dot follows its name and the
+  menu has **Go to its terminal**.
 - **Disconnect several hosts at once.** A tag's menu and the bar of selected
   connections have **Disconnect…**, the counterpart of Connect…: it closes the
   hosts' terminals in every window, their port forwards and the Files view's
@@ -61,6 +73,24 @@ every commit since the release before it.
 
 ### Changed
 
+- **Terminal tab bar**: **+** opens a new tab at once; the arrow beside it
+  holds Split right, Split down and New broadcast group. The tab on screen
+  always shows its close cross. In a split, a pane's move and close buttons
+  are set apart, so a press a little off doesn't do the other.
+- **Files toolbar.** Rename and Permissions have icons of their own (no
+  longer a credential's key and an edit pencil), and show with Delete only
+  once a row is picked. Disconnect is quieter and set apart from New terminal
+  here.
+- **Connection rows.** The row menu starts with what to do on the host and
+  ends with Edit…, Clone…, Move to folder… and, apart, Delete…; items that
+  ask more before acting end in "…". A connection's kind is no longer drawn
+  like a tag, and the arrow at the end of each row is gone.
+- **Clearer buttons.** Confirmation buttons say what they act on ("Delete 3
+  connections", "Disconnect 2 connections", "Delete backup", "Close terminal"),
+  a form saving what exists says **Save** (was Update), busy labels all end in
+  "…", and the app spells color and license the American way throughout.
+  Disconnecting a group, and restoring a backup, now ask with a red button like
+  the other actions that end something.
 - **A new broadcast group opens side by side.** Open as a broadcast group (a
   tag's menu), New broadcast group… and New group from saved connections… now
   open the hosts tiled in one tab, instead of a tab each, so every host you type

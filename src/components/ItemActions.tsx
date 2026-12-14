@@ -68,7 +68,7 @@ export function DeleteItemDialog<T extends { name: string }>({
           Delete <strong>{item?.name}</strong>? This cannot be undone.
         </>
       }
-      confirmLabel="Delete"
+      confirmLabel={`Delete ${kind}`}
       variant="destructive"
       testId={`${kind}-delete-dialog`}
       onConfirm={async () => {

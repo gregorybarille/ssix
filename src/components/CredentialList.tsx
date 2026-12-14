@@ -2,9 +2,10 @@ import { useState } from "react";
 import { Credential, CredentialType, LayoutMode } from "@/types";
 import { Button } from "./ui/button";
 import { Badge } from "./ui/badge";
-import { Key, KeyRound, Lock, Edit, Trash2, UploadCloud, type LucideIcon } from "lucide-react";
+import { Key, KeyRound, Lock, Edit, Plus, Trash2, UploadCloud, type LucideIcon } from "lucide-react";
 import { InstallKeyDialog } from "./InstallKeyDialog";
 import { EmptyState } from "./ui/EmptyState";
+import { useDialogsStore } from "@/store/useDialogsStore";
 import { cn } from "@/lib/utils";
 import { useRovingFocus } from "@/hooks/useRovingFocus";
 
@@ -51,6 +52,18 @@ export function CredentialList({
         icon={Key}
         title="No credentials yet"
         hint="Add your first SSH credential"
+        actions={
+          <Button
+            size="sm"
+            className="min-w-28"
+            onClick={() => useDialogsStore.getState().openNewCredential()}
+            aria-label="New credential"
+            data-testid="empty-add-credential"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Credential
+          </Button>
+        }
       />
     );
   }

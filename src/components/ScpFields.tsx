@@ -27,7 +27,7 @@ export function ScpStopButton({
       aria-busy={stopping}
       data-testid={testId}
     >
-      {stopping ? "Stopping..." : "Stop"}
+      {stopping ? "Stopping…" : "Stop"}
     </Button>
   );
 }

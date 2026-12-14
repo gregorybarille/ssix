@@ -8,6 +8,7 @@ import { pasteGuard } from "./pasteGuard";
 import { shellIntegration } from "./shellIntegration";
 import { terminalLinks } from "./terminalLinks";
 import { terminalSearch } from "./terminalSearch";
+import { windowKeys } from "./windowKeys";
 
 /**
  * Every terminal extension, in the order their hooks run. `Terminal.tsx`
@@ -22,6 +23,7 @@ registerTerminalExtension(terminalLinks);
 registerTerminalExtension(keywordHighlight);
 registerTerminalExtension(shellIntegration);
 registerTerminalExtension(paneFocus);
+registerTerminalExtension(windowKeys);
 // Before broadcast, so the other pane gets the cleaned text too.
 registerTerminalExtension(pasteGuard);
 registerTerminalExtension(broadcastInput);
