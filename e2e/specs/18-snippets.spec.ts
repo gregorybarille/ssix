@@ -194,6 +194,21 @@ describe("Snippets", () => {
     const tags = await browser.$(sel.snippetFormTags);
     await tags.click();
     await tags.setValue("logs-18");
+    await browser.waitUntil(async () => (await tags.getValue()) === "logs-18", {
+      timeout: 5_000,
+      timeoutMsg: "the tag field did not show logs-18",
+    });
+    // Space adds a tag here as in the connection form.
+    await browser.keys([" "]);
+    await browser.waitUntil(async () => (await tags.getValue()) === "", {
+      timeout: 5_000,
+      timeoutMsg: "Space did not add logs-18",
+    });
+    await browser.keys([..."tail-18"]);
+    await browser.waitUntil(async () => (await tags.getValue()) === "tail-18", {
+      timeout: 5_000,
+      timeoutMsg: "the tag field did not show tail-18",
+    });
     await browser.keys(["Enter"]);
     await clickDialogFooterButton(sel.snippetFormSubmit);
     await waitForGone(sel.snippetForm);
@@ -203,7 +218,7 @@ describe("Snippets", () => {
     expect(await textContentOf(row)).toContain("logs-18");
     const saved = savedSnippets().find((s) => s.name === "snip-18-crud");
     expect(saved?.command).toBe("tail -f {{file}} {{file}}");
-    expect(saved?.tags).toEqual(["logs-18"]);
+    expect(saved?.tags).toEqual(["logs-18", "tail-18"]);
     expect(saved?.id).toMatch(/^[0-9a-f-]{36}$/);
 
     // The same name again is refused under the field, before anything is sent,

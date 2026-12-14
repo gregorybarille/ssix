@@ -6,6 +6,13 @@ every commit since the release before it.
 
 ## [Unreleased]
 
+### Changed
+
+- **Space adds a tag**, as Enter and comma do, in every tag field (connections
+  and snippets), so `web prod eu` typed in one go gives three tags. Pasted text
+  is split on spaces and commas the same way. Tags saved earlier with a space in
+  them are kept as they are.
+
 ## [2.1.0] - 2026-12-13
 
 ### Added
