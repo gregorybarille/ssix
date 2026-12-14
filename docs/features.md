@@ -121,8 +121,8 @@ An inline credential that is not saved under a name belongs to its connection: d
 Spaces around a credential's name and username are removed when it is saved.
 Spaces around a connection's name and hosts are removed the same way.
 
-**Clone** opens the connection form prefilled from a connection, and
-everything in it (kind, jump host or SSH server, tags, colour, options) is saved as the
+**Clone…** opens the connection form prefilled from a connection, and
+everything in it (kind, jump host or SSH server, tags, color, options) is saved as the
 new connection. The original's private inline credential is copied, so
 the clone and the original never share one; inline auth entered in the
 clone form makes a credential for the clone alone.
@@ -138,7 +138,7 @@ another form opened from the list (New, Clone, Edit on another connection).
 
 The credentials list only holds redacted credentials. Opening **Edit**
 fetches that one credential's saved secrets (`get_credential_secrets`)
-and prefills them; the secret fields and the **Update** button are
+and prefills them; the secret fields and the **Save** button are
 disabled with a "Loading saved secrets…" status until the fetch
 settles. Saving sends the secret fields back only when the user changed
 one of them; otherwise the update carries `keep_secrets` and the backend
@@ -254,7 +254,7 @@ SSH config file ([SSH config import](ssh-config-import.md)), import from an
 SSIX export, and export.
 
 **Export connections…** lists every connection, all ticked. Untick the ones to
-leave out, choose whether their **tags** (with the colours of those tags) and
+leave out, choose whether their **tags** (with the colors of those tags) and
 **folders** go with them, then
 **Copy JSON** to the clipboard or **Save to file…**. The JSON holds each
 connection's own fields (name, host, kinds and ports, options, color) and no
@@ -279,8 +279,8 @@ file, and lists the connections in it. Nothing is saved until **Import**.
   config import.
 - Import sends the JSON as it was read: edited since, it asks to be read again.
 - **Import tags** and **Import folders** leave those out when unticked. With
-  the tags come their colours from the export, for a tag that has none here: a
-  colour set on this computer is kept.
+  the tags come their colors from the export, for a tag that has none here: a
+  color set on this computer is kept.
 - **Credential**: what the added and copied connections sign in with, through a jump
   host as well. With none picked, a direct connection asks for its login when
   it opens (see [A connection without a credential](auth.md)); a jump host or
@@ -446,7 +446,7 @@ the master password they were saved under (see [secrets.md](secrets.md#backups))
   and known hosts added or removed. "Restore…" goes on to the confirmation;
   it stays available when the comparison itself fails, as with a damaged
   `data.json` the restore would replace.
-- **Restore** (after that confirmation) checks the whole archive before it
+- **Restore backup** (the confirmation, red as it replaces everything) checks the whole archive before it
   touches anything: only the expected files, each matching the size and
   SHA-256 in its `manifest.json`, contents SSIX can load, and a format no
   newer than this build. It then backs up the current files as a "before
@@ -570,7 +570,7 @@ shown at the top of the panel for the final state of the burst.
 - copy selection to clipboard automatically (off by default; the whole app, not
   from anything editable: see [Terminal UX](terminal-ux.md#copy-and-paste))
 - sidebar buttons shown or hidden (Appearance)
-- highlighted words and coloured timestamps (Terminal; see [Terminal UX](terminal-ux.md#highlighted-words))
+- highlighted words and colored timestamps (Terminal; see [Terminal UX](terminal-ux.md#highlighted-words))
 - keepalive, auto-reconnect and session logs (Sessions; see [Session resilience](session-resilience.md))
 - Files: show the Size column (on by default; see [Files (SFTP)](sftp.md))
 - Git Sync repository settings, and backups (Sync and backups)
@@ -579,7 +579,7 @@ shown at the top of the panel for the final state of the burst.
 ### About
 
 The About tab of Settings says which version this is, who makes SSIX, where
-the source code is and its licence (MIT). The links open in the default browser.
+the source code is and its license (MIT). The links open in the default browser.
 The version is the one the repository carries, which a release tag must
 match, so a dev build shows the last release (see `docs/development.md`).
 
@@ -593,9 +593,9 @@ about the user, the machine or the connections. **Check for updates at start**
 turns the start-up check off (`update_check` in settings). A failed check is
 only logged, and shown under **Check now** when pressed.
 
-**Show third-party licences** lists what ships inside SSIX with the licence each
-part declares, and filters by name or licence. It gives names and licence
-identifiers, not the full licence texts. The list is the generated file
+**Show third-party licenses** lists what ships inside SSIX with the license each
+part declares, and filters by name or license. It gives names and license
+identifiers, not the full license texts. The list is the generated file
 `src/lib/thirdPartyLicenses.json`: see `docs/development.md`.
 
 ## Sidebar
@@ -730,7 +730,7 @@ context as they re-focus the action.
 The Connection and Credential editors open in the side panel next to
 their lists. Both use a sticky footer layout: the form body scrolls
 inside the panel while the
-**Cancel** / **Test** / **Create** (or **Update**) action row stays pinned to the bottom and never
+**Cancel** / **Test** / **Create** (or **Save**) action row stays pinned to the bottom and never
 disappears, regardless of viewport height or expanded panels (Advanced
 options, inline credentials, etc.).
 
@@ -827,16 +827,32 @@ hover reveal, so they work for keyboard and touch users too):
 
 - **Connect** (green play icon), the one thing a row is for. A click
   on the row itself does the same.
-- **More actions** (`⋯`), which opens the row's menu under the button:
-  Edit, Clone, Move to folder… (folder layout), Transfer files,
-  Browse files, Run a command…, Run a script…, Paste a snippet…, Copy SSH
-  command and Delete. It is the same menu as a right click or Shift+F10 on the row; a
-  second press on `⋯` closes it.
+- **More actions** (`⋯`), which opens the row's menu under the button.
+  It is the same menu as a right click or Shift+F10 on the row; a
+  second press on `⋯` closes it. Its items go from the host to the
+  connection itself:
+  - on the host: Browse files, Transfer files…, Run a command…, Run a
+    script…, Paste a snippet…, and while a terminal of it is open **Go to
+    its terminal**; while anything of it is open here (a terminal, a port
+    forward, the Files view), **Disconnect…**, which lists what it has open
+    and closes it all once confirmed, as a tag's Disconnect… does;
+  - Copy SSH command;
+  - Edit…, Clone…, Move to folder… (folder layout);
+  - Delete…, apart at the end.
 
-Transfer files, Browse files, Run a command…, Run a script… and Paste a
+  An item that asks for more before it acts (a form, a dialog, a
+  confirmation) ends in "…".
+
+Browse files, Transfer files…, Run a command…, Run a script… and Paste a
 snippet… are left out of a port forward's menu, since a forward has no
 shell. See [Scripts](#scripts) and [Snippets](snippets.md) for the last
 three.
+
+A row whose connection has a terminal open shows a green dot after its
+name ("open in a terminal" in its name for a screen reader). A connection
+that is not a plain one (a jump shell, a port forward) shows its kind as a
+small capitalised word, not as a chip, so it is not taken for a tag. Rows
+end with their two buttons: there is no arrow after them.
 
 ### List Keyboard Navigation
 
@@ -890,9 +906,11 @@ primitive is keyboard-navigable end-to-end:
 
 Wired surfaces today:
 
-- **Connection rows / tiles** (also opened by the row's `⋯` button) — Edit, Clone, Move to folder…
-  (folder layout), Transfer files, Browse files, Run a command…, Run a script…
-  and Paste a snippet… (all five hidden for port forwards), separator, Copy SSH command, separator, Delete
+- **Connection rows / tiles** (also opened by the row's `⋯` button) — Browse
+  files, Transfer files…, Run a command…, Run a script… and Paste a snippet…
+  (all five hidden for port forwards), Go to its terminal and Disconnect…
+  (while something of it is open), separator, Copy SSH command, separator,
+  Edit…, Clone…, Move to folder… (folder layout), separator, Delete…
   (destructive). "Copy SSH command" builds a portable `ssh` invocation
   from the connection + selected credential via `buildSshCommand` in
   `src/lib/ssh-command.ts` and writes it to the clipboard. Agent forwarding
@@ -956,7 +974,7 @@ does nothing more: no form opens and no tab changes behind the form.
 
 A successful save closes the form directly (`onOpenChange(false)`),
 not through the guard, so users never see the discard prompt after
-clicking Create/Update, and the next form opened still asks.
+clicking Create or Save, and the next form opened still asks.
 
 The dirty check uses a stable `JSON.stringify` of every tracked field
 (including inline auth secrets in `ConnectionForm`), so typing a

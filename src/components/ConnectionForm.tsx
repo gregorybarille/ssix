@@ -1550,7 +1550,7 @@ export function ConnectionForm({
             Color
           </h3>
           <FieldHelp id="conn-color-help" label="Color">
-            Marks this connection&apos;s terminal tabs. None takes the colour of its first tag
+            Marks this connection&apos;s terminal tabs. None takes the color of its first tag
             that has one.
           </FieldHelp>
         </div>
@@ -1863,7 +1863,7 @@ export function ConnectionForm({
           aria-busy={isTesting}
           data-testid="connection-form-test"
         >
-          {isTesting ? "Testing..." : "Test"}
+          {isTesting ? "Testing…" : "Test"}
         </Button>
         )}
         <Button
@@ -1874,11 +1874,11 @@ export function ConnectionForm({
           aria-describedby={visibleError ? "connection-form-error" : undefined}
         >
           {isSubmitting
-            ? "Saving..."
+            ? "Saving…"
             : isClone
             ? "Clone"
             : connection
-            ? "Update"
+            ? "Save"
             : isSeveral
             ? filledRows.length === 0
               ? "Create connections"

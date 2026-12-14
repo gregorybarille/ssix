@@ -309,7 +309,7 @@ changes**, which writes the text box to the copy and uploads it.
 
 ## Files view and SCP
 
-The **Transfer files** row action (SCP) copies with the same code as this view, so
+The **Transfer files…** row action (SCP) copies with the same code as this view, so
 the rules under [Transfers](#transfers) for temporary files and permissions apply to
 it too. See [File Transfer](file-transfer.md).
 

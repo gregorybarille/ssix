@@ -28,7 +28,7 @@ see [Building and testing](development.md).
 - Terminal tabs and split panes, tabs in windows of their own, broadcast input, find, keepalive, auto-reconnect and session logs
 - A Files view over SFTP with transfers and edit in place, plus SCP upload and download
 - Snippets, scripts run on many hosts at once, and connection folders
-- SSH key generation and install, tags and colours, logs
+- SSH key generation and install, tags and colors, logs
 - Sanitized Git sync with diff and commit, plus local backups
 
 ## Where to start

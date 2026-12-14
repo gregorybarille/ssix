@@ -141,7 +141,7 @@ export function CredentialSelect({
         aria-required={required ? true : undefined}
         {...invalidAria(error, errorId)}
       >
-        <SelectValue placeholder="Select credential..." />
+        <SelectValue placeholder="Select credential…" />
       </SelectTrigger>
       <SelectContent>
         <SelectItem value="none" data-name="None">
