@@ -779,7 +779,7 @@ describe("sorting, filtering and hidden files", () => {
     await waitFor(() => expect(names()).toEqual(["docs", "big.iso", "small.txt"]));
     expect(useSftpStore.getState().local.selected).toEqual([]);
     expect(screen.getByTestId("files-footer-local")).toHaveTextContent("3 of 4 items");
-    expect(screen.getByTestId("files-delete-local")).toBeDisabled();
+    expect(screen.queryByTestId("files-delete-local")).toBeNull();
   });
 
   it("shows or hides hidden files on each pane by itself, and saves each pane's choice", async () => {
@@ -1523,9 +1523,11 @@ describe("changing files", () => {
 
   it("disables what the selection does not allow", async () => {
     await show();
-    for (const id of ["rename", "chmod", "delete", "transfer"]) {
-      expect(screen.getByTestId(`files-${id}-local`)).toBeDisabled();
+    // Rename, Permissions and Delete show once something is picked.
+    for (const id of ["rename", "chmod", "delete"]) {
+      expect(screen.queryByTestId(`files-${id}-local`)).toBeNull();
     }
+    expect(screen.getByTestId("files-transfer-local")).toBeDisabled();
     expect(screen.getByTestId("files-edit")).toBeDisabled();
     fireEvent.click(row("remote", "site"));
     expect(screen.getByTestId("files-edit")).toBeDisabled();

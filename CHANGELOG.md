@@ -57,6 +57,10 @@ every commit since the release before it.
 
 ### Changed
 
+- **Files toolbar.** Rename and Permissions have icons of their own (no
+  longer a credential's key and an edit pencil), and show with Delete only
+  once a row is picked. Disconnect is quieter and set apart from New terminal
+  here.
 - **A new broadcast group opens side by side.** Open as a broadcast group (a
   tag's menu), New broadcast group… and New group from saved connections… now
   open the hosts tiled in one tab, instead of a tab each, so every host you type
