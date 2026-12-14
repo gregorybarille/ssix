@@ -69,6 +69,8 @@ describe("Editing and deleting several connections", () => {
     await click(sel.selectionDelete);
     await (await browser.$(sel.confirmTagAction)).waitForExist({ timeout: 10_000 });
     expect(await (await browser.$(sel.confirmTagAction)).getText()).toMatch(/cannot be undone/i);
+    // The button says what it deletes.
+    expect(await (await browser.$(sel.confirmTagActionConfirm)).getText()).toBe("Delete 2 connections");
     await clickDialogFooterButton(sel.confirmTagActionConfirm);
     await (await browser.$(sel.connectionRowByName("conn-31-a"))).waitForExist({ reverse: true, timeout: 10_000 });
     expect(await (await browser.$(sel.connectionRowByName("conn-31-b"))).isExisting()).toBe(false);
@@ -90,6 +92,7 @@ describe("Editing and deleting several connections", () => {
     await click(sel.selectionDisconnect);
     await (await browser.$(sel.confirmTagAction)).waitForExist({ timeout: 10_000 });
     expect(await (await browser.$(sel.confirmTagAction)).getText()).toMatch(/1 terminal/);
+    expect(await (await browser.$(sel.confirmTagActionConfirm)).getText()).toBe("Disconnect 1 connection");
     await clickDialogFooterButton(sel.confirmTagActionConfirm);
     await (await browser.$(sel.terminalTabByName("conn-31-c"))).waitForExist({ reverse: true, timeout: 10_000 });
     expect(await browser.$$(sel.terminalTabCloseAny).length).toBe(before);

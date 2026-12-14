@@ -138,7 +138,7 @@ Every file in `src-tauri/icons` is generated from the SVGs in
 
 Edit the SVGs, run `npm run icons`, and commit the regenerated files.
 
-## Third-Party Licences
+## Third-Party Licenses
 
 Settings → About lists what ships inside SSIX from
 `src/lib/thirdPartyLicenses.json`, which `npm run licenses`
@@ -159,7 +159,7 @@ it is out of date.
 - `docs/` product and engineering documentation, published as the [documentation site](https://gregorybarille.github.io/ssix/) (see "Documentation site" below)
 - `docker/` local SSH test environment
 - `e2e/` WebdriverIO end-to-end suite, and `e2e/screenshots/` the script that takes the screenshots
-- `scripts/` icons, licences and release scripts
+- `scripts/` icons, licenses and release scripts
 - `packaging/arch/` the PKGBUILD template
 - `src-tauri/vendor/ssh2` the patched ssh2 crate
 

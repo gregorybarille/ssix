@@ -54,7 +54,7 @@ function ThirdPartyLicenses({ packages }: { packages: ThirdPartyPackage[] }) {
   return (
     <div className="space-y-2">
       <p className="text-xs text-muted-foreground-soft">
-        The licence each one declares. Where several are listed with OR, SSIX
+        The license each one declares. Where several are listed with OR, SSIX
         uses it under any one of them.
       </p>
       <Input
@@ -222,7 +222,7 @@ export function AboutSection({ form, applySettings }: Pick<SettingsSectionProps,
             onError={setLinkError}
           />
         </dd>
-        <dt className="text-muted-foreground">Licence</dt>
+        <dt className="text-muted-foreground">License</dt>
         <dd>
           <BrowserLink
             url={APP_LICENSE_URL}

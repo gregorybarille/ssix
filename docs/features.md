@@ -122,7 +122,7 @@ Spaces around a credential's name and username are removed when it is saved.
 Spaces around a connection's name and hosts are removed the same way.
 
 **Clone** opens the connection form prefilled from a connection, and
-everything in it (kind, jump host or SSH server, tags, colour, options) is saved as the
+everything in it (kind, jump host or SSH server, tags, color, options) is saved as the
 new connection. The original's private inline credential is copied, so
 the clone and the original never share one; inline auth entered in the
 clone form makes a credential for the clone alone.
@@ -254,7 +254,7 @@ SSH config file ([SSH config import](ssh-config-import.md)), import from an
 SSIX export, and export.
 
 **Export connections…** lists every connection, all ticked. Untick the ones to
-leave out, choose whether their **tags** (with the colours of those tags) and
+leave out, choose whether their **tags** (with the colors of those tags) and
 **folders** go with them, then
 **Copy JSON** to the clipboard or **Save to file…**. The JSON holds each
 connection's own fields (name, host, kinds and ports, options, color) and no
@@ -279,8 +279,8 @@ file, and lists the connections in it. Nothing is saved until **Import**.
   config import.
 - Import sends the JSON as it was read: edited since, it asks to be read again.
 - **Import tags** and **Import folders** leave those out when unticked. With
-  the tags come their colours from the export, for a tag that has none here: a
-  colour set on this computer is kept.
+  the tags come their colors from the export, for a tag that has none here: a
+  color set on this computer is kept.
 - **Credential**: what the added and copied connections sign in with, through a jump
   host as well. With none picked, a direct connection asks for its login when
   it opens (see [A connection without a credential](auth.md)); a jump host or
@@ -570,7 +570,7 @@ shown at the top of the panel for the final state of the burst.
 - copy selection to clipboard automatically (off by default; the whole app, not
   from anything editable: see [Terminal UX](terminal-ux.md#copy-and-paste))
 - sidebar buttons shown or hidden (Appearance)
-- highlighted words and coloured timestamps (Terminal; see [Terminal UX](terminal-ux.md#highlighted-words))
+- highlighted words and colored timestamps (Terminal; see [Terminal UX](terminal-ux.md#highlighted-words))
 - keepalive, auto-reconnect and session logs (Sessions; see [Session resilience](session-resilience.md))
 - Files: show the Size column (on by default; see [Files (SFTP)](sftp.md))
 - Git Sync repository settings, and backups (Sync and backups)
@@ -579,7 +579,7 @@ shown at the top of the panel for the final state of the burst.
 ### About
 
 The About tab of Settings says which version this is, who makes SSIX, where
-the source code is and its licence (MIT). The links open in the default browser.
+the source code is and its license (MIT). The links open in the default browser.
 The version is the one the repository carries, which a release tag must
 match, so a dev build shows the last release (see `docs/development.md`).
 
@@ -593,9 +593,9 @@ about the user, the machine or the connections. **Check for updates at start**
 turns the start-up check off (`update_check` in settings). A failed check is
 only logged, and shown under **Check now** when pressed.
 
-**Show third-party licences** lists what ships inside SSIX with the licence each
-part declares, and filters by name or licence. It gives names and licence
-identifiers, not the full licence texts. The list is the generated file
+**Show third-party licenses** lists what ships inside SSIX with the license each
+part declares, and filters by name or license. It gives names and license
+identifiers, not the full license texts. The list is the generated file
 `src/lib/thirdPartyLicenses.json`: see `docs/development.md`.
 
 ## Sidebar

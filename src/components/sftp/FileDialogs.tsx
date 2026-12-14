@@ -77,9 +77,9 @@ export function FileDialogs() {
           confirmLabel={
             dialog.entries.length > 1
               ? `Delete ${dialog.entries.length} items`
-              : dialog.entries[0]?.kind === "dir"
-                ? "Delete folder"
-                : "Delete file"
+              : { dir: "Delete folder", file: "Delete file", symlink: "Delete link", other: "Delete item" }[
+                  dialog.entries[0].kind
+                ]
           }
           variant="destructive"
           onConfirm={() => remove(dialog.side, dialog.entries)}

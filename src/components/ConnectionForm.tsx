@@ -1550,7 +1550,7 @@ export function ConnectionForm({
             Color
           </h3>
           <FieldHelp id="conn-color-help" label="Color">
-            Marks this connection&apos;s terminal tabs. None takes the colour of its first tag
+            Marks this connection&apos;s terminal tabs. None takes the color of its first tag
             that has one.
           </FieldHelp>
         </div>
