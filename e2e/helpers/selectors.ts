@@ -199,6 +199,7 @@ export const sel = {
   forwardDeleteButton: '[data-testid^="forward-delete-"]',
   forwardExpand: '[data-testid^="forward-expand-"]',
   addForwardButton: '[data-testid="add-forward-button"]',
+  emptyAddForward: '[data-testid="empty-add-forward"]',
   forwardRowByName: (name: string) =>
     `[data-testid^="forward-row-"][data-name="${name}"]`,
   forwardStartButton: (id: string) => `[data-testid="connect-button-${id}"]`,
@@ -329,6 +330,13 @@ export const sel = {
   // Scoped under a script row.
   scriptRowSelect: '[data-testid="script-row-select"]',
   scriptHostByName: (name: string) => `[data-testid="script-host"][data-name="${name}"]`,
+  scriptHostsAll: '[data-testid="script-hosts-all"]',
+  scriptHostsTag: '[data-testid="script-hosts-tag"]',
+  scriptHostsFolder: '[data-testid="script-hosts-folder"]',
+  scriptHostsTagItem: (tag: string) =>
+    `//*[@data-testid="script-hosts-tag-item"][starts-with(normalize-space(), "${tag}")]`,
+  scriptHostsFolderItem: (path: string) =>
+    `//*[@data-testid="script-hosts-folder-item"][starts-with(normalize-space(), "${path}")]`,
   // The selected script's platform badge.
   scriptPlatform: '[data-testid="script-platform"]',
   scriptRun: '[data-testid="script-run"]',
@@ -706,6 +714,7 @@ export const sel = {
   broadcastIndicator: '[data-testid="broadcast-indicator"]',
   broadcastSkipped: '[data-testid="broadcast-skipped"]',
   terminalTabBroadcast: '[data-testid="terminal-tab-broadcast"]',
+  terminalTabDuplicate: '[data-testid="terminal-tab-duplicate"]',
   terminalTabBroadcastAll: '[data-testid="terminal-tab-broadcast-all"]',
   terminalTabBroadcastTag: '[data-testid="terminal-tab-broadcast-tag"]',
   terminalTabBroadcastStop: '[data-testid="terminal-tab-broadcast-stop"]',

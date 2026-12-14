@@ -10,6 +10,11 @@ every commit since the release before it.
 
 - **Names under the sidebar icons**, as an option in Settings › Appearance ›
   Sidebar.
+- **Tick tag… and Tick folder…** in Scripts add a tag's or a folder's hosts to
+  those a script or command runs on.
+- **Duplicate tab** in a terminal tab's menu opens its hosts again in a new
+  tab (leaving out a host deleted since). **Mod+Shift+B** opens a new
+  broadcast group.
 - **Undo a delete.** Deleted connections leave the lists at once (their port
   forwards stop) and a toast offers **Undo** for 8 seconds before they are
   deleted for good; closing SSIX, or saving a connection meanwhile, deletes
@@ -82,6 +87,11 @@ every commit since the release before it.
 
 ### Changed
 
+- **Shorter broadcast items.** "Broadcast in tabs tagged web" is now
+  "Broadcast to tag web".
+- **Port forwards keeps its own form.** Edit…, Clone… and + Forward open the
+  connection form beside the Port forwards list instead of switching to
+  Connections, and the empty list offers + Forward.
 - **One menu per row everywhere.** Credentials, port forwards, scripts and
   snippets have the row menu connections have: right-click, Shift+F10 or the
   row's **⋯**. It replaces the Edit and Delete icons (and a key credential's

@@ -13,9 +13,14 @@ describe("Form mounting structure", () => {
   const connectionsView = read("components/views/ConnectionsView.tsx");
   const credentialsView = read("components/views/CredentialsView.tsx");
 
-  it("mounts <ConnectionForm exactly once, inside ConnectionsView", () => {
-    expect(connectionsView.match(/<ConnectionForm[\s\n]/g) ?? []).toHaveLength(1);
-    expect(app).not.toMatch(/<ConnectionForm[\s\n]/);
+  it("mounts <ConnectionForm once, in ConnectionFormPanel, which the views with a connection list mount", () => {
+    const panel = read("components/ConnectionFormPanel.tsx");
+    const forwards = read("components/PortForwardsView.tsx");
+    expect(panel.match(/<ConnectionForm[\s\n]/g) ?? []).toHaveLength(1);
+    expect(connectionsView.match(/<ConnectionFormPanel[\s\n]/g) ?? []).toHaveLength(1);
+    expect(forwards.match(/<ConnectionFormPanel[\s\n]/g) ?? []).toHaveLength(1);
+    // Never both on screen: App renders one view at a time.
+    expect(app).not.toMatch(/<ConnectionForm(Panel)?[\s\n]/);
   });
 
   it("mounts <CredentialForm exactly once, inside CredentialsView", () => {
