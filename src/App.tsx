@@ -459,18 +459,16 @@ function App() {
                     credentials={credentials}
                     onCloseSession={stopForward}
                     onConnect={(c) => void connect(c)}
-                    onEdit={(conn) => {
-                      dialogs.openEditConnection(conn, "forwards");
-                      setView("connections");
-                    }}
+                    // The form opens beside this list: the forward stays in view.
+                    onEdit={(conn) => dialogs.openEditConnection(conn)}
                     onDelete={handleDeleteConnection}
-                    onClone={(conn) => {
-                      dialogs.openCloneConnection(conn, "forwards");
-                      setView("connections");
-                    }}
-                    onNew={() => {
-                      dialogs.openNewConnection("forwards", "port_forward");
-                      setView("connections");
+                    onClone={(conn) => dialogs.openCloneConnection(conn)}
+                    onNew={() => dialogs.openNewConnection(undefined, "port_forward")}
+                    form={{
+                      onSubmit: handleConnSubmit,
+                      onCloneSubmit: handleCloneSubmit,
+                      onCreateCredential: handleCreateCredential,
+                      onDiscardCredential: deleteCredential,
                     }}
                   />
                 )}

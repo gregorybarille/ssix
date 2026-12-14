@@ -1,6 +1,8 @@
 import { beforeEach, describe, it, expect, vi } from "vitest";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { chooseFromItemMenu } from "./itemMenu";
+import { renderInPanel } from "./panel";
+import { useDialogsStore } from "@/store/useDialogsStore";
 import userEvent from "@testing-library/user-event";
 import { PortForwardsView, ForwardSession } from "@/components/PortForwardsView";
 import { usePortForwardsStore } from "@/store/usePortForwardsStore";
@@ -332,9 +334,26 @@ describe("PortForwardsView", () => {
     expect(screen.getByText("ssh -L -R -D")).toBeInTheDocument();
   });
 
-  it("does not call the empty list local forwards", () => {
-    render(<PortForwardsView {...defaultProps} connections={[]} />);
-    expect(screen.getByText("No port forwards configured yet.")).toBeInTheDocument();
+  it("does not call the empty list local forwards, and offers + Forward in it", () => {
+    const onNew = vi.fn();
+    render(<PortForwardsView {...defaultProps} connections={[]} onNew={onNew} />);
+    expect(screen.getByRole("status")).toHaveTextContent("No port forwards yet");
+    fireEvent.click(screen.getByTestId("empty-add-forward"));
+    expect(onNew).toHaveBeenCalledOnce();
+  });
+
+  it("opens the connection form beside its list when given the form's handlers", () => {
+    const handlers = {
+      onSubmit: vi.fn(),
+      onCloneSubmit: vi.fn(),
+      onCreateCredential: vi.fn(),
+      onDiscardCredential: vi.fn(),
+    };
+    useDialogsStore.getState().openEditConnection(portForwardConn);
+    renderInPanel(<PortForwardsView {...defaultProps} form={handlers} />);
+    expect(screen.getByTestId("forward-row-pf-1")).toBeInTheDocument();
+    expect(screen.getByTestId("connection-form-cancel")).toBeInTheDocument();
+    act(() => useDialogsStore.getState().setConnFormOpen(false));
   });
 
   it("lists remote and dynamic forwards as rows", () => {
