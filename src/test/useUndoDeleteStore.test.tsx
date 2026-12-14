@@ -132,6 +132,22 @@ describe("deleting with Undo", () => {
     await act(() => flushing);
     expect(flushed).toBe(true);
   });
+
+  it("takes the Undo away as the delete starts, so a late Undo cannot seem to work", async () => {
+    let finish!: () => void;
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === "delete_connection") await new Promise<void>((resolve) => (finish = resolve));
+      return command === "get_connections" ? all : undefined;
+    });
+    await act(() => useUndoDeleteStore.getState().deleteWithUndo([all[0]]));
+    act(() => void useUndoDeleteStore.getState().dismiss());
+    expect(useUndoDeleteStore.getState().toast).toBeNull();
+    invokeMock.mockClear();
+    await act(() => useUndoDeleteStore.getState().undo());
+    expect(invokeMock).not.toHaveBeenCalledWith("get_connections");
+    finish();
+    await act(() => useUndoDeleteStore.getState().flush());
+  });
 });
 
 describe("settling a waiting delete before the backend is asked", () => {
@@ -191,6 +207,12 @@ describe("what a waiting delete does to what is open", () => {
     const input = document.body.appendChild(document.createElement("input"));
     fireEvent.keyDown(input, { key: "z", ...mod });
     expect(useUndoDeleteStore.getState().toast?.undo).toBe(true);
+    // Nor with a dialog open: the delete behind it is not what it is about.
+    const dialog = document.body.appendChild(document.createElement("div"));
+    dialog.setAttribute("role", "dialog");
+    fireEvent.keyDown(window, { key: "z", ...mod });
+    expect(useUndoDeleteStore.getState().toast?.undo).toBe(true);
+    dialog.remove();
     await act(async () => {
       fireEvent.keyDown(window, { key: "z", ...mod });
     });

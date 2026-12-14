@@ -17,9 +17,9 @@ interface UndoDeleteState {
   toast: { message: string; undo: boolean } | null;
   /**
    * Take the connections off the lists at once and delete them once Undo has
-   * been offered for {@link UNDO_DELETE_MS}. Their port forwards stop now: the
-   * row with their Stop button is gone, and Undo does not start them again. A
-   * delete already waiting is done for good first.
+   * been offered for {@link UNDO_DELETE_MS}. Their port forwards stop now (the
+   * row with their Stop button is gone); Undo starts them again. A delete
+   * already waiting is done for good first.
    */
   deleteWithUndo: (connections: readonly Connection[]) => Promise<void>;
   /** Bring them back: nothing was deleted yet. */
@@ -57,10 +57,10 @@ export const useUndoDeleteStore = create<UndoDeleteState>((set, get) => {
     const going = waiting;
     waiting = [];
     stoppedForwards = [];
+    // Undo can no longer bring them back: it goes now, not once they are deleted.
+    if (going.length > 0 && get().toast?.undo) set({ toast: null });
     running = running.then(async () => {
       if (going.length === 0) return;
-      // Its own toast only: a newer delete's Undo stays.
-      const mine = get().toast;
       const failed: string[] = [];
       for (const conn of going) {
         try {
@@ -71,7 +71,6 @@ export const useUndoDeleteStore = create<UndoDeleteState>((set, get) => {
         }
         pendingDeleteIds.delete(conn.id);
       }
-      if (get().toast === mine && mine?.undo) set({ toast: null });
       // The list on screen did not change, so Git Sync would not ask again by itself.
       void useGitSyncStore.getState().fetchStatus();
       if (failed.length > 0) {
@@ -124,6 +123,8 @@ export const useUndoDeleteStore = create<UndoDeleteState>((set, get) => {
       startTimer();
     },
     undo: async () => {
+      // Too late: the delete has started (the toast is already going).
+      if (waiting.length === 0) return;
       stopTimer();
       for (const conn of waiting) pendingDeleteIds.delete(conn.id);
       waiting = [];

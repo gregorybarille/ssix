@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { X } from "lucide-react";
 import { isTypingSurface } from "@/lib/focus";
+import { isMac } from "@/hooks/useGlobalShortcuts";
 import { Button } from "./ui/button";
 import { useUndoDeleteStore } from "@/store/useUndoDeleteStore";
 
@@ -16,14 +17,15 @@ export function UndoDeleteToast() {
   const dismiss = useUndoDeleteStore((s) => s.dismiss);
   const hold = useUndoDeleteStore((s) => s.hold);
   const offersUndo = !!toast?.undo;
-  // Mod+Z undoes while Undo is offered, except where Z is typed or undoes text.
+  // Mod+Z undoes while Undo is offered, except where Z is typed or undoes text,
+  // or while a dialog is open: the delete behind it is not what it is about.
   useEffect(() => {
     if (!offersUndo) return;
-    const mac = /Mac|iPhone|iPad|iPod/i.test(navigator.platform || "");
     const onKeyDown = (e: KeyboardEvent) => {
-      const mod = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
+      const mod = isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
       if (!mod || e.shiftKey || e.altKey || e.key.toLowerCase() !== "z") return;
-      if (isTypingSurface(e.target)) return;
+      if (e.defaultPrevented || e.repeat || isTypingSurface(e.target)) return;
+      if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
       e.preventDefault();
       void undo();
     };
@@ -70,7 +72,7 @@ export function UndoDeleteToast() {
             className="h-7 w-7 shrink-0"
             onClick={dismiss}
             aria-label={toast.undo ? "Delete now, without Undo" : "Dismiss"}
-            title={toast.undo ? "Delete now" : "Dismiss"}
+            title={toast.undo ? "Delete now, without Undo" : "Dismiss"}
             data-testid="undo-delete-dismiss"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />

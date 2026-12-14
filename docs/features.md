@@ -336,7 +336,7 @@ once, their running port forwards stop, a connection form open on one of them
 closes (what was typed in it is not kept), and their terminals waiting to
 reconnect stop trying (Retry stays). A toast at the bottom says **Deleted …**
 with **Undo** for 8 seconds; the time stops while the pointer or the keyboard
-is on it, and `Mod+Z` does the same as Undo outside a text field. Undo brings
+is on it, and `Mod+Z` does the same as Undo outside a text field, a terminal or a dialog. Undo brings
 them back as they are saved (nothing was deleted yet) and starts again the
 forwards the delete stopped. The toast's **×** deletes them at once. They are deleted for good, with the private credential
 only they used, when the time is up, when another delete starts, when the
@@ -1061,6 +1061,7 @@ the app runs them from (`shortcutHelp` in `src/hooks/useGlobalShortcuts.ts`).
 | `Mod+Shift+E`, `Mod+Shift+O` | Split right, split down: the Connect picker opens a connection beside or under the pane; works from inside a terminal |
 | `Mod+Shift+S`  | Paste a snippet into the active terminal ([Snippets](snippets.md)) |
 | `Mod+Shift+P`  | Save a screenshot of the window to the desktop           |
+| `Mod+Z`        | Undo a delete of connections while its toast offers Undo, outside a text field, a terminal or a dialog |
 | `Cmd+F` on macOS, `Ctrl+Shift+F` elsewhere | Find in the visible terminal: see [Terminal UX](terminal-ux.md#find) |
 | `Cmd+C` on macOS, `Ctrl+Shift+C` elsewhere | Copy the terminal's selection: see [Terminal UX](terminal-ux.md#copy-and-paste) |
 | `Cmd+V` on macOS, `Ctrl+Shift+V` elsewhere | Paste into the terminal. Plain `Ctrl+C` and `Ctrl+V` always go to the program |

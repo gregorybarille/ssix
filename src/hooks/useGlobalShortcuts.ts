@@ -35,7 +35,8 @@ interface ShortcutBinding {
 }
 type ShortcutMap = Record<string, ShortcutHandler | ShortcutBinding>;
 
-const isMac = (() => {
+/** Cmd is the modifier (macOS), not Ctrl. */
+export const isMac = (() => {
   if (typeof navigator === "undefined") return false;
   return /Mac|iPhone|iPad|iPod/i.test(navigator.platform || "");
 })();

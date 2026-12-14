@@ -402,6 +402,7 @@ export const sel = {
   confirmTagActionConfirm: '[data-testid="confirm-tag-action-confirm"]',
   undoDeleteToast: '[data-testid="undo-delete-toast"]',
   undoDelete: '[data-testid="undo-delete"]',
+  undoDeleteDismiss: '[data-testid="undo-delete-dismiss"]',
   confirmTagActionCancel: '[data-testid="confirm-tag-action-cancel"]',
 
   // Load-error banners (shown instead of an empty list when a load fails)
