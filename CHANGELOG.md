@@ -80,6 +80,8 @@ every commit since the release before it.
 
 ### Changed
 
+- **Picks follow what is on screen.** Closing a folder lets go of the rows it
+  hides, and letting go of a tag keeps the hosts another picked tag shares.
 - **One menu per row everywhere.** Credentials, port forwards, scripts and
   snippets have the row menu connections have: right-click, Shift+F10 or the
   row's **⋯**. It replaces the Edit and Delete icons (and a key credential's

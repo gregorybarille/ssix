@@ -147,4 +147,17 @@ describe("picking tags", () => {
     fireEvent.click(tile, { ctrlKey: true });
     expect(useConnectionSelectionStore.getState().selected.size).toBe(0);
   });
+
+  it("lets go of a tag without letting go of another picked tag that shares its hosts", () => {
+    const both = [shell("a", ["prod", "db"]), shell("b", ["prod"]), shell("c", ["db"])];
+    render(<TagGroupGrid connections={both} onConnectAll={vi.fn()} onScpAll={vi.fn()} />);
+    fireEvent.click(screen.getByTestId("tag-group-prod"), { ctrlKey: true });
+    fireEvent.click(screen.getByTestId("tag-group-db"), { ctrlKey: true });
+    expect([...useConnectionSelectionStore.getState().selected].sort()).toEqual(["a", "b", "c"]);
+    fireEvent.click(screen.getByTestId("tag-group-db"), { ctrlKey: true });
+    // a stays with prod, which is still picked whole.
+    expect([...useConnectionSelectionStore.getState().selected].sort()).toEqual(["a", "b"]);
+    expect(screen.getByTestId("tag-group-prod")).toHaveAttribute("data-selected", "true");
+    useConnectionSelectionStore.getState().clear();
+  });
 });

@@ -14,8 +14,13 @@ interface ConnectionSelectionState {
   /** Shift-click: every row from the anchor to `id`, in the order shown. */
   extend: (id: string, shown: readonly string[]) => void;
   set: (ids: readonly string[]) => void;
-  /** A whole group (a tag's tile): all in when any is out, else all out. */
-  toggleMany: (ids: readonly string[]) => void;
+  /**
+   * A whole group (a tag's tile): all in when any is out, else all out, except
+   * `keep`: those another picked group holds stay picked with it.
+   */
+  toggleMany: (ids: readonly string[], keep?: ReadonlySet<string>) => void;
+  /** Let go of these, picked or not (rows a folder hid as it closed). */
+  removeMany: (ids: readonly string[]) => void;
   clear: () => void;
   /** Select mode: a plain click picks a row rather than connecting. */
   selecting: boolean;
@@ -44,12 +49,19 @@ export const useConnectionSelectionStore = create<ConnectionSelectionState>((set
     set({ selected: new Set([...selected, ...shown.slice(start, end + 1)]) });
   },
   set: (ids) => set({ selected: new Set(ids), anchor: ids[ids.length - 1] ?? null }),
-  toggleMany: (ids) =>
+  toggleMany: (ids, keep) =>
     set((state) => {
       const selected = new Set(state.selected);
-      if (ids.every((id) => selected.has(id))) ids.forEach((id) => selected.delete(id));
+      if (ids.every((id) => selected.has(id))) ids.forEach((id) => keep?.has(id) || selected.delete(id));
       else ids.forEach((id) => selected.add(id));
       return { selected, anchor: null };
+    }),
+  removeMany: (ids) =>
+    set((state) => {
+      if (!ids.some((id) => state.selected.has(id))) return {};
+      const selected = new Set(state.selected);
+      ids.forEach((id) => selected.delete(id));
+      return { selected, anchor: state.anchor && ids.includes(state.anchor) ? null : state.anchor };
     }),
   clear: () => set({ selected: new Set(), anchor: null }),
   selecting: false,
