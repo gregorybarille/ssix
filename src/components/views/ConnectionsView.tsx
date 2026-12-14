@@ -1,7 +1,5 @@
 import React, { Suspense, lazy } from "react";
-import { ChevronDown, Plus, Server } from "lucide-react";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu";
-import { BulkCreateDialog, useBulkCreateStore } from "../BulkCreateDialog";
+import { Plus, Server } from "lucide-react";
 import { ConnectionList } from "../ConnectionList";
 import { ConnectionForm } from "../ConnectionForm";
 import { FolderTree } from "../FolderTree";
@@ -139,28 +137,6 @@ export function ConnectionsView({
             <Plus className="h-4 w-4" aria-hidden="true" />
             <span className="@max-[33rem]:sr-only">Connection</span>
           </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                size="icon"
-                variant="outline"
-                aria-label="More ways to add connections"
-                title="More ways to add connections"
-                data-testid="add-connection-more"
-              >
-                <ChevronDown className="h-4 w-4" aria-hidden="true" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem
-                onSelect={() => useBulkCreateStore.getState().setOpen(true)}
-                data-testid="add-several-connections"
-              >
-                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                Several at once…
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
         </div>
       </div>
       {loadError && (
@@ -223,7 +199,6 @@ export function ConnectionsView({
         onDiscardCredential={onDiscardCredential}
         isClone={!!dialogs.cloningConn}
       />
-      <BulkCreateDialog />
     </>
   );
 }

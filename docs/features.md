@@ -219,21 +219,33 @@ See [Port Forwards](forwards.md) for details.
 
 ## Creating Several Connections
 
-The arrow beside **+ Connection** offers **Several at once…**, for direct
-connections that share most of their settings, as a row of servers does.
+In a new connection's form, with the type **Direct**, **Create several
+connections** (under the type) turns the name and host fields into a table, for
+servers that share most of their settings, as a row of servers does.
 
-- **Shared by all**: the credential (**Ask when connecting** by default), the
-  port, tags, folder and login command, filled in once.
+- **Shared by all**: everything else in the form: the port, the
+  authentication, tags, folder, color, login command and the advanced options,
+  filled in once. A host key alias names a single host, so it is refused here.
 - **One row per connection**: a name and a host, and the port and tags too when
-  **Port varies** or **Tags vary** is ticked (a row's tags are added to the shared
-  ones). Rows are typed, or pasted: one per line, the cells separated by tabs (as
-  a spreadsheet copies them), commas or semicolons, in the order of the columns.
-  A line with a host alone takes it as its name too; a first line reading
-  `Name`, `Host` is taken for a header and skipped; a quoted cell loses its
-  quotes. A line with more cells than the columns shown is flagged rather than
-  cut short.
-- **Create** saves them all in one go. Each is checked as its form would check
-  it; if one is refused, none is saved and the message names its row.
+  **Port varies** or **Tags vary** is ticked (a row's tags are added to the
+  form's). Rows are typed, or pasted: one per line, the cells separated by tabs
+  (as a spreadsheet copies them), commas or semicolons, in the order of the
+  columns. A line with a host alone takes it as its name too; a first line
+  reading `Name`, `Host` is taken for a header and skipped; a quoted cell loses
+  its quotes. A line with more cells than the columns shown keeps them and is
+  refused until **Port varies** or **Tags vary** places them (the port first),
+  or the row is edited, which drops them.
+- A password or key typed in the form (the **Password** or **SSH Key** tab) is
+  saved once as a named credential, in the Credentials list, which every
+  connection uses: a private one would belong to a single connection.
+- **Test** and **Install on remote** are not offered: they go to one host.
+  Open one of the connections to try it, or its form to install a key.
+- **Create N connections** saves them all in one go. Each row is checked as
+  the form checks one connection (name, host, port, the tags with the form's),
+  a name used twice or already saved included; the message names the row and
+  its cell is marked. If the save is refused, none is created and the message
+  names the row.
+- Not offered when editing or cloning a connection, or for the other types.
 
 ## Search, Tags, And Colors
 

@@ -1,6 +1,6 @@
 import { errorMessage } from "@/lib/errors";
 import { log as appLog } from "@/lib/log";
-import { useActionState, useState, useEffect, useRef, useCallback } from "react";
+import { useActionState, useState, useEffect, useRef, useCallback, useMemo } from "react";
 import {
   Connection,
   ConnectionAdvanced,
@@ -61,6 +61,18 @@ import {
   serializeAdvanced,
 } from "./connection-form/advanced";
 import { InstallKeyDialog } from "./InstallKeyDialog";
+import {
+  BulkRows,
+  EMPTY_ROW,
+  NO_VARYING,
+  isFilled,
+  rowsProblem,
+  rowTags,
+  tableRowMessage,
+  type BulkRow,
+  type VaryingColumns,
+} from "./connection-form/BulkRows";
+import { Checkbox } from "./ui/checkbox";
 import { TagInput } from "./ui/tag-input";
 import { RadioGroup, RadioGroupItem } from "./ui/radio-group";
 import { COLOR_VALUES } from "@/lib/colors";
@@ -343,6 +355,11 @@ export function ConnectionForm({
   const updateAdvanced = (partial: Partial<ConnectionAdvanced>) =>
     setAdvanced((current) => ({ ...current, ...partial }));
   const firstFieldRef = useRef<HTMLInputElement | null>(null);
+  // "Create several": a new direct connection's name, host (and port, tags)
+  // come from a table, a row per connection; the rest of the form is shared.
+  const [several, setSeveral] = useState(false);
+  const [bulkRows, setBulkRows] = useState<BulkRow[]>([{ ...EMPTY_ROW }]);
+  const [varying, setVarying] = useState<VaryingColumns>(NO_VARYING);
 
   // Port inputs are managed as raw strings so we can validate without
   // silently coercing invalid input back to 22. The keys mirror the
@@ -404,6 +421,9 @@ export function ConnectionForm({
     setInlinePassphrase(EMPTY_INLINE.inlinePassphrase);
     setInlineCredentialName(EMPTY_INLINE.inlineCredentialName);
     setSaveCredential(EMPTY_INLINE.saveCredential);
+    setSeveral(false);
+    setBulkRows([{ ...EMPTY_ROW }]);
+    setVarying(NO_VARYING);
     // The install panel belongs to the connection it was opened from, always:
     // one kept for an install under way was reused for the next connection.
     setInstallFor(null);
@@ -413,6 +433,8 @@ export function ConnectionForm({
   // The list stays usable beside this panel, so a drag or a folder rename can
   // move this connection while the form is open. Saving must not put it back,
   // so the field follows the stored folder unless the user typed their own.
+  // The names "Create several" must not reuse.
+  const connections = useConnectionsStore((s) => s.connections);
   const storedFolder = useConnectionsStore((s) => {
     const stored = connection && s.connections.find((c) => c.id === connection.id);
     return stored ? (stored.folder ?? null) : undefined;
@@ -443,7 +465,18 @@ export function ConnectionForm({
     inlineCredentialName,
     saveCredential,
   });
-  const dirty = open && currentSnapshot !== baselineRef.current && baselineRef.current !== "";
+  // Offered only for a new connection (not an edit or a clone), and only direct.
+  const offersSeveral = !connection;
+  const isSeveral = several && offersSeveral && connectionType === "direct";
+  const filledRows = isSeveral ? bulkRows.filter(isFilled) : [];
+  // A password or key typed in the form for several connections is saved in
+  // the list: private, it would belong to one connection, and an edit made
+  // from one would change the others' without a word.
+  const savesCredential = saveCredential || isSeveral;
+  const dirty =
+    open &&
+    baselineRef.current !== "" &&
+    (currentSnapshot !== baselineRef.current || filledRows.length > 0);
 
   const guard = useUnsavedChangesGuard(dirty);
   const requestCloseDialog = () => guard.requestClose(() => onOpenChange(false));
@@ -503,7 +536,7 @@ export function ConnectionForm({
     }
     const inline = credentialFieldErrors(
       {
-        name: saveCredential && purpose === "save" ? inlineCredentialName : null,
+        name: savesCredential && purpose === "save" ? inlineCredentialName : null,
         username: inlineUsername,
         type: authMethod,
         password: inlinePassword,
@@ -539,7 +572,8 @@ export function ConnectionForm({
         // we're not in port_forward mode (the kind-specific check
         // further down catches required-but-empty local_port).
         const portChecks: PortCheck[] = [];
-        if (connectionType === "direct") {
+        // With "Create several", a port that varies is in each row instead.
+        if (connectionType === "direct" && !(isSeveral && varying.port)) {
           portChecks.push({ key: "port", required: true, label: "Port" });
         }
         if (isTwoHop) {
@@ -582,8 +616,8 @@ export function ConnectionForm({
         // passes the form's checks. All problems are collected so the user
         // sees them at once instead of one-at-a-time throw cycling.
         const newFieldErrors: Partial<Record<FieldKey, string>> = {};
-        if (purpose === "test") {
-          // Nothing is saved: the name can wait.
+        if (purpose === "test" || isSeveral) {
+          // Nothing is saved: the name can wait. Several: each row has its own.
         } else if (!formWithPorts.name.trim()) {
           newFieldErrors.name = "Connection name is required";
         } else {
@@ -602,7 +636,7 @@ export function ConnectionForm({
           const error = hostError(label, value ?? "");
           if (error) newFieldErrors[key] = error;
         };
-        if (connectionType === "direct") checkHost("host", "Host", formWithPorts.host);
+        if (connectionType === "direct" && !isSeveral) checkHost("host", "Host", formWithPorts.host);
         if (isTwoHop) checkHost("gateway_host", terms.hopHost, formWithPorts.gateway_host);
         if (hasDestination) {
           checkHost("destination_host", terms.targetHost, formWithPorts.destination_host);
@@ -626,11 +660,22 @@ export function ConnectionForm({
         const hostKeyAlias = trimLikeRust(advanced.host_key_alias ?? "");
         const aliasError = hostKeyAlias ? hostError("Host key alias", hostKeyAlias) : null;
         if (aliasError) newFieldErrors.host_key_alias = aliasError;
+        // Every row's key would be checked against the one alias: the second
+        // host to connect would show as a changed key.
+        if (isSeveral && hostKeyAlias && !aliasError) {
+          newFieldErrors.host_key_alias =
+            "A host key alias names one host: leave it empty to create several connections";
+        }
         // A number field holding text its range refuses shows that itself.
         const badNumber = formRef.current?.querySelector("[data-invalid-input]");
         if (Object.keys(newFieldErrors).length > 0 || badNumber) {
           setFieldErrors(newFieldErrors);
           throw new Error("Please fix the highlighted fields");
+        }
+        if (isSeveral) {
+          const taken = useConnectionsStore.getState().connections.map((c) => c.name);
+          const problem = rowsProblem(bulkRows, varying, taken, formWithPorts.tags ?? []);
+          if (problem) throw new Error(problem.message);
         }
         return { formWithPorts, hostKeyAlias, parsedFolder };
   };
@@ -649,9 +694,9 @@ export function ConnectionForm({
         if (needsTargetAuth && authMethod !== "credential" && authMethod !== "ask") {
           if (!onCreateCredential) throw new Error("Inline credentials are not available here");
           const cred = await onCreateCredential({
-            name: saveCredential ? inlineCredentialName.trim() : `inline-${crypto.randomUUID()}`,
+            name: savesCredential ? inlineCredentialName.trim() : `inline-${crypto.randomUUID()}`,
             username: inlineUsername,
-            is_private: !saveCredential,
+            is_private: !savesCredential,
             ...(authMethod === "password"
               ? { type: "password", password: inlinePassword }
               : {
@@ -734,7 +779,22 @@ export function ConnectionForm({
                   : { ...baseFields, type: "jump_shell", ...gateway, ...destination };
 
         try {
-          if (connection && !isClone) {
+          if (isSeveral) {
+            const inputs = filledRows.map(
+              (row): ConnectionInput => ({
+                ...data,
+                name: row.name.trim(),
+                host: row.host.trim(),
+                port: varying.port ? (parsePort(row.port).value ?? data.port) : data.port,
+                tags: rowTags(data.tags ?? [], row, varying),
+              }),
+            );
+            try {
+              await useConnectionsStore.getState().addConnections(inputs);
+            } catch (err) {
+              throw new Error(tableRowMessage(errorMessage(err), bulkRows));
+            }
+          } else if (connection && !isClone) {
             await onSubmit({ ...data, id: connection.id } as Connection);
           } else {
             await onSubmit(data);
@@ -850,6 +910,8 @@ export function ConnectionForm({
     ? "Clone Connection"
     : connection
     ? "Edit Connection"
+    : isSeveral
+    ? "New Connections"
     : "New Connection";
 
   const selectedCredential = credentials.find((c) => c.id === form.credential_id);
@@ -902,7 +964,10 @@ export function ConnectionForm({
   ];
   const installPortErrors = checkPortInputs(portInputs, installPortChecks).errors;
   const badInstallPort = installPortChecks.find((check) => installPortErrors[check.key]);
+  // Several connections: the host fields are hidden, and the key goes to each
+  // host once it is saved, from its own form.
   const canInstallKey =
+    !isSeveral &&
     selectedCredential?.type === "ssh_key" &&
     installTarget.host.trim().length > 0 &&
     (!installJumpHost || (installJumpHost.host.trim().length > 0 && !!installJumpHost.credentialId));
@@ -932,7 +997,12 @@ export function ConnectionForm({
       checkboxId={checkboxId}
       nameId={nameId}
       namePlaceholder={namePlaceholder}
-      checked={saveCredential}
+      checked={savesCredential}
+      lockedNote={
+        isSeveral
+          ? "Every connection created uses it, so it is saved in the Credentials list: a credential kept out of the list belongs to one connection."
+          : undefined
+      }
       onCheckedChange={(checked) => {
         setSaveCredential(checked);
         clearFieldError("inline_name");
@@ -951,6 +1021,17 @@ export function ConnectionForm({
       testId="connection-form-save-credential"
     />
   );
+
+  // A password or key typed for several connections is saved in the list: it
+  // gets a name, as "Save as a named credential" gives one, whichever way the
+  // mode and the tab were reached. Only on entering the mode or changing tab:
+  // a name cleared on the tab it was given for stays cleared.
+  useEffect(() => {
+    if (!isSeveral || (authMethod !== "password" && authMethod !== "ssh_key")) return;
+    setInlineCredentialName((name) => name || defaultCredentialName(authMethod));
+    // Only when the mode or the tab changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isSeveral, authMethod]);
 
   const switchAuthMethod = (method: AuthMethod) => {
     setAuthMethod(method);
@@ -1157,10 +1238,76 @@ export function ConnectionForm({
     </div>
   );
 
-  const formFields = (
-    <>
-      {kindSelect}
+  // Checked once per change of the table, not on each keystroke elsewhere.
+  const sharedTags = form.tags;
+  const tableProblem = useMemo(
+    () => (isSeveral ? rowsProblem(bulkRows, varying, connections.map((c) => c.name), sharedTags ?? []) : null),
+    [isSeveral, bulkRows, varying, connections, sharedTags],
+  );
 
+  const severalToggle = offersSeveral && connectionType === "direct" && (
+    <div className="space-y-1">
+      <div className="flex items-center gap-2">
+        <Checkbox
+          id="connection-form-several"
+          checked={several}
+          onCheckedChange={(v) => {
+            const on = v === true;
+            setSeveral(on);
+            if (!on) {
+              // The name given for the shared credential, unless the user asked to save it.
+              if (!saveCredential) {
+                setInlineCredentialName("");
+                clearFieldError("inline_name");
+              }
+              // Refused only for several connections.
+              clearFieldError("host_key_alias");
+            }
+          }}
+          aria-describedby="connection-form-several-help"
+          data-testid="connection-form-several"
+        />
+        <FieldLabel
+          htmlFor="connection-form-several"
+          className="font-normal"
+          helpId="connection-form-several-help"
+          help="A table takes the place of the name and host: a row per connection, with its port and tags too if they vary. Everything else in this form is shared by all of them, and they are created in one save, or none."
+        >
+          Create several connections
+        </FieldLabel>
+      </div>
+    </div>
+  );
+
+  // The port shared by every row, unless it varies from row to row.
+  const portField = (
+    <PortField
+      id="port"
+      label="Port"
+      value={portInputs.port}
+      onChange={(raw) => updatePort("port", raw)}
+      error={portErrors.port}
+      testId="connection-form-port"
+    />
+  );
+
+  const severalFields = (
+    <>
+      {!varying.port && <div className="grid grid-cols-2 gap-4">{portField}</div>}
+      <BulkRows
+        rows={bulkRows}
+        onRowsChange={setBulkRows}
+        varying={varying}
+        onVaryingChange={setVarying}
+        problem={tableProblem}
+        // Marked once a save was refused, as the form's other fields are.
+        markInvalid={!!visibleError}
+      />
+    </>
+  );
+
+  const singleFields = (
+    <>
       <div className="space-y-2">
         <Label htmlFor="name">Connection Name *</Label>
         <Input
@@ -1201,16 +1348,18 @@ export function ConnectionForm({
               testId="connection-form-host-error"
             />
           </div>
-          <PortField
-            id="port"
-            label="Port"
-            value={portInputs.port}
-            onChange={(raw) => updatePort("port", raw)}
-            error={portErrors.port}
-            testId="connection-form-port"
-          />
+          {portField}
         </div>
       )}
+    </>
+  );
+
+  const formFields = (
+    <>
+      {kindSelect}
+      {severalToggle}
+
+      {isSeveral ? severalFields : singleFields}
 
       {isTwoHop && (
         <>
@@ -1682,7 +1831,7 @@ export function ConnectionForm({
         </p>
       )}
       {/* A box in the colour of the outcome, beside the buttons: a grey line there went unseen. */}
-      {(testState.error || testState.elapsedMs !== undefined) && (
+      {!isSeveral && (testState.error || testState.elapsedMs !== undefined) && (
         <div
           role={testState.error ? "alert" : "status"}
           className={cn(
@@ -1719,6 +1868,8 @@ export function ConnectionForm({
         >
           Cancel
         </Button>
+        {/* A test signs in to one host: open one of the connections to try it. */}
+        {!isSeveral && (
         <Button
           type="button"
           variant="outline"
@@ -1731,6 +1882,7 @@ export function ConnectionForm({
         >
           {isTesting ? "Testing..." : "Test"}
         </Button>
+        )}
         <Button
           type="submit"
           disabled={isSubmitting}
@@ -1744,6 +1896,10 @@ export function ConnectionForm({
             ? "Clone"
             : connection
             ? "Update"
+            : isSeveral
+            ? filledRows.length === 0
+              ? "Create connections"
+              : `Create ${filledRows.length} connection${filledRows.length === 1 ? "" : "s"}`
             : "Create"}
         </Button>
       </DialogFooter>
