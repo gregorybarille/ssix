@@ -51,6 +51,17 @@ describe("About", () => {
     expect(width).toBe(available);
   });
 
+  it("lists the keyboard shortcuts, with the keys of this platform", async () => {
+    await openSettingsTab("shortcuts");
+    const list = await browser.$(sel.settingsShortcuts);
+    await list.waitForDisplayed({ timeout: 10_000 });
+    const text = await textContentOf(list);
+    // CI runs on Linux: Ctrl, and Ctrl+Tab for the next tab.
+    expect(text).toContain("Ctrl+K");
+    expect(text).toContain("Next terminal tab");
+    expect(text).toContain("Ctrl+Tab");
+  });
+
   it("shows one Settings tab at a time, and opens again at the last one", async () => {
     await openSettingsTab("files");
     await (await browser.$(sel.settingsFilesShowSize)).waitForDisplayed();

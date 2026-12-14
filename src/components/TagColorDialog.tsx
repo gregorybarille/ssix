@@ -30,7 +30,7 @@ export function TagColorDialog({ tag, onClose }: TagColorDialogProps) {
       open={tag !== null}
       onOpenChange={(open) => !open && onClose()}
       title={`Color of tag ${openedFor ?? ""}`}
-      description="Connections with this tag and no color of their own show it, on their row and their terminal tabs. A connection with several coloured tags takes its first one's."
+      description="Connections with this tag and no color of their own show it, on their row and their terminal tabs. A connection with several colored tags takes its first one's."
       confirmLabel="Save"
       testId="tag-color-dialog"
       onConfirm={async () => {

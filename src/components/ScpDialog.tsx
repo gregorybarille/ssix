@@ -190,7 +190,7 @@ export function ScpDialog({ open, onOpenChange, connection }: ScpDialogProps) {
           {/*
             Audit-3 P2#8: progress and success must be announced to
             screen readers. Previously the only feedback was:
-              (a) the submit button's label flipping to 'Transferring...'
+              (a) the submit button's label flipping to 'Transferring…'
                   — but AT does not reliably re-announce a button's
                   accessible name when it changes mid-operation, and
               (b) a static `<div>Transferred N bytes</div>` that
@@ -255,7 +255,7 @@ export function ScpDialog({ open, onOpenChange, connection }: ScpDialogProps) {
               aria-busy={isSubmitting}
               data-testid={mode === "upload" ? "scp-upload" : "scp-download"}
             >
-              {isSubmitting ? "Transferring..." : mode === "upload" ? "Upload" : "Download"}
+              {isSubmitting ? "Transferring…" : mode === "upload" ? "Upload" : "Download"}
             </Button>
           </DialogFooter>
         </form>

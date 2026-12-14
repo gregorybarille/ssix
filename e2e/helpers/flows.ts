@@ -133,7 +133,7 @@ export async function navigateTo(
 
 /** Open Settings at one of its tabs. */
 export async function openSettingsTab(
-  id: "appearance" | "terminal" | "sessions" | "files" | "sync" | "security" | "about",
+  id: "appearance" | "terminal" | "sessions" | "files" | "sync" | "security" | "shortcuts" | "about",
 ): Promise<void> {
   await navigateTo("settings");
   await click(sel.settingsTab(id));

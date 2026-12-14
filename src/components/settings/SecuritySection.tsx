@@ -142,7 +142,7 @@ export function SecuritySection() {
         onOpenChange={setForgetting}
         title="Forget every saved password?"
         description="The passwords, passphrases and private keys saved with your credentials are deleted. The credentials and connections stay: type the passwords again when you connect. A backup is taken first, and older backups keep theirs. Use this when the master password is lost."
-        confirmLabel="Forget"
+        confirmLabel="Forget passwords"
         variant="destructive"
         onConfirm={() => run(forgetAll)}
         testId="secrets-forget-dialog"

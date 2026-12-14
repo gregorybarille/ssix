@@ -261,6 +261,16 @@ describe("Scripts", () => {
     expect(await (await browser.$(sel.commandBody)).getValue()).toBe(COMMAND);
   });
 
+  // Before the test below saves the first snippet of the suite: no earlier spec makes one.
+  it("offers + Snippet while there are no snippets", async () => {
+    await click(sel.navSnippets);
+    await click(sel.emptyAddSnippet);
+    const form = await browser.$(sel.snippetForm);
+    await form.waitForExist({ timeout: 10_000 });
+    await browser.keys(["Escape"]);
+    await form.waitForExist({ reverse: true, timeout: 10_000 });
+  });
+
   it("saves the command as a snippet, in the Snippets view's form", async () => {
     await navigateTo("scripts");
     await click(sel.commandRowSelect);

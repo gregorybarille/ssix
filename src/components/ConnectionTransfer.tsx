@@ -1,6 +1,7 @@
 import React from "react";
 import { ArrowDownUp, Clipboard, FileInput, FileOutput, FolderOpen, Import, Save } from "lucide-react";
 import { Button, HEADER_BUTTON_WHEN_ROOM } from "./ui/button";
+import { useTransferPanelStore } from "@/store/useTransferPanelStore";
 import { Checkbox } from "./ui/checkbox";
 import {
   Dialog,
@@ -256,7 +257,7 @@ function resultMessage(result: ConnectionsImportResult): string {
   const parts = [`${result.added} imported`, `${result.replaced} replaced`];
   if (result.skipped.length > 0) parts.push(`${result.skipped.length} not imported`);
   if (result.tag_colors > 0) {
-    parts.push(`${result.tag_colors} tag colour${result.tag_colors === 1 ? "" : "s"} added`);
+    parts.push(`${result.tag_colors} tag color${result.tag_colors === 1 ? "" : "s"} added`);
   }
   return `${parts.join(", ")}.`;
 }
@@ -523,7 +524,10 @@ export function ImportConnectionsDialog({
  * SSIX export, and export. Each opens its panel.
  */
 export function ImportExportMenu() {
-  const [open, setOpen] = React.useState<"config" | "json" | "export" | null>(null);
+  const open = useTransferPanelStore((state) => state.open);
+  const setOpen = useTransferPanelStore((state) => state.setOpen);
+  // The panels close with the view: back in Connections none opens by itself.
+  React.useEffect(() => () => useTransferPanelStore.getState().setOpen(null), []);
   const close = (next: boolean) => !next && setOpen(null);
   return (
     <>

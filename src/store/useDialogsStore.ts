@@ -137,6 +137,8 @@ interface DialogsState {
     connections: Connection[];
     /** Picked in the list rather than sharing a tag: no tag to name. */
     selection?: boolean;
+    /** One connection, from its row's menu: named, not counted. */
+    row?: boolean;
   } | null;
 
   // Mutators
@@ -180,7 +182,7 @@ interface DialogsState {
   closePaneAnswered: () => void;
   setConfirmTagAction: (
     payload:
-      | { kind: TagActionKind; label: string; connections: Connection[]; selection?: boolean }
+      | { kind: TagActionKind; label: string; connections: Connection[]; selection?: boolean; row?: boolean }
       | null,
   ) => void;
 }

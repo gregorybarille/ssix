@@ -170,7 +170,7 @@ describe("PortForwardsView", () => {
     ).toBeInTheDocument();
 
     // Confirm the action.
-    await user.click(screen.getByRole("button", { name: "Disconnect" }));
+    await user.click(screen.getByRole("button", { name: "Disconnect forward" }));
     expect(onCloseSession).toHaveBeenCalledWith("s-42");
   });
 
@@ -510,7 +510,7 @@ describe("PortForwardsView", () => {
         onCloseSession,
         becomes: (sessions: ForwardSession[]) =>
           act(() => usePortForwardsStore.setState({ sessions })),
-        confirm: () => user.click(screen.getByRole("button", { name: "Disconnect" })),
+        confirm: () => user.click(screen.getByRole("button", { name: "Disconnect forward" })),
       };
     };
 

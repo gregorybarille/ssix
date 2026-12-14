@@ -6,7 +6,13 @@ import { ClosePaneConfirm } from "./components/ClosePaneConfirm";
 import { useApplySettings } from "./hooks/useApplySettings";
 import { useCopyOnSelect } from "./hooks/useCopyOnSelect";
 import { useRightClickPaste } from "./hooks/useRightClickPaste";
-import { FIND_COMBO, TABLE_SHORTCUTS, useGlobalShortcuts } from "./hooks/useGlobalShortcuts";
+import {
+  FIND_COMBO,
+  NEXT_TAB_COMBO,
+  PREVIOUS_TAB_COMBO,
+  TABLE_SHORTCUTS,
+  useGlobalShortcuts,
+} from "./hooks/useGlobalShortcuts";
 import { useTerminalCloseRequests } from "./hooks/useTerminalCloseRequests";
 import { useSettingsStore } from "./store/useSettingsStore";
 import { useTerminalsStore } from "./store/useTerminalsStore";
@@ -19,7 +25,10 @@ import type { AppSettings, Connection } from "./types";
 
 /** What a detached window can do from the keyboard: its tabs, and find. */
 const DETACHED_SHORTCUTS = Object.fromEntries(
-  Object.entries(TABLE_SHORTCUTS).filter(([combo]) => /^mod\+\d$/.test(combo) || combo === FIND_COMBO),
+  Object.entries(TABLE_SHORTCUTS).filter(
+    ([combo]) =>
+      /^mod\+\d$/.test(combo) || [FIND_COMBO, NEXT_TAB_COMBO, PREVIOUS_TAB_COMBO].includes(combo),
+  ),
 );
 
 /**
