@@ -120,4 +120,33 @@ describe("focus after the empty list's button is gone", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Create" }));
     await waitFor(() => expect(screen.getByTestId("first-row")).toHaveFocus());
   });
+
+  it("leaves focus alone when nothing had it as the dialog opened", async () => {
+    const React = await import("react");
+    const { Dialog, DialogContent, DialogDescription, DialogTitle } = await import("@/components/ui/dialog");
+    function Harness() {
+      const [open, setOpen] = React.useState(true);
+      return (
+        <main>
+          <div role="listitem" tabIndex={0} data-roving-index={0} data-testid="a-row">
+            web
+          </div>
+          <Dialog open={open} onOpenChange={setOpen} modal>
+            <DialogContent kind="confirm">
+              <DialogTitle>Host key</DialogTitle>
+              <DialogDescription>Asked by the app</DialogDescription>
+              <button type="button" onClick={() => setOpen(false)}>
+                OK
+              </button>
+            </DialogContent>
+          </Dialog>
+        </main>
+      );
+    }
+    (document.activeElement as HTMLElement | null)?.blur();
+    render(<Harness />);
+    fireEvent.click(await screen.findByRole("button", { name: "OK" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "OK" })).toBeNull());
+    expect(screen.getByTestId("a-row")).not.toHaveFocus();
+  });
 });

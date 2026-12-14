@@ -135,6 +135,8 @@ function DialogContent({
   kind?: DialogKind;
 }) {
   const triggerRef = React.useRef<HTMLElement | null>(null);
+  // The list or view the trigger was in, for the fallback when the trigger is gone.
+  const scopeRef = React.useRef<HTMLElement | null>(null);
   const slot = usePanelSlot();
 
   ensureFocusTrackerInstalled();
@@ -161,6 +163,9 @@ function DialogContent({
           triggerRef.current =
             readLastNonDialogFocus() ??
             (active instanceof HTMLElement && active !== document.body ? active : null);
+          // Where to land if the trigger is gone at close: its list, else its view.
+          scopeRef.current =
+            triggerRef.current?.closest<HTMLElement>('[role="list"], [role="tree"], [role="grid"], main') ?? null;
           onOpenAutoFocus?.(event);
         }}
         onCloseAutoFocus={(event) => {
@@ -184,10 +189,14 @@ function DialogContent({
             return;
           }
           // What opened it is gone (the empty list's button, once its first item
-          // was made): the list's row in the tab order, rather than nowhere.
-          const row = document.querySelector<HTMLElement>(
-            'main [data-roving-index][tabindex="0"]',
-          );
+          // was made): the row in the tab order of where it was, rather than
+          // nowhere. Only from a list or a view: opened from nothing, it goes
+          // back to nothing.
+          const scope = scopeRef.current;
+          const row =
+            scope && scope.isConnected
+              ? scope.querySelector<HTMLElement>('[data-roving-index][tabindex="0"]')
+              : null;
           if (row) {
             event.preventDefault();
             row.focus();
