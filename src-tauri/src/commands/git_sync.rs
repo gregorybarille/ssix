@@ -419,6 +419,136 @@ fn create_branch(path: &Path, remote: &str, branch: &str) -> Result<(), String> 
     Ok(())
 }
 
+/// One commit of the sync repository that touched the snapshot.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct GitSyncCommit {
+    pub hash: String,
+    pub subject: String,
+    pub author: String,
+    /// ISO 8601, as git prints `%aI`.
+    pub date: String,
+}
+
+/// What the config holds now that the last commit of the snapshot does not,
+/// item by item (a connection added, a port changed), as a restore preview
+/// says it: `now` is the commit's value, `restored` the config's. Reads only.
+#[tauri::command]
+pub async fn git_sync_changes() -> Result<Vec<crate::backup_diff::ItemChange>, String> {
+    blocking(|| {
+        let (data, repo_path) = require_configured_repo()?;
+        changes_in(&repo_path, &data)
+    })
+    .await
+}
+
+fn changes_in(
+    repo_path: &Path,
+    data: &AppData,
+) -> Result<Vec<crate::backup_diff::ItemChange>, String> {
+    let path = format!("HEAD:{}/{}", EXPORT_DIR, DATA_FILE);
+    let current = with_secret_markers(
+        serde_json::to_value(sanitize_app_data(data)?).map_err(|e| e.to_string())?,
+    );
+    // Before the first commit, or one without the snapshot: every item is new,
+    // against lists as empty and settings with nothing set.
+    let committed = if ref_exists(repo_path, &path) {
+        // `cat-file blob`: the bytes as committed, whatever a textconv driver says.
+        let blob = git(repo_path, &["cat-file", "blob", &path])?;
+        with_secret_markers(
+            serde_json::from_str(&blob.stdout)
+                .map_err(|e| format!("The committed snapshot cannot be read: {e}"))?,
+        )
+    } else {
+        empty_like(&current)
+    };
+    let (no_secrets, no_hosts) = (HashMap::new(), "");
+    let diff = crate::backup_diff::diff(&crate::backup_diff::Sides {
+        data: (&committed, &current),
+        secrets: (&no_secrets, &no_secrets),
+        known_hosts: (no_hosts, no_hosts),
+    });
+    Ok(diff.items)
+}
+
+/// The snapshot's redacted markers as fields the diff keeps: it drops a
+/// credential's secret fields, so a passphrase added or removed would not show.
+fn with_secret_markers(mut snapshot: serde_json::Value) -> serde_json::Value {
+    let rows = snapshot
+        .get_mut("credentials")
+        .and_then(serde_json::Value::as_array_mut)
+        .into_iter()
+        .flatten()
+        .filter_map(serde_json::Value::as_object_mut);
+    for row in rows {
+        if row.get("passphrase").and_then(serde_json::Value::as_str) == Some(keychain::REDACTED) {
+            row.insert("has_passphrase".into(), serde_json::Value::Bool(true));
+        }
+    }
+    snapshot
+}
+
+/// `snapshot` with every list empty and every object without fields.
+fn empty_like(snapshot: &serde_json::Value) -> serde_json::Value {
+    let fields = snapshot
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter_map(|(key, value)| match value {
+            serde_json::Value::Array(_) => {
+                Some((key.clone(), serde_json::Value::Array(Vec::new())))
+            }
+            serde_json::Value::Object(_) => Some((
+                key.clone(),
+                serde_json::Value::Object(serde_json::Map::new()),
+            )),
+            _ => None,
+        })
+        .collect();
+    serde_json::Value::Object(fields)
+}
+
+/// The latest commits of the snapshot folder, newest first. Reads only, from
+/// the repository: nothing is fetched.
+#[tauri::command]
+pub async fn git_sync_history() -> Result<Vec<GitSyncCommit>, String> {
+    blocking(|| {
+        let (_, repo_path) = require_configured_repo()?;
+        history_in(&repo_path, 50)
+    })
+    .await
+}
+
+fn history_in(repo_path: &Path, limit: usize) -> Result<Vec<GitSyncCommit>, String> {
+    if !ref_exists(repo_path, "HEAD") {
+        return Ok(Vec::new());
+    }
+    let count = format!("-n{limit}");
+    let log = git(
+        repo_path,
+        &[
+            "log",
+            "--no-show-signature",
+            &count,
+            "--format=%H%x1f%s%x1f%an%x1f%aI%x1e",
+            "--",
+            EXPORT_DIR,
+        ],
+    )?;
+    Ok(log
+        .stdout
+        .split('\u{1e}')
+        .filter_map(|record| {
+            let mut parts = record.trim().split('\u{1f}');
+            Some(GitSyncCommit {
+                hash: parts.next().filter(|hash| !hash.is_empty())?.to_string(),
+                subject: parts.next()?.to_string(),
+                author: parts.next()?.to_string(),
+                date: parts.next()?.to_string(),
+            })
+        })
+        .collect())
+}
+
 #[tauri::command]
 pub async fn git_sync_export_snapshot(input: GitSyncRunInput) -> Result<GitSyncSnapshot, String> {
     blocking(move || git_sync_export_snapshot_sync(input)).await
@@ -1709,6 +1839,84 @@ mod tests {
         assert!(status.unexported_files.is_empty(), "{status:?}");
         assert_eq!(status.changed_files, agreed(&[README]));
         assert!(status.has_local_changes);
+    }
+
+    #[test]
+    fn changes_are_said_item_by_item_since_the_last_commit() {
+        let Some(fx) = Fixture::new(true) else { return };
+        let data = data_with("one", "origin", None);
+        // Nothing committed yet: the settings are new.
+        assert!(!changes_in(&fx.repo, &data).unwrap().is_empty());
+        sync_in(&fx.repo, &data, &[]).unwrap();
+        assert!(changes_in(&fx.repo, &data).unwrap().is_empty());
+
+        let mut changed = data.clone();
+        changed.connections.push(Connection::new(
+            "web-01".into(),
+            "10.0.0.1".into(),
+            22,
+            None,
+            ConnectionKind::Direct,
+        ));
+        changed.settings.theme = "two".into();
+        let changes = changes_in(&fx.repo, &changed).unwrap();
+        let web = changes.iter().find(|c| c.list == "connections").unwrap();
+        assert_eq!(web.name, "web-01");
+        assert_eq!(web.change, crate::backup_diff::ChangeKind::Added);
+        let settings = changes.iter().find(|c| c.list == "settings").unwrap();
+        assert!(settings.fields.iter().any(|f| f.field == "theme"
+            && f.now.as_deref() == Some("one")
+            && f.restored.as_deref() == Some("two")));
+    }
+
+    #[test]
+    fn before_the_first_commit_each_item_is_new_and_a_passphrase_shows() {
+        let Some(fx) = Fixture::new(true) else { return };
+        let data = data_with("one", "origin", None);
+        let changes = changes_in(&fx.repo, &data).unwrap();
+        // Settings against nothing set: a change to settings, not a loose "data" item.
+        assert!(changes.iter().all(|c| c.list != "data"), "{changes:?}");
+        assert!(changes.iter().any(|c| c.list == "settings"));
+
+        let marked = with_secret_markers(serde_json::json!({
+            "credentials": [{"name": "k", "passphrase": keychain::REDACTED}, {"name": "p"}]
+        }));
+        assert_eq!(
+            marked["credentials"][0]["has_passphrase"],
+            serde_json::json!(true)
+        );
+        assert!(marked["credentials"][1].get("has_passphrase").is_none());
+    }
+
+    #[test]
+    fn the_history_lists_the_snapshot_commits_newest_first() {
+        let Some(fx) = Fixture::new(true) else { return };
+        assert!(history_in(&fx.repo, 10).unwrap().is_empty());
+        run(
+            &fx.repo,
+            &[
+                "commit",
+                "-q",
+                "--allow-empty",
+                "-m",
+                "outside the snapshot",
+            ],
+        );
+        sync_in(&fx.repo, &data_with("one", "origin", None), &[]).unwrap();
+        commit_in(
+            &fx.repo,
+            &data_with("two", "origin", None),
+            "second | with a bar",
+            &[],
+        )
+        .unwrap();
+        let history = history_in(&fx.repo, 10).unwrap();
+        assert_eq!(history.len(), 2, "{history:?}");
+        assert_eq!(history[0].subject, "second | with a bar");
+        assert_eq!(history[1].subject, DEFAULT_COMMIT_MESSAGE);
+        assert_eq!(history[0].author, "test");
+        assert_eq!(history[0].hash.len(), 40);
+        assert!(history[0].date.contains('T'));
     }
 
     /// Before the first export every generated file is still to be written.

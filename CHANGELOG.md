@@ -19,6 +19,12 @@ every commit since the release before it.
 
 ### Changed
 
+- **Git Sync view: changes item by item, and the history.** It lists what
+  changed since the last commit by connection, credential, script, snippet and
+  setting, with each field before and after, beside the latest commits of the
+  snapshot. The commit message box sits under the changes. Connections changed
+  since the last commit get a dot in the list. The files and the exact diff
+  stay below.
 - **Settings: you can see that a change is saved.** "Saving…" and then
   "Settings saved" now show beside the title and stay until the next edit,
   instead of a message at the bottom of the panel that went away after two

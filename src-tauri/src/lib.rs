@@ -166,6 +166,8 @@ pub fn run() {
             commands::git_sync::git_sync_diff,
             commands::git_sync::git_sync_commit,
             commands::git_sync::git_sync_run,
+            commands::git_sync::git_sync_changes,
+            commands::git_sync::git_sync_history,
             commands::git_sync::git_sync_check_repo,
             commands::git_sync::git_sync_create_repo,
             commands::git_sync::git_sync_create_branch,

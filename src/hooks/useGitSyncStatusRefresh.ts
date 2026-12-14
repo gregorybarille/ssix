@@ -30,3 +30,12 @@ export function useGitSyncStatusRefresh() {
     void settingsSaved().then(fetchStatus);
   }, [exported, fetchStatus]);
 }
+
+/** Asks for the item-by-item changes and the history each time the status comes in. */
+export function useGitSyncChanges() {
+  const status = useGitSyncStore((s) => s.status);
+  const fetchChanges = useGitSyncStore((s) => s.fetchChanges);
+  useEffect(() => {
+    void fetchChanges();
+  }, [status, fetchChanges]);
+}
