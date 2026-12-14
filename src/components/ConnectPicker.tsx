@@ -15,7 +15,7 @@ import { connectionColorName, getColorHex } from "@/lib/colors";
 import { useTagColors } from "@/hooks/useTagColors";
 import { connectionMatches, tokenize } from "@/lib/search";
 import { endpointSubtitle } from "@/lib/sshTerms";
-import { isBulkActionable } from "@/lib/bulk-actions";
+import { isBulkActionable, MAX_BROADCAST_SPLIT } from "@/lib/bulk-actions";
 import { useListboxNavigation } from "@/hooks/useListboxNavigation";
 import { useLatestCallback } from "@/hooks/useLatestCallback";
 
@@ -142,6 +142,8 @@ export function ConnectPicker({
   const group = !!onConnectGroup;
   // A new broadcast group of one reaches nothing.
   const groupMin = joinsGroup ? 1 : 2;
+  // A new group opens side by side in one tab, of MAX_BROADCAST_SPLIT hosts at most.
+  const groupMax = joinsGroup ? Infinity : MAX_BROADCAST_SPLIT;
   const [query, setQuery] = useState("");
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -205,7 +207,9 @@ export function ConnectPicker({
           </DialogTitle>
           <DialogDescription>
             {group
-              ? "Type to filter the connections and press Enter to tick the highlighted one. The button opens each ticked connection in a tab and sends what you type in one to all of them, and to no tab outside their group."
+              ? joinsGroup
+                ? "Type to filter the connections and press Enter to tick the highlighted one. The button opens each ticked connection in a tab that joins the group, so what you type reaches it too."
+                : `Type to filter the connections and press Enter to tick the highlighted one. The button opens the ticked connections side by side in one tab, ${MAX_BROADCAST_SPLIT} at most, and sends what you type in one to all of them, and to no tab outside their group.`
               : "Type to filter the connections, then press Enter to open the highlighted one."}
           </DialogDescription>
         </DialogHeader>
@@ -288,13 +292,15 @@ export function ConnectPicker({
               type="button"
               size="sm"
               className="ml-auto h-7 text-xs"
-              disabled={picked.length < groupMin}
+              disabled={picked.length < groupMin || picked.length > groupMax}
               onClick={openGroup}
               data-testid="connect-picker-open-group"
             >
               {picked.length < groupMin
                 ? `Tick ${groupMin} or more`
-                : `Open ${picked.length} and ${joinsGroup ? "add to the group" : "broadcast"}`}
+                : picked.length > groupMax
+                  ? `${groupMax} at most side by side`
+                  : `Open ${picked.length} and ${joinsGroup ? "add to the group" : "broadcast"}`}
             </Button>
           )}
         </div>

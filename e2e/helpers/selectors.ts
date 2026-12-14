@@ -355,6 +355,7 @@ export const sel = {
   selectionConnect: '[data-testid="selection-connect"]',
   connectionSelectionBar: '[data-testid="connection-selection-bar"]',
   tagActionHostOpen: '[data-testid="tag-action-host-open"]',
+  tagActionTooMany: '[data-testid="tag-action-too-many"]',
   bulkEditDialog: '[data-testid="bulk-edit-dialog"]',
   bulkChange: (field: string) => `[data-testid="bulk-change-${field}"]`,
   bulkEditSave: '[data-testid="bulk-edit-save"]',

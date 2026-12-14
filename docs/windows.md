@@ -14,6 +14,9 @@ Spec `29-windows` covers both; both are built.
   nest: a pane split right, then the right one split down, gives one pane on
   the left and two stacked on the right.
 - A tab holds up to **8 panes**. At 8, the split items are disabled.
+- A **new broadcast group** opened from saved connections makes its tab split
+  from the start, the hosts tiled (`gridLayout`): see
+  [broadcast input](terminal-ux.md#broadcast-input).
 - In a split, **each pane has a header**: its connection's name, a window
   button that moves that pane alone to another window (see below), and a cross
   that closes that pane alone (it asks first when the pane has a shell, as

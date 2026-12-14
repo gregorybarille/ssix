@@ -39,7 +39,7 @@ import { useScreenshotToast } from "./hooks/useScreenshotToast";
 import { useShallow } from "zustand/react/shallow";
 import { log as appLog } from "./lib/log";
 import { AppSettings, Connection, ConnectionInput, Credential } from "./types";
-import { connectAsBroadcastGroup, isBulkActionable } from "./lib/bulk-actions";
+import { connectAsBroadcastGroup, isBulkActionable, openBroadcastSplit } from "./lib/bulk-actions";
 import type { TagGroup, TagMenuAction } from "./lib/tags";
 import { buildSshCommand } from "./lib/ssh-command";
 import { runCommandOn, runScriptOn } from "./store/useScriptsStore";
@@ -537,7 +537,14 @@ function App() {
           credentials={credentials}
           onConnect={(conn) => void connect(conn, { mode: dialogs.pickerMode })}
           onConnectGroup={
-            dialogs.pickerGroup ? (group) => void connectAsBroadcastGroup(group, dialogs.pickerJoins) : undefined
+            dialogs.pickerGroup
+              ? (group) =>
+                  // Added to a group that is there: a tab each, as its tabs are.
+                  // A new group: side by side in one tab.
+                  dialogs.pickerJoins !== undefined
+                    ? void connectAsBroadcastGroup(group, dialogs.pickerJoins)
+                    : openBroadcastSplit(group)
+              : undefined
           }
           joinsGroup={dialogs.pickerJoins !== undefined}
         />

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  gridLayout,
   layoutOf,
   paneIds,
   paneToward,
@@ -100,5 +101,23 @@ describe("paneToward", () => {
     ["c", "right"],
   ] as const)("from %s %s is nothing", (from, direction) => {
     expect(paneToward(boxes, from, direction)).toBeUndefined();
+  });
+});
+
+describe("gridLayout", () => {
+  const ids = (n: number) => Array.from({ length: n }, (_, i) => `s${i}`);
+  const leaf = (id: string) => ({ kind: "pane", sessionId: id });
+  const row = (...xs: string[]) => ({ kind: "split", direction: "horizontal", children: xs.map(leaf) });
+
+  it("is one row up to three, then two rows, the first the longer", () => {
+    expect(gridLayout(ids(1))).toEqual(leaf("s0"));
+    expect(gridLayout(ids(3))).toEqual(row("s0", "s1", "s2"));
+    expect(gridLayout(ids(4))).toEqual({ kind: "split", direction: "vertical", children: [row("s0", "s1"), row("s2", "s3")] });
+    expect(gridLayout(ids(5))).toEqual({
+      kind: "split",
+      direction: "vertical",
+      children: [row("s0", "s1", "s2"), row("s3", "s4")],
+    });
+    expect(gridLayout(ids(8)).kind).toBe("split");
   });
 });

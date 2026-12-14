@@ -23,6 +23,19 @@ export function layoutOf(tab: { layout?: PaneLayout; panes: { sessionId: string 
   return { kind: "split", direction: "horizontal", children: tab.panes.map((p) => leaf(p.sessionId)) };
 }
 
+/**
+ * The panes side by side, as a tiled grid: one row up to three, two rows past
+ * that (the first one the longer), so 4 is 2×2 and 8 is two rows of 4.
+ */
+export function gridLayout(sessionIds: string[]): PaneLayout {
+  if (sessionIds.length === 1) return leaf(sessionIds[0]);
+  const row = (ids: string[]): PaneLayout =>
+    ids.length === 1 ? leaf(ids[0]) : { kind: "split", direction: "horizontal", children: ids.map(leaf) };
+  if (sessionIds.length <= 3) return row(sessionIds);
+  const half = Math.ceil(sessionIds.length / 2);
+  return { kind: "split", direction: "vertical", children: [row(sessionIds.slice(0, half)), row(sessionIds.slice(half))] };
+}
+
 /** What a tab is called, in the tab bar and wherever tabs are listed: its panes' connections. */
 export function tabLabel(tab: { panes: { connectionName: string }[] }): string {
   return tab.panes.map((pane) => pane.connectionName).join(" | ");

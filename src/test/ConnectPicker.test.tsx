@@ -326,4 +326,19 @@ describe("ConnectPicker picking a broadcast group", () => {
     expect(onConnect).not.toHaveBeenCalled();
     expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
   });
+
+  it("opens a new group of 8 at most, side by side; more is refused before anything opens", () => {
+    const many = Array.from({ length: 9 }, (_, i) => ({ id: `m${i}`, name: `many-${i}`, host: `m${i}`, port: 22, type: "direct" }) as Connection);
+    const onConnectGroup = vi.fn<(connections: Connection[]) => void>();
+    render(
+      <ConnectPicker open onOpenChange={vi.fn()} connections={many} credentials={creds} onConnect={vi.fn()} onConnectGroup={onConnectGroup} />,
+    );
+    for (const conn of many) fireEvent.click(row(conn.name));
+    expect(button()).toBeDisabled();
+    expect(button()).toHaveTextContent("8 at most side by side");
+    fireEvent.click(row("many-0"));
+    expect(button()).toHaveTextContent("Open 8 and broadcast");
+    fireEvent.click(button());
+    expect(onConnectGroup.mock.calls[0][0]).toHaveLength(8);
+  });
 });

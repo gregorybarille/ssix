@@ -66,6 +66,35 @@ beforeEach(() => {
   useTerminalsStore.setState({ tabs: [], activeTabId: null });
 });
 
+describe("connections opened side by side", () => {
+  it("opens one tab tiled with a pane each, every pane connecting in its place", async () => {
+    let n = 0;
+    invokeMock.mockImplementation(async (command: string) => (command === "ssh_connect" ? `session-${++n}` : undefined));
+    const conns = ["a", "b", "c", "d"].map((id) => ({ ...conn, id, name: `host-${id}` }));
+    const tabId = useTerminalsStore.getState().connectSplit(conns);
+    const tab = () => useTerminalsStore.getState().tabs.find((t) => t.id === tabId)!;
+    expect(useTerminalsStore.getState().activeTabId).toBe(tabId);
+    expect(tab().panes.map((p) => p.connectionName)).toEqual(["host-a", "host-b", "host-c", "host-d"]);
+    expect(tab().layout).toMatchObject({ kind: "split", direction: "vertical" });
+    await vi.waitFor(() => expect(tab().panes.every((p) => p.sessionId.startsWith("session-"))).toBe(true));
+    expect(calls("ssh_connect")).toHaveLength(4);
+    // The layout follows the panes' new ids.
+    const leaves = JSON.stringify(tab().layout);
+    for (const p of tab().panes) expect(leaves).toContain(p.sessionId);
+  });
+
+  it("takes MAX_PANES at most", async () => {
+    let n = 0;
+    invokeMock.mockImplementation(async (command: string) => (command === "ssh_connect" ? `split-${++n}` : undefined));
+    const conns = Array.from({ length: MAX_PANES + 2 }, (_, i) => ({ ...conn, id: `c${i}`, name: `h${i}` }));
+    const tabId = useTerminalsStore.getState().connectSplit(conns);
+    const tab = () => useTerminalsStore.getState().tabs.find((t) => t.id === tabId)!;
+    expect(tab().panes).toHaveLength(MAX_PANES);
+    // Done before the next test: none left connecting.
+    await vi.waitFor(() => expect(tab().panes.every((p) => p.sessionId.startsWith("split-"))).toBe(true));
+  });
+});
+
 describe("a shell opened at a folder", () => {
   it("asks the backend to start there, and a retry of the failed pane asks again", async () => {
     invokeMock.mockImplementation(async (command: string) => {

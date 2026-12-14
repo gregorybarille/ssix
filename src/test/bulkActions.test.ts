@@ -1,7 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
+  broadcastSplitProblem,
   connectAsBroadcastGroup,
   connectMany,
+  openBroadcastSplit,
   isBulkActionable,
   planBulkUpload,
   planBulkDownload,
@@ -242,7 +244,7 @@ describe("connectMany", () => {
 });
 
 describe("connectAsBroadcastGroup", () => {
-  it("makes the tabs it opens a broadcast group of their own, beside the one before", async () => {
+  it("adds the tabs it opens to the group given, the other groups left as they are", async () => {
     let seq = 0;
     // As the store's connect does: the tab is there before the shell is.
     const connect = vi.fn(async (conn: Connection) => {
@@ -266,7 +268,7 @@ describe("connectAsBroadcastGroup", () => {
       ],
     });
 
-    await connectAsBroadcastGroup([direct("1", "a"), direct("2", "b"), portfwd("3", "tun")]);
+    await connectAsBroadcastGroup([direct("1", "a"), direct("2", "b"), portfwd("3", "tun")], 2);
 
     const groups = () => useTerminalsStore.getState().tabs.map((t) => `${t.id}:${t.broadcast ?? "-"}`);
     expect(groups()).toEqual(["old-1:1", "old-2:-", "new-1:2", "new-2:2"]);
@@ -274,5 +276,49 @@ describe("connectAsBroadcastGroup", () => {
     // Given a group, the tabs it opens join it, with the tabs already in it.
     await connectAsBroadcastGroup([direct("4", "c")], 1);
     expect(groups()).toEqual(["old-1:1", "old-2:-", "new-1:2", "new-2:2", "new-3:1"]);
+  });
+});
+
+describe("openBroadcastSplit", () => {
+  it("opens the hosts side by side in one tab and makes it a new group beside the one before", () => {
+    const connectSplit = vi.fn((conns: Connection[]) => {
+      useTerminalsStore.setState((state) => ({
+        tabs: [
+          ...state.tabs,
+          { id: "split", panes: conns.map((c) => ({ sessionId: c.id, connectionName: c.name })) },
+        ],
+      }));
+      return "split";
+    });
+    useTerminalsStore.setState({
+      connectSplit,
+      tabs: [
+        {
+          id: "old",
+          panes: [
+            { sessionId: "o1", connectionName: "o1" },
+            { sessionId: "o2", connectionName: "o2" },
+          ],
+          broadcast: 1,
+        },
+      ],
+    });
+    openBroadcastSplit([direct("1", "a"), direct("2", "b"), portfwd("3", "tun")]);
+    expect(connectSplit.mock.calls[0][0].map((c) => c.id)).toEqual(["1", "2"]);
+    expect(useTerminalsStore.getState().tabs.map((t) => `${t.id}:${t.broadcast ?? "-"}`)).toEqual(["old:1", "split:2"]);
+  });
+
+  it("refuses more than 8 hosts, port forwards not counted, and one host is a plain tab", () => {
+    const nine = Array.from({ length: 9 }, (_, i) => direct(`${i}`, `h${i}`));
+    expect(broadcastSplitProblem(nine)).toMatch(/8 hosts at most: untick 1/);
+    expect(broadcastSplitProblem([...nine.slice(0, 8), portfwd("f", "tun")])).toBeNull();
+    expect(() => openBroadcastSplit(nine)).toThrow(/8 hosts at most/);
+
+    const connect = vi.fn().mockResolvedValue(undefined);
+    const connectSplit = vi.fn();
+    useTerminalsStore.setState({ connect, connectSplit, tabs: [] });
+    openBroadcastSplit([direct("1", "a")]);
+    expect(connect).toHaveBeenCalledTimes(1);
+    expect(connectSplit).not.toHaveBeenCalled();
   });
 });
