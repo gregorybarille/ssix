@@ -377,6 +377,16 @@ export interface AppSettings {
   highlight_rules: HighlightRule[];
   /** Colour dates and times in terminal output. */
   highlight_timestamps: boolean;
+  /** A colour per tag, taken by a connection with none of its own. Absent while there are none. */
+  tag_colors?: TagColor[];
+}
+
+/** The colour a tag gives its connections, those with no colour of their own. */
+export interface TagColor {
+  /** The tag as first coloured; another spelling of it is the same tag. */
+  tag: string;
+  /** An Open Color name, as a connection's `color`. */
+  color: string;
 }
 
 export type FilesSort = "name" | "size" | "modified";

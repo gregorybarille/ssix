@@ -11,7 +11,8 @@ import {
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { cn } from "@/lib/utils";
-import { getColorHex } from "@/lib/colors";
+import { connectionColorName, getColorHex } from "@/lib/colors";
+import { useTagColors } from "@/hooks/useTagColors";
 import { connectionMatches, tokenize } from "@/lib/search";
 import { endpointSubtitle } from "@/lib/sshTerms";
 import { isBulkActionable } from "@/lib/bulk-actions";
@@ -52,7 +53,7 @@ const PickerRow = memo(function PickerRow({
   onHover: (index: number) => void;
   onChoose: (connection: Connection) => void;
 }) {
-  const color = getColorHex(conn.color);
+  const color = getColorHex(connectionColorName(conn, useTagColors()));
   return (
     <div
       data-index={idx}

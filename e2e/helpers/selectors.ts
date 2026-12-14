@@ -341,6 +341,9 @@ export const sel = {
   tagMore: (label: string) => `[data-testid="tag-more-${slugifyTagId(label)}"]`,
   tagMenuItem: (action: string) => `[data-testid="tag-menu-${action}"]`,
   tagActionHosts: '[data-testid="tag-action-hosts"]',
+  tagColorDialog: '[data-testid="tag-color-dialog"]',
+  tagColorSwatch: (color: string) => `[data-testid="tag-color-dialog"] button[role="radio"][aria-label="${color}"]`,
+  tagColorConfirm: '[data-testid="tag-color-dialog-confirm"]',
   tagActionHost: (name: string) => `[data-testid="tag-action-hosts"] li[data-name="${name}"] button[role="checkbox"]`,
 
   // Bulk SCP dialog

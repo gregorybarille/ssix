@@ -12,10 +12,19 @@ export const UNTAGGED_KEY = "\u0000__untagged__";
 /**
  * An item of a tag tile's menu. Those a confirmation names act on the hosts
  * left ticked there; `command` and `script` open the Scripts view with the
- * hosts picked; `copy-ssh` copies one `ssh` command per host. No snippet: the
+ * hosts picked; `copy-ssh` copies one `ssh` command per host; `color` picks the
+ * tag's colour. No snippet: the
  * snippet list pastes in its own pane only, never through a broadcast group.
  */
-export type TagMenuAction = "connect" | "broadcast" | "scp" | "command" | "script" | "copy-ssh" | "delete";
+export type TagMenuAction =
+  | "connect"
+  | "broadcast"
+  | "scp"
+  | "command"
+  | "script"
+  | "copy-ssh"
+  | "color"
+  | "delete";
 
 /** A grouping of connections that share a tag. */
 export interface TagGroup {

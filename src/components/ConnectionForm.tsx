@@ -1,6 +1,6 @@
 import { errorMessage } from "@/lib/errors";
 import { log as appLog } from "@/lib/log";
-import { useActionState, useState, useEffect, useRef, useCallback } from "react";
+import { useActionState, useState, useEffect, useRef, useCallback, useMemo } from "react";
 import {
   Connection,
   ConnectionAdvanced,
@@ -8,7 +8,6 @@ import {
   ConnectionInput,
   Credential,
   ConnectionType,
-  OPEN_COLORS,
   TestAuth,
   TestConnectionInput,
   TestConnectionResult,
@@ -62,8 +61,9 @@ import {
 } from "./connection-form/advanced";
 import { InstallKeyDialog } from "./InstallKeyDialog";
 import { TagInput } from "./ui/tag-input";
-import { RadioGroup, RadioGroupItem } from "./ui/radio-group";
-import { COLOR_VALUES } from "@/lib/colors";
+import { ColorSwatches } from "./ui/color-swatches";
+import { tagColorName } from "@/lib/colors";
+import { useTagColors } from "@/hooks/useTagColors";
 import { parseFolderPath } from "@/lib/folders";
 import { hostError, trimLikeRust } from "@/lib/host";
 import { nameError, proxyCommandError } from "@/lib/formRules";
@@ -325,6 +325,15 @@ export function ConnectionForm({
   isClone = false,
 }: ConnectionFormProps) {
   const [form, setForm] = useState<ConnectionDraft>(DEFAULT_FORM);
+  // With no colour of its own, the connection shows its first coloured tag's.
+  const tagColors = useTagColors();
+  const inheritedColor = useMemo(() => {
+    for (const tag of form.tags ?? []) {
+      const color = tagColorName(tag, tagColors);
+      if (color) return { tag, color };
+    }
+    return null;
+  }, [form.tags, tagColors]);
   const [connectionType, setConnectionType] = useState<ConnectionType>("direct");
   const [authMethod, setAuthMethod] = useState<AuthMethod>("credential");
   const [inlineUsername, setInlineUsername] = useState("");
@@ -1367,42 +1376,16 @@ export function ConnectionForm({
             Color
           </h3>
           <FieldHelp id="conn-color-help" label="Color">
-            Marks this connection&apos;s terminal tabs.
+            Marks this connection&apos;s terminal tabs. None takes the colour of its first tag
+            that has one.
           </FieldHelp>
         </div>
-        <RadioGroup
+        <ColorSwatches
           aria-labelledby="conn-color-heading"
-          value={form.color ?? "__none__"}
-          onValueChange={(v) =>
-            setForm({ ...form, color: v === "__none__" ? undefined : v })
-          }
-          className="flex flex-wrap gap-2"
-        >
-          <RadioGroupItem
-            value="__none__"
-            aria-label="No color"
-            className={cn(
-              "px-2 py-1 text-xs rounded-md border transition-colors",
-              "data-[state=checked]:border-primary data-[state=checked]:bg-accent",
-              "data-[state=unchecked]:border-input data-[state=unchecked]:text-muted-foreground data-[state=unchecked]:hover:text-foreground",
-            )}
-          >
-            None
-          </RadioGroupItem>
-          {OPEN_COLORS.map((c) => (
-            <RadioGroupItem
-              key={c}
-              value={c}
-              aria-label={c}
-              className={cn(
-                "h-7 w-7 rounded-full border transition-all",
-                "data-[state=checked]:ring-2 data-[state=checked]:ring-primary data-[state=checked]:ring-offset-2 data-[state=checked]:ring-offset-background",
-                "data-[state=unchecked]:border-transparent data-[state=unchecked]:hover:scale-110",
-              )}
-              style={{ backgroundColor: COLOR_VALUES[c] }}
-            />
-          ))}
-        </RadioGroup>
+          value={form.color ?? undefined}
+          onChange={(color) => setForm({ ...form, color })}
+          noneLabel={inheritedColor ? `None: ${inheritedColor.tag}'s` : "None"}
+        />
       </div>
       </FormSection>
 

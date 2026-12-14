@@ -5,6 +5,7 @@ import { Button } from "./ui/button";
 import {
   ArrowUpDown,
   Clipboard,
+  Palette,
   Ellipsis,
   FileCode,
   Play,
@@ -15,7 +16,8 @@ import {
 } from "lucide-react";
 import { ContextMenu, isContextMenuKey, useContextMenu, type ContextMenuItem } from "./ContextMenu";
 import { cn } from "@/lib/utils";
-import { getColorHex } from "@/lib/colors";
+import { connectionColorName, getColorHex, tagColorName } from "@/lib/colors";
+import { useTagColors } from "@/hooks/useTagColors";
 import { useRovingFocus } from "@/hooks/useRovingFocus";
 import { EmptyState } from "./ui/EmptyState";
 import {
@@ -65,6 +67,7 @@ function tagMenuItems(
     item("script", "Run a script…", <FileCode className={icon} />),
     { separator: true },
     item("copy-ssh", "Copy SSH commands", <Clipboard className={icon} />),
+    item("color", "Color…", <Palette className={icon} />, group.key === UNTAGGED_KEY),
     { separator: true },
     {
       ...item("delete", "Delete connections…", <Trash2 className={icon} />, false),
@@ -115,6 +118,7 @@ export function TagGroupGrid({
 }: TagGroupGridProps) {
   const ctx = useContextMenu();
   const [menuGroup, setMenuGroup] = React.useState<TagGroup | null>(null);
+  const tagColors = useTagColors();
   const groups = React.useMemo(
     () => filterTagGroups(groupConnectionsByTag(connections), query),
     [connections, query],
@@ -171,12 +175,13 @@ export function TagGroupGrid({
         const colors = Array.from(
           new Set(
             group.connections
-              .map((c) => getColorHex(c.color))
+              .map((c) => getColorHex(connectionColorName(c, tagColors)))
               .filter((c): c is string => Boolean(c)),
           ),
         ).slice(0, 6);
         const isUntagged = group.key === UNTAGGED_KEY;
         const tagId = isUntagged ? "untagged" : slugifyTagId(group.label);
+        const ownColor = isUntagged ? undefined : getColorHex(tagColorName(group.label, tagColors));
         return (
           <div
             key={group.key}
@@ -209,6 +214,9 @@ export function TagGroupGrid({
               "focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
               isUntagged && "border-dashed",
             )}
+            // The tag's own colour, as a connection row shows its colour.
+            style={ownColor ? { borderLeft: `3px solid ${ownColor}` } : undefined}
+            data-color={ownColor ? tagColorName(group.label, tagColors) : undefined}
           >
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
