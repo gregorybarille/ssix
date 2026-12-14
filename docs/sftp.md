@@ -8,7 +8,14 @@ row's ⋯ menu, or right-click a terminal tab and choose **Browse files** to see
 you are logged in to (in a split tab, **Browse files on <name>**, one per server;
 main window only). Port forwards (local, remote and SOCKS) have no shell or
 files of their own, so they are not offered. **Disconnect** in the header ends
-the session.
+the session; it is a quiet button, set apart from **New terminal here** by a
+rule.
+
+A pane's toolbar shows **Rename** (a text cursor), **Permissions** (a shield)
+and **Delete** once a row is picked; until then they keep their place, so the
+toolbar never moves. Rename and Permissions are greyed out with more than one
+row picked, and Permissions also on a symlink or where the system has no
+permission bits.
 
 **Browse files** shows the server's pane alone, full width. Its row menu then
 offers **Download to…**, which asks for a folder on this computer, and on a

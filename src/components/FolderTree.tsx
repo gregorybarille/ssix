@@ -45,6 +45,7 @@ import { ContextMenu, isContextMenuKey, useContextMenu, type ContextMenuItem } f
 import { FolderPicker } from "./FolderPicker";
 import { Button } from "./ui/button";
 import { DragChip } from "./ui/drag-chip";
+import { NoConnectionsYet } from "./NoConnectionsYet";
 import { EmptyState } from "./ui/EmptyState";
 import { ErrorBanner } from "./ui/error-banner";
 import { SingleFieldDialog } from "./ui/single-field-dialog";
@@ -524,12 +525,15 @@ export const FolderTree = React.memo(function FolderTree({
   );
 
   if (shells.length === 0) {
-    return (
+    // Port forwards alone: they are listed in Port forwards, not in folders.
+    return connections.length > 0 ? (
       <EmptyState
         icon={Server}
-        title="No connections yet"
-        hint="Create your first SSH connection"
+        title="No shell connections"
+        hint="Port forwards are not filed in folders: they are in the Port forwards view."
       />
+    ) : (
+      <NoConnectionsYet icon={Server} hint="Create your first SSH connection, or import those you already have" />
     );
   }
 

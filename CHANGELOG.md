@@ -13,6 +13,14 @@ every commit since the release before it.
   folder tree can be picked too, and in Tag groups a Ctrl-click on a tile picks
   all its connections. A folder's menu offers what a tag's menu does, for the
   folder's connections.
+- **Empty lists show how to fill them.** With no connections, the list offers
+  **+ Connection** and **Import from SSH config**; empty Credentials, Snippets
+  and Scripts offer their **+** button.
+- **Settings › Shortcuts** lists every keyboard shortcut, with the keys of
+  your platform.
+- **Next and previous tab**: Ctrl+Tab and Ctrl+Shift+Tab (Cmd+Shift+] and
+  Cmd+Shift+[ on macOS). **Split right** and **split down**: Mod+Shift+E and
+  Mod+Shift+O. All four work from inside a terminal.
 - **Disconnect one connection from its row.** While a connection has a
   terminal, a port forward or the Files view open, its row menu has
   **Disconnect…**; with a terminal open, a green dot follows its name and the
@@ -70,6 +78,14 @@ every commit since the release before it.
   menu and the bar of selected connections offer the same actions, in the same
   order; the bar gains **More…** with broadcast, transfer, command, script and
   Copy SSH commands.
+- **Terminal tab bar**: **+** opens a new tab at once; the arrow beside it
+  holds Split right, Split down and New broadcast group. The tab on screen
+  always shows its close cross. In a split, a pane's move and close buttons
+  are set apart, so a press a little off doesn't do the other.
+- **Files toolbar.** Rename and Permissions have icons of their own (no
+  longer a credential's key and an edit pencil), and show with Delete only
+  once a row is picked. Disconnect is quieter and set apart from New terminal
+  here.
 - **Connection rows.** The row menu starts with what to do on the host and
   ends with Edit…, Clone…, Move to folder… and, apart, Delete…; items that
   ask more before acting end in "…". A connection's kind is no longer drawn

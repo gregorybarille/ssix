@@ -151,10 +151,10 @@ describe("the tree", () => {
     expect(within(folderRow("prod")!).getByTestId("folder-count")).toHaveTextContent("1");
   });
 
-  it("shows the empty state when only forwards exist", () => {
+  it("says where port forwards are when they are all there is", () => {
     show([forward("tunnel", "prod")]);
     expect(screen.queryByRole("tree")).not.toBeInTheDocument();
-    expect(screen.getByText("No connections yet")).toBeInTheDocument();
+    expect(screen.getByText("No shell connections")).toBeInTheDocument();
   });
 
   it("keeps an empty no-folder section to drop on", () => {

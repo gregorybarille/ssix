@@ -148,7 +148,13 @@ export function ScriptsView() {
             </button>
           </li>
           {scripts.length === 0 && (
-            <li className="px-2 py-1.5 text-xs text-muted-foreground-soft">No scripts yet</li>
+            <li className="flex items-center justify-between gap-2 px-2 py-1.5 text-xs text-muted-foreground-soft">
+              No scripts yet
+              <Button size="xs" variant="ghost" onClick={() => openEditor(null)} aria-label="New script" data-testid="empty-add-script">
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                Script
+              </Button>
+            </li>
           )}
           {scripts.map((script) => (
             <li

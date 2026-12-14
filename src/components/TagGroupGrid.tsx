@@ -10,6 +10,7 @@ import { escapeSelection, useConnectionSelectionStore } from "@/store/useConnect
 import { connectionColorName, getColorHex, tagColorName } from "@/lib/colors";
 import { useTagColors } from "@/hooks/useTagColors";
 import { useRovingFocus } from "@/hooks/useRovingFocus";
+import { NoConnectionsYet } from "./NoConnectionsYet";
 import { EmptyState } from "./ui/EmptyState";
 import {
   filterTagGroups,
@@ -118,9 +119,8 @@ export function TagGroupGrid({
 
   if (connections.length === 0) {
     return (
-      <EmptyState
+      <NoConnectionsYet
         icon={TagsIcon}
-        title="No connections yet"
         hint="Create your first SSH connection — tagged connections will be grouped here."
       />
     );
