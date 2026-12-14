@@ -56,10 +56,12 @@ describe("Sidebar from the view table", () => {
     }));
     render(<Sidebar active="connections" onNavigate={vi.fn()} />);
     const ids = buttonIds();
+    // The last of the top group, after Terminals above it.
     expect(ids.indexOf("nav-probe-view")).toBe(
-      within(screen.getByTestId("sidebar-top")).getAllByRole("button").length - 1,
+      within(screen.getByTestId("sidebar-top")).getAllByRole("button").length,
     );
-    expect(ids.slice(0, 2)).toEqual(["nav-scripts", "nav-connections"]);
+    // Terminals is first, above the groups.
+    expect(ids.slice(1, 3)).toEqual(["nav-scripts", "nav-connections"]);
     useSettingsStore.setState((state) => ({
       settings: { ...state.settings, sidebar_top: [], sidebar_bottom: [] },
     }));

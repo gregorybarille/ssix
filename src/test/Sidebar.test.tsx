@@ -69,17 +69,22 @@ describe("Sidebar", () => {
 
   it("keeps the terminal icon in its place, greyed out, when terminalCount is 0", () => {
     const onNavigate = vi.fn();
-    render(<Sidebar active="connections" onNavigate={onNavigate} terminalCount={0} />);
+    const ids = () =>
+      Array.from(
+        screen.getByRole("navigation", { name: "Primary" }).querySelectorAll("button[data-testid^='nav-']"),
+      ).map((b) => (b as HTMLElement).dataset.testid);
+    const { rerender } = render(<Sidebar active="connections" onNavigate={onNavigate} terminalCount={0} />);
     const terminals = screen.getByTestId("nav-terminals");
     expect(terminals).toHaveAttribute("aria-disabled", "true");
     expect(terminals).toHaveAccessibleName("Terminals, none open");
     fireEvent.click(terminals);
     expect(onNavigate).not.toHaveBeenCalled();
-    // The first view under it stays in the same place whether or not a terminal is open.
-    const nav = screen.getByRole("navigation", { name: "Primary" });
-    const ids = () =>
-      Array.from(nav.querySelectorAll<HTMLElement>("button[data-testid^='nav-']")).map((b) => (b as HTMLElement).dataset.testid);
-    expect(ids()[0]).toBe("nav-terminals");
+    // Opening a terminal changes no button's place: Terminals had its own already.
+    const before = ids();
+    expect(before[0]).toBe("nav-terminals");
+    rerender(<Sidebar active="connections" onNavigate={onNavigate} terminalCount={1} />);
+    expect(ids()).toEqual(before);
+    expect(screen.getByTestId("nav-terminals")).not.toHaveAttribute("aria-disabled");
   });
 
   it("puts Settings last, under the movable groups, with a dot while an update is out", () => {

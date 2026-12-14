@@ -284,7 +284,11 @@ describe("Session resilience", () => {
       await waitForFailedTerminalError("SSH handshake with");
 
       await click(sel.failedTerminalDismiss);
-      await (await browser.$(sel.navTerminals)).waitForExist({ reverse: true, timeout: 10_000 });
+      // Terminals keeps its place, greyed out once no terminal is open.
+      await browser.waitUntil(
+        async () => (await (await browser.$(sel.navTerminals)).getAttribute("aria-disabled")) === "true",
+        { timeout: 10_000, timeoutMsg: "Terminals was not greyed out once the last terminal went" },
+      );
     } finally {
       allowConnections();
       await closeAllTabs();

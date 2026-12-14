@@ -58,6 +58,7 @@ function NavButton({
   badge,
   dot,
   dotLabel = "pending changes",
+  dotTone = "bg-orange-500",
   disabled,
   waiting,
   finished,
@@ -79,6 +80,8 @@ function NavButton({
   dot?: boolean;
   /** What the dot says, in the button's name. */
   dotLabel?: string;
+  /** The dot's colour class. */
+  dotTone?: string;
   /** Nothing behind it yet (Terminals with none open): it keeps its place, greyed out. */
   disabled?: boolean;
   /** What is waiting for the user behind this button, in words. */
@@ -170,10 +173,7 @@ function NavButton({
           )}
           {dot && (
             <span
-              className={cn(
-                "absolute top-1 right-1 h-2.5 w-2.5 rounded-full",
-                dotLabel === "pending changes" ? "bg-orange-500" : "bg-primary",
-              )}
+              className={cn("absolute top-1 right-1 h-2.5 w-2.5 rounded-full", dotTone)}
               aria-hidden="true"
               data-testid={testId ? `${testId}-dot` : undefined}
             />
@@ -246,6 +246,7 @@ export function Sidebar({
   const updateNewer = useUpdateStore((state) => state.result?.newer ?? false);
   const dots: Partial<Record<NavItem, boolean>> = { git_sync: gitPending, settings: updateNewer };
   const dotLabels: Partial<Record<NavItem, string>> = { settings: "update available" };
+  const dotTones: Partial<Record<NavItem, string>> = { settings: "bg-primary" };
   const waiting: Partial<Record<NavItem, string>> = {
     terminals: promptWaiting ? "login prompt waiting" : undefined,
   };
@@ -430,12 +431,13 @@ export function Sidebar({
       key={view.id}
       active={active === view.id}
       label={view.label}
-      hint={view.description}
       onClick={() => onNavigate(view.id)}
       icon={<view.icon className="h-5 w-5" aria-hidden="true" />}
       badge={badges[view.id]}
       dot={dots[view.id]}
       dotLabel={dotLabels[view.id]}
+      dotTone={dotTones[view.id]}
+      hint={view.id === "terminals" && terminalCount === 0 ? "No terminal open: connect to a host to open one" : view.description}
       disabled={view.id === "terminals" && terminalCount === 0}
       waiting={waiting[view.id]}
       finished={finished[view.id]}
@@ -505,6 +507,8 @@ export function Sidebar({
           {placedIn("sessions")}
           <div className="w-6 border-t border-border my-1" aria-hidden="true" />
 
+          {/* The groups scroll in a short window, so Terminals and Settings stay in reach. */}
+          <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-2 overflow-y-auto overflow-x-hidden py-0.5 [scrollbar-width:none]">
           <div
             ref={(element) => {
               groups.current.top = element;
@@ -523,6 +527,7 @@ export function Sidebar({
             data-testid="sidebar-bottom"
           >
             {movableGroup("bottom")}
+          </div>
           </div>
           {/* Settings closes the column, outside the groups that move. */}
           <div className="w-6 border-t border-border my-1" aria-hidden="true" />
