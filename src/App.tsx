@@ -276,8 +276,11 @@ function App() {
   // Tabs moved back from a detached window, and a detached pane's Edit, which
   // opens the form here: the forms live in this window.
   const editFromElsewhere = useLatestCallback((conn: Connection) => {
-    dialogs.openEditConnection(connections.find((c) => c.id === conn.id) ?? conn);
-    setView("connections");
+    // The view first: the form may be open beside Port forwards, and leaving that
+    // view would close the one this opens.
+    setView("connections", () =>
+      dialogs.openEditConnection(connections.find((c) => c.id === conn.id) ?? conn),
+    );
     void import("@tauri-apps/api/window").then(({ getCurrentWindow }) => getCurrentWindow().setFocus());
   });
   useEffect(() => {

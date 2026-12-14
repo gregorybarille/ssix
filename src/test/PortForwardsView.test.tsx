@@ -350,10 +350,13 @@ describe("PortForwardsView", () => {
       onDiscardCredential: vi.fn(),
     };
     useDialogsStore.getState().openEditConnection(portForwardConn);
-    renderInPanel(<PortForwardsView {...defaultProps} form={handlers} />);
-    expect(screen.getByTestId("forward-row-pf-1")).toBeInTheDocument();
-    expect(screen.getByTestId("connection-form-cancel")).toBeInTheDocument();
-    act(() => useDialogsStore.getState().setConnFormOpen(false));
+    try {
+      renderInPanel(<PortForwardsView {...defaultProps} form={handlers} />);
+      expect(screen.getByTestId("forward-row-pf-1")).toBeInTheDocument();
+      expect(screen.getByTestId("connection-form-cancel")).toBeInTheDocument();
+    } finally {
+      act(() => useDialogsStore.getState().setConnFormOpen(false));
+    }
   });
 
   it("lists remote and dynamic forwards as rows", () => {

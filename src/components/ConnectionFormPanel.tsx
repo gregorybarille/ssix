@@ -1,4 +1,7 @@
+import { memo } from "react";
 import { useShallow } from "zustand/react/shallow";
+import { isForwardType } from "@/lib/sshTerms";
+import { useViewStore } from "@/store/useViewStore";
 import { ConnectionForm } from "./ConnectionForm";
 import { useDialogsStore } from "@/store/useDialogsStore";
 import type { Connection, ConnectionInput, Credential } from "@/types";
@@ -14,9 +17,10 @@ export interface ConnectionFormHandlers {
 /**
  * The connection form, driven by the dialogs store: new, edit or clone, beside
  * the list of the view it was opened from. Connections and Port forwards each
- * mount it; only one view is on screen at a time, so one form is.
+ * mount it; only one view is on screen at a time, so one form is. Memoized:
+ * Port forwards redraws every second while a forward carries traffic.
  */
-export function ConnectionFormPanel({
+export const ConnectionFormPanel = memo(function ConnectionFormPanel({
   credentials,
   onSubmit,
   onCloneSubmit,
@@ -42,6 +46,9 @@ export function ConnectionFormPanel({
         const { connFormOpening, connFormSaved } = useDialogsStore.getState();
         await (dialogs.cloningConn ? onCloneSubmit : onSubmit)(data);
         connFormSaved(connFormOpening);
+        // Saved as a kind Port forwards does not list: shown where it is listed.
+        const view = useViewStore.getState();
+        if (view.view === "forwards" && !isForwardType(data.type)) view.setView("connections");
       }}
       onCreateCredential={onCreateCredential}
       onDiscardCredential={onDiscardCredential}
@@ -49,4 +56,4 @@ export function ConnectionFormPanel({
       initialType={dialogs.newConnType}
     />
   );
-}
+});

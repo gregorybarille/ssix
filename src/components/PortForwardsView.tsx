@@ -6,6 +6,7 @@ import { formatSize } from "@/lib/sftp";
 import { forwardEndpoint, hopTerms, isForwardConnection } from "@/lib/sshTerms";
 import { OpenForwardBadge } from "./OpenForwardBadge";
 import { usePortForwardsStore } from "@/store/usePortForwardsStore";
+import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { Button, HEADER_BUTTON } from "./ui/button";
 import { useItemMenu } from "./ItemMenu";
 import { ConnectionFormPanel, type ConnectionFormHandlers } from "./ConnectionFormPanel";
@@ -102,6 +103,7 @@ export function PortForwardsView({
   onNew,
   form,
 }: PortForwardsViewProps) {
+  const listUnknown = useConnectionsStore((s) => s.isLoading || s.error !== null);
   // Here, not in App: a forward with clients updates this every second.
   const sessions = usePortForwardsStore((s) => s.sessions);
   const forwardDefs = connections.filter(isForwardConnection);
@@ -212,7 +214,8 @@ export function PortForwardsView({
             title="No port forwards yet"
             hint="A local, remote or dynamic forward, started and stopped from here."
             actions={
-              onNew && (
+              // Not while the list is loading or failed to load: it may not be empty.
+              onNew && !listUnknown && (
                 <Button
                   size="sm"
                   className="min-w-28"
