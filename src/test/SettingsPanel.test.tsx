@@ -258,6 +258,7 @@ describe("SettingsPanel", () => {
       "Files",
       "Sync and backups",
       "Security",
+      "Shortcuts",
       "About",
     ]);
     const shown = () =>
@@ -275,6 +276,10 @@ describe("SettingsPanel", () => {
     unmount();
     render(<SettingsPanel settings={defaults} onSave={onSave} />);
     expect(shown()).toEqual(["settings-panel-files"]);
+    // The shortcuts, from the table the app runs them from.
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Shortcuts" }), { button: 0 });
+    expect(screen.getAllByTestId("settings-shortcut").length).toBeGreaterThan(10);
+    expect(screen.getByTestId("settings-shortcuts")).toHaveTextContent("Next terminal tab");
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Appearance" }), { button: 0 });
   });
 

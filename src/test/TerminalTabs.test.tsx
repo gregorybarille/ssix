@@ -91,7 +91,7 @@ describe("TerminalTabs", () => {
         activeTabId="t1"
       />,
     );
-    expect(screen.getByRole("button", { name: "Open a new tab or split" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "More ways to open: split or broadcast group" })).toBeInTheDocument();
   });
 
   it("calls onSelectTab when clicking a tab", () => {
@@ -210,7 +210,7 @@ describe("TerminalTabs", () => {
         activeTabId={null}
       />,
     );
-    expect(screen.getByRole("button", { name: "Open a new tab or split" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "More ways to open: split or broadcast group" })).toBeInTheDocument();
   });
 
   it("renders FailedTerminal with Retry and Edit buttons for errored sessions", () => {
@@ -375,7 +375,7 @@ describe("TerminalTabs", () => {
 
   // ─── Dropdown: new tab / split ────────────────────────────────────────────
 
-  it("calls onNewTab with 'tab' when New tab is clicked", async () => {
+  it("calls onNewTab with 'tab' when + is clicked", async () => {
     const onNewTab = vi.fn();
     const user = userEvent.setup();
     render(
@@ -386,16 +386,22 @@ describe("TerminalTabs", () => {
         onNewTab={onNewTab}
       />,
     );
-    await user.click(screen.getByRole("button", { name: "Open a new tab or split" }));
-    await waitFor(() => screen.getByText("New tab"));
-    fireEvent.click(screen.getByText("New tab"));
-    expect(onNewTab).toHaveBeenCalledWith("tab");
+    // One press: + is a button of its own, the arrow beside it the menu.
+    await user.click(screen.getByRole("button", { name: "New tab" }));
+    expect(onNewTab).toHaveBeenCalledExactlyOnceWith("tab");
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("shows the close cross on the tab on screen, the others only on hover", () => {
+    render(<TerminalTabs {...defaultProps} tabs={mockTabs} activeTabId="t1" />);
+    expect(screen.getByTestId("close-tab-t1")).toHaveClass("opacity-100");
+    expect(screen.getByTestId("close-tab-t2")).toHaveClass("opacity-0");
   });
 
   it("asks for a broadcast group of saved connections from the same menu", async () => {
     const onNewTab = vi.fn();
     render(<TerminalTabs {...defaultProps} tabs={mockTabs} activeTabId="t1" onNewTab={onNewTab} />);
-    await userEvent.click(screen.getByRole("button", { name: "Open a new tab or split" }));
+    await userEvent.click(screen.getByRole("button", { name: "More ways to open: split or broadcast group" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "New broadcast group…" }));
     expect(onNewTab).toHaveBeenCalledExactlyOnceWith("broadcast");
   });
@@ -411,7 +417,7 @@ describe("TerminalTabs", () => {
         onNewTab={onNewTab}
       />,
     );
-    await user.click(screen.getByRole("button", { name: "Open a new tab or split" }));
+    await user.click(screen.getByRole("button", { name: "More ways to open: split or broadcast group" }));
     await waitFor(() => screen.getByText("Split right"));
     fireEvent.click(screen.getByText("Split right"));
     expect(onNewTab).toHaveBeenCalledWith("split_right");
@@ -428,7 +434,7 @@ describe("TerminalTabs", () => {
         onNewTab={onNewTab}
       />,
     );
-    await user.click(screen.getByRole("button", { name: "Open a new tab or split" }));
+    await user.click(screen.getByRole("button", { name: "More ways to open: split or broadcast group" }));
     await waitFor(() => screen.getByText("Split down"));
     fireEvent.click(screen.getByText("Split down"));
     expect(onNewTab).toHaveBeenCalledWith("split_down");
@@ -443,7 +449,7 @@ describe("TerminalTabs", () => {
         activeTabId={null}
       />,
     );
-    await user.click(screen.getByRole("button", { name: "Open a new tab or split" }));
+    await user.click(screen.getByRole("button", { name: "More ways to open: split or broadcast group" }));
     await waitFor(() => screen.getByText("Split right"));
     expect(screen.getByText("Split right")).toHaveAttribute("data-disabled");
     expect(screen.getByText("Split down")).toHaveAttribute("data-disabled");
@@ -477,7 +483,7 @@ describe("TerminalTabs", () => {
     };
     const user = userEvent.setup();
     render(<TerminalTabs {...defaultProps} tabs={[splitTab]} activeTabId="st1" />);
-    await user.click(screen.getByRole("button", { name: "Open a new tab or split" }));
+    await user.click(screen.getByRole("button", { name: "More ways to open: split or broadcast group" }));
     await waitFor(() => screen.getByText("Split right"));
     for (const item of ["Split right", "Split down"]) {
       if (disabled) expect(screen.getByText(item)).toHaveAttribute("data-disabled");

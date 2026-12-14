@@ -427,7 +427,7 @@ function ScriptRunArea({
         >
           <Play className="h-4 w-4 mr-1" aria-hidden="true" />
           {running
-            ? "Running..."
+            ? "Running…"
             : `Run on ${plan.length} host${plan.length === 1 ? "" : "s"}`}
         </Button>
         {running && (
@@ -439,7 +439,7 @@ function ScriptRunArea({
             data-testid="script-cancel"
           >
             <Square className="h-4 w-4 mr-1" aria-hidden="true" />
-            {cancelling ? "Cancelling..." : "Cancel"}
+            {cancelling ? "Cancelling…" : "Cancel"}
           </Button>
         )}
         {otherRunning && (

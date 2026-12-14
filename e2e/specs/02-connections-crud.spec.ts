@@ -510,7 +510,7 @@ describe("Connections CRUD", () => {
     const items = await browser.execute(() =>
       [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].map((item) => item.textContent),
     );
-    expect(items).toContain("Edit");
+    expect(items).toContain("Edit…");
     expect(items).not.toContain("Connect");
     await deleteItem.click();
     await clickDialogFooterButton(sel.confirmDeleteConnectionConfirm);

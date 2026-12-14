@@ -74,7 +74,13 @@ export function FileDialogs() {
           onOpenChange={(open) => !open && close()}
           title={deleteTitle(dialog.entries)}
           description={`This permanently deletes it from ${whereLabel(dialog.side)}, with everything inside any folder. Symbolic links are removed, not what they point to.`}
-          confirmLabel="Delete"
+          confirmLabel={
+            dialog.entries.length > 1
+              ? `Delete ${dialog.entries.length} items`
+              : { dir: "Delete folder", file: "Delete file", symlink: "Delete link", other: "Delete item" }[
+                  dialog.entries[0].kind
+                ]
+          }
           variant="destructive"
           onConfirm={() => remove(dialog.side, dialog.entries)}
           testId="files-delete-confirm"

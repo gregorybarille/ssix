@@ -663,7 +663,7 @@ export function CredentialForm({
             data-testid="credential-form-submit"
             aria-describedby={visibleError ? "credential-form-error" : undefined}
           >
-            {isSubmitting ? "Saving..." : credential ? "Update" : "Create"}
+            {isSubmitting ? "Saving…" : credential ? "Save" : "Create"}
           </Button>
         </DialogFooter>
       </form>

@@ -234,7 +234,7 @@ describe("ScpDialog", () => {
 
   /*
    * Audit-3 P2#8: the only visual progress signal was the submit
-   * button's label flipping to 'Transferring...', and the only
+   * button's label flipping to 'Transferring…', and the only
    * success signal was a static <div>Transferred N bytes</div>
    * appearing after the await. Neither was announced to screen
    * readers — AT does not reliably re-announce a button's accessible
@@ -346,7 +346,7 @@ describe("ScpDialog Stop", () => {
     fireEvent.click(stop);
     expect(invoke).toHaveBeenCalledWith("scp_stop", { connectionId: "c1" });
     await waitFor(() => expect(screen.getByTestId("scp-stop")).toBeDisabled());
-    expect(screen.getByTestId("scp-stop")).toHaveTextContent("Stopping...");
+    expect(screen.getByTestId("scp-stop")).toHaveTextContent("Stopping…");
     const live = screen.getByText(/Stopping the transfer/);
     expect(live).toHaveAttribute("aria-live", "polite");
 
