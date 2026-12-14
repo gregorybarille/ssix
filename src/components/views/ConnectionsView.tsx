@@ -19,7 +19,7 @@ import { ErrorBanner } from "../ui/error-banner";
 import { EmptyState } from "../ui/EmptyState";
 import { filterConnections } from "@/lib/search";
 import { useLatestCallback } from "@/hooks/useLatestCallback";
-import type { TagGroup } from "@/lib/tags";
+import type { TagGroup, TagMenuAction } from "@/lib/tags";
 import type { AppSettings, Connection, ConnectionInput, ConnectionLayout, Credential } from "@/types";
 
 const TagGroupGrid = lazy(() =>
@@ -39,6 +39,8 @@ interface ConnectionsViewProps {
   onConnect: (conn: Connection) => void;
   onConnectAllInTag: (group: TagGroup) => void;
   onScpAllInTag: (group: TagGroup) => void;
+  /** An item of a tag tile's menu. */
+  onTagAction?: (action: TagMenuAction, group: TagGroup) => void;
 }
 
 /**
@@ -59,6 +61,7 @@ export function ConnectionsView({
   onConnect,
   onConnectAllInTag,
   onScpAllInTag,
+  onTagAction,
 }: ConnectionsViewProps) {
   const dialogs = useDialogsStore(
     useShallow((s) => ({
@@ -163,6 +166,7 @@ export function ConnectionsView({
               query={listQuery}
               onConnectAll={onConnectAllInTag}
               onScpAll={onScpAllInTag}
+              onAction={onTagAction}
             />
           </Suspense>
         ) : layout === "folders" ? (

@@ -6,6 +6,16 @@ every commit since the release before it.
 
 ## [Unreleased]
 
+### Added
+
+- **Tag groups: a menu on each tag**, by right-click, Shift+F10 or its ⋯
+  button, with a connection's actions done for all the tag's hosts:
+  connect, open as a broadcast group, transfer files, run a command or a
+  script, copy the SSH commands, and delete.
+- **Tag groups: pick the hosts.** Connecting to a tag, or any other action on
+  its hosts, now lists them with a tick each in the confirmation, so some can
+  be left out.
+
 ## [2.1.0] - 2026-12-13
 
 ### Added

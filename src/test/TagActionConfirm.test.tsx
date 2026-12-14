@@ -1,0 +1,116 @@
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { TagActionConfirm } from "@/components/TagActionConfirm";
+import { useDialogsStore, type TagActionKind } from "@/store/useDialogsStore";
+import { useConnectionsStore } from "@/store/useConnectionsStore";
+import { connectMany } from "@/lib/bulk-actions";
+import type { Connection } from "@/types";
+
+vi.mock("@/lib/tauri", () => ({ invoke: vi.fn() }));
+vi.mock("@/lib/bulk-actions", async (original) => ({
+  ...(await original<typeof import("@/lib/bulk-actions")>()),
+  connectMany: vi.fn().mockResolvedValue({ started: 0, skipped: 0 }),
+}));
+
+const shell = (id: string) =>
+  ({ id, name: `host-${id}`, host: `${id}.example`, port: 22, type: "direct", tags: ["prod"] }) as Connection;
+const tunnel = {
+  id: "t",
+  name: "tunnel",
+  host: "",
+  port: 22,
+  type: "port_forward",
+  gateway_host: "gw",
+  gateway_port: 22,
+  gateway_credential_id: "k",
+  local_port: 8080,
+  destination_host: "x",
+  destination_port: 80,
+  tags: ["prod"],
+} as Connection;
+
+function open(kind: TagActionKind, connections: Connection[]) {
+  act(() => useDialogsStore.getState().setConfirmTagAction({ kind, label: "prod", connections }));
+}
+
+describe("TagActionConfirm", () => {
+  beforeEach(() => {
+    vi.mocked(connectMany).mockClear();
+    useDialogsStore.getState().setConfirmTagAction(null);
+  });
+
+  it("lists every host the action can use, all ticked, and leaves port forwards out", () => {
+    render(<TagActionConfirm />);
+    open("connect", [shell("a"), shell("b"), tunnel]);
+    const hosts = screen.getByTestId("tag-action-hosts");
+    expect(within(hosts).getAllByRole("checkbox")).toHaveLength(2);
+    expect(within(hosts).getAllByRole("checkbox").every((c) => c.getAttribute("data-state") === "checked")).toBe(true);
+    expect(screen.getByRole("dialog")).toHaveTextContent(/for 2 connections tagged prod/);
+    expect(screen.getByRole("dialog")).toHaveTextContent(/several hosts at once/);
+  });
+
+  it("connects only the hosts left ticked", async () => {
+    render(<TagActionConfirm />);
+    open("connect", [shell("a"), shell("b")]);
+    fireEvent.click(screen.getByLabelText(/host-b/));
+    expect(screen.getByRole("dialog")).toHaveTextContent(/for 1 connection tagged prod/);
+    fireEvent.click(screen.getByTestId("confirm-tag-action-confirm"));
+    await waitFor(() => expect(connectMany).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(connectMany).mock.calls[0][0].map((c) => c.id)).toEqual(["a"]);
+  });
+
+  it("cannot confirm with nothing ticked", () => {
+    render(<TagActionConfirm />);
+    open("connect", [shell("a")]);
+    fireEvent.click(screen.getByLabelText(/host-a/));
+    expect(screen.getByTestId("confirm-tag-action-confirm")).toBeDisabled();
+  });
+
+  it("delete lists port forwards too, warns, and deletes each ticked one", async () => {
+    const deleteConnection = vi.fn().mockResolvedValue(undefined);
+    useConnectionsStore.setState({ deleteConnection });
+    render(<TagActionConfirm />);
+    open("delete", [shell("a"), tunnel]);
+    expect(within(screen.getByTestId("tag-action-hosts")).getAllByRole("checkbox")).toHaveLength(2);
+    expect(screen.getByRole("dialog")).toHaveTextContent(/cannot be undone/);
+    fireEvent.click(screen.getByTestId("confirm-tag-action-confirm"));
+    await waitFor(() => expect(deleteConnection).toHaveBeenCalledTimes(2));
+    expect(deleteConnection.mock.calls.map((c) => c[0])).toEqual(["a", "t"]);
+  });
+
+  it("ticks every host again when it opens for another tag", () => {
+    render(<TagActionConfirm />);
+    open("connect", [shell("a"), shell("b")]);
+    fireEvent.click(screen.getByLabelText(/host-b/));
+    act(() => useDialogsStore.getState().setConfirmTagAction(null));
+    open("scp", [shell("a"), shell("b")]);
+    expect(screen.getByRole("dialog")).toHaveTextContent(/for 2 connections tagged prod/);
+  });
+
+  it("a delete that fails says which host and which were already deleted", async () => {
+    const deleteConnection = vi
+      .fn()
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error("disk full"));
+    useConnectionsStore.setState({ deleteConnection });
+    render(<TagActionConfirm />);
+    open("delete", [shell("a"), shell("b")]);
+    fireEvent.click(screen.getByTestId("confirm-tag-action-confirm"));
+    await waitFor(() =>
+      expect(screen.getByRole("dialog")).toHaveTextContent(
+        "Could not delete host-b: disk full. Deleted already: host-a.",
+      ),
+    );
+  });
+
+  it("the transfer panel gets the ticked hosts and the port forwards, to list as skipped", async () => {
+    const openBulkScp = vi.fn();
+    useDialogsStore.setState({ openBulkScp });
+    render(<TagActionConfirm />);
+    open("scp", [shell("a"), shell("b"), tunnel]);
+    fireEvent.click(screen.getByLabelText(/host-a/));
+    fireEvent.click(screen.getByTestId("confirm-tag-action-confirm"));
+    await waitFor(() => expect(openBulkScp).toHaveBeenCalledTimes(1));
+    expect(openBulkScp.mock.calls[0][1].map((c: Connection) => c.id)).toEqual(["b", "t"]);
+  });
+});

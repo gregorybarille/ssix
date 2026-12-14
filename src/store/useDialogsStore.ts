@@ -5,6 +5,9 @@ import { useTerminalsStore } from "./useTerminalsStore";
 import type { NavItem } from "@/lib/views";
 import { useViewStore } from "./useViewStore";
 
+/** What a tag group's confirmation does with the hosts left ticked. */
+export type TagActionKind = "connect" | "broadcast" | "scp" | "delete";
+
 export interface ScreenshotToast {
   kind: "success" | "error";
   message: string;
@@ -127,7 +130,7 @@ interface DialogsState {
   // is genuinely costly. The payload carries the action kind plus
   // the connection snapshot, and the App resolves it on confirm.
   confirmTagAction: {
-    kind: "connect" | "scp";
+    kind: TagActionKind;
     label: string;
     connections: Connection[];
   } | null;

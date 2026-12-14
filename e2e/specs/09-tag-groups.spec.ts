@@ -249,4 +249,17 @@ describe("Tag-group view + bulk actions", () => {
     expect(await browser.$$(sel.terminalTabCloseAny).length).toBe(before + 2);
     await closeAllTabs();
   });
+  it("the tag's menu connects only the hosts left ticked", async () => {
+    await navigateTo("connections");
+    const before = await browser.$$(sel.terminalTabCloseAny).length;
+    await (await browser.$(sel.tagMore(TAG))).click();
+    await (await browser.$(sel.tagMenuItem("connect"))).click();
+    await (await browser.$(sel.tagActionHosts)).waitForExist({ timeout: 10_000 });
+    await (await browser.$(sel.tagActionHost("conn-09-b"))).click();
+    await clickDialogFooterButton(sel.confirmTagActionConfirm);
+    await (await browser.$(sel.terminalTabByName("conn-09-a"))).waitForExist({ timeout: 10_000 });
+    expect(await browser.$$(sel.terminalTabCloseAny).length).toBe(before + 1);
+    expect(await (await browser.$(sel.terminalTabByName("conn-09-b"))).isExisting()).toBe(false);
+    await closeAllTabs();
+  });
 });

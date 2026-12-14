@@ -208,6 +208,14 @@ describe("Run a command… on a connection", () => {
     expect(picked()).toEqual([]);
   });
 
+  it("a tag's Run a command picks every host of the tag", () => {
+    act(() => runCommandOn([web, db]));
+    expect(useScriptsStore.getState()).toMatchObject({ hostAsked: ["a", "b"], selectedId: COMMAND_ID });
+    render(<ScriptsView />);
+    expect(picked()).toEqual(["web", "db"]);
+    expect(screen.getByTestId("script-run")).toHaveTextContent("Run on 2 hosts");
+  });
+
   it("waits for a form with unsaved changes before it changes the view", () => {
     const guard = vi.fn();
     useViewStore.setState({ leaveGuard: guard });

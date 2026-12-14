@@ -324,8 +324,8 @@ interface ScriptRunAreaProps {
   /** What runs: a saved script's summary, or the command's editor. */
   children: ReactNode;
   hosts: Connection[];
-  /** The one host to start with, in place of the last run's. */
-  hostAsked: string | null;
+  /** The hosts to start with, in place of the last run's. */
+  hostAsked: string | string[] | null;
   /** This script's latest run, if it has one. */
   steps: ScriptRunStep[] | null;
   /** The command that run sent, which its field may no longer show. */
@@ -356,7 +356,7 @@ function ScriptRunArea({
 }: ScriptRunAreaProps) {
   // Start from the hosts of the last run, so running again is one click.
   const [picked, setPicked] = useState<Set<string>>(
-    () => new Set(hostAsked ? [hostAsked] : (steps?.map((s) => s.connectionId) ?? [])),
+    () => new Set(hostAsked ? [hostAsked].flat() : (steps?.map((s) => s.connectionId) ?? [])),
   );
   const allPicked = hosts.length > 0 && hosts.every((h) => picked.has(h.id));
   const toggle = (id: string, on: boolean) =>
