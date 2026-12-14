@@ -78,16 +78,19 @@ describe("Sidebar from the view table", () => {
       "nav-credentials",
       "nav-logs",
       "nav-git-sync",
+      "nav-settings",
     ];
     const ids = buttonIds();
     expect(ids.filter((id) => fixed.includes(id ?? ""))).toEqual(fixed);
-    // The end of the top group: after Scripts, before the bottom group's Snippets.
-    expect(ids.indexOf("nav-probe-view")).toBe(ids.indexOf("nav-scripts") + 1);
+    // The end of the top group: after Snippets, before the bottom group's Credentials.
+    expect(ids.indexOf("nav-probe-view")).toBe(ids.indexOf("nav-snippets") + 1);
   });
 
-  it("gives Settings no sidebar button: it lives in the title bar", () => {
+  it("gives Settings the last sidebar button, outside the groups that move", () => {
     render(<Sidebar active="connections" onNavigate={vi.fn()} />);
-    expect(screen.queryByRole("button", { name: "Settings" })).not.toBeInTheDocument();
+    const ids = buttonIds();
+    expect(ids[ids.length - 1]).toBe("nav-settings");
+    expect(within(screen.getByTestId("sidebar-bottom")).queryByTestId("nav-settings")).toBeNull();
   });
 
   it("shows only the table's description in a tooltip without a shortcut", async () => {

@@ -57,6 +57,11 @@ every commit since the release before it.
 
 ### Changed
 
+- **A steadier sidebar.** Terminals keeps its place at the top, greyed out
+  while no terminal is open, so opening the first one no longer pushes every
+  button down. Settings moved from the title bar to the foot of the sidebar,
+  with the update dot. Snippets is now in the top group, next to Scripts; an
+  order you saved yourself is kept.
 - **A new broadcast group opens side by side.** Open as a broadcast group (a
   tag's menu), New broadcast group… and New group from saved connections… now
   open the hosts tiled in one tab, instead of a tab each, so every host you type

@@ -586,7 +586,7 @@ match, so a dev build shows the last release (see `docs/development.md`).
 **Updates.** SSIX asks GitHub for its latest stable release
 (`api.github.com/repos/gregorybarille/ssix/releases/latest`) when it starts,
 and when **Check now** is pressed. When that release is newer, a dot marks the
-Settings gear and the About tab, which shows its notes and **Open download page**. Nothing is
+Settings button at the foot of the sidebar and the About tab, which shows its notes and **Open download page**. Nothing is
 downloaded or installed: the page opens in the browser. It is the app's only
 request to the internet; it sends the app's name as its user agent and nothing
 about the user, the machine or the connections. **Check for updates at start**
@@ -601,10 +601,13 @@ identifiers, not the full licence texts. The list is the generated file
 ## Sidebar
 
 The left sidebar holds one icon button per view, in two groups. The top group
-is for what you use every day: Connections, Files, Port forwards and Scripts.
-The bottom group is for what you use now and then: Snippets, Credentials, Logs
-and Git Sync. Terminals shows first, above both, while any are open. Settings
-is in the title bar.
+is for what you use every day: Connections, Files, Port forwards, Scripts and
+Snippets. The bottom group is for what you use now and then: Credentials, Logs
+and Git Sync. Terminals is first, above both, and always in its place: greyed
+out (its name ends "none open") while no terminal is open, so opening the first
+one moves no other button. Settings is last, under both groups, and carries the
+update dot. An order saved before Snippets joined the top group keeps it where
+it was.
 
 To reorder the groups, press and hold a button until it is outlined, then drag
 it: within a group, or to the other one. A line shows where it will land, Escape
@@ -616,10 +619,10 @@ enters the bottom one. The order is saved in settings. A refused save (or a
 refused layout change) shows a banner with Retry, which makes that one move again
 on the order as it is then; the banner goes once settings reload (a backup
 restore, for instance), and a later save of the other kind leaves it. A view added by a later
-version goes at the end of its group. Terminals does not move.
+version goes at the end of its group. Terminals and Settings do not move.
 
 **Settings › Appearance › Sidebar** has a switch per button to show or hide
-it. Connections is always shown, and so is Terminals while terminals are open.
+it. Connections, Terminals and Settings are always shown.
 A hidden view keeps its data and its place in the order: moves skip over it,
 and shown again it comes back after the button it followed. Hidden views are stored as `sidebar_hidden` in settings.
 
@@ -637,11 +640,12 @@ The name sits in the middle of the bar, alone and larger than the app's text.
 It is decorative and takes no clicks, so the bar can still be dragged from
 there.
 
-SSIX renders its own draggable title bar so it can host a Settings shortcut
-and (on Windows / Linux) the minimize / maximize / close window controls.
+SSIX renders its own draggable title bar so it can host (on Windows / Linux)
+the minimize / maximize / close window controls. Settings is at the foot of
+the sidebar, not here.
 
-- macOS uses the native traffic-light buttons; only the Settings button is
-  rendered on the right. The window is moved by the app itself while the empty
+- macOS uses the native traffic-light buttons and nothing is rendered on the
+  right. The window is moved by the app itself while the empty
   bar is held (`src-tauri/src/window_drag.rs`): recent macOS refuses the system
   move Tauri's drag region asks for. Double-click still zooms it.
 - Windows / Linux render Minimize, Maximize/Restore, and Close buttons.

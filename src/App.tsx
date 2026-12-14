@@ -394,10 +394,7 @@ function App() {
   return (
     <PanelSlotProvider>
       <div className="flex flex-col h-screen bg-background text-foreground overflow-hidden">
-        <TitleBar
-          onSettings={() => setView("settings")}
-          settingsActive={view === "settings"}
-        />
+        <TitleBar />
         <div className="flex flex-1 overflow-hidden">
           <Sidebar
             active={view}

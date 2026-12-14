@@ -3,7 +3,6 @@ import { render, screen, waitFor, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { TitleBar } from "@/components/TitleBar";
-import { useUpdateStore } from "@/store/useUpdateStore";
 
 type WindowMocks = {
   isMaximized: ReturnType<typeof vi.fn>;
@@ -31,7 +30,7 @@ describe("TitleBar maximize subscription (non-macOS)", () => {
   });
 
   it("renders the Maximize button initially when the OS reports unmaximized", async () => {
-    render(<TitleBar onSettings={() => {}} settingsActive={false} />);
+    render(<TitleBar />);
     // The mount-time refresh queries isMaximized → false → label stays
     // "Maximize window".
     expect(
@@ -41,14 +40,14 @@ describe("TitleBar maximize subscription (non-macOS)", () => {
 
   it("renders the Restore button when the OS reports the window is already maximized on mount", async () => {
     win.isMaximized.mockResolvedValue(true);
-    render(<TitleBar onSettings={() => {}} settingsActive={false} />);
+    render(<TitleBar />);
     expect(
       await screen.findByRole("button", { name: /restore window/i }),
     ).toBeInTheDocument();
   });
 
   it("flips the icon label when the OS resizes the window externally", async () => {
-    render(<TitleBar onSettings={() => {}} settingsActive={false} />);
+    render(<TitleBar />);
     expect(
       await screen.findByRole("button", { name: /maximize window/i }),
     ).toBeInTheDocument();
@@ -74,7 +73,7 @@ describe("TitleBar maximize subscription (non-macOS)", () => {
 
   it("flips the icon label after a click on the Maximize button", async () => {
     const user = userEvent.setup();
-    render(<TitleBar onSettings={() => {}} settingsActive={false} />);
+    render(<TitleBar />);
     const btn = await screen.findByRole("button", { name: /maximize window/i });
     win.isMaximized.mockResolvedValue(true);
     await user.click(btn);
@@ -87,7 +86,7 @@ describe("TitleBar maximize subscription (non-macOS)", () => {
     const unlisten = vi.fn();
     win.onResized.mockResolvedValue(unlisten);
     const { unmount } = render(
-      <TitleBar onSettings={() => {}} settingsActive={false} />,
+      <TitleBar />,
     );
     // Wait for subscribe() to register and resolve the unlisten.
     await waitFor(() => expect(win.onResized).toHaveBeenCalled());
@@ -104,7 +103,7 @@ describe("TitleBar maximize subscription (non-macOS)", () => {
     const unlisten = vi.fn();
     let subscribed!: (off: () => void) => void;
     win.onResized.mockImplementation(() => new Promise((resolve) => (subscribed = resolve)));
-    const { unmount } = render(<TitleBar onSettings={() => {}} settingsActive={false} />);
+    const { unmount } = render(<TitleBar />);
     await waitFor(() => expect(win.onResized).toHaveBeenCalled());
     unmount();
     await act(async () => {
@@ -115,9 +114,16 @@ describe("TitleBar maximize subscription (non-macOS)", () => {
   });
 });
 
+describe("TitleBar", () => {
+  it("has no Settings button: Settings is at the foot of the sidebar", () => {
+    render(<TitleBar />);
+    expect(screen.queryByTestId("nav-settings")).toBeNull();
+  });
+});
+
 describe("TitleBar brand", () => {
   it("shows the name alone, larger than the app's text, without taking clicks from the drag region", () => {
-    const view = render(<TitleBar onSettings={() => {}} settingsActive={false} />);
+    const view = render(<TitleBar />);
     const brand = screen.getByTestId("title-bar-brand");
     expect(brand).toHaveTextContent("ssix");
     expect(brand).toHaveClass("pointer-events-none", "text-lg");
@@ -126,20 +132,3 @@ describe("TitleBar brand", () => {
     expect(view.container.querySelector("img")).toBeNull();
   });
 });
-
-describe("TitleBar update dot", () => {
-  it("marks the settings gear while a newer release is out, in its name too", () => {
-    useUpdateStore.setState({ result: null });
-    render(<TitleBar onSettings={vi.fn()} settingsActive={false} />);
-    expect(screen.queryByTestId("nav-settings-update-dot")).toBeNull();
-    act(() =>
-      useUpdateStore.setState({
-        result: { current: "1.1.0", latest: "1.2.0", newer: true, url: "u", notes: "" },
-      }),
-    );
-    expect(screen.getByTestId("nav-settings-update-dot")).toBeInTheDocument();
-    expect(screen.getByTestId("nav-settings")).toHaveAccessibleName("Settings, update available");
-    act(() => useUpdateStore.setState({ result: null }));
-  });
-});
-

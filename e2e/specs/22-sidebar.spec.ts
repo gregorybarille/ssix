@@ -29,8 +29,8 @@ import {
 } from "../helpers/flows.js";
 import { sel } from "../helpers/selectors.js";
 
-const DEFAULT_TOP = ["nav-connections", "nav-files", "nav-forwards", "nav-scripts"];
-const DEFAULT_BOTTOM = ["nav-snippets", "nav-credentials", "nav-logs", "nav-git-sync"];
+const DEFAULT_TOP = ["nav-connections", "nav-files", "nav-forwards", "nav-scripts", "nav-snippets"];
+const DEFAULT_BOTTOM = ["nav-credentials", "nav-logs", "nav-git-sync"];
 /** Comfortably past the sidebar's hold before a press can drag. */
 const HOLD_PAUSE_MS = 700;
 
@@ -123,6 +123,14 @@ describe("Sidebar order", () => {
     expect(await (await browser.$(sel.navSettings)).isExisting()).toBe(true);
     expect(await shown("top")).not.toContain("nav-settings");
     expect(await shown("bottom")).not.toContain("nav-settings");
+    // Settings closes the column; Terminals opens it, greyed out with nothing open.
+    const order = await browser.execute(() =>
+      [...document.querySelectorAll<HTMLElement>('nav[aria-label="Primary"] button[data-testid^="nav-"]')].map(
+        (button) => button.dataset.testid ?? "",
+      ),
+    );
+    expect(order[0]).toBe("nav-terminals");
+    expect(order[order.length - 1]).toBe("nav-settings");
   });
 
   it("moves a button inside a group from its menu, and saves it", async () => {
@@ -143,9 +151,9 @@ describe("Sidebar order", () => {
   });
 
   it("moves a button between groups from its menu", async () => {
-    await chooseFromMenu("nav-scripts", "Move down");
-    await waitForShown(DEFAULT_TOP.slice(0, -1), ["nav-scripts", ...DEFAULT_BOTTOM]);
-    await chooseFromMenu("nav-scripts", "Move up");
+    await chooseFromMenu("nav-snippets", "Move down");
+    await waitForShown(DEFAULT_TOP.slice(0, -1), ["nav-snippets", ...DEFAULT_BOTTOM]);
+    await chooseFromMenu("nav-snippets", "Move up");
     await waitForShown(DEFAULT_TOP, DEFAULT_BOTTOM);
     // Back at the default, so nothing is left stored to hold back a later default.
     await waitForStored([], []);
@@ -153,16 +161,16 @@ describe("Sidebar order", () => {
 
   it("does the same from the keyboard, and keeps focus on the moved button", async () => {
     await browser.execute(
-      () => document.querySelector<HTMLElement>('[data-testid="nav-scripts"]')?.focus(),
+      () => document.querySelector<HTMLElement>('[data-testid="nav-snippets"]')?.focus(),
     );
     await browser.keys(["Shift", "F10"]);
     await (await browser.$(sel.contextMenu)).waitForExist({ timeout: 10_000 });
     await browser.keys(["ArrowDown"]);
     await browser.keys(["Enter"]);
-    await waitForShown(DEFAULT_TOP.slice(0, -1), ["nav-scripts", ...DEFAULT_BOTTOM]);
+    await waitForShown(DEFAULT_TOP.slice(0, -1), ["nav-snippets", ...DEFAULT_BOTTOM]);
     await browser.waitUntil(
       () =>
-        browser.execute(() => (document.activeElement as HTMLElement | null)?.dataset.testid === "nav-scripts"),
+        browser.execute(() => (document.activeElement as HTMLElement | null)?.dataset.testid === "nav-snippets"),
       { timeout: 10_000, timeoutMsg: "Focus did not follow the button into the other group" },
     );
     await resetOrder();
@@ -181,8 +189,8 @@ describe("Sidebar order", () => {
       .move({ x: over.x, y: over.y - 4, duration: 200 })
       .up({ button: 0 })
       .perform();
-    const top = ["nav-connections", "nav-logs", "nav-files", "nav-forwards", "nav-scripts"];
-    const bottom = ["nav-snippets", "nav-credentials", "nav-git-sync"];
+    const top = ["nav-connections", "nav-logs", "nav-files", "nav-forwards", "nav-scripts", "nav-snippets"];
+    const bottom = ["nav-credentials", "nav-git-sync"];
     await waitForShown(top, bottom);
     await waitForStored(idsOf(top), idsOf(bottom));
     expect(await viewShowing()).toBe(before);
@@ -220,7 +228,7 @@ describe("Sidebar order", () => {
 
   it("hides a button from its menu and shows it again from Settings", async () => {
     await chooseFromMenu("nav-logs", "Hide");
-    await waitForShown(DEFAULT_TOP, ["nav-snippets", "nav-credentials", "nav-git-sync"]);
+    await waitForShown(DEFAULT_TOP, ["nav-credentials", "nav-git-sync"]);
     await browser.waitUntil(() => JSON.stringify(storedHidden()) === '["logs"]', {
       timeout: 10_000,
       timeoutMsg: `data.json never hid Logs; it holds ${JSON.stringify(storedHidden())}`,
@@ -255,11 +263,14 @@ describe("Sidebar order", () => {
       port: TARGETS.a.sshPort,
       credentialName: "cred-22-a",
     });
+    const connectionsBefore = await centreOf("nav-connections");
     await connectToConnection("conn-22-a");
     await waitForTerminalContains("server-a:~$", 30_000);
 
     const terminals = await centreOf("nav-terminals");
     expect(terminals.y).toBeLessThan((await centreOf("nav-connections")).y);
+    // Terminals had its place already: opening one moves no other button.
+    expect((await centreOf("nav-connections")).y).toBe(connectionsBefore.y);
 
     await rightClick(sel.navTerminals);
     expect(await (await browser.$(sel.contextMenu)).isExisting()).toBe(false);
