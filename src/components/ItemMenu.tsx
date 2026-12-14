@@ -1,12 +1,14 @@
 import React from "react";
 import { Ellipsis } from "lucide-react";
-import { ContextMenu, isContextMenuKey, useContextMenu, type ContextMenuItem } from "./ContextMenu";
+import { isContextMenuKey, type ContextMenuItem } from "./ContextMenu";
+import { useAnchoredMenu } from "./AnchoredMenu";
 import { Button } from "./ui/button";
 
 /**
  * The menu of a saved item's row (a credential, a forward, a script, a
- * snippet), as a connection row has one: right-click or Shift+F10 on the row,
- * or its ⋯ button, open the same list. `itemsFor` builds it when it opens.
+ * snippet), as a connection row has one (both are `useAnchoredMenu`):
+ * right-click or Shift+F10 on the row, or its ⋯ button, open the same list.
+ * `itemsFor` builds it when it opens.
  *
  * Render `menu` once beside the rows; give each row `rowProps(item)` and a
  * `moreButton(item)`.
@@ -29,85 +31,45 @@ export function useItemMenu<T extends { name: string }>(
     buttonTabIndex?: number;
   },
 ) {
-  const ctx = useContextMenu();
-  const [target, setTarget] = React.useState<T | null>(null);
-  // The ⋯ the open menu hangs from, if it was opened from one: focus goes back there.
-  const [button, setButton] = React.useState<HTMLElement | null>(null);
-  // A press on the ⋯ of the open menu closes it (an outside press): its click must not reopen it.
-  const pressedOpen = React.useRef(false);
+  const anchored = useAnchoredMenu<T>({ itemsFor, keyOf, labelFor: (item) => `Actions for ${item.name}` });
 
   const rowProps = (item: T) => ({
-    onContextMenu: (e: React.MouseEvent) => {
-      setTarget(item);
-      setButton(null);
-      ctx.open(e);
-    },
+    onContextMenu: (e: React.MouseEvent) => anchored.openAtPointer(item, e),
     onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => {
       if (!isContextMenuKey(e)) return;
       e.preventDefault();
       e.stopPropagation();
-      setTarget(item);
-      setButton(null);
-      ctx.openAt(e.currentTarget);
+      anchored.openUnder(item, e.currentTarget, false);
     },
   });
 
-  const moreButton = (item: T) => {
-    const open = !!ctx.state && target !== null && keyOf(target) === keyOf(item) && button !== null;
-    return (
-      <Button
-        variant="ghost"
-        size="icon"
-        className={`${buttonClassName} shrink-0`}
-        tabIndex={buttonTabIndex}
-        onMouseDown={() => {
-          pressedOpen.current = open;
-        }}
-        onClick={(e) => {
-          e.stopPropagation();
-          if (pressedOpen.current && e.detail > 0) {
-            pressedOpen.current = false;
-            return;
-          }
-          setTarget(item);
-          setButton(e.currentTarget);
-          ctx.openAt(e.currentTarget);
-        }}
-        // Shift+F10 on the button opens its menu under it, not at the row.
-        onKeyDown={(e) => {
-          if (!isContextMenuKey(e)) return;
-          e.preventDefault();
-          e.stopPropagation();
-          setTarget(item);
-          setButton(e.currentTarget);
-          ctx.openAt(e.currentTarget);
-        }}
-        aria-label={`More actions for ${item.name}`}
-        title="More actions"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        data-testid={moreTestId(item)}
-      >
-        <Ellipsis className="h-3.5 w-3.5" aria-hidden="true" />
-      </Button>
-    );
-  };
+  const moreButton = (item: T) => (
+    <Button
+      variant="ghost"
+      size="icon"
+      className={`${buttonClassName} shrink-0`}
+      tabIndex={buttonTabIndex}
+      onMouseDown={(e) => anchored.pressButton(e.currentTarget)}
+      onClick={(e) => {
+        e.stopPropagation();
+        anchored.clickButton(item, e.currentTarget, e.detail === 0);
+      }}
+      // Shift+F10 on the button opens its menu under it, not at the row.
+      onKeyDown={(e) => {
+        if (!isContextMenuKey(e)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        anchored.openUnder(item, e.currentTarget, true);
+      }}
+      aria-label={`More actions for ${item.name}`}
+      title="More actions"
+      aria-haspopup="menu"
+      aria-expanded={anchored.openFor === keyOf(item)}
+      data-testid={moreTestId(item)}
+    >
+      <Ellipsis className="h-3.5 w-3.5" aria-hidden="true" />
+    </Button>
+  );
 
-  const menu =
-    ctx.state && target ? (
-      <ContextMenu
-        key={keyOf(target)}
-        position={ctx.state}
-        onClose={() => {
-          ctx.close();
-          setTarget(null);
-          setButton(null);
-        }}
-        ariaLabel={`Actions for ${target.name}`}
-        restoreFocusTo={button}
-        items={itemsFor(target)}
-      />
-    ) : null;
-
-  return { rowProps, moreButton, menu };
+  return { rowProps, moreButton, menu: anchored.menu };
 }

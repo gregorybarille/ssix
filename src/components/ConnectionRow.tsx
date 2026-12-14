@@ -42,7 +42,8 @@ import { Badge } from "./ui/badge";
 import { OpenForwardBadge } from "./OpenForwardBadge";
 import { isOpenToNetwork } from "@/lib/bindAddress";
 import { Button } from "./ui/button";
-import { ContextMenu, isContextMenuKey, useContextMenu, type ContextMenuItem } from "./ContextMenu";
+import { isContextMenuKey, type ContextMenuItem } from "./ContextMenu";
+import { useAnchoredMenu } from "./AnchoredMenu";
 
 function ConnIcon({ conn, className }: { conn: Connection; className?: string }) {
   const cls = cn("h-5 w-5 text-muted-foreground", className);
@@ -355,14 +356,19 @@ function rowMenuItems(
  * Render `menu` once beside the rows and pass `rowMenuProps` to each of them.
  */
 export function useConnectionRowMenu(credentials: Credential[], actions: ConnectionRowActions) {
-  const ctx = useContextMenu();
-  const [ctxConn, setCtxConn] = React.useState<Connection | null>(null);
-
-  const onRowContextMenu = useLatestCallback((conn: Connection, e: React.MouseEvent) => {
-    setCtxConn(conn);
-    setMenuButton(null);
-    ctx.open(e);
+  const anchored = useAnchoredMenu<Connection>({
+    itemsFor: (conn) => rowMenuItems(conn, credentials, actions),
+    keyOf: (conn) => conn.id,
+    labelFor: (conn) => `Actions for ${conn.name}`,
+    // macOS WebKit does not focus a button on click, so name it; in a
+    // one-tab-stop layout ⋯ is out of the tab order, so its row instead.
+    focusBackTo: (button) =>
+      button && button.tabIndex < 0 ? button.closest<HTMLElement>("[data-roving-index]") : button,
   });
+
+  const onRowContextMenu = useLatestCallback((conn: Connection, e: React.MouseEvent) =>
+    anchored.openAtPointer(conn, e),
+  );
   const onRowKeyDown = useLatestCallback(
     (conn: Connection, e: React.KeyboardEvent<HTMLElement>) => {
       // Keyboard alternative for the context menu (Shift+F10 or
@@ -371,9 +377,7 @@ export function useConnectionRowMenu(credentials: Credential[], actions: Connect
       if (isContextMenuKey(e)) {
         e.preventDefault();
         e.stopPropagation();
-        setCtxConn(conn);
-        setMenuButton(null);
-        ctx.openAt(e.currentTarget);
+        anchored.openUnder(conn, e.currentTarget, false);
         return;
       }
       // Delete (or Cmd+Backspace on macOS) on the row itself, not on one of its buttons:
@@ -391,63 +395,21 @@ export function useConnectionRowMenu(credentials: Credential[], actions: Connect
       }
     },
   );
-
-  // The ⋯ button the open menu hangs from, if it was opened from one.
-  const [menuButton, setMenuButton] = React.useState<HTMLElement | null>(null);
-  // Whether the press that leads to this click found that button's menu open:
-  // the press itself closes the menu (outside press), and the click must not
-  // reopen it. Only good for the click of that same press.
-  const pressedOpen = React.useRef(false);
   const onRowMenuButton = useLatestCallback(
     (conn: Connection, button: HTMLElement, phase: "press" | "click" | "key") => {
-      if (phase === "press") {
-        pressedOpen.current = !!ctx.state && menuButton === button;
-        if (pressedOpen.current) {
-          // A click comes right after its mouseup, in the same task; a press
-          // released elsewhere has none, so forget it once that task is over.
-          window.addEventListener(
-            "mouseup",
-            () => setTimeout(() => (pressedOpen.current = false)),
-            { once: true },
-          );
-        }
-        return;
-      }
-      const wasOpen = pressedOpen.current && phase === "click";
-      pressedOpen.current = false;
-      if (wasOpen) return;
-      setCtxConn(conn);
-      setMenuButton(button);
-      ctx.openAt(button);
+      if (phase === "press") anchored.pressButton(button);
+      else anchored.clickButton(conn, button, phase === "key");
     },
   );
 
-  const menu =
-    ctx.state && ctxConn ? (
-      <ContextMenu
-        // A menu for another row starts afresh: focus, highlight and focus restore.
-        key={ctxConn.id}
-        position={ctx.state}
-        onClose={() => {
-          ctx.close();
-          setCtxConn(null);
-          setMenuButton(null);
-        }}
-        ariaLabel={`Actions for ${ctxConn.name}`}
-        // macOS WebKit does not focus a button on click, so name it; in a
-        // one-tab-stop layout ⋯ is out of the tab order, so its row instead.
-        restoreFocusTo={
-          menuButton && menuButton.tabIndex < 0
-            ? menuButton.closest<HTMLElement>("[data-roving-index]")
-            : menuButton
-        }
-        items={rowMenuItems(ctxConn, credentials, actions)}
-      />
-    ) : null;
-
   // The connection whose ⋯ button has its menu open, for `aria-expanded`.
-  const menuButtonOpenFor = ctx.state && menuButton ? (ctxConn?.id ?? null) : null;
-  return { onRowContextMenu, onRowKeyDown, onRowMenuButton, menuButtonOpenFor, menu };
+  return {
+    onRowContextMenu,
+    onRowKeyDown,
+    onRowMenuButton,
+    menuButtonOpenFor: anchored.openFor,
+    menu: anchored.menu,
+  };
 }
 
 /**
