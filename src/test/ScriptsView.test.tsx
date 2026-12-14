@@ -475,7 +475,7 @@ describe("ScriptsView", () => {
         .map((row) => row.getAttribute("data-name"));
     await user.click(await screen.findByTestId("script-hosts-folder"));
     const folders = await screen.findAllByTestId("script-hosts-folder-item");
-    expect(folders.map((item) => item.textContent)).toEqual(["eu2", "eu/paris1"]);
+    expect(folders.map((item) => item.textContent)).toEqual(["eu, 2 hosts", "eu/paris, 1 host"]);
     await user.click(folders[1]);
     expect(ticked()).toEqual(["web"]);
     await user.click(screen.getByTestId("script-hosts-tag"));

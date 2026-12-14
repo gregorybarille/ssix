@@ -333,6 +333,8 @@ export const sel = {
   scriptHostsFolder: '[data-testid="script-hosts-folder"]',
   scriptHostsTagItem: (tag: string) =>
     `//*[@data-testid="script-hosts-tag-item"][starts-with(normalize-space(), "${tag}")]`,
+  scriptHostsFolderItem: (path: string) =>
+    `//*[@data-testid="script-hosts-folder-item"][starts-with(normalize-space(), "${path}")]`,
   // The selected script's platform badge.
   scriptPlatform: '[data-testid="script-platform"]',
   scriptRun: '[data-testid="script-run"]',

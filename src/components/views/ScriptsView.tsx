@@ -352,6 +352,47 @@ interface ScriptRunAreaProps {
   onCancel: () => void;
 }
 
+/**
+ * A button that ticks a group of hosts at once (a tag's or a folder's), as a
+ * group's menu acts on it elsewhere. Each item says how many hosts it ticks.
+ */
+function TickGroupMenu({
+  label,
+  testId,
+  disabled,
+  groups,
+  onTick,
+}: {
+  label: string;
+  testId: string;
+  disabled: boolean;
+  groups: { key: string; label: string; ids: string[] }[];
+  onTick: (ids: readonly string[]) => void;
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        {/* One width for both, as a row of buttons has. */}
+        <Button size="xs" variant="outline" className="min-w-24" disabled={disabled} data-testid={testId}>
+          {label}
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start">
+        {groups.map((group) => (
+          <DropdownMenuItem key={group.key} onSelect={() => onTick(group.ids)} data-testid={`${testId}-item`}>
+            {group.label}
+            <span className="ml-auto pl-3 text-xs text-muted-foreground">
+              <span className="sr-only">, </span>
+              {group.ids.length}
+              <span className="sr-only">{group.ids.length === 1 ? " host" : " hosts"}</span>
+            </span>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 function ScriptRunArea({
   children,
   hosts,
@@ -413,42 +454,22 @@ function ScriptRunArea({
             {(tagGroups.length > 0 || folderGroups.length > 0) && (
               <div className="flex flex-wrap gap-2 pl-6">
                 {tagGroups.length > 0 && (
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button size="xs" variant="outline" disabled={running} data-testid="script-hosts-tag">
-                        Tick tag…
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="start">
-                      {tagGroups.map((group) => (
-                        <DropdownMenuItem
-                          key={group.key}
-                          onSelect={() => tick(group.connections.map((c) => c.id))}
-                          data-testid="script-hosts-tag-item"
-                        >
-                          {group.label}
-                          <span className="ml-auto pl-3 text-xs text-muted-foreground">{group.connections.length}</span>
-                        </DropdownMenuItem>
-                      ))}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                  <TickGroupMenu
+                    label="Tick tag…"
+                    testId="script-hosts-tag"
+                    disabled={running}
+                    groups={tagGroups.map((g) => ({ key: g.key, label: g.label, ids: g.connections.map((c) => c.id) }))}
+                    onTick={tick}
+                  />
                 )}
                 {folderGroups.length > 0 && (
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button size="xs" variant="outline" disabled={running} data-testid="script-hosts-folder">
-                        Tick folder…
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="start">
-                      {folderGroups.map(({ path, ids }) => (
-                        <DropdownMenuItem key={path} onSelect={() => tick(ids)} data-testid="script-hosts-folder-item">
-                          {path}
-                          <span className="ml-auto pl-3 text-xs text-muted-foreground">{ids.length}</span>
-                        </DropdownMenuItem>
-                      ))}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                  <TickGroupMenu
+                    label="Tick folder…"
+                    testId="script-hosts-folder"
+                    disabled={running}
+                    groups={folderGroups.map(({ path, ids }) => ({ key: path, label: path, ids }))}
+                    onTick={tick}
+                  />
                 )}
               </div>
             )}
