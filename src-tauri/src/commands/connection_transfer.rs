@@ -644,13 +644,13 @@ mod tests {
         let mut here = data();
         let text = all(&here, true, true);
         here.connections[0].name = "renamed".into();
-        let preview = preview(&here, &text).unwrap();
-        assert_eq!(preview.connections.len(), 2);
-        let web = &preview.connections[0];
+        let found = preview(&here, &text).unwrap();
+        assert_eq!(found.connections.len(), 2);
+        let web = &found.connections[0];
         assert_eq!(web.matches.as_ref().map(|m| m.by.as_str()), Some("address"));
         assert_eq!(web.address, "10.0.0.1:22");
         assert!(!web.needs_credential);
-        let db = &preview.connections[1];
+        let db = &found.connections[1];
         assert_eq!(db.matches.as_ref().map(|m| m.by.as_str()), Some("name"));
         assert_eq!(db.address, "bastion:22");
         assert!(db.needs_credential);
