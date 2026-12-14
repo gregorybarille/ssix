@@ -379,6 +379,13 @@ interface ConnectionRowProps extends Omit<React.ComponentProps<"div">, "onClick"
   actions: ConnectionRowActions;
   /** Click on the row itself. */
   onActivate: (conn: Connection) => void;
+  /** Picked for an action on several connections. */
+  selected?: boolean;
+  /**
+   * A click with Ctrl/Cmd or Shift: true when it picked the row (in the
+   * selection), so the click does not connect.
+   */
+  onSelectClick?: (conn: Connection, e: React.MouseEvent) => boolean;
   /** From `useConnectionRowMenu`. */
   onRowContextMenu: (conn: Connection, e: React.MouseEvent) => void;
   onRowKeyDown: (conn: Connection, e: React.KeyboardEvent<HTMLElement>) => void;
@@ -409,6 +416,8 @@ export const ConnectionRow = React.memo(function ConnectionRow({
   tile = false,
   actions,
   onActivate,
+  selected = false,
+  onSelectClick,
   onRowContextMenu,
   onRowKeyDown,
   onRowMenuButton,
@@ -430,7 +439,8 @@ export const ConnectionRow = React.memo(function ConnectionRow({
       {...rowProps}
       data-testid={`connection-row-${conn.id}`}
       data-name={conn.name}
-      aria-label={`${conn.name}${isOpenToNetwork(conn) ? ", open to the network" : ""}${conn.tags && conn.tags.length > 0 ? `, tagged ${conn.tags.join(", ")}` : ""}`}
+      aria-label={`${conn.name}${isOpenToNetwork(conn) ? ", open to the network" : ""}${conn.tags && conn.tags.length > 0 ? `, tagged ${conn.tags.join(", ")}` : ""}${selected ? ", selected" : ""}`}
+      data-selected={selected || undefined}
       className={cn(
         "group rounded-lg cursor-pointer transition-colors hover:bg-accent",
         // Rows off screen skip layout and paint, as in the Files view.
@@ -440,13 +450,19 @@ export const ConnectionRow = React.memo(function ConnectionRow({
         tile ? "[contain-intrinsic-size:auto_116px]" : "[contain-intrinsic-size:auto_62px]",
         "focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
         tile ? "border p-3 flex flex-col gap-2 h-full" : "flex flex-wrap items-center gap-3 p-3",
+        selected && "bg-accent ring-2 ring-primary/60",
         className,
       )}
       style={color ? { ...style, borderLeft: `3px solid ${color}` } : style}
       data-color={colorName}
       // The second click of a double-click must not activate again
       // (it used to open two sessions).
-      onClick={(e) => e.detail <= 1 && onActivate(conn)}
+      onClick={(e) => {
+        if (onSelectClick?.(conn, e)) return;
+        if (e.detail <= 1) onActivate(conn);
+      }}
+      // Shift-click picks a range of rows, not the text between them.
+      onMouseDown={onSelectClick && ((e) => e.shiftKey && e.preventDefault())}
       onContextMenu={(e) => onRowContextMenu(conn, e)}
       onKeyDown={(e) => onRowKeyDown(conn, e)}
       onPointerDown={onRowPointerDown && ((e) => onRowPointerDown(conn, e))}

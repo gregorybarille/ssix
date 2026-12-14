@@ -1,5 +1,6 @@
 pub mod auth;
 pub mod backup;
+pub mod bulk_edit;
 pub mod connections;
 pub mod credentials;
 pub mod folders;

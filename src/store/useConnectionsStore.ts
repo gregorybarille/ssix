@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { Connection, ConnectionInput } from "@/types";
+import { Connection, ConnectionInput, type ConnectionsPatch } from "@/types";
 import { invoke } from "@/lib/tauri";
 import { runAsync, runAsyncRethrow } from "@/lib/asyncAction";
 import { usePortForwardsStore } from "./usePortForwardsStore";
@@ -17,6 +17,8 @@ interface ConnectionsState {
   addConnection: (input: ConnectionInput) => Promise<void>;
   updateConnection: (input: Connection) => Promise<void>;
   deleteConnection: (id: string) => Promise<void>;
+  /** Change the same fields of several connections, in one save: all or none. */
+  updateConnections: (ids: string[], patch: ConnectionsPatch) => Promise<void>;
   /** Save the clone form's connection as a new one; `id` is the original's. */
   cloneConnection: (id: string, input: ConnectionInput) => Promise<void>;
   /** File a connection under `folder`; null takes it out of any folder. */
@@ -83,6 +85,14 @@ export const useConnectionsStore = create<ConnectionsState>((set) => ({
     runAsyncRethrow(set, async () => {
       const conn = await invoke<Connection>("update_connection", { input });
       changed(set, (state) => ({ connections: withReplaced(state.connections, conn) }));
+    }, { recordError: false }),
+
+  updateConnections: (ids, patch) =>
+    runAsyncRethrow(set, async () => {
+      const updated = await invoke<Connection[]>("update_connections", { input: { ids, patch } });
+      changed(set, (state) => ({
+        connections: updated.reduce((list, conn) => withReplaced(list, conn), state.connections),
+      }));
     }, { recordError: false }),
 
   deleteConnection: (id) =>

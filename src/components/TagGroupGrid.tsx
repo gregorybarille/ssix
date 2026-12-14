@@ -6,6 +6,7 @@ import {
   ArrowUpDown,
   Clipboard,
   Palette,
+  Pencil,
   Ellipsis,
   FileCode,
   Play,
@@ -67,6 +68,7 @@ function tagMenuItems(
     item("script", "Run a script…", <FileCode className={icon} />),
     { separator: true },
     item("copy-ssh", "Copy SSH commands", <Clipboard className={icon} />),
+    item("edit", "Edit connections…", <Pencil className={icon} />, false),
     item("color", "Color…", <Palette className={icon} />, group.key === UNTAGGED_KEY),
     { separator: true },
     {

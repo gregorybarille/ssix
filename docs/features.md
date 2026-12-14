@@ -217,6 +217,27 @@ Saved commands with `{{variable}}` prompts, pasted into the active terminal and 
 
 See [Port Forwards](forwards.md) for details.
 
+## Several Connections At Once
+
+In the list and tile layouts, **Ctrl-click** (Cmd-click on macOS) picks a
+connection without connecting, and **Shift-click** picks every row from the last
+one picked. A plain click still connects. A bar above the list says how many are
+picked and offers:
+
+- **Connect…** and **Delete…**: the same confirmation as a tag's, with the
+  connections listed and ticked. Delete warns that it cannot be undone.
+- **Edit…**: a panel where each field has a tick; only the fields ticked change,
+  on every connection picked: credential (a direct connection's, and a jump
+  host's target; a forward keeps its own), port (direct connections), tags to add
+  and tags to remove (ignoring case), folder, color, login command, remote
+  folder. An empty text clears that field. Every connection is checked as its
+  form would check it; if one is refused nothing is saved, and the message names
+  it.
+- **Clear**, or Escape in the list, lets go of the rows, as does a new search or
+  another layout.
+
+A tag's menu has **Edit connections…** too, for all of the tag's connections.
+
 ## Search, Tags, And Colors
 
 - search filters the loaded list in the frontend (`src/lib/search.ts`); no backend call per keystroke

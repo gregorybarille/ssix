@@ -142,6 +142,7 @@ pub fn run() {
             commands::connections::get_connections,
             commands::connections::add_connection,
             commands::connections::update_connection,
+            commands::bulk_edit::update_connections,
             commands::connections::delete_connection,
             commands::connections::clone_connection,
             commands::backup::list_backups,
