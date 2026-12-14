@@ -135,7 +135,7 @@ describe("Sidebar order", () => {
 
   it("moves a button inside a group from its menu, and saves it", async () => {
     await chooseFromMenu("nav-files", "Move up");
-    const top = ["nav-files", "nav-connections", "nav-forwards", "nav-scripts"];
+    const top = ["nav-files", "nav-connections", "nav-forwards", "nav-scripts", "nav-snippets"];
     await waitForShown(top, DEFAULT_BOTTOM);
     await waitForStored(idsOf(top), idsOf(DEFAULT_BOTTOM));
 
