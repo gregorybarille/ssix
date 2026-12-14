@@ -360,6 +360,37 @@ pub async fn add_connection(input: AddConnectionInput) -> Result<Connection, Str
     blocking(move || add_connection_sync(input)).await
 }
 
+/// Several new connections in one save, as the bulk create panel makes them:
+/// each checked as one saved from its form, and if one is refused nothing is
+/// saved and the error names it (by its row, from 1).
+#[tauri::command]
+pub async fn add_connections(inputs: Vec<AddConnectionInput>) -> Result<Vec<Connection>, String> {
+    blocking(move || add_connections_sync(inputs)).await
+}
+
+/// More than a table typed or pasted by hand; a larger one was not made by the app.
+const MAX_BULK_CONNECTIONS: usize = 1000;
+
+fn add_connections_sync(inputs: Vec<AddConnectionInput>) -> Result<Vec<Connection>, String> {
+    if inputs.is_empty() {
+        return Err("No connection to create".to_string());
+    }
+    if inputs.len() > MAX_BULK_CONNECTIONS {
+        return Err(format!(
+            "At most {MAX_BULK_CONNECTIONS} connections at a time"
+        ));
+    }
+    with_data_mut(|data| {
+        let mut added = Vec::new();
+        for (row, input) in inputs.into_iter().enumerate() {
+            let mut f = input.fields;
+            check_connection(data, &mut f, None).map_err(|e| format!("Row {}: {e}", row + 1))?;
+            added.push(insert_new_connection(data, f));
+        }
+        Ok(added)
+    })
+}
+
 fn add_connection_sync(input: AddConnectionInput) -> Result<Connection, String> {
     let mut f = input.fields;
     with_data_mut(|data| {
@@ -1190,6 +1221,33 @@ mod tests {
                 add_connection_sync(AddConnectionInput { fields }).unwrap_err(),
                 "Target credential is required"
             );
+        });
+    }
+
+    #[test]
+    fn several_connections_are_added_together_or_not_at_all() {
+        with_isolated_data_dir(|| {
+            let cred = password_credential("a");
+            store_credential(&cred);
+            let row = |name: &str, host: &str| {
+                let mut fields = direct_fields(Some(cred.id.clone()));
+                fields.name = name.to_string();
+                fields.host = host.to_string();
+                AddConnectionInput { fields }
+            };
+            let added =
+                add_connections_sync(vec![row("web-01", "10.0.0.1"), row("web-02", "10.0.0.2")])
+                    .unwrap();
+            assert_eq!(added.len(), 2);
+            assert_ne!(added[0].id, added[1].id);
+
+            // The second row's name is taken by the first: nothing of the batch stays.
+            let err =
+                add_connections_sync(vec![row("web-03", "10.0.0.3"), row("web-03", "10.0.0.4")])
+                    .unwrap_err();
+            assert!(err.starts_with("Row 2: "), "{err}");
+            assert_eq!(load_data().unwrap().connections.len(), 2);
+            assert!(add_connections_sync(Vec::new()).is_err());
         });
     }
 

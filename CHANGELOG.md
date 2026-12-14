@@ -8,6 +8,11 @@ every commit since the release before it.
 
 ### Added
 
+- **Create several connections at once.** In a new direct connection's form,
+  **Several connections at once** replaces the name and host with a table, a
+  row per connection (and its port or tags when they vary); everything else in
+  the form is shared. Rows can be pasted from a spreadsheet; all are created in
+  one save, or none.
 - **Export and import connections as JSON.** The Import menu of the
   Connections view exports the connections ticked, with or without their tags
   (and those tags' colours) and folders, to the clipboard or a file, and

@@ -51,6 +51,12 @@ export const sel = {
   connectionRowByName: (name: string) =>
     `[data-testid^="connection-row-"][data-name="${name}"]`,
   addConnectionButton: '[data-testid="add-connection-button"]',
+  connectionFormSeveral: '[data-testid="connection-form-several"]',
+  bulkCreatePaste: '[data-testid="bulk-create-paste"]',
+  bulkCreatePasteRows: '[data-testid="bulk-create-paste-rows"]',
+  bulkCreateRow: '[data-testid="bulk-create-row"]',
+  bulkCreateAddRow: '[data-testid="bulk-create-add-row"]',
+  bulkCreateProblem: '[data-testid="bulk-create-problem"]',
   // Scoped under a connection row (see connectionRowByName).
   // A row shows Connect and "More actions"; the rest are items of the menu that opens.
   connectionRowMoreButton: '[data-testid^="connection-more-"]',

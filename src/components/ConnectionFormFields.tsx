@@ -187,6 +187,8 @@ interface SaveCredentialFieldsProps {
   error?: string;
   /** Checkbox testid; the name input gets `${testId}-name`. */
   testId?: string;
+  /** Why the box is ticked and cannot be cleared, when it cannot. */
+  lockedNote?: string;
 }
 
 /**
@@ -203,6 +205,7 @@ export function SaveCredentialFields({
   onNameChange,
   error,
   testId,
+  lockedNote,
 }: SaveCredentialFieldsProps) {
   const errorId = `${nameId}-error`;
   return (
@@ -212,14 +215,18 @@ export function SaveCredentialFields({
           id={checkboxId}
           data-testid={testId}
           checked={checked}
+          disabled={!!lockedNote}
+          aria-describedby={lockedNote ? `${checkboxId}-locked` : undefined}
           onCheckedChange={(v) => onCheckedChange(v === true)}
         />
-        <Label
+        <FieldLabel
           htmlFor={checkboxId}
           className="text-xs text-muted-foreground font-normal cursor-pointer select-none"
+          help={lockedNote}
+          helpId={lockedNote ? `${checkboxId}-locked` : undefined}
         >
           Save as a named credential (visible in the Credentials list)
-        </Label>
+        </FieldLabel>
       </div>
       {checked && (
         <div className="space-y-2">

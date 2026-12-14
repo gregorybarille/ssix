@@ -152,6 +152,7 @@ pub fn run() {
             commands::connection_transfer::import_connections_preview,
             commands::connection_transfer::import_connections_apply,
             commands::connections::add_connection,
+            commands::connections::add_connections,
             commands::connections::update_connection,
             commands::bulk_edit::update_connections,
             commands::connections::delete_connection,

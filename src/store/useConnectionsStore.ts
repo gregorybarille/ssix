@@ -15,6 +15,8 @@ interface ConnectionsState {
   error: string | null;
   fetchConnections: () => Promise<void>;
   addConnection: (input: ConnectionInput) => Promise<void>;
+  /** Several new connections in one save: all or none. */
+  addConnections: (inputs: ConnectionInput[]) => Promise<Connection[]>;
   updateConnection: (input: Connection) => Promise<void>;
   deleteConnection: (id: string) => Promise<void>;
   /** Change the same fields of several connections, in one save: all or none. */
@@ -79,6 +81,13 @@ export const useConnectionsStore = create<ConnectionsState>((set) => ({
     runAsyncRethrow(set, async () => {
       const conn = await invoke<Connection>("add_connection", { input });
       changed(set, (state) => ({ connections: [...state.connections, conn] }));
+    }, { recordError: false }),
+
+  addConnections: (inputs) =>
+    runAsyncRethrow(set, async () => {
+      const added = await invoke<Connection[]>("add_connections", { inputs });
+      changed(set, (state) => ({ connections: [...state.connections, ...added] }));
+      return added;
     }, { recordError: false }),
 
   updateConnection: (input) =>
