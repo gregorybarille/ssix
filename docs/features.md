@@ -335,10 +335,13 @@ and so does a folder's (see [Folders](folders.md)).
 
 Deleting connections (one from its row, or several from a tag or the bar of
 selected connections) still asks first. Once confirmed they leave the lists at
-once, their port forwards stop (Undo does not start them again), and a toast at
-the bottom says **Deleted …** with **Undo** for 8 seconds; the time stops while
-the pointer or the keyboard is on it. Undo brings them back as they are saved:
-nothing was deleted yet. They are deleted for good, with the private credential
+once, their running port forwards stop, a connection form open on one of them
+closes (what was typed in it is not kept), and their terminals waiting to
+reconnect stop trying (Retry stays). A toast at the bottom says **Deleted …**
+with **Undo** for 8 seconds; the time stops while the pointer or the keyboard
+is on it, and `Mod+Z` does the same as Undo outside a text field, a terminal or a dialog. Undo brings
+them back as they are saved (nothing was deleted yet) and starts again the
+forwards the delete stopped. The toast's **×** deletes them at once. They are deleted for good, with the private credential
 only they used, when the time is up, when another delete starts, when the
 window closes, and before anything that must agree with the screen: saving or
 importing a connection, deleting a credential, a backup or its restore, an
@@ -1068,6 +1071,7 @@ the app runs them from (`shortcutHelp` in `src/hooks/useGlobalShortcuts.ts`).
 | `Mod+Shift+B` | New broadcast group: the Connect picker, to tick the hosts to open side by side and type into at once; works from inside a terminal |
 | `Mod+Shift+S`  | Paste a snippet into the active terminal ([Snippets](snippets.md)) |
 | `Mod+Shift+P`  | Save a screenshot of the window to the desktop           |
+| `Mod+Z`        | Undo a delete of connections while its toast offers Undo, outside a text field, a terminal or a dialog |
 | `Cmd+F` on macOS, `Ctrl+Shift+F` elsewhere | Find in the visible terminal: see [Terminal UX](terminal-ux.md#find) |
 | `Cmd+C` on macOS, `Ctrl+Shift+C` elsewhere | Copy the terminal's selection: see [Terminal UX](terminal-ux.md#copy-and-paste) |
 | `Cmd+V` on macOS, `Ctrl+Shift+V` elsewhere | Paste into the terminal. Plain `Ctrl+C` and `Ctrl+V` always go to the program |

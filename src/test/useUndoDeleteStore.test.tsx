@@ -132,6 +132,22 @@ describe("deleting with Undo", () => {
     await act(() => flushing);
     expect(flushed).toBe(true);
   });
+
+  it("takes the Undo away as the delete starts, so a late Undo cannot seem to work", async () => {
+    let finish!: () => void;
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === "delete_connection") await new Promise<void>((resolve) => (finish = resolve));
+      return command === "get_connections" ? all : undefined;
+    });
+    await act(() => useUndoDeleteStore.getState().deleteWithUndo([all[0]]));
+    act(() => void useUndoDeleteStore.getState().dismiss());
+    expect(useUndoDeleteStore.getState().toast).toBeNull();
+    invokeMock.mockClear();
+    await act(() => useUndoDeleteStore.getState().undo());
+    expect(invokeMock).not.toHaveBeenCalledWith("get_connections");
+    finish();
+    await act(() => useUndoDeleteStore.getState().flush());
+  });
 });
 
 describe("settling a waiting delete before the backend is asked", () => {
@@ -144,3 +160,71 @@ describe("settling a waiting delete before the backend is asked", () => {
     expect(invokeMock).toHaveBeenCalledWith("delete_connection", { id: "a" });
   });
 });
+
+describe("what a waiting delete does to what is open", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    invokeMock.mockReset();
+    invokeMock.mockImplementation(async (command: string) => (command === "get_connections" ? all : undefined));
+    useConnectionsStore.setState({ connections: all });
+  });
+
+  it("starts again on Undo the forwards it stopped, and not those it did not", async () => {
+    const startForward = vi.fn().mockResolvedValue(undefined);
+    usePortForwardsStore.setState({
+      stopForwardsOf: vi.fn().mockResolvedValue(undefined),
+      startForward,
+      sessions: [{ sessionId: "s", connection: all[0], connectionName: "host-a" }] as never,
+    });
+    await act(() => useUndoDeleteStore.getState().deleteWithUndo([all[0], all[1]]));
+    await act(() => useUndoDeleteStore.getState().undo());
+    expect(startForward).toHaveBeenCalledTimes(1);
+    expect(startForward).toHaveBeenCalledWith(all[0]);
+    usePortForwardsStore.setState({ sessions: [] });
+  });
+
+  it("closes a form open on one of them, and stops its terminals' reconnects", async () => {
+    const { useDialogsStore } = await import("@/store/useDialogsStore");
+    const { useTerminalsStore } = await import("@/store/useTerminalsStore");
+    const cancelReconnect = vi.fn().mockResolvedValue(undefined);
+    useTerminalsStore.setState({
+      cancelReconnect,
+      tabs: [{ id: "t", panes: [{ sessionId: "p", connection: all[0], reconnect: { attempt: 1 } }] }] as never,
+    });
+    usePortForwardsStore.setState({ stopForwardsOf: vi.fn().mockResolvedValue(undefined), sessions: [] });
+    useDialogsStore.getState().openEditConnection(all[0]);
+    await act(() => useUndoDeleteStore.getState().deleteWithUndo([all[0]]));
+    expect(useDialogsStore.getState().connFormOpen).toBe(false);
+    expect(cancelReconnect).toHaveBeenCalledWith("p");
+    useTerminalsStore.setState({ tabs: [] });
+  });
+
+  it("undoes on Mod+Z outside a text field, and deletes at once on ×", async () => {
+    usePortForwardsStore.setState({ stopForwardsOf: vi.fn().mockResolvedValue(undefined), sessions: [] });
+    render(<UndoDeleteToast />);
+    const mod = /Mac/i.test(navigator.platform) ? { metaKey: true } : { ctrlKey: true };
+    await act(() => useUndoDeleteStore.getState().deleteWithUndo([all[0]]));
+    const input = document.body.appendChild(document.createElement("input"));
+    fireEvent.keyDown(input, { key: "z", ...mod });
+    expect(useUndoDeleteStore.getState().toast?.undo).toBe(true);
+    // Nor with a dialog open: the delete behind it is not what it is about.
+    const dialog = document.body.appendChild(document.createElement("div"));
+    dialog.setAttribute("role", "dialog");
+    fireEvent.keyDown(window, { key: "z", ...mod });
+    expect(useUndoDeleteStore.getState().toast?.undo).toBe(true);
+    dialog.remove();
+    await act(async () => {
+      fireEvent.keyDown(window, { key: "z", ...mod });
+    });
+    expect(useUndoDeleteStore.getState().toast).toBeNull();
+    expect(shown()).toEqual(["a", "b", "c"]);
+    input.remove();
+
+    await act(() => useUndoDeleteStore.getState().deleteWithUndo([all[1]]));
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("undo-delete-dismiss"));
+    });
+    expect(invokeMock).toHaveBeenCalledWith("delete_connection", { id: "b" });
+  });
+});
+
