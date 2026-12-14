@@ -37,7 +37,8 @@ const scripts: Script[] = [
 const rowActions = { onEdit: vi.fn(), onDelete: vi.fn(), onClone: vi.fn(), onConnect: vi.fn() };
 
 const menuOf = (name: string) => {
-  fireEvent.contextMenu(screen.getByRole("listitem", { name }));
+  // The row's name goes on with its kind ("tunnel, port forward").
+  fireEvent.contextMenu(screen.getByRole("listitem", { name: (n) => n === name || n.startsWith(`${name}, `) }));
   return screen.getByRole("menu");
 };
 const item = (name: string) => screen.queryByRole("menuitem", { name });
