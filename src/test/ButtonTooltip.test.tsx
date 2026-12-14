@@ -128,7 +128,7 @@ describe("the buttons of a view's header", () => {
     expect(screen.getByTestId("snippet-palette-button")).toHaveClass(HEADER_BUTTON);
   });
 
-  it("holds for Connections, whose two buttons show icons alone when the header runs out of room", () => {
+  it("holds for Connections, whose buttons show icons alone when the header runs out of room", () => {
     const noop = vi.fn();
     render(
       <ConnectionsView
@@ -151,6 +151,9 @@ describe("the buttons of a view's header", () => {
     expect(add).toHaveAccessibleName("New connection");
     expect(add).toHaveClass(HEADER_BUTTON_WHEN_ROOM);
     expect(screen.getByTestId("import-config-button")).toHaveClass(HEADER_BUTTON_WHEN_ROOM);
+    const select = screen.getByTestId("connections-select-mode");
+    expect(select).toHaveClass(HEADER_BUTTON_WHEN_ROOM);
+    expect(select).toHaveAttribute("aria-pressed", "false");
   });
 
   it("includes the Logs view's Clear", () => {

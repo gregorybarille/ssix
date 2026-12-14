@@ -137,6 +137,8 @@ interface DialogsState {
     connections: Connection[];
     /** Picked in the list rather than sharing a tag: no tag to name. */
     selection?: boolean;
+    /** The connections of a folder, `label` its path. */
+    folder?: boolean;
     /** One connection, from its row's menu: named, not counted. */
     row?: boolean;
   } | null;
@@ -182,7 +184,14 @@ interface DialogsState {
   closePaneAnswered: () => void;
   setConfirmTagAction: (
     payload:
-      | { kind: TagActionKind; label: string; connections: Connection[]; selection?: boolean; row?: boolean }
+      | {
+          kind: TagActionKind;
+          label: string;
+          connections: Connection[];
+          selection?: boolean;
+          folder?: boolean;
+          row?: boolean;
+        }
       | null,
   ) => void;
 }

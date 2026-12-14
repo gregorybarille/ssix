@@ -5,8 +5,8 @@ import { Sidebar } from "@/components/Sidebar";
 import { useSettingsStore } from "@/store/useSettingsStore";
 import { withPointerCoordinates } from "./pointerEvents";
 
-const TOP = ["nav-connections", "nav-files", "nav-forwards", "nav-scripts"];
-const BOTTOM = ["nav-snippets", "nav-credentials", "nav-logs", "nav-git-sync"];
+const TOP = ["nav-connections", "nav-files", "nav-forwards", "nav-scripts", "nav-snippets"];
+const BOTTOM = ["nav-credentials", "nav-logs", "nav-git-sync"];
 const HOLD = 350;
 
 const initialSettings = useSettingsStore.getState().settings;
@@ -48,18 +48,21 @@ afterEach(() => {
 });
 
 describe("Sidebar groups", () => {
-  it("shows the default order, with Settings left to the title bar", () => {
+  it("shows the default order, with Settings under both groups and in neither", () => {
     render(<Sidebar active="connections" onNavigate={vi.fn()} />);
     expect(shown("top")).toEqual(TOP);
     expect(shown("bottom")).toEqual(BOTTOM);
-    expect(screen.queryByTestId("nav-settings")).toBeNull();
+    const settings = screen.getByTestId("nav-settings");
+    expect(screen.getByTestId("sidebar-bottom").compareDocumentPosition(settings)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
   });
 
   it("shows a stored order, and Terminals first, above both groups", () => {
     render(<Sidebar active="connections" onNavigate={vi.fn()} terminalCount={1} />);
     storeOrder(["logs", "connections"], ["scripts"]);
-    expect(shown("top")).toEqual(["nav-logs", "nav-connections", "nav-files", "nav-forwards"]);
-    expect(shown("bottom")).toEqual(["nav-scripts", "nav-snippets", "nav-credentials", "nav-git-sync"]);
+    expect(shown("top")).toEqual(["nav-logs", "nav-connections", "nav-files", "nav-forwards", "nav-snippets"]);
+    expect(shown("bottom")).toEqual(["nav-scripts", "nav-credentials", "nav-git-sync"]);
     const top = screen.getByTestId("sidebar-top");
     const terminals = screen.getByTestId("nav-terminals");
     const bottom = screen.getByTestId("sidebar-bottom");
@@ -80,22 +83,22 @@ describe("Sidebar order menu", () => {
     );
     expect(save).toHaveBeenCalledOnce();
     expect(stored()).toEqual([
-      ["files", "connections", "forwards", "scripts"],
-      ["snippets", "credentials", "logs", "git_sync"],
+      ["files", "connections", "forwards", "scripts", "snippets"],
+      ["credentials", "logs", "git_sync"],
     ]);
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Files moved to place 1 of 4 in the top group",
+      "Files moved to place 1 of 5 in the top group",
     );
   });
 
   it("crosses from the end of the top group into the bottom one", async () => {
     render(<Sidebar active="connections" onNavigate={vi.fn()} />);
-    openMenu("nav-scripts");
+    openMenu("nav-snippets");
     await userEvent.click(item("Move down"));
-    await waitFor(() => expect(shown("bottom")).toEqual(["nav-scripts", ...BOTTOM]));
+    await waitFor(() => expect(shown("bottom")).toEqual(["nav-snippets", ...BOTTOM]));
     expect(shown("top")).toEqual(TOP.slice(0, -1));
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Scripts moved to place 1 of 5 in the bottom group",
+      "Snippets moved to place 1 of 4 in the bottom group",
     );
   });
 
@@ -136,12 +139,12 @@ describe("Sidebar order menu", () => {
 
   it("opens from the keyboard and keeps focus on a button that changed group", async () => {
     render(<Sidebar active="connections" onNavigate={vi.fn()} />);
-    const button = screen.getByTestId("nav-scripts");
+    const button = screen.getByTestId("nav-snippets");
     button.focus();
     fireEvent.keyDown(button, { key: "F10", shiftKey: true });
     await userEvent.click(item("Move down"));
-    await waitFor(() => expect(shown("bottom")[0]).toBe("nav-scripts"));
-    await waitFor(() => expect(screen.getByTestId("nav-scripts")).toHaveFocus());
+    await waitFor(() => expect(shown("bottom")[0]).toBe("nav-snippets"));
+    await waitFor(() => expect(screen.getByTestId("nav-snippets")).toHaveFocus());
   });
 
   it("leaves focus where it was after a right click from elsewhere", async () => {
@@ -153,11 +156,11 @@ describe("Sidebar order menu", () => {
     );
     const elsewhere = screen.getByLabelText("elsewhere");
     elsewhere.focus();
-    openMenu("nav-scripts");
+    openMenu("nav-snippets");
     fireEvent.click(item("Move down"));
-    await waitFor(() => expect(shown("bottom")[0]).toBe("nav-scripts"));
+    await waitFor(() => expect(shown("bottom")[0]).toBe("nav-snippets"));
     await act(() => new Promise((resolve) => requestAnimationFrame(resolve)));
-    expect(screen.getByTestId("nav-scripts")).not.toHaveFocus();
+    expect(screen.getByTestId("nav-snippets")).not.toHaveFocus();
   });
 
   it("has no order menu on Terminals, which does not move", () => {
@@ -234,7 +237,7 @@ describe("Sidebar order menu", () => {
     storeOrder(["scripts", "connections", "files", "forwards"], []);
     act(() => saved.mock.calls[0][0].retry());
     await waitFor(() =>
-      expect(shown("top")).toEqual(["nav-files", "nav-scripts", "nav-connections", "nav-forwards"]),
+      expect(shown("top")).toEqual(["nav-files", "nav-scripts", "nav-connections", "nav-forwards", "nav-snippets"]),
     );
   });
 });
@@ -285,11 +288,13 @@ describe("Sidebar hidden views", () => {
   it("moves past a hidden button in one step, keeping it for when it shows again", async () => {
     hideInStore(["forwards"]);
     render(<Sidebar active="connections" onNavigate={vi.fn()} />);
-    expect(shown("top")).toEqual(["nav-connections", "nav-files", "nav-scripts"]);
+    expect(shown("top")).toEqual(["nav-connections", "nav-files", "nav-scripts", "nav-snippets"]);
     openMenu("nav-scripts");
     await userEvent.click(item("Move up"));
-    await waitFor(() => expect(shown("top")).toEqual(["nav-connections", "nav-scripts", "nav-files"]));
-    expect(stored()[0]).toEqual(["connections", "scripts", "files", "forwards"]);
+    await waitFor(() =>
+      expect(shown("top")).toEqual(["nav-connections", "nav-scripts", "nav-files", "nav-snippets"]),
+    );
+    expect(stored()[0]).toEqual(["connections", "scripts", "files", "forwards", "snippets"]);
   });
 });
 
@@ -349,8 +354,8 @@ describe("Sidebar long press and drag", () => {
     expect(chip()).toHaveTextContent("Scripts");
     expect(screen.getByTestId("nav-forwards")).toHaveAttribute("data-drop-line", "before");
     release(70);
-    // Scripts in front of Port forwards: the centres of the rest are 20, 68, 116.
-    expect(shown("top")).toEqual(["nav-connections", "nav-files", "nav-scripts", "nav-forwards"]);
+    // Scripts in front of Port forwards: the centres of the rest are 20, 68, 116, 212.
+    expect(shown("top")).toEqual(["nav-connections", "nav-files", "nav-scripts", "nav-forwards", "nav-snippets"]);
     fireEvent.click(screen.getByTestId("nav-scripts"));
     expect(onNavigate).not.toHaveBeenCalled();
     expect(chip()).toBeNull();
@@ -365,7 +370,7 @@ describe("Sidebar long press and drag", () => {
     expect(screen.getByTestId("nav-git-sync")).toHaveAttribute("data-drop-line", "after");
     release(700);
     expect(shown("bottom")).toEqual([...BOTTOM, "nav-files"]);
-    expect(stored()[1]).toEqual(["snippets", "credentials", "logs", "git_sync", "files"]);
+    expect(stored()[1]).toEqual(["credentials", "logs", "git_sync", "files"]);
   });
 
   it("gives an emptied group somewhere to drop", () => {
