@@ -92,6 +92,49 @@ pub struct GitSyncCommitInput {
     pub agreed: Vec<String>,
 }
 
+/// The repository, remote and branch typed in Settings, checked before they are
+/// used: what is missing, so the panel can offer to create it.
+#[derive(Debug, Deserialize)]
+pub struct GitSyncRepoInput {
+    pub repo_path: String,
+    pub remote: String,
+    /// Empty for the current branch.
+    pub branch: Option<String>,
+    /// Ask the remote whether it has the branch (`ls-remote`). Not on every
+    /// opening of Settings: an SSH remote may want a key touched or approved.
+    #[serde(default)]
+    pub ask_remote: bool,
+}
+
+#[derive(Debug, Default, PartialEq, Serialize)]
+pub struct GitSyncRepoCheck {
+    /// The folder exists.
+    pub path_exists: bool,
+    /// The folder is a git checkout.
+    pub is_repo: bool,
+    /// The remote is a name this repository has no remote for. A URL or a path
+    /// never is: only reaching it tells.
+    pub remote_unknown: bool,
+    /// The branch Sync uses: the override, else the current one (none on a
+    /// detached HEAD or before the repository is created).
+    pub branch: Option<String>,
+    /// Whether the remote has that branch; `None` when it was not asked (no
+    /// branch, unknown remote) or did not answer.
+    pub branch_on_remote: Option<bool>,
+    /// Why the remote did not answer: git's message, the command in it without
+    /// a URL's credentials.
+    pub remote_error: Option<String>,
+    /// HEAD has a commit, so the branch can be created on the remote now.
+    /// Before the first commit the first Sync creates it.
+    pub has_commit: bool,
+    /// The remote as the panel may show it: a URL's credentials left out.
+    pub remote_shown: String,
+}
+
+/// How long the check waits for the remote. It runs while Settings is open, so
+/// it gives up long before Sync would (`GIT_DEADLINE`).
+const CHECK_DEADLINE: Duration = Duration::from_secs(20);
+
 /// Reject a remote git could read as an option. A remote may be a name
 /// (`origin`), a URL (`git@host:me/cfg.git`, `https://...`) or a local path
 /// (which may contain spaces: it is passed as one argv element, never
@@ -186,6 +229,159 @@ fn status_in(repo_path: &Path, settings: &AppSettings) -> Result<GitSyncStatus, 
         behind,
         changed_files,
     })
+}
+
+fn repo_input(input: &GitSyncRepoInput) -> Result<(PathBuf, String, Option<String>), String> {
+    let path = input.repo_path.trim();
+    if path.is_empty() {
+        return Err("Repository path is required.".to_string());
+    }
+    // `~/cfg` or `cfg` would be a folder under wherever the app was started,
+    // not the one meant: nothing is checked or created there.
+    if !Path::new(path).is_absolute() {
+        return Err(format!(
+            "Type the full path of the repository, from the root of the disk: {path} is not one."
+        ));
+    }
+    let remote = input.remote.trim();
+    validate_git_remote(remote)?;
+    let branch = input
+        .branch
+        .as_deref()
+        .map(str::trim)
+        .filter(|branch| !branch.is_empty());
+    if let Some(branch) = branch {
+        validate_git_branch(branch)?;
+    }
+    Ok((
+        PathBuf::from(path),
+        remote.to_string(),
+        branch.map(str::to_string),
+    ))
+}
+
+#[tauri::command]
+pub async fn git_sync_check_repo(input: GitSyncRepoInput) -> Result<GitSyncRepoCheck, String> {
+    blocking(move || {
+        let (path, remote, branch) = repo_input(&input)?;
+        check_repo(&path, &remote, branch.as_deref(), input.ask_remote)
+    })
+    .await
+}
+
+/// Reads only: with `ask_remote`, asks the remote for the branch (`ls-remote`).
+fn check_repo(
+    path: &Path,
+    remote: &str,
+    branch: Option<&str>,
+    ask_remote: bool,
+) -> Result<GitSyncRepoCheck, String> {
+    if path.exists() && !path.is_dir() {
+        return Err(format!("{} is a file, not a folder", path.display()));
+    }
+    let mut check = GitSyncRepoCheck {
+        path_exists: path.is_dir(),
+        remote_shown: without_url_credentials(remote),
+        ..GitSyncRepoCheck::default()
+    };
+    check.is_repo = check.path_exists && ensure_repo_exists(path).is_ok();
+    if !check.is_repo {
+        check.branch = branch.map(str::to_string);
+        return Ok(check);
+    }
+    check.branch = match branch {
+        Some(branch) => Some(branch.to_string()),
+        None => current_branch(path)?,
+    };
+    check.has_commit = ref_exists(path, "HEAD");
+    // A name git does not know is not a URL either: it is a remote not added yet.
+    check.remote_unknown = !is_named_remote(path, remote)? && !looks_like_url_or_path(remote);
+    if check.remote_unknown || !ask_remote {
+        return Ok(check);
+    }
+    if let Some(branch) = check.branch.as_deref() {
+        let wanted = format!("refs/heads/{}", branch);
+        match git_within(
+            path,
+            &["ls-remote", "--heads", remote, &wanted],
+            CHECK_DEADLINE,
+        ) {
+            Ok(found) => check.branch_on_remote = Some(!found.stdout.trim().is_empty()),
+            // The command in the message is already without credentials.
+            Err(e) => check.remote_error = Some(e),
+        }
+    }
+    Ok(check)
+}
+
+/// A remote setting that names a place rather than a configured remote:
+/// `scheme://`, scp-like `user@host:path`, or a filesystem path.
+fn looks_like_url_or_path(remote: &str) -> bool {
+    remote.contains(':')
+        || remote.contains('/')
+        || remote.contains('\\')
+        || remote.starts_with('.')
+        || remote.starts_with('~')
+}
+
+/// Creates the folder if it is missing and makes it a git repository, its first
+/// branch named as Sync will push it. Files already in the folder are kept.
+#[tauri::command]
+pub async fn git_sync_create_repo(input: GitSyncRepoInput) -> Result<GitSyncRepoCheck, String> {
+    blocking(move || {
+        let (path, remote, branch) = repo_input(&input)?;
+        create_repo(&path, branch.as_deref())?;
+        check_repo(&path, &remote, branch.as_deref(), false)
+    })
+    .await
+}
+
+fn create_repo(path: &Path, branch: Option<&str>) -> Result<(), String> {
+    if ensure_repo_exists(path).is_ok() {
+        return Err(format!("{} is already a git repository", path.display()));
+    }
+    fs::create_dir_all(path).map_err(|e| format!("Could not create {}: {}", path.display(), e))?;
+    let initial = branch.map(|branch| format!("--initial-branch={}", branch));
+    let mut args = vec!["init", "-q"];
+    if let Some(initial) = initial.as_deref() {
+        args.push(initial);
+    }
+    git(path, &args)?;
+    Ok(())
+}
+
+/// Pushes HEAD as the branch, which the remote does not have yet. Before the
+/// first commit there is nothing to push: the first Sync creates the branch.
+#[tauri::command]
+pub async fn git_sync_create_branch(input: GitSyncRepoInput) -> Result<GitSyncRepoCheck, String> {
+    blocking(move || {
+        let (path, remote, branch) = repo_input(&input)?;
+        ensure_repo_exists(&path)?;
+        let branch = match branch {
+            Some(branch) => branch,
+            None => current_branch(&path)?
+                .ok_or_else(|| "Could not determine current git branch".to_string())?,
+        };
+        create_branch(&path, &remote, &branch)?;
+        check_repo(&path, &remote, Some(&branch), true)
+    })
+    .await
+}
+
+fn create_branch(path: &Path, remote: &str, branch: &str) -> Result<(), String> {
+    if !ref_exists(path, "HEAD") {
+        return Err(
+            "The repository has no commit yet: the first Sync creates the branch.".to_string(),
+        );
+    }
+    let refspec = format!("HEAD:refs/heads/{}", branch);
+    // As Sync pushes: the repository's pre-push hooks run.
+    git(path, &["push", remote, &refspec])?;
+    // As Sync after a push: a URL has no remote-tracking ref of its own.
+    if !is_named_remote(path, remote)? {
+        git(path, &["update-ref", &url_tracking_ref(branch), "HEAD"])?;
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -1432,6 +1628,132 @@ mod tests {
             diff.unstaged
         );
         assert!(!diff.unstaged.contains('\u{1b}'));
+    }
+
+    #[test]
+    fn a_missing_folder_and_a_plain_folder_are_told_apart_and_created() {
+        let Some(fx) = Fixture::new(false) else {
+            return;
+        };
+        let missing = fx.root.join("not-yet");
+        let check = check_repo(&missing, "origin", Some("snapshots"), true).unwrap();
+        assert!(!check.path_exists && !check.is_repo, "{check:?}");
+        assert_eq!(check.branch.as_deref(), Some("snapshots"));
+
+        let plain = fx.root.join("plain");
+        fs::create_dir_all(&plain).unwrap();
+        fs::write(plain.join("keep.txt"), "mine").unwrap();
+        let check = check_repo(&plain, "origin", None, true).unwrap();
+        assert!(check.path_exists && !check.is_repo, "{check:?}");
+
+        for path in [&missing, &plain] {
+            create_repo(path, Some("snapshots")).unwrap();
+            let check = check_repo(path, "origin", None, true).unwrap();
+            assert!(check.is_repo, "{check:?}");
+            assert_eq!(check.branch.as_deref(), Some("snapshots"));
+            assert!(!check.has_commit);
+            assert!(check.remote_unknown, "{check:?}");
+        }
+        assert_eq!(fs::read_to_string(plain.join("keep.txt")).unwrap(), "mine");
+        assert!(create_repo(&plain, None)
+            .unwrap_err()
+            .contains("already a git repository"));
+    }
+
+    #[test]
+    fn the_check_asks_the_remote_for_the_branch_and_creates_it() {
+        let Some(fx) = Fixture::new(true) else { return };
+        let check = check_repo(&fx.repo, "origin", Some("snapshots"), true).unwrap();
+        assert!(!check.remote_unknown, "{check:?}");
+        assert_eq!(check.branch_on_remote, Some(false), "{check:?}");
+        assert!(!check.has_commit);
+        // Nothing to push before the first commit.
+        assert!(create_branch(&fx.repo, "origin", "snapshots").is_err());
+
+        run(&fx.repo, &["commit", "-q", "--allow-empty", "-m", "first"]);
+        create_branch(&fx.repo, "origin", "snapshots").unwrap();
+        let check = check_repo(&fx.repo, "origin", Some("snapshots"), true).unwrap();
+        assert_eq!(check.branch_on_remote, Some(true), "{check:?}");
+        assert!(fx.remote_subjects("snapshots").contains("first"));
+        assert_in_step(&fx, &data_with("one", "origin", Some("snapshots")));
+    }
+
+    #[test]
+    fn a_url_remote_is_asked_too_and_keeps_its_tracking_ref() {
+        let Some(fx) = Fixture::new(false) else {
+            return;
+        };
+        let url = fx.url();
+        let check = check_repo(&fx.repo, &url, Some("main"), true).unwrap();
+        assert!(!check.remote_unknown, "{check:?}");
+        assert_eq!(check.branch_on_remote, Some(false));
+
+        run(&fx.repo, &["commit", "-q", "--allow-empty", "-m", "first"]);
+        create_branch(&fx.repo, &url, "main").unwrap();
+        assert_eq!(
+            check_repo(&fx.repo, &url, Some("main"), true)
+                .unwrap()
+                .branch_on_remote,
+            Some(true)
+        );
+        assert!(ref_exists(&fx.repo, &url_tracking_ref("main")));
+    }
+
+    #[test]
+    fn an_unreachable_remote_is_reported_not_failed() {
+        let Some(fx) = Fixture::new(false) else {
+            return;
+        };
+        let gone = format!("file://{}", fx.root.join("nowhere.git").display());
+        let check = check_repo(&fx.repo, &gone, Some("main"), true).unwrap();
+        assert_eq!(check.branch_on_remote, None);
+        assert!(check.remote_error.is_some(), "{check:?}");
+    }
+
+    #[test]
+    fn the_remote_is_asked_only_when_asked_and_a_relative_path_is_refused() {
+        let Some(fx) = Fixture::new(true) else { return };
+        let quiet = check_repo(&fx.repo, "origin", Some("snapshots"), false).unwrap();
+        assert_eq!(quiet.branch_on_remote, None, "{quiet:?}");
+        assert_eq!(quiet.remote_shown, "origin");
+
+        let token = "https://me:secret@127.0.0.1:1/r.git";
+        let shown = check_repo(&fx.repo, token, Some("main"), false).unwrap();
+        assert_eq!(shown.remote_shown, "https://127.0.0.1:1/r.git");
+
+        let input = |path: &str| GitSyncRepoInput {
+            repo_path: path.into(),
+            remote: "origin".into(),
+            branch: None,
+            ask_remote: false,
+        };
+        for relative in ["~/cfg", "cfg", "./cfg"] {
+            let err = repo_input(&input(relative)).unwrap_err();
+            assert!(err.contains("full path"), "{relative}: {err}");
+        }
+        assert!(repo_input(&input(fx.repo.to_str().unwrap())).is_ok());
+
+        let file = fx.root.join("a-file");
+        fs::write(&file, "x").unwrap();
+        let err = check_repo(&file, "origin", None, false).unwrap_err();
+        assert!(err.contains("is a file"), "{err}");
+    }
+
+    #[test]
+    fn a_remote_setting_is_a_name_unless_it_names_a_place() {
+        for remote in [
+            "https://h/r.git",
+            "git@h:r.git",
+            "/srv/r.git",
+            "../r.git",
+            "~/r.git",
+            "C:\\r",
+        ] {
+            assert!(looks_like_url_or_path(remote), "{remote}");
+        }
+        for remote in ["origin", "backup", "my-remote"] {
+            assert!(!looks_like_url_or_path(remote), "{remote}");
+        }
     }
 
     #[test]
