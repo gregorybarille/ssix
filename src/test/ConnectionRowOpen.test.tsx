@@ -44,7 +44,9 @@ const openTerminalOf = (conn: Connection, ended = false) =>
     activeTabId: "t0",
   });
 
-afterEach(() => {
+afterEach(async () => {
+  const { useConnectionsStore } = await import("@/store/useConnectionsStore");
+  useConnectionsStore.setState({ connections: [] });
   useTerminalsStore.setState({ tabs: [], activeTabId: null });
   useDialogsStore.getState().setConfirmTagAction(null);
 });

@@ -196,7 +196,7 @@ export function TagActionConfirm() {
         ) : null
       }
       // One connection from its row: nothing to count.
-      confirmLabel={payload?.row ? "Disconnect" : confirmLabelFor(kind, picked.length)}
+      confirmLabel={payload?.row && kind === "disconnect" ? "Disconnect" : confirmLabelFor(kind, picked.length)}
       confirmDisabled={picked.length === 0 || !!tooMany}
       testId="confirm-tag-action"
       onConfirm={run}

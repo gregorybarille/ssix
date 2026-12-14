@@ -23,6 +23,7 @@ import { outputHeld, outputMoved, releaseOutput } from "./terminalOutput";
 import { useTerminalsStore, type MovedTabPanes } from "@/store/useTerminalsStore";
 import type { TerminalTab } from "@/components/TerminalTabs";
 import type { Connection } from "@/types";
+import { useViewStore } from "@/store/useViewStore";
 
 const EVENTS = {
   ready: "ssix:window:ready",
@@ -288,37 +289,44 @@ export async function announceReady(): Promise<void> {
 
 /** How long a new tab may take to become a live shell before it is left where it is. */
 const OPEN_IN_WINDOW_MS = 5 * 60_000;
+/** How often the new tab is looked at: a login question and held output live outside its store. */
+const OPEN_IN_WINDOW_POLL_MS = 250;
 
 /**
  * Open `conn` in a window of its own: a new tab here, moved to a new window once
  * its shell is live (a login question is answered here first, where it was
- * asked). A tab that fails, ends or closes first stays here, or is gone.
+ * asked), then the view it was opened from again. A tab that fails, ends,
+ * drops or closes first stays here, or is gone.
  */
 export async function openInNewWindow(conn: Connection): Promise<void> {
   const store = useTerminalsStore;
   const before = new Set(store.getState().tabs.map((t) => t.id));
-  await store.getState().connect(conn, { mode: "tab" });
+  const from = useViewStore.getState().view;
+  // The tab is there before the first wait of `connect`: taken now, not after
+  // the login, when another tab may have opened meanwhile.
+  const connecting = store.getState().connect(conn, { mode: "tab" });
   const tabId = store.getState().tabs.find((t) => !before.has(t.id))?.id;
+  await connecting;
   if (!tabId) return;
   const ready = await new Promise<boolean>((resolve) => {
-    let off = () => {};
-    const timer = setTimeout(() => settle(false), OPEN_IN_WINDOW_MS);
+    const started = Date.now();
+    const timer = setInterval(() => check(), OPEN_IN_WINDOW_POLL_MS);
     const settle = (value: boolean) => {
-      clearTimeout(timer);
-      off();
+      clearInterval(timer);
       resolve(value);
     };
     const check = () => {
       const tab = store.getState().tabs.find((t) => t.id === tabId);
-      if (!tab || tab.panes.some((p) => p.error || p.ended)) return settle(false);
-      if (tabMovable(tab)) settle(true);
+      if (!tab || tab.panes.some((p) => p.error || p.ended || p.reconnect)) return settle(false);
+      if (tabMovable(tab)) return settle(true);
+      if (Date.now() - started > OPEN_IN_WINDOW_MS) settle(false);
     };
-    off = store.subscribe(check);
     check();
   });
   if (!ready) return;
   try {
     await moveTab(tabId, "new");
+    if (from !== "terminals") useViewStore.getState().setView(from);
   } catch (err) {
     appLog.warn("window", `Could not open ${conn.name} in a new window: ${errorMessage(err)}`);
   }

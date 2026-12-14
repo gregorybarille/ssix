@@ -34,6 +34,7 @@ import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { describeOpen, openHere } from "@/lib/disconnect";
 import { focusSession } from "@/lib/terminalRegistry";
 import { openInNewWindow } from "@/lib/windowMove";
+import { MAX_PANES } from "@/lib/paneLayout";
 import { runGroupAction } from "@/lib/groupActions";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import type { Connection, Credential } from "@/types";
@@ -214,7 +215,10 @@ function rowMenuItems(
   const onHost = !isForwardConnection(conn);
   // Where to open it this once, when the default open mode is not wanted.
   if (onConnect && onHost) {
-    if (useTerminalsStore.getState().tabs.length > 0) {
+    // As the + menu: beside the tab on screen, while it has room for one more.
+    const { tabs, activeTabId } = useTerminalsStore.getState();
+    const active = tabs.find((t) => t.id === activeTabId);
+    if (active && active.panes.length < MAX_PANES) {
       items.push({
         label: "Open in split",
         icon: <SplitSquareHorizontal className="h-3.5 w-3.5" />,
