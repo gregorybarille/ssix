@@ -150,9 +150,11 @@ export const sel = {
   // `data-secrets-state` = none | loading | loaded | error.
   credentialFormSecretsState: (state: "none" | "loading" | "loaded" | "error") =>
     `[data-testid="credential-form"][data-secrets-state="${state}"]`,
-  // Scoped under a credential row (see credentialRowByName).
+  // Items of a credential row's menu (rowAction with credentialRowMoreButton).
   credentialRowEditButton: '[data-testid^="edit-credential-"]',
   credentialRowDeleteButton: '[data-testid^="delete-credential-"]',
+  // Scoped under a credential row: its ⋯, whose menu holds Edit… and Delete….
+  credentialRowMoreButton: '[data-testid^="credential-more-"]',
   // Delete-credential confirm dialog; its error line shows a refusal.
   confirmDeleteCredential: '[data-testid="confirm-delete-credential"]',
   confirmDeleteCredentialConfirm: '[data-testid="confirm-delete-credential-confirm"]',
@@ -189,8 +191,13 @@ export const sel = {
   // Port forwards
   // "Start" a forward = clicking Connect on its forward connection
   // row, so the button is the same as the generic connect button.
-  /** Scoped under a forward's row, once it is expanded. */
+  /** Items of a forward row's menu (rowAction with forwardMoreButton). */
   forwardEditButton: '[data-testid^="forward-edit-"]',
+  // Scoped under a forward row: its ⋯, whose menu holds Edit…, Clone… and Delete….
+  forwardMoreButton: '[data-testid^="forward-more-"]',
+  forwardDeleteButton: '[data-testid^="forward-delete-"]',
+  forwardExpand: '[data-testid^="forward-expand-"]',
+  addForwardButton: '[data-testid="add-forward-button"]',
   forwardRowByName: (name: string) =>
     `[data-testid^="forward-row-"][data-name="${name}"]`,
   forwardStartButton: (id: string) => `[data-testid="connect-button-${id}"]`,
@@ -354,6 +361,12 @@ export const sel = {
   tagActionHosts: '[data-testid="tag-action-hosts"]',
   selectionBar: '[data-testid="connection-selection-bar"]',
   selectionEdit: '[data-testid="selection-edit"]',
+  selectionMore: '[data-testid="selection-more"]',
+  selectionDone: '[data-testid="selection-done"]',
+  selectionMenuItem: (action: string) => `[data-testid="selection-menu-${action}"]`,
+  connectionsSelectMode: '[data-testid="connections-select-mode"]',
+  connectionSelectBox: '[data-testid^="connection-select-"]',
+  folderMenuItem: (action: string) => `[data-testid="folder-menu-${action}"]`,
   selectionDelete: '[data-testid="selection-delete"]',
   selectionClear: '[data-testid="selection-clear"]',
   selectionDisconnect: '[data-testid="selection-disconnect"]',
@@ -607,6 +620,8 @@ export const sel = {
   // Scoped under a snippet row.
   snippetRowEdit: '[data-testid="snippet-row-edit"]',
   snippetRowDelete: '[data-testid="snippet-row-delete"]',
+  snippetRowMore: '[data-testid="snippet-row-more"]',
+  scriptRowMore: '[data-testid="script-row-more"]',
   snippetDeleteConfirm: '[data-testid="snippet-delete-dialog-confirm"]',
   // The Snippets view's Paste button; Mod+Shift+S opens the same palette.
   snippetPaletteButton: '[data-testid="snippet-palette-button"]',

@@ -9,7 +9,8 @@ import { ErrorBanner } from "../ui/error-banner";
 import { Label } from "../ui/label";
 import { StatusIcon } from "../ui/status-icon";
 import { Textarea } from "../ui/textarea";
-import { DeleteItemDialog, ItemRowActions } from "../ItemActions";
+import { DeleteItemDialog, editDeleteItems } from "../ItemActions";
+import { useItemMenu } from "../ItemMenu";
 import { ScriptForm } from "../ScriptForm";
 import { ScriptPlatformChoice } from "../ScriptPlatformChoice";
 import { ConnectError } from "../HostKeyChanged";
@@ -93,6 +94,10 @@ export function ScriptsView() {
   const { editing, openEditor, closeEditor, setFormGuard } = useEditorPanel<Script, CommandInput>();
 
   const [confirmDelete, setConfirmDelete] = useState<Script | null>(null);
+  const rowMenu = useItemMenu<Script>(
+    (script) => editDeleteItems("script", () => openEditor(script), () => setConfirmDelete(script)),
+    { keyOf: (script) => script.id, moreTestId: () => "script-row-more" },
+  );
 
   const submit = async (input: ScriptInput) => {
     const saved = editing?.item
@@ -162,6 +167,7 @@ export function ScriptsView() {
               className={cn(ROW, script.id === shownId ? "bg-accent" : "hover:bg-accent/50")}
               data-testid="script-row"
               data-name={script.name}
+              {...rowMenu.rowProps(script)}
             >
               <button
                 type="button"
@@ -176,15 +182,11 @@ export function ScriptsView() {
                   {script.interpreter}
                 </span>
               </button>
-              <ItemRowActions
-                name={script.name}
-                testIdPrefix="script"
-                onEdit={() => openEditor(script)}
-                onDelete={() => setConfirmDelete(script)}
-              />
+              {rowMenu.moreButton(script)}
             </li>
           ))}
         </ul>
+        {rowMenu.menu}
         <ScriptRunArea
           key={shownId}
           hosts={hosts}

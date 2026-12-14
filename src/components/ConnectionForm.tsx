@@ -113,6 +113,8 @@ interface ConnectionFormProps {
    */
   onDiscardCredential?: (id: string) => Promise<void>;
   isClone?: boolean;
+  /** The kind a new connection starts on; direct when not given. */
+  initialType?: ConnectionType;
 }
 
 const DEFAULT_FORM: ConnectionDraft = {
@@ -338,6 +340,7 @@ export function ConnectionForm({
   onCreateCredential,
   onDiscardCredential,
   isClone = false,
+  initialType,
 }: ConnectionFormProps) {
   const [form, setForm] = useState<ConnectionDraft>(DEFAULT_FORM);
   // With no colour of its own, the connection shows its first coloured tag's.
@@ -415,6 +418,10 @@ export function ConnectionForm({
   const loadedFolderRef = useRef<string | undefined>(undefined);
   useEffect(() => {
     const init = initialFormState(connection, isClone);
+    // "+ Forward" opens a new connection on a forward: its baseline, so closing it untouched does not ask.
+    if (!connection && initialType && initialType !== "direct") {
+      init.connectionType = initialType;
+    }
     loadedFolderRef.current = init.advanced.folder;
     setForm(init.form);
     setPortInputs(init.portInputs);
@@ -437,7 +444,7 @@ export function ConnectionForm({
     // one kept for an install under way was reused for the next connection.
     setInstallFor(null);
     baselineRef.current = serializeFormState({ ...init, ...EMPTY_INLINE });
-  }, [connection, open, isClone]);
+  }, [connection, open, isClone, initialType]);
 
   // The list stays usable beside this panel, so a drag or a folder rename can
   // move this connection while the form is open. Saving must not put it back,

@@ -231,7 +231,7 @@ export function AppearanceSection({ form, applySettings }: SettingsSectionProps)
           id="settings-sidebar-heading"
           title="Sidebar"
           helpId="settings-sidebar-desc"
-          help="Hold a sidebar button, then drag it to move it. Right-click a button to move it, hide it or reset the order. Connections is always shown."
+          help="Hold a sidebar button, then drag it to move it. Right-click a button to move it, hide it or reset the order. Connections, Terminals and Settings are always shown."
         />
         {HIDEABLE_VIEWS.map((view) => {
           const id = `sidebar-show-${view.id}`;

@@ -527,9 +527,8 @@ describe("Connections CRUD", () => {
     await navigateTo("credentials");
     const row = await browser.$(sel.credentialRowByName("cred-a"));
     await row.waitForExist({ timeout: 10_000 });
-    // Row actions are revealed on hover or focus.
-    await browser.execute((el: HTMLElement) => el.focus(), row as unknown as HTMLElement);
-    const deleteButton = await row.$(sel.credentialRowDeleteButton);
+    // Delete… is in the row's menu, under its ⋯.
+    const deleteButton = await rowAction(row, sel.credentialRowDeleteButton, sel.credentialRowMoreButton);
     await deleteButton.waitForClickable({ timeout: 10_000 });
     await deleteButton.click();
 

@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { Button, HEADER_BUTTON, HEADER_BUTTON_WHEN_ROOM } from "@/components/ui/button";
 import { LayoutToggle } from "@/components/ui/layout-toggle";
-import { ItemRowActions } from "@/components/ItemActions";
+import { useItemMenu } from "@/components/ItemMenu";
 import { ConnectionList } from "@/components/ConnectionList";
 import { ConnectionsView } from "@/components/views/ConnectionsView";
 import { CredentialsView } from "@/components/views/CredentialsView";
@@ -76,9 +76,16 @@ describe("a button's title", () => {
     hover(screen.getByRole("button", { name: "Connect to web" }));
     expect((await screen.findByRole("tooltip")).textContent).toBe("Connect");
     unmount();
-    render(<ItemRowActions name="disk" testIdPrefix="script" onEdit={vi.fn()} onDelete={vi.fn()} />);
-    hover(screen.getByRole("button", { name: "Delete disk" }));
-    expect(await screen.findByRole("tooltip")).toHaveTextContent("Delete");
+    function Row() {
+      const menu = useItemMenu<{ name: string }>(() => [], {
+        keyOf: (item) => item.name,
+        moreTestId: () => "script-row-more",
+      });
+      return menu.moreButton({ name: "disk" });
+    }
+    render(<Row />);
+    hover(screen.getByRole("button", { name: "More actions for disk" }));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("More actions");
   });
 });
 
@@ -121,7 +128,7 @@ describe("the buttons of a view's header", () => {
     expect(screen.getByTestId("snippet-palette-button")).toHaveClass(HEADER_BUTTON);
   });
 
-  it("holds for Connections, whose two buttons show icons alone when the header runs out of room", () => {
+  it("holds for Connections, whose buttons show icons alone when the header runs out of room", () => {
     const noop = vi.fn();
     render(
       <ConnectionsView
@@ -144,6 +151,9 @@ describe("the buttons of a view's header", () => {
     expect(add).toHaveAccessibleName("New connection");
     expect(add).toHaveClass(HEADER_BUTTON_WHEN_ROOM);
     expect(screen.getByTestId("import-config-button")).toHaveClass(HEADER_BUTTON_WHEN_ROOM);
+    const select = screen.getByTestId("connections-select-mode");
+    expect(select).toHaveClass(HEADER_BUTTON_WHEN_ROOM);
+    expect(select).toHaveAttribute("aria-pressed", "false");
   });
 
   it("includes the Logs view's Clear", () => {

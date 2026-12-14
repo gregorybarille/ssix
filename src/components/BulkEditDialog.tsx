@@ -1,5 +1,4 @@
 import React from "react";
-import { create } from "zustand";
 import { Checkbox } from "./ui/checkbox";
 import { ColorSwatches } from "./ui/color-swatches";
 import {
@@ -24,18 +23,13 @@ import { submitWithoutReset } from "@/lib/formSubmit";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { useCredentialsStore } from "@/store/useCredentialsStore";
 import { useConnectionSelectionStore } from "@/store/useConnectionSelectionStore";
+import { useBulkEditStore } from "@/store/useBulkEditStore";
+import { groupActionLabel, groupMenuItems, type GroupAction } from "@/lib/groupActions";
+import { ContextMenu, useContextMenu } from "./ContextMenu";
 import type { ConnectionsPatch } from "@/types";
 
-/** The connections the panel edits; null while it is closed. */
-export const useBulkEditStore = create<{
-  ids: string[] | null;
-  open: (ids: string[]) => void;
-  close: () => void;
-}>((set) => ({
-  ids: null,
-  open: (ids) => set({ ids }),
-  close: () => set({ ids: null }),
-}));
+// Where it was first: the dialog and its callers share it.
+export { useBulkEditStore };
 
 type Field = "credential" | "port" | "addTags" | "removeTags" | "folder" | "color" | "login" | "path";
 
@@ -254,21 +248,38 @@ export function BulkEditDialog() {
   );
 }
 
+/** In the bar's ⋯ menu: the rest of the actions every group of connections has. */
+const MORE_SELECTION_ACTIONS: readonly GroupAction[] = ["broadcast", "scp", "command", "script", "copy-ssh"];
+
 /**
- * Above the list while rows are picked (Ctrl/Cmd-click, Shift-click): how many,
- * and what can be done with all of them.
+ * Above the list while rows are picked (Ctrl/Cmd-click, Shift-click, or a click
+ * in Select mode): how many, and what can be done with all of them. The same
+ * actions as a tag's or a folder's menu (`GROUP_ACTIONS`): the usual four as
+ * buttons, the rest under ⋯.
  */
 export function SelectionBar({
   onAction,
+  tags = false,
 }: {
-  onAction: (action: "connect" | "disconnect" | "delete") => void;
+  onAction: (action: GroupAction) => void;
+  /** The Tag groups layout, where a click picks a tag's connections. */
+  tags?: boolean;
 }) {
   const selected = useConnectionSelectionStore((s) => s.selected);
   const clear = useConnectionSelectionStore((s) => s.clear);
+  const selecting = useConnectionSelectionStore((s) => s.selecting);
+  const setSelecting = useConnectionSelectionStore((s) => s.setSelecting);
   const connections = useConnectionsStore((s) => s.connections);
+  const more = useContextMenu();
   // Only what is still saved: a deleted row lets go of its pick.
   const picked = connections.filter((c) => selected.has(c.id));
-  if (picked.length === 0) return null;
+  if (picked.length === 0 && !selecting) return null;
+  const none = picked.length === 0;
+  const button = (action: GroupAction, testId: string, run = () => onAction(action)) => (
+    <Button size="sm" variant="outline" onClick={run} disabled={none} data-testid={testId}>
+      {action === "edit" ? "Edit…" : action === "delete" ? "Delete…" : groupActionLabel(action)}
+    </Button>
+  );
   return (
     <div
       className="flex flex-wrap items-center gap-2 border-b border-border bg-accent/40 px-6 py-2"
@@ -277,28 +288,45 @@ export function SelectionBar({
       data-testid="connection-selection-bar"
     >
       <span className="mr-auto text-sm" aria-live="polite">
-        {picked.length} selected
+        {none
+          ? tags
+            ? "Click tags to select their connections"
+            : "Click connections to select them"
+          : `${picked.length} selected`}
       </span>
-      <Button size="sm" variant="outline" onClick={() => onAction("connect")} data-testid="selection-connect">
-        Connect…
-      </Button>
-      <Button size="sm" variant="outline" onClick={() => onAction("disconnect")} data-testid="selection-disconnect">
-        Disconnect…
-      </Button>
+      {button("connect", "selection-connect")}
+      {button("disconnect", "selection-disconnect")}
+      {button("edit", "selection-edit", () => useBulkEditStore.getState().open(picked.map((c) => c.id)))}
+      {button("delete", "selection-delete")}
       <Button
         size="sm"
         variant="outline"
-        onClick={() => useBulkEditStore.getState().open(picked.map((c) => c.id))}
-        data-testid="selection-edit"
+        disabled={none}
+        onClick={(e) => more.openAt(e.currentTarget)}
+        aria-haspopup="menu"
+        aria-expanded={!!more.state}
+        data-testid="selection-more"
       >
-        Edit…
+        More…
       </Button>
-      <Button size="sm" variant="outline" onClick={() => onAction("delete")} data-testid="selection-delete">
-        Delete…
-      </Button>
-      <Button size="sm" variant="ghost" onClick={clear} data-testid="selection-clear">
-        Clear
-      </Button>
+      {!none && (
+        <Button size="sm" variant="ghost" onClick={clear} data-testid="selection-clear">
+          Clear
+        </Button>
+      )}
+      {selecting && (
+        <Button size="sm" variant="ghost" onClick={() => setSelecting(false)} data-testid="selection-done">
+          Done
+        </Button>
+      )}
+      {more.state && (
+        <ContextMenu
+          position={more.state}
+          onClose={more.close}
+          ariaLabel="More actions for the selected connections"
+          items={groupMenuItems(picked, onAction, { testPrefix: "selection-menu", only: MORE_SELECTION_ACTIONS })}
+        />
+      )}
     </div>
   );
 }

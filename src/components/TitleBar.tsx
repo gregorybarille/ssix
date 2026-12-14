@@ -1,24 +1,15 @@
 import { useEffect, useState } from "react";
-import { Settings, Minus, Square, X } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { Minus, Square, X } from "lucide-react";
 import { detectPlatform, type Platform } from "@/lib/platform";
-import { useUpdateStore } from "@/store/useUpdateStore";
-import { Hint } from "./ui/tooltip";
 
-interface TitleBarProps {
-  /** Without it there is no Settings button: a detached window has no Settings. */
-  onSettings?: () => void;
-  settingsActive?: boolean;
-}
-
-export function TitleBar({ onSettings, settingsActive }: TitleBarProps) {
+/** The window's own title bar: its name, and the window buttons where the system draws none. Settings is in the sidebar. */
+export function TitleBar() {
   // Detect platform synchronously in the initial state. If we deferred this
   // to a useEffect the maximize-subscription effect below would run once
   // with platform === "macos", hit the early return, and never subscribe to
   // onResized on Windows/Linux until something else triggered a re-render.
   const [platform] = useState<Platform>(() => detectPlatform());
   const [maximized, setMaximized] = useState(false);
-  const updateNewer = useUpdateStore((state) => state.result?.newer ?? false);
 
   useEffect(() => {
     if (platform === "macos") return;
@@ -119,37 +110,6 @@ export function TitleBar({ onSettings, settingsActive }: TitleBarProps) {
         ssix
       </span>
 
-      {onSettings && (
-        <Hint
-          label={updateNewer ? "Settings: an update is available" : "Settings"}
-          side="bottom"
-          align="end"
-        >
-          <button
-            onClick={onSettings}
-            aria-label={updateNewer ? "Settings, update available" : "Settings"}
-            aria-pressed={settingsActive}
-            data-testid="nav-settings"
-            className={cn(
-              "relative h-7 w-7 rounded-md flex items-center justify-center transition-colors",
-              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-card",
-              platform === "macos" ? "mr-2" : "mr-1",
-              settingsActive
-                ? "bg-accent text-foreground"
-                : "text-muted-foreground hover:text-foreground hover:bg-accent/50"
-            )}
-          >
-            <Settings className="h-4 w-4" aria-hidden="true" />
-            {updateNewer && (
-              <span
-                aria-hidden="true"
-                className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-primary"
-                data-testid="nav-settings-update-dot"
-              />
-            )}
-          </button>
-        </Hint>
-      )}
 
       {/* Windows/Linux: window control buttons */}
       {platform !== "macos" && (

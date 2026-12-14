@@ -215,6 +215,9 @@ Saved commands with `{{variable}}` prompts, pasted into the active terminal and 
   expanded
 - stopping a forward drops its clients, and a forward whose session dies closes
   its port and says so
+- **+ Forward** in the view's header opens the connection form on a local
+  forward (its type can still be changed); Cancel comes back to Port forwards
+- each row's `⋯` (or a right-click) has Edit…, Clone… and Delete…
 
 See [Port Forwards](forwards.md) for details.
 
@@ -290,10 +293,20 @@ file, and lists the connections in it. Nothing is saved until **Import**.
 
 ## Selecting Several Connections
 
-In the list and tile layouts, **Ctrl-click** (Cmd-click on macOS) picks a
+In the list, tile and folder layouts, **Ctrl-click** (Cmd-click on macOS) picks a
 connection without connecting, and **Shift-click** picks every row from the last
-one picked. A plain click still connects. A bar above the list says how many are
-picked and offers:
+one picked, in the order shown. A plain click still connects. In the Tag groups
+layout, Ctrl-click on a tile picks all of the tag's connections, and again lets
+go of them; a tile whose connections are all picked is marked.
+
+**Select** in the header turns on Select mode: each row shows a tick box and a
+plain click picks it (a tile, its tag's connections) rather than connecting.
+**Done** on the bar, Escape with nothing picked, or leaving Connections ends it.
+
+A bar above the list says how many are picked and offers the actions every
+group of connections has, from the one list a tag's and a folder's menu use too
+(`GROUP_ACTIONS` in `src/lib/groupActions.tsx`): the four most used as buttons,
+the rest under **More…**. Enter or Space on a row in Select mode picks it too.
 
 - **Connect…**, **Disconnect…** and **Delete…**: the same confirmation as a
   tag's, with the connections listed and ticked. Disconnect closes everything
@@ -306,10 +319,14 @@ picked and offers:
   folder. An empty text clears that field. Every connection is checked as its
   form would check it; if one is refused nothing is saved, and the message names
   it.
+- **More…**: the rest of that list: Open as a broadcast group…, Transfer files…,
+  Run a command…, Run a script… and Copy SSH commands, as in
+  [the tag's menu](#the-tags-menu).
 - **Clear**, or Escape in the list, lets go of the rows, as does a new search or
   another layout.
 
-A tag's menu has **Edit connections…** too, for all of the tag's connections.
+A tag's menu has **Edit connections…** too, for all of the tag's connections,
+and so does a folder's (see [Folders](folders.md)).
 
 ## Undo a delete
 
@@ -603,7 +620,7 @@ match, so a dev build shows the last release (see `docs/development.md`).
 **Updates.** SSIX asks GitHub for its latest stable release
 (`api.github.com/repos/gregorybarille/ssix/releases/latest`) when it starts,
 and when **Check now** is pressed. When that release is newer, a dot marks the
-Settings gear and the About tab, which shows its notes and **Open download page**. Nothing is
+Settings button at the foot of the sidebar and the About tab, which shows its notes and **Open download page**. Nothing is
 downloaded or installed: the page opens in the browser. It is the app's only
 request to the internet; it sends the app's name as its user agent and nothing
 about the user, the machine or the connections. **Check for updates at start**
@@ -618,10 +635,13 @@ identifiers, not the full license texts. The list is the generated file
 ## Sidebar
 
 The left sidebar holds one icon button per view, in two groups. The top group
-is for what you use every day: Connections, Files, Port forwards and Scripts.
-The bottom group is for what you use now and then: Snippets, Credentials, Logs
-and Git Sync. Terminals shows first, above both, while any are open. Settings
-is in the title bar.
+is for what you use every day: Connections, Files, Port forwards, Scripts and
+Snippets. The bottom group is for what you use now and then: Credentials, Logs
+and Git Sync. Terminals is first, above both, and always in its place: greyed
+out (its name ends "none open") while no terminal is open, so opening the first
+one moves no other button. Settings is last, under both groups, and carries the
+update dot. An order saved before Snippets joined the top group keeps it where
+it was.
 
 To reorder the groups, press and hold a button until it is outlined, then drag
 it: within a group, or to the other one. A line shows where it will land, Escape
@@ -633,10 +653,10 @@ enters the bottom one. The order is saved in settings. A refused save (or a
 refused layout change) shows a banner with Retry, which makes that one move again
 on the order as it is then; the banner goes once settings reload (a backup
 restore, for instance), and a later save of the other kind leaves it. A view added by a later
-version goes at the end of its group. Terminals does not move.
+version goes at the end of its group. Terminals and Settings do not move.
 
 **Settings › Appearance › Sidebar** has a switch per button to show or hide
-it. Connections is always shown, and so is Terminals while terminals are open.
+it. Connections, Terminals and Settings are always shown.
 A hidden view keeps its data and its place in the order: moves skip over it,
 and shown again it comes back after the button it followed. Hidden views are stored as `sidebar_hidden` in settings.
 
@@ -654,11 +674,12 @@ The name sits in the middle of the bar, alone and larger than the app's text.
 It is decorative and takes no clicks, so the bar can still be dragged from
 there.
 
-SSIX renders its own draggable title bar so it can host a Settings shortcut
-and (on Windows / Linux) the minimize / maximize / close window controls.
+SSIX renders its own draggable title bar so it can host (on Windows / Linux)
+the minimize / maximize / close window controls. Settings is at the foot of
+the sidebar, not here.
 
-- macOS uses the native traffic-light buttons; only the Settings button is
-  rendered on the right. The window is moved by the app itself while the empty
+- macOS uses the native traffic-light buttons and nothing is rendered on the
+  right. The window is moved by the app itself while the empty
   bar is held (`src-tauri/src/window_drag.rs`): recent macOS refuses the system
   move Tauri's drag region asks for. Double-click still zooms it.
 - Windows / Linux render Minimize, Maximize/Restore, and Close buttons.
@@ -920,7 +941,8 @@ primitive is keyboard-navigable end-to-end:
   or the dedicated `ContextMenu` key on a focused trigger opens the
   menu anchored to the bottom-left of the trigger element. This is the
   WCAG 2.1.1 keyboard-equivalent for the right-click gesture and is
-  wired up on connection rows/tiles, terminal tabs, sidebar buttons and the folder tree.
+  wired up on connection rows/tiles, credential, port forward, script and
+  snippet rows, terminal tabs, sidebar buttons and the folder tree.
 - `↑` / `↓` move between items, `Home` / `End` jump to ends, disabled
   items are skipped automatically.
 - `↵` / `Space` activate the focused item; `Esc`, `Tab`, click-outside, or the
@@ -944,6 +966,13 @@ Wired surfaces today:
   `src/lib/ssh-command.ts` and writes it to the clipboard. Agent forwarding
   adds `-A`. An IPv6 address followed by a port, in `-L`, `-R` or `-J`, is
   written in brackets, as `ssh` needs.
+- **Credentials, port forwards, scripts and snippets** — the same pattern as a
+  connection row: right-click, Shift+F10 or the row's `⋯` button
+  (`useItemMenu` in `src/components/ItemMenu.tsx`) open one menu. A credential's
+  has Install public key… (SSH keys only), Edit… and Delete…; a forward's
+  Edit…, Clone… and Delete…; a script's and a snippet's Edit… and Delete….
+  A forward's row keeps its Connect or Disconnect button beside the `⋯`; a
+  script's row still picks the script to run.
 - **Sidebar buttons** — Move up, Move down, Hide (not on Connections), Reset order (see
   [Sidebar](#sidebar)).
 - **Terminal tabs** — Move to new window (in a detached window, Move back to

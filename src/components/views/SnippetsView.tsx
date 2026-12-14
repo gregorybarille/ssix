@@ -6,7 +6,8 @@ import { Badge } from "../ui/badge";
 import { Button, HEADER_BUTTON } from "../ui/button";
 import { EmptyState } from "../ui/EmptyState";
 import { ErrorBanner } from "../ui/error-banner";
-import { DeleteItemDialog, ItemRowActions } from "../ItemActions";
+import { DeleteItemDialog, editDeleteItems } from "../ItemActions";
+import { useItemMenu } from "../ItemMenu";
 import { SnippetForm } from "../SnippetForm";
 import { useEditorPanel } from "@/hooks/useEditorPanel";
 import { paletteShortcutLabel } from "@/lib/snippets";
@@ -46,6 +47,10 @@ export function SnippetsView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- openEditor is new on every render
   }, [commandAsked]);
   const [confirmDelete, setConfirmDelete] = useState<Snippet | null>(null);
+  const rowMenu = useItemMenu<Snippet>(
+    (snippet) => editDeleteItems("snippet", () => openEditor(snippet), () => setConfirmDelete(snippet)),
+    { keyOf: (snippet) => snippet.id, moreTestId: () => "snippet-row-more" },
+  );
 
   const submit = (input: SnippetInput) =>
     editing?.item ? updateSnippet(editing.item.id, input) : addSnippet(input);
@@ -116,6 +121,7 @@ export function SnippetsView() {
               className="flex items-center gap-2 rounded-md px-3 py-1.5 hover:bg-accent/50"
               data-testid="snippet-row"
               data-name={snippet.name}
+              {...rowMenu.rowProps(snippet)}
             >
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 min-w-0">
@@ -130,16 +136,12 @@ export function SnippetsView() {
                   {snippet.command}
                 </code>
               </div>
-              <ItemRowActions
-                name={snippet.name}
-                testIdPrefix="snippet"
-                onEdit={() => openEditor(snippet)}
-                onDelete={() => setConfirmDelete(snippet)}
-              />
+              {rowMenu.moreButton(snippet)}
             </li>
           ))}
         </ul>
       )}
+      {rowMenu.menu}
 
       {editing && (
         <SnippetForm

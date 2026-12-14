@@ -17,7 +17,7 @@ const views = [
   { id: "term", placement: "sessions" },
   { id: "c", placement: "footer" },
   { id: "d", placement: "footer" },
-  { id: "set", placement: "titlebar" },
+  { id: "set", placement: "settings" },
 ];
 const order = { top: ["a", "b"], bottom: ["c", "d"] };
 

@@ -56,6 +56,28 @@ describe("TagActionConfirm", () => {
     expect(screen.getByRole("dialog")).toHaveTextContent(/several hosts at once/);
   });
 
+  it("names a folder's connections by their folder, without the note on other tags", () => {
+    render(<TagActionConfirm />);
+    act(() =>
+      useDialogsStore
+        .getState()
+        .setConfirmTagAction({ kind: "delete", label: "prod/eu", connections: [shell("a")], folder: true }),
+    );
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent(/for 1 connection in folder prod\/eu\?/);
+    expect(dialog).not.toHaveTextContent(/other tags/);
+  });
+
+  it("says \"in no folder\" for the section of connections with none", () => {
+    render(<TagActionConfirm />);
+    act(() =>
+      useDialogsStore
+        .getState()
+        .setConfirmTagAction({ kind: "connect", label: "", connections: [shell("a")], folder: true }),
+    );
+    expect(screen.getByRole("dialog")).toHaveTextContent(/for 1 connection in no folder\?/);
+  });
+
   it("names the one connection of a row's Disconnect…, without the several-hosts line", async () => {
     render(<TagActionConfirm />);
     act(() =>

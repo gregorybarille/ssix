@@ -42,6 +42,28 @@ describe("Editing and deleting several connections", () => {
     await ensureConnectionRowsLayout();
   });
 
+  it("picks with plain clicks in Select mode, with the rest of the actions under ⋯", async () => {
+    await click(sel.connectionsSelectMode);
+    const bar = await browser.$(sel.selectionBar);
+    await bar.waitForExist({ timeout: 10_000 });
+    expect(await bar.getText()).toContain("Click connections to select them");
+    expect(await (await browser.$$(sel.connectionSelectBox)).length).toBeGreaterThanOrEqual(3);
+    await click(sel.connectionRowByName("conn-31-a"));
+    await click(sel.connectionRowByName("conn-31-b"));
+    await browser.waitUntil(async () => (await bar.getText()).includes("2 selected"), {
+      timeout: 10_000,
+      timeoutMsg: "plain clicks in Select mode did not pick the rows",
+    });
+    // Picking opened no terminal.
+    expect(await (await browser.$(sel.terminalTabByName("conn-31-a"))).isExisting()).toBe(false);
+    await click(sel.selectionMore);
+    await (await browser.$(sel.selectionMenuItem("command"))).waitForExist({ timeout: 10_000 });
+    await browser.keys(["Escape"]);
+    await click(sel.selectionDone);
+    await bar.waitForExist({ reverse: true, timeout: 10_000 });
+    expect(await (await browser.$$(sel.connectionSelectBox)).length).toBe(0);
+  });
+
   it("adds a tag to the connections picked, and only to them", async () => {
     await ctrlClick("conn-31-a");
     await ctrlClick("conn-31-b");

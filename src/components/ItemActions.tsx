@@ -1,44 +1,36 @@
 import { Pencil, Trash2 } from "lucide-react";
 import { ConfirmDialog } from "./ConfirmDialog";
-import { Button } from "./ui/button";
+import type { ContextMenuItem } from "./ContextMenu";
 
-interface ItemRowActionsProps {
-  /** The item's name, for the buttons' accessible names. */
-  name: string;
-  /** Test ids are `<prefix>-row-edit` and `<prefix>-row-delete`. */
-  testIdPrefix: string;
-  onEdit: () => void;
-  onDelete: () => void;
-}
-
-/** The Edit and Delete icon buttons at the end of a saved script's or snippet's row. */
-export function ItemRowActions({ name, testIdPrefix, onEdit, onDelete }: ItemRowActionsProps) {
-  return (
-    <>
-      <Button
-        size="icon"
-        variant="ghost"
-        className="h-7 w-7 shrink-0"
-        aria-label={`Edit ${name}`}
-        title="Edit"
-        onClick={onEdit}
-        data-testid={`${testIdPrefix}-row-edit`}
-      >
-        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-      </Button>
-      <Button
-        size="icon"
-        variant="ghost"
-        className="h-7 w-7 shrink-0"
-        aria-label={`Delete ${name}`}
-        title="Delete"
-        onClick={onDelete}
-        data-testid={`${testIdPrefix}-row-delete`}
-      >
-        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-      </Button>
-    </>
-  );
+/**
+ * The menu of a saved script's or snippet's row: what it offers of its own
+ * (`extra`), then Edit…, then Delete… apart. Test ids are `<prefix>-row-edit`
+ * and `<prefix>-row-delete`.
+ */
+export function editDeleteItems(
+  testIdPrefix: string,
+  onEdit: () => void,
+  onDelete: () => void,
+  extra: ContextMenuItem[] = [],
+): ContextMenuItem[] {
+  return [
+    ...extra,
+    ...(extra.length > 0 ? [{ separator: true as const }] : []),
+    {
+      label: "Edit…",
+      icon: <Pencil className="h-3.5 w-3.5" />,
+      onClick: onEdit,
+      testId: `${testIdPrefix}-row-edit`,
+    },
+    { separator: true },
+    {
+      label: "Delete…",
+      icon: <Trash2 className="h-3.5 w-3.5" />,
+      destructive: true,
+      onClick: onDelete,
+      testId: `${testIdPrefix}-row-delete`,
+    },
+  ];
 }
 
 interface DeleteItemDialogProps<T extends { name: string }> {

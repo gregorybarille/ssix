@@ -41,13 +41,11 @@ import { useScreenshotToast } from "./hooks/useScreenshotToast";
 import { useShallow } from "zustand/react/shallow";
 import { log as appLog } from "./lib/log";
 import { AppSettings, Connection, ConnectionInput, Credential } from "./types";
-import { connectAsBroadcastGroup, isBulkActionable, openBroadcastSplit } from "./lib/bulk-actions";
+import { connectAsBroadcastGroup, openBroadcastSplit } from "./lib/bulk-actions";
 import type { TagGroup, TagMenuAction } from "./lib/tags";
-import { buildSshCommand } from "./lib/ssh-command";
-import { runCommandOn, runScriptOn } from "./store/useScriptsStore";
+import { runGroupAction } from "./lib/groupActions";
 import { TagActionConfirm } from "./components/TagActionConfirm";
 import { TagColorDialog } from "./components/TagColorDialog";
-import { useBulkEditStore } from "./components/BulkEditDialog";
 import { VIEWS } from "./lib/views";
 
 /**
@@ -252,32 +250,8 @@ function App() {
   const [colorTag, setColorTag] = React.useState<string | null>(null);
   /** An item of a tag tile's menu: the actions on hosts ask first, with the hosts listed. */
   const handleTagAction = (action: TagMenuAction, group: TagGroup) => {
-    switch (action) {
-      case "color":
-        setColorTag(group.label);
-        break;
-      case "edit":
-        useBulkEditStore.getState().open(group.connections.map((c) => c.id));
-        break;
-      case "command":
-        runCommandOn(group.connections);
-        break;
-      case "script":
-        runScriptOn(group.connections);
-        break;
-      case "copy-ssh":
-        void navigator.clipboard
-          ?.writeText(
-            group.connections
-              .filter(isBulkActionable)
-              .map((c) => buildSshCommand(c, credentials))
-              .join("\n"),
-          )
-          .catch(() => {});
-        break;
-      default:
-        dialogs.setConfirmTagAction({ kind: action, label: group.label, connections: group.connections });
-    }
+    if (action === "color") setColorTag(group.label);
+    else runGroupAction(action, { label: group.label, connections: group.connections });
   };
 
   /* ---------------------- Terminal-driven side effects ---------------------- */
@@ -394,10 +368,7 @@ function App() {
   return (
     <PanelSlotProvider>
       <div className="flex flex-col h-screen bg-background text-foreground overflow-hidden">
-        <TitleBar
-          onSettings={() => setView("settings")}
-          settingsActive={view === "settings"}
-        />
+        <TitleBar />
         <div className="flex flex-1 overflow-hidden">
           <Sidebar
             active={view}
@@ -495,6 +466,10 @@ function App() {
                     onDelete={handleDeleteConnection}
                     onClone={(conn) => {
                       dialogs.openCloneConnection(conn, "forwards");
+                      setView("connections");
+                    }}
+                    onNew={() => {
+                      dialogs.openNewConnection("forwards", "port_forward");
                       setView("connections");
                     }}
                   />
