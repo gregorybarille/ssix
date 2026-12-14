@@ -458,7 +458,7 @@ mod tests {
             "h:22 did not present a host key",
             "Connection not found",
             "Credential c1 not found",
-            "No credential configured for this connection",
+            crate::commands::ssh::NO_CREDENTIAL,
             "Proxy command \"nc\" failed to start: not found",
             "some failure nobody anticipated",
         ] {

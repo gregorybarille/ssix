@@ -60,6 +60,10 @@ pub struct ConnectionAdvanced {
     pub folder: Option<String>,
     #[serde(default)]
     pub host_key_alias: Option<String>,
+    /// A direct connection with no credential, which asks for a user name and
+    /// password when a terminal opens it.
+    #[serde(default)]
+    pub ask_login: bool,
 }
 
 /// The terminal palettes a connection can pick, as the ids of
@@ -124,6 +128,10 @@ impl ConnectionAdvanced {
         connection.font_size = self.font_size;
         connection.color_scheme = normalize_optional_text(self.color_scheme);
         connection.host_key_alias = normalize_optional_text(self.host_key_alias);
+        // Only where it means something: a direct connection with no credential.
+        connection.ask_login = self.ask_login
+            && matches!(connection.kind, ConnectionKind::Direct)
+            && connection.credential_id.is_none();
         connection.folder = self
             .folder
             .as_deref()
@@ -415,6 +423,12 @@ pub(crate) fn check_connection(
         .any(|c| c.name.trim() == f.name && Some(c.id.as_str()) != editing)
     {
         return Err(format!("A connection named '{}' already exists", f.name));
+    }
+    // Asked for when it opens: nothing to check, and no credential kept.
+    let blank = f.credential_id.as_deref().is_none_or(str::is_empty);
+    if f.advanced.ask_login && matches!(f.kind, ConnectionKind::Direct) && blank {
+        f.credential_id = None;
+        return Ok(());
     }
     validate_connection_credentials(&data.credentials, f.credential_id.as_deref(), &f.kind)
 }
@@ -1006,6 +1020,7 @@ mod tests {
                 color_scheme: Some("".into()),
                 folder: Some("prod/eu/".into()),
                 host_key_alias: Some(" prod-db ".into()),
+                ask_login: false,
             };
             let conn = add_connection_sync(AddConnectionInput { fields }).unwrap();
             assert_eq!(conn.host_key_alias.as_deref(), Some("prod-db"));
@@ -1139,6 +1154,41 @@ mod tests {
             assert_eq!(
                 data.connections[0].credential_id.as_deref(),
                 Some(cred.id.as_str())
+            );
+        });
+    }
+
+    /// It asks for a user name and password when a terminal opens it; without
+    /// saying so, a missing credential is still refused.
+    #[test]
+    fn a_direct_connection_that_asks_for_its_login_needs_no_credential() {
+        with_isolated_data_dir(|| {
+            let mut fields = direct_fields(None);
+            fields.advanced.ask_login = true;
+            let conn = add_connection_sync(AddConnectionInput { fields }).unwrap();
+            assert_eq!(conn.credential_id, None);
+            assert!(conn.ask_login);
+
+            // With a credential picked, it does not ask.
+            let cred = password_credential("a");
+            store_credential(&cred);
+            let mut fields = direct_fields(Some(cred.id.clone()));
+            fields.name = "web 2".to_string();
+            fields.advanced.ask_login = true;
+            assert!(
+                !add_connection_sync(AddConnectionInput { fields })
+                    .unwrap()
+                    .ask_login
+            );
+
+            // Only a direct connection can ask.
+            let mut fields = direct_fields(None);
+            fields.name = "jump".to_string();
+            fields.kind = jump_kind(&cred.id);
+            fields.advanced.ask_login = true;
+            assert_eq!(
+                add_connection_sync(AddConnectionInput { fields }).unwrap_err(),
+                "Target credential is required"
             );
         });
     }

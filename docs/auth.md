@@ -28,6 +28,29 @@ Set the connection's verbosity to `-v` to see these steps in the Logs view.
 A key file path may start with `~/`, which stands for your home folder, as in
 `ssh -i ~/.ssh/id_ed25519`. The path is stored as typed and expanded at login.
 
+## A connection without a credential
+
+A direct connection can be saved with **Ask when connecting** in place of a
+credential. Nothing is saved for its login: each time a terminal opens it, the
+pane asks for a user name and a password, as PuTTY's `login as:` does. They are
+asked by SSIX, not by the server, so nothing goes to the server until both are
+typed; a blank user name is refused there.
+
+- The password is tried as a password credential's would be (see above). A
+  server that asks questions of its own still asks them in the pane after.
+- What was typed is kept in memory for that terminal's reconnects, never
+  written to disk or logged. A new terminal, or **Retry** after a failed login,
+  asks again. Cancel closes the pane.
+- Transfers, the Files view, scripts and the form's **Test** have no pane to ask
+  in: they say the connection needs a saved credential.
+- Jump hosts and forwards still need a credential.
+- It is a choice saved with the connection (`ask_login`). A connection whose
+  credential was deleted does not start asking: it says its credential is
+  required, and its form opens on the empty picker.
+- When the server refuses the password, the pane says it refused "the
+  password"; a dropped shell that cannot log in again with what was typed
+  stops, and **Retry** ends it and asks afresh rather than sending it again.
+
 ## SSH agent
 
 Choose **SSH Agent** when creating a credential. It stores a username and

@@ -29,7 +29,15 @@ import type {
   TerminalTab,
   TerminalSession,
 } from "@/components/TerminalTabs";
-import { useAuthPromptStore } from "./useAuthPromptStore";
+import { useAuthPromptStore, type AskedLogin } from "./useAuthPromptStore";
+
+/** The pane's error when its login prompt was left without an answer. */
+export const LOGIN_NOT_GIVEN = "No user name and password given: Retry asks again.";
+
+/** A direct connection saved to ask for its login does so in the pane. */
+export function asksForLogin(conn: Connection): boolean {
+  return conn.type === "direct" && !!conn.ask_login && !conn.credential_id;
+}
 import { useViewStore } from "./useViewStore";
 import { usePortForwardsStore } from "./usePortForwardsStore";
 import { useSettingsStore } from "./useSettingsStore";
@@ -295,6 +303,23 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
         retrying: true,
       };
 
+      // A login typed in the pane may be what the server now refuses: Retry
+      // ends that session and starts over, asking again, instead of sending it
+      // once more. The pane takes a new id first, so whatever the old session
+      // still reports finds no pane.
+      if (replaceSessionId && findPane(replaceSessionId)?.reconnect && asksForLogin(conn)) {
+        const fresh = `failed-${conn.id}-${++placeholderSeq}`;
+        set((state) => ({
+          tabs: updatePane(state.tabs, replaceSessionId, (pane) => ({
+            ...pane,
+            sessionId: fresh,
+            reconnect: undefined,
+          })),
+        }));
+        disposeOutput(replaceSessionId);
+        invoke("ssh_disconnect", { sessionId: replaceSessionId }).catch(() => {});
+        return get().connect(conn, { ...options, replaceSessionId: fresh });
+      }
       if (replaceSessionId && findPane(replaceSessionId)?.reconnect) {
         updateSessionEverywhere(replaceSessionId, { retrying: true });
         try {
@@ -331,6 +356,15 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
       }
 
       try {
+        // Saved without a credential: the user name and password are asked in
+        // the pane first, and go with this one connect only.
+        let login: AskedLogin | null = null;
+        if (asksForLogin(conn)) {
+          login = await useAuthPromptStore
+            .getState()
+            .askLogin(placeholderId, `${conn.host}:${conn.port}`);
+          if (!login) throw new Error(LOGIN_NOT_GIVEN);
+        }
         // The output channel must exist before the backend starts the
         // session; its sink buffers bytes until the <Terminal> mounts.
         // A login asks under the placeholder; a reconnect, later, under the session.
@@ -344,6 +378,7 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
           connectionId: conn.id,
           remotePath: remotePath ?? null,
           onOutput: channel,
+          login,
         });
         if (cancelled.has(placeholderId)) {
           cancelled.delete(placeholderId);

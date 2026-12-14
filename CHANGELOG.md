@@ -6,6 +6,14 @@ every commit since the release before it.
 
 ## [Unreleased]
 
+### Added
+
+- **A connection without a credential.** In a direct connection's form,
+  **Ask when connecting** saves no credential: each time a terminal opens it,
+  the pane asks for a user name and password, used for that login and its
+  reconnects and never stored. Transfers, the Files view and scripts still need
+  a saved credential.
+
 ## [2.1.0] - 2026-12-13
 
 ### Added

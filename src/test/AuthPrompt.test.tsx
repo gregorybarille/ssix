@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { AuthPrompt } from "@/components/AuthPrompt";
 import { TerminalTabs } from "@/components/TerminalTabs";
@@ -37,6 +37,29 @@ const setup = (overrides: Partial<Parameters<typeof AuthPrompt>[0]> = {}) => {
 const field = (index: number) => screen.getByTestId(`auth-prompt-input-${index}`);
 
 describe("AuthPrompt", () => {
+  it("refuses a blank required answer without emptying what was typed", async () => {
+    const { onAnswer } = setup({
+      request: {
+        ...request,
+        prompts: [
+          { text: "User name", echo: true, required: true },
+          { text: "Password", echo: false },
+        ],
+      },
+    });
+    fireEvent.change(field(1), { target: { value: "secret" } });
+    fireEvent.click(screen.getByTestId("auth-prompt-submit"));
+    expect(await screen.findByTestId("auth-prompt-error")).toHaveTextContent("Type a user name");
+    expect(onAnswer).not.toHaveBeenCalled();
+    expect(field(1)).toHaveValue("secret");
+  });
+
+  it("names the host alone when no user name is known yet", () => {
+    setup({ request: { ...request, username: "" } });
+    expect(screen.getByText("otp.example:22")).toBeInTheDocument();
+    expect(screen.queryByText("@otp.example:22")).toBeNull();
+  });
+
   it("shows who is asking and what, keeping the server's line breaks", () => {
     setup();
     expect(screen.getByText("me@otp.example:22")).toBeInTheDocument();

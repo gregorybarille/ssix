@@ -66,6 +66,7 @@ export const sel = {
   connectionFormHost: '[data-testid="connection-form-host"]',
   connectionFormHostError: '[data-testid="connection-form-host-error"]',
   connectionFormPort: '[data-testid="connection-form-port"]',
+  connectionFormAuthAsk: '[data-testid="connection-form-auth-ask"]',
   connectionFormCredential: '[data-testid="connection-form-credential"]',
   connectionFormCredentialNew: '[data-testid="connection-form-credential-new"]',
   connectionFormCredentialError: '[data-testid="connection-form-credential-error"]',

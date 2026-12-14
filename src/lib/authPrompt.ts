@@ -11,6 +11,8 @@ interface AuthPromptField {
   text: string;
   /** Whether the server allows showing the answer as it is typed. */
   echo: boolean;
+  /** Refused blank before anything is sent; only SSIX's own login asks set it. */
+  required?: boolean;
 }
 
 export interface AuthPromptRequest {

@@ -113,17 +113,55 @@ fn find_shell_connection(
     Ok((data, conn))
 }
 
-/// The endpoint of a direct connection, through its proxy command if any.
-fn direct_target(data: &AppData, conn: &Connection) -> Result<Endpoint, String> {
-    let cred_id = conn
-        .credential_id
-        .as_deref()
-        .ok_or("No credential configured for this connection")?;
-    Ok(
-        resolve_endpoint(&data.credentials, &conn.host, conn.port, cred_id)?
-            .through(conn.proxy_command.as_deref())
-            .recorded_as(conn.host_key_alias.as_deref()),
-    )
+/// The user name and password typed in the pane of a direct connection saved
+/// without a credential. Kept only for the session's reconnects, never stored
+/// or logged: no `Debug`, so it cannot be printed by accident.
+#[derive(Clone, serde::Deserialize)]
+pub struct AskedLogin {
+    pub username: String,
+    pub password: String,
+}
+
+/// What a direct connection without a credential says where nobody typed a login.
+pub(crate) const NO_CREDENTIAL: &str =
+    "This connection has no credential: it asks for a user name and password when a terminal \
+     opens it. Transfers, the Files view and scripts need a saved credential: pick one in the \
+     connection's form.";
+
+/// The endpoint of a direct connection, through its proxy command if any. One
+/// with no credential logs in with what was typed in its pane, if anything was.
+fn direct_target(
+    data: &AppData,
+    conn: &Connection,
+    login: Option<&AskedLogin>,
+) -> Result<Endpoint, String> {
+    let endpoint = match (
+        conn.credential_id.as_deref().filter(|id| !id.is_empty()),
+        login,
+    ) {
+        (Some(cred_id), _) => resolve_endpoint(&data.credentials, &conn.host, conn.port, cred_id)?,
+        (None, Some(login)) => asked_endpoint(&conn.host, conn.port, login)?,
+        (None, None) => return Err(NO_CREDENTIAL.to_string()),
+    };
+    Ok(endpoint
+        .through(conn.proxy_command.as_deref())
+        .recorded_as(conn.host_key_alias.as_deref()))
+}
+
+/// A password login as typed in the pane. A blank user name was refused there.
+fn asked_endpoint(host: &str, port: u16, login: &AskedLogin) -> Result<Endpoint, String> {
+    let username = login.username.trim();
+    if username.is_empty() {
+        return Err("Type a user name to log in".to_string());
+    }
+    Ok(Endpoint {
+        host: crate::ssh_config::host_name_of(host)?,
+        port,
+        username: username.to_string(),
+        auth: AuthMethod::Password(login.password.clone()),
+        proxy_command: None,
+        host_key_alias: None,
+    })
 }
 
 /// The endpoint of `conn`'s jump host or SSH server, through its proxy command
@@ -189,7 +227,7 @@ pub(crate) fn connect_session(
 ) -> Result<ConnectedSession, String> {
     match &conn.kind {
         ConnectionKind::Direct => {
-            let target = direct_target(data, conn)?;
+            let target = direct_target(data, conn, None)?;
             let session =
                 open_authenticated_session(&target, conn.verbosity, conn.extra_args.as_deref())?;
             Ok(ConnectedSession {
@@ -261,6 +299,7 @@ fn reopen_shell(
     folder: Option<&str>,
     cancelled: std::sync::Arc<std::sync::atomic::AtomicBool>,
     output: &SessionOutput,
+    login: Option<&AskedLogin>,
 ) -> Result<OpenShell, String> {
     let _prompts = PromptScope::enter(output, Some(cancelled.clone()));
     let (data, conn) = find_shell_connection(connection_id, folder)?;
@@ -269,7 +308,7 @@ fn reopen_shell(
         ..shell_options(&conn, &data.settings)
     };
     match &conn.kind {
-        ConnectionKind::Direct => open_shell(&direct_target(&data, &conn)?, &opts),
+        ConnectionKind::Direct => open_shell(&direct_target(&data, &conn, login)?, &opts),
         ConnectionKind::JumpShell { .. } => {
             let (gateway, destination) = jump_endpoints(&data, &conn)?;
             open_jump_shell(&gateway, &destination, &opts)
@@ -288,6 +327,7 @@ fn shell_resilience(
     settings: &AppSettings,
     session_id: &str,
     output: SessionOutput,
+    login: Option<AskedLogin>,
 ) -> ShellResilience {
     let (policy_id, reopen_id) = (conn.id.clone(), conn.id.clone());
     let fallback = reconnect_policy(conn, settings);
@@ -298,7 +338,13 @@ fn shell_resilience(
         }),
         // A shell opened at a folder comes back there.
         reopen: std::sync::Arc::new(move |cancelled| {
-            reopen_shell(&reopen_id, folder.as_deref(), cancelled, &output)
+            reopen_shell(
+                &reopen_id,
+                folder.as_deref(),
+                cancelled,
+                &output,
+                login.as_ref(),
+            )
         }),
         log: SessionLogPlan::resolve(conn, settings, session_id),
     }
@@ -318,6 +364,7 @@ pub async fn ssh_connect(
     connection_id: String,
     remote_path: Option<String>,
     on_output: Channel<InvokeResponseBody>,
+    login: Option<AskedLogin>,
 ) -> Result<String, String> {
     let session_id = uuid::Uuid::new_v4().to_string();
     // The session belongs to the window that asked, until a move hands it on.
@@ -331,8 +378,14 @@ pub async fn ssh_connect(
     blocking(move || {
         let (data, conn) = find_shell_connection(&connection_id, remote_path.as_deref())?;
         let opts = shell_options(&conn, &data.settings);
-        let resilience =
-            shell_resilience(&conn, remote_path, &data.settings, &id, on_output.clone());
+        let resilience = shell_resilience(
+            &conn,
+            remote_path,
+            &data.settings,
+            &id,
+            on_output.clone(),
+            login.clone(),
+        );
         let ctx = SessionContext {
             app,
             session_id: id,
@@ -341,7 +394,7 @@ pub async fn ssh_connect(
         };
         match &conn.kind {
         ConnectionKind::Direct => {
-            start_shell_session(None, direct_target(&data, &conn)?, opts, ctx, resilience)
+            start_shell_session(None, direct_target(&data, &conn, login.as_ref())?, opts, ctx, resilience)
         }
         ConnectionKind::PortForward {
             gateway_host,
@@ -700,6 +753,7 @@ mod tests {
                 &settings,
                 "s1",
                 SessionOutput::new(Channel::new(|_| Ok(())), MAIN_WINDOW),
+                None,
             );
             match (resilience.reopen)(Default::default()) {
                 Err(error) => assert!(error.contains("control character"), "{error}"),
@@ -712,7 +766,7 @@ mod tests {
     fn a_deleted_connection_is_not_reopened() {
         crate::storage::test_support::with_isolated_data_dir(|| {
             let output = SessionOutput::new(Channel::new(|_| Ok(())), MAIN_WINDOW);
-            let error = reopen_shell("gone", None, Default::default(), &output)
+            let error = reopen_shell("gone", None, Default::default(), &output, None)
                 .err()
                 .unwrap();
             assert_eq!(error, "Connection not found");
@@ -825,10 +879,11 @@ mod live {
                     auth_prompt::answer(&prompt_id, vec![answer]).unwrap();
                 });
             });
-            let shell =
-                std::thread::spawn(move || reopen_shell(&id, None, Default::default(), &output))
-                    .join()
-                    .unwrap();
+            let shell = std::thread::spawn(move || {
+                reopen_shell(&id, None, Default::default(), &output, None)
+            })
+            .join()
+            .unwrap();
             assert!(shell.is_ok(), "{:?}", shell.err());
             assert_eq!(kinds(&events), ["auth_prompt", "auth_prompt_closed"]);
         });
@@ -848,11 +903,12 @@ mod live {
             let flag = cancelled.clone();
             let (output, events) = pane(move |_| flag.store(true, Ordering::SeqCst));
             let started = Instant::now();
-            let error = std::thread::spawn(move || reopen_shell(&id, None, cancelled, &output))
-                .join()
-                .unwrap()
-                .err()
-                .expect("cancelled");
+            let error =
+                std::thread::spawn(move || reopen_shell(&id, None, cancelled, &output, None))
+                    .join()
+                    .unwrap()
+                    .err()
+                    .expect("cancelled");
             assert_eq!(error, auth_prompt::CANCELLED);
             assert!(!is_retryable_connect_error(&error));
             assert!(started.elapsed() < Duration::from_secs(10));
@@ -873,7 +929,7 @@ mod live {
             let (output, _) = pane(|prompt_id| auth_prompt::cancel(&prompt_id));
             let cancel_id = id.clone();
             let error = std::thread::spawn(move || {
-                reopen_shell(&cancel_id, None, Default::default(), &output)
+                reopen_shell(&cancel_id, None, Default::default(), &output, None)
             })
             .join()
             .unwrap()
@@ -886,12 +942,13 @@ mod live {
                     auth_prompt::answer(&prompt_id, vec!["wrong".to_string()]).unwrap();
                 });
             });
-            let error =
-                std::thread::spawn(move || reopen_shell(&id, None, Default::default(), &output))
-                    .join()
-                    .unwrap()
-                    .err()
-                    .expect("refused");
+            let error = std::thread::spawn(move || {
+                reopen_shell(&id, None, Default::default(), &output, None)
+            })
+            .join()
+            .unwrap()
+            .err()
+            .expect("refused");
             assert!(error.to_lowercase().contains("auth"), "{error}");
             assert!(!is_retryable_connect_error(&error), "{error}");
         });

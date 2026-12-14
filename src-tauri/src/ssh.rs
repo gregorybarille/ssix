@@ -1076,7 +1076,8 @@ fn accepted_as_first_factor(before: Option<&str>, after: Option<&str>) -> bool {
 /// What the pane says the server refused.
 fn credential_label(auth: &AuthMethod) -> String {
     match auth {
-        AuthMethod::Password(_) => "the saved password".to_string(),
+        // Saved, or typed in the pane for a connection that asks.
+        AuthMethod::Password(_) => "the password".to_string(),
         AuthMethod::Key { path, .. } => format!("the key {}", path),
         AuthMethod::KeyMemory { .. } => "the stored key".to_string(),
         AuthMethod::Agent {

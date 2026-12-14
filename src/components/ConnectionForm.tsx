@@ -81,7 +81,8 @@ import { useOpeningCheck, useOpeningError } from "@/hooks/useOpeningError";
 import { useRevealFirstError } from "@/hooks/useRevealFirstError";
 import { connectionTextErrors } from "@/lib/connectionLimits";
 
-type AuthMethod = "password" | "ssh_key" | "credential";
+/** `ask`: no credential, a user name and password asked in the terminal pane (direct only). */
+type AuthMethod = "password" | "ssh_key" | "credential" | "ask";
 
 interface ConnectionFormProps {
   open: boolean;
@@ -249,7 +250,9 @@ function initialFormState(
       remote_port: "remote_port" in connection ? String(connection.remote_port) : "",
     },
     connectionType: connection.type,
-    authMethod: "credential",
+    // Saved to ask for its login: the choice it was saved with. A credential
+    // deleted since leaves the picker empty instead, flagged on save.
+    authMethod: connection.type === "direct" && connection.ask_login ? "ask" : "credential",
     advanced: advancedFromConnection(connection),
   };
 }
@@ -488,6 +491,7 @@ export function ConnectionForm({
     credentialId: string | undefined,
     purpose: CheckPurpose,
   ): Partial<Record<FieldKey, string>> => {
+    if (authMethod === "ask") return {};
     if (authMethod === "credential") {
       if (credentialId) return {};
       return {
@@ -638,9 +642,11 @@ export function ConnectionForm({
         const { formWithPorts, hostKeyAlias, parsedFolder } = checkForm("save");
 
         // A forward has no target credential.
-        let credentialId = needsTargetAuth ? formWithPorts.credential_id : undefined;
+        // Ask: no credential at all, the login is typed when a terminal opens it.
+        let credentialId =
+          needsTargetAuth && authMethod !== "ask" ? formWithPorts.credential_id : undefined;
         let createdCredentialId: string | null = null;
-        if (needsTargetAuth && authMethod !== "credential") {
+        if (needsTargetAuth && authMethod !== "credential" && authMethod !== "ask") {
           if (!onCreateCredential) throw new Error("Inline credentials are not available here");
           const cred = await onCreateCredential({
             name: saveCredential ? inlineCredentialName.trim() : `inline-${crypto.randomUUID()}`,
@@ -684,6 +690,8 @@ export function ConnectionForm({
           // A hidden field cannot show why it is refused: text left in it
           // before the kind became a forward gives way to the saved folder.
           folder: parsedFolder.error ? loadedFolderRef.current : (parsedFolder.path ?? undefined),
+          // Saved without a credential on purpose: it asks when a terminal opens it.
+          ask_login: connectionType === "direct" && authMethod === "ask" ? true : undefined,
         };
         const gateway = {
           gateway_host: formWithPorts.gateway_host ?? "",
@@ -1140,7 +1148,11 @@ export function ConnectionForm({
         testId="connection-form-type"
         value={connectionType}
         choices={CONNECTION_KIND_CHOICES}
-        onChange={(v) => setConnectionType(v as ConnectionType)}
+        onChange={(v) => {
+          setConnectionType(v as ConnectionType);
+          // Only a direct connection can ask for its login: another kind picks a credential.
+          if (v !== "direct" && authMethod === "ask") switchAuthMethod("credential");
+        }}
       />
     </div>
   );
@@ -1241,7 +1253,20 @@ export function ConnectionForm({
               <TabsTrigger value="ssh_key" className="flex-1 text-xs">
                 SSH Key
               </TabsTrigger>
+              {connectionType === "direct" && (
+                <TabsTrigger value="ask" className="flex-1 text-xs" data-testid="connection-form-auth-ask">
+                  Ask when connecting
+                </TabsTrigger>
+              )}
             </TabsList>
+
+            <TabsContent value="ask" className="space-y-3 mt-3" hidden={connectionType !== "direct"}>
+              <p className="text-xs text-muted-foreground" data-testid="connection-form-ask-note">
+                No credential is saved. Each time a terminal opens this connection, it asks for a user
+                name and password in the terminal. Transferring files, the Files view and scripts need
+                a saved credential.
+              </p>
+            </TabsContent>
 
             <TabsContent value="credential" className="space-y-3 mt-3">
               {credentialPicker}
@@ -1698,7 +1723,9 @@ export function ConnectionForm({
           type="button"
           variant="outline"
           onClick={() => void runTest()}
-          disabled={isSubmitting || isTesting}
+          // Nothing to sign in with until a terminal asks.
+          disabled={isSubmitting || isTesting || (needsTargetAuth && authMethod === "ask")}
+          title={needsTargetAuth && authMethod === "ask" ? "Asks for its login when a terminal opens it: open one to try it" : undefined}
           aria-busy={isTesting}
           data-testid="connection-form-test"
         >

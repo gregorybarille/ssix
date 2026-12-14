@@ -273,6 +273,10 @@ pub struct Connection {
     /// (`prod/eu`); `None` is the root (roadmap: folders).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub folder: Option<String>,
+    /// A direct connection saved with no credential on purpose: it asks for a
+    /// user name and password when a terminal opens it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ask_login: bool,
 }
 
 impl Connection {
@@ -306,6 +310,7 @@ impl Connection {
             font_size: None,
             color_scheme: None,
             folder: None,
+            ask_login: false,
         }
     }
 

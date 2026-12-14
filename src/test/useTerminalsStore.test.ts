@@ -9,6 +9,7 @@ import {
 } from "@/lib/terminalOutput";
 import { MAX_PANES } from "@/lib/paneLayout";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
+import { useAuthPromptStore } from "@/store/useAuthPromptStore";
 import type { Connection } from "@/types";
 
 vi.mock("@/lib/tauri", () => ({ invoke: vi.fn() }));
@@ -497,5 +498,80 @@ describe("tabs moved between windows", () => {
     expect(useTerminalsStore.getState().activeTabId).toBe(tab.id);
     expect(hasOutputSink("a")).toBe(true);
     expect(hasOutputSink("gone")).toBe(false);
+  });
+});
+
+describe("a connection saved without a credential", () => {
+  const asking: Connection = { ...conn, id: "c-ask", credential_id: undefined, ask_login: true };
+  const prompt = () => useAuthPromptStore.getState().prompts[pane()!.sessionId];
+
+  it("asks in its pane for a user name and password, and sends them with that connect only", async () => {
+    const connecting = useTerminalsStore.getState().connect(asking);
+    await vi.waitFor(() => expect(prompt()).toBeDefined());
+    expect(prompt()).toMatchObject({ host: "web.example:22", username: "" });
+    expect(prompt().prompts.map((field) => field.echo)).toEqual([true, false]);
+    expect(calls("ssh_connect")).toHaveLength(0);
+
+    await expect(useAuthPromptStore.getState().answer(pane()!.sessionId, [" ", "pw"])).rejects.toThrow(
+      "Type a user name",
+    );
+    await useAuthPromptStore.getState().answer(pane()!.sessionId, [" root ", "pw"]);
+    await connecting;
+    expect(calls("ssh_connect")).toHaveLength(1);
+    expect((calls("ssh_connect")[0][1] as { login: unknown }).login).toEqual({ username: "root", password: "pw" });
+    expect(calls("ssh_auth_answer")).toHaveLength(0);
+    expect(pane()?.sessionId).toBe("session-1");
+  });
+
+  it("closing the pane while it asks connects nothing", async () => {
+    const connecting = useTerminalsStore.getState().connect(asking);
+    await vi.waitFor(() => expect(prompt()).toBeDefined());
+    await useTerminalsStore.getState().closePane(pane()!.sessionId);
+    await connecting;
+    expect(calls("ssh_connect")).toHaveLength(0);
+    expect(calls("ssh_auth_cancel")).toHaveLength(0);
+    expect(useTerminalsStore.getState().tabs).toEqual([]);
+  });
+
+  it("a credential deleted since does not make a connection ask", async () => {
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === "ssh_connect") throw "Credential is required";
+      return undefined;
+    });
+    await useTerminalsStore.getState().connect({ ...conn, credential_id: undefined });
+    expect(calls("ssh_connect")).toHaveLength(1);
+    expect(useAuthPromptStore.getState().prompts).toEqual({});
+  });
+
+  it("Retry after a dropped session ends it and asks again, not resending the login", async () => {
+    const connecting = useTerminalsStore.getState().connect(asking);
+    await vi.waitFor(() => expect(prompt()).toBeDefined());
+    await useAuthPromptStore.getState().answer(pane()!.sessionId, ["root", "old"]);
+    await connecting;
+    // The server dropped the shell, and refused the login on reconnect.
+    useTerminalsStore.setState((state) => ({
+      tabs: state.tabs.map((t) => ({
+        ...t,
+        panes: t.panes.map((p) => ({ ...p, reconnect: { phase: "stopped" } as never })),
+      })),
+    }));
+
+    const retry = useTerminalsStore.getState().connect(asking, { replaceSessionId: "session-1" });
+    await vi.waitFor(() => expect(prompt()).toBeDefined());
+    expect(calls("ssh_disconnect").map(([, args]) => args)).toEqual([{ sessionId: "session-1" }]);
+    expect(calls("ssh_reconnect")).toHaveLength(0);
+    invokeMock.mockImplementation(async (command: string) =>
+      command === "ssh_connect" ? "session-2" : undefined,
+    );
+    await useAuthPromptStore.getState().answer(pane()!.sessionId, ["root", "new"]);
+    await retry;
+    expect((calls("ssh_connect")[1][1] as { login: unknown }).login).toEqual({ username: "root", password: "new" });
+    expect(pane()).toMatchObject({ sessionId: "session-2" });
+    expect(pane()?.reconnect).toBeUndefined();
+  });
+
+  it("a connection with a credential asks nothing", async () => {
+    await connectLive();
+    expect((calls("ssh_connect")[0][1] as { login: unknown }).login).toBeNull();
   });
 });

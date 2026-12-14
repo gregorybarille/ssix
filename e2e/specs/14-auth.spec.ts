@@ -554,6 +554,22 @@ describe("Keyboard-interactive login", () => {
     expect(await (await browser.$(sel.reconnectStatusPhase("stopped"))).isExisting()).toBe(true);
   });
 
+  it("a connection saved without a credential asks for the login in its pane", async () => {
+    await createDirectConnection({
+      name: "conn-14-ask",
+      host: TARGETS.a.host,
+      port: TARGETS.a.sshPort,
+      askLogin: true,
+    });
+    await connectToConnection("conn-14-ask");
+    await waitForAuthPrompt();
+    await fill(sel.authPromptInput(0), TARGETS.a.user);
+    await fill(sel.authPromptInput(1), TARGETS.a.password);
+    await click(sel.authPromptSubmit);
+    await runInShell("server-a:~$", "echo ask-$((6*7))", "ask-42");
+    await closeAllTabs();
+  });
+
   it("neither logs nor stores an answer", async () => {
     const entries = await fetchBackendLogs();
     if (!entries) throw new Error("The backend logs are unavailable");

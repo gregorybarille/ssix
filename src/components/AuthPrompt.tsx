@@ -52,6 +52,9 @@ export function AuthPrompt({
   const [error, submit, isPending] = useActionState(async () => {
     const inputs = fields.current.slice(0, request.prompts.length);
     const answers = inputs.map((input) => input?.value ?? "");
+    // Said before the fields are emptied, so nothing typed is lost to it.
+    const blank = request.prompts.find((field, i) => field.required && !answers[i]?.trim());
+    if (blank) return `Type a ${blank.text.toLowerCase()}`;
     for (const input of inputs) {
       if (input) input.value = "";
     }
@@ -98,7 +101,7 @@ export function AuthPrompt({
         <KeyRound aria-hidden="true" className="h-10 w-10 shrink-0 text-muted-foreground" />
         <div role="status" aria-live="polite" aria-atomic="true" className="w-full text-center">
           <p className="text-sm font-semibold text-foreground break-all">
-            {request.username}@{request.host}
+            {request.username ? `${request.username}@${request.host}` : request.host}
           </p>
           {reconnecting && (
             <p className="text-xs text-foreground mt-1" data-testid="auth-prompt-reconnecting">
