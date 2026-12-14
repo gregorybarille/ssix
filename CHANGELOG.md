@@ -18,6 +18,10 @@ every commit since the release before it.
   "Settings saved" now show beside the title and stay until the next edit,
   instead of a message at the bottom of the panel that went away after two
   seconds.
+- **Space adds a tag**, as Enter and comma do, in every tag field (connections
+  and snippets), so `web prod eu` typed in one go gives three tags. Pasted text
+  is split on spaces and commas the same way. Tags saved earlier with a space in
+  them are kept as they are.
 
 ## [2.1.0] - 2026-12-13
 

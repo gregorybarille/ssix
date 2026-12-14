@@ -221,6 +221,7 @@ See [Port Forwards](forwards.md) for details.
 
 - search filters the loaded list in the frontend (`src/lib/search.ts`); no backend call per keystroke
 - query terms are AND-matched, case-insensitive
+- in every tag field (connections, snippets), Enter, comma or Space adds the tag being typed, and pasted text is split on spaces and commas; Backspace in an empty field removes the last one. A tag saved earlier with a space in it is kept as it is
 - matches run across connection name, host, jump host / SSH server, target / remote host, tags and folder path; the same matcher powers the Connect Picker
 - color accents appear on connection cards and terminal tabs
 
