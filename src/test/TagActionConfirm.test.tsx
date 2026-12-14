@@ -66,6 +66,10 @@ describe("TagActionConfirm", () => {
     const dialog = screen.getByRole("dialog");
     expect(dialog).toHaveTextContent(/Files session of host-a\?/);
     expect(dialog).not.toHaveTextContent(/several hosts at once/);
+    expect(dialog).toHaveTextContent(/Disconnect host-a\?/);
+    expect(dialog).toHaveTextContent(/Its terminals in other windows/);
+    // One connection: nothing to untick.
+    expect(within(screen.getByTestId("tag-action-hosts")).queryByRole("checkbox")).toBeNull();
     expect(within(screen.getByTestId("tag-action-hosts")).getByTestId("tag-action-host-open")).toHaveTextContent(
       "2 terminals",
     );

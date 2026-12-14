@@ -98,6 +98,6 @@ describe("a row", () => {
     const kind = within(row).getByTestId("connection-kind");
     expect(kind).toHaveTextContent(/jump/i);
     expect(kind.className).not.toMatch(/border/);
-    expect(row.lastElementChild?.querySelector("svg.lucide-chevron-right")).toBeNull();
+    expect(row.querySelector("svg.lucide-chevron-right")).toBeNull();
   });
 });

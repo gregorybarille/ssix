@@ -8,6 +8,10 @@ every commit since the release before it.
 
 ### Added
 
+- **Disconnect one connection from its row.** While a connection has a
+  terminal, a port forward or the Files view open, its row menu has
+  **Disconnect…**; with a terminal open, a green dot follows its name and the
+  menu has **Go to its terminal**.
 - **Disconnect several hosts at once.** A tag's menu and the bar of selected
   connections have **Disconnect…**, the counterpart of Connect…: it closes the
   hosts' terminals in every window, their port forwards and the Files view's
@@ -59,11 +63,8 @@ every commit since the release before it.
 
 - **Connection rows.** The row menu starts with what to do on the host and
   ends with Edit…, Clone…, Move to folder… and, apart, Delete…; items that
-  ask more before acting end in "…". While a connection has something open,
-  its menu has **Disconnect…**, and **Go to its terminal** while a terminal
-  is open, which a green dot after its name also shows. A connection's kind
-  is no longer drawn like a tag, and the arrow at the end of each row is
-  gone.
+  ask more before acting end in "…". A connection's kind is no longer drawn
+  like a tag, and the arrow at the end of each row is gone.
 - **A new broadcast group opens side by side.** Open as a broadcast group (a
   tag's menu), New broadcast group… and New group from saved connections… now
   open the hosts tiled in one tab, instead of a tab each, so every host you type

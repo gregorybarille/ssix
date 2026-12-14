@@ -65,6 +65,7 @@ export const sel = {
   connectionRowGoToTerminal: '[data-testid^="go-to-terminal-"]',
   connectionRowDisconnect: '[data-testid^="disconnect-connection-"]',
   connectionRowOpenMark: '[data-testid^="connection-open-"]',
+  connectionRowKind: '[data-testid="connection-kind"]',
   connectionSearchInput: '[data-testid="connection-search-input"]',
   connectionsNoMatch: '[data-testid="connections-no-match"]',
   connectionSearchClear: '[data-testid="connection-search-clear"]',

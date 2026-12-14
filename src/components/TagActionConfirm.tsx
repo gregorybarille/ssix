@@ -21,6 +21,8 @@ interface KindText {
   note?: string;
   /** In place of `note` for connections picked in the list, which share no tag. */
   selectionNote?: string;
+  /** In place of `note` for the one connection of a row's menu. */
+  rowNote?: string;
 }
 
 const TEXT: Record<TagActionKind, KindText> = {
@@ -40,6 +42,7 @@ const TEXT: Record<TagActionKind, KindText> = {
     verb: "Close the terminals, port forwards and Files session",
     confirmLabel: "Disconnect",
     note: "Their terminals in other windows close too. Transfers and files open for editing are left alone.",
+    rowNote: "Its terminals in other windows close too. Transfers and files open for editing are left alone.",
   },
   delete: {
     title: "Delete these connections?",
@@ -137,7 +140,7 @@ export function TagActionConfirm() {
     <ConfirmDialog
       open={!!payload}
       onOpenChange={(open) => !open && setPayload(null)}
-      title={text.title}
+      title={payload?.row ? `Disconnect ${payload.label}?` : text.title}
       variant={kind === "delete" ? "destructive" : "default"}
       description={
         payload ? (
@@ -171,11 +174,14 @@ export function TagActionConfirm() {
                 {tooMany}
               </span>
             )}
-            {(payload.selection ? (text.selectionNote ?? text.note) : text.note) && (
-              <span className="block mt-1">
-                {payload.selection ? (text.selectionNote ?? text.note) : text.note}
-              </span>
-            )}
+            {(() => {
+              const note = payload.row
+                ? (text.rowNote ?? text.note)
+                : payload.selection
+                  ? (text.selectionNote ?? text.note)
+                  : text.note;
+              return note && <span className="block mt-1">{note}</span>;
+            })()}
           </>
         ) : null
       }
@@ -198,11 +204,14 @@ export function TagActionConfirm() {
               const open = kind === "disconnect" ? (describeOpen(openHere(conn.id)) ?? "nothing open in this window") : null;
               return (
                 <li key={conn.id} className="flex items-center gap-2" data-name={conn.name}>
-                  <Checkbox
-                    id={id}
-                    checked={ticked.has(conn.id)}
-                    onCheckedChange={(on) => toggle(conn.id, on === true)}
-                  />
+                  {/* One connection, from its row: nothing to leave out. */}
+                  {!payload.row && (
+                    <Checkbox
+                      id={id}
+                      checked={ticked.has(conn.id)}
+                      onCheckedChange={(on) => toggle(conn.id, on === true)}
+                    />
+                  )}
                   <label htmlFor={id} className="min-w-0 flex-1 truncate text-sm">
                     {conn.name}
                     <span className="ml-2 text-xs text-muted-foreground">

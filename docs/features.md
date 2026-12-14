@@ -121,7 +121,7 @@ An inline credential that is not saved under a name belongs to its connection: d
 Spaces around a credential's name and username are removed when it is saved.
 Spaces around a connection's name and hosts are removed the same way.
 
-**Clone** opens the connection form prefilled from a connection, and
+**Clone…** opens the connection form prefilled from a connection, and
 everything in it (kind, jump host or SSH server, tags, colour, options) is saved as the
 new connection. The original's private inline credential is copied, so
 the clone and the original never share one; inline auth entered in the

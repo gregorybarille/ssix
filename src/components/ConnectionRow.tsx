@@ -28,6 +28,7 @@ import { useGitSyncStore } from "@/store/useGitSyncStore";
 import { useDialogsStore } from "@/store/useDialogsStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { describeOpen, openHere } from "@/lib/disconnect";
+import { focusSession } from "@/lib/terminalRegistry";
 import type { Connection, Credential } from "@/types";
 import { Badge } from "./ui/badge";
 import { OpenForwardBadge } from "./OpenForwardBadge";
@@ -249,7 +250,16 @@ function rowMenuItems(
     items.push({
       label: "Go to its terminal",
       icon: <ArrowRight className="h-3.5 w-3.5" />,
-      onClick: () => useTerminalsStore.getState().selectTabByIndex(tabOf(conn.id)),
+      onClick: () => {
+        // Read again: it may have closed while the menu was open.
+        const { tabs, selectTabByIndex } = useTerminalsStore.getState();
+        const at = tabOf(conn.id);
+        if (at < 0) return;
+        selectTabByIndex(at);
+        // Its pane, in a tab split between hosts.
+        const pane = tabs[at].panes.find((p) => p.connection?.id === conn.id && !p.error && !p.ended);
+        if (pane) requestAnimationFrame(() => focusSession(pane.sessionId));
+      },
       testId: `go-to-terminal-${conn.id}`,
     });
   }

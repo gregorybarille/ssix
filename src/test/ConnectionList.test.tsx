@@ -399,12 +399,12 @@ describe("ConnectionList", () => {
     const menu = openRowMenu("prod-server");
     // No Connect: the row and its play button do that.
     expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
-      "Edit",
-      "Clone",
-      "Transfer files",
       "Browse files",
+      "Transfer files…",
       "Copy SSH command",
-      "Delete",
+      "Edit…",
+      "Clone…",
+      "Delete…",
     ]);
     expect(onConnect).not.toHaveBeenCalled();
 
