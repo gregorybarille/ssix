@@ -42,6 +42,7 @@ import { ContextMenu, isContextMenuKey, useContextMenu, type ContextMenuItem } f
 import { FolderPicker } from "./FolderPicker";
 import { Button } from "./ui/button";
 import { DragChip } from "./ui/drag-chip";
+import { NoConnectionsYet } from "./NoConnectionsYet";
 import { EmptyState } from "./ui/EmptyState";
 import { ErrorBanner } from "./ui/error-banner";
 import { SingleFieldDialog } from "./ui/single-field-dialog";
@@ -479,11 +480,7 @@ export const FolderTree = React.memo(function FolderTree({
 
   if (shells.length === 0) {
     return (
-      <EmptyState
-        icon={Server}
-        title="No connections yet"
-        hint="Create your first SSH connection"
-      />
+      <NoConnectionsYet icon={Server} hint="Create your first SSH connection, or import those you already have" />
     );
   }
 

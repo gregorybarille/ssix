@@ -8,6 +8,9 @@ every commit since the release before it.
 
 ### Added
 
+- **Empty lists show how to fill them.** With no connections, the list offers
+  **+ Connection** and **Import from SSH config**; empty Credentials, Snippets
+  and Scripts offer their **+** button.
 - **Disconnect several hosts at once.** A tag's menu and the bar of selected
   connections have **Disconnect…**, the counterpart of Connect…: it closes the
   hosts' terminals in every window, their port forwards and the Files view's

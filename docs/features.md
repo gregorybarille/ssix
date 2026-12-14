@@ -838,6 +838,15 @@ snippet… are left out of a port forward's menu, since a forward has no
 shell. See [Scripts](#scripts) and [Snippets](snippets.md) for the last
 three.
 
+### Empty lists
+
+An empty list says what goes in it and offers the way to fill it, under its
+words: Connections (in every layout) has **+ Connection** and **Import from
+SSH config**, which opens the same panel as the header's Import menu;
+Credentials has **+ Credential**, Snippets **+ Snippet** and Scripts
+**+ Script**. The words are a polite live region; the buttons sit outside it
+(`EmptyState` in `src/components/ui/EmptyState.tsx`).
+
 ### List Keyboard Navigation
 
 The connection list and the credential list both implement a roving

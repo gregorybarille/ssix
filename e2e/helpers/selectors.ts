@@ -580,6 +580,11 @@ export const sel = {
   // roadmap:snippets
   navSnippets: '[data-testid="nav-snippets"]',
   addSnippetButton: '[data-testid="add-snippet-button"]',
+  emptyAddSnippet: '[data-testid="empty-add-snippet"]',
+  emptyAddConnection: '[data-testid="empty-add-connection"]',
+  emptyImportSshConfig: '[data-testid="empty-import-ssh-config"]',
+  emptyAddCredential: '[data-testid="empty-add-credential"]',
+  emptyAddScript: '[data-testid="empty-add-script"]',
   snippetForm: '[data-testid="snippet-form"]',
   snippetFormName: '[data-testid="snippet-form-name"]',
   snippetFormCommand: '[data-testid="snippet-form-command"]',

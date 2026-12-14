@@ -107,6 +107,13 @@ describe("SnippetsView", () => {
     expect(screen.queryByTestId("snippets-load-error")).not.toBeInTheDocument();
   });
 
+  it("offers + Snippet in the empty list, which opens an empty form", async () => {
+    await renderView([]);
+    fireEvent.click(screen.getByTestId("empty-add-snippet"));
+    expect(await screen.findByTestId("snippet-form")).toBeInTheDocument();
+    expect(screen.getByTestId("snippet-form-name")).toHaveValue("");
+  });
+
   it("opens the palette from the Paste button", async () => {
     await renderView([disk]);
     fireEvent.click(screen.getByTestId("snippet-palette-button"));

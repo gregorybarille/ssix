@@ -1,3 +1,4 @@
+import { create } from "zustand";
 import React from "react";
 import { ArrowDownUp, Clipboard, FileInput, FileOutput, FolderOpen, Import, Save } from "lucide-react";
 import { Button, HEADER_BUTTON_WHEN_ROOM } from "./ui/button";
@@ -519,11 +520,21 @@ export function ImportConnectionsDialog({
 }
 
 /**
+ * Which import or export panel is open. A store, so an empty list can open
+ * "From an SSH config file…" too; the panels stay mounted by the menu.
+ */
+export const useTransferPanelStore = create<{
+  open: "config" | "json" | "export" | null;
+  setOpen: (open: "config" | "json" | "export" | null) => void;
+}>((set) => ({ open: null, setOpen: (open) => set({ open }) }));
+
+/**
  * The Connections header's import and export menu: from an SSH config, from an
  * SSIX export, and export. Each opens its panel.
  */
 export function ImportExportMenu() {
-  const [open, setOpen] = React.useState<"config" | "json" | "export" | null>(null);
+  const open = useTransferPanelStore((state) => state.open);
+  const setOpen = useTransferPanelStore((state) => state.setOpen);
   const close = (next: boolean) => !next && setOpen(null);
   return (
     <>
