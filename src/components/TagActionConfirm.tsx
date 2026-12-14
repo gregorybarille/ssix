@@ -50,6 +50,21 @@ const TEXT: Record<TagActionKind, KindText> = {
   },
 };
 
+/** The button names what it acts on: "Delete 3 connections", not "Delete". */
+function confirmLabelFor(kind: TagActionKind, count: number): string {
+  const hosts = `${count} host${count === 1 ? "" : "s"}`;
+  switch (kind) {
+    case "connect":
+      return `Connect to ${hosts}`;
+    case "disconnect":
+      return `Disconnect ${hosts}`;
+    case "delete":
+      return `Delete ${count} connection${count === 1 ? "" : "s"}`;
+    default:
+      return TEXT[kind].confirmLabel;
+  }
+}
+
 /** The actions that open sessions or transfers: port forwards take no part in them. */
 function actsOn(kind: TagActionKind, conn: Connection): boolean {
   return kind === "delete" || kind === "disconnect" || isBulkActionable(conn);
@@ -138,7 +153,8 @@ export function TagActionConfirm() {
       open={!!payload}
       onOpenChange={(open) => !open && setPayload(null)}
       title={text.title}
-      variant={kind === "delete" ? "destructive" : "default"}
+      // Both end something for good: the connections, or the sessions on them.
+      variant={kind === "delete" || kind === "disconnect" ? "destructive" : "default"}
       description={
         payload ? (
           <>
@@ -171,7 +187,7 @@ export function TagActionConfirm() {
           </>
         ) : null
       }
-      confirmLabel={text.confirmLabel}
+      confirmLabel={confirmLabelFor(kind, picked.length)}
       confirmDisabled={picked.length === 0 || !!tooMany}
       testId="confirm-tag-action"
       onConfirm={run}

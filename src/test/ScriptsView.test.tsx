@@ -296,7 +296,7 @@ describe("ScriptsView", () => {
     pending.a(ok("done\n"));
     fireEvent.click(screen.getByTestId("script-cancel"));
     await waitFor(() => expect(mockInvoke).toHaveBeenCalledWith("cancel_script_run", { run: 3 }));
-    expect(screen.getByTestId("script-cancel")).toHaveTextContent("Cancelling...");
+    expect(screen.getByTestId("script-cancel")).toHaveTextContent("Cancelling…");
     pending.b({ ...ok("partial\n"), exit_code: null, exit_signal: "TERM", cancelled: true, end: "cancelled" });
 
     await waitFor(() => expect(screen.queryByTestId("script-cancel")).not.toBeInTheDocument());
@@ -323,7 +323,7 @@ describe("ScriptsView", () => {
     fireEvent.click(screen.getAllByTestId("script-row-select")[1]);
     expect(screen.getByRole("heading", { name: "disk" })).toBeInTheDocument();
     expect(screen.queryByTestId("script-cancel")).not.toBeInTheDocument();
-    expect(screen.getByTestId("script-run")).not.toHaveTextContent("Running...");
+    expect(screen.getByTestId("script-run")).not.toHaveTextContent("Running…");
     expect(screen.getByTestId("script-run")).toBeDisabled();
     expect(screen.getByText("Another script is running.")).toBeInTheDocument();
   });

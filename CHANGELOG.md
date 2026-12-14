@@ -57,6 +57,12 @@ every commit since the release before it.
 
 ### Changed
 
+- **Clearer buttons.** Confirmation buttons say what they act on ("Delete 3
+  connections", "Disconnect 2 hosts", "Delete backup", "Close tab"), a form
+  saving what exists says **Save** (was Update), busy labels all end in "…",
+  and the app spells color and license the American way throughout.
+  Disconnecting a group, and restoring a backup, now ask with a red button
+  like the other actions that end something.
 - **A new broadcast group opens side by side.** Open as a broadcast group (a
   tag's menu), New broadcast group… and New group from saved connections… now
   open the hosts tiled in one tab, instead of a tab each, so every host you type

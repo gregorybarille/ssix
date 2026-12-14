@@ -66,6 +66,9 @@ describe("TagActionConfirm", () => {
     expect(screen.getByRole("dialog")).toHaveTextContent(/other windows close too/);
     expect(screen.getByRole("dialog")).not.toHaveTextContent(/Port forwards take no part/);
     fireEvent.click(screen.getByLabelText(/host-b/));
+    // The button names what it ends.
+    expect(screen.getByTestId("confirm-tag-action-confirm")).toHaveTextContent("Disconnect 2 hosts");
+    expect(screen.getByTestId("confirm-tag-action-confirm")).toHaveClass("bg-destructive");
     fireEvent.click(screen.getByTestId("confirm-tag-action-confirm"));
     await waitFor(() => expect(disconnectConnections).toHaveBeenCalledTimes(1));
     expect(vi.mocked(disconnectConnections).mock.calls[0][0]).toEqual(["a", "t"]);
@@ -90,6 +93,7 @@ describe("TagActionConfirm", () => {
     open("connect", [shell("a"), shell("b")]);
     fireEvent.click(screen.getByLabelText(/host-b/));
     expect(screen.getByRole("dialog")).toHaveTextContent(/for 1 connection tagged prod/);
+    expect(screen.getByTestId("confirm-tag-action-confirm")).toHaveTextContent("Connect to 1 host");
     fireEvent.click(screen.getByTestId("confirm-tag-action-confirm"));
     await waitFor(() => expect(connectMany).toHaveBeenCalledTimes(1));
     expect(vi.mocked(connectMany).mock.calls[0][0].map((c) => c.id)).toEqual(["a"]);

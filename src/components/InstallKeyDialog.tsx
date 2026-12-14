@@ -451,7 +451,7 @@ export function InstallKeyDialog({
               data-testid="install-key-submit"
             >
               {isSubmitting
-                ? "Installing..."
+                ? "Installing…"
                 : effectiveSuccess
                   ? "Installed"
                   : "Install"}

@@ -138,7 +138,7 @@ another form opened from the list (New, Clone, Edit on another connection).
 
 The credentials list only holds redacted credentials. Opening **Edit**
 fetches that one credential's saved secrets (`get_credential_secrets`)
-and prefills them; the secret fields and the **Update** button are
+and prefills them; the secret fields and the **Save** button are
 disabled with a "Loading saved secrets…" status until the fetch
 settles. Saving sends the secret fields back only when the user changed
 one of them; otherwise the update carries `keep_secrets` and the backend
@@ -446,7 +446,7 @@ the master password they were saved under (see [secrets.md](secrets.md#backups))
   and known hosts added or removed. "Restore…" goes on to the confirmation;
   it stays available when the comparison itself fails, as with a damaged
   `data.json` the restore would replace.
-- **Restore** (after that confirmation) checks the whole archive before it
+- **Restore backup** (the confirmation, red as it replaces everything) checks the whole archive before it
   touches anything: only the expected files, each matching the size and
   SHA-256 in its `manifest.json`, contents SSIX can load, and a format no
   newer than this build. It then backs up the current files as a "before
@@ -730,7 +730,7 @@ context as they re-focus the action.
 The Connection and Credential editors open in the side panel next to
 their lists. Both use a sticky footer layout: the form body scrolls
 inside the panel while the
-**Cancel** / **Test** / **Create** (or **Update**) action row stays pinned to the bottom and never
+**Cancel** / **Test** / **Create** (or **Save**) action row stays pinned to the bottom and never
 disappears, regardless of viewport height or expanded panels (Advanced
 options, inline credentials, etc.).
 
@@ -956,7 +956,7 @@ does nothing more: no form opens and no tab changes behind the form.
 
 A successful save closes the form directly (`onOpenChange(false)`),
 not through the guard, so users never see the discard prompt after
-clicking Create/Update, and the next form opened still asks.
+clicking Create or Save, and the next form opened still asks.
 
 The dirty check uses a stable `JSON.stringify` of every tracked field
 (including inline auth secrets in `ConnectionForm`), so typing a
