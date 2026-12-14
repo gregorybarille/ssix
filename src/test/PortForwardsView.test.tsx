@@ -548,7 +548,8 @@ describe("PortForwardsView", () => {
     render(<PortForwardsView {...defaultProps} onEdit={onEdit} onClone={onClone} />);
     await chooseFromItemMenu(screen.getByTestId("forward-more-pf-1"), "forward-edit-pf-1");
     expect(onEdit).toHaveBeenCalledWith(portForwardConn);
-    fireEvent.contextMenu(screen.getByTestId("forward-row-pf-1"));
+    // The menu is the row header's: a right-click on its toggle opens it.
+    fireEvent.contextMenu(screen.getByTestId("forward-expand-pf-1"));
     expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Edit…", "Clone…", "Delete…"]);
     fireEvent.click(screen.getByTestId("forward-clone-pf-1"));
     await act(() => Promise.resolve());
