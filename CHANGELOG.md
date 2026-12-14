@@ -6,6 +6,19 @@ every commit since the release before it.
 
 ## [Unreleased]
 
+### Added
+
+- **Settings: Revert changes.** A button beside the title puts back every
+  setting you changed since Settings opened, and leaves alone what changed
+  elsewhere meanwhile.
+
+### Changed
+
+- **Settings: you can see that a change is saved.** "Saving…" and then
+  "Settings saved" now show beside the title and stay until the next edit,
+  instead of a message at the bottom of the panel that went away after two
+  seconds.
+
 ## [2.1.0] - 2026-12-13
 
 ### Added
