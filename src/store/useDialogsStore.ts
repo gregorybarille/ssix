@@ -179,7 +179,7 @@ interface DialogsState {
   closePaneAnswered: () => void;
   setConfirmTagAction: (
     payload:
-      | { kind: TagActionKind; label: string; connections: Connection[]; selection?: boolean }
+      | { kind: TagActionKind; label: string; connections: Connection[]; selection?: boolean; row?: boolean }
       | null,
   ) => void;
 }
