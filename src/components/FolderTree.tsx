@@ -226,15 +226,16 @@ export const FolderTree = React.memo(function FolderTree({
   );
   const searching = tokenize(query).length > 0;
   const foldedPaths = foldedInSearch.query === query ? foldedInSearch.paths : null;
+  const shownShells = React.useMemo(() => filterConnections(shells, query), [shells, query]);
   const rows = React.useMemo(
     () =>
-      flattenFolderTree(buildFolderTree(filterConnections(shells, query)), {
+      flattenFolderTree(buildFolderTree(shownShells), {
         isOpen: (path) => (searching ? !foldedPaths?.has(path) : !collapsed.has(path)),
         // An empty section is still a place to drop on; a search hides it
         // like every other folder with no match.
         keepEmptySection: !searching && shells.length > 0,
       }),
-    [shells, query, searching, foldedPaths, collapsed],
+    [shells, shownShells, searching, foldedPaths, collapsed],
   );
   const knownFolders = React.useMemo(() => knownFolderPaths(connections), [connections]);
 
@@ -338,7 +339,11 @@ export const FolderTree = React.memo(function FolderTree({
     credentials,
     actions,
   );
-  const connectRow = useLatestCallback((connection: Connection) => onConnect?.(connection));
+  // Enter or Space: connects, or in Select mode picks, as a click does.
+  const connectRow = useLatestCallback((connection: Connection) => {
+    if (useConnectionSelectionStore.getState().selecting) useConnectionSelectionStore.getState().toggle(connection.id);
+    else onConnect?.(connection);
+  });
   // Rows picked for an action on several, as in the list: Ctrl/Cmd-click, Shift-click
   // over the rows in the order shown, or a plain click in Select mode.
   const selected = useConnectionSelectionStore((s) => s.selected);
@@ -366,15 +371,16 @@ export const FolderTree = React.memo(function FolderTree({
   const folderMenuItems = (row: FolderTreeFolderRow): ContextMenuItem[] => {
     const items: ContextMenuItem[] = [];
     // What a tag's menu does for its hosts, for the folder's, subfolders included.
-    // As the tree, without the port forwards it leaves out.
-    const inFolder = connectionsInFolder(connections, row.path).filter((c) => !isForwardConnection(c));
+    // What the tree shows of it: no port forwards, and only what the search leaves.
+    const inFolder = connectionsInFolder(shownShells, row.path);
     if (inFolder.length > 0) {
       items.push(
         ...groupMenuItems(
           inFolder,
           (action) =>
             runGroupAction(action, {
-              label: row.path === NO_FOLDER ? "No folder" : row.path,
+              // "in no folder" for the section of connections with none.
+              label: row.path === NO_FOLDER ? "" : row.path,
               connections: inFolder,
               folder: true,
             }),

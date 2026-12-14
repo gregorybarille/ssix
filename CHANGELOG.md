@@ -64,8 +64,8 @@ every commit since the release before it.
 
 - **One list of actions on several connections.** A tag's menu, a folder's
   menu and the bar of selected connections offer the same actions, in the same
-  order and words; the bar gains a **⋯** with broadcast, transfer, command,
-  script and Copy SSH commands.
+  order; the bar gains **More…** with broadcast, transfer, command, script and
+  Copy SSH commands.
 - **A new broadcast group opens side by side.** Open as a broadcast group (a
   tag's menu), New broadcast group… and New group from saved connections… now
   open the hosts tiled in one tab, instead of a tab each, so every host you type

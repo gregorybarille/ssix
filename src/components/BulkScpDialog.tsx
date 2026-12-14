@@ -180,7 +180,7 @@ export function BulkScpDialog({
           </DialogTitle>
           <DialogDescription>
             {mode === "upload"
-              ? "Upload the same local file or directory to every host in this tag group."
+              ? "Upload the same local file or directory to every host listed."
               : "Download a remote path from every host. Each file is saved with a per-host suffix so they don't collide."}
           </DialogDescription>
         </DialogHeader>

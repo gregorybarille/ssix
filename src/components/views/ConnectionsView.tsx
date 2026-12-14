@@ -177,13 +177,12 @@ export function ConnectionsView({
       )}
       {/* Every layout picks: rows in the list, tiles and the tree; whole tags in Tags. */}
       <SelectionBar
+        tags={layout === "tags"}
         onAction={(action) => {
           const picked = useConnectionSelectionStore.getState().selected;
-          runGroupAction(action, {
-            label: "",
-            connections: connections.filter((c) => picked.has(c.id)),
-            selection: true,
-          });
+          const chosen = connections.filter((c) => picked.has(c.id));
+          // A name for what has none: the transfer panel's title shows it.
+          runGroupAction(action, { label: `${chosen.length} selected`, connections: chosen, selection: true });
         }}
       />
       <div className="px-6 py-3 border-b border-border">

@@ -275,6 +275,14 @@ describe("acting on several", () => {
     });
     expect(useDialogsStore.getState().confirmTagAction?.connections).toHaveLength(3);
   });
+
+  it("acts in a folder's menu only on what the search leaves on screen", async () => {
+    show(CONNECTIONS, "west");
+    fireEvent.contextMenu(folderRow("prod")!);
+    fireEvent.click(within(screen.getByRole("menu")).getByTestId("folder-menu-connect"));
+    await act(() => Promise.resolve());
+    expect(useDialogsStore.getState().confirmTagAction?.connections.map((c) => c.name)).toEqual(["west"]);
+  });
 });
 
 describe("keyboard", () => {

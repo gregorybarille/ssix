@@ -105,6 +105,11 @@ export function TagGroupGrid({
     itemCount: groups.length,
     onActivate: (index) => {
       const group = groups[index];
+      // In Select mode, Enter or Space picks the tag's connections, as a click does.
+      if (group && useConnectionSelectionStore.getState().selecting) {
+        useConnectionSelectionStore.getState().toggleMany(group.connections.map((c) => c.id));
+        return;
+      }
       // As the disabled Connect-all button: forwards alone have nothing to open.
       if (group?.connections.some(isBulkActionable)) onConnectAll(group);
     },

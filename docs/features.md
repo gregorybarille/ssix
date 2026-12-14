@@ -300,9 +300,9 @@ plain click picks it (a tile, its tag's connections) rather than connecting.
 **Done** on the bar, Escape with nothing picked, or leaving Connections ends it.
 
 A bar above the list says how many are picked and offers the actions every
-group of connections has, the same list, in the same order and with the same
-words as a tag's and a folder's menu (`GROUP_ACTIONS` in
-`src/lib/groupActions.tsx`):
+group of connections has, from the one list a tag's and a folder's menu use too
+(`GROUP_ACTIONS` in `src/lib/groupActions.tsx`): the four most used as buttons,
+the rest under **More…**. Enter or Space on a row in Select mode picks it too.
 
 - **Connect…**, **Disconnect…** and **Delete…**: the same confirmation as a
   tag's, with the connections listed and ticked. Disconnect closes everything
@@ -314,7 +314,7 @@ words as a tag's and a folder's menu (`GROUP_ACTIONS` in
   folder. An empty text clears that field. Every connection is checked as its
   form would check it; if one is refused nothing is saved, and the message names
   it.
-- **⋯**: the rest of that list: Open as a broadcast group…, Transfer files…,
+- **More…**: the rest of that list: Open as a broadcast group…, Transfer files…,
   Run a command…, Run a script… and Copy SSH commands, as in
   [the tag's menu](#the-tags-menu).
 - **Clear**, or Escape in the list, lets go of the rows, as does a new search or

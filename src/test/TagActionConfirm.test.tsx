@@ -68,6 +68,16 @@ describe("TagActionConfirm", () => {
     expect(dialog).not.toHaveTextContent(/other tags/);
   });
 
+  it("says \"in no folder\" for the section of connections with none", () => {
+    render(<TagActionConfirm />);
+    act(() =>
+      useDialogsStore
+        .getState()
+        .setConfirmTagAction({ kind: "connect", label: "", connections: [shell("a")], folder: true }),
+    );
+    expect(screen.getByRole("dialog")).toHaveTextContent(/for 1 connection in no folder\?/);
+  });
+
   it("disconnects every host ticked, port forwards included, saying what each has open here", async () => {
     render(<TagActionConfirm />);
     open("disconnect", [shell("a"), shell("b"), tunnel]);

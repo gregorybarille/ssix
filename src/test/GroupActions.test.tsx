@@ -102,7 +102,20 @@ describe("Select mode", () => {
     expect(screen.queryByTestId("connection-selection-bar")).toBeNull();
   });
 
-  it("offers the rest of the actions under the bar's ⋯", async () => {
+  it("picks with Enter in Select mode, rather than connecting", () => {
+    const onConnect = vi.fn();
+    render(
+      <ConnectionList connections={conns} credentials={[]} onEdit={vi.fn()} onDelete={vi.fn()} onClone={vi.fn()} onConnect={onConnect} />,
+    );
+    act(() => useConnectionSelectionStore.getState().setSelecting(true));
+    const row = screen.getByTestId("connection-row-b");
+    row.focus();
+    fireEvent.keyDown(row, { key: "Enter" });
+    expect(onConnect).not.toHaveBeenCalled();
+    expect([...useConnectionSelectionStore.getState().selected]).toEqual(["b"]);
+  });
+
+  it("offers the rest of the actions under the bar's More…", async () => {
     const onAction = vi.fn();
     render(<SelectionBar onAction={onAction} />);
     act(() => useConnectionSelectionStore.getState().set(["a", "b"]));

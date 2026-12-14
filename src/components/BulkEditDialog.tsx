@@ -26,7 +26,6 @@ import { useConnectionSelectionStore } from "@/store/useConnectionSelectionStore
 import { useBulkEditStore } from "@/store/useBulkEditStore";
 import { groupActionLabel, groupMenuItems, type GroupAction } from "@/lib/groupActions";
 import { ContextMenu, useContextMenu } from "./ContextMenu";
-import { Ellipsis } from "lucide-react";
 import type { ConnectionsPatch } from "@/types";
 
 // Where it was first: the dialog and its callers share it.
@@ -258,7 +257,14 @@ const MORE_SELECTION_ACTIONS: readonly GroupAction[] = ["broadcast", "scp", "com
  * actions as a tag's or a folder's menu (`GROUP_ACTIONS`): the usual four as
  * buttons, the rest under ⋯.
  */
-export function SelectionBar({ onAction }: { onAction: (action: GroupAction) => void }) {
+export function SelectionBar({
+  onAction,
+  tags = false,
+}: {
+  onAction: (action: GroupAction) => void;
+  /** The Tag groups layout, where a click picks a tag's connections. */
+  tags?: boolean;
+}) {
   const selected = useConnectionSelectionStore((s) => s.selected);
   const clear = useConnectionSelectionStore((s) => s.clear);
   const selecting = useConnectionSelectionStore((s) => s.selecting);
@@ -282,7 +288,11 @@ export function SelectionBar({ onAction }: { onAction: (action: GroupAction) => 
       data-testid="connection-selection-bar"
     >
       <span className="mr-auto text-sm" aria-live="polite">
-        {none ? "Click connections to select them" : `${picked.length} selected`}
+        {none
+          ? tags
+            ? "Click tags to select their connections"
+            : "Click connections to select them"
+          : `${picked.length} selected`}
       </span>
       {button("connect", "selection-connect")}
       {button("disconnect", "selection-disconnect")}
@@ -293,12 +303,11 @@ export function SelectionBar({ onAction }: { onAction: (action: GroupAction) => 
         variant="outline"
         disabled={none}
         onClick={(e) => more.openAt(e.currentTarget)}
-        aria-label="More actions for the selected connections"
-        title="More actions"
         aria-haspopup="menu"
+        aria-expanded={!!more.state}
         data-testid="selection-more"
       >
-        <Ellipsis className="h-4 w-4" aria-hidden="true" />
+        More…
       </Button>
       {!none && (
         <Button size="sm" variant="ghost" onClick={clear} data-testid="selection-clear">

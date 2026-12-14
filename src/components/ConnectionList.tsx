@@ -38,7 +38,11 @@ export const ConnectionList = memo(function ConnectionList({
   // Roving tabindex + activation for the list / grid. Click, Enter and
   // Space on a row connect. Action buttons inside the row stop propagation
   // and keep their own behaviour.
-  const activateRow = useLatestCallback((conn: Connection) => onConnect?.(conn));
+  // Enter or Space: connects, or in Select mode picks, as a click does.
+  const activateRow = useLatestCallback((conn: Connection) => {
+    if (useConnectionSelectionStore.getState().selecting) useConnectionSelectionStore.getState().toggle(conn.id);
+    else onConnect?.(conn);
+  });
   const roving = useRovingFocus({
     itemCount: connections.length,
     onActivate: (index) => {

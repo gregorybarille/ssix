@@ -149,7 +149,13 @@ export function TagActionConfirm() {
               {!payload.selection && (
                 <>
                   {" "}
-                  {payload.folder ? "in folder" : "tagged"} <strong>{payload.label}</strong>
+                  {payload.folder && !payload.label ? (
+                    "in no folder"
+                  ) : (
+                    <>
+                      {payload.folder ? "in folder" : "tagged"} <strong>{payload.label}</strong>
+                    </>
+                  )}
                 </>
               )}
               ?
