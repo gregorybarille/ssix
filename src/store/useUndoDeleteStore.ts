@@ -109,7 +109,7 @@ export const useUndoDeleteStore = create<UndoDeleteState>((set, get) => {
         }
       }
       stoppedForwards = [
-        ...new Set(
+        ...new Set<string>(
           usePortForwardsStore
             .getState()
             .sessions.filter((s) => ids.has(s.connection.id) && !s.error)
