@@ -264,6 +264,35 @@ describe("Tag-group view + bulk actions", () => {
     await closeAllTabs();
   });
 
+  it("Disconnect closes every terminal of the tag's hosts at once", async () => {
+    await navigateTo("connections");
+    await (await browser.$(sel.layoutToggleTags)).click();
+    const before = await browser.$$(sel.terminalTabCloseAny).length;
+    await (await browser.$(sel.tagMore(TAG))).click();
+    await (await browser.$(sel.tagMenuItem("connect"))).click();
+    await clickDialogFooterButton(sel.confirmTagActionConfirm);
+    for (const name of ["conn-09-a", "conn-09-b"]) {
+      await (await browser.$(sel.terminalTabByName(name))).waitForExist({ timeout: 10_000 });
+    }
+
+    await navigateTo("connections");
+    await (await browser.$(sel.tagMore(TAG))).click();
+    await (await browser.$(sel.tagMenuItem("disconnect"))).click();
+    await (await browser.$(sel.tagActionHosts)).waitForExist({ timeout: 10_000 });
+    // Each host says what closes.
+    const said: string[] = [];
+    for (const el of await browser.$$(sel.tagActionHostOpen)) said.push(await el.getText());
+    expect(said.some((text) => text.includes("1 terminal"))).toBe(true);
+    await clickDialogFooterButton(sel.confirmTagActionConfirm);
+    await browser.waitUntil(async () => (await browser.$$(sel.terminalTabCloseAny).length) === before, {
+      timeout: 10_000,
+      timeoutMsg: "the tag's terminals did not all close",
+    });
+    for (const name of ["conn-09-a", "conn-09-b"]) {
+      expect(await (await browser.$(sel.terminalTabByName(name))).isExisting()).toBe(false);
+    }
+  });
+
   it("a tag's colour shows on its tile and on its connections' rows", async () => {
     await navigateTo("connections");
     await (await browser.$(sel.layoutToggleTags)).click();

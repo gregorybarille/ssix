@@ -6,7 +6,7 @@ import type { NavItem } from "@/lib/views";
 import { useViewStore } from "./useViewStore";
 
 /** What a tag group's confirmation does with the hosts left ticked. */
-export type TagActionKind = "connect" | "broadcast" | "scp" | "delete";
+export type TagActionKind = "connect" | "broadcast" | "scp" | "disconnect" | "delete";
 
 export interface ScreenshotToast {
   kind: "success" | "error";

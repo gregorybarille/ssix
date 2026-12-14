@@ -23,6 +23,7 @@ export type TagMenuAction =
   | "scp"
   | "command"
   | "script"
+  | "disconnect"
   | "copy-ssh"
   | "edit"
   | "color"

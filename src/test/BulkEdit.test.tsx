@@ -56,6 +56,16 @@ describe("picking connections in the list", () => {
     expect(useConnectionSelectionStore.getState().selected.size).toBe(0);
   });
 
+  it("the bar offers Connect, Disconnect and Delete for the rows picked", () => {
+    const onAction = vi.fn();
+    render(<SelectionBar onAction={onAction} />);
+    act(() => useConnectionSelectionStore.getState().set(["a"]));
+    for (const action of ["connect", "disconnect", "delete"]) {
+      fireEvent.click(screen.getByTestId(`selection-${action}`));
+    }
+    expect(onAction.mock.calls.map(([action]) => action)).toEqual(["connect", "disconnect", "delete"]);
+  });
+
   it("the bar counts the rows picked and opens the edit panel for them", () => {
     render(
       <>

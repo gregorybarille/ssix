@@ -14,6 +14,7 @@ import {
   createDirectConnection,
   createPasswordCredential,
   ensureConnectionRowsLayout,
+  navigateTo,
 } from "../helpers/flows.js";
 import { sel } from "../helpers/selectors.js";
 
@@ -72,5 +73,25 @@ describe("Editing and deleting several connections", () => {
     await (await browser.$(sel.connectionRowByName("conn-31-a"))).waitForExist({ reverse: true, timeout: 10_000 });
     expect(await (await browser.$(sel.connectionRowByName("conn-31-b"))).isExisting()).toBe(false);
     expect(await (await browser.$(sel.connectionRowByName("conn-31-c"))).isExisting()).toBe(true);
+  });
+
+  it("disconnects the connections picked, closing their terminals", async () => {
+    await ensureConnectionRowsLayout();
+    const before = await browser.$$(sel.terminalTabCloseAny).length;
+    // The deleted rows let go of their picks: pick the one left.
+    await ctrlClick("conn-31-c");
+    await click(sel.selectionConnect);
+    await clickDialogFooterButton(sel.confirmTagActionConfirm);
+    await (await browser.$(sel.terminalTabByName("conn-31-c"))).waitForExist({ timeout: 10_000 });
+
+    await navigateTo("connections");
+    await ensureConnectionRowsLayout();
+    if (!(await (await browser.$(sel.connectionSelectionBar)).isExisting())) await ctrlClick("conn-31-c");
+    await click(sel.selectionDisconnect);
+    await (await browser.$(sel.confirmTagAction)).waitForExist({ timeout: 10_000 });
+    expect(await (await browser.$(sel.confirmTagAction)).getText()).toMatch(/1 terminal/);
+    await clickDialogFooterButton(sel.confirmTagActionConfirm);
+    await (await browser.$(sel.terminalTabByName("conn-31-c"))).waitForExist({ reverse: true, timeout: 10_000 });
+    expect(await browser.$$(sel.terminalTabCloseAny).length).toBe(before);
   });
 });

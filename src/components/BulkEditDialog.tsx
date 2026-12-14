@@ -258,7 +258,11 @@ export function BulkEditDialog() {
  * Above the list while rows are picked (Ctrl/Cmd-click, Shift-click): how many,
  * and what can be done with all of them.
  */
-export function SelectionBar({ onAction }: { onAction: (action: "connect" | "delete") => void }) {
+export function SelectionBar({
+  onAction,
+}: {
+  onAction: (action: "connect" | "disconnect" | "delete") => void;
+}) {
   const selected = useConnectionSelectionStore((s) => s.selected);
   const clear = useConnectionSelectionStore((s) => s.clear);
   const connections = useConnectionsStore((s) => s.connections);
@@ -277,6 +281,9 @@ export function SelectionBar({ onAction }: { onAction: (action: "connect" | "del
       </span>
       <Button size="sm" variant="outline" onClick={() => onAction("connect")} data-testid="selection-connect">
         Connect…
+      </Button>
+      <Button size="sm" variant="outline" onClick={() => onAction("disconnect")} data-testid="selection-disconnect">
+        Disconnect…
       </Button>
       <Button
         size="sm"

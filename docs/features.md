@@ -294,8 +294,9 @@ connection without connecting, and **Shift-click** picks every row from the last
 one picked. A plain click still connects. A bar above the list says how many are
 picked and offers:
 
-- **Connect…** and **Delete…**: the same confirmation as a tag's, with the
-  connections listed and ticked. Delete warns that it cannot be undone.
+- **Connect…**, **Disconnect…** and **Delete…**: the same confirmation as a
+  tag's, with the connections listed and ticked. Disconnect closes everything
+  they have open, as a tag's does. Delete warns that it cannot be undone.
 - **Edit…**: a panel where each field has a tick; only the fields ticked change,
   on every connection picked: credential (a direct connection's, and a jump
   host's target; a forward keeps its own), port (direct connections), tags to add
@@ -1077,7 +1078,7 @@ Every action on a tag's hosts asks first, as it acts on several hosts at
 once. The confirmation lists the hosts the action can use, each with a
 tick, all ticked when it opens: untick the ones to leave out. Port
 forwards take no part in sessions or transfers, so they are not listed
-there (the transfer panel still shows them as skipped); Delete lists them. Confirm is greyed out with nothing ticked.
+there (the transfer panel still shows them as skipped); Disconnect and Delete list them. Confirm is greyed out with nothing ticked.
 
 ### The tag's menu
 
@@ -1091,6 +1092,11 @@ tag's hosts:
 - **Transfer files…**, as the transfer button.
 - **Run a command…** and **Run a script…** open the Scripts view with the
   tag's hosts picked, to untick there.
+- **Disconnect…** closes everything the hosts left ticked have open, in one go:
+  their terminals (in every window, panes still connecting included), their
+  port forwards, and the Files view if it is on one of them. Each host says
+  what it has open in this window. A transfer under way and files open for
+  editing are left alone, as the Files view's own Disconnect leaves them.
 - **Copy SSH commands** copies one `ssh` command per host, a line each.
 - **Color…** picks the tag's color, which its connections with none of
   their own take (see [Search, Tags, And Colors](#search-tags-and-colors)).

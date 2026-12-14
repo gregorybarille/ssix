@@ -4,9 +4,15 @@ import { TagActionConfirm } from "@/components/TagActionConfirm";
 import { useDialogsStore, type TagActionKind } from "@/store/useDialogsStore";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { connectMany } from "@/lib/bulk-actions";
+import { disconnectConnections } from "@/lib/disconnect";
 import type { Connection } from "@/types";
 
 vi.mock("@/lib/tauri", () => ({ invoke: vi.fn() }));
+vi.mock("@/lib/disconnect", async (original) => ({
+  ...(await original<typeof import("@/lib/disconnect")>()),
+  disconnectConnections: vi.fn().mockResolvedValue(undefined),
+  openHere: (id: string) => ({ terminals: id === "a" ? 2 : 0, forwards: id === "t" ? 1 : 0, files: false }),
+}));
 vi.mock("@/lib/bulk-actions", async (original) => ({
   ...(await original<typeof import("@/lib/bulk-actions")>()),
   connectMany: vi.fn().mockResolvedValue({ started: 0, skipped: 0 }),
@@ -47,6 +53,21 @@ describe("TagActionConfirm", () => {
     expect(within(hosts).getAllByRole("checkbox").every((c) => c.getAttribute("data-state") === "checked")).toBe(true);
     expect(screen.getByRole("dialog")).toHaveTextContent(/for 2 connections tagged prod/);
     expect(screen.getByRole("dialog")).toHaveTextContent(/several hosts at once/);
+  });
+
+  it("disconnects every host ticked, port forwards included, saying what each has open here", async () => {
+    render(<TagActionConfirm />);
+    open("disconnect", [shell("a"), shell("b"), tunnel]);
+    const hosts = screen.getByTestId("tag-action-hosts");
+    expect(within(hosts).getAllByRole("checkbox")).toHaveLength(3);
+    const open_ = within(hosts).getAllByTestId("tag-action-host-open").map((el) => el.textContent);
+    expect(open_).toEqual(["· 2 terminals", "· nothing open in this window", "· 1 port forward"]);
+    expect(screen.getByRole("dialog")).toHaveTextContent(/other windows close too/);
+    expect(screen.getByRole("dialog")).not.toHaveTextContent(/Port forwards take no part/);
+    fireEvent.click(screen.getByLabelText(/host-b/));
+    fireEvent.click(screen.getByTestId("confirm-tag-action-confirm"));
+    await waitFor(() => expect(disconnectConnections).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(disconnectConnections).mock.calls[0][0]).toEqual(["a", "t"]);
   });
 
   it("connects only the hosts left ticked", async () => {
