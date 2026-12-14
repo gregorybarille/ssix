@@ -8,6 +8,11 @@ every commit since the release before it.
 
 ### Added
 
+- **A connection without a credential.** In a direct connection's form,
+  **Ask when connecting** saves no credential: each time a terminal opens it,
+  the pane asks for a user name and password, used for that login and its
+  reconnects and never stored. Transfers, the Files view and scripts still need
+  a saved credential.
 - **Edit or delete several connections at once.** Ctrl/Cmd-click and
   Shift-click pick connections in the list; a bar above it connects, edits or
   deletes them. Edit changes only the fields ticked (credential, port, tags to

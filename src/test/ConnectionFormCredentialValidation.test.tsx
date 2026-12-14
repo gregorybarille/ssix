@@ -263,3 +263,33 @@ describe("ConnectionForm credential validation", () => {
     expect(onSubmit.mock.calls[0][0]).toMatchObject({ credential_id: "private-1" });
   });
 });
+
+describe("ConnectionForm: Ask when connecting", () => {
+  it("saves a direct connection with no credential, and creates none", async () => {
+    const user = userEvent.setup();
+    const { onSubmit, onCreateCredential } = renderForm();
+    fillDirect();
+    await user.click(screen.getByRole("tab", { name: /ask when connecting/i }));
+    expect(screen.getByTestId("connection-form-ask-note")).toHaveTextContent("asks for a user name and password");
+    expect(screen.getByTestId("connection-form-test")).toBeDisabled();
+    submit();
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ type: "direct", ask_login: true });
+    expect(onSubmit.mock.calls[0][0].credential_id).toBeUndefined();
+    expect(onCreateCredential).not.toHaveBeenCalled();
+  });
+
+  it("opens a connection saved to ask on that choice", () => {
+    renderForm({
+      connection: { id: "x", name: "web", host: "10.0.0.1", port: 22, type: "direct", tags: [], ask_login: true },
+    });
+    expect(screen.getByRole("tab", { name: /ask when connecting/i })).toHaveAttribute("data-state", "active");
+  });
+
+  it("opens one whose credential was deleted on the empty picker, not on Ask", () => {
+    renderForm({
+      connection: { id: "x", name: "web", host: "10.0.0.1", port: 22, type: "direct", tags: [] },
+    });
+    expect(screen.getByRole("tab", { name: /saved credential/i })).toHaveAttribute("data-state", "active");
+  });
+});

@@ -229,7 +229,10 @@ export interface DirectConnectionInput {
   name: string;
   host: string;
   port: number;
-  credentialName: string;
+  /** The saved credential to pick; without it, `askLogin` must be set. */
+  credentialName?: string;
+  /** Save no credential: the login is asked in the pane when it opens. */
+  askLogin?: boolean;
   tags?: string[];
   /** Label of a verbosity option, e.g. "-vv (negotiated algorithms)". */
   verbosity?: string;
@@ -251,7 +254,8 @@ export async function createDirectConnection(input: DirectConnectionInput): Prom
   await pickOption(sel.connectionFormType, sel.connectionFormKindDirect);
   await fill(sel.connectionFormHost, input.host);
   await fill(sel.connectionFormPort, String(input.port));
-  await pickOption(sel.connectionFormCredential, input.credentialName);
+  if (input.askLogin) await click(sel.connectionFormAuthAsk);
+  else if (input.credentialName) await pickOption(sel.connectionFormCredential, input.credentialName);
   if (input.verbosity) {
     await pickOption(sel.connectionFormVerbosity, input.verbosity);
   }

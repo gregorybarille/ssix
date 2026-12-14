@@ -80,7 +80,12 @@ color_scheme?: string | null,
  * Folder path the connection is filed under, `/`-separated
  * (`prod/eu`); `None` is the root (roadmap: folders).
  */
-folder?: string | null, } & ({ "type": "direct" } | { "type": "port_forward", gateway_host: string, gateway_port: number, gateway_credential_id: string, 
+folder?: string | null, 
+/**
+ * A direct connection saved with no credential on purpose: it asks for a
+ * user name and password when a terminal opens it.
+ */
+ask_login?: boolean, } & ({ "type": "direct" } | { "type": "port_forward", gateway_host: string, gateway_port: number, gateway_credential_id: string, 
 /**
  * The local address to listen on, an IP. Absent means `127.0.0.1`.
  */

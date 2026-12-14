@@ -157,6 +157,8 @@ interface ConnectionBase {
    * place of its host and port, like OpenSSH's `HostKeyAlias`.
    */
   host_key_alias?: string;
+  /** A direct connection saved with no credential on purpose: it asks for its login in the pane. */
+  ask_login?: boolean;
 }
 
 /**
