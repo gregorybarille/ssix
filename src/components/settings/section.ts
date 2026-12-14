@@ -3,7 +3,7 @@ import type { AppSettings } from "@/types";
 /**
  * What `SettingsPanel` gives each section file in this directory. A section
  * passes only the keys it changes; the panel merges them into the form and
- * owns the debounce, the save queue and the "Settings saved!" status.
+ * owns the debounce, the save queue and the "Saving…" and "Settings saved" status, and Revert.
  */
 export interface SettingsSectionProps {
   form: AppSettings;
