@@ -82,9 +82,6 @@ every commit since the release before it.
 
 ### Changed
 
-- **Snippets beside Scripts for everyone.** A sidebar order saved before, with
-  Snippets never moved from the bottom group, now has it beside Scripts too.
-  The data file's schema is 5: older builds open it read-only.
 - **One menu per row everywhere.** Credentials, port forwards, scripts and
   snippets have the row menu connections have: right-click, Shift+F10 or the
   row's **⋯**. It replaces the Edit and Delete icons (and a key credential's
@@ -93,8 +90,10 @@ every commit since the release before it.
 - **A steadier sidebar.** Terminals keeps its place at the top, greyed out
   while no terminal is open, so opening the first one no longer pushes every
   button down. Settings moved from the title bar to the foot of the sidebar,
-  with the update dot. Snippets is now in the top group, next to Scripts; an
-  order you saved yourself is kept.
+  with the update dot. Snippets is now in the top group, next to Scripts, in a
+  saved order too where Snippets was still first in the bottom group and
+  Scripts last in the top one (the data file's schema is 5: older builds open
+  it read-only); any other order you saved is kept.
 - **One list of actions on several connections.** A tag's menu, a folder's
   menu and the bar of selected connections offer the same actions, in the same
   order; the bar gains **More…** with broadcast, transfer, command, script and
