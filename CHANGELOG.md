@@ -8,6 +8,11 @@ every commit since the release before it.
 
 ### Added
 
+- **Settings › Shortcuts** lists every keyboard shortcut, with the keys of
+  your platform.
+- **Next and previous tab**: Ctrl+Tab and Ctrl+Shift+Tab (Cmd+Shift+] and
+  Cmd+Shift+[ on macOS). **Split right** and **split down**: Mod+Shift+E and
+  Mod+Shift+O. All four work from inside a terminal.
 - **Disconnect one connection from its row.** While a connection has a
   terminal, a port forward or the Files view open, its row menu has
   **Disconnect…**; with a terminal open, a green dot follows its name and the
@@ -61,6 +66,10 @@ every commit since the release before it.
 
 ### Changed
 
+- **Terminal tab bar**: **+** opens a new tab at once; the arrow beside it
+  holds Split right, Split down and New broadcast group. The tab on screen
+  always shows its close cross. In a split, a pane's move and close buttons
+  are set apart, so a press a little off doesn't do the other.
 - **Files toolbar.** Rename and Permissions have icons of their own (no
   longer a credential's key and an edit pencil), and show with Delete only
   once a row is picked. Disconnect is quieter and set apart from New terminal

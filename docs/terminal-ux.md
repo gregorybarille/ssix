@@ -182,7 +182,7 @@ joins at one press.
   on screen is in none, turns the list to a group beside those: the one that tab
   was last in when it has ended, else a new one, this tab ticked and the others
   to tick. A split tab starts that group at once, between its own panes.
-- **New broadcast group…** in the tab bar's **+** menu, and **New group from
+- **New broadcast group…** in the menu of the arrow beside the tab bar's **+**, and **New group from
   saved connections…** at the end of the arrow's list, open the connection
   picker with a box to tick on each row (a click or `Enter` ticks; port forwards
   are left out; a tick stays while a search hides its row). **Open N and
