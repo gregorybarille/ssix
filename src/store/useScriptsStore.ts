@@ -36,8 +36,8 @@ interface ScriptsState {
   running: boolean;
   /** Cancel was asked for and hosts are still stopping. */
   cancelling: boolean;
-  /** The host a connection's "Run a script…" or "Run a command…" asked for: picked in the run area until another view shows. */
-  hostAsked: string | null;
+  /** The hosts a connection's or a tag's "Run a script…" or "Run a command…" asked for: picked in the run area until another view shows. */
+  hostAsked: string | string[] | null;
   /** The command to run once, kept while the user is on another view. */
   command: CommandInput;
   /** The row picked in the Scripts view, until another view shows: a script's id or `COMMAND_ID`. Null picks the last run's. */
@@ -177,25 +177,30 @@ export const useScriptsStore = create<ScriptsState>((set, get) => ({
   },
 }));
 
+/** One connection's id, or a tag's hosts' ids. */
+function idsOf(target: Connection | Connection[]): string | string[] {
+  return Array.isArray(target) ? target.map((c) => c.id) : target.id;
+}
+
 /**
- * The Run-a-script action of a connection: show the Scripts view with that
- * connection picked as the host. Only once the view changed: an unsaved form may
- * keep the user where they are.
+ * The Run-a-script action of a connection, or of a tag: show the Scripts view
+ * with those connections picked as the hosts. Only once the view changed: an
+ * unsaved form may keep the user where they are.
  */
-export function runScriptOn(connection: Connection): void {
+export function runScriptOn(target: Connection | Connection[]): void {
   useViewStore.getState().setView("scripts", () => {
     const { run, scripts } = useScriptsStore.getState();
     // A script was asked for: after a run of the command the view would open on the command.
     const selectedId = run?.scriptId === COMMAND_ID ? (scripts[0]?.id ?? null) : null;
-    useScriptsStore.setState({ hostAsked: connection.id, selectedId });
+    useScriptsStore.setState({ hostAsked: idsOf(target), selectedId });
   });
 }
 
 /** The Run-a-command action of a connection: the same, with the command picked in place of a script. */
-export function runCommandOn(connection: Connection): void {
+export function runCommandOn(target: Connection | Connection[]): void {
   useViewStore
     .getState()
-    .setView("scripts", () => useScriptsStore.setState({ hostAsked: connection.id, selectedId: COMMAND_ID }));
+    .setView("scripts", () => useScriptsStore.setState({ hostAsked: idsOf(target), selectedId: COMMAND_ID }));
 }
 
 // Asked for one visit: the next one starts from the last run's script and hosts again.

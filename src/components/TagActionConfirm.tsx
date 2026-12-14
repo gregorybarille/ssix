@@ -1,0 +1,169 @@
+import React from "react";
+import { ConfirmDialog } from "./ConfirmDialog";
+import { Checkbox } from "./ui/checkbox";
+import { useDialogsStore, type TagActionKind } from "@/store/useDialogsStore";
+import { useConnectionsStore } from "@/store/useConnectionsStore";
+import { connectAsBroadcastGroup, connectMany, isBulkActionable } from "@/lib/bulk-actions";
+import { endpointSubtitle } from "@/lib/sshTerms";
+import { errorMessage } from "@/lib/errors";
+import type { Connection } from "@/types";
+
+interface KindText {
+  title: string;
+  /** "Open SSH sessions" in "Open SSH sessions for 3 connections tagged prod?" */
+  verb: string;
+  confirmLabel: string;
+  /** A line under the question, if the action needs one. */
+  note?: string;
+}
+
+const TEXT: Record<TagActionKind, KindText> = {
+  connect: { title: "Connect to all?", verb: "Open SSH sessions", confirmLabel: "Connect" },
+  broadcast: {
+    title: "Open as a broadcast group?",
+    verb: "Open a tab, typing into all of them at once,",
+    confirmLabel: "Open and broadcast",
+  },
+  scp: {
+    title: "Transfer files to all?",
+    verb: "Open a bulk file transfer dialog",
+    confirmLabel: "Open transfer dialog",
+  },
+  delete: {
+    title: "Delete these connections?",
+    verb: "Permanently delete",
+    confirmLabel: "Delete",
+    note: "This cannot be undone. A connection that also carries other tags is deleted too, not only untagged.",
+  },
+};
+
+/** The actions that open sessions or transfers: port forwards take no part in them. */
+function actsOn(kind: TagActionKind, conn: Connection): boolean {
+  return kind === "delete" || isBulkActionable(conn);
+}
+
+/**
+ * The confirmation of an action on a tag group's hosts. Several hosts are
+ * involved, so it always asks, and lists them with a tick each: all ticked to
+ * start with, a port forward left out where the action cannot use it.
+ */
+export function TagActionConfirm() {
+  const payload = useDialogsStore((s) => s.confirmTagAction);
+  const setPayload = useDialogsStore((s) => s.setConfirmTagAction);
+  const openBulkScp = useDialogsStore((s) => s.openBulkScp);
+  const [ticked, setTicked] = React.useState<ReadonlySet<string>>(new Set());
+  // Every host the action can act on, ticked again each time it opens. Set while
+  // rendering, so no render shows the last tag's ticks.
+  const [tickedFor, setTickedFor] = React.useState(payload);
+  if (payload !== tickedFor) {
+    setTickedFor(payload);
+    if (payload) {
+      setTicked(new Set(payload.connections.filter((c) => actsOn(payload.kind, c)).map((c) => c.id)));
+    }
+  }
+
+  const kind = payload?.kind ?? "connect";
+  const text = TEXT[kind];
+  const picked = payload ? payload.connections.filter((c) => ticked.has(c.id)) : [];
+  const skipped = payload ? payload.connections.filter((c) => !actsOn(kind, c)).length : 0;
+  const toggle = (id: string, on: boolean) =>
+    setTicked((before) => {
+      const next = new Set(before);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+
+  const run = async () => {
+    if (!payload) return;
+    switch (payload.kind) {
+      case "connect":
+        await connectMany(picked);
+        break;
+      case "broadcast":
+        // One host is no group to type into: a plain tab.
+        if (picked.length > 1) await connectAsBroadcastGroup(picked);
+        else await connectMany(picked);
+        break;
+      case "scp":
+        // Port forwards ride along: the transfer panel lists them as skipped.
+        openBulkScp(payload.label, [
+          ...picked,
+          ...payload.connections.filter((c) => !isBulkActionable(c)),
+        ]);
+        break;
+      case "delete": {
+        const { deleteConnection } = useConnectionsStore.getState();
+        const done: string[] = [];
+        for (const conn of picked) {
+          try {
+            await deleteConnection(conn.id);
+            done.push(conn.name);
+          } catch (e) {
+            // Says which went, so the list left on screen is not taken for all still there.
+            const deleted = done.length > 0 ? ` Deleted already: ${done.join(", ")}.` : "";
+            throw new Error(`Could not delete ${conn.name}: ${errorMessage(e)}.${deleted}`);
+          }
+        }
+        break;
+      }
+    }
+  };
+
+  return (
+    <ConfirmDialog
+      open={!!payload}
+      onOpenChange={(open) => !open && setPayload(null)}
+      title={text.title}
+      variant={kind === "delete" ? "destructive" : "default"}
+      description={
+        payload ? (
+          <>
+            <span className="block">
+              {text.verb} for <strong>{picked.length}</strong> connection
+              {picked.length === 1 ? "" : "s"} tagged <strong>{payload.label}</strong>?
+            </span>
+            <span className="block mt-1">
+              This acts on several hosts at once. Untick the ones to leave out.
+              {skipped > 0 && ` Port forwards take no part and are not listed.`}
+            </span>
+            {text.note && <span className="block mt-1">{text.note}</span>}
+          </>
+        ) : null
+      }
+      confirmLabel={text.confirmLabel}
+      confirmDisabled={picked.length === 0}
+      testId="confirm-tag-action"
+      onConfirm={run}
+    >
+      {payload && (
+        <ul
+          className="max-h-56 overflow-y-auto space-y-1.5 rounded-md border p-2"
+          aria-label="Hosts"
+          data-testid="tag-action-hosts"
+        >
+          {payload.connections
+            .filter((c) => actsOn(kind, c))
+            .map((conn) => {
+              const id = `tag-action-host-${conn.id}`;
+              return (
+                <li key={conn.id} className="flex items-center gap-2" data-name={conn.name}>
+                  <Checkbox
+                    id={id}
+                    checked={ticked.has(conn.id)}
+                    onCheckedChange={(on) => toggle(conn.id, on === true)}
+                  />
+                  <label htmlFor={id} className="min-w-0 flex-1 truncate text-sm">
+                    {conn.name}
+                    <span className="ml-2 text-xs text-muted-foreground">
+                      {endpointSubtitle(conn)}
+                    </span>
+                  </label>
+                </li>
+              );
+            })}
+        </ul>
+      )}
+    </ConfirmDialog>
+  );
+}

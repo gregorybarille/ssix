@@ -943,7 +943,7 @@ represents one distinct tag (with one trailing `Untagged` tile for
 hosts that carry no tags) and offers two bulk actions:
 
 - **Connect all** opens an SSH session, in its own tab, for every
-  actionable connection in the group. Sessions start in the same
+  host left ticked in its confirmation. Sessions start in the same
   order as the connections list; SSH handshakes still run in
   parallel server-side.
 - **Transfer files to all** opens the **bulk transfer panel** for the group:
@@ -978,6 +978,37 @@ hosts that carry no tags) and offers two bulk actions:
   is to find tag groups, not individual hosts.
 - The view mode is persisted per user via
   `AppSettings.connection_layout` (`"tags"`).
+
+### Picking the hosts
+
+Every action on a tag's hosts asks first, as it acts on several hosts at
+once. The confirmation lists the hosts the action can use, each with a
+tick, all ticked when it opens: untick the ones to leave out. Port
+forwards take no part in sessions or transfers, so they are not listed
+there (the transfer panel still shows them as skipped); Delete lists them. Confirm is greyed out with nothing ticked.
+
+### The tag's menu
+
+Right-click a tile, press Shift+F10 or the context menu key on it, or use
+its **⋯** button, for what a connection's menu offers, done for the
+tag's hosts:
+
+- **Connect…**, as the play button.
+- **Open as a broadcast group…**: a tab per host, and what is typed in one
+  goes to all of them (see [broadcast input](terminal-ux.md)).
+- **Transfer files…**, as the transfer button.
+- **Run a command…** and **Run a script…** open the Scripts view with the
+  tag's hosts picked, to untick there.
+- **Copy SSH commands** copies one `ssh` command per host, a line each.
+- **Delete connections…** deletes the hosts left ticked, after a warning
+  that it cannot be undone. A connection that also carries other tags is
+  deleted too. If one fails, the message names it and those already deleted.
+
+There is no Paste a snippet here: the snippet list pastes in its own pane,
+never through a broadcast group. Open the hosts as a broadcast group and
+type, or paste a snippet in each tab.
+
+With only port forwards in the tag, everything but Delete is greyed out.
 
 ## Reduced Motion
 

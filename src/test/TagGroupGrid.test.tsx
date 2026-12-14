@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { TagGroupGrid } from "@/components/TagGroupGrid";
 import type { Connection } from "@/types";
 
@@ -130,5 +130,61 @@ describe("TagGroupGrid", () => {
       />,
     );
     expect(screen.getByText("No matching tags")).toBeInTheDocument();
+  });
+
+  it("a right-click opens the tag's menu and its items name the group", async () => {
+    const onAction = vi.fn();
+    render(
+      <TagGroupGrid
+        connections={[direct("1", "alpha", ["prod"]), direct("2", "beta", ["prod"])]}
+        onConnectAll={vi.fn()}
+        onScpAll={vi.fn()}
+        onAction={onAction}
+      />,
+    );
+    fireEvent.contextMenu(screen.getByTestId("tag-group-prod"));
+    fireEvent.click(screen.getByTestId("tag-menu-command"));
+    // A menu closes first and runs its item in a microtask.
+    await waitFor(() => expect(onAction).toHaveBeenCalledTimes(1));
+    expect(onAction.mock.calls[0][0]).toBe("command");
+    expect(onAction.mock.calls[0][1].connections.map((c: Connection) => c.id)).toEqual(["1", "2"]);
+  });
+
+  it("the ⋯ button opens the same menu, and Shift+F10 on a tile does too", () => {
+    const onAction = vi.fn();
+    render(
+      <TagGroupGrid
+        connections={[direct("1", "alpha", ["prod"])]}
+        onConnectAll={vi.fn()}
+        onScpAll={vi.fn()}
+        onAction={onAction}
+      />,
+    );
+    fireEvent.click(screen.getByTestId("tag-more-prod"));
+    expect(screen.getByTestId("tag-menu-delete")).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByTestId("tag-menu-delete"), { key: "Escape" });
+    fireEvent.keyDown(screen.getByTestId("tag-group-prod"), { key: "F10", shiftKey: true });
+    expect(screen.getByTestId("tag-menu-connect")).toBeInTheDocument();
+  });
+
+  it("only port forwards: everything but Delete is greyed out", () => {
+    render(
+      <TagGroupGrid
+        connections={[portfwd("1", "tunnel", ["edge"])]}
+        onConnectAll={vi.fn()}
+        onScpAll={vi.fn()}
+        onAction={vi.fn()}
+      />,
+    );
+    fireEvent.contextMenu(screen.getByTestId("tag-group-edge"));
+    expect(screen.getByTestId("tag-menu-connect")).toBeDisabled();
+    expect(screen.getByTestId("tag-menu-delete")).toBeEnabled();
+  });
+
+  it("has no menu without onAction", () => {
+    render(<TagGroupGrid connections={[direct("1", "alpha", ["prod"])]} onConnectAll={vi.fn()} onScpAll={vi.fn()} />);
+    expect(screen.queryByTestId("tag-more-prod")).toBeNull();
+    fireEvent.contextMenu(screen.getByTestId("tag-group-prod"));
+    expect(screen.queryByTestId("tag-menu-connect")).toBeNull();
   });
 });

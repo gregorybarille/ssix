@@ -338,6 +338,10 @@ export const sel = {
     `[data-testid="tag-connect-all-${slugifyTagId(label)}"]`,
   tagScpAll: (label: string) =>
     `[data-testid="tag-scp-all-${slugifyTagId(label)}"]`,
+  tagMore: (label: string) => `[data-testid="tag-more-${slugifyTagId(label)}"]`,
+  tagMenuItem: (action: string) => `[data-testid="tag-menu-${action}"]`,
+  tagActionHosts: '[data-testid="tag-action-hosts"]',
+  tagActionHost: (name: string) => `[data-testid="tag-action-hosts"] li[data-name="${name}"] button[role="checkbox"]`,
 
   // Bulk SCP dialog
   bulkScpDialog: '[data-testid="bulk-scp-dialog"]',
