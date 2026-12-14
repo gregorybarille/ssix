@@ -623,7 +623,7 @@ describe("Remote and dynamic forwards", () => {
     expect(await (await (await rowOf("forward-16-bind")).$(sel.openForwardBadge)).isExisting()).toBe(false);
   });
 
-  it("goes back to Port forwards when an edit begun there is cancelled, and stays in Connections when saved", async () => {
+  it("edits a forward beside the Port forwards list, which stays on screen", async () => {
     await createForward({
       name: "forward-16-edited",
       kind: sel.connectionFormKindLocalForward,
@@ -640,23 +640,23 @@ describe("Remote and dynamic forwards", () => {
       await edit.waitForClickable({ timeout: 10_000 });
       await edit.click();
       await (await browser.$(sel.connectionFormCancel)).waitForDisplayed();
-      expect(await current(sel.navConnections)).toBe(true);
+      // The form is beside the list: the forward being edited is still there.
+      expect(await current(sel.navForwards)).toBe(true);
+      expect(await (await rowOf("forward-16-edited")).isDisplayed()).toBe(true);
     };
 
     await editFromForwards();
     await clickDialogFooterButton(sel.connectionFormCancel);
-    await browser.waitUntil(() => current(sel.navForwards), {
-      timeout: 5_000,
-      timeoutMsg: "Cancel did not go back to Port forwards",
-    });
+    await (await browser.$(sel.connectionFormCancel)).waitForExist({ reverse: true, timeout: 10_000 });
+    expect(await current(sel.navForwards)).toBe(true);
 
     await editFromForwards();
     await saveConnectionForm();
     await browser.pause(300);
-    expect(await current(sel.navConnections)).toBe(true);
+    expect(await current(sel.navForwards)).toBe(true);
   });
 
-  it("opens a new forward's form from + Forward, and goes back on Cancel", async () => {
+  it("opens a new forward's form from + Forward, beside the list", async () => {
     await navigateTo("forwards");
     await click(sel.addForwardButton);
     await (await browser.$(sel.connectionFormCancel)).waitForDisplayed({ timeout: 10_000 });

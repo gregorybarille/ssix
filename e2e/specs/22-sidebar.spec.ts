@@ -250,6 +250,24 @@ describe("Sidebar order", () => {
     await navigateTo("connections");
   });
 
+  it("shows the buttons' names under their icons when asked, from Settings", async () => {
+    await openSettingsTab("appearance");
+    const labels = await browser.$(sel.settingsSidebarLabels);
+    await labels.waitForExist({ timeout: 10_000 });
+    await labels.scrollIntoView({ block: "center" });
+    await labels.click();
+    await browser.waitUntil(async () => (await textContentOf(await browser.$(sel.navLogs))).includes("Logs"), {
+      timeout: 10_000,
+      timeoutMsg: "The sidebar showed no names",
+    });
+    await labels.click();
+    await browser.waitUntil(async () => !(await textContentOf(await browser.$(sel.navLogs))).includes("Logs"), {
+      timeout: 10_000,
+      timeoutMsg: "The names stayed after the switch was turned off",
+    });
+    await navigateTo("connections");
+  });
+
   it("puts Terminals first, above both groups, with no menu", async () => {
     await waitForServers(["a"]);
     await createPasswordCredential({
