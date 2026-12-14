@@ -85,7 +85,7 @@ describe("Git sync export", () => {
     // Configure the repo path via the Settings UI. The settings panel
     // now auto-saves git-sync text fields on blur instead of exposing
     // a dedicated Save button. Saves are debounced (~300 ms), so wait
-    // for the "Settings saved!" confirmation before leaving the panel:
+    // for the "Settings saved" confirmation before leaving the panel:
     // GitSyncView fetches status on mount and would otherwise race the
     // flush that leaving the panel triggers.
     await openSettingsTab("sync");

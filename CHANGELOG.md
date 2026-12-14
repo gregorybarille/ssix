@@ -13,6 +13,20 @@ every commit since the release before it.
   exist or is not a git repository, a remote name the repository does not
   have, a branch the remote does not have yet. Where it can, it offers to
   create it: the folder and `git init`, or the branch on the remote.
+- **Settings: Revert changes.** A button beside the title puts back every
+  setting you changed since Settings opened, and leaves alone what changed
+  elsewhere meanwhile.
+
+### Changed
+
+- **Settings: you can see that a change is saved.** "Saving…" and then
+  "Settings saved" now show beside the title and stay until the next edit,
+  instead of a message at the bottom of the panel that went away after two
+  seconds.
+- **Space adds a tag**, as Enter and comma do, in every tag field (connections
+  and snippets), so `web prod eu` typed in one go gives three tags. Pasted text
+  is split on spaces and commas the same way. Tags saved earlier with a space in
+  them are kept as they are.
 
 ## [2.1.0] - 2026-12-13
 

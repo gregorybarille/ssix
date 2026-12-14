@@ -600,15 +600,13 @@ describe("Session resilience", () => {
     expect(await (await browser.$(sel.settingsSessionLogDir)).getValue()).toBe("relative/logs");
 
     // The refused folder is not sent along, so the next setting still saves.
+    // An edit turns the status to "Saving…" at once, so "saved" is this save's.
     const savedStatus = await browser.$(sel.settingsSavedStatus);
     const savedAgain = async (on: boolean) => {
       await setSwitch(sel.settingsSessionLogEnabled, on);
       await browser.waitUntil(async () => /settings saved/i.test(await savedStatus.getText()), {
         timeout: 10_000,
         timeoutMsg: "A setting did not save beside a refused log folder",
-      });
-      await browser.waitUntil(async () => !/settings saved/i.test(await savedStatus.getText()), {
-        timeout: 10_000,
       });
     };
     await savedAgain(true);
