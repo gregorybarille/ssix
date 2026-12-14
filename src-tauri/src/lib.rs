@@ -8,6 +8,8 @@ mod forwards;
 mod keychain;
 mod known_hosts;
 mod libssh2_ext;
+#[cfg(target_os = "linux")]
+mod linux_webview;
 mod login_wait;
 mod logs;
 mod models;
@@ -58,6 +60,10 @@ fn macos_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Before anything else, while SSIX is one thread and WebKitGTK has not
+    // read its environment.
+    #[cfg(target_os = "linux")]
+    linux_webview::prepare();
     let builder = tauri::Builder::default();
     #[cfg(target_os = "macos")]
     let builder = builder.menu(macos_menu).on_menu_event(|app, event| {
@@ -142,6 +148,7 @@ pub fn run() {
             commands::connections::get_connections,
             commands::connections::add_connection,
             commands::connections::update_connection,
+            commands::bulk_edit::update_connections,
             commands::connections::delete_connection,
             commands::connections::clone_connection,
             commands::backup::list_backups,
@@ -160,6 +167,11 @@ pub fn run() {
             commands::git_sync::git_sync_diff,
             commands::git_sync::git_sync_commit,
             commands::git_sync::git_sync_run,
+            commands::git_sync::git_sync_changes,
+            commands::git_sync::git_sync_history,
+            commands::git_sync::git_sync_check_repo,
+            commands::git_sync::git_sync_create_repo,
+            commands::git_sync::git_sync_create_branch,
             commands::ssh::ssh_connect,
             commands::ssh::ssh_write,
             commands::ssh::ssh_output_ack,

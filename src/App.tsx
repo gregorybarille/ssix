@@ -33,14 +33,19 @@ import { useTerminalsStore } from "./store/useTerminalsStore";
 import { runningForwardCount, usePortForwardsStore } from "./store/usePortForwardsStore";
 import { useApplySettings } from "./hooks/useApplySettings";
 import { useCopyOnSelect } from "./hooks/useCopyOnSelect";
-import { useGitSyncStatusRefresh } from "./hooks/useGitSyncStatusRefresh";
+import { useGitSyncChanges, useGitSyncStatusRefresh } from "./hooks/useGitSyncStatusRefresh";
 import { TABLE_SHORTCUTS, useGlobalShortcuts } from "./hooks/useGlobalShortcuts";
 import { useScreenshotToast } from "./hooks/useScreenshotToast";
 import { useShallow } from "zustand/react/shallow";
 import { log as appLog } from "./lib/log";
 import { AppSettings, Connection, ConnectionInput, Credential } from "./types";
-import { connectAsBroadcastGroup, connectMany, isBulkActionable } from "./lib/bulk-actions";
-import type { TagGroup } from "./lib/tags";
+import { connectAsBroadcastGroup, isBulkActionable } from "./lib/bulk-actions";
+import type { TagGroup, TagMenuAction } from "./lib/tags";
+import { buildSshCommand } from "./lib/ssh-command";
+import { runCommandOn, runScriptOn } from "./store/useScriptsStore";
+import { TagActionConfirm } from "./components/TagActionConfirm";
+import { TagColorDialog } from "./components/TagColorDialog";
+import { useBulkEditStore } from "./components/BulkEditDialog";
 import { VIEWS } from "./lib/views";
 
 /**
@@ -177,6 +182,7 @@ function App() {
   }, []);
 
   useGitSyncStatusRefresh();
+  useGitSyncChanges();
 
   useRightClickPaste();
 
@@ -242,10 +248,37 @@ function App() {
       connections: group.connections,
     });
   };
-
-  // Port forwards ride along in the payload (the bulk dialog lists them as skipped) but are not counted.
-  const tagActionCount =
-    dialogs.confirmTagAction?.connections.filter(isBulkActionable).length ?? 0;
+  /** The tag whose colour is being picked. */
+  const [colorTag, setColorTag] = React.useState<string | null>(null);
+  /** An item of a tag tile's menu: the actions on hosts ask first, with the hosts listed. */
+  const handleTagAction = (action: TagMenuAction, group: TagGroup) => {
+    switch (action) {
+      case "color":
+        setColorTag(group.label);
+        break;
+      case "edit":
+        useBulkEditStore.getState().open(group.connections.map((c) => c.id));
+        break;
+      case "command":
+        runCommandOn(group.connections);
+        break;
+      case "script":
+        runScriptOn(group.connections);
+        break;
+      case "copy-ssh":
+        void navigator.clipboard
+          ?.writeText(
+            group.connections
+              .filter(isBulkActionable)
+              .map((c) => buildSshCommand(c, credentials))
+              .join("\n"),
+          )
+          .catch(() => {});
+        break;
+      default:
+        dialogs.setConfirmTagAction({ kind: action, label: group.label, connections: group.connections });
+    }
+  };
 
   /* ---------------------- Terminal-driven side effects ---------------------- */
 
@@ -436,6 +469,7 @@ function App() {
                     onConnect={(c) => void connect(c)}
                     onConnectAllInTag={handleConnectAllInTag}
                     onScpAllInTag={handleScpAllInTag}
+                    onTagAction={handleTagAction}
                   />
                 )}
 
@@ -563,56 +597,8 @@ function App() {
         <ClosePaneConfirm />
 
         {/* Tag-group bulk action confirm (see handleConnectAllInTag). */}
-        <ConfirmDialog
-          open={!!dialogs.confirmTagAction}
-          onOpenChange={(o) => !o && dialogs.setConfirmTagAction(null)}
-          title={
-            dialogs.confirmTagAction?.kind === "scp"
-              ? "Transfer files to all?"
-              : "Connect to all?"
-          }
-          description={
-            dialogs.confirmTagAction ? (
-              <>
-                {dialogs.confirmTagAction.kind === "scp" ? (
-                  <>
-                    Open a bulk file transfer dialog for{" "}
-                    <strong>{tagActionCount}</strong>{" "}
-                    connection
-                    {tagActionCount === 1 ? "" : "s"}{" "}
-                    tagged{" "}
-                    <strong>{dialogs.confirmTagAction.label}</strong>?
-                  </>
-                ) : (
-                  <>
-                    Open SSH sessions for{" "}
-                    <strong>{tagActionCount}</strong>{" "}
-                    connection
-                    {tagActionCount === 1 ? "" : "s"}{" "}
-                    tagged{" "}
-                    <strong>{dialogs.confirmTagAction.label}</strong>?
-                    Port forwards will be skipped.
-                  </>
-                )}
-              </>
-            ) : null
-          }
-          confirmLabel={
-            dialogs.confirmTagAction?.kind === "scp"
-              ? "Open transfer dialog"
-              : "Connect all"
-          }
-          testId="confirm-tag-action"
-          onConfirm={async () => {
-            const payload = dialogs.confirmTagAction;
-            if (!payload) return;
-            if (payload.kind === "connect") {
-              await connectMany(payload.connections);
-            } else {
-              dialogs.openBulkScp(payload.label, payload.connections);
-            }
-          }}
-        />
+        <TagActionConfirm />
+        <TagColorDialog tag={colorTag} onClose={() => setColorTag(null)} />
       </div>
     </PanelSlotProvider>
   );

@@ -217,12 +217,35 @@ Saved commands with `{{variable}}` prompts, pasted into the active terminal and 
 
 See [Port Forwards](forwards.md) for details.
 
+## Several Connections At Once
+
+In the list and tile layouts, **Ctrl-click** (Cmd-click on macOS) picks a
+connection without connecting, and **Shift-click** picks every row from the last
+one picked. A plain click still connects. A bar above the list says how many are
+picked and offers:
+
+- **Connect…** and **Delete…**: the same confirmation as a tag's, with the
+  connections listed and ticked. Delete warns that it cannot be undone.
+- **Edit…**: a panel where each field has a tick; only the fields ticked change,
+  on every connection picked: credential (a direct connection's, and a jump
+  host's target; a forward keeps its own), port (direct connections), tags to add
+  and tags to remove (ignoring case), folder, color, login command, remote
+  folder. An empty text clears that field. Every connection is checked as its
+  form would check it; if one is refused nothing is saved, and the message names
+  it.
+- **Clear**, or Escape in the list, lets go of the rows, as does a new search or
+  another layout.
+
+A tag's menu has **Edit connections…** too, for all of the tag's connections.
+
 ## Search, Tags, And Colors
 
 - search filters the loaded list in the frontend (`src/lib/search.ts`); no backend call per keystroke
 - query terms are AND-matched, case-insensitive
+- in every tag field (connections, snippets), Enter, comma or Space adds the tag being typed, and pasted text is split on spaces and commas; Backspace in an empty field removes the last one. A tag saved earlier with a space in it is kept as it is
 - matches run across connection name, host, jump host / SSH server, target / remote host, tags and folder path; the same matcher powers the Connect Picker
 - color accents appear on connection cards and terminal tabs
+- a tag can have a color (**Color…** in the tag's menu, in the Tag groups layout). A connection with no color of its own shows the color of its first tag that has one, in the order its tags were given; the connection form says so beside **None**. Tag colors are saved in Settings (`tag_colors`) and go with Git Sync
 
 ## SCP File Transfer
 
@@ -443,19 +466,23 @@ Sessions, Files, Sync and backups (Git Sync and backups), Security and About.
 One tab shows at a time, and Settings opens at the tab it was left on while
 the app runs. A tab holding a value refused under its field (a Git remote or branch,
 a session log folder) carries a red dot, so the reason is found; a save the
-backend refuses shows below the tabs, whichever is open. Every control auto-saves; there is no Save button. Writes are debounced
+backend refuses shows at the top of the panel, whichever tab is open. Every control auto-saves; there is no Save button. Writes are debounced
 (300 ms after the last edit, `SETTINGS_SAVE_DEBOUNCE_MS` in
 `SettingsPanel.tsx`) so toggling several switches or clicking through
 swatches produces a single `save_settings` call carrying the final
 state. The pending save is flushed immediately when the panel is
 closed, when the window loses focus or is hidden, and on page unload,
-so the persisted state always equals what the panel shows. A green
-"Settings saved!" confirmation appears once the write lands. A text
-field saves when it is left or the panel closes. A value the backend
+so the persisted state always equals what the panel shows. Beside the
+panel's title, "Saving…" shows from an edit until its write lands, then a
+green "Settings saved" stays until the next edit. A text field saves when
+it is left, on Enter, or when the panel closes. **Revert changes** puts
+back every setting changed in the panel since it opened, and only those:
+a change made elsewhere meanwhile (a sidebar reorder, the theme shortcut)
+stays. It is greyed out while there is nothing to put back. A value the backend
 would refuse (a relative session log folder, a Git remote or branch git
 would read as an option) stays in its field with the reason under it and
 is not sent, so the other settings keep saving; any other refusal is
-shown below the panel for the final state of the burst.
+shown at the top of the panel for the final state of the burst.
 
 - theme (light / dark; switching previews immediately and auto-saves on
   change; terminal panes follow it too, swapping between the Tokyo Night
@@ -938,7 +965,7 @@ represents one distinct tag (with one trailing `Untagged` tile for
 hosts that carry no tags) and offers two bulk actions:
 
 - **Connect all** opens an SSH session, in its own tab, for every
-  actionable connection in the group. Sessions start in the same
+  host left ticked in its confirmation. Sessions start in the same
   order as the connections list; SSH handshakes still run in
   parallel server-side.
 - **Transfer files to all** opens the **bulk transfer panel** for the group:
@@ -973,6 +1000,40 @@ hosts that carry no tags) and offers two bulk actions:
   is to find tag groups, not individual hosts.
 - The view mode is persisted per user via
   `AppSettings.connection_layout` (`"tags"`).
+
+### Picking the hosts
+
+Every action on a tag's hosts asks first, as it acts on several hosts at
+once. The confirmation lists the hosts the action can use, each with a
+tick, all ticked when it opens: untick the ones to leave out. Port
+forwards take no part in sessions or transfers, so they are not listed
+there (the transfer panel still shows them as skipped); Delete lists them. Confirm is greyed out with nothing ticked.
+
+### The tag's menu
+
+Right-click a tile, press Shift+F10 or the context menu key on it, or use
+its **⋯** button, for what a connection's menu offers, done for the
+tag's hosts:
+
+- **Connect…**, as the play button.
+- **Open as a broadcast group…**: a tab per host, and what is typed in one
+  goes to all of them (see [broadcast input](terminal-ux.md)).
+- **Transfer files…**, as the transfer button.
+- **Run a command…** and **Run a script…** open the Scripts view with the
+  tag's hosts picked, to untick there.
+- **Copy SSH commands** copies one `ssh` command per host, a line each.
+- **Color…** picks the tag's color, which its connections with none of
+  their own take (see [Search, Tags, And Colors](#search-tags-and-colors)).
+  Not on the Untagged tile.
+- **Delete connections…** deletes the hosts left ticked, after a warning
+  that it cannot be undone. A connection that also carries other tags is
+  deleted too. If one fails, the message names it and those already deleted.
+
+There is no Paste a snippet here: the snippet list pastes in its own pane,
+never through a broadcast group. Open the hosts as a broadcast group and
+type, or paste a snippet in each tab.
+
+With only port forwards in the tag, everything but Delete is greyed out.
 
 ## Reduced Motion
 

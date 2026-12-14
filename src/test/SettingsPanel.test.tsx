@@ -127,10 +127,10 @@ describe("SettingsPanel", () => {
     fireEvent.blur(screen.getByRole("textbox", { name: /session log folder/i }));
     await act(() => new Promise((resolve) => setTimeout(resolve, DEBOUNCE_MS + 100)));
     expect(onSave).not.toHaveBeenCalled();
-    expect(screen.getByTestId("settings-saved-status")).not.toHaveTextContent("Settings saved!");
+    expect(screen.getByTestId("settings-saved-status")).toHaveTextContent(/^$/);
   });
 
-  it("auto-saves changes and announces Settings saved! via a polite live region", async () => {
+  it("auto-saves changes and announces Settings saved via a polite live region", async () => {
     const onSave = vi.fn().mockResolvedValue(undefined);
     render(<SettingsPanel settings={defaults} onSave={onSave} />);
     const status = screen.getByRole("status");
@@ -142,6 +142,87 @@ describe("SettingsPanel", () => {
     await waitFor(() =>
       expect(screen.getByRole("status")).toHaveTextContent(/settings saved/i),
     );
+  });
+
+  it("says Saving… from the edit until the write lands, then stays on saved", async () => {
+    let finish!: () => void;
+    const onSave = vi.fn().mockImplementation(() => new Promise<void>((resolve) => (finish = resolve)));
+    render(<SettingsPanel settings={defaults} onSave={onSave} />);
+    fireEvent.click(screen.getByRole("radio", { name: /light/i }));
+    expect(screen.getByRole("status")).toHaveTextContent("Saving…");
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole("status")).toHaveTextContent("Saving…");
+    await act(async () => finish());
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Settings saved"));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 2500)));
+    expect(screen.getByRole("status")).toHaveTextContent("Settings saved");
+  });
+
+  it("Revert puts back what was changed here, and only that", async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    const { rerender } = render(<SettingsPanel settings={defaults} onSave={onSave} />);
+    const revert = screen.getByTestId("settings-revert");
+    expect(revert).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("radio", { name: /light/i }));
+    fireEvent.click(screen.getByRole("switch", { name: /copy selection to clipboard/i }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    // The store echoes the save, and a change made elsewhere arrives.
+    const saved = { ...defaults, theme: "light", auto_copy_selection: true };
+    rerender(<SettingsPanel settings={{ ...saved, sidebar_hidden: ["logs"] }} onSave={onSave} />);
+    expect(revert).toBeEnabled();
+
+    fireEvent.click(revert);
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(2));
+    const reverted = onSave.mock.calls[1][0] as AppSettings;
+    expect(reverted.theme).toBe("dark");
+    expect(reverted.auto_copy_selection).toBe(false);
+    expect(reverted.sidebar_hidden).toEqual(["logs"]);
+    expect(screen.getByRole("switch", { name: /copy selection to clipboard/i })).toHaveAttribute(
+      "aria-checked",
+      "false",
+    );
+    expect(revert).toBeDisabled();
+  });
+
+  it("a Revert clicked while the edit is being written is what is stored", async () => {
+    let finish!: () => void;
+    const onSave = vi
+      .fn()
+      .mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)))
+      .mockResolvedValue(undefined);
+    render(<SettingsPanel settings={defaults} onSave={onSave} />);
+    fireEvent.click(screen.getByRole("radio", { name: /light/i }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByTestId("settings-revert"));
+    await act(async () => finish());
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(2));
+    expect((onSave.mock.calls[1][0] as AppSettings).theme).toBe("dark");
+  });
+
+  it("Revert puts back a refused text value and clears its error", async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    render(<SettingsPanel settings={defaults} onSave={onSave} />);
+    const remote = screen.getByLabelText(/remote name/i);
+    fireEvent.change(remote, { target: { value: "--bad" } });
+    fireEvent.blur(remote);
+    expect(screen.getByTestId("settings-revert")).toBeEnabled();
+
+    fireEvent.click(screen.getByTestId("settings-revert"));
+    await waitFor(() => expect(screen.getByLabelText(/remote name/i)).toHaveValue("origin"));
+    expect(screen.getByLabelText(/remote name/i)).not.toHaveAttribute("aria-invalid", "true");
+  });
+
+  it("Revert leaves a key that was changed elsewhere after it was changed here", async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    const { rerender } = render(<SettingsPanel settings={defaults} onSave={onSave} />);
+    fireEvent.click(screen.getByRole("radio", { name: "green" }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    rerender(<SettingsPanel settings={{ ...defaults, color_scheme: "green" }} onSave={onSave} />);
+    // Another window sets a third color after the panel's own save landed.
+    rerender(<SettingsPanel settings={{ ...defaults, color_scheme: "violet" }} onSave={onSave} />);
+    await waitFor(() => expect(screen.getByRole("radio", { name: "violet" })).toBeChecked());
+    expect(screen.getByTestId("settings-revert")).toBeDisabled();
   });
 
   it("shows a visible error when saving fails", async () => {
@@ -639,9 +720,9 @@ describe("SettingsPanel", () => {
     fireEvent.click(screen.getByRole("radio", { name: /light/i }));
     await waitFor(() => expect(onSave).toHaveBeenCalled());
 
-    // The role=status region is always mounted; its text appears once
-    // the save resolves and the 2s auto-hide timer starts, so wait for
-    // the text rather than asserting right after the first render.
+    // The role=status region is always mounted; "Settings saved" replaces
+    // "Saving…" once the save resolves, so wait for the text rather than
+    // asserting right after the first render.
     const status = screen.getByRole("status");
     await waitFor(() => expect(status).toHaveTextContent(/settings saved/i));
     // The status row should contain a decorative SVG (the lucide

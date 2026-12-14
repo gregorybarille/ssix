@@ -19,9 +19,11 @@ import {
   Trash2,
 } from "lucide-react";
 import { KIND_LABELS, forwardEndpoint, isForwardConnection } from "@/lib/sshTerms";
-import { getColorHex } from "@/lib/colors";
+import { connectionColorName, getColorHex } from "@/lib/colors";
+import { useTagColors } from "@/hooks/useTagColors";
 import { buildSshCommand } from "@/lib/ssh-command";
 import { cn } from "@/lib/utils";
+import { useGitSyncStore } from "@/store/useGitSyncStore";
 import type { Connection, Credential } from "@/types";
 import { Badge } from "./ui/badge";
 import { OpenForwardBadge } from "./OpenForwardBadge";
@@ -378,6 +380,13 @@ interface ConnectionRowProps extends Omit<React.ComponentProps<"div">, "onClick"
   actions: ConnectionRowActions;
   /** Click on the row itself. */
   onActivate: (conn: Connection) => void;
+  /** Picked for an action on several connections. */
+  selected?: boolean;
+  /**
+   * A click with Ctrl/Cmd or Shift: true when it picked the row (in the
+   * selection), so the click does not connect.
+   */
+  onSelectClick?: (conn: Connection, e: React.MouseEvent) => boolean;
   /** From `useConnectionRowMenu`. */
   onRowContextMenu: (conn: Connection, e: React.MouseEvent) => void;
   onRowKeyDown: (conn: Connection, e: React.KeyboardEvent<HTMLElement>) => void;
@@ -395,6 +404,19 @@ interface ConnectionRowProps extends Omit<React.ComponentProps<"div">, "onClick"
   actionTabIndex?: number;
 }
 
+/** A connection changed since the last Git Sync commit: a dot; the row's name says it in words. */
+function ChangedSinceSync() {
+  return (
+    <span
+      aria-hidden="true"
+      className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-orange-500"
+      title="Changed since the last Git Sync commit"
+      data-testid="connection-changed-since-sync"
+    >
+    </span>
+  );
+}
+
 /**
  * One connection, in any layout. Everything else on the element (its role, the
  * roving-focus props, a tree row's ARIA) comes from the layout through the
@@ -408,6 +430,8 @@ export const ConnectionRow = React.memo(function ConnectionRow({
   tile = false,
   actions,
   onActivate,
+  selected = false,
+  onSelectClick,
   onRowContextMenu,
   onRowKeyDown,
   onRowMenuButton,
@@ -418,7 +442,10 @@ export const ConnectionRow = React.memo(function ConnectionRow({
   style,
   ...rowProps
 }: ConnectionRowProps) {
-  const color = getColorHex(conn.color);
+  // Unsynced: a boolean per row, so only a row whose mark changes redraws.
+  const changedSinceSync = useGitSyncStore((s) => s.changedConnections.has(conn.name));
+  const colorName = connectionColorName(conn, useTagColors());
+  const color = getColorHex(colorName);
   const credentialName = conn.credential_id
     ? (credentials.find((c) => c.id === conn.credential_id)?.name ?? null)
     : null;
@@ -428,7 +455,8 @@ export const ConnectionRow = React.memo(function ConnectionRow({
       {...rowProps}
       data-testid={`connection-row-${conn.id}`}
       data-name={conn.name}
-      aria-label={`${conn.name}${isOpenToNetwork(conn) ? ", open to the network" : ""}${conn.tags && conn.tags.length > 0 ? `, tagged ${conn.tags.join(", ")}` : ""}`}
+      aria-label={`${conn.name}${isOpenToNetwork(conn) ? ", open to the network" : ""}${conn.tags && conn.tags.length > 0 ? `, tagged ${conn.tags.join(", ")}` : ""}${changedSinceSync ? ", changed since the last Git Sync commit" : ""}${selected ? ", selected" : ""}`}
+      data-selected={selected || undefined}
       className={cn(
         "group rounded-lg cursor-pointer transition-colors hover:bg-accent",
         // Rows off screen skip layout and paint, as in the Files view.
@@ -438,12 +466,19 @@ export const ConnectionRow = React.memo(function ConnectionRow({
         tile ? "[contain-intrinsic-size:auto_116px]" : "[contain-intrinsic-size:auto_62px]",
         "focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
         tile ? "border p-3 flex flex-col gap-2 h-full" : "flex flex-wrap items-center gap-3 p-3",
+        selected && "bg-accent ring-2 ring-primary/60",
         className,
       )}
       style={color ? { ...style, borderLeft: `3px solid ${color}` } : style}
+      data-color={colorName}
       // The second click of a double-click must not activate again
       // (it used to open two sessions).
-      onClick={(e) => e.detail <= 1 && onActivate(conn)}
+      onClick={(e) => {
+        if (onSelectClick?.(conn, e)) return;
+        if (e.detail <= 1) onActivate(conn);
+      }}
+      // Shift-click picks a range of rows, not the text between them.
+      onMouseDown={onSelectClick && ((e) => e.shiftKey && e.preventDefault())}
       onContextMenu={(e) => onRowContextMenu(conn, e)}
       onKeyDown={(e) => onRowKeyDown(conn, e)}
       onPointerDown={onRowPointerDown && ((e) => onRowPointerDown(conn, e))}
@@ -455,6 +490,7 @@ export const ConnectionRow = React.memo(function ConnectionRow({
             <div className="flex items-center gap-2 min-w-0">
               <ConnIcon conn={conn} className="shrink-0" />
               <span className="font-medium text-sm truncate">{conn.name}</span>
+              {changedSinceSync && <ChangedSinceSync />}
             </div>
             <TypeBadge conn={conn} />
           </div>
@@ -494,6 +530,7 @@ export const ConnectionRow = React.memo(function ConnectionRow({
           <div className="flex-1 min-w-40">
             <div className="flex items-center gap-2 flex-wrap">
               <span className="font-medium text-sm truncate">{conn.name}</span>
+              {changedSinceSync && <ChangedSinceSync />}
               <TypeBadge conn={conn} />
               <OpenForwardBadge conn={conn} />
               <TagBadges tags={conn.tags} />
