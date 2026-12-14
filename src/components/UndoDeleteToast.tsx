@@ -24,7 +24,8 @@ export function UndoDeleteToast() {
       <span role="status" aria-live="polite" aria-atomic="true" className="sr-only">
         {toast?.undo ? toast.message : ""}
       </span>
-      <span role="alert" aria-live="assertive" aria-atomic="true" className="sr-only">
+      {/* Assertive, without role="alert": an empty alert would count as one on screen. */}
+      <span aria-live="assertive" aria-atomic="true" className="sr-only">
         {toast && !toast.undo ? toast.message : ""}
       </span>
       {toast && (
