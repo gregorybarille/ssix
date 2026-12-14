@@ -20,6 +20,7 @@ import { useDialogsStore } from "@/store/useDialogsStore";
 import { useTerminalSearchStore } from "@/store/useTerminalSearchStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { useViewStore } from "@/store/useViewStore";
+import { MAX_PANES } from "@/lib/paneLayout";
 
 // Mirror the same platform detection used by the hook so tests are
 // platform-independent: on macOS jsdom/CI the mod key is Meta, elsewhere Ctrl.
@@ -190,13 +191,22 @@ describe("tabs, splits and the shortcut list", () => {
       tabs: [{ id: "a", panes: [] }, { id: "b", panes: [] }, { id: "c", panes: [] }] as never,
       activeTabId: "c",
     });
+    const view = useViewStore.getState().view;
+    useViewStore.setState({ view: "terminals" });
     SHORTCUTS.find((s) => s.combo === NEXT_TAB_COMBO)!.handler(new KeyboardEvent("keydown"));
     SHORTCUTS.find((s) => s.combo === PREVIOUS_TAB_COMBO)!.handler(new KeyboardEvent("keydown"));
     expect(selectTabByIndex.mock.calls).toEqual([[0], [1]]);
+    // From another view it shows the tab that was on screen, without stepping.
+    selectTabByIndex.mockClear();
+    useViewStore.setState({ view: "connections" });
+    SHORTCUTS.find((s) => s.combo === NEXT_TAB_COMBO)!.handler(new KeyboardEvent("keydown"));
+    expect(selectTabByIndex.mock.calls).toEqual([[2]]);
+    useViewStore.setState({ view });
     useTerminalsStore.setState({ selectTabByIndex: original, tabs: [], activeTabId: null });
   });
 
   it("splits right and down through the picker, from inside a terminal too", () => {
+    useTerminalsStore.setState({ tabs: [{ id: "a", panes: [{}] }] as never, activeTabId: "a" });
     for (const [combo, mode] of [
       ["mod+shift+e", "split_right"],
       ["mod+shift+o", "split_down"],
@@ -208,6 +218,31 @@ describe("tabs, splits and the shortcut list", () => {
       expect(useDialogsStore.getState()).toMatchObject({ pickerOpen: true, pickerMode: mode });
     }
     useDialogsStore.getState().setPickerOpen(false);
+    useTerminalsStore.setState({ tabs: [], activeTabId: null });
+  });
+
+  it("does not split with no tab, nor a full one, as the menu does not", () => {
+    const entry = SHORTCUTS.find((s) => s.combo === "mod+shift+e")!;
+    useDialogsStore.getState().setPickerOpen(false);
+    useTerminalsStore.setState({ tabs: [], activeTabId: null });
+    entry.handler(new KeyboardEvent("keydown"));
+    expect(useDialogsStore.getState().pickerOpen).toBe(false);
+    useTerminalsStore.setState({
+      tabs: [{ id: "a", panes: Array.from({ length: MAX_PANES }, () => ({})) }] as never,
+      activeTabId: "a",
+    });
+    entry.handler(new KeyboardEvent("keydown"));
+    expect(useDialogsStore.getState().pickerOpen).toBe(false);
+    useTerminalsStore.setState({ tabs: [], activeTabId: null });
+  });
+
+  it("lists the asked platform's keys, not those of the one it runs on", () => {
+    expect(shortcutHelp(true).map((r) => r.keys)).toEqual(
+      expect.arrayContaining(["⇧⌘]", "⇧⌘[", "⌘F"]),
+    );
+    expect(shortcutHelp(false).map((r) => r.keys)).toEqual(
+      expect.arrayContaining(["Ctrl+Tab", "Ctrl+Shift+Tab", "Ctrl+Shift+F"]),
+    );
   });
 
   it("reads Ctrl+Shift+] by position, whatever the bracket key types with Shift", () => {

@@ -2,6 +2,7 @@ import { isTypingSurface } from "@/lib/focus";
 import { useEffect, useRef } from "react";
 import { useDialogsStore } from "@/store/useDialogsStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
+import { MAX_PANES } from "@/lib/paneLayout";
 import { useViewStore } from "@/store/useViewStore";
 // roadmap:snippets
 import { useSnippetsStore } from "@/store/useSnippetsStore";
@@ -51,15 +52,34 @@ export const FIND_COMBO = findCombo(isMac);
  * Next and previous tab. Ctrl+Tab where Ctrl is `mod`; on macOS Cmd+Tab is the
  * system's, so Cmd+Shift+] and Cmd+Shift+[ as in Safari and Terminal.
  */
-export const NEXT_TAB_COMBO = isMac ? "mod+shift+]" : "mod+tab";
-export const PREVIOUS_TAB_COMBO = isMac ? "mod+shift+[" : "mod+shift+tab";
+export const nextTabCombo = (mac: boolean): string => (mac ? "mod+shift+]" : "mod+tab");
+export const previousTabCombo = (mac: boolean): string => (mac ? "mod+shift+[" : "mod+shift+tab");
+export const NEXT_TAB_COMBO = nextTabCombo(isMac);
+export const PREVIOUS_TAB_COMBO = previousTabCombo(isMac);
+export const SPLIT_RIGHT_COMBO = "mod+shift+e";
+export const SPLIT_DOWN_COMBO = "mod+shift+o";
 
-/** The tab `delta` places after the one on screen, round the ends. */
+/**
+ * The tab `delta` places after the one on screen, round the ends. From another
+ * view it first shows the terminals as they were: the tab on screen there.
+ */
 function stepTab(delta: number): void {
   const { tabs, activeTabId, selectTabByIndex } = useTerminalsStore.getState();
   if (tabs.length === 0) return;
-  const at = Math.max(0, tabs.findIndex((t) => t.id === activeTabId));
+  const at = tabs.findIndex((t) => t.id === activeTabId);
+  if (useViewStore.getState().view !== "terminals" || at < 0) {
+    selectTabByIndex(Math.max(0, at));
+    return;
+  }
   selectTabByIndex((at + delta + tabs.length) % tabs.length);
+}
+
+/** Split the tab on screen, as the menu beside + does: not with no tab, nor a full one. */
+function split(mode: "split_right" | "split_down"): void {
+  const { tabs, activeTabId } = useTerminalsStore.getState();
+  const tab = tabs.find((t) => t.id === activeTabId);
+  if (!tab || tab.panes.length >= MAX_PANES) return;
+  useDialogsStore.getState().openPicker(mode);
 }
 
 /** One row of the shortcut table. */
@@ -102,18 +122,19 @@ export const SHORTCUTS: readonly ShortcutEntry[] = [
     allowInTypingSurface: true,
   },
   // Panes and tabs, from anywhere: in a terminal is where they are wanted.
-  // Ctrl+Shift+E and Ctrl+Shift+O would reach the shell as Ctrl+E and Ctrl+O,
-  // which stay on their own keys.
+  // xterm sends nothing for Ctrl+Shift+E or Ctrl+Shift+O, and Ctrl+Tab is let
+  // through to the window by `windowKeys` (components/terminal), so the shell
+  // loses only a Tab it would take as a plain one.
   {
-    combo: "mod+shift+e",
+    combo: SPLIT_RIGHT_COMBO,
     description: "Split right: open a connection beside the pane",
-    handler: () => useDialogsStore.getState().openPicker("split_right"),
+    handler: () => split("split_right"),
     allowInTypingSurface: true,
   },
   {
-    combo: "mod+shift+o",
+    combo: SPLIT_DOWN_COMBO,
     description: "Split down: open a connection under the pane",
-    handler: () => useDialogsStore.getState().openPicker("split_down"),
+    handler: () => split("split_down"),
     allowInTypingSurface: true,
   },
   {
@@ -252,10 +273,18 @@ export function formatCombo(combo: string, mac: boolean = isMac): string {
  * `SHORTCUTS` shows here by itself.
  */
 export function shortcutHelp(mac: boolean = isMac): ShortcutHelp[] {
+  // The table holds the combos of the platform it runs on; the page asked for may be another's.
+  const forPlatform: Record<string, string> = {
+    [NEXT_TAB_COMBO]: nextTabCombo(mac),
+    [PREVIOUS_TAB_COMBO]: previousTabCombo(mac),
+    [FIND_COMBO]: findCombo(mac),
+  };
   const fromTable = SHORTCUTS.filter(({ combo }) => !/^mod\+[2-9]$/.test(combo)).map(
     ({ combo, description, allowInTypingSurface }) => ({
       keys:
-        combo === "mod+1" ? `${formatCombo("mod+1", mac)} … ${formatCombo("mod+9", mac)}` : formatCombo(combo, mac),
+        combo === "mod+1"
+          ? `${formatCombo("mod+1", mac)} … ${formatCombo("mod+9", mac)}`
+          : formatCombo(forPlatform[combo] ?? combo, mac),
       description: combo === "mod+1" ? "Go to terminal tab 1 to 9" : description,
       inTerminal: mac || !!allowInTypingSurface,
     }),

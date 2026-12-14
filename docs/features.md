@@ -534,7 +534,7 @@ half-written backup in the list.
 ## Settings
 
 Settings is split into tabs, listed down its left side: Appearance, Terminal,
-Sessions, Files, Sync and backups (Git Sync and backups), Security and About.
+Sessions, Files, Sync and backups (Git Sync and backups), Security, Shortcuts and About.
 One tab shows at a time, and Settings opens at the tab it was left on while
 the app runs. A tab holding a value refused under its field (a Git remote or branch,
 a session log folder) carries a red dot, so the reason is found; a save the
@@ -999,8 +999,12 @@ textarea, `contenteditable` element, or anywhere inside an `xterm`
 instance, because `Ctrl+K`, `Ctrl+W` and friends are readline bindings
 inside the shell. `Mod+Shift+S`, `Mod+Shift+P`, the split and next-tab shortcuts are the
 exceptions and work everywhere: they are useful from inside a terminal, and
-neither the shell nor a text field has a use for them (`Ctrl+Shift+E` and
-`Ctrl+Shift+O` would only repeat `Ctrl+E` and `Ctrl+O`, which stay the shell's). To
+neither the shell nor a text field has a use for them: xterm sends nothing for
+`Ctrl+Shift+E` or `Ctrl+Shift+O`, and the terminal lets `Ctrl+Tab` and
+`Ctrl+Shift+Tab` through to the window rather than sending a Tab
+(`src/components/terminal/windowKeys.ts`). The split shortcuts do nothing with
+no tab open or a tab already full, as the menu's items are then greyed out. From
+another view, next or previous tab first shows the tab that was on screen. To
 avoid swallowing those bindings,
 combos that mix `Ctrl` and `Cmd` simultaneously are ignored on every
 platform.

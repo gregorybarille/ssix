@@ -1,7 +1,5 @@
 import { shortcutHelp } from "@/hooks/useGlobalShortcuts";
 import { detectPlatform } from "@/lib/platform";
-
-const isMacPlatform = () => detectPlatform() === "macos";
 import { SectionHeading } from "../ui/field-help";
 
 /**
@@ -9,7 +7,9 @@ import { SectionHeading } from "../ui/field-help";
  * (`shortcutHelp` in `useGlobalShortcuts.ts`), so this list cannot go stale.
  */
 export function ShortcutsSection() {
-  const rows = shortcutHelp();
+  // One reading of the platform for the keys and the notes, so they cannot disagree.
+  const mac = detectPlatform() === "macos";
+  const rows = shortcutHelp(mac);
   return (
     <div className="space-y-3" role="group" aria-labelledby="settings-shortcuts-heading">
       <SectionHeading
@@ -37,7 +37,7 @@ export function ShortcutsSection() {
               </td>
               <td className="py-1.5 text-muted-foreground">
                 {row.description}
-                {row.inTerminal && !isMacPlatform() && (
+                {row.inTerminal && !mac && (
                   <span className="ml-2 text-xs text-muted-foreground-soft">also in a terminal</span>
                 )}
               </td>

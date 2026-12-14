@@ -858,10 +858,6 @@ export function TerminalTabs({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">
-              <DropdownMenuItem onClick={() => onNewTab("tab")}>
-                <Plus aria-hidden="true" className="h-3.5 w-3.5 mr-2" />
-                New tab
-              </DropdownMenuItem>
               <DropdownMenuItem
                 onClick={() => onNewTab("split_right")}
                 data-testid="terminal-new-split-right"
