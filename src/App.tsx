@@ -33,7 +33,7 @@ import { useTerminalsStore } from "./store/useTerminalsStore";
 import { runningForwardCount, usePortForwardsStore } from "./store/usePortForwardsStore";
 import { useApplySettings } from "./hooks/useApplySettings";
 import { useCopyOnSelect } from "./hooks/useCopyOnSelect";
-import { useGitSyncStatusRefresh } from "./hooks/useGitSyncStatusRefresh";
+import { useGitSyncChanges, useGitSyncStatusRefresh } from "./hooks/useGitSyncStatusRefresh";
 import { TABLE_SHORTCUTS, useGlobalShortcuts } from "./hooks/useGlobalShortcuts";
 import { useScreenshotToast } from "./hooks/useScreenshotToast";
 import { useShallow } from "zustand/react/shallow";
@@ -180,6 +180,7 @@ function App() {
   }, []);
 
   useGitSyncStatusRefresh();
+  useGitSyncChanges();
 
   useRightClickPaste();
 

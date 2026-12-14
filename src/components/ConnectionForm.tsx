@@ -1347,7 +1347,7 @@ export function ConnectionForm({
             setForm({ ...form, tags });
             clearFieldError("tags");
           }}
-          placeholder="Press Enter or comma to add a tag"
+          placeholder="Press Space, Enter or comma to add a tag"
           {...invalidAria(fieldErrors.tags, "tags-error")}
         />
         <FieldError id="tags-error" message={fieldErrors.tags} />

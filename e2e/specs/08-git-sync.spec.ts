@@ -19,14 +19,15 @@
  * repo); export also requires a worktree.
  */
 import { execSync } from "node:child_process";
-import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { waitForAppReady } from "../helpers/app.js";
 import {
   click,
   createPasswordCredential,
   createDirectConnection,
+  ensureConnectionRowsLayout,
   navigateTo,
   openSettingsTab,
 } from "../helpers/flows.js";
@@ -85,7 +86,7 @@ describe("Git sync export", () => {
     // Configure the repo path via the Settings UI. The settings panel
     // now auto-saves git-sync text fields on blur instead of exposing
     // a dedicated Save button. Saves are debounced (~300 ms), so wait
-    // for the "Settings saved!" confirmation before leaving the panel:
+    // for the "Settings saved" confirmation before leaving the panel:
     // GitSyncView fetches status on mount and would otherwise race the
     // flush that leaving the panel triggers.
     await openSettingsTab("sync");
@@ -138,6 +139,37 @@ describe("Git sync export", () => {
     });
     expect(pushed).toContain("conn-gitsync");
     expect(pushed).not.toContain("passa");
+  });
+
+  it("shows a connection added after the sync as a change, before any export", async () => {
+    const dataFile = join(repo, ".ssix-sync", "data.json");
+    await createDirectConnection({
+      name: "conn-gitsync-unexported",
+      host: "server-a",
+      port: 22,
+      credentialName: "cred-gitsync",
+    });
+    await navigateTo("git-sync");
+    const unexported = await browser.$(sel.gitSyncUnexported);
+    await unexported.waitForExist({ timeout: 10_000 });
+    expect(await unexported.getText()).toContain(".ssix-sync/data.json");
+    // The status only compares: the snapshot on disk is unchanged.
+    expect(readFileSync(dataFile, "utf8")).not.toContain("conn-gitsync-unexported");
+  });
+
+  it("names the added connection among the changes since the last commit, and marks its row", async () => {
+    const change = await browser.$(sel.gitSyncChange("conn-gitsync-unexported"));
+    await change.waitForExist({ timeout: 10_000 });
+    expect(await change.getAttribute("data-change")).toBe("added");
+    // The first sync's commit is in the history.
+    expect(await (await browser.$(sel.gitSyncHistoryCommit)).getText()).toContain("sync ssix config snapshot");
+    await ensureConnectionRowsLayout();
+    const row = await browser.$(sel.connectionRowByName("conn-gitsync-unexported"));
+    await browser.waitUntil(async () => /changed since the last git sync commit/i.test((await row.getAttribute("aria-label")) ?? ""), {
+      timeout: 10_000,
+      timeoutMsg: "the row was not marked as changed",
+    });
+    await navigateTo("git-sync");
   });
 
   it("exports over SSIX's own uncommitted output without asking", async () => {
@@ -234,5 +266,30 @@ describe("Git sync export", () => {
 
     expect(readFileSync(readme, "utf8")).not.toContain("edited by hand");
     expect(execSync("git log --format=%s main", { cwd: remote, encoding: "utf8" })).toContain("other");
+  });
+
+  it("Settings says a typed folder does not exist, and creates the repository", async () => {
+    const fresh = join(mkdtempSync(join(tmpdir(), "ssix-gitsync-new-")), "cfg");
+    await openSettingsTab("sync");
+    const repoInput = await browser.$(sel.settingsGitSyncRepoPath);
+    await repoInput.setValue(fresh);
+    await browser.execute((el: HTMLElement) => el.blur(), repoInput);
+    const check = await browser.$(sel.settingsGitSyncCheck);
+    await browser.waitUntil(async () => /does not exist/i.test(await check.getText()), {
+      timeout: 10_000,
+      timeoutMsg: "the check did not say the folder is missing",
+    });
+    await click(sel.settingsGitSyncCreateRepo);
+    // A new repository has no remote yet: that is what it says next.
+    await browser.waitUntil(async () => /no remote named/i.test(await check.getText()), {
+      timeout: 10_000,
+      timeoutMsg: "the folder was not made a repository",
+    });
+    expect(existsSync(join(fresh, ".git"))).toBe(true);
+
+    // Leave Settings as the other specs expect it: no sync repository.
+    await repoInput.clearValue();
+    await browser.execute((el: HTMLElement) => el.blur(), repoInput);
+    rmSync(dirname(fresh), { recursive: true, force: true, maxRetries: 5 });
   });
 });

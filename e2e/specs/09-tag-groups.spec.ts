@@ -29,6 +29,7 @@ import {
   createDirectConnection,
   ensureConnectionRowsLayout,
   navigateTo,
+  openFoldFor,
 } from "../helpers/flows.js";
 import { sel } from "../helpers/selectors.js";
 
@@ -261,5 +262,40 @@ describe("Tag-group view + bulk actions", () => {
     expect(await browser.$$(sel.terminalTabCloseAny).length).toBe(before + 1);
     expect(await (await browser.$(sel.terminalTabByName("conn-09-b"))).isExisting()).toBe(false);
     await closeAllTabs();
+  });
+
+  it("Space adds a tag, so one line types several", async () => {
+    await createDirectConnection({
+      name: "conn-09-space",
+      host: TARGETS.a.host,
+      port: TARGETS.a.sshPort,
+      credentialName: "cred-09-a",
+      beforeSave: async () => {
+        await openFoldFor("#tags");
+        const tags = await browser.$("#tags");
+        await tags.click();
+        // A word, then Space, each sent once the field shows the last: the chip
+        // of the first word must be there before the second is typed.
+        for (const word of ["alpha09", "beta09"]) {
+          await browser.keys([...word]);
+          await browser.waitUntil(async () => (await tags.getValue()) === word, {
+            timeout: 5_000,
+            timeoutMsg: `the tag field did not show ${word}`,
+          });
+          await browser.keys([" "]);
+          await browser.waitUntil(async () => (await tags.getValue()) === "", {
+            timeout: 5_000,
+            timeoutMsg: `Space did not add ${word}`,
+          });
+        }
+      },
+    });
+    await navigateTo("connections");
+    await (await browser.$(sel.layoutToggleTags)).click();
+    for (const tag of ["alpha09", "beta09"]) {
+      await (await browser.$(sel.tagGroup(tag))).waitForExist({ timeout: 10_000 });
+    }
+    // Not one tag holding the space.
+    expect(await (await browser.$(sel.tagGroup("alpha09-beta09"))).isExisting()).toBe(false);
   });
 });

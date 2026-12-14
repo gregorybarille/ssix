@@ -15,6 +15,45 @@ every commit since the release before it.
 - **Tag groups: pick the hosts.** Connecting to a tag, or any other action on
   its hosts, now lists them with a tick each in the confirmation, so some can
   be left out.
+- **Git Sync settings check the repository.** Once a repository path, remote
+  and branch are saved, Settings says what is missing: a folder that does not
+  exist or is not a git repository, a remote name the repository does not
+  have, a branch the remote does not have yet. Where it can, it offers to
+  create it: the folder and `git init`, or the branch on the remote.
+- **Settings: Revert changes.** A button beside the title puts back every
+  setting you changed since Settings opened, and leaves alone what changed
+  elsewhere meanwhile.
+
+### Changed
+
+- **Git Sync view: changes item by item, and the history.** It lists what
+  changed since the last commit by connection, credential, script, snippet and
+  setting, with each field before and after, beside the latest commits of the
+  snapshot. The commit message box sits under the changes. Connections changed
+  since the last commit get a dot in the list. The files and the exact diff
+  stay below.
+- **Settings: you can see that a change is saved.** "Saving…" and then
+  "Settings saved" now show beside the title and stay until the next edit,
+  instead of a message at the bottom of the panel that went away after two
+  seconds.
+- **Space adds a tag**, as Enter and comma do, in every tag field (connections
+  and snippets), so `web prod eu` typed in one go gives three tags. Pasted text
+  is split on spaces and commas the same way. Tags saved earlier with a space in
+  them are kept as they are.
+
+### Fixed
+
+- **Git Sync: a change made since the last export shows at once.** Adding or
+  editing a connection, credential, script or snippet used to show "no changes"
+  until **Export** or **Refresh diff** wrote the snapshot again. The status now
+  compares your config with the snapshot on disk, without writing it, and lists
+  the files the next Sync or Export will change.
+- **Linux: text selected in a field now shows as selected.** In some virtual
+  machines (seen on CachyOS) and with some GPU drivers, the window was not
+  redrawn when dragging over text or using Shift+arrows, so the selection
+  stayed invisible. SSIX now starts WebKitGTK with
+  `WEBKIT_DISABLE_DMABUF_RENDERER=1`, unless you set that variable yourself
+  (`=0` keeps the previous renderer).
 
 ## [2.1.0] - 2026-12-13
 
