@@ -32,6 +32,7 @@
 //! every host its block may apply to (a `Match` block may apply to any), so
 //! that connecting does not dial an alias the unread file may have renamed.
 
+pub(crate) mod import;
 use std::borrow::Cow;
 use std::cell::Cell;
 use std::cmp::Ordering;

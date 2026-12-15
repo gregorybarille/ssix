@@ -5,6 +5,7 @@ mod backup_diff;
 mod commands;
 mod folder_path;
 mod forwards;
+mod git_sync;
 mod keychain;
 mod known_hosts;
 mod libssh2_ext;

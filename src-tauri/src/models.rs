@@ -652,8 +652,8 @@ impl AppSettings {
         reset(&mut self.theme, &THEMES, default_theme);
         reset(&mut self.default_open_mode, &OPEN_MODES, default_open_mode);
         reset(&mut self.files_sort, &FILES_SORTS, default_files_sort);
-        use crate::commands::git_sync::{validate_git_branch, validate_git_remote};
         use crate::commands::settings::{validate_keepalive_interval, validate_session_log_dir};
+        use crate::git_sync::{validate_git_branch, validate_git_remote};
         let defaults = Self::default();
         let mut refused = |bad: bool| {
             any |= bad;
