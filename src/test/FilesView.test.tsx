@@ -1673,7 +1673,7 @@ describe("transfers", () => {
 
   it("shows why one failed", async () => {
     await uploading();
-    act(() => onEvent()({ type: "failed", id: "t1", error: "No space left" }));
+    act(() => onEvent()({ type: "failed", id: "t1", error: { code: "other", message: "No space left" } }));
     expect(screen.getByTestId("files-transfer-status")).toHaveTextContent("No space left");
   });
 
