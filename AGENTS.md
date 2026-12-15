@@ -46,7 +46,7 @@
 - **Registries**: add views to `src/lib/views.ts`, form options to the section files under `src/components/connections/form/`, settings to `src/components/settings/`; shared lists carry `// roadmap:<stream>` anchors (see "Extension Points" in `docs/architecture.md`)
 - **Errors**: a failed command rejects with `{ code, message, host_key? }` (`CommandError`), which `invoke` throws as a `BackendError`; the page acts on `code` (`hostKeyMismatchOf`, `isSessionLost`, in `src/lib/errors.ts` and `src/lib/sftp.ts`), never on the words of a message. A new case the page treats apart is a new `ErrorCode` and a marker read in `error.rs`
 - **Persistence**: File-based at `~/.ssix/data.json`. All writes MUST use `atomic_write()` — never `fs::write` directly
-- **Models**: the Rust structs in `src-tauri/src/` are the one source of every shared type. `cargo test` writes them with ts-rs into `src/types/generated/`, and `src/types/index.ts` re-exports them (frontend-only types and ones built from them live below the re-exports). Change a shared type in Rust; to change only its TypeScript (`?:`, a set of values for a `String`), use `#[cfg_attr(test, ts(...))]` on the Rust field. Never edit `src/types/generated/` by hand. CI: run `cargo test && git diff --exit-code src/types/generated/`.
+- **Models**: the Rust structs in `src-tauri/src/` are the one source of every shared type. `cargo test` writes them with ts-rs into `src/types/generated/`, and `src/types/index.ts` re-exports them (frontend-only types and ones built from them live below the re-exports). Change a shared type in Rust; to change only its TypeScript (`?:`, a set of values for a `String`), use `#[cfg_attr(test, ts(...))]` on the Rust field. Never edit `src/types/generated/` by hand. CI: run `cargo test && git add --intent-to-add src/types/generated/ && git diff --exit-code src/types/generated/` (the `--intent-to-add` catches a new binding not yet committed).
 - **IDs**: Generated server-side with `uuid::Uuid::new_v4()`; frontend never generates IDs
 
 ## Adding a Tauri Command (end-to-end)
@@ -54,7 +54,7 @@
 1. `src-tauri/src/models.rs` — add/extend serde struct/enum
 2. `src-tauri/src/commands/<area>.rs` — `load_data` → mutate → `save_data`, return `Result<T, CommandError>` (`src-tauri/src/error.rs`; `?` turns the `String` errors below it into one)
 3. `src-tauri/src/lib.rs` — register in `generate_handler![]`, `.manage()` if needed
-4. `src/types/index.ts` — re-export the type `cargo test` generated into `src/types/generated/` (derive `TS` with `#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]`)
+4. `src/types/index.ts` — re-export the type `cargo test` generated into `src/types/generated/`. In Rust: `#[cfg_attr(test, derive(TS))]` and `#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]` on the type, `#[cfg(test)] use ts_rs::TS;` in its file
 5. `src/store/use<Area>Store.ts` — `invoke("command_name", {...})` + update state
 6. Wire into `App.tsx` or relevant component
 7. **Tests are mandatory** — `npm test` + `cargo test` must pass before a feature is complete. Any new feature or behavioural change MUST also update the relevant E2E spec(s) under `e2e/specs/` (or add a new one) and keep `e2e/helpers/selectors.ts` in sync. New user-facing flows without E2E coverage are not considered complete.

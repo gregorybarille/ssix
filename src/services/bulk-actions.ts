@@ -252,7 +252,7 @@ export async function runBulkScp(
       } else {
         step.status = "success";
         step.bytes = result.bytes;
-        step.entries = result.entries;
+        step.entries = result.entries ?? undefined;
         // Backend may resolve a relative remote path against
         // `conn.remote_path`; surface the real value to the user.
         step.remotePath = result.remote_path;

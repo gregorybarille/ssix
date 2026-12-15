@@ -1,4 +1,6 @@
 use crate::commands::blocking;
+#[cfg(test)]
+use ts_rs::TS;
 use crate::error::CommandError;
 use crate::models::{AgentKey, Credential, CredentialKind, CredentialSecrets};
 use crate::storage::keychain;
@@ -16,16 +18,21 @@ pub struct AddCredentialInput {
 }
 
 #[derive(Debug, Deserialize)]
+#[cfg_attr(test, derive(TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(rename = "UpdateCredentialPayload"))]
 pub struct UpdateCredentialInput {
     pub id: String,
     pub name: String,
     pub username: String,
     #[serde(flatten)]
+    #[cfg_attr(test, ts(flatten))]
     pub kind: CredentialKind,
     /// Keep the stored secrets and ignore the secret fields of `kind`.
     /// The edit form sets this whenever the user did not change them (or
     /// could not load them), so unchanged secrets never travel back over
     /// IPC and a failed fetch can never wipe them.
+    #[cfg_attr(test, ts(as = "Option<bool>", optional))]
     #[serde(default)]
     pub keep_secrets: bool,
 }

@@ -55,7 +55,7 @@ pub struct SftpSessionInfo {
 
 /// The side a command acts on. A remote one cannot be built without its
 /// session, so a missing session is a refused call and never means this
-/// computer. Mirrored in `src/types/index.ts`.
+/// computer.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[cfg_attr(test, derive(TS))]
 #[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]

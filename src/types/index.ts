@@ -11,6 +11,7 @@ import type { BackupList } from "./generated/BackupList";
 import type { BackupReason } from "./generated/BackupReason";
 import type { ChangeKind } from "./generated/ChangeKind";
 import type { CommandError } from "./generated/CommandError";
+import type { CommandInput } from "./generated/CommandInput";
 import type { Connection } from "./generated/Connection";
 import type { ConnectionImportAction } from "./generated/ConnectionImportAction";
 import type { ConnectionImportChoice } from "./generated/ConnectionImportChoice";
@@ -61,6 +62,7 @@ import type { PaneTarget } from "./generated/PaneTarget";
 import type { RestoreDiff } from "./generated/RestoreDiff";
 import type { ScpResult } from "./generated/ScpResult";
 import type { Script } from "./generated/Script";
+import type { ScriptInput } from "./generated/ScriptInput";
 import type { ScriptPlatform } from "./generated/ScriptPlatform";
 import type { ScriptResult } from "./generated/ScriptResult";
 import type { SecretsStatus } from "./generated/SecretsStatus";
@@ -76,6 +78,7 @@ import type { TransferDirection } from "./generated/TransferDirection";
 import type { TransferEvent } from "./generated/TransferEvent";
 import type { TransferInput } from "./generated/TransferInput";
 import type { UpdateCheck } from "./generated/UpdateCheck";
+import type { UpdateCredentialPayload } from "./generated/UpdateCredentialPayload";
 
 export type {
   AgentKey,
@@ -85,6 +88,7 @@ export type {
   BackupReason,
   ChangeKind,
   CommandError,
+  CommandInput,
   Connection,
   ConnectionImportAction,
   ConnectionImportChoice,
@@ -135,6 +139,7 @@ export type {
   RestoreDiff,
   ScpResult,
   Script,
+  ScriptInput,
   ScriptPlatform,
   ScriptResult,
   SecretsStatus,
@@ -150,17 +155,10 @@ export type {
   TransferEvent,
   TransferInput,
   UpdateCheck,
+  UpdateCredentialPayload,
 };
 
 export type CredentialType = CredentialKind["type"];
-
-/**
- * Payload of `update_credential`. `keep_secrets` tells the backend to keep
- * the stored password / inline key / passphrase and ignore those fields
- * here; the edit form sets it whenever the user did not change them, so
- * unchanged secrets never travel back over IPC.
- */
-export type UpdateCredentialPayload = Credential & { keep_secrets?: boolean };
 
 export type ConnectionType = ConnectionKind["type"];
 
@@ -263,34 +261,30 @@ export type ConnectionDraft = {
  *   "Untagged" group. The LayoutToggle hides the tags button outside
  *   the connections view.
  */
-export type LayoutMode = "list" | "tile" | "tags";
+export type LayoutMode = AppSettings["credential_layout"];
 /**
  * What the connection list can show: every {@link LayoutMode}, plus
  * `"folders"`, a tree grouped by each connection's `folder` path. Credentials
  * and port forwards have no folders, so their settings stay a `LayoutMode` and
  * `save_settings` refuses this value for them.
  */
-export type ConnectionLayout = LayoutMode | "folders";
-export type OpenMode = "tab" | "split_right" | "split_down";
+export type ConnectionLayout = AppSettings["connection_layout"];
+export type OpenMode = AppSettings["default_open_mode"];
 
-export type FilesSort = "name" | "size" | "modified";
+export type FilesSort = AppSettings["files_sort"];
 
 /** The terminal theme colours a highlighted word can take (`HIGHLIGHT_COLORS` in `models.rs`). */
-export const HIGHLIGHT_COLORS = ["red", "yellow", "green", "blue", "magenta", "cyan"] as const;
-export type HighlightColor = (typeof HIGHLIGHT_COLORS)[number];
+export type HighlightColor = HighlightRule["color"];
+export const HIGHLIGHT_COLORS = [
+  "red",
+  "yellow",
+  "green",
+  "blue",
+  "magenta",
+  "cyan",
+] as const satisfies readonly HighlightColor[];
 
 export type SnippetInput = Omit<Snippet, "id">;
-
-export interface ScriptInput {
-  name: string;
-  body: string;
-  platform: ScriptPlatform;
-  /** Blank means the platform's default: `sh -s` or `powershell`. */
-  interpreter: string;
-}
-
-/** A command to run once, not saved: `run_command` takes it. */
-export type CommandInput = Pick<ScriptInput, "body" | "platform">;
 
 export const OPEN_COLORS = [
   "blue",
@@ -319,6 +313,4 @@ export const FONT_FAMILIES = [
 ] as const;
 
 export const FONT_SIZES = [10, 12, 13, 14, 16, 18, 20] as const;
-
-// Files view: mirrors `src-tauri/src/commands/sftp.rs` and its submodules.
 

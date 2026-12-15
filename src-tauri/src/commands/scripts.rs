@@ -9,6 +9,8 @@
 //! so each host of the run, even one whose call arrives after the cancel,
 //! sees it is cancelled, and no other run does.
 
+#[cfg(test)]
+use ts_rs::TS;
 use crate::commands::ssh::{connect_session, find_connection, ConnectedSession};
 use crate::commands::{blocking, check_item_name};
 use crate::error::CommandError;
@@ -36,6 +38,8 @@ static CANCELLED: LazyLock<DashSet<u64>> = LazyLock::new(DashSet::new);
 const CANCEL_POLL: Duration = Duration::from_millis(100);
 
 #[derive(Debug, Deserialize)]
+#[cfg_attr(test, derive(TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
 pub struct ScriptInput {
     pub name: String,
     pub body: String,
@@ -48,11 +52,14 @@ pub struct ScriptInput {
 
 /// A command to run once: a script with no name, which is not saved.
 #[derive(Debug, Deserialize)]
+#[cfg_attr(test, derive(TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
 pub struct CommandInput {
     pub body: String,
     #[serde(default)]
     pub platform: ScriptPlatform,
     /// Blank means the platform's default, as for a script.
+    #[cfg_attr(test, ts(as = "Option<String>", optional))]
     #[serde(default)]
     pub interpreter: String,
 }

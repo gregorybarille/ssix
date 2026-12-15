@@ -73,7 +73,7 @@ pub struct ScpResult {
     pub remote_path: String,
     #[cfg_attr(test, ts(type = "number"))]
     pub bytes: u64,
-    #[cfg_attr(test, ts(as = "Option<u32>", optional))]
+    #[cfg_attr(test, ts(as = "Option<u32>", optional = nullable))]
     pub entries: Option<u64>,
     /// Set when a stop ended the copy: what to tell the user. `bytes` and
     /// `entries` then say how far it got.
