@@ -174,8 +174,8 @@ describe("FilesView", () => {
     expect(a).toHaveTextContent("rw-r--r--");
     expect(row("remote", "site")).toHaveAttribute("data-drop-dir", "/home/me/site");
     expect(row("remote", "conf.txt")).not.toHaveAttribute("data-drop-dir");
-    // "..": a drop on it goes to the parent, and Up from the first row reaches it.
-    expect(screen.getByTestId("files-up-remote")).toHaveAttribute("data-drop-dir", "/home");
+    // "..": a drop on it goes to the parent the listing names, and Up from the first row reaches it.
+    expect(screen.getByTestId("files-up-remote")).toHaveAttribute("data-drop-dir", "/");
     expect(screen.getByTestId("files-up-remote")).toHaveAttribute("tabindex", "-1");
   });
 
@@ -504,7 +504,7 @@ describe("rows", () => {
     await waitFor(() => expect(screen.getByTestId("files-empty-local")).toBeInTheDocument());
     const up = screen.getByTestId("files-up-local");
     expect(up).toHaveAttribute("tabindex", "0");
-    expect(up).toHaveAttribute("data-drop-dir", "/work");
+    expect(up).toHaveAttribute("data-drop-dir", "/");
   });
 
   it("reaches the parent folder above the first row from the keyboard", async () => {

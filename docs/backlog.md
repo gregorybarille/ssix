@@ -8,7 +8,7 @@ Lesser notes left by the audit rounds since 2026-11-29. The backlog was gone thr
 
 ## SSH core and host keys
 
-Gone through again on 2026-12-15, after the architecture refactors: every name a note points at was checked against the code, eleven notes were fixed or found already fixed and are gone, and the paths below are the current ones. What is left needs one of: a patched libssh2 (2, 8, the keepalive replies), a machine this was not run on (Windows, macOS), a running app to see it (the pane and picker notes, the moved-terminal notes), a crash failpoint (41), or was left by judgement, as its note says.
+Gone through again on 2026-12-15, after the architecture refactors: every name a note points at was checked against the code, ten notes were fixed or found already fixed and are gone, and the paths below are the current ones. What is left needs one of: a patched libssh2 (2, 8, the keepalive replies), a machine this was not run on (Windows, macOS), a running app to see it (the pane and picker notes, the moved-terminal notes), a crash failpoint (41), or was left by judgement, as its note says.
 
 2. A server that offers only certificate host keys cannot connect: libssh2 cannot check them (its `*-cert-v01` host key methods have no verify function). The error says so and is not retried. Studied on 2026-12-02: `russh` 0.65 can negotiate certificate host keys, but moving to it rewrites the whole SSH layer (weeks of work, a young library with many recent advisories). The smaller path is to patch libssh2's cert host key methods (OpenSSL backend) and check the CA in Rust with `ssh-key`, which would also let `@cert-authority` and `@revoked` lines count. Parked until a real user needs it.
 8. After a partial publickey success (`AuthenticationMethods publickey,password`), the client asks the server again which methods are left (a "none" request), which OpenSSH counts as a failed try. Reproduced on a local sshd with `MaxAuthTries 1`: the login is cut. libssh2 1.11 throws away the failure reply that holds the method list, so the only way round is to try keyboard-interactive without asking, which changes the "refused" messages and cannot be tested without PAM. `ssh/auth.rs` `authenticate`.
@@ -45,6 +45,7 @@ Notes left by the audit of 2026-12-04:
 
 Notes left by the secret store reviews of 2026-12-07 (not reproduced, traced only):
 
+- A backup whose own secrets do not open (a damaged entry) cannot be restored at all: the preview stops on it (`storage/backup.rs` `preview`), so the page never gets to offer "keep the secrets saved now". Since 2026-12-15 `restore` itself no longer reads the backup's secrets when asked to keep the live ones; what is missing is a preview that reports them as unreadable.
 - On macOS, restoring an unencrypted backup over a damaged live file writes the backup's secrets unencrypted (they were unencrypted in the backup); the next start offers a master password again.
 
 

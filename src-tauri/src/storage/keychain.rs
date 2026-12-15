@@ -360,7 +360,10 @@ pub fn status() -> Result<SecretsStatus, String> {
         None | Some(Err(_)) => true,
         Some(Ok((map, _))) => !map.is_empty(),
     };
-    let unreadable = matches!(&opened, Some(Err(e)) if e.starts_with(secret_store::UNREADABLE));
+    // Of an encrypted file only: a damaged unencrypted one is another matter,
+    // and Settings would say "encrypted" of it.
+    let unreadable = store != StoreKind::Plain
+        && matches!(&opened, Some(Err(e)) if e.starts_with(secret_store::UNREADABLE));
     Ok(SecretsStatus {
         store,
         has_secrets,

@@ -189,8 +189,6 @@ every commit since the release before it.
   key is gone from the system keychain, or the file was changed), and then
   offers only what still works: restoring a backup or forgetting them. It used
   to say "Encrypted, with the key in the system keychain".
-- **A restore that keeps the secrets saved now** no longer stops because the
-  backup's own secrets do not open (a wrong password typed, a damaged entry).
 - **Browse files** in a tab's menu opens at the folder of the pane the keyboard
   is in, when that pane is on the server, not always the first pane's.
 - **Files:** a drop on the **..** row goes to the parent folder, and Tab reaches
