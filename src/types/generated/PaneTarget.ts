@@ -3,6 +3,6 @@
 /**
  * The side a command acts on. A remote one cannot be built without its
  * session, so a missing session is a refused call and never means this
- * computer. Mirrored in `src/types/index.ts`.
+ * computer.
  */
 export type PaneTarget = { "side": "local" } | { "side": "remote", session_id: string, };
