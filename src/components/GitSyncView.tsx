@@ -213,7 +213,7 @@ export function GitSyncView() {
                 </div>
                 <div className="p-4 space-y-4">
                   {/*
-                    Audit-3 P2#6: the diff is *text content meant to be
+                    The diff is *text content meant to be
                     read and copied*, not an editable form field. The
                     previous <Textarea readOnly> still grabbed focus,
                     polluted the right-click menu with form-control
@@ -264,7 +264,7 @@ export function GitSyncView() {
             </div>
 
             {/*
-              Audit-3 follow-up P1#3: actionOutput is the success/info
+              ActionOutput is the success/info
               banner shown after Sync/Commit/Export complete.
               Wrap in role=status + aria-live=polite + aria-atomic=true
               so AT announces the full message on each change without

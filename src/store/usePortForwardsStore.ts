@@ -10,7 +10,7 @@ import type { ForwardSession } from "@/components/PortForwardsView";
 import { useViewStore } from "./useViewStore";
 
 /**
- * Audit-4 Phase 5d: the forward-session lifecycle (start, retry/cancel
+ * The forward-session lifecycle (start, retry/cancel
  * race-handling, close) used to live in App.tsx alongside terminal
  * sessions. The two flows happen to share a generation pattern but
  * their session-id namespaces never overlap, so each gets its own
@@ -139,7 +139,7 @@ export const usePortForwardsStore = create<PortForwardsState>((set, get) => ({
   sessions: [],
 
   startForward: async (conn) => {
-    // Audit-4 Phase 4b: forwards are only meaningful for forward kinds.
+    // Forwards are only meaningful for forward kinds.
     // We assert here so the discriminated `connection` field on the
     // resulting ForwardSession is correctly narrowed.
     if (!isForwardConnection(conn)) {

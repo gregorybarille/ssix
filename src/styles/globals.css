@@ -99,7 +99,7 @@
 }
 
 /*
- * Audit-3 #4: remap `text-destructive` and its hover/focus/group-hover
+ * Remap `text-destructive` and its hover/focus/group-hover
  * variants to use `--destructive-text` rather than the button-tuned
  * `--destructive`. This keeps button styles (`bg-destructive` paired
  * with `text-destructive-foreground`) untouched while giving every
@@ -324,7 +324,7 @@
 }
 
 /*
- * Audit-3 #3: respect prefers-reduced-motion.
+ * Respect prefers-reduced-motion.
  *
  * WCAG 2.3.3 (AAA) and the broader "Motion Animation from
  * Interactions" guideline require that non-essential motion be

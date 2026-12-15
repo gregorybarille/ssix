@@ -120,7 +120,7 @@ describe("ConfirmDialog", () => {
   });
 
   /*
-   * Audit-3 #2: Radix Dialog automatically returns focus to the
+   * Radix Dialog automatically returns focus to the
    * element that had focus when the dialog opened. Verify this
    * holds for our open-from-state usage pattern (no DialogTrigger).
    * If this test ever regresses, the most likely cause is the parent

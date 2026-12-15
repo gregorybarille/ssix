@@ -44,7 +44,7 @@ fn take_screenshot_into_dir(
         .find(|path| !path.exists())
         .expect("an unused name");
 
-    // Audit-4 L1: route through atomic_write so a crash mid-write
+    // Route through atomic_write so a crash mid-write
     // can't leave a torn PNG on the user's Desktop. Screenshots are
     // user-visible artefacts; a half-written file would silently
     // corrupt the workflow ("why won't this image open?"). No mode

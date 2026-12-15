@@ -104,7 +104,7 @@ function NavButton({
   dropLine?: "before" | "after";
 }) {
   /*
-   * Audit-3 #1: the only accessible name for these icon-only buttons
+   * The only accessible name for these icon-only buttons
    * is aria-label, so it must encode every state a sighted user can
    * see. Previously the orange "pending changes" dot was conveyed via
    * an sr-only <span> nested inside an aria-hidden parent — aria-hidden
@@ -499,7 +499,7 @@ export function Sidebar({
     <aside
       ref={asideRef}
       /*
-        Audit-3 follow-up P3#10: previously this <aside> was labelled
+        Previously this <aside> was labelled
         'Primary navigation' AND the inner <nav> was labelled
         'Primary'. Both ended up in the AT landmarks list as
         essentially the same item. The <aside> is just a visual

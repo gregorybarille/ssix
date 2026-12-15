@@ -902,7 +902,7 @@ fn configured_repo_path(settings: &AppSettings) -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-/// Audit-4 Dup H2: shared preamble for the 7 git-sync commands. Each one
+/// Shared preamble for the 7 git-sync commands. Each one
 /// loaded data, resolved the configured repo path, asserted the repo
 /// exists with the same hard-coded message, then proceeded. Concentrating
 /// the policy here means a future change (e.g. add a `repo_locked`
@@ -1076,7 +1076,7 @@ fn export_snapshot(
     }
     let mut last_export = read_last_export(repo_path);
     for (path, content) in files.iter().filter(|(path, _)| !keep.contains(path)) {
-        // Audit-4 L1: atomic_write so a crash during the export can't leave a
+        // `atomic_write`, so a crash during the export can't leave a
         // half-written file that subsequent git operations would commit as a
         // partial snapshot.
         storage::atomic_write(&repo_path.join(path), content.as_bytes(), None)?;

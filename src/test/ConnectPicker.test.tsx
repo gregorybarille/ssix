@@ -80,7 +80,7 @@ describe("ConnectPicker (command palette)", () => {
 
   it("renders the search input with the focus-visible ring class", () => {
     /*
-     * Audit-3 follow-up P2#4: pins the switch from a bare <input>
+     * Pins the switch from a bare <input>
      * to the shared <Input> primitive. Without this, a future
      * drive-by edit could revert the search field and silently
      * drop the focus-visible ring (it has no border to fall back
@@ -197,7 +197,7 @@ describe("ConnectPicker (command palette)", () => {
   });
 
   /*
-   * Audit-3 P2#11: hover/keyboard race regression.
+   * Hover/keyboard race regression.
    *
    * The previous implementation used `onMouseEnter` to update the
    * active row. Whenever ArrowUp/Down ran scrollIntoView on the

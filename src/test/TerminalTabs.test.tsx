@@ -708,7 +708,7 @@ describe("TerminalTabs", () => {
   });
 
   /*
-   * Audit-3 follow-up P1#1: any pane in a tab whose .error is set
+   * Any pane in a tab whose .error is set
    * causes the visible red dot at the leading edge of the tab.
    * Without a corresponding 'connection failed' suffix in the tab's
    * accessible name, AT users have no way to know which tab needs
@@ -751,7 +751,7 @@ describe("TerminalTabs", () => {
   });
 
   /*
-   * Audit-3 follow-up P2#5: the visible "x" close affordance is
+   * The visible "x" close affordance is
    * mouse-only (aria-hidden, since nesting an interactive element
    * inside a role="tab" button is invalid HTML). The keyboard
    * shortcuts (Delete / Cmd+W) had no equivalent discoverability

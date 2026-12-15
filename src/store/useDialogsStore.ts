@@ -40,7 +40,7 @@ const stillOpen = (target: ClosePaneTarget) =>
     );
 
 /**
- * Audit-4 Phase 5d: every dialog in App.tsx (connection form,
+ * Every dialog in App.tsx (connection form,
  * credential form, clone form, ConnectPicker, ScpDialog, the three
  * confirm dialogs, the orphan-credential dialog, the context menu
  * and the screenshot toast) used to be a separate `useState`

@@ -27,7 +27,7 @@ interface CredentialsState {
   deleteCredential: (id: string) => Promise<void>;
 }
 
-// Audit-4 Dup H1: same async-action pattern as useConnectionsStore.
+// Same async-action pattern as useConnectionsStore.
 export const useCredentialsStore = create<CredentialsState>((set) => ({
   credentials: [],
   isLoading: false,

@@ -220,7 +220,7 @@ export function ConnectPicker({
             aria-hidden="true"
           />
           {/*
-            Audit-3 follow-up P2#4: switched from a bare <input> to
+            Switched from a bare <input> to
             the shared <Input> primitive so this combobox inherits
             the focus-visible ring + theme tokens. The picker shell
             owns the border (border-b on the parent), so we strip

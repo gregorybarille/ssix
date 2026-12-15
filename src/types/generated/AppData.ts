@@ -7,7 +7,7 @@ import type { Snippet } from "./Snippet";
 
 export type AppData = { 
 /**
- * Audit-4 Phase 6b: monotonically-increasing schema stamp. Legacy
+ * Monotonically-increasing schema stamp. Legacy
  * `data.json` files written before this field existed deserialize
  * as version 0; `migrate_to_current()` walks them up to
  * `CURRENT_SCHEMA_VERSION` and re-stamps before save. Bump

@@ -224,7 +224,7 @@ describe("InstallKeyDialog", () => {
   });
 
   /*
-   * Audit-3 follow-up P2#7: after a successful install we leave
+   * After a successful install we leave
    * the dialog open and disable Install (so the user reads the
    * success message), but if they then edit Host/Port/Username
    * they're targeting a *different* host and the button must
@@ -458,7 +458,7 @@ describe("InstallKeyDialog", () => {
   });
 
   /*
-   * Audit-3 follow-up P2#6: required text fields advertise
+   * Required text fields advertise
    * required-state to AT via aria-required, not just a visual
    * '*' in the label. The asterisk is announced inconsistently
    * (some screen readers read 'asterisk', some skip it). On

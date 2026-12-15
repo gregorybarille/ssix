@@ -105,7 +105,7 @@ export const FORWARD_TYPES = ["port_forward", "remote_forward", "dynamic_forward
 export type ForwardType = (typeof FORWARD_TYPES)[number];
 
 /**
- * Audit-4 Phase 4b: shared fields on every connection regardless of
+ * Shared fields on every connection regardless of
  * variant. Mirrors the top-level fields of Rust's `Connection` struct
  * (with `ConnectionKind` flattened into it via serde).
  */
@@ -265,7 +265,7 @@ export type DistributiveOmit<T, K extends keyof T> = T extends unknown
 export type ConnectionInput = DistributiveOmit<Connection, "id">;
 
 /**
- * Audit-4 Phase 4b: form-only "every-field-optional" view of a
+ * Form-only "every-field-optional" view of a
  * Connection. The form is a builder UI that lets the user fill in any
  * combination of fields and only commits to a specific variant on
  * submit (where it's narrowed back to a `Connection`). We deliberately

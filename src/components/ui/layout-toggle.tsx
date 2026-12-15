@@ -38,7 +38,7 @@ export function LayoutToggle<L extends ConnectionLayout = LayoutMode>({
   showFolders,
 }: LayoutToggleProps<L>) {
   /*
-   * Audit-3 follow-up P1#1: each toggle is icon-only. A tooltip is
+   * Each toggle is icon-only. A tooltip is
    * not exposed reliably to AT (and not at all on touch devices),
    * so an aria-label is required for the buttons to have an
    * accessible name beyond 'button, pressed'. The decorative

@@ -2,7 +2,7 @@ import type React from "react";
 import { LucideIcon } from "lucide-react";
 
 /**
- * Audit-4 Dup H1: shared empty-state for list views.
+ * Shared empty-state for list views.
  *
  * Both ConnectionList and CredentialList rendered identical
  * "centered icon + heading + hint" blocks. The icon was the only

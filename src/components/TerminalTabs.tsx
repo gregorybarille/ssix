@@ -775,7 +775,7 @@ export function TerminalTabs({
           const isActive = activeTabId === tab.id;
           const label = tabLabel(tab);
           /*
-           * Audit-3 follow-up P1#1: any pane in this tab with an
+           * Any pane in this tab with an
            * error contributes a 'failed' suffix to the tab's
            * accessible name. Without this, a screen-reader user
            * cycling through tabs has no way to know which one
@@ -788,7 +788,7 @@ export function TerminalTabs({
           const promptWaiting = tab.panes.some((p) => prompts[p.sessionId]);
           const promptSuffix = promptWaiting ? " — login prompt waiting" : "";
           /*
-           * Audit-3 follow-up P2#5: append the keyboard close hint
+           * Append the keyboard close hint
            * to the active tab's accessible name. The visible "x"
            * is mouse-only (aria-hidden because nesting an
            * interactive element inside a role="tab" button is

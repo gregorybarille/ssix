@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-// Audit-4 Phase 6a: ts-rs is gated to test builds only (see
+// ts-rs is gated to test builds only (see
 // Cargo.toml). The macro reads `#[ts(...)]` attributes regardless of
 // gating, so we use `#[cfg_attr(test, derive(TS))]` and apply the
 // per-type `export_to = "../../src/types/generated/"` path so
@@ -213,7 +213,7 @@ pub struct Connection {
     pub verbosity: u8,
     /// Additional CLI-style flags passed to the SSH subsystem (e.g. `-C` for
     /// compression). Parsed and applied before the handshake.
-    // Audit-4 Phase 4: skip_serializing_if on every Option/Vec field that
+    // `skip_serializing_if` on every Option/Vec field that
     // already has #[serde(default)]. Round-trips identically and shaves
     // noise from data.json for the common case (most connections leave
     // these unset). Mirrors the existing treatment of `color`.
@@ -869,7 +869,7 @@ impl Default for AppSettings {
 #[cfg_attr(test, derive(TS))]
 #[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
 pub struct AppData {
-    /// Audit-4 Phase 6b: monotonically-increasing schema stamp. Legacy
+    /// Monotonically-increasing schema stamp. Legacy
     /// `data.json` files written before this field existed deserialize
     /// as version 0; `migrate_to_current()` walks them up to
     /// `CURRENT_SCHEMA_VERSION` and re-stamps before save. Bump
@@ -1538,7 +1538,7 @@ mod tests {
         assert_eq!(s.git_sync_remote, "origin");
     }
 
-    // Audit-4 Phase 6b: schema_version stamping + migration ----------------
+    // schema_version stamping + migration ----------------
 
     #[test]
     fn test_app_data_default_stamps_current_schema_version() {

@@ -101,7 +101,7 @@ interface ConnectionFormProps {
   onOpenChange: (open: boolean) => void;
   connection?: Connection | null;
   credentials: Credential[];
-  // Audit-4 Phase 4b: callers receive the discriminated `Connection`
+  // Callers receive the discriminated `Connection`
   // (or `Omit<Connection, "id">` for new ones). Internally the form
   // builds a flat `ConnectionDraft` and narrows on submit.
   onSubmit: (data: ConnectionInput | Connection) => Promise<void>;
@@ -730,7 +730,7 @@ export function ConnectionForm({
           formWithPorts,
         );
 
-        // Audit-4 Phase 4b: build a flat draft, then narrow on `connectionType`
+        // Build a flat draft, then narrow on `connectionType`
         // to a discriminated `Connection`. The `as Omit<Connection, "id">` casts
         // are sound because each branch sets exactly the fields its variant
         // requires (and excludes the others).

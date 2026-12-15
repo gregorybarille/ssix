@@ -117,7 +117,7 @@ export function GenerateKeyDialog({
         <form onSubmit={submitWithoutReset(generateAction)} className="space-y-4">
           <div className="space-y-2">
             {/*
-              Audit-3 P2#9: storage picker is a single-choice picker
+              Storage picker is a single-choice picker
               and so MUST be a proper WAI-ARIA radiogroup, not three
               hand-rolled <input type=radio> with `accent-primary`.
               Native radios render different glyphs per-OS, ignore
@@ -249,7 +249,7 @@ export function GenerateKeyDialog({
 
           {error && (
             /*
-              Audit-3 P2#10: error was a plain styled <p> — silent
+              Error was a plain styled <p> — silent
               to screen readers. Submit-blocking errors must be
               role=alert + aria-live=assertive (per the AGENTS.md
               chrome contract). text-destructive resolves to the

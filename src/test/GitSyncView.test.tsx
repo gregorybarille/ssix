@@ -36,7 +36,7 @@ describe("GitSyncView", () => {
     render(<GitSyncView />);
     expect(screen.getByText("Git Sync")).toBeInTheDocument();
     expect(screen.getByText("Local changes")).toBeInTheDocument();
-    // Audit-3 P2#6: the diff is now a <pre> region (not a textarea),
+    // The diff is now a <pre> region (not a textarea),
     // so it's queried by region role + label.
     const unstaged = screen.getByRole("region", { name: /unstaged/i });
     expect(unstaged.textContent).toMatch(/diff --git/);
@@ -171,7 +171,7 @@ describe("GitSyncView", () => {
   });
 
   /*
-   * Audit-3 P2#6: the diff blocks must be semantic <pre> regions, NOT
+   * The diff blocks must be semantic <pre> regions, NOT
    * <textarea readOnly>. The textarea variant grabbed focus, polluted
    * the right-click menu with form-control options, and was announced
    * by AT as "edit text, read-only" rather than as a code block.
@@ -202,7 +202,7 @@ describe("GitSyncView", () => {
   });
 
   /*
-   * Audit-3 follow-up P1#3: every git operation runs against the
+   * Every git operation runs against the
    * filesystem and possibly the network. AT users need:
    *  • A live region for the post-action info banner (actionOutput).
    *  • A separate live region for fatal errors that interrupts.

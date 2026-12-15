@@ -4,7 +4,7 @@
 // `Matchers`) no longer types the DOM matchers.
 import "@testing-library/jest-dom/vitest";
 
-// Audit-3 P2#7: jsdom does not implement ResizeObserver, but several
+// jsdom does not implement ResizeObserver, but several
 // Radix primitives (Checkbox via useSize, Select, etc.) construct one
 // on mount. Provide a no-op polyfill so tests that render those
 // primitives don't crash with "ReferenceError: ResizeObserver is not

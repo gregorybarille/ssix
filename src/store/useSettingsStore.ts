@@ -67,7 +67,7 @@ let lastSave: Promise<unknown> = Promise.resolve();
 /** Resolves once every save started so far has finished, failed or not. */
 export const settingsSaved = () => lastSave;
 
-// Audit-4 Dup H1: same async-action pattern as the other stores.
+// Same async-action pattern as the other stores.
 export const useSettingsStore = create<SettingsState>((set, get) => ({
   settings: DEFAULT_SETTINGS,
   isLoading: false,

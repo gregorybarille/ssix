@@ -8,7 +8,7 @@ import { InstallKeyDialog } from "@/components/InstallKeyDialog";
 import { ConnectPicker } from "@/components/ConnectPicker";
 
 /*
- * Audit-3 follow-up P1#5: every dialog in SSIX must wire a real
+ * Every dialog in SSIX must wire a real
  * <DialogDescription> so its aria-describedby points at non-empty
  * descriptive prose. The dialog primitive USED to render an empty
  * sr-only fallback Description to silence Radix's missing-

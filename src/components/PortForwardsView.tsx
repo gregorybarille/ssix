@@ -31,7 +31,7 @@ import { cn } from "@/lib/utils";
 export interface ForwardSession {
   sessionId: string;
   connectionName: string;
-  // Audit-4 Phase 4b: a forward session is, by construction, only ever
+  // A forward session is, by construction, only ever
   // started for a forward connection. Narrow at the source so the
   // row's prop type doesn't need a runtime guard.
   connection: ForwardConnection;
@@ -109,7 +109,7 @@ export function PortForwardsView({
   const forwardDefs = connections.filter(isForwardConnection);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   /*
-   * Audit-2 #2: stopping a live forward is destructive — every TCP
+   * Stopping a live forward is destructive — every TCP
    * connection going through the forwarded port is dropped. AGENTS.md
    * requires destructive actions to go through <ConfirmDialog>; the
    * same standard that gates "close live terminal pane" applies here.

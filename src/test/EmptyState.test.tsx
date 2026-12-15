@@ -4,7 +4,7 @@ import { Key } from "lucide-react";
 import { EmptyState } from "@/components/ui/EmptyState";
 
 /**
- * Audit-4 Dup H1: EmptyState replaces hand-rolled empty blocks in
+ * EmptyState replaces hand-rolled empty blocks in
  * ConnectionList and CredentialList. The contract callers depend on:
  *   - announces itself politely (role=status, aria-live=polite) so SR
  *     users hear "No credentials yet" when the list empties

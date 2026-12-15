@@ -141,7 +141,7 @@ describe("PortForwardsView", () => {
     expect(screen.getAllByText("api-tunnel").length).toBeGreaterThan(0);
   });
 
-  it("opens a confirm dialog before stopping (Audit-2 #2) and only calls onCloseSession after confirmation", async () => {
+  it("opens a confirm dialog before stopping and only calls onCloseSession after confirmation", async () => {
     const user = userEvent.setup();
     const onCloseSession = vi.fn();
     const sessions: ForwardSession[] = [
@@ -156,7 +156,7 @@ describe("PortForwardsView", () => {
       <PortForwardsView {...defaultProps} onCloseSession={onCloseSession} />,
     );
 
-    // Audit-2 #1: the icon-only button must expose an aria-label that
+    // The icon-only button must expose an aria-label that
     // identifies which tunnel it disconnects (title alone is unreliable
     // across AT and not announced on touch).
     const closeBtn = screen.getByRole("button", {

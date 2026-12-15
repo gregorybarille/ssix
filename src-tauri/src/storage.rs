@@ -385,7 +385,7 @@ pub fn persist_migrations() -> Result<bool, String> {
 
 /// Atomically write `content` to `path`, durably, with optional Unix mode.
 ///
-/// Audit-3 P1#4: the previous implementation called `fs::write(&path, content)`
+/// The previous implementation called `fs::write(&path, content)`
 /// which is **not crash-safe**. `fs::write` opens the target with
 /// `O_TRUNC` *first* and then streams writes in. A power loss, ENOSPC,
 /// or kill-9 between the truncate and the final write leaves the user's
@@ -1173,7 +1173,7 @@ mod tests {
         assert_eq!(parsed.credentials.len(), 0);
     }
 
-    /// Audit-3 P1#4: per-test temp dir to avoid collisions when cargo
+    /// Per-test temp dir to avoid collisions when cargo
     /// runs tests in parallel.
     static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
     fn tmp_dir() -> PathBuf {
@@ -1254,7 +1254,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn atomic_write_applies_mode_before_writing_payload() {
-        // Audit-3 P1#4: secrets MUST be mode-restricted *before* the
+        // Secrets MUST be mode-restricted *before* the
         // payload is flushed so a crash mid-write cannot leak a
         // world-readable file containing partial secret data.
         // We can't really observe ordering deterministically without

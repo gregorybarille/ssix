@@ -718,7 +718,7 @@ mod tests {
             use std::os::unix::fs::PermissionsExt;
             let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
             assert_eq!(mode, 0o600);
-            // Audit-3 P2#13: also pin the public-key mode. The
+            // Also pin the public-key mode. The
             // atomic_write helper applies the requested mode to the
             // temp BEFORE the payload is written, so a mid-write
             // crash never leaks a private key as world-readable.

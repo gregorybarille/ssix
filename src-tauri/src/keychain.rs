@@ -22,7 +22,7 @@ pub(crate) fn secrets_path() -> PathBuf {
 }
 
 /// The secrets file's bytes, `None` when there is none yet. A read failure is
-/// an error, never "no secrets" (Audit-4 C1): a save after it would replace
+/// an error, never "no secrets": a save after it would replace
 /// every other credential's secret.
 fn read_secrets_file() -> Result<Option<Vec<u8>>, String> {
     let path = secrets_path();
@@ -69,7 +69,7 @@ fn load_secrets() -> Result<HashMap<String, String>, String> {
 pub(crate) fn save_secrets(secrets: &HashMap<String, String>, seal: &Seal) -> Result<(), String> {
     let path = secrets_path();
     let content = secret_store::seal(secrets, seal)?;
-    // Audit-3 P1#4: route through `atomic_write` so `secrets.json` cannot
+    // Route through `atomic_write` so `secrets.json` cannot
     // be torn by a crash mid-write, and so the 0600 mode is applied to
     // the temp file BEFORE the secret payload is flushed.
     crate::storage::atomic_write(&path, &content, Some(0o600))
@@ -106,7 +106,7 @@ fn with_secrets<T>(f: impl FnOnce(&HashMap<String, String>) -> T) -> Result<T, S
 
 /// Run `f` with an exclusive lock, then save the (possibly mutated) map.
 ///
-/// **Audit-4 C1:** this function MUST refuse to save when the prior load
+/// This function MUST refuse to save when the prior load
 /// failed. Otherwise a transient read error would cause us to overwrite
 /// `~/.ssix/secrets.json` with `{ just_one_entry }`, deleting every other
 /// credential's secret silently.

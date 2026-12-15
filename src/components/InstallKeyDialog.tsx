@@ -193,7 +193,7 @@ export function InstallKeyDialog({
   }, [successEpoch]);
 
   /*
-   * Audit-3 follow-up P2#7: once an install succeeds we leave the
+   * Once an install succeeds we leave the
    * dialog open and disable the Install button (deliberate — the
    * user just performed an irreversible remote-side change and we
    * want them to read the success message before another action).
@@ -305,7 +305,7 @@ export function InstallKeyDialog({
         <DialogHeader>
           <DialogTitle>Install Public Key on Remote</DialogTitle>
           {/*
-            Audit-3 follow-up P1#5: prose moved into DialogDescription
+            Prose moved into DialogDescription
             so it's wired into the dialog's aria-describedby and
             announced when the dialog opens. Was a stand-alone <p>
             with no association.

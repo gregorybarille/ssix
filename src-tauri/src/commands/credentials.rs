@@ -136,7 +136,7 @@ fn split_secrets(kind: &CredentialKind) -> Result<(CredentialKind, CredentialSec
     }
 }
 
-/// Audit-4 H6: validate user-provided credential fields BEFORE we mutate
+/// Validate user-provided credential fields BEFORE we mutate
 /// state or touch the keychain. Without this, the frontend was the only
 /// line of defence — a hand-crafted IPC call could persist blank names,
 /// blank usernames, or names exceeding sane limits.
@@ -1090,7 +1090,7 @@ mod tests {
         assert!(secrets.passphrase.is_none());
     }
 
-    // Audit-4 H6 regression tests: backend validation of credential fields.
+    // Backend validation of credential fields.
     #[test]
     fn test_validate_credential_rejects_blank_name() {
         let err = super::validate_credential_fields("  ", "user", false).unwrap_err();

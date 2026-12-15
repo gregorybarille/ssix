@@ -188,7 +188,7 @@ export function ScpDialog({ open, onOpenChange, connection }: ScpDialogProps) {
           <ScpRecursiveCheckbox checked={recursive} onChange={setRecursive} />
 
           {/*
-            Audit-3 P2#8: progress and success must be announced to
+            Progress and success must be announced to
             screen readers. Previously the only feedback was:
               (a) the submit button's label flipping to 'Transferring…'
                   — but AT does not reliably re-announce a button's

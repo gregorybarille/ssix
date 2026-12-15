@@ -5,7 +5,7 @@ use crate::storage::{load_data, with_data_mut};
 use serde::Deserialize;
 use uuid::Uuid;
 
-/// Audit-4 Dup H3: shared field set between AddConnectionInput and
+/// Shared field set between AddConnectionInput and
 /// UpdateConnectionInput. Previously these two structs duplicated 9
 /// fields verbatim — adding a new connection attribute required editing
 /// both sites and the test suite couldn't catch a drift if only one was
@@ -169,7 +169,7 @@ fn get_connections_sync() -> Result<Vec<Connection>, String> {
 
 pub(crate) use crate::commands::MAX_NAME_CHARS;
 
-/// Audit-4 H6: validate user-provided connection fields BEFORE we mutate
+/// Validate user-provided connection fields BEFORE we mutate
 /// state. Without this, the frontend was the only line of defence — a
 /// hand-crafted IPC call (or a future programmatic caller) could persist
 /// blank names, blank hosts, or port 0, then silently fail at SSH-connect
@@ -1741,7 +1741,7 @@ mod tests {
         );
     }
 
-    // Audit-4 H6 regression tests: backend validation of connection fields.
+    // Backend validation of connection fields.
     #[test]
     fn test_validate_rejects_blank_name() {
         let err = validate_connection_fields("   ", "host", 22).unwrap_err();

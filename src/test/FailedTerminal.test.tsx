@@ -22,7 +22,7 @@ const conn: Connection = {
 
 describe("FailedTerminal", () => {
   /*
-   * Audit-3 P3#15: connection failures must be announced to screen
+   * Connection failures must be announced to screen
    * readers. The whole status block (heading + backend's error
    * string) is wrapped in role=alert + aria-live=assertive when
    * `error` is set, so AT announces it as soon as the FailedTerminal
