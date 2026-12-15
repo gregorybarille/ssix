@@ -12,7 +12,16 @@ import type { BackupReason } from "./generated/BackupReason";
 import type { ChangeKind } from "./generated/ChangeKind";
 import type { CommandError } from "./generated/CommandError";
 import type { Connection } from "./generated/Connection";
+import type { ConnectionImportAction } from "./generated/ConnectionImportAction";
+import type { ConnectionImportChoice } from "./generated/ConnectionImportChoice";
+import type { ConnectionImportMatch } from "./generated/ConnectionImportMatch";
+import type { ConnectionImportSkip } from "./generated/ConnectionImportSkip";
 import type { ConnectionKind } from "./generated/ConnectionKind";
+import type { ConnectionsExportInput } from "./generated/ConnectionsExportInput";
+import type { ConnectionsImportInput } from "./generated/ConnectionsImportInput";
+import type { ConnectionsImportPreview } from "./generated/ConnectionsImportPreview";
+import type { ConnectionsImportResult } from "./generated/ConnectionsImportResult";
+import type { ConnectionsPatch } from "./generated/ConnectionsPatch";
 import type { Credential } from "./generated/Credential";
 import type { CredentialKind } from "./generated/CredentialKind";
 import type { CredentialSecrets } from "./generated/CredentialSecrets";
@@ -26,11 +35,15 @@ import type { FileKind } from "./generated/FileKind";
 import type { FileListing } from "./generated/FileListing";
 import type { FolderSize } from "./generated/FolderSize";
 import type { GitSyncActionResult } from "./generated/GitSyncActionResult";
+import type { GitSyncCommit } from "./generated/GitSyncCommit";
 import type { GitSyncCommitInput } from "./generated/GitSyncCommitInput";
 import type { GitSyncDiff } from "./generated/GitSyncDiff";
+import type { GitSyncRepoCheck } from "./generated/GitSyncRepoCheck";
+import type { GitSyncRepoInput } from "./generated/GitSyncRepoInput";
 import type { GitSyncRunInput } from "./generated/GitSyncRunInput";
 import type { GitSyncRunResult } from "./generated/GitSyncRunResult";
 import type { GitSyncSnapshot } from "./generated/GitSyncSnapshot";
+import type { GitSyncStatus } from "./generated/GitSyncStatus";
 import type { HighlightRule } from "./generated/HighlightRule";
 import type { HostKeyMismatch } from "./generated/HostKeyMismatch";
 import type { ImportCredentialPlan } from "./generated/ImportCredentialPlan";
@@ -40,8 +53,13 @@ import type { ImportPreview } from "./generated/ImportPreview";
 import type { ImportResult } from "./generated/ImportResult";
 import type { ImportSkip } from "./generated/ImportSkip";
 import type { ImportSkipCategory } from "./generated/ImportSkipCategory";
+import type { ImportedConnection } from "./generated/ImportedConnection";
 import type { ItemChange } from "./generated/ItemChange";
+import type { LogEntry } from "./generated/LogEntry";
+import type { OnConflict } from "./generated/OnConflict";
+import type { PaneTarget } from "./generated/PaneTarget";
 import type { RestoreDiff } from "./generated/RestoreDiff";
+import type { ScpResult } from "./generated/ScpResult";
 import type { Script } from "./generated/Script";
 import type { ScriptPlatform } from "./generated/ScriptPlatform";
 import type { ScriptResult } from "./generated/ScriptResult";
@@ -54,7 +72,9 @@ import type { TestAuth } from "./generated/TestAuth";
 import type { TestConnectionInput } from "./generated/TestConnectionInput";
 import type { TestConnectionResult } from "./generated/TestConnectionResult";
 import type { TestJumpHost } from "./generated/TestJumpHost";
+import type { TransferDirection } from "./generated/TransferDirection";
 import type { TransferEvent } from "./generated/TransferEvent";
+import type { TransferInput } from "./generated/TransferInput";
 import type { UpdateCheck } from "./generated/UpdateCheck";
 
 export type {
@@ -66,7 +86,16 @@ export type {
   ChangeKind,
   CommandError,
   Connection,
+  ConnectionImportAction,
+  ConnectionImportChoice,
+  ConnectionImportMatch,
+  ConnectionImportSkip,
   ConnectionKind,
+  ConnectionsExportInput,
+  ConnectionsImportInput,
+  ConnectionsImportPreview,
+  ConnectionsImportResult,
+  ConnectionsPatch,
   Credential,
   CredentialKind,
   CredentialSecrets,
@@ -80,11 +109,15 @@ export type {
   FileListing,
   FolderSize,
   GitSyncActionResult,
+  GitSyncCommit,
   GitSyncCommitInput,
   GitSyncDiff,
+  GitSyncRepoCheck,
+  GitSyncRepoInput,
   GitSyncRunInput,
   GitSyncRunResult,
   GitSyncSnapshot,
+  GitSyncStatus,
   HighlightRule,
   HostKeyMismatch,
   ImportCredentialPlan,
@@ -94,8 +127,13 @@ export type {
   ImportResult,
   ImportSkip,
   ImportSkipCategory,
+  ImportedConnection,
   ItemChange,
+  LogEntry,
+  OnConflict,
+  PaneTarget,
   RestoreDiff,
+  ScpResult,
   Script,
   ScriptPlatform,
   ScriptResult,
@@ -108,7 +146,9 @@ export type {
   TestConnectionInput,
   TestConnectionResult,
   TestJumpHost,
+  TransferDirection,
   TransferEvent,
+  TransferInput,
   UpdateCheck,
 };
 
@@ -252,66 +292,6 @@ export interface ScriptInput {
 /** A command to run once, not saved: `run_command` takes it. */
 export type CommandInput = Pick<ScriptInput, "body" | "platform">;
 
-export interface GitSyncStatus {
-  configured: boolean;
-  repo_path?: string;
-  branch?: string;
-  remote?: string;
-  has_local_changes: boolean;
-  has_remote_changes: boolean;
-  ahead: number;
-  behind: number;
-  changed_files: string[];
-  /** Generated files the next export would change: the config changed since the last one. */
-  unexported_files: string[];
-}
-
-/** The repository, remote and branch typed in Settings, to check or create. */
-export interface GitSyncRepoInput {
-  repo_path: string;
-  remote: string;
-  /** Empty or absent for the current branch. */
-  branch?: string;
-  /** Ask the remote for the branch (`ls-remote`); off, only what is on disk is checked. */
-  ask_remote?: boolean;
-}
-
-/** What `git_sync_check_repo` found: what is missing, so Settings can offer to create it. */
-export interface GitSyncRepoCheck {
-  path_exists: boolean;
-  is_repo: boolean;
-  /** A remote name this repository has no remote for (a URL or a path never is). */
-  remote_unknown: boolean;
-  /** The branch Sync uses: the override, else the current one. */
-  branch?: string;
-  /** Whether the remote has that branch; absent when not asked or no answer. */
-  branch_on_remote?: boolean;
-  /** Why the remote did not answer. */
-  remote_error?: string;
-  /** HEAD has a commit, so the branch can be created on the remote now. */
-  has_commit: boolean;
-  /** The remote as it may be shown: a URL's credentials left out. */
-  remote_shown: string;
-}
-
-export interface ScpResult {
-  local_path: string;
-  remote_path: string;
-  bytes: number;
-  entries?: number;
-  /** Set when a stop ended the copy: what to tell the user. */
-  stopped?: string | null;
-}
-
-export interface LogEntry {
-  /** Backend entries only: rises by one per entry, so two alike still differ. */
-  seq?: number;
-  ts: number;
-  level: "info" | "warn" | "error" | "debug" | string;
-  source: string;
-  message: string;
-}
-
 export const OPEN_COLORS = [
   "blue",
   "green",
@@ -342,104 +322,3 @@ export const FONT_SIZES = [10, 12, 13, 14, 16, 18, 20] as const;
 
 // Files view: mirrors `src-tauri/src/commands/sftp.rs` and its submodules.
 
-/**
- * The side a Files view command acts on. Mirrors `PaneTarget` in
- * `src-tauri/src/commands/sftp/browse.rs`: a remote one always has its session.
- */
-export type PaneTarget = { side: "local" } | { side: "remote"; session_id: string };
-
-export type TransferDirection = "upload" | "download";
-
-/**
- * What a transfer does when its target's name is taken. Mirrors `OnConflict`
- * in `src-tauri/src/commands/sftp/transfer.rs`: `ask` stops with a conflict.
- */
-export type OnConflict = "ask" | "replace" | "keep_both" | "add_missing";
-
-export interface TransferInput {
-  connection_id: string;
-  direction: TransferDirection;
-  source: string;
-  target_dir: string;
-  on_conflict: OnConflict;
-}
-
-/** What an export holds besides the connections' own fields. */
-export interface ConnectionsExportInput {
-  ids: string[];
-  tags: boolean;
-  folders: boolean;
-}
-
-/** A connection here that an imported one matches: by name, or by kind, host and port. */
-export interface ConnectionImportMatch {
-  id: string;
-  name: string;
-  by: "name" | "address";
-}
-
-export interface ImportedConnection {
-  /** Its position in the file, which the import names it by. */
-  index: number;
-  name: string;
-  type: ConnectionType | "tunnel";
-  address: string;
-  tags: string[];
-  folder?: string | null;
-  /** Through a jump host or SSH server: imported only with a credential picked. */
-  needs_credential: boolean;
-  matches?: ConnectionImportMatch | null;
-  /** What it runs on this computer or opens to the network: it starts on Skip. */
-  warnings: string[];
-}
-
-export interface ConnectionsImportPreview {
-  connections: ImportedConnection[];
-}
-
-export type ConnectionImportAction = "skip" | "add" | "copy" | "replace";
-
-export interface ConnectionsImportInput {
-  text: string;
-  choices: { index: number; action: ConnectionImportAction }[];
-  tags: boolean;
-  folders: boolean;
-  /** For the added connections; absent: a direct one asks for its login. */
-  credential_id?: string;
-}
-
-export interface ConnectionsImportResult {
-  added: number;
-  replaced: number;
-  skipped: { name: string; reason: string }[];
-  /** Tag colours taken from the export, for tags with none here. */
-  tag_colors: number;
-}
-
-/** What `update_connections` changes on every connection; absent: left as each has it. */
-export interface ConnectionsPatch {
-  /** A direct connection's and a jump host's target; forwards keep theirs. */
-  credential_id?: string;
-  /** Direct connections only. */
-  port?: number;
-  add_tags?: string[];
-  remove_tags?: string[];
-  /** Empty: out of any folder. */
-  folder?: string;
-  /** Empty: no colour of its own. */
-  color?: string;
-  verbosity?: number;
-  /** Empty: none. */
-  login_command?: string;
-  /** Empty: none. */
-  remote_path?: string;
-}
-
-/** A commit of the Git Sync repository that touched the snapshot. */
-export interface GitSyncCommit {
-  hash: string;
-  subject: string;
-  author: string;
-  /** ISO 8601. */
-  date: string;
-}
