@@ -1209,14 +1209,21 @@ mod tests {
         assert!(replies.next().is_none(), "the end is asked twice");
 
         // A server that starts the folder over after its end is listed once.
-        let mut replies = vec![entry("."), entry("a"), entry("b"), Err(end())]
-            .into_iter()
-            .cycle();
-        let names: Vec<_> = collect_entries(|| replies.next().unwrap())
-            .unwrap()
-            .into_iter()
-            .map(|(name, _)| name)
-            .collect();
+        let mut asked = 0;
+        let names: Vec<_> = collect_entries(|| {
+            asked += 1;
+            assert!(asked < 20, "listed forever");
+            match asked % 4 {
+                1 => entry("."),
+                2 => entry("a"),
+                3 => entry("b"),
+                _ => Err(end()),
+            }
+        })
+        .unwrap()
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
         assert_eq!(names, [PathBuf::from("a"), PathBuf::from("b")]);
 
         // A server that refuses to be asked past its end still lists.
