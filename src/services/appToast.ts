@@ -1,4 +1,4 @@
-import { useDialogsStore } from "@/store/useDialogsStore";
+import { useToastStore } from "@/store/useToastStore";
 
 /** How long a result stays on screen: an error a little longer, to be read. */
 export const TOAST_SUCCESS_MS = 4000;
@@ -14,16 +14,16 @@ function clearTimer(): void {
 }
 
 /**
- * Show the result of an action in the bottom-right toast (`ScreenshotToast`),
+ * Show the result of an action in the bottom-right toast (`AppToast`),
  * which goes by itself after a while: a screenshot taken, an output saved.
  * A newer one replaces it.
  */
 export function showToast(kind: "success" | "error", message: string): void {
   clearTimer();
-  useDialogsStore.getState().setScreenshotToast({ kind, message });
+  useToastStore.setState({ toast: { kind, message } });
   timer = window.setTimeout(
     () => {
-      useDialogsStore.getState().setScreenshotToast(null);
+      useToastStore.setState({ toast: null });
       timer = null;
     },
     kind === "error" ? TOAST_ERROR_MS : TOAST_SUCCESS_MS,
@@ -33,5 +33,5 @@ export function showToast(kind: "success" | "error", message: string): void {
 /** Take the toast away now. */
 export function hideToast(): void {
   clearTimer();
-  useDialogsStore.getState().setScreenshotToast(null);
+  useToastStore.setState({ toast: null });
 }

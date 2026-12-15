@@ -3,6 +3,7 @@ import { X } from "lucide-react";
 import { isTypingSurface } from "@/lib/focus";
 import { isMac } from "@/hooks/useGlobalShortcuts";
 import { Button } from "./ui/button";
+import { ToastBox } from "./ui/toast";
 import { useUndoDeleteStore } from "@/store/useUndoDeleteStore";
 
 /**
@@ -48,15 +49,7 @@ export function UndoDeleteToast() {
         {toast && !toast.undo ? toast.message : ""}
       </span>
       {toast && (
-        <div
-          data-testid="undo-delete-toast"
-          className={
-            "flex items-center gap-3 rounded-md border px-4 py-2 text-sm shadow-lg " +
-            (toast.undo
-              ? "bg-popover text-popover-foreground"
-              : "border-destructive/40 bg-destructive/10 text-destructive")
-          }
-        >
+        <ToastBox error={!toast.undo} data-testid="undo-delete-toast" className="flex items-center gap-3">
           <span className="min-w-0 break-words" aria-hidden="true">
             {toast.message}
           </span>
@@ -77,7 +70,7 @@ export function UndoDeleteToast() {
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
           </Button>
-        </div>
+        </ToastBox>
       )}
     </div>
   );

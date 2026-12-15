@@ -15,7 +15,7 @@ import {
   type BufferLike,
 } from "@/services/terminalRegistry";
 import { outputFileName, saveTerminalOutput } from "@/services/saveTerminalOutput";
-import { useDialogsStore } from "@/store/useDialogsStore";
+import { useToastStore } from "@/store/useToastStore";
 
 /**
  * Rows as the terminal holds them, one character a cell. `wrapped` marks a row
@@ -104,7 +104,7 @@ describe("saveTerminalOutput", () => {
   beforeEach(() => {
     vi.mocked(invoke).mockReset();
     vi.mocked(pickSavePath).mockReset();
-    useDialogsStore.getState().setScreenshotToast(null);
+    useToastStore.setState({ toast: null });
     registerTerminal("s1", fakeTerm(buffer([{ text: "$ uptime" }, { text: "up 7 min" }])));
   });
   afterEach(() => unregisterTerminal("s1"));
@@ -123,7 +123,7 @@ describe("saveTerminalOutput", () => {
       path: "/home/me/out.txt",
       text: "$ uptime\nup 7 min\n",
     });
-    expect(useDialogsStore.getState().screenshotToast).toEqual({
+    expect(useToastStore.getState().toast).toEqual({
       kind: "success",
       message: "Output saved to /home/me/out.txt",
     });
@@ -133,14 +133,14 @@ describe("saveTerminalOutput", () => {
     vi.mocked(pickSavePath).mockResolvedValue(null);
     await saveTerminalOutput("s1", "web");
     expect(invoke).not.toHaveBeenCalled();
-    expect(useDialogsStore.getState().screenshotToast).toBeNull();
+    expect(useToastStore.getState().toast).toBeNull();
   });
 
   it("shows why a save failed", async () => {
     vi.mocked(pickSavePath).mockResolvedValue("/read-only/out.txt");
     vi.mocked(invoke).mockRejectedValue("Could not save the output: permission denied");
     await saveTerminalOutput("s1", "web");
-    expect(useDialogsStore.getState().screenshotToast).toEqual({
+    expect(useToastStore.getState().toast).toEqual({
       kind: "error",
       message: "Could not save the output: permission denied",
     });

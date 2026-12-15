@@ -8,11 +8,6 @@ import { useViewStore } from "./useViewStore";
 /** What a tag group's confirmation does with the hosts left ticked. */
 export type TagActionKind = "connect" | "broadcast" | "scp" | "disconnect" | "delete";
 
-export interface ScreenshotToast {
-  kind: "success" | "error";
-  message: string;
-}
-
 export type ClosePaneTarget =
   | { kind: "pane"; sessionId: string; name: string }
   | { kind: "tab"; tabId: string; name: string }
@@ -96,7 +91,6 @@ interface DialogsState {
   pickerJoins?: number;
 
   // Screenshot saved/failed toast
-  screenshotToast: ScreenshotToast | null;
 
   // SCP file-transfer dialog
   scpConnection: Connection | null;
@@ -168,7 +162,6 @@ interface DialogsState {
   openPicker: (mode?: OpenMode | "broadcast", joins?: number) => void;
   setPickerOpen: (open: boolean) => void;
 
-  setScreenshotToast: (toast: ScreenshotToast | null) => void;
 
   openScp: (conn: Connection) => void;
   setScpOpen: (open: boolean) => void;
@@ -219,7 +212,6 @@ export const useDialogsStore = create<DialogsState>((set, get) => ({
   pickerOpen: false,
   pickerMode: "tab",
   pickerGroup: false,
-  screenshotToast: null,
   scpConnection: null,
   scpOpen: false,
   scpBusy: false,
@@ -336,7 +328,6 @@ export const useDialogsStore = create<DialogsState>((set, get) => ({
     ),
   setPickerOpen: (open) => set({ pickerOpen: open }),
 
-  setScreenshotToast: (toast) => set({ screenshotToast: toast }),
 
   openScp: (conn) => set((s) => (s.scpBusy ? s : { scpConnection: conn, scpOpen: true })),
   setScpOpen: (open) => set({ scpOpen: open }),

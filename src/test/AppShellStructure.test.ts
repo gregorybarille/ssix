@@ -6,11 +6,11 @@ const read = (rel: string) => readFileSync(resolve(__dirname, "..", rel), "utf8"
 
 describe("App shell structure", () => {
   const app = read("App.tsx");
-  const toast = read("components/ScreenshotToast.tsx");
+  const toast = read("components/AppToast.tsx");
 
   it("contains settings scrolling inside the settings view wrapper", () => {
     const start = app.indexOf('view === "settings"');
-    const end = app.indexOf("<ScreenshotToast />", start);
+    const end = app.indexOf("<AppToast />", start);
     expect(start).toBeGreaterThan(-1);
     expect(end).toBeGreaterThan(start);
     const slice = app.slice(start, end);

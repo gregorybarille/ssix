@@ -10,7 +10,7 @@ import { CredentialsView } from "./components/views/CredentialsView";
 import { PanelSlot, PanelSlotProvider } from "./components/ui/panel-slot";
 import { ConnectPicker } from "./components/ConnectPicker";
 import { ConfirmDialog } from "./components/ConfirmDialog";
-import { ScreenshotToast } from "./components/ScreenshotToast";
+import { AppToast } from "./components/AppToast";
 import { UndoDeleteToast } from "./components/UndoDeleteToast";
 import { useUndoDeleteStore } from "./store/useUndoDeleteStore";
 import { CloseWindowGuard } from "./components/CloseWindowGuard";
@@ -549,7 +549,7 @@ function App() {
           </Suspense>
         )}
 
-        <ScreenshotToast />
+        <AppToast />
         <UndoDeleteToast />
         <CloseWindowGuard />
         <SecretsDialogs />
