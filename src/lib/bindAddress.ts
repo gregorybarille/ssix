@@ -29,7 +29,10 @@ export function bindAddressError(text: string): string | null {
 /** Whether a valid address reaches only this computer. Empty means the default. */
 export function isLoopbackAddress(text: string): boolean {
   const address = text.trim();
-  return !address || address.startsWith("127.") || normalizeIpv6(address) === "::1";
+  if (!address || address.startsWith("127.")) return true;
+  const v6 = normalizeIpv6(address);
+  // `::ffff:127.x.y.z` is IPv4's loopback written as IPv6 (the URL parser gives it in hex).
+  return v6 === "::1" || (v6 !== null && /^::ffff:7f[0-9a-f]{2}:[0-9a-f]{1,4}$/.test(v6));
 }
 
 /** `host:port` as ssh reads it, with brackets around IPv6; just the host without a port. */

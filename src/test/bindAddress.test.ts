@@ -14,11 +14,11 @@ describe("bindAddressError", () => {
 });
 
 describe("isLoopbackAddress", () => {
-  it.each(["", " ", "127.0.0.1", "127.0.0.2", "::1", "0:0:0:0:0:0:0:1"])("%j reaches only this computer", (text) =>
+  it.each(["", " ", "127.0.0.1", "127.0.0.2", "::1", "0:0:0:0:0:0:0:1", "::ffff:127.0.0.1", "::FFFF:127.8.9.10", "::ffff:7f00:1"])("%j reaches only this computer", (text) =>
     expect(isLoopbackAddress(text)).toBe(true),
   );
 
-  it.each(["0.0.0.0", "::", "192.168.1.5", "128.0.0.1", "fe80::1", "::\t1"])("%j can be reached from elsewhere", (text) =>
+  it.each(["0.0.0.0", "::", "192.168.1.5", "128.0.0.1", "fe80::1", "::\t1", "::ffff:128.0.0.1", "::ffff:0.0.0.0", "::fffe:127.0.0.1"])("%j can be reached from elsewhere", (text) =>
     expect(isLoopbackAddress(text)).toBe(false),
   );
 });
