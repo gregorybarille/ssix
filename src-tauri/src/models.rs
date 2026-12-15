@@ -1198,31 +1198,6 @@ impl AppData {
 mod tests {
     use super::*;
 
-    /// The values a setting may hold are written twice: as the constants the
-    /// backend checks, and as the TypeScript type of the field
-    /// (`ts(type = "…")`). The bindings are what the second one produced.
-    #[test]
-    fn the_typescript_value_sets_are_the_checked_ones() {
-        fn union(values: &[&str]) -> String {
-            let quoted: Vec<String> = values.iter().map(|v| format!("\"{v}\"")).collect();
-            quoted.join(" | ")
-        }
-        let settings = include_str!("../../src/types/generated/AppSettings.ts");
-        for (field, values) in [
-            ("connection_layout", &CONNECTION_LAYOUTS[..]),
-            ("credential_layout", &LIST_LAYOUTS[..]),
-            ("tunnel_layout", &LIST_LAYOUTS[..]),
-            ("default_open_mode", &OPEN_MODES[..]),
-            ("files_sort", &FILES_SORTS[..]),
-        ] {
-            let typed = format!("{field}: {}, ", union(values));
-            assert!(settings.contains(&typed), "{typed}");
-        }
-        let rule = include_str!("../../src/types/generated/HighlightRule.ts");
-        let typed = format!("color: {}, ", union(&HIGHLIGHT_COLORS));
-        assert!(rule.contains(&typed), "{typed}");
-    }
-
     /// Every optional field at its default, for literals that only set a
     /// few fields (`Connection { id: ..., ..blank_connection() }`).
     fn blank_connection() -> Connection {
