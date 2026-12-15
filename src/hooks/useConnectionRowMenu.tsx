@@ -18,11 +18,11 @@ import {
 import { useLatestCallback } from "@/hooks/useLatestCallback";
 import { isForwardConnection } from "@/lib/sshTerms";
 import { buildSshCommand } from "@/lib/ssh-command";
-import { describeOpen, openHere } from "@/lib/disconnect";
-import { focusSession } from "@/lib/terminalRegistry";
-import { openInNewWindow } from "@/lib/windowMove";
+import { describeOpen, openHere } from "@/services/disconnect";
+import { focusSession } from "@/services/terminalRegistry";
+import { openInNewWindow } from "@/services/windowMove";
 import { MAX_PANES } from "@/lib/paneLayout";
-import { runGroupAction } from "@/lib/groupActions";
+import { runGroupAction } from "@/services/groupActions";
 import { useConnectionSelectionStore } from "@/store/useConnectionSelectionStore";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { useDialogsStore } from "@/store/useDialogsStore";

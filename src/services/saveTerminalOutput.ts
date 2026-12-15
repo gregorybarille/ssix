@@ -1,7 +1,7 @@
 import { showToast } from "./appToast";
-import { pickSavePath } from "./dialog";
-import { errorMessage } from "./errors";
-import { invoke } from "./tauri";
+import { pickSavePath } from "@/lib/dialog";
+import { errorMessage } from "@/lib/errors";
+import { invoke } from "@/lib/tauri";
 import { terminalOutput } from "./terminalRegistry";
 
 /** `web-01-2026-12-15-0942.txt`: the connection's name, then when, in local time. */

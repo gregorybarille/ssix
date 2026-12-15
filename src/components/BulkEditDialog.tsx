@@ -24,7 +24,7 @@ import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { useCredentialsStore } from "@/store/useCredentialsStore";
 import { useConnectionSelectionStore } from "@/store/useConnectionSelectionStore";
 import { useBulkEditStore } from "@/store/useBulkEditStore";
-import { groupActionLabel, groupMenuItems, type GroupAction } from "@/lib/groupActions";
+import { groupActionLabel, groupMenuItems, type GroupAction } from "@/services/groupActions";
 import { ContextMenu, useContextMenu } from "./ContextMenu";
 import type { ConnectionsPatch } from "@/types";
 

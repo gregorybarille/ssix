@@ -8,7 +8,7 @@ import { EditorNameField, EditorPanel } from "./EditorPanel";
 import { useEditorFormGuard, useEditorSubmit } from "@/hooks/useEditorPanel";
 import { useFieldErrors } from "@/hooks/useFieldErrors";
 import { nameError, sizeError } from "@/lib/formRules";
-import { snippetVariables } from "@/lib/snippets";
+import { snippetVariables } from "@/services/snippets";
 import type { FormSwitchGuard } from "@/store/useDialogsStore";
 
 interface SnippetFormProps {

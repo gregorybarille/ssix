@@ -7,7 +7,7 @@ import { useViewStore } from "@/store/useViewStore";
 // roadmap:snippets
 import { useSnippetsStore } from "@/store/useSnippetsStore";
 // roadmap:terminal-ux
-import { useTerminalSearchStore } from "@/store/useTerminalSearchStore";
+import { openTerminalFind } from "@/services/terminalSearch";
 
 /**
  * Map of normalized shortcut → handler. Keys use this format:
@@ -161,7 +161,7 @@ export const SHORTCUTS: readonly ShortcutEntry[] = [
   {
     combo: FIND_COMBO,
     description: "Find in the visible terminal",
-    handler: () => useTerminalSearchStore.getState().open(),
+    handler: () => openTerminalFind(),
     // Its main use is from inside a terminal: `terminalSearch.ts` keeps the key
     // from the program in it.
     allowInTypingSurface: true,

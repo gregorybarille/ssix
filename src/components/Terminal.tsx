@@ -11,7 +11,7 @@ import {
   isHeldEnter,
   registerTerminal,
   unregisterTerminal,
-} from "@/lib/terminalRegistry";
+} from "@/services/terminalRegistry";
 import { terminalAppearance } from "@/lib/terminalTheme";
 import { AppSettings, Connection } from "@/types";
 import { clipboardKeyAction } from "./terminal/clipboardKeys";

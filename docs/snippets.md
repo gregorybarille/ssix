@@ -100,7 +100,7 @@ snippet, and use a variable for them instead, whose value is never saved.
 
 ## For developers
 
-`src/lib/snippets.ts` holds the variable grammar and `preparePaste`, which
+`src/services/snippets.ts` holds the variable grammar and `preparePaste`, which
 decides what is sent. The paste goes through `writeToSession`, so terminal
 extensions' `onData` hooks do not see it. The backend (`commands/snippets.rs`)
 stores the command as written: names are trimmed and unique, commands limited

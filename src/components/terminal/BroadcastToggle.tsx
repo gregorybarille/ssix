@@ -10,7 +10,7 @@ import {
   panesIn,
   tabLabel,
 } from "@/lib/paneLayout";
-import { isLiveShell } from "@/lib/terminalRegistry";
+import { isLiveShell } from "@/services/terminalRegistry";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { Button } from "../ui/button";
 import {

@@ -24,7 +24,7 @@ import {
   planBulkUpload,
   runBulkScp,
   type BulkScpStep,
-} from "@/lib/bulk-actions";
+} from "@/services/bulk-actions";
 import { StatusIcon } from "./ui/status-icon";
 import { localPathError as localPathRuleError } from "@/lib/formRules";
 import { useHoldScpTarget } from "@/store/useDialogsStore";

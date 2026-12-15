@@ -7,7 +7,7 @@ import { FailedTerminal } from "@/components/FailedTerminal";
 import { TerminalTabs, type TerminalSession } from "@/components/TerminalTabs";
 import { invoke } from "@/lib/tauri";
 import type { ReconnectState } from "@/lib/reconnect";
-import { registerTerminal, unregisterTerminal } from "@/lib/terminalRegistry";
+import { registerTerminal, unregisterTerminal } from "@/services/terminalRegistry";
 import { useAuthPromptStore } from "@/store/useAuthPromptStore";
 import type { Connection } from "@/types";
 import { terminalTabsCallbacks } from "./terminalTabsCallbacks";

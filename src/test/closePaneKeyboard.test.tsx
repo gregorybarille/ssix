@@ -2,11 +2,11 @@ import { act, render, screen } from "@testing-library/react";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TerminalTabs, type TerminalTab } from "@/components/TerminalTabs";
-import { focusSession } from "@/lib/terminalRegistry";
+import { focusSession } from "@/services/terminalRegistry";
 import { useDialogsStore } from "@/store/useDialogsStore";
 
-vi.mock("@/lib/terminalRegistry", async (original) => ({
-  ...(await original<typeof import("@/lib/terminalRegistry")>()),
+vi.mock("@/services/terminalRegistry", async (original) => ({
+  ...(await original<typeof import("@/services/terminalRegistry")>()),
   focusSession: vi.fn(),
 }));
 

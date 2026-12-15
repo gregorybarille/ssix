@@ -8,7 +8,7 @@ import {
   planBulkUpload,
   planBulkDownload,
   runBulkScp,
-} from "@/lib/bulk-actions";
+} from "@/services/bulk-actions";
 import type { Connection, ScpResult } from "@/types";
 import { invoke } from "@/lib/tauri";
 import { useTerminalsStore } from "@/store/useTerminalsStore";

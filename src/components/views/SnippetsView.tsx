@@ -10,7 +10,7 @@ import { DeleteItemDialog, editDeleteItems } from "../ItemActions";
 import { useItemMenu } from "../ItemMenu";
 import { SnippetForm } from "../SnippetForm";
 import { useEditorPanel } from "@/hooks/useEditorPanel";
-import { paletteShortcutLabel } from "@/lib/snippets";
+import { paletteShortcutLabel } from "@/services/snippets";
 import { useSnippetsStore } from "@/store/useSnippetsStore";
 
 /**

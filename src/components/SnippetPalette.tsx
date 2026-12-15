@@ -24,8 +24,8 @@ import {
   planPaste,
   snippetMatches,
   snippetVariables,
-} from "@/lib/snippets";
-import { handKeyboardTo, inputSessionId, writeToSession } from "@/lib/terminalRegistry";
+} from "@/services/snippets";
+import { handKeyboardTo, inputSessionId, writeToSession } from "@/services/terminalRegistry";
 import { cn } from "@/lib/utils";
 import { useAuthPromptStore } from "@/store/useAuthPromptStore";
 import { useSnippetsStore } from "@/store/useSnippetsStore";

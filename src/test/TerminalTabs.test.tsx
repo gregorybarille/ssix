@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import type { Terminal as XTerm } from "@xterm/xterm";
-import { registerTerminal, unregisterTerminal } from "@/lib/terminalRegistry";
+import { registerTerminal, unregisterTerminal } from "@/services/terminalRegistry";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
@@ -9,7 +9,7 @@ import {
   TerminalTab,
 } from "@/components/TerminalTabs";
 import { MAX_PANES } from "@/lib/paneLayout";
-import * as windowMove from "@/lib/windowMove";
+import * as windowMove from "@/services/windowMove";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { shellMarks, type ShellMarks } from "@/lib/shellMarks";
@@ -19,7 +19,7 @@ const { browseFiles, saveTerminalOutput } = vi.hoisted(() => ({
   browseFiles: vi.fn(),
   saveTerminalOutput: vi.fn(),
 }));
-vi.mock("@/lib/saveTerminalOutput", () => ({ saveTerminalOutput }));
+vi.mock("@/services/saveTerminalOutput", () => ({ saveTerminalOutput }));
 vi.mock("@/store/useSftpStore", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/store/useSftpStore")>()),
   browseFiles,

@@ -7,7 +7,7 @@ import {
   type TerminalExtension,
   type TerminalExtensionContext,
 } from "@/components/terminal/extensions";
-import { activeSessionId, writeToSession } from "@/lib/terminalRegistry";
+import { activeSessionId, writeToSession } from "@/services/terminalRegistry";
 import { useSnippetsStore } from "@/store/useSnippetsStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { useViewStore } from "@/store/useViewStore";

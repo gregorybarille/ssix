@@ -1,4 +1,4 @@
-/** Test hooks installed by `src/lib/terminalRegistry.ts`. */
+/** Test hooks installed by `src/services/terminalRegistry.ts`. */
 interface Window {
   __ssixTerminalText?: (sessionId?: string) => string | null;
   __ssixTerminalState?: (sessionId: string) => {

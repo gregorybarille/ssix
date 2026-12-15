@@ -495,7 +495,7 @@ export interface ImportResult {
   credentials: string[];
 }
 
-/** A saved command to paste into a terminal (see `src/lib/snippets.ts`). */
+/** A saved command to paste into a terminal (see `src/services/snippets.ts`). */
 export interface Snippet {
   id: string;
   name: string;

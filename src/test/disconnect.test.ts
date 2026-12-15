@@ -6,7 +6,7 @@ import {
   disconnectConnections,
   listenForDisconnects,
   openHere,
-} from "@/lib/disconnect";
+} from "@/services/disconnect";
 import { usePortForwardsStore } from "@/store/usePortForwardsStore";
 import { useSftpStore } from "@/store/useSftpStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";

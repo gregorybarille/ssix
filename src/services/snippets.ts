@@ -1,5 +1,5 @@
 import type { Snippet } from "@/types";
-import { detectPlatform } from "./platform";
+import { detectPlatform } from "@/lib/platform";
 import { useAuthPromptStore } from "@/store/useAuthPromptStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { useViewStore } from "@/store/useViewStore";

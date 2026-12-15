@@ -4,7 +4,6 @@ import { errorMessage } from "@/lib/errors";
 import { log as appLog } from "@/lib/log";
 import { shouldOfferProtection } from "@/lib/secrets";
 import type { SecretsStatus, StoreKind } from "@/types";
-import { useBackupsStore } from "./useBackupsStore";
 import { useCredentialsStore } from "./useCredentialsStore";
 
 export type SecretsDialog = "unlock" | "master-password";
@@ -74,7 +73,7 @@ export const useSecretsStore = create<SecretsState>((set, get) => {
     useKeychain: () => changeStore("keychain", null),
     forgetAll: async () => {
       const status = await invoke<SecretsStatus>("secrets_forget_all");
-      await Promise.all([changed(status), useBackupsStore.getState().fetchBackups()]);
+      await changed(status);
       // Where the keychain will not take the next secrets, they would be saved
       // unencrypted: offer a new master password now.
       if (status.store === "plain" && (status.default_store === "password" || !status.keychain_available)) {

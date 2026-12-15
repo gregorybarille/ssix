@@ -1,10 +1,11 @@
 import { SearchAddon } from "@xterm/addon-search";
 import { FIND_COMBO, normalizeEvent } from "@/hooks/useGlobalShortcuts";
 import {
+  closeTerminalFind,
   registerSearchablePane,
   SEARCH_HIGHLIGHT_LIMIT,
   unregisterSearchablePane,
-} from "@/lib/terminalSearch";
+} from "@/services/terminalSearch";
 import { useTerminalSearchStore } from "@/store/useTerminalSearchStore";
 import type { TerminalExtension } from "./extensions";
 
@@ -24,7 +25,7 @@ export const terminalSearch: TerminalExtension = {
     registerSearchablePane(sessionId, addon);
     return () => {
       const search = useTerminalSearchStore.getState();
-      if (search.sessionId === sessionId) search.close({ refocus: false });
+      if (search.sessionId === sessionId) closeTerminalFind({ refocus: false });
       unregisterSearchablePane(sessionId);
     };
   },

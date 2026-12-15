@@ -3,18 +3,18 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TagActionConfirm } from "@/components/TagActionConfirm";
 import { useDialogsStore, type TagActionKind } from "@/store/useDialogsStore";
 import { useUndoDeleteStore } from "@/store/useUndoDeleteStore";
-import { connectMany, openBroadcastSplit } from "@/lib/bulk-actions";
-import { disconnectConnections } from "@/lib/disconnect";
+import { connectMany, openBroadcastSplit } from "@/services/bulk-actions";
+import { disconnectConnections } from "@/services/disconnect";
 import type { Connection } from "@/types";
 
 vi.mock("@/lib/tauri", () => ({ invoke: vi.fn() }));
-vi.mock("@/lib/disconnect", async (original) => ({
-  ...(await original<typeof import("@/lib/disconnect")>()),
+vi.mock("@/services/disconnect", async (original) => ({
+  ...(await original<typeof import("@/services/disconnect")>()),
   disconnectConnections: vi.fn().mockResolvedValue(undefined),
   openHere: (id: string) => ({ terminals: id === "a" ? 2 : 0, forwards: id === "t" ? 1 : 0, files: false }),
 }));
-vi.mock("@/lib/bulk-actions", async (original) => ({
-  ...(await original<typeof import("@/lib/bulk-actions")>()),
+vi.mock("@/services/bulk-actions", async (original) => ({
+  ...(await original<typeof import("@/services/bulk-actions")>()),
   connectMany: vi.fn().mockResolvedValue({ started: 0, skipped: 0 }),
   openBroadcastSplit: vi.fn(),
 }));

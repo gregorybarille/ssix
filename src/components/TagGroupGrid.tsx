@@ -5,7 +5,7 @@ import { Button } from "./ui/button";
 import { ArrowUpDown, Ellipsis, Play, Tags as TagsIcon } from "lucide-react";
 import { ContextMenu, isContextMenuKey, useContextMenu, type ContextMenuItem } from "./ContextMenu";
 import { cn } from "@/lib/utils";
-import { groupMenuItems } from "@/lib/groupActions";
+import { groupMenuItems } from "@/services/groupActions";
 import { escapeSelection, useConnectionSelectionStore } from "@/store/useConnectionSelectionStore";
 import { colorCss, connectionColorName, tagColorName } from "@/lib/colors";
 import { ColorStripe } from "./ui/color-stripe";
@@ -20,7 +20,7 @@ import {
   type TagGroup,
   type TagMenuAction,
 } from "@/lib/tags";
-import { isBulkActionable } from "@/lib/bulk-actions";
+import { isBulkActionable } from "@/services/bulk-actions";
 
 interface TagGroupGridProps {
   connections: Connection[];

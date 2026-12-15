@@ -347,7 +347,7 @@ export async function connectToConnection(name: string): Promise<void> {
 
 /**
  * Read the terminal text. The app exposes every open terminal's buffer via
- * `window.__ssixTerminalText` (see `src/lib/terminalRegistry.ts`) because
+ * `window.__ssixTerminalText` (see `src/services/terminalRegistry.ts`) because
  * the WebGL renderer draws to a canvas and leaves no text in the DOM. Fall
  * back to the DOM-renderer rows when the hook is unavailable.
  */

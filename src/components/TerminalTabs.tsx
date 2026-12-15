@@ -33,8 +33,8 @@ import {
   isLiveShell,
   registeredTerminal,
   selectAllIn,
-} from "@/lib/terminalRegistry";
-import { saveTerminalOutput } from "@/lib/saveTerminalOutput";
+} from "@/services/terminalRegistry";
+import { saveTerminalOutput } from "@/services/saveTerminalOutput";
 import type { ReconnectState } from "@/lib/reconnect";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { useDialogsStore } from "@/store/useDialogsStore";
@@ -44,7 +44,7 @@ import { TerminalLinkConfirm } from "./terminal/TerminalLinkConfirm";
 import { TerminalPaneOverlays } from "./terminal/TerminalPaneOverlays";
 import { shellFolder } from "@/lib/shellMarks";
 import { browseFiles } from "@/store/useSftpStore";
-import { tabMovable } from "@/lib/windowMove";
+import { tabMovable } from "@/services/windowMove";
 import { Group, Panel, Separator as PanelSeparator } from "react-resizable-panels";
 import {
   broadcastAsks,

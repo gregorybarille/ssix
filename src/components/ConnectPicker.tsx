@@ -16,7 +16,7 @@ import { ColorStripe } from "./ui/color-stripe";
 import { useTagColors } from "@/hooks/useTagColors";
 import { connectionMatches, tokenize } from "@/lib/search";
 import { endpointSubtitle } from "@/lib/sshTerms";
-import { isBulkActionable, MAX_BROADCAST_SPLIT } from "@/lib/bulk-actions";
+import { isBulkActionable, MAX_BROADCAST_SPLIT } from "@/services/bulk-actions";
 import { useListboxNavigation } from "@/hooks/useListboxNavigation";
 import { useLatestCallback } from "@/hooks/useLatestCallback";
 

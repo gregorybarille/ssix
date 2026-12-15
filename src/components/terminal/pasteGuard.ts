@@ -1,6 +1,6 @@
-import { stripControlChars } from "@/lib/snippets";
+import { stripControlChars } from "@/services/snippets";
 import { outputHeld, whenOutputReleased } from "@/lib/terminalOutput";
-import { type KeptInput, keptInput as kept, takesInput, writeToSession } from "@/lib/terminalRegistry";
+import { type KeptInput, keptInput as kept, takesInput, writeToSession } from "@/services/terminalRegistry";
 import { BRACKETED_PASTE } from "./broadcastInput";
 import type { TerminalExtension, TerminalExtensionContext } from "./extensions";
 

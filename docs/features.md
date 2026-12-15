@@ -309,7 +309,7 @@ plain click picks it (a tile, its tag's connections) rather than connecting.
 
 A bar above the list says how many are picked and offers the actions every
 group of connections has, from the one list a tag's and a folder's menu use too
-(`GROUP_ACTIONS` in `src/lib/groupActions.tsx`): the four most used as buttons,
+(`GROUP_ACTIONS` in `src/services/groupActions.tsx`): the four most used as buttons,
 the rest under **More…**. Enter or Space on a row in Select mode picks it too.
 
 - **Connect…**, **Disconnect…** and **Delete…**: the same confirmation as a

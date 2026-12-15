@@ -6,8 +6,8 @@ import { useUndoDeleteStore } from "@/store/useUndoDeleteStore";
 import { usePortForwardsStore } from "@/store/usePortForwardsStore";
 import { useSftpStore } from "@/store/useSftpStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
-import { broadcastSplitProblem, connectMany, isBulkActionable, openBroadcastSplit } from "@/lib/bulk-actions";
-import { describeOpen, disconnectConnections, openHere } from "@/lib/disconnect";
+import { broadcastSplitProblem, connectMany, isBulkActionable, openBroadcastSplit } from "@/services/bulk-actions";
+import { describeOpen, disconnectConnections, openHere } from "@/services/disconnect";
 import { endpointSubtitle } from "@/lib/sshTerms";
 import type { Connection } from "@/types";
 

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Terminal as XTerm } from "@xterm/xterm";
 import type { TerminalExtensionContext } from "@/components/terminal/extensions";
 import { paneFocus } from "@/components/terminal/paneFocus";
-import { registerTerminal, unregisterTerminal } from "@/lib/terminalRegistry";
+import { registerTerminal, unregisterTerminal } from "@/services/terminalRegistry";
 
 // a | b over a wide c, in one tab; d alone in another tab.
 const BOXES: Record<string, [number, number, number, number]> = {

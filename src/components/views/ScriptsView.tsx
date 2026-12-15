@@ -18,7 +18,7 @@ import { COMMAND_ID, useScriptsStore } from "@/store/useScriptsStore";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { saveAsSnippet } from "@/store/useSnippetsStore";
 import { useEditorPanel } from "@/hooks/useEditorPanel";
-import { isBulkActionable } from "@/lib/bulk-actions";
+import { isBulkActionable } from "@/services/bulk-actions";
 import { sizeError } from "@/lib/formRules";
 import {
   formatDuration,

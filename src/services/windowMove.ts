@@ -14,12 +14,12 @@
  */
 
 import type { Terminal } from "@xterm/xterm";
-import { invoke } from "./tauri";
-import { windowLabel } from "./windowLabel";
-import { log as appLog } from "./log";
-import { errorMessage } from "./errors";
+import { invoke } from "@/lib/tauri";
+import { windowLabel } from "@/lib/windowLabel";
+import { log as appLog } from "@/lib/log";
+import { errorMessage } from "@/lib/errors";
 import { isLiveShell, registeredTerminal } from "./terminalRegistry";
-import { outputHeld, outputMoved, releaseOutput } from "./terminalOutput";
+import { outputHeld, outputMoved, releaseOutput } from "@/lib/terminalOutput";
 import { useTerminalsStore, type MovedTabPanes } from "@/store/useTerminalsStore";
 import type { TerminalTab } from "@/components/TerminalTabs";
 import type { Connection } from "@/types";

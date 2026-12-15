@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { LogsView } from "@/components/LogsView";
-import { useFrontendLogs } from "@/lib/log";
+import { useFrontendLogsStore } from "@/lib/log";
 import { cn } from "@/lib/utils";
 import type { LogEntry } from "@/types";
 
@@ -19,11 +19,11 @@ const entry = (seq: number): LogEntry => ({ seq, ts: 1000 + seq, level: "info", 
 describe("LogsView renders", () => {
   it("draws only the new row when a line comes in", async () => {
     vi.mocked(invoke).mockResolvedValue(Array.from({ length: 50 }, (_, i) => entry(i)));
-    useFrontendLogs.setState({ entries: Array.from({ length: 50 }, (_, i) => entry(100 + i)) });
+    useFrontendLogsStore.setState({ entries: Array.from({ length: 50 }, (_, i) => entry(100 + i)) });
     render(<LogsView />);
     await waitFor(() => expect(screen.getByText("line 49")).toBeInTheDocument());
     vi.mocked(cn).mockClear();
-    act(() => useFrontendLogs.setState((s) => ({ entries: [...s.entries, entry(200)] })));
+    act(() => useFrontendLogsStore.setState((s) => ({ entries: [...s.entries, entry(200)] })));
     expect(rowRenders()).toBe(1);
   });
 });

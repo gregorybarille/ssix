@@ -18,7 +18,7 @@
  * Those events are for the pane, not the terminal, so the sink hands them to
  * whoever owns the pane (`useTerminalsStore`) instead of its output handler.
  *
- * A tab moved to another window keeps its sessions (`src/lib/windowMove.ts`):
+ * A tab moved to another window keeps its sessions (`src/services/windowMove.ts`):
  * the new window makes a channel and attaches it (`adoptOutput`), and the old
  * channel's last message is `moved`. The new window holds the live output back
  * until the old one has sent the scrollback, which is written first.

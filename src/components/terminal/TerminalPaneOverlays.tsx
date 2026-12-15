@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { linkModifierLabel } from "@/lib/externalLinks";
 import { useTerminalLinksStore } from "@/store/useTerminalLinksStore";
 import { useTerminalSearchStore } from "@/store/useTerminalSearchStore";
+import { closeTerminalFind } from "@/services/terminalSearch";
 import { TerminalSearchBar } from "./TerminalSearchBar";
 
 /**
@@ -20,7 +21,7 @@ export function TerminalPaneOverlays({
   statusShown: boolean;
 }) {
   const searching = useTerminalSearchStore((s) => s.sessionId === sessionId);
-  const closeSearch = useTerminalSearchStore((s) => s.close);
+  const closeSearch = closeTerminalFind;
   const hoveredUrl = useTerminalLinksStore((s) =>
     s.hover?.sessionId === sessionId ? s.hover.url : null,
   );

@@ -13,8 +13,8 @@ import {
   terminalOutput,
   unregisterTerminal,
   type BufferLike,
-} from "@/lib/terminalRegistry";
-import { outputFileName, saveTerminalOutput } from "@/lib/saveTerminalOutput";
+} from "@/services/terminalRegistry";
+import { outputFileName, saveTerminalOutput } from "@/services/saveTerminalOutput";
 import { useDialogsStore } from "@/store/useDialogsStore";
 
 /**

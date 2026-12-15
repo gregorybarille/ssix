@@ -13,7 +13,7 @@ import {
   registerTerminal,
   unregisterTerminal,
   writeToSession,
-} from "@/lib/terminalRegistry";
+} from "@/services/terminalRegistry";
 import { useAuthPromptStore } from "@/store/useAuthPromptStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import type { Connection } from "@/types";

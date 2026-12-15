@@ -1,6 +1,8 @@
 import type { SearchAddon } from "@xterm/addon-search";
-import { registeredTerminal } from "./terminalRegistry";
-import { searchHighlight } from "./terminalTheme";
+import { activeSessionId, focusSession, registeredTerminal } from "./terminalRegistry";
+import { isPanelOpen } from "@/lib/focus";
+import { searchHighlight } from "@/lib/terminalTheme";
+import { useTerminalSearchStore } from "@/store/useTerminalSearchStore";
 
 /**
  * Each terminal's search, by session id, for the find bar. The
@@ -66,4 +68,27 @@ export function onSearchResults(
       listener({ index: resultIndex, count: resultCount }),
     );
   return () => subscription?.dispose();
+}
+
+/**
+ * Open the find bar on the visible pane that last had focus. Does nothing
+ * while a panel holds the keyboard, or when there is no such pane: see
+ * `activeSessionId`. On a bar already open, takes the keyboard back to it.
+ */
+export function openTerminalFind(): void {
+  if (isPanelOpen()) return;
+  const target = activeSessionId();
+  if (!target) return;
+  const { sessionId: current, focusRequest } = useTerminalSearchStore.getState();
+  if (current && current !== target) clearTerminalSearch(current);
+  useTerminalSearchStore.setState({ sessionId: target, focusRequest: focusRequest + 1 });
+}
+
+/** Close the find bar and clear its highlights. `refocus` returns the keyboard to the terminal. */
+export function closeTerminalFind({ refocus = true }: { refocus?: boolean } = {}): void {
+  const { sessionId } = useTerminalSearchStore.getState();
+  if (!sessionId) return;
+  clearTerminalSearch(sessionId);
+  useTerminalSearchStore.setState({ sessionId: null });
+  if (refocus) focusSession(sessionId);
 }

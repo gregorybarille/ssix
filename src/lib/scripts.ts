@@ -1,5 +1,5 @@
 import type { Connection, ScriptPlatform, ScriptResult } from "@/types";
-import type { StepStatus } from "./bulk-actions";
+import type { StepStatus } from "@/services/bulk-actions";
 
 /**
  * Interpreters offered in the script editor, default first. On POSIX any

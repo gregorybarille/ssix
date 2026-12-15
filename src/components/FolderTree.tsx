@@ -30,7 +30,7 @@ import {
 import { filterConnections, tokenize } from "@/lib/search";
 import { isForwardConnection } from "@/lib/sshTerms";
 import { cn } from "@/lib/utils";
-import { groupMenuItems, runGroupAction } from "@/lib/groupActions";
+import { groupMenuItems, runGroupAction } from "@/services/groupActions";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { escapeSelection, selectionClick, useConnectionSelectionStore } from "@/store/useConnectionSelectionStore";
 import type { Connection, Credential } from "@/types";

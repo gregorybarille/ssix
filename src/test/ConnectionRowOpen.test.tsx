@@ -4,10 +4,10 @@ import { ConnectionList } from "@/components/ConnectionList";
 import { useDialogsStore } from "@/store/useDialogsStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import type { Connection } from "@/types";
-import { openInNewWindow } from "@/lib/windowMove";
+import { openInNewWindow } from "@/services/windowMove";
 
-vi.mock("@/lib/windowMove", async (original) => ({
-  ...(await original<typeof import("@/lib/windowMove")>()),
+vi.mock("@/services/windowMove", async (original) => ({
+  ...(await original<typeof import("@/services/windowMove")>()),
   openInNewWindow: vi.fn().mockResolvedValue(undefined),
 }));
 

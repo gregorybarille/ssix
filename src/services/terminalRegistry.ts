@@ -3,9 +3,9 @@ import type { TerminalSession } from "@/components/TerminalTabs";
 import { useAuthPromptStore } from "@/store/useAuthPromptStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { useViewStore } from "@/store/useViewStore";
-import { errorMessage } from "./errors";
-import { log as appLog } from "./log";
-import { invoke } from "./tauri";
+import { errorMessage } from "@/lib/errors";
+import { log as appLog } from "@/lib/log";
+import { invoke } from "@/lib/tauri";
 
 /**
  * Live xterm instances by session id, for code outside a `<Terminal>` that

@@ -3,7 +3,7 @@ import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TerminalTabs, type TerminalSession, type TerminalTab } from "@/components/TerminalTabs";
 import type { PaneLayout, SplitDirection } from "@/lib/paneLayout";
-import { registerTerminal, unregisterTerminal } from "@/lib/terminalRegistry";
+import { registerTerminal, unregisterTerminal } from "@/services/terminalRegistry";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import type { Terminal as XTerm } from "@xterm/xterm";
 import { terminalTabsCallbacks } from "./terminalTabsCallbacks";

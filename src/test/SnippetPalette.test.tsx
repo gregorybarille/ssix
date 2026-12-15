@@ -9,8 +9,8 @@ import {
   RECONNECTING_MESSAGE,
   SEVERAL_LINES_MESSAGE,
   TAB_MESSAGE,
-} from "@/lib/snippets";
-import { registerTerminal, unregisterTerminal } from "@/lib/terminalRegistry";
+} from "@/services/snippets";
+import { registerTerminal, unregisterTerminal } from "@/services/terminalRegistry";
 import { useAuthPromptStore } from "@/store/useAuthPromptStore";
 import { useSnippetsStore } from "@/store/useSnippetsStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";

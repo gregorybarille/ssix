@@ -1,5 +1,5 @@
-import { preparePaste } from "@/lib/snippets";
-import { acceptsBracketedPaste, isLiveShell, writeToSession } from "@/lib/terminalRegistry";
+import { preparePaste } from "@/services/snippets";
+import { acceptsBracketedPaste, isLiveShell, writeToSession } from "@/services/terminalRegistry";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { noteTyped } from "./endedShell";
 import type { TerminalExtension } from "./extensions";

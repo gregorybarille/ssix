@@ -5,8 +5,12 @@ import type { SearchAddon } from "@xterm/addon-search";
 import { TerminalPaneOverlays } from "@/components/terminal/TerminalPaneOverlays";
 import { terminalSearch } from "@/components/terminal/terminalSearch";
 import type { TerminalExtensionContext } from "@/components/terminal/extensions";
-import { registerTerminal, unregisterTerminal } from "@/lib/terminalRegistry";
-import { registerSearchablePane, unregisterSearchablePane } from "@/lib/terminalSearch";
+import { registerTerminal, unregisterTerminal } from "@/services/terminalRegistry";
+import {
+  openTerminalFind,
+  registerSearchablePane,
+  unregisterSearchablePane,
+} from "@/services/terminalSearch";
 import { useTerminalSearchStore } from "@/store/useTerminalSearchStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { useViewStore } from "@/store/useViewStore";
@@ -92,20 +96,20 @@ describe("opening the find bar", () => {
   it("opens on the pane that last had focus in the visible tab", () => {
     document.body.appendChild(panes.s2.term.textarea);
     panes.s2.term.textarea.focus();
-    search().open();
+    openTerminalFind();
     expect(search().sessionId).toBe("s2");
   });
 
   it("opens on the first pane of the tab otherwise, never on a background tab", () => {
     document.body.appendChild(panes.elsewhere.term.textarea);
     panes.elsewhere.term.textarea.focus();
-    search().open();
+    openTerminalFind();
     expect(search().sessionId).toBe("s1");
   });
 
   it("does nothing outside the Terminals view", () => {
     useViewStore.setState({ view: "connections" });
-    search().open();
+    openTerminalFind();
     expect(search().sessionId).toBeNull();
   });
 
@@ -113,7 +117,7 @@ describe("opening the find bar", () => {
     const panel = document.createElement("div");
     panel.dataset.slot = "app-panel-content";
     document.body.appendChild(panel);
-    search().open();
+    openTerminalFind();
     expect(search().sessionId).toBeNull();
   });
 
@@ -122,33 +126,33 @@ describe("opening the find bar", () => {
       tabs: [{ id: "t9", panes: [{ sessionId: "failed", connectionName: "x", error: "no" }] }],
       activeTabId: "t9",
     });
-    search().open();
+    openTerminalFind();
     expect(search().sessionId).toBeNull();
   });
 
   it("moves to another pane, and clears the search it leaves", () => {
-    search().open();
+    openTerminalFind();
     expect(search().sessionId).toBe("s1");
     document.body.appendChild(panes.s2.term.textarea);
     panes.s2.term.textarea.focus();
-    search().open();
+    openTerminalFind();
     expect(search().sessionId).toBe("s2");
     expect(panes.s1.addon.clearDecorations).toHaveBeenCalledOnce();
   });
 
   it("takes the keyboard back when asked again while open", () => {
-    search().open();
+    openTerminalFind();
     renderOverlay();
     expect(document.activeElement).toBe(input());
     input().blur();
-    act(() => search().open());
+    act(() => openTerminalFind());
     expect(document.activeElement).toBe(input());
   });
 });
 
 describe("the find bar", () => {
   const open = () => {
-    search().open();
+    openTerminalFind();
     renderOverlay();
   };
 
@@ -233,13 +237,13 @@ describe("the find bar", () => {
   });
 
   it("is only ever on its own pane", () => {
-    search().open();
+    openTerminalFind();
     renderOverlay("s2");
     expect(screen.queryByTestId("terminal-search")).toBeNull();
   });
 
   it("closes without taking the keyboard when its pane is hidden", () => {
-    search().open();
+    openTerminalFind();
     const view = renderOverlay();
     view.rerender(<TerminalPaneOverlays sessionId="s1" isVisible={false} statusShown={false} />);
     expect(screen.queryByTestId("terminal-search")).toBeNull();
@@ -249,7 +253,7 @@ describe("the find bar", () => {
   });
 
   it("moves out of the way of a connection status along the top", () => {
-    search().open();
+    openTerminalFind();
     const view = renderOverlay();
     expect(screen.getByTestId("terminal-search")).toHaveClass("top-2");
     view.rerender(<TerminalPaneOverlays sessionId="s1" isVisible statusShown />);
@@ -312,7 +316,7 @@ describe("the terminal-search extension", () => {
       term: term as unknown as XTerm,
     });
     expect(term.options.allowProposedApi).toBe(true);
-    search().open();
+    openTerminalFind();
     expect(search().sessionId).toBe("s1");
     if (cleanup) cleanup();
     expect(search().sessionId).toBeNull();

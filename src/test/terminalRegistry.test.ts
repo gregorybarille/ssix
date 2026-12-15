@@ -10,7 +10,7 @@ import {
   terminalText,
   unregisterTerminal,
   writeToSession,
-} from "@/lib/terminalRegistry";
+} from "@/services/terminalRegistry";
 import { useAuthPromptStore } from "@/store/useAuthPromptStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { useViewStore } from "@/store/useViewStore";

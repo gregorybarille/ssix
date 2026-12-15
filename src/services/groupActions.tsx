@@ -11,7 +11,7 @@ import {
   Unplug,
 } from "lucide-react";
 import type { ContextMenuItem } from "@/components/ContextMenu";
-import { isBulkActionable } from "@/lib/bulk-actions";
+import { isBulkActionable } from "@/services/bulk-actions";
 import { buildSshCommand } from "@/lib/ssh-command";
 import type { TagMenuAction } from "@/lib/tags";
 import { useBulkEditStore } from "@/store/useBulkEditStore";

@@ -1,4 +1,4 @@
-import { errorMessage } from "./errors";
+import { errorMessage } from "@/lib/errors";
 import type { Connection, ScpResult } from "@/types";
 import { invoke } from "@/lib/tauri";
 import { freeBroadcastGroup, MAX_PANES } from "@/lib/paneLayout";

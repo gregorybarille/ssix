@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SelectionBar } from "@/components/BulkEditDialog";
 import { ConnectionList } from "@/components/ConnectionList";
 import { TagGroupGrid } from "@/components/TagGroupGrid";
-import { GROUP_ACTIONS, groupMenuItems, runGroupAction } from "@/lib/groupActions";
+import { GROUP_ACTIONS, groupMenuItems, runGroupAction } from "@/services/groupActions";
 import { connectionsInFolder } from "@/lib/folders";
 import { useBulkEditStore } from "@/store/useBulkEditStore";
 import { escapeSelection, selectionClick, useConnectionSelectionStore } from "@/store/useConnectionSelectionStore";

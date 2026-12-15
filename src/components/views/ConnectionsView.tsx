@@ -21,7 +21,7 @@ import { ErrorBanner } from "../ui/error-banner";
 import { EmptyState } from "../ui/EmptyState";
 import { filterConnections } from "@/lib/search";
 import { useLatestCallback } from "@/hooks/useLatestCallback";
-import { runGroupAction } from "@/lib/groupActions";
+import { runGroupAction } from "@/services/groupActions";
 import type { TagGroup, TagMenuAction } from "@/lib/tags";
 import type { AppSettings, Connection, ConnectionInput, ConnectionLayout, Credential } from "@/types";
 

@@ -3,7 +3,7 @@ import type { Terminal as XTerm } from "@xterm/xterm";
 import { broadcastInput } from "@/components/terminal/broadcastInput";
 import { endedShell, shellEnded } from "@/components/terminal/endedShell";
 import type { TerminalExtensionContext } from "@/components/terminal/extensions";
-import { registerTerminal, unregisterTerminal } from "@/lib/terminalRegistry";
+import { registerTerminal, unregisterTerminal } from "@/services/terminalRegistry";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import type { AppSettings, Connection } from "@/types";
 

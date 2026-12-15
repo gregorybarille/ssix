@@ -3,7 +3,7 @@ import { LogEntry } from "@/types";
 import { Button, HEADER_BUTTON } from "./ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs";
 import { invoke } from "@/lib/tauri";
-import { useFrontendLogs } from "@/lib/log";
+import { useFrontendLogsStore } from "@/lib/log";
 import { Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -119,8 +119,8 @@ function mergeSnapshot(snapshot: LogEntry[], streamed: LogEntry[]): LogEntry[] {
 }
 
 export function LogsView() {
-  const frontend = useFrontendLogs((s) => s.entries);
-  const clearFrontend = useFrontendLogs((s) => s.clear);
+  const frontend = useFrontendLogsStore((s) => s.entries);
+  const clearFrontend = useFrontendLogsStore((s) => s.clear);
   const [backend, setBackend] = useState<LogEntry[]>([]);
   const [tab, setTab] = useState<"frontend" | "backend">("backend");
 
