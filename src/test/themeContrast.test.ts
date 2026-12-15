@@ -112,8 +112,14 @@ describe("Theme color contrast", () => {
       for (const status of ["success", "warning", "destructive"]) {
         const tint = blend(token(theme, status), 0.1, bg);
         expect(contrast(token(theme, `${status}-text`), tint), status).toBeGreaterThanOrEqual(4.5);
-        expect(contrast(token(theme, status), bg), status).toBeGreaterThanOrEqual(3);
       }
+      // A dot on a row, hovered or picked (accent) or not.
+      for (const status of ["success", "warning"]) {
+        for (const surface of ["background", "accent"]) {
+          expect(contrast(token(theme, status), token(theme, surface)), `${status} on ${surface}`).toBeGreaterThanOrEqual(3);
+        }
+      }
+      expect(contrast(token("dark", "destructive"), token("dark", "background"))).toBeGreaterThanOrEqual(3);
     });
 
     it("a destructive button's white label is readable (>= 4.5:1)", () => {

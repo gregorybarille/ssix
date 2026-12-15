@@ -97,7 +97,7 @@ function OpenSessionMark({ id }: { id: string }) {
   return (
     <span
       aria-hidden="true"
-      // 600, not 500: 3:1 against a light row, as a mark that carries meaning must be.
+      // `success` is >= 3:1 on a row, hovered or not, as a mark that carries meaning must be.
       className="inline-block h-2 w-2 shrink-0 rounded-full bg-success"
       title="A terminal of it is open"
       data-testid={`connection-open-${id}`}

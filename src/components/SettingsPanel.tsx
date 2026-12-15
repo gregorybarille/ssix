@@ -361,7 +361,7 @@ export function SettingsPanel({ settings, onSave, onPreview }: SettingsPanelProp
                 key={id}
                 value={id}
                 // A list down the side, not a segmented control: no dividers between tabs.
-                className="h-8 flex-none"
+                className="h-8 flex-none border-transparent!"
                 data-testid={`settings-tab-${id}`}
               >
                 {label}

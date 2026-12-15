@@ -96,7 +96,7 @@ every commit since the release before it.
   A connection's or tag's color is a short straight bar inside the row that
   no longer pushes the row to the right. The Connect buttons and the Files
   view's trash icon stay neutral until hover; green, yellow and orange keep to
-  status. The form's tabs show the picked choice as the list views do. The
+  status, and INFO log lines are no longer colored. The form's tabs show the picked choice as the list views do. The
   light theme uses the dark theme's slate, with visible borders and three
   steps of gray text in order. A terminal without its own scheme sits on the
   app's background, and menus lift off the panels they open over.
