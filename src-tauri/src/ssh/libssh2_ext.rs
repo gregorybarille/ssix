@@ -336,7 +336,8 @@ extern "C" fn on_sign<F: FnMut(&[u8]) -> Option<Vec<u8>>>(
 /// A method list as text, keeping only printable ASCII without spaces, which
 /// is all a method name holds. The list is whatever the server sent and ends
 /// up in error messages, so a space-free list cannot carry a marker such as
-/// `HOST_KEY_MISMATCH host=...` that `crate::error` would read as a changed key.
+/// `HOST_KEY_MISMATCH… host=...` (and that marker carries a nonce of this run: see
+/// `known_hosts::mismatch_marker`).
 fn decode_method_list(list: &CStr) -> String {
     list.to_bytes()
         .iter()

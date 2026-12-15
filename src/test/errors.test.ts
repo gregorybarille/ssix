@@ -4,6 +4,7 @@ import {
   errorMessage,
   fromRejection,
   hostKeyMismatchOf,
+  isSecretsLocked,
   otherError,
   toCommandError,
 } from "@/lib/errors";
@@ -45,6 +46,20 @@ describe("backend errors", () => {
     expect(toCommandError("refused")).toEqual(otherError("refused"));
     expect(hostKeyMismatchOf("HOST_KEY_MISMATCH host=h port=22 fingerprint=x")).toBeNull();
     expect(hostKeyMismatchOf(otherError("x"))).toBeNull();
+  });
+
+  it("takes only the backend's codes for a backend error", () => {
+    // Another library's error object: a `code` and a `message`, not one of ours.
+    const foreign = { code: "ENOENT", message: "no such file" };
+    expect(fromRejection(foreign)).toBe(foreign);
+    expect(toCommandError(foreign)).toEqual(otherError("no such file"));
+    expect(toCommandError({ code: "toString", message: "x" }).code).toBe("other");
+  });
+
+  it("knows locked passwords by their code, not their words", () => {
+    expect(isSecretsLocked(new BackendError({ code: "secrets_locked", message: "x" }))).toBe(true);
+    expect(isSecretsLocked("SECRETS_LOCKED: Saved passwords and keys are locked")).toBe(false);
+    expect(isSecretsLocked(undefined)).toBe(false);
   });
 
   it("reads the message of anything caught", () => {

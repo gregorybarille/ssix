@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { ShieldAlert } from "lucide-react";
 import { useTrustHostKey } from "@/hooks/useTrustHostKey";
-import { hostKeyMismatchOf } from "@/lib/errors";
+import { hostKeyMismatchOf, isSecretsLocked } from "@/lib/errors";
+import { UnlockSecretsButton } from "@/components/secrets/UnlockSecretsButton";
 import type { CommandError, HostKeyMismatch } from "@/types";
 import { Button } from "@/components/ui/button";
 
@@ -59,7 +60,10 @@ export function HostKeyChanged({
   );
 }
 
-/** A connection error as the user should read it: a changed host key as above, anything else as its text. */
+/**
+ * A connection error as the user should read it: a changed host key as above,
+ * locked passwords with the way to unlock them, anything else as its text.
+ */
 export function ConnectError({
   error,
   testId,
@@ -81,6 +85,11 @@ export function ConnectError({
       onTrusted={onTrusted}
     />
   ) : (
-    <>{error.message}</>
+    <>
+      {error.message}
+      {isSecretsLocked(error) && (
+        <UnlockSecretsButton testId={`${testId}-unlock`} className="mt-2 flex" />
+      )}
+    </>
   );
 }

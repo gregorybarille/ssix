@@ -6,7 +6,7 @@
 //! recorded in `<data_dir>/known_hosts` (OpenSSH format, so it can be
 //! inspected or edited with the usual tools). A later connection whose key
 //! is not one of those recorded for that `host:port`, even a key of another
-//! type, is refused with an error that starts with [`MISMATCH_PREFIX`];
+//! type, is refused with an error that starts with [`mismatch_marker`];
 //! [`crate::error::CommandError`] reads that line into a `host_key_mismatch`
 //! error, for which the page offers a "trust new host key" action, which
 //! calls [`trust`] with the fingerprint it showed and reconnects. Only a key
@@ -24,9 +24,18 @@ use dashmap::DashMap;
 use ssh2::{KnownHostFileKind, KnownHostKeyFormat, MethodType, Session};
 
 /// Machine-readable marker at the start of a host-key mismatch error.
-/// Format: `HOST_KEY_MISMATCH host=<host> port=<port> fingerprint=<fp>`
+/// Format: `HOST_KEY_MISMATCH#<nonce> host=<host> port=<port> fingerprint=<fp>`
 /// followed by a newline and a human-readable explanation.
-pub const MISMATCH_PREFIX: &str = "HOST_KEY_MISMATCH";
+///
+/// The nonce is drawn once per run. An error can carry text a server chose (a
+/// file name in "Could not read …"), and `crate::error` finds the marker
+/// wherever a wrapping error put it: without the nonce, such text could pass
+/// for a refusal here and offer to trust a key for any host it names.
+pub fn mismatch_marker() -> &'static str {
+    static MARKER: LazyLock<String> =
+        LazyLock::new(|| format!("HOST_KEY_MISMATCH#{}", uuid::Uuid::new_v4().simple()));
+    &MARKER
+}
 
 /// Serialises every read-modify-write of the known_hosts file: two
 /// first-time handshakes on separate threads must not drop each other's
@@ -342,7 +351,12 @@ pub(crate) fn check_and_record(
              this host. If this is the connection's own server and another machine at \
              the same address, as behind a different jump host, give the connection a \
              host key alias instead.",
-            MISMATCH_PREFIX, host, port, fingerprint, refusal, fingerprint
+            mismatch_marker(),
+            host,
+            port,
+            fingerprint,
+            refusal,
+            fingerprint
         ));
     }
     hosts
@@ -609,7 +623,7 @@ mod tests {
             check(&path, host, 22, b"key-one").unwrap();
             check(&path, host, 22, b"key-one").unwrap();
             let err = check(&path, host, 22, b"key-two").unwrap_err();
-            assert!(err.starts_with(MISMATCH_PREFIX), "{host}: {err}");
+            assert!(err.starts_with(mismatch_marker()), "{host}: {err}");
         }
     }
 
@@ -629,7 +643,7 @@ mod tests {
         let path = temp_path("shared-address");
         check(&path, "10.0.1.10", 22, b"prod-key").unwrap();
         let err = check(&path, "10.0.1.10", 22, b"staging-key").unwrap_err();
-        assert!(err.starts_with(MISMATCH_PREFIX), "{err}");
+        assert!(err.starts_with(mismatch_marker()), "{err}");
 
         check(&path, "prod-db", 22, b"prod-key").unwrap();
         check(&path, "staging-db", 22, b"staging-key").unwrap();
@@ -645,7 +659,7 @@ mod tests {
         let path = temp_path("mismatch");
         check(&path, "example.com", 22, b"key-one").unwrap();
         let err = check(&path, "example.com", 22, b"key-two").unwrap_err();
-        assert!(err.starts_with(MISMATCH_PREFIX), "got: {}", err);
+        assert!(err.starts_with(mismatch_marker()), "got: {}", err);
         assert!(err.contains("host=example.com port=22 fingerprint=SHA256:test"));
         // The stored key is left untouched so the user keeps the evidence.
         let content = fs::read_to_string(&path).unwrap();
@@ -723,7 +737,7 @@ mod tests {
         let err = check(&path, "example.com", 22, b"key-two").unwrap_err();
         // Quoted for the system's shell: '…' or, on Windows, "…".
         assert!(err.contains("ssh-keygen -R "), "{err}");
-        assert!(!err.starts_with(MISMATCH_PREFIX), "{err}");
+        assert!(!err.starts_with(mismatch_marker()), "{err}");
         // Nothing was recorded over it, and a host it does not name is new.
         check(&path, "other.example", 22, b"key-two").unwrap();
         assert_eq!(fs::read_to_string(&path).unwrap().lines().count(), 3);
@@ -807,7 +821,9 @@ mod tests {
         assert!(
             err.starts_with(&format!(
                 "{} host={} port=22 fingerprint={}\n",
-                MISMATCH_PREFIX, host, swapped
+                mismatch_marker(),
+                host,
+                swapped
             )),
             "got: {}",
             err
@@ -904,7 +920,7 @@ mod tests {
         assert!(
             err.starts_with(&format!(
                 "{} host=example.com port=22 fingerprint=SHA256:test\n",
-                MISMATCH_PREFIX
+                mismatch_marker()
             )),
             "got: {}",
             err
@@ -963,7 +979,7 @@ mod tests {
         check(&path, host, 2222, &ed).unwrap();
         // The old keys are gone, so they now count as a change themselves.
         let err = check(&path, host, 2222, &rsa).unwrap_err();
-        assert!(err.starts_with(MISMATCH_PREFIX), "got: {}", err);
+        assert!(err.starts_with(mismatch_marker()), "got: {}", err);
         // The same host on another port is someone else's entry.
         check(&path, host, 22, &rsa).unwrap();
     }
@@ -1202,7 +1218,7 @@ mod tests {
         let (one, two) = (wire_key("ssh-ed25519", b"x"), wire_key("ssh-ed25519", b"y"));
         check(&path, "Alpha.example", 22, &one).unwrap();
         let err = check(&path, "alpha.example", 22, &two).unwrap_err();
-        assert!(err.starts_with(MISMATCH_PREFIX), "{err}");
+        assert!(err.starts_with(mismatch_marker()), "{err}");
         check(&path, "ALPHA.example", 22, &one).unwrap();
         // A line written by OpenSSH, or by an earlier version with the case kept.
         fs::write(
@@ -1214,7 +1230,7 @@ mod tests {
         )
         .unwrap();
         let err = check(&path, "beta.example", 22, &two).unwrap_err();
-        assert!(err.starts_with(MISMATCH_PREFIX), "{err}");
+        assert!(err.starts_with(mismatch_marker()), "{err}");
         // A hashed line holds the lowercase name, as `ssh-keygen -H` writes it.
         let path = temp_path("case-hashed");
         fs::write(&path, "|1|AAECAwQFBgcICQoLDA0ODxAREhM=|nnUK16ANsXd3hL31YfAkGOluSjU= ssh-ed25519 a2V5LW9uZQ==\n").unwrap();

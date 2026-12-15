@@ -5,6 +5,7 @@ import { ScpDialog } from "@/components/scp/ScpDialog";
 import { invoke } from "@/lib/tauri";
 import { useDialogsStore } from "@/store/useDialogsStore";
 import { hostKeyMismatch, rejection } from "./backendErrors";
+import { useSecretsStore } from "@/store/useSecretsStore";
 
 vi.mock("@/lib/tauri", () => ({
   invoke: vi.fn(),
@@ -170,6 +171,25 @@ describe("ScpDialog", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(/permission denied/i);
     expect(alert).toHaveAttribute("aria-live", "assertive");
+  });
+
+  it("offers to unlock the saved passwords when that is why it failed", async () => {
+    useSecretsStore.setState({ dialog: null });
+    vi.mocked(invoke).mockRejectedValueOnce(
+      rejection("Saved passwords and keys are locked.", "secrets_locked"),
+    );
+    render(
+      <ScpDialog
+        open
+        onOpenChange={vi.fn()}
+        connection={{ id: "c1", name: "prod", host: "host", port: 22, type: "direct" }}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText(/local path/i), { target: { value: "/tmp/x" } });
+    fireEvent.click(screen.getByRole("button", { name: /^upload$/i }));
+    expect(await screen.findByTestId("scp-error")).toHaveTextContent("are locked");
+    fireEvent.click(screen.getByTestId("scp-trust-host-key-unlock"));
+    expect(useSecretsStore.getState().dialog).toBe("unlock");
   });
 
   it("offers to trust a changed host key, without the machine marker, and then to try again", async () => {

@@ -2,7 +2,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { FailedTerminal } from "@/components/terminal/FailedTerminal";
-import { Connection } from "@/types";
+import type { CommandError, Connection } from "@/types";
+import { useSecretsStore } from "@/store/useSecretsStore";
 import { invoke } from "@/lib/tauri";
 import { hostKeyMismatch, otherError, rejection } from "./backendErrors";
 
@@ -173,6 +174,35 @@ describe("FailedTerminal", () => {
         />,
       );
       expect(screen.queryByTestId("trust-host-key-button")).not.toBeInTheDocument();
+    });
+  });
+
+  describe("locked passwords", () => {
+    const locked = { code: "secrets_locked", message: "Saved passwords and keys are locked." } as const;
+    const show = (error: CommandError) =>
+      render(
+        <FailedTerminal
+          connectionName="prod"
+          error={error}
+          connection={conn}
+          isVisible
+          onRetry={vi.fn()}
+          onEdit={vi.fn()}
+          onClose={vi.fn()}
+        />,
+      );
+
+    it("offers the master password panel beside Retry", async () => {
+      useSecretsStore.setState({ dialog: null });
+      show(locked);
+      await userEvent.click(screen.getByTestId("failed-terminal-unlock"));
+      expect(useSecretsStore.getState().dialog).toBe("unlock");
+      expect(screen.getByTestId("failed-terminal-retry")).toBeEnabled();
+    });
+
+    it("offers nothing for any other failure", () => {
+      show(otherError("connection refused"));
+      expect(screen.queryByTestId("failed-terminal-unlock")).toBeNull();
     });
   });
 });

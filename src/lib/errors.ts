@@ -22,12 +22,24 @@ export class BackendError extends Error implements CommandError {
   }
 }
 
+/** Every `ErrorCode` (`src-tauri/src/error.rs`); the record makes a missing one a type error. */
+const ERROR_CODES: Record<ErrorCode, true> = {
+  other: true,
+  host_key_mismatch: true,
+  secrets_locked: true,
+  backup_secrets_locked: true,
+  secrets_unreadable: true,
+  sftp_session_lost: true,
+};
+
+/** Only the backend's own codes: another library's error with a `code` is not one of ours. */
 function isCommandError(value: unknown): value is CommandError {
   return (
     typeof value === "object" &&
     value !== null &&
+    typeof (value as CommandError).message === "string" &&
     typeof (value as CommandError).code === "string" &&
-    typeof (value as CommandError).message === "string"
+    Object.hasOwn(ERROR_CODES, (value as CommandError).code)
   );
 }
 
@@ -51,7 +63,9 @@ export function toCommandError(err: unknown): CommandError {
       ? { code: err.code, message: err.message, host_key: err.host_key }
       : { code: err.code, message: err.message };
   }
-  return otherError(err instanceof Error ? err.message : String(err));
+  // An object with a message of its own (an `Error`, another library's error) says it.
+  const said = typeof err === "object" && err !== null ? (err as { message?: unknown }).message : undefined;
+  return otherError(typeof said === "string" ? said : String(err));
 }
 
 /**
@@ -66,4 +80,9 @@ export function errorMessage(err: unknown): string {
 export function hostKeyMismatchOf(err: unknown): HostKeyMismatch | null {
   const error = toCommandError(err);
   return error.code === "host_key_mismatch" && error.host_key ? error.host_key : null;
+}
+
+/** The saved passwords are locked behind the master password: unlocking is the way on. */
+export function isSecretsLocked(err: unknown): boolean {
+  return toCommandError(err).code === "secrets_locked";
 }

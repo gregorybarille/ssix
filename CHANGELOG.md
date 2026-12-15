@@ -8,6 +8,9 @@ every commit since the release before it.
 
 ### Added
 
+- **Unlock from where it failed.** A connection, copy or test refused because
+  the saved passwords are locked now shows **Unlock…** beside the message,
+  which opens the master password panel (in the main window).
 - **Save a terminal's output, select all of it.** A tab's menu has **Save
   output…**, which writes the terminal's scrollback and screen to a text file
   you choose, and **Select all** (also `Cmd+A` on macOS, `Ctrl+Shift+A`
@@ -178,6 +181,10 @@ every commit since the release before it.
 
 ### Fixed
 
+- A file on a server named after SSIX's "host key changed" marker could make a
+  failed download show that prompt, with **Trust new host key**, for a host it
+  chose. The marker now carries a random value of the run, which no server
+  text can hold.
 - **Git Sync: a change made since the last export shows at once.** Adding or
   editing a connection, credential, script or snippet used to show "no changes"
   until **Export** or **Refresh diff** wrote the snapshot again. The status now
