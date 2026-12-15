@@ -197,7 +197,7 @@ pub(crate) struct ImportEnv {
 }
 
 impl ImportEnv {
-    fn current() -> Result<Self, String> {
+    pub(crate) fn current() -> Result<Self, String> {
         let home =
             dirs::home_dir().ok_or_else(|| "Could not resolve your home directory".to_string())?;
         let local_user = ["USER", "USERNAME"]
