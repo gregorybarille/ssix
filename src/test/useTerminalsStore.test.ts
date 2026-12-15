@@ -103,7 +103,7 @@ describe("a shell opened at a folder", () => {
     });
     await useTerminalsStore.getState().connect(conn, { mode: "tab", remotePath: "/var/www" });
     expect(calls("ssh_connect").map(([, args]) => (args as { remotePath: unknown }).remotePath)).toEqual(["/var/www"]);
-    expect(pane()).toMatchObject({ error: "refused", remotePath: "/var/www" });
+    expect(pane()).toMatchObject({ error: { message: "refused" }, remotePath: "/var/www" });
 
     invokeMock.mockImplementation(async (command: string) =>
       command === "ssh_connect" ? "session-1" : undefined,
@@ -182,7 +182,7 @@ describe("a shell that lost its connection", () => {
     });
     expect(pane()).toMatchObject({
       retrying: false,
-      error: "Password auth failed: nope",
+      error: { code: "other", message: "Password auth failed: nope" },
       reconnect: { phase: "stopped" },
     });
   });
@@ -195,6 +195,21 @@ describe("a shell that lost its connection", () => {
     });
     await connectLive();
     expect(pane()?.reconnect?.phase).toBe("waiting");
+  });
+
+  it("keeps the changed host key a stop reports, for the pane's trust button", async () => {
+    await connectLive();
+    deliverChannelMessage(lastSink(), {
+      kind: "reconnect_stopped",
+      code: "host_key_mismatch",
+      message: "The host key for web:22 has changed.",
+      host_key: { host: "web", port: 22, fingerprint: "SHA256:new" },
+    });
+    expect(pane()?.error).toEqual({
+      code: "host_key_mismatch",
+      message: "The host key for web:22 has changed.",
+      host_key: { host: "web", port: 22, fingerprint: "SHA256:new" },
+    });
   });
 
   it("asks its worker to retry instead of opening another session", async () => {
@@ -216,7 +231,7 @@ describe("a shell that lost its connection", () => {
     });
 
     await useTerminalsStore.getState().connect(conn, { replaceSessionId: "session-1" });
-    expect(pane()).toMatchObject({ retrying: false, error: "Session not found" });
+    expect(pane()).toMatchObject({ retrying: false, error: { message: "Session not found" } });
     expect(pane()?.reconnect).toBeUndefined();
 
     invokeMock.mockImplementation(async (command: string) =>
@@ -293,7 +308,7 @@ describe("a first connection", () => {
       throw "TCP connect to web.example:22 failed: refused";
     });
     await useTerminalsStore.getState().connect(conn);
-    expect(pane()?.error).toContain("refused");
+    expect(pane()?.error?.message).toContain("refused");
     expect(pane()?.reconnect).toBeUndefined();
     expect(calls("ssh_reconnect")).toHaveLength(0);
 

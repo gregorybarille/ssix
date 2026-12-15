@@ -10,6 +10,7 @@ import type { Connection, Script, ScriptResult } from "@/types";
 import { renderInPanel } from "./panel";
 import userEvent from "@testing-library/user-event";
 import { chooseFromItemMenu } from "./itemMenu";
+import { hostKeyMismatch, rejection } from "./backendErrors";
 
 vi.mock("@/lib/tauri", () => ({
   invoke: vi.fn(),
@@ -254,7 +255,7 @@ describe("ScriptsView", () => {
       run_script: (args) =>
         args!.connectionId === "b"
           ? Promise.reject(
-              "Jump host db:22: HOST_KEY_MISMATCH host=db port=22 fingerprint=SHA256:new\nThe key db:22 sent is not the one on record.",
+              rejection(hostKeyMismatch("db", 22, "SHA256:new", "The key db:22 sent is not the one on record.")),
             )
           : ok(""),
     });

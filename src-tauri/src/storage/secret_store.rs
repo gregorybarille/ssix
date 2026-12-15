@@ -26,15 +26,15 @@ use zeroize::Zeroizing;
 use ts_rs::TS;
 
 /// Starts the error of anything that needs a secret while the master password
-/// has not been typed in this run. Mirrored in `src/lib/secrets.ts`.
+/// has not been typed in this run. `crate::error` turns it into an error code.
 pub const LOCKED: &str = "SECRETS_LOCKED";
 /// Starts the error of a restore whose secrets need the master password they
-/// were saved under. Mirrored in `src/lib/secrets.ts`.
+/// were saved under. `crate::error` turns it into an error code.
 pub const BACKUP_LOCKED: &str = "BACKUP_SECRETS_LOCKED";
 /// Starts the error of a file that will never open here: its keychain key is
 /// gone, or it does not decrypt. Only such a file may be replaced by a restore;
-/// a keychain that is only unreachable now is another error. Mirrored in
-/// `src/lib/secrets.ts`.
+/// a keychain that is only unreachable now is another error. `crate::error`
+/// turns it into an error code.
 pub const UNREADABLE: &str = "SECRETS_UNREADABLE";
 
 const FORMAT: u32 = 1;

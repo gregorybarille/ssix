@@ -2,7 +2,7 @@
  * Spec 10: Host-key verification (trust-on-first-use).
  *
  * Plants bogus keys for server-a in the app's `known_hosts`, connects and
- * expects the backend to refuse with a HOST_KEY_MISMATCH error. Clicking
+ * expects the backend to refuse with a changed host key (`host_key_mismatch`). Clicking
  * "Trust new host key" reconnects accepting the fingerprint shown; the shell
  * prompt must then appear and `known_hosts` must hold server-a's real key.
  *
@@ -34,7 +34,7 @@ import {
   ensureConnectionRowsLayout,
   fill,
   navigateTo,
-  waitForFailedTerminalError,
+  waitForHostKeyRefusal,
   waitForTerminalContains,
   reveal,
 } from "../helpers/flows.js";
@@ -115,7 +115,7 @@ describe("Host-key verification", () => {
     });
     await connectToConnection("conn-10-a");
 
-    const error = await waitForFailedTerminalError("HOST_KEY_MISMATCH");
+    const error = await waitForHostKeyRefusal();
     expect(error).toContain(`host=${TARGETS.a.host} port=${TARGETS.a.sshPort}`);
     // The stale keys stay until the user acts.
     const during = readFileSync(knownHosts, "utf8");
@@ -133,7 +133,7 @@ describe("Host-key verification", () => {
     await navigateTo("connections");
     await connectToConnection("conn-10-a");
 
-    const error = await waitForFailedTerminalError("HOST_KEY_MISMATCH");
+    const error = await waitForHostKeyRefusal();
     expect(error).toContain("on record are of type ecdsa-sha2-nistp521");
     expect(readFileSync(knownHosts, "utf8")).toContain(planted);
 
@@ -149,7 +149,7 @@ describe("Host-key verification", () => {
     await connectToConnection("conn-10-a");
 
     // Presenting ECDSA, libssh2's pick, would report a new key type instead.
-    const error = await waitForFailedTerminalError("HOST_KEY_MISMATCH");
+    const error = await waitForHostKeyRefusal();
     expect(error).not.toContain("on record are of type");
 
     await trustAndExpectOnlyTheRealKey(knownHosts, [planted]);
@@ -248,13 +248,13 @@ describe("Host-key verification", () => {
       credentialName: "cred-10-a",
     });
     await connectToConnection("conn-10-relay");
-    const shown = fingerprintIn(await waitForFailedTerminalError("HOST_KEY_MISMATCH"));
+    const shown = fingerprintIn(await waitForHostKeyRefusal());
 
     // Not server-b: servers a to d share one image layer, so they share host keys.
     relayTarget = TARGETS.e;
     await click(sel.trustHostKeyButton);
 
-    const error = await waitForFailedTerminalError("not the key you chose to trust");
+    const error = await waitForHostKeyRefusal("not the key you chose to trust");
     const swapped = fingerprintIn(error);
     expect(swapped).toMatch(/^SHA256:/);
     expect(swapped).not.toBe(shown);
@@ -263,7 +263,7 @@ describe("Host-key verification", () => {
     // The refusal ended the agreement, so the first key has to be trusted anew.
     relayTarget = TARGETS.a;
     await click(sel.failedTerminalRetry);
-    await waitForFailedTerminalError(`fingerprint=${shown}`);
+    await waitForHostKeyRefusal(`fingerprint=${shown}`);
     expect(readFileSync(knownHosts, "utf8")).toBe(planted);
 
     await trustAndExpectOnlyTheRealKey(

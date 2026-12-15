@@ -3,6 +3,7 @@ import { invoke } from "@/lib/tauri";
 import { browseFiles, useSftpStore, type FileDialog } from "@/store/useSftpStore";
 import { useViewStore } from "@/store/useViewStore";
 import type { Connection, FileEntry, FileListing, OnConflict, TransferEvent, TransferInput } from "@/types";
+import { otherError, rejection } from "./backendErrors";
 
 vi.mock("@/lib/tauri", () => ({ invoke: vi.fn() }));
 const invokeMock = vi.mocked(invoke);
@@ -74,7 +75,7 @@ describe("connecting", () => {
     });
     await useSftpStore.getState().connect("c1");
     const state = useSftpStore.getState();
-    expect(state.connectError).toBe("Authentication failed");
+    expect(state.connectError?.message).toBe("Authentication failed");
     expect(state.sessionId).toBeNull();
     expect(state.connecting).toBe(false);
   });
@@ -133,7 +134,7 @@ describe("connecting", () => {
       },
     });
     await useSftpStore.getState().trustHostKey("h", 22, "SHA256:new");
-    expect(useSftpStore.getState().connectError).toBe("not a fingerprint");
+    expect(useSftpStore.getState().connectError?.message).toBe("not a fingerprint");
     expect(calls("sftp_connect")).toHaveLength(1);
   });
 
@@ -240,7 +241,7 @@ describe("listing", () => {
       sftp_list: ({ path }) => {
         if (lost) {
           lost = false;
-          throw "SFTP_SESSION_LOST The connection was lost";
+          throw rejection("The connection was lost", "sftp_session_lost");
         }
         return listing(path as string);
       },
@@ -258,7 +259,7 @@ describe("listing", () => {
     backend({
       sftp_connect: () => ({ session_id: "s2", start_path: "/home/me", label: "me@host" }),
       sftp_list: () => {
-        throw "SFTP_SESSION_LOST The connection was lost";
+        throw rejection("The connection was lost", "sftp_session_lost");
       },
     });
     invokeMock.mockClear();
@@ -471,7 +472,7 @@ describe("changing files", () => {
       sftp_delete: ({ path, target }) => {
         if (path === "/home/me/a") useSftpStore.setState({ sessionId: "s2" });
         if ((target as { session_id: string }).session_id !== "s2") return;
-        throw "SFTP_SESSION_LOST unexpected";
+        throw rejection("unexpected", "sftp_session_lost");
       },
       sftp_list: ({ path }) => listing(path as string),
     });
@@ -498,7 +499,7 @@ describe("changing files", () => {
   it("closes the dialog on a lost session, says the change did not finish and reconnects", async () => {
     backend({
       sftp_delete: () => {
-        throw "SFTP_SESSION_LOST The connection was lost";
+        throw rejection("The connection was lost", "sftp_session_lost");
       },
       sftp_connect: () => ({ session_id: "s2", start_path: "/home/me", label: "me@host" }),
       sftp_list: ({ path }) => listing(path as string),
@@ -589,7 +590,7 @@ describe("dialogs and connections", () => {
       sftp_list: ({ path, target }) => {
         if ((target as { side: string }).side === "remote" && lost) {
           lost = false;
-          throw "SFTP_SESSION_LOST The connection was lost";
+          throw rejection("The connection was lost", "sftp_session_lost");
         }
         return listing(path as string);
       },
@@ -840,7 +841,7 @@ describe("transfers", () => {
     });
     const starting = useSftpStore.getState().transfer("local", [file("/work/a")]);
     await flush();
-    event(started()[0].onEvent, { type: "failed", id: "t1", error: "disk full" });
+    event(started()[0].onEvent, { type: "failed", id: "t1", error: otherError("disk full") });
     expect(row()).toMatchObject({ status: "failed", error: "disk full" });
     answer("t1");
     await starting;
@@ -1028,7 +1029,7 @@ describe("transfers", () => {
       files_done: 0,
       files_total: 1,
     });
-    event(started()[0].onEvent, { type: "failed", id: "t1", error: "Connection lost" });
+    event(started()[0].onEvent, { type: "failed", id: "t1", error: otherError("Connection lost") });
     invokeMock.mockClear();
     await useSftpStore.getState().retryTransfer("t1");
     expect(started()[0].input).toMatchObject({ source: "/work/a", on_conflict: "add_missing" });
@@ -1046,7 +1047,7 @@ describe("transfers", () => {
       files_done: 0,
       files_total: 0,
     });
-    event(started()[0].onEvent, { type: "failed", id: "t1", error: "Connection lost" });
+    event(started()[0].onEvent, { type: "failed", id: "t1", error: otherError("Connection lost") });
     invokeMock.mockClear();
     await useSftpStore.getState().retryTransfer("t1");
     expect(started()[0].input.on_conflict).toBe("add_missing");
@@ -1055,7 +1056,7 @@ describe("transfers", () => {
   it("asks again on a retry when the first try failed before looking at the name", async () => {
     await ready();
     await useSftpStore.getState().transfer("local", [file("/work/a")]);
-    event(started()[0].onEvent, { type: "failed", id: "t1", error: "Connection refused" });
+    event(started()[0].onEvent, { type: "failed", id: "t1", error: otherError("Connection refused") });
     invokeMock.mockClear();
     await useSftpStore.getState().retryTransfer("t1");
     expect(started()[0].input.on_conflict).toBe("ask");

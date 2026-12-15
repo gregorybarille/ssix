@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { ScpDialog } from "@/components/scp/ScpDialog";
 import { invoke } from "@/lib/tauri";
 import { useDialogsStore } from "@/store/useDialogsStore";
+import { hostKeyMismatch, rejection } from "./backendErrors";
 
 vi.mock("@/lib/tauri", () => ({
   invoke: vi.fn(),
@@ -174,7 +175,7 @@ describe("ScpDialog", () => {
   it("offers to trust a changed host key, without the machine marker, and then to try again", async () => {
     vi.mocked(invoke)
       .mockRejectedValueOnce(
-        "HOST_KEY_MISMATCH host=host port=22 fingerprint=SHA256:new\nThe key host:22 sent is not the one on record.",
+        rejection(hostKeyMismatch("host", 22, "SHA256:new", "The key host:22 sent is not the one on record.")),
       )
       .mockResolvedValueOnce(undefined);
     render(

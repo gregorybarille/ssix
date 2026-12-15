@@ -44,6 +44,7 @@ import {
   textContentOf,
   typeIntoTerminal,
   waitForFailedTerminalError,
+  waitForHostKeyRefusal,
   waitForTerminalContains,
 } from "../helpers/flows.js";
 import { BOGUS_KEYS, plantBogusHostKeys } from "../helpers/known-hosts.js";
@@ -336,7 +337,7 @@ describe("Session resilience", () => {
     try {
       await cutConnection();
 
-      await waitForFailedTerminalError("HOST_KEY_MISMATCH");
+      await waitForHostKeyRefusal();
       await waitForPhase("stopped");
       await expectNoRetry();
       // The stale keys stay until the user acts.

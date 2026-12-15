@@ -1,8 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { invoke } from "@/lib/tauri";
-import { errorMessage } from "@/lib/errors";
-import { masterPasswordErrors, shouldOfferProtection, withoutSecretsMarker } from "@/lib/secrets";
+import { masterPasswordErrors, shouldOfferProtection } from "@/lib/secrets";
 import { SecuritySection } from "@/components/settings/SecuritySection";
 import { SecretsDialogs } from "@/components/secrets/SecretsDialogs";
 import { useSecretsStore } from "@/store/useSecretsStore";
@@ -43,16 +42,6 @@ beforeEach(() => {
 });
 
 describe("secrets helpers", () => {
-  it("takes the machine marker out of an error, wherever it sits", () => {
-    expect(withoutSecretsMarker("SECRETS_LOCKED: Saved passwords are locked.")).toBe(
-      "Saved passwords are locked.",
-    );
-    expect(errorMessage("Jump host j: SECRETS_LOCKED: locked")).toBe("Jump host j: locked");
-    expect(errorMessage("BACKUP_SECRETS_LOCKED: other password")).toBe("other password");
-    expect(errorMessage("SECRETS_UNREADABLE: key missing")).toBe("key missing");
-    expect(errorMessage("Connection refused")).toBe("Connection refused");
-  });
-
   it("checks a new master password like the backend, by field", () => {
     expect(masterPasswordErrors("short", "short").password).toMatch(/at least 8/);
     expect(masterPasswordErrors("long enough", "long enoug")).toEqual({

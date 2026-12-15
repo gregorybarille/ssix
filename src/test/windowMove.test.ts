@@ -11,6 +11,7 @@ import { registerTerminal, unregisterTerminal } from "@/services/terminalRegistr
 import { moveTab, receiveMovedTabs, tabMovable } from "@/services/windowMove";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import type { Connection } from "@/types";
+import { otherError } from "./backendErrors";
 
 vi.mock("@/lib/tauri", () => ({ invoke: vi.fn() }));
 
@@ -259,7 +260,7 @@ describe("moving a tab to another window", () => {
       { kind: "pane" as const, sessionId: "p-b" },
     ] };
     // The pane that stays failed: it does not hold back the one that moves.
-    const stays = { ...live("p-a"), error: "refused" };
+    const stays = { ...live("p-a"), error: otherError("refused") };
     useTerminalsStore.setState({
       tabs: [{ id: "tp", panes: [stays, live("p-b")], layout, focusedPaneId: "p-a" }],
       activeTabId: "tp",
@@ -298,7 +299,7 @@ describe("moving a tab to another window", () => {
 
   it("moves only tabs whose panes are all live shells", async () => {
     expect(tabMovable({ id: "t", panes: [live("x")] })).toBe(true);
-    expect(tabMovable({ id: "t", panes: [live("x"), { ...live("y"), error: "refused" }] })).toBe(false);
+    expect(tabMovable({ id: "t", panes: [live("x"), { ...live("y"), error: otherError("refused") }] })).toBe(false);
     expect(tabMovable({ id: "t", panes: [{ ...live("x"), retrying: true }] })).toBe(false);
     useTerminalsStore.setState({ tabs: [{ id: "t4", panes: [{ ...live("z"), ended: true }] }] });
     await moveTab("t4", "main");

@@ -4,13 +4,17 @@ import userEvent from "@testing-library/user-event";
 import { FailedTerminal } from "@/components/terminal/FailedTerminal";
 import { Connection } from "@/types";
 import { invoke } from "@/lib/tauri";
+import { hostKeyMismatch, otherError, rejection } from "./backendErrors";
 
 vi.mock("@/lib/tauri", () => ({ invoke: vi.fn() }));
 const invokeMock = vi.mocked(invoke);
 
-const MISMATCH =
-  "HOST_KEY_MISMATCH host=10.0.0.1 port=22 fingerprint=SHA256:abc\n" +
-  "The host key for 10.0.0.1:22 has changed. If you expect this change, trust the new key.";
+const MISMATCH = hostKeyMismatch(
+  "10.0.0.1",
+  22,
+  "SHA256:abc",
+  "The host key for 10.0.0.1:22 has changed. If you expect this change, trust the new key.",
+);
 
 const conn: Connection = {
   id: "c1",
@@ -32,7 +36,7 @@ describe("FailedTerminal", () => {
     render(
       <FailedTerminal
         connectionName="prod"
-        error="connection refused"
+        error={otherError("connection refused")}
         connection={conn}
         isVisible
         onRetry={vi.fn()}
@@ -73,7 +77,7 @@ describe("FailedTerminal", () => {
     const { container } = render(
       <FailedTerminal
         connectionName="prod"
-        error="boom"
+        error={otherError("boom")}
         connection={conn}
         isVisible
         onRetry={vi.fn()}
@@ -106,10 +110,11 @@ describe("FailedTerminal", () => {
       );
       expect(screen.getByRole("alert").textContent).toMatch(/Host key for 10.0.0.1:22 has changed/);
       expect(screen.getByText("SHA256:abc")).toBeInTheDocument();
-      // The raw marker line is not shown to the user…
-      expect(screen.queryByText(/HOST_KEY_MISMATCH/)).not.toBeInTheDocument();
-      // …but stays on the container for diagnostics.
-      expect(screen.getByTestId("failed-terminal")).toHaveAttribute("data-error", MISMATCH);
+      // The code and the key are on the container, for E2E and diagnostics.
+      const failed = screen.getByTestId("failed-terminal");
+      expect(failed).toHaveAttribute("data-error", MISMATCH.message);
+      expect(failed).toHaveAttribute("data-error-code", "host_key_mismatch");
+      expect(failed).toHaveAttribute("data-host-key", "host=10.0.0.1 port=22 fingerprint=SHA256:abc");
       expect(screen.getByTestId("trust-host-key-button")).toBeEnabled();
     });
 
@@ -137,7 +142,7 @@ describe("FailedTerminal", () => {
     });
 
     it("shows the backend error and does not retry when trusting fails", async () => {
-      invokeMock.mockRejectedValue("known_hosts is unreadable");
+      invokeMock.mockRejectedValue(rejection("known_hosts is unreadable"));
       const onRetry = vi.fn();
       render(
         <FailedTerminal
@@ -159,7 +164,7 @@ describe("FailedTerminal", () => {
       render(
         <FailedTerminal
           connectionName="prod"
-          error="connection refused"
+          error={otherError("connection refused")}
           connection={conn}
           isVisible
           onRetry={vi.fn()}

@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { InstallKeyDialog } from "@/components/credentials/InstallKeyDialog";
+import { hostKeyMismatch, rejection } from "./backendErrors";
 
 describe("InstallKeyDialog", () => {
   beforeEach(() => {
@@ -83,7 +84,7 @@ describe("InstallKeyDialog", () => {
   it("offers to trust a changed host key, and trusting it does not install", async () => {
     vi.mocked(invoke)
       .mockRejectedValueOnce(
-        "HOST_KEY_MISMATCH host=h port=22 fingerprint=SHA256:new\nThe key h:22 sent is not the one on record.",
+        rejection(hostKeyMismatch("h", 22, "SHA256:new", "The key h:22 sent is not the one on record.")),
       )
       .mockResolvedValueOnce(undefined);
     render(
@@ -402,9 +403,9 @@ describe("InstallKeyDialog", () => {
 
   it("offers to trust a second changed key after the first was trusted", async () => {
     vi.mocked(invoke)
-      .mockRejectedValueOnce("Jump host b: HOST_KEY_MISMATCH host=bastion port=22 fingerprint=SHA256:jump\nJump key changed.")
+      .mockRejectedValueOnce(rejection(hostKeyMismatch("bastion", 22, "SHA256:jump", "Jump key changed.")))
       .mockResolvedValueOnce(undefined)
-      .mockRejectedValueOnce("HOST_KEY_MISMATCH host=target-key port=22 fingerprint=SHA256:target\nTarget key changed.");
+      .mockRejectedValueOnce(rejection(hostKeyMismatch("target-key", 22, "SHA256:target", "Target key changed.")));
     render(<InstallKeyDialog open onOpenChange={() => {}} credentialId="c" defaultHost="h" defaultUsername="u" />);
     fireEvent.change(screen.getByLabelText(/One-time Password/i), { target: { value: "x" } });
     fireEvent.click(screen.getByTestId("install-key-submit"));
@@ -621,7 +622,7 @@ describe("InstallKeyDialog", () => {
   it("shows only the last submit's errors, not an earlier install's", async () => {
     let fail: (reason: string) => void = () => {};
     vi.mocked(invoke)
-      .mockRejectedValueOnce("HOST_KEY_MISMATCH host=h port=22 fingerprint=SHA256:new\nThe key h:22 sent is not the one on record.")
+      .mockRejectedValueOnce(rejection(hostKeyMismatch("h", 22, "SHA256:new", "The key h:22 sent is not the one on record.")))
       .mockImplementationOnce(() => new Promise((_res, rej) => { fail = rej; }));
     render(<InstallKeyDialog open onOpenChange={() => {}} credentialId="c" defaultHost="h" defaultUsername="u" />);
     fireEvent.change(screen.getByLabelText(/One-time Password/i), { target: { value: "x" } });

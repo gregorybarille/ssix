@@ -14,6 +14,7 @@ import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { shellMarks, type ShellMarks } from "@/lib/shellMarks";
 import { Connection } from "@/types";
+import { otherError } from "./backendErrors";
 
 const { browseFiles, saveTerminalOutput } = vi.hoisted(() => ({
   browseFiles: vi.fn(),
@@ -227,7 +228,7 @@ describe("TerminalTabs", () => {
       {
         sessionId: "failed-1",
         connectionName: "prod-server",
-        error: "TCP connect to bad-host:22 failed",
+        error: otherError("TCP connect to bad-host:22 failed"),
         connection: mockConn,
       },
     ]);
@@ -281,7 +282,7 @@ describe("TerminalTabs", () => {
       {
         sessionId: "failed-1",
         connectionName: "prod-server",
-        error: "TCP connect failed",
+        error: otherError("TCP connect failed"),
         connection: mockConn,
       },
     ]);
@@ -303,7 +304,7 @@ describe("TerminalTabs", () => {
       {
         sessionId: "failed-1",
         connectionName: "prod-server",
-        error: "TCP connect failed",
+        error: otherError("TCP connect failed"),
         connection: mockConn,
       },
     ]);
@@ -326,7 +327,7 @@ describe("TerminalTabs", () => {
       {
         sessionId: "failed-1",
         connectionName: "prod-server",
-        error: "TCP connect failed",
+        error: otherError("TCP connect failed"),
         connection: mockConn,
       },
     ]);
@@ -350,7 +351,7 @@ describe("TerminalTabs", () => {
         {
           sessionId: "err-pane",
           connectionName: "dev-server",
-          error: "auth failed",
+          error: otherError("auth failed"),
           connection: mockConn,
         },
       ],
@@ -546,7 +547,7 @@ describe("TerminalTabs", () => {
         render(
           <TerminalTabs
             {...defaultProps}
-            tabs={[tab("t", [live("s1")]), tab("u", [live("s2"), { ...live("s3"), error: "refused" }])]}
+            tabs={[tab("t", [live("s1")]), tab("u", [live("s2"), { ...live("s3"), error: otherError("refused") }])]}
             activeTabId="t"
             moveTab={{ label: "Move to new window", onMove }}
           />,
@@ -561,7 +562,7 @@ describe("TerminalTabs", () => {
 
       it("has a button in the tab bar that moves the tab on screen, greyed out when it cannot move", async () => {
         const onMove = vi.fn();
-        const tabs = [tab("t", [live("s1")]), tab("u", [live("s2"), { ...live("s3"), error: "refused" }])];
+        const tabs = [tab("t", [live("s1")]), tab("u", [live("s2"), { ...live("s3"), error: otherError("refused") }])];
         const moveTab = { label: "Move to new window", onMove };
         const { rerender } = render(<TerminalTabs {...defaultProps} tabs={tabs} activeTabId="u" moveTab={moveTab} />);
         expect(screen.getByRole("button", { name: "Move to new window" })).toBeDisabled();
@@ -722,7 +723,7 @@ describe("TerminalTabs", () => {
           {
             sessionId: "sess-2",
             connectionName: "staging-server",
-            error: "Authentication failed",
+            error: otherError("Authentication failed"),
           },
         ]),
       ];

@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { BulkScpDialog } from "@/components/scp/BulkScpDialog";
 import { invoke } from "@/lib/tauri";
 import type { Connection, ScpResult } from "@/types";
+import { hostKeyMismatch, rejection } from "./backendErrors";
 
 vi.mock("@/lib/tauri", () => ({ invoke: vi.fn() }));
 
@@ -140,7 +141,7 @@ describe("BulkScpDialog host key", () => {
       if (command === "ssh_trust_host_key") return Promise.resolve();
       const id = (args as { input: { connection_id: string } }).input.connection_id;
       return id === "b"
-        ? Promise.reject("HOST_KEY_MISMATCH host=b port=22 fingerprint=SHA256:new\nThe key b:22 sent is not the one on record.")
+        ? Promise.reject(rejection(hostKeyMismatch("b", 22, "SHA256:new", "The key b:22 sent is not the one on record.")))
         : Promise.resolve(copied);
     }) as typeof invoke);
     render(
