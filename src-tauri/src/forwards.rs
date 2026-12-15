@@ -470,8 +470,9 @@ impl TrafficMeter {
         }
     }
 
-    /// The speeds to report now, if any: every interval while bytes move,
-    /// then zero once when they stop or the clients are gone. With no
+    /// The speeds to report now, if any: every interval while bytes move (a
+    /// trickle too slow to make a speed included, for its totals), then zero
+    /// once when they stop or the clients are gone. With no
     /// clients the sample restarts, so that idle time does not dilute the next
     /// one more than the wait to wake up for a new client does.
     fn sample(&mut self, totals: (u64, u64), clients: bool, now: Instant) -> Option<(u64, u64)> {
@@ -491,9 +492,12 @@ impl TrafficMeter {
         } else {
             (0, 0)
         };
+        // Under a byte a second rounds to a speed of zero, and the totals still
+        // moved: they are reported, so the row does not lag behind what went through.
+        let carried = totals != self.totals;
         self.since = now;
         self.totals = totals;
-        (self.speeds != (0, 0) || was_moving).then_some(self.speeds)
+        (self.speeds != (0, 0) || was_moving || carried).then_some(self.speeds)
     }
 }
 
@@ -2085,6 +2089,17 @@ mod tests {
         // The last client left: zero once, then quiet.
         assert_eq!(meter.sample((3000, 1000), false, at(5200)), Some((0, 0)));
         assert_eq!(meter.sample((3000, 1000), false, at(9000)), None);
+    }
+
+    #[test]
+    fn the_traffic_meter_reports_the_totals_of_a_trickle_too_slow_for_a_speed() {
+        let start = Instant::now();
+        let mut meter = TrafficMeter::new(start);
+        let at = |ms: u64| start + Duration::from_millis(ms);
+        // One byte in two seconds: a speed of zero, and a total to show.
+        assert_eq!(meter.sample((1, 0), true, at(2000)), Some((0, 0)));
+        assert_eq!(meter.sample((1, 0), true, at(4000)), None);
+        assert_eq!(meter.sample((1, 1), true, at(6000)), Some((0, 0)));
     }
 
     #[test]

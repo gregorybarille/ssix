@@ -13,7 +13,8 @@ import { FilePane } from "../sftp/FilePane";
 import { TransferList } from "../sftp/TransferList";
 import { dropFolderAt } from "../sftp/useFileDrag";
 import { useOsFileDrop } from "../sftp/useOsFileDrop";
-import { hostKeyMismatchOf } from "@/lib/errors";
+import { hostKeyMismatchOf, isSecretsLocked } from "@/lib/errors";
+import { UnlockSecretsButton } from "../secrets/UnlockSecretsButton";
 import { isForwardConnection } from "@/lib/sshTerms";
 import type { CommandError } from "@/types";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
@@ -28,7 +29,16 @@ function ConnectFailure({ error }: { error: CommandError }) {
     return (
       <ErrorBanner
         className="mx-6 mt-2"
-        message={error.message}
+        message={
+          isSecretsLocked(error) ? (
+            <>
+              {error.message}
+              <UnlockSecretsButton testId="files-unlock" className="mt-2 flex" />
+            </>
+          ) : (
+            error.message
+          )
+        }
         onRetry={() => void retry()}
         testId="files-connect-error"
       />

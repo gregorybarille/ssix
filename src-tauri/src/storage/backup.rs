@@ -586,18 +586,23 @@ pub fn restore(
     let dir = backups_dir();
     let files = read_verified(&dir.join(name))?;
     let data_dir = crate::storage::data_dir();
-    let secrets = match restored_secrets(&files, password)? {
-        RestoredSecrets::KeepLive {
-            need_password: true,
-        } if !keep_secrets => {
-            return Err(format!(
-                "{}: This backup's passwords were saved under another master password.",
-                crate::storage::secret_store::BACKUP_LOCKED
-            ))
+    // Kept as they are now: the backup's own are not read at all, so one whose
+    // secrets do not open (a wrong password, a damaged entry) still restores the rest.
+    let secrets = if keep_secrets {
+        None
+    } else {
+        match restored_secrets(&files, password)? {
+            RestoredSecrets::KeepLive {
+                need_password: true,
+            } => {
+                return Err(format!(
+                    "{}: This backup's passwords were saved under another master password.",
+                    crate::storage::secret_store::BACKUP_LOCKED
+                ))
+            }
+            RestoredSecrets::KeepLive { .. } => None,
+            RestoredSecrets::Map(map, seal) => Some((map, seal)),
         }
-        _ if keep_secrets => None,
-        RestoredSecrets::KeepLive { .. } => None,
-        RestoredSecrets::Map(map, seal) => Some((map, seal)),
     };
     let safety = with_files_locked(|| {
         let live = read_live_files()?;
@@ -1367,6 +1372,10 @@ mod tests {
 
             set_live_secret("newer-secret");
             restore(&backup.name, None, true).unwrap();
+            assert_eq!(live_secret("c1").as_deref(), Some("newer-secret"));
+            // Keeping them does not read the backup's: a password that does not
+            // open those stops nothing.
+            restore(&backup.name, Some("wrong password"), true).unwrap();
             assert_eq!(live_secret("c1").as_deref(), Some("newer-secret"));
         });
     }

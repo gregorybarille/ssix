@@ -43,6 +43,7 @@ import { BroadcastToggle } from "./BroadcastToggle";
 import { TerminalLinkConfirm } from "./TerminalLinkConfirm";
 import { TerminalPaneOverlays } from "./TerminalPaneOverlays";
 import { shellFolder } from "@/lib/shellMarks";
+import { browseTargets } from "@/lib/browseTargets";
 import { browseFiles } from "@/store/useSftpStore";
 import { tabMovable } from "@/services/windowMove";
 import { Group, Panel, Separator as PanelSeparator } from "react-resizable-panels";
@@ -558,14 +559,7 @@ export function TerminalTabs({
     if (!tab) return [];
     const otherTabs = tabs.filter((t) => t.id !== tabId);
     const tabsToRight = tabs.slice(idx + 1);
-    // One item per server: a split can hold several, or the same one more than
-    // once. At the folder its shell reported, when it did (the first such pane's).
-    const servers = tab.panes.flatMap((pane) =>
-      pane.connection ? [{ connection: pane.connection, folder: shellFolder(pane.sessionId) }] : [],
-    );
-    const distinct = servers.filter(
-      (server, i) => servers.findIndex((s) => s.connection.id === server.connection.id) === i,
-    );
+    const distinct = browseTargets(tab.panes, tab.focusedPaneId, shellFolder);
     const browseItems: ContextMenuItem[] = (browse ? distinct : []).map(({ connection, folder }) => ({
       label: distinct.length > 1 ? `Browse files on ${connection.name}` : "Browse files",
       icon: <FolderOpen className="h-3.5 w-3.5" />,

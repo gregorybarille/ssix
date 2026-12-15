@@ -936,6 +936,17 @@ pub(crate) enum LocalBind {
 }
 
 /// `*` means every interface, as it does for `ssh`.
+/// Loopback, in either family, or IPv4's loopback written as IPv6
+/// (`::ffff:127.0.0.1`). Mirrors `isLoopbackAddress` in `src/lib/bindAddress.ts`.
+fn reaches_only_this_machine(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => v4.is_loopback(),
+        IpAddr::V6(v6) => {
+            v6.is_loopback() || v6.to_ipv4_mapped().is_some_and(|v4| v4.is_loopback())
+        }
+    }
+}
+
 pub(crate) fn local_bind_address(bind: &str) -> LocalBind {
     if bind == "localhost" {
         return LocalBind::Default;
@@ -943,7 +954,7 @@ pub(crate) fn local_bind_address(bind: &str) -> LocalBind {
     let text = if bind == "*" { "0.0.0.0" } else { bind };
     match text.parse::<IpAddr>() {
         Ok(ip) if ip == IpAddr::V4(Ipv4Addr::LOCALHOST) => LocalBind::Default,
-        Ok(ip) => LocalBind::Address(ip.to_string(), !ip.is_loopback()),
+        Ok(ip) => LocalBind::Address(ip.to_string(), !reaches_only_this_machine(ip)),
         Err(_) => LocalBind::NotAnAddress,
     }
 }
@@ -1574,6 +1585,35 @@ pub(crate) fn apply_sync(
 mod tests {
     use super::*;
     use crate::ssh_config::test_support::TempHome;
+
+    #[test]
+    fn a_loopback_bind_address_is_not_open_to_the_network_in_either_spelling() {
+        let open = |bind: &str| match local_bind_address(bind) {
+            LocalBind::Address(_, open) => open,
+            LocalBind::Default => false,
+            LocalBind::NotAnAddress => panic!("{bind} is an address"),
+        };
+        for closed in [
+            "127.0.0.1",
+            "127.0.0.2",
+            "::1",
+            "::ffff:127.0.0.1",
+            "::ffff:127.9.8.7",
+        ] {
+            assert!(!open(closed), "{closed}");
+        }
+        for reachable in [
+            "0.0.0.0",
+            "*",
+            "::",
+            "10.0.0.5",
+            "::ffff:10.0.0.5",
+            "::ffff:0.0.0.0",
+        ] {
+            assert!(open(reachable), "{reachable}");
+        }
+    }
+
     use crate::storage::test_support::with_isolated_data_dir;
 
     struct Fixture {

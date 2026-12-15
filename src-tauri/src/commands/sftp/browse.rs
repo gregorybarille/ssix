@@ -380,12 +380,21 @@ pub async fn sftp_folder_size(
         .or_insert_with(|| Arc::new(AtomicBool::new(false)))
         .clone();
     blocking(move || match target {
-        PaneTarget::Remote { session_id } => with_browser(&session_id, move |b| {
-            check_remote_path(&path)?;
-            let mut size = FolderSize::default();
-            size_remote(&b.sftp, &path, &mut size, &cancel, 0)?;
-            Ok(size)
-        }),
+        PaneTarget::Remote { session_id } => {
+            let flag = cancel.clone();
+            let walked = with_browser(&session_id, move |b| {
+                check_remote_path(&path)?;
+                let mut size = FolderSize::default();
+                size_remote(&b.sftp, &path, &mut size, &cancel, 0)?;
+                Ok(size)
+            });
+            // A session that is gone has no worker left to drop the flag
+            // taken above: without this, one entry would stay per dead session.
+            if !SESSIONS.contains_key(&session_id) {
+                SIZE_WALKS.remove_if(&session_id, |_, kept| Arc::ptr_eq(kept, &flag));
+            }
+            walked
+        }
         PaneTarget::Local => {
             check_local_path(&path)?;
             let mut size = FolderSize::default();
@@ -560,9 +569,18 @@ fn collect_entries(
 ) -> Result<Vec<(PathBuf, FileStat)>, ssh2::Error> {
     let mut entries = Vec::new();
     let mut maybe_end = false;
+    // The first name read, and whether an end was seen since: a server that
+    // starts the folder over after its end sends that name again, and would
+    // otherwise be listed forever. A folder holds no name twice.
+    let mut first: Option<PathBuf> = None;
+    let mut past_an_end = false;
     loop {
         match next() {
             Ok((name, stat)) => {
+                if past_an_end && first.as_ref() == Some(&name) {
+                    return Ok(entries);
+                }
+                first.get_or_insert_with(|| name.clone());
                 maybe_end = false;
                 if name != Path::new(".") && name != Path::new("..") {
                     entries.push((name, stat));
@@ -573,6 +591,7 @@ fn collect_entries(
                     return Ok(entries);
                 }
                 maybe_end = true;
+                past_an_end = true;
             }
             // Refusing to be asked past the end is an end too; a lost link is not.
             Err(e) if maybe_end && !super::transport_failed(&e) => return Ok(entries),
@@ -1189,6 +1208,24 @@ mod tests {
         assert_eq!(names, [PathBuf::from("a"), PathBuf::from("b")]);
         assert!(replies.next().is_none(), "the end is asked twice");
 
+        // A server that starts the folder over after its end is listed once.
+        let mut asked = 0;
+        let names: Vec<_> = collect_entries(|| {
+            asked += 1;
+            assert!(asked < 20, "listed forever");
+            match asked % 4 {
+                1 => entry("."),
+                2 => entry("a"),
+                3 => entry("b"),
+                _ => Err(end()),
+            }
+        })
+        .unwrap()
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
+        assert_eq!(names, [PathBuf::from("a"), PathBuf::from("b")]);
+
         // A server that refuses to be asked past its end still lists.
         let refused = || ssh2::Error::new(ErrorCode::SFTP(4), "failure");
         let mut replies = vec![entry("a"), Err(end()), Err(refused())].into_iter();
@@ -1307,6 +1344,23 @@ mod tests {
         ))
         .unwrap();
         assert_eq!(size.files, 1);
+    }
+
+    #[test]
+    fn a_size_asked_of_a_session_that_is_gone_leaves_no_stop_flag() {
+        use tauri::async_runtime::block_on;
+        let session_id = "size-gone-test".to_string();
+        let target = PaneTarget::Remote {
+            session_id: session_id.clone(),
+        };
+        let err = block_on(sftp_folder_size(target, "/".to_string())).unwrap_err();
+        assert_eq!(
+            err.code,
+            crate::error::ErrorCode::SftpSessionLost,
+            "{}",
+            err
+        );
+        assert!(!SIZE_WALKS.contains_key(&session_id));
     }
 
     #[test]

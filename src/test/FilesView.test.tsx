@@ -11,6 +11,7 @@ import type { Connection, FileEntry, FileListing, PaneTarget } from "@/types";
 import { renderInPanel } from "./panel";
 import { withPointerCoordinates } from "./pointerEvents";
 import { hostKeyMismatch, rejection } from "./backendErrors";
+import { useSecretsStore } from "@/store/useSecretsStore";
 
 vi.mock("@/lib/tauri", () => ({ invoke: vi.fn() }));
 const invokeMock = vi.mocked(invoke);
@@ -174,6 +175,9 @@ describe("FilesView", () => {
     expect(a).toHaveTextContent("rw-r--r--");
     expect(row("remote", "site")).toHaveAttribute("data-drop-dir", "/home/me/site");
     expect(row("remote", "conf.txt")).not.toHaveAttribute("data-drop-dir");
+    // "..": a drop on it goes to the parent the listing names, and Up from the first row reaches it.
+    expect(screen.getByTestId("files-up-remote")).toHaveAttribute("data-drop-dir", "/");
+    expect(screen.getByTestId("files-up-remote")).toHaveAttribute("tabindex", "-1");
   });
 
   it("shows why it could not connect, with no rows pretending otherwise", async () => {
@@ -193,6 +197,20 @@ describe("FilesView", () => {
       expect(screen.getByTestId("files-pane-remote")).toHaveAttribute("data-path", "/home/me"),
     );
     expect(screen.queryByTestId("files-connect-error")).not.toBeInTheDocument();
+  });
+
+  it("offers to unlock the saved passwords when the connection waits for them", async () => {
+    answer({
+      sftp_connect: () => {
+        throw rejection("Saved passwords and keys are locked.", "secrets_locked");
+      },
+    });
+    await show({ connect: false });
+    await act(() => useSftpStore.getState().connect("c1"));
+    expect(screen.getByTestId("files-connect-error")).toHaveTextContent("are locked");
+    useSecretsStore.setState({ dialog: null });
+    fireEvent.click(screen.getByTestId("files-unlock"));
+    expect(useSecretsStore.getState().dialog).toBe("unlock");
   });
 
   it("offers to trust a changed host key and connects again", async () => {
@@ -493,6 +511,15 @@ describe("rows", () => {
     await waitFor(() =>
       expect(screen.getByTestId("files-pane-local")).toHaveAttribute("data-path", "/"),
     );
+  });
+
+  it("lets Tab reach the parent folder in an empty one, where no row leads up to it", async () => {
+    await show();
+    await act(() => useSftpStore.getState().navigate("local", "/work/empty"));
+    await waitFor(() => expect(screen.getByTestId("files-empty-local")).toBeInTheDocument());
+    const up = screen.getByTestId("files-up-local");
+    expect(up).toHaveAttribute("tabindex", "0");
+    expect(up).toHaveAttribute("data-drop-dir", "/");
   });
 
   it("reaches the parent folder above the first row from the keyboard", async () => {
@@ -1061,6 +1088,30 @@ describe("folder sizes", () => {
     await waitFor(() => expect(useSftpStore.getState().sessionId).toBe("s2"));
     await act(async () => finish({ bytes: 99, files: 1, unreadable: 0 }));
     expect(useSftpStore.getState().remote.sizes).toEqual({});
+  });
+
+  it("does not reconnect for a size that ends lost on the server left behind", async () => {
+    let fail!: (reason: unknown) => void;
+    answer({ sftp_folder_size: () => new Promise((_, reject) => (fail = reject)) });
+    await show();
+    await calculate("remote", "site");
+    await waitFor(() => expect(sizeOf("remote", "site")).toBe("…"));
+    invokeMock.mockImplementation(async (command: string, args?: unknown) => {
+      if (command === "sftp_connect") return { session_id: "s2", start_path: "/home/me", label: "me@other" } as never;
+      const input = (args ?? {}) as Record<string, unknown>;
+      if (command === "sftp_list") return listing(input.path as string, REMOTE) as never;
+      return undefined as never;
+    });
+    await act(() => useSftpStore.getState().connect("c1"));
+    await waitFor(() => expect(useSftpStore.getState().sessionId).toBe("s2"));
+    const connects = calls("sftp_connect").length;
+    await act(async () => {
+      fail(rejection("The connection to the server was lost.", "sftp_session_lost"));
+      await new Promise((r) => setTimeout(r, 10));
+    });
+    expect(calls("sftp_connect")).toHaveLength(connects);
+    expect(useSftpStore.getState().sessionId).toBe("s2");
+    expect(useSftpStore.getState().changeError).toBeNull();
   });
 
   it("stops at a lost connection and says so, not that the rest had no server", async () => {

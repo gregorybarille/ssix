@@ -154,6 +154,17 @@ describe("Settings › Security", () => {
     expect(screen.getByTestId("secrets-master-password")).toBeInTheDocument();
   });
 
+  it("says when the encrypted secrets cannot be read, and offers only to forget them", async () => {
+    respond({ secrets_status: () => status({ store: "keychain", unreadable: true }) });
+    renderAll();
+    const where = await screen.findByTestId("secrets-store");
+    expect(where).toHaveTextContent(/cannot be read here.*missing from the system keychain/);
+    expect(where).not.toHaveTextContent(/^Encrypted, with the key in the system keychain\.$/);
+    expect(screen.queryByTestId("secrets-master-password")).toBeNull();
+    expect(screen.queryByTestId("secrets-use-keychain")).toBeNull();
+    expect(screen.getByTestId("secrets-forget")).toBeInTheDocument();
+  });
+
   it("keeps Forget within reach when the status cannot be read", async () => {
     respond({
       secrets_status: () => {
