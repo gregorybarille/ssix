@@ -138,10 +138,10 @@ Point at `http://localhost:1420` (run `npm run dev` first). Add to `~/.copilot/m
 ## End-to-End Tests
 
 - **Stack**: `tauri-driver` + WebdriverIO + Mocha (TypeScript). Specs in `e2e/specs/`, helpers in `e2e/helpers/`, selectors in `e2e/helpers/selectors.ts` (single source of truth).
-- **CI**: `.github/workflows/e2e.yml` runs on push to `main`, version tag pushes (`v*`), pull requests that change more than docs, and `workflow_dispatch`. Advisory status — not a required PR gate, but failures surface on the PR.
+- **CI**: `.github/workflows/e2e.yml` runs on push to `main`, version tag pushes (`v*`), pull requests that change more than docs, and `workflow_dispatch`. Advisory status — not a required PR gate, but failures surface on the PR. The specs run in four groups side by side (`e2e/shard.ts`), each with its own app and data folder, so a spec never relies on one run before it; add a new spec's CI time to `SPEC_SECONDS` there.
 - **Local**: `npm run e2e` runs the suite inside a Linux container (tauri-driver doesn't run on macOS). Requires Docker.
 - **Several checkouts**: every worktree is the same Compose project by default, so `npm run e2e` in one recreates another's fixtures. Run side by side with `COMPOSE_PROJECT_NAME=ssix-<name> SSIX_PORT_PREFIX=<3 digits> npm run e2e` (see `docker/README.md`).
-- **Storage isolation**: `SSIX_DATA_DIR` env var (honored by `storage::data_dir()` and `keychain::secrets_path()`) points to a per-suite `mkdtemp`. The Tauri app is spawned once via `tauri-driver` and inherits the env, so all specs share one data dir — cross-spec isolation relies on every spec using unique credential / connection names.
+- **Storage isolation**: `SSIX_DATA_DIR` env var (honored by `storage::data_dir()` and `keychain::secrets_path()`) points to a per-suite `mkdtemp`. The Tauri app is spawned once via `tauri-driver` and inherits the env, so all specs of a run (of a CI group) share one data dir — cross-spec isolation relies on every spec using unique credential / connection names.
 - **SSH targets**: `docker/docker-compose.yml` defines five alpine sshd servers (`server-a/b/c/d/e`) with healthchecks; `server-e` is keyboard-interactive only. The `e2e-runner` service (under `e2e` profile) is the dockerized runner.
 - **Adding a testid**: register the selector in `e2e/helpers/selectors.ts`, add `data-testid="<kebab>"` to the component, and (if the element represents a row) include `data-name` so specs can locate by user-visible name.
 - **Artifacts**: failures upload `e2e/.artifacts/` (screenshots) from CI.
