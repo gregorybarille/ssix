@@ -5,6 +5,9 @@ import { freeBroadcastGroup, MAX_PANES } from "@/lib/paneLayout";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { suffixedLocalDownloadPath } from "@/lib/tags";
 import { isForwardConnection } from "@/lib/sshTerms";
+import type { StepStatus } from "@/lib/scripts";
+
+export type { StepStatus };
 
 /**
  * Connections that can't participate in bulk SSH/SCP operations or run
@@ -88,8 +91,6 @@ export function openBroadcastSplit(connections: Connection[]): void {
   setBroadcast([tabId], freeBroadcastGroup(tabs));
 }
 
-/** Progress of one host in a batch operation (bulk SCP, script runs). */
-export type StepStatus = "pending" | "running" | "success" | "error" | "skipped" | "cancelled";
 
 /** Per-host outcome for a bulk SCP operation. */
 export interface BulkScpStep {

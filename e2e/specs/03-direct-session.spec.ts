@@ -11,7 +11,7 @@
  * output faster than the terminal can take.
  *
  * Exercises `start_shell_session` + the OS-thread / mpsc plumbing in
- * `src-tauri/src/ssh.rs` against a real OpenSSH server.
+ * `src-tauri/src/ssh/` against a real OpenSSH server.
  */
 import { waitForAppReady } from "../helpers/app.js";
 import { TARGETS, waitForServers } from "../helpers/docker.js";

@@ -299,7 +299,7 @@ export function useConnectionFormModel(props: ConnectionFormProps) {
   const [inlinePassphrase, setInlinePassphrase] = useState("");
   const [inlineCredentialName, setInlineCredentialName] = useState("");
   const [saveCredential, setSaveCredential] = useState(false);
-  // The per-connection options the section files under `connection-form/`
+  // The per-connection options the section files under `connections/form/`
   // edit; carried as one object through load, dirty-tracking and submit.
   const [advanced, setAdvanced] = useState<ConnectionAdvanced>(DEFAULT_CONNECTION_ADVANCED);
   const [advancedOpen, setAdvancedOpen] = useState(false);

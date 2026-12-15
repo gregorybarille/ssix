@@ -23,6 +23,7 @@ import {
 import { cn } from "@/lib/utils";
 import { useLatestCallback } from "@/hooks/useLatestCallback";
 import { AppSettings, Connection, OpenMode } from "@/types";
+import type { TerminalSession, TerminalTab } from "@/types/sessions";
 import { colorCss, connectionColorName } from "@/lib/colors";
 import { ColorStripe } from "@/components/ui/color-stripe";
 import { useTagColors } from "@/hooks/useTagColors";
@@ -35,7 +36,6 @@ import {
   selectAllIn,
 } from "@/services/terminalRegistry";
 import { saveTerminalOutput } from "@/services/saveTerminalOutput";
-import type { ReconnectState } from "@/lib/reconnect";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { useDialogsStore } from "@/store/useDialogsStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
@@ -86,43 +86,7 @@ function duplicateTab(hosts: Connection[]): void {
   else store.connectSplit(current);
 }
 
-export interface TerminalSession {
-  /** Unique ID returned by ssh_connect, or a synthetic ID for failed sessions. */
-  sessionId: string;
-  connectionName: string;
-  /** Set when the connection attempt failed before a shell was opened. */
-  error?: string;
-  /** True while a retry attempt is in flight. */
-  retrying?: boolean;
-  /** Set while this pane's live shell has lost its connection. */
-  reconnect?: ReconnectState;
-  /** The shell ended by itself; the pane stays until the user closes it. */
-  ended?: boolean;
-  /** The originating Connection, kept so Retry / Edit can reuse it. */
-  connection?: Connection;
-  /** The folder it was opened at from the Files view, instead of the connection's own; a retry keeps it. */
-  remotePath?: string;
-  /** A long command ended while the pane was not on screen; cleared when it is. */
-  commandFinished?: boolean;
-}
-
-export interface TerminalTab {
-  id: string;
-  /** Where the panes are; none means one row of them. See `src/lib/paneLayout.ts`. */
-  layout?: PaneLayout;
-  /** The pane the keyboard was last in: the next split splits it. Not saved. */
-  focusedPaneId?: string;
-  panes: TerminalSession[];
-  /**
-   * The broadcast group the tab is in, numbered from 1; in none when absent. What is
-   * typed in a pane also goes to the other panes of its group. See `terminal/broadcastInput.ts`.
-   */
-  broadcast?: number;
-  /** The group it left last: its button puts it back there, while that group has a tab. */
-  broadcastWas?: number;
-  /** The panes the last broadcast paste could not safely go to, by connection name. */
-  broadcastSkipped?: string[];
-}
+export type { TerminalSession, TerminalTab };
 
 interface TerminalTabsProps {
   tabs: TerminalTab[];

@@ -10,7 +10,7 @@
  *
  * Session control notifications (`error`, `closed`) travel on the same
  * channel as small JSON messages (`OutputEvent`, mirrored by `OutputEvent`
- * in `src-tauri/src/ssh.rs`). Sharing the channel keeps them ordered with
+ * in `src-tauri/src/ssh/output.rs`). Sharing the channel keeps them ordered with
  * the bytes and buffered alongside them, so a shell that exits before the
  * terminal mounts is still reported instead of lost.
  *

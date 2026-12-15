@@ -64,7 +64,7 @@ Merge order: B, A, C, D, F, G.
 
 | Stream | Scope | Owns | E2E spec |
 |---|---|---|---|
-| **A Auth** | Agent auth, agent forwarding (libssh2 1.11 `AUTHAGENT` callbacks through a small raw-FFI module), keyboard-interactive for 2FA/OTP, FIDO2 keys via the agent | `authenticate()` in `ssh.rs`, `ssh/agent.rs`, `ssh/libssh2_ext.rs`, credential Agent tab, `AuthOptions`, `AuthPrompt` pane component | `14-auth` |
+| **A Auth** | Agent auth, agent forwarding (libssh2 1.11 `AUTHAGENT` callbacks through a small raw-FFI module), keyboard-interactive for 2FA/OTP, FIDO2 keys via the agent | `authenticate()` in `ssh/auth.rs`, `ssh/agent.rs`, `ssh/libssh2_ext.rs`, credential Agent tab, `AuthOptions`, `AuthPrompt` pane component | `14-auth` |
 | **B Resilience** | Keepalive, auto-reconnect with backoff, session logging to `~/.ssix/session-logs/` | `run_io_loop` and session setup in `ssh.rs`, `commands/ssh.rs`, `useTerminalsStore`, `FailedTerminal.tsx`, `src/lib/reconnect.ts`, `SessionOptions`, session settings section | `15-resilience` |
 | **C Forwards** | Remote `-R` and dynamic SOCKS5 `-D` forwards | `forwards.rs`, `PortForwardsView`, `usePortForwardsStore`, `ForwardKinds`, `ssh-command.ts`, `sshTerms.ts` | `16-forwards` |
 | **D SFTP** | Two-pane browser: list, upload, download, rename, delete, mkdir, chmod, drag-drop, edit in place | `commands/sftp.rs`, `useSftpStore`, `views/FilesView.tsx`, `components/sftp/`, Browse-files row action | `17-sftp` |

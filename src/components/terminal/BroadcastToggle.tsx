@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ChevronDown, Radio } from "lucide-react";
-import type { TerminalTab } from "@/components/terminal/TerminalTabs";
+import type { TerminalTab } from "@/types/sessions";
 import {
   broadcastAsks,
   broadcastGroups,

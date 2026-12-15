@@ -7,7 +7,7 @@ import {
 } from "@/lib/reconnect";
 import { OutputSink, deliverChannelMessage } from "@/lib/terminalOutput";
 
-// The JSON `OutputEvent` in src-tauri/src/ssh.rs serializes to; its test
+// The JSON `OutputEvent` in src-tauri/src/ssh/output.rs serializes to; its test
 // `output_events_have_the_shape_the_frontend_reads` pins the same strings.
 const RECONNECTING = JSON.parse(
   '{"kind":"reconnecting","attempt":2,"max_attempts":5,"delay_ms":4000,"message":"gone"}',

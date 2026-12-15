@@ -164,7 +164,7 @@ interface ConnectionBase {
 /**
  * The per-connection options the roadmap streams add inputs for, as one
  * object the connection form carries through load, dirty-tracking and
- * submit (see `src/components/connection-form/`). Mirrors
+ * submit (see `src/components/connections/form/`). Mirrors
  * `ConnectionAdvanced` in `src-tauri/src/commands/connections.rs`; the
  * fields are flattened into the connection payload.
  */

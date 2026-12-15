@@ -23,7 +23,8 @@ interface SecretsState {
   unlock: (password: string) => Promise<void>;
   setMasterPassword: (password: string) => Promise<void>;
   useKeychain: () => Promise<void>;
-  forgetAll: () => Promise<void>;
+  /** `alongside` runs with the credentials refresh, once the secrets are gone. */
+  forgetAll: (alongside?: () => Promise<unknown>) => Promise<void>;
   openDialog: (dialog: SecretsDialog | null) => void;
 }
 
@@ -71,9 +72,9 @@ export const useSecretsStore = create<SecretsState>((set, get) => {
     unlock: async (password) => changed(await invoke<SecretsStatus>("secrets_unlock", { password })),
     setMasterPassword: (password) => changeStore("password", password),
     useKeychain: () => changeStore("keychain", null),
-    forgetAll: async () => {
+    forgetAll: async (alongside) => {
       const status = await invoke<SecretsStatus>("secrets_forget_all");
-      await changed(status);
+      await Promise.all([changed(status), alongside?.()]);
       // Where the keychain will not take the next secrets, they would be saved
       // unencrypted: offer a new master password now.
       if (status.store === "plain" && (status.default_store === "password" || !status.keychain_available)) {

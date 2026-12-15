@@ -29,7 +29,7 @@ import type { Connection, OpenMode } from "@/types";
 import type {
   TerminalTab,
   TerminalSession,
-} from "@/components/terminal/TerminalTabs";
+} from "@/types/sessions";
 import { useAuthPromptStore, type AskedLogin } from "./useAuthPromptStore";
 
 /** The pane's error when its login prompt was left without an answer. */

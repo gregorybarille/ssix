@@ -1,5 +1,5 @@
 //! Reader for OpenSSH client configuration (`ssh_config(5)`), used by the
-//! import in `commands::import_config`. It follows `readconf.c` wherever the
+//! import in `ssh_config::import`. It follows `readconf.c` wherever the
 //! import depends on the behaviour:
 //!
 //! - Options before the first `Host` line apply to every host.

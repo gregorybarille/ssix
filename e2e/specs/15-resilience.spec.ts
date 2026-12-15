@@ -18,7 +18,7 @@
  * can never be mistaken for the shell's answer.
  *
  * Exercises `src-tauri/src/ssh/reconnect.rs`, `ssh/session_log.rs`, the shell worker in
- * `ssh.rs` and the status bar of `FailedTerminal`. See docs/session-resilience.md.
+ * `ssh/shell.rs` and the status bar of `FailedTerminal`. See docs/session-resilience.md.
  */
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";

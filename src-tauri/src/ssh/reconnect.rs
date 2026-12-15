@@ -29,7 +29,7 @@ pub(crate) const STABLE_SHELL: Duration = Duration::from_secs(60);
 /// above all an authentication or host-key failure, stops the retries: with
 /// an allow-list, a failure nobody thought of is never retried against a
 /// server that may lock the account. Each entry is part of a message from
-/// `ssh.rs`; jump hosts wrap them, so they are searched anywhere.
+/// `ssh.rs` and `ssh/`; jump hosts wrap them, so they are searched anywhere.
 const RETRYABLE_ERRORS: [&str; 13] = [
     "Failed to resolve",
     "No addresses resolved",

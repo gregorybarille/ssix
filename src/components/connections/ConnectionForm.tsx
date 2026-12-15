@@ -653,7 +653,7 @@ export function ConnectionForm(props: ConnectionFormProps) {
         </Select>
       </div>
 
-      {/* Per-stream option sections (see connection-form/advanced.ts). */}
+      {/* Per-stream option sections (see form/advanced.ts). */}
       <AuthOptions advanced={advanced} onChange={updateAdvanced} connectionType={connectionType} />
       </FormSection>
       {/* Keyed like the tags: a refused keepalive text belongs to this opening. */}

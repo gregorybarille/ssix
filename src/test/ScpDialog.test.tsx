@@ -276,7 +276,7 @@ describe("ScpDialog", () => {
   });
 
   /*
-   * helper-text association: the persistent
+   * Helper-text association: the persistent
    * <p> describing remote-path semantics ("Uses the connection
    * remote path as the base directory…") must be wired to the
    * input via aria-describedby. Otherwise AT users tabbing into

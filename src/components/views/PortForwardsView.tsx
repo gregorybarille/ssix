@@ -28,27 +28,8 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-export interface ForwardSession {
-  sessionId: string;
-  connectionName: string;
-  // A forward session is, by construction, only ever
-  // started for a forward connection. Narrow at the source so the
-  // row's prop type doesn't need a runtime guard.
-  connection: ForwardConnection;
-  error?: string;
-  retrying?: boolean;
-  /** It ran and then ended on its own; `error` says why. */
-  lost?: boolean;
-  /** Clients connected right now, from the forward's status events. */
-  activeClients?: number;
-  /** Carried since the forward started: to the SSH server and from it. */
-  bytesSent?: number;
-  bytesReceived?: number;
-  sentPerSecond?: number;
-  receivedPerSecond?: number;
-  /** Why the last client that could not be served failed; the forward goes on. */
-  clientError?: string;
-}
+import type { ForwardSession } from "@/types/sessions";
+export type { ForwardSession };
 
 function formatSpeed(bytesPerSecond = 0): string {
   return `${formatSize(bytesPerSecond)}/s`;

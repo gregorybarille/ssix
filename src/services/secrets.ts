@@ -6,7 +6,6 @@ import { useSecretsStore } from "@/store/useSecretsStore";
  * took: two stores, so neither has to import the other (a restore already makes
  * the backups store refresh the secrets one).
  */
-export async function forgetAllSecrets(): Promise<void> {
-  await useSecretsStore.getState().forgetAll();
-  await useBackupsStore.getState().fetchBackups();
+export function forgetAllSecrets(): Promise<void> {
+  return useSecretsStore.getState().forgetAll(() => useBackupsStore.getState().fetchBackups());
 }

@@ -126,7 +126,7 @@ Spec `29-windows` covers both; both are built.
 ### How
 
 - **Each session belongs to a window.** The output of a session goes through
-  `SessionOutput` (`ssh.rs`): the channel of the window showing it and that
+  `SessionOutput` (`ssh/output.rs`): the channel of the window showing it and that
   window's label. A reload ends only the sessions of the window that reloaded
   (`SshState::disconnect_window`, from `on_page_load`), and a detached window
   closed ends its own (`windows::destroyed`). A connect begun before a reload

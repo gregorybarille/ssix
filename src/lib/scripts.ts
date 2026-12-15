@@ -1,5 +1,7 @@
 import type { Connection, ScriptPlatform, ScriptResult } from "@/types";
-import type { StepStatus } from "@/services/bulk-actions";
+
+/** Progress of one host in a batch operation (bulk SCP, script runs). */
+export type StepStatus = "pending" | "running" | "success" | "error" | "skipped" | "cancelled";
 
 /**
  * Interpreters offered in the script editor, default first. On POSIX any

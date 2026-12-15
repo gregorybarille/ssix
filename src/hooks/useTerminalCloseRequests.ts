@@ -1,6 +1,6 @@
 import { useDialogsStore } from "@/store/useDialogsStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
-import type { TerminalSession } from "@/components/terminal/TerminalTabs";
+import type { TerminalSession } from "@/types/sessions";
 
 /** A pane still connecting, failed, or whose shell ended has no shell; one reconnecting keeps its shell. */
 const hasShell = (pane: TerminalSession) =>
