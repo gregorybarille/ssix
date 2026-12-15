@@ -174,6 +174,9 @@ describe("FilesView", () => {
     expect(a).toHaveTextContent("rw-r--r--");
     expect(row("remote", "site")).toHaveAttribute("data-drop-dir", "/home/me/site");
     expect(row("remote", "conf.txt")).not.toHaveAttribute("data-drop-dir");
+    // "..": a drop on it goes to the parent, and Up from the first row reaches it.
+    expect(screen.getByTestId("files-up-remote")).toHaveAttribute("data-drop-dir", "/home");
+    expect(screen.getByTestId("files-up-remote")).toHaveAttribute("tabindex", "-1");
   });
 
   it("shows why it could not connect, with no rows pretending otherwise", async () => {
@@ -493,6 +496,15 @@ describe("rows", () => {
     await waitFor(() =>
       expect(screen.getByTestId("files-pane-local")).toHaveAttribute("data-path", "/"),
     );
+  });
+
+  it("lets Tab reach the parent folder in an empty one, where no row leads up to it", async () => {
+    await show();
+    await act(() => useSftpStore.getState().navigate("local", "/work/empty"));
+    await waitFor(() => expect(screen.getByTestId("files-empty-local")).toBeInTheDocument());
+    const up = screen.getByTestId("files-up-local");
+    expect(up).toHaveAttribute("tabindex", "0");
+    expect(up).toHaveAttribute("data-drop-dir", "/work");
   });
 
   it("reaches the parent folder above the first row from the keyboard", async () => {

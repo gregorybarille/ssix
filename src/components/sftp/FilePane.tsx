@@ -1079,8 +1079,11 @@ export function FilePane({ side, title, subtitle, placeholder, alone = false }: 
             <div
               ref={parentRowRef}
               role="listitem"
-              tabIndex={-1}
+              // Up from the first row is the way here; with no row, Tab is.
+              tabIndex={entries.length === 0 ? 0 : -1}
               aria-label="Parent folder"
+              // Files dropped on it go to the parent, as on any folder's row.
+              data-drop-dir={parent}
               className={cn(
                 "flex cursor-default select-none items-center gap-2 rounded px-2 py-1 text-xs",
                 "group-not-data-keys/list:hover:bg-accent/50",
