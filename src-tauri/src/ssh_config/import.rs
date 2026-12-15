@@ -117,6 +117,7 @@ pub struct ImportItem {
     pub key: String,
     pub name: String,
     /// The connection kind (`direct`, `jump_shell`, `port_forward`, ...).
+    #[cfg_attr(test, ts(type = "\"direct\" | \"port_forward\" | \"jump_shell\" | \"remote_forward\" | \"dynamic_forward\""))]
     #[serde(rename = "type")]
     #[cfg_attr(test, ts(rename = "type"))]
     pub kind: String,
