@@ -9,6 +9,11 @@ import { forgetAllSecrets } from "@/services/secrets";
 import type { SecretsStatus } from "@/types";
 
 function where(status: SecretsStatus): string {
+  if (status.unreadable) {
+    return status.store === "keychain"
+      ? "Encrypted, and they cannot be read here: their key is missing from the system keychain, or the file was changed. Restore a backup made under a master password or before encryption, or forget them."
+      : "Encrypted, and they cannot be read: the file was changed or damaged. Restore a backup, or forget them.";
+  }
   switch (status.store) {
     case "keychain":
       return "Encrypted, with the key in the system keychain.";
@@ -71,10 +76,13 @@ export function SecuritySection() {
       )}
       {status && (
         <>
-          <p className="text-sm" role="status" data-testid="secrets-store" data-store={status.store}>
+          <p className="text-sm" role="status" data-testid="secrets-store"
+            data-store={status.store}
+            data-unreadable={status.unreadable || undefined}
+          >
             {where(status)}
           </p>
-          {status.store === "password" && !status.locked && status.keychain_available && (
+          {status.store === "password" && !status.locked && !status.unreadable && status.keychain_available && (
             <p className="text-xs text-muted-foreground-soft">
               The system keychain can keep the key instead, so no password is asked.
             </p>
@@ -91,7 +99,7 @@ export function SecuritySection() {
                 Unlock
               </Button>
             )}
-            {!status.locked && (
+            {!status.locked && !status.unreadable && (
               <Button
                 type="button"
                 size="sm"
@@ -104,7 +112,7 @@ export function SecuritySection() {
                 {status.store === "password" ? "Change master password" : "Use a master password"}
               </Button>
             )}
-            {!status.locked && status.store !== "keychain" && status.keychain_available && (
+            {!status.locked && !status.unreadable && status.store !== "keychain" && status.keychain_available && (
               <Button
                 type="button"
                 size="sm"

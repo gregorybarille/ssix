@@ -308,6 +308,11 @@ pub struct SecretsStatus {
     pub default_store: StoreKind,
     /// Any secret is saved (or cannot be told: locked, or unreadable).
     pub has_secrets: bool,
+    /// The file is encrypted and will not open here: its key is missing from
+    /// the keychain (a keyring that was reset, a data folder from another
+    /// machine), or it does not decrypt. Never set while `locked`.
+    #[cfg_attr(test, ts(as = "Option<bool>", optional))]
+    pub unreadable: bool,
 }
 
 /// Seal a plain file (an older version's, or none yet) with the keychain where
@@ -350,11 +355,16 @@ pub fn status() -> Result<SecretsStatus, String> {
     let locked = secret_store::is_locked(bytes.as_deref())?;
     // Locked: unknown, and a sealed file is there for a reason. Unreadable
     // (the keychain lost its key): there is something to forget.
-    let has_secrets =
-        locked || secret_store::open(bytes.as_deref()).map_or(true, |(map, _)| !map.is_empty());
+    let opened = (!locked).then(|| secret_store::open(bytes.as_deref()));
+    let has_secrets = match &opened {
+        None | Some(Err(_)) => true,
+        Some(Ok((map, _))) => !map.is_empty(),
+    };
+    let unreadable = matches!(&opened, Some(Err(e)) if e.starts_with(secret_store::UNREADABLE));
     Ok(SecretsStatus {
         store,
         has_secrets,
+        unreadable,
         locked,
         keychain_available: secret_store::keychain_available(),
         default_store: secret_store::default_store(),
@@ -1022,9 +1032,14 @@ mod tests {
         with_isolated_data_dir(|| {
             replace_for_credential("c1", &pw("hunter2")).unwrap();
             change_store(StoreKind::Keychain, None).unwrap();
+            assert!(!status().unwrap().unreadable);
             secret_store::os_keychain::delete_key().unwrap();
             enrich_credential(&mut cred(key_file(None))).unwrap();
             assert!(enrich_credential(&mut cred(key_file(Some("pp")))).is_err());
+            // Settings says so, in place of "encrypted, with the key in the keychain".
+            let status = status().unwrap();
+            assert!(status.unreadable && status.has_secrets && !status.locked);
+            assert_eq!(status.store, StoreKind::Keychain);
         });
     }
 

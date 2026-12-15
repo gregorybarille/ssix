@@ -16,4 +16,10 @@ default_store: StoreKind,
 /**
  * Any secret is saved (or cannot be told: locked, or unreadable).
  */
-has_secrets: boolean, };
+has_secrets: boolean, 
+/**
+ * The file is encrypted and will not open here: its key is missing from
+ * the keychain (a keyring that was reset, a data folder from another
+ * machine), or it does not decrypt. Never set while `locked`.
+ */
+unreadable?: boolean, };
