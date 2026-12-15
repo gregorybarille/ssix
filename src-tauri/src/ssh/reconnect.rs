@@ -279,8 +279,12 @@ mod tests {
     use std::sync::Mutex;
 
     const AUTH_FAILURE: &str = "Password auth failed: [Session(-18)] Authentication failed";
-    const HOST_KEY_FAILURE: &str =
-        "HOST_KEY_MISMATCH host=h port=22 fingerprint=SHA256:x\nThe host key has changed.";
+    fn host_key_failure() -> String {
+        format!(
+            "{} host=h port=22 fingerprint=SHA256:x\nThe host key has changed.",
+            crate::ssh::known_hosts::mismatch_marker()
+        )
+    }
     const NETWORK_FAILURE: &str = "TCP connect to h:22 failed: Connection refused";
 
     /// Shells given up on, named after what each test's attempt returned.
@@ -451,8 +455,6 @@ mod tests {
             "Agent auth failed: Could not reach an SSH agent: refused",
             "Agent auth failed: The SSH agent holds no keys. Add one with ssh-add",
             "Agent auth failed: the server accepted none of the 1 key(s) in the SSH agent (x)",
-            HOST_KEY_FAILURE,
-            "Jump host j:22: HOST_KEY_MISMATCH host=j port=22 fingerprint=x",
             "h:22 did not present a host key",
             "Connection not found",
             "Credential c1 not found",
@@ -462,6 +464,11 @@ mod tests {
         ] {
             assert!(!is_retryable_connect_error(permanent), "{permanent}");
         }
+        let refused = host_key_failure();
+        assert!(!is_retryable_connect_error(&refused));
+        assert!(!is_retryable_connect_error(&format!(
+            "Jump host j:22: {refused}"
+        )));
     }
 
     #[test]
@@ -497,7 +504,7 @@ mod tests {
 
     #[test]
     fn a_host_key_failure_is_never_retried() {
-        let h = Harness::start(FIVE_TRIES, instantly, |_| Err(HOST_KEY_FAILURE.to_string()));
+        let h = Harness::start(FIVE_TRIES, instantly, |_| Err(host_key_failure()));
         h.wait_for_event("reconnect_stopped");
         thread::sleep(Duration::from_millis(50));
         assert_eq!(h.opens(), 1);

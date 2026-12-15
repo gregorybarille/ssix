@@ -62,7 +62,7 @@ and **Not now** leaves it locked. While it is locked:
   whose own credential is not an agent one. SCP, the Files view and Install
   key wait in the same way, and so does a restore that brings back the backup's
   secrets, and its preview.
-  Unlock in Settings › Security.
+  Unlock in Settings › Security, or with **Unlock…** beside the error.
 - a credential row from a version before `secrets.json` that still holds its
   password waits for the unlock too: the unlock moves it into the encrypted file.
 - connections that use an SSH agent credential, or an OpenSSH key file without

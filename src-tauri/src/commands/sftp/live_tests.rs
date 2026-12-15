@@ -1150,7 +1150,7 @@ fn live_sftp_refuses_a_changed_host_key_on_every_path() {
         .collect();
         fs::write(data_dir().join("known_hosts"), planted).unwrap();
 
-        let marker = "HOST_KEY_MISMATCH";
+        let marker = crate::ssh::known_hosts::mismatch_marker();
         let err = sftp_connect_sync(id).unwrap_err();
         assert!(err.contains(marker), "{}", err);
         let err = open_sftp(id).err().unwrap();

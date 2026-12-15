@@ -72,6 +72,9 @@ jobs:
         working-directory: src-tauri
       - run: cargo clippy --all-targets -- -D warnings
         working-directory: src-tauri
+      # Emptied first: `cargo test` writes every binding and deletes none, so the
+      # file of a type that no longer derives `TS` would stay and pass the check.
+      - run: rm -rf src/types/generated
       - run: cargo test
         working-directory: src-tauri
       - name: Generated TS bindings are committed

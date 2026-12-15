@@ -5,7 +5,7 @@
 //! j:22: …"). A few of them start a case the page acts on: a changed host key
 //! (it offers to trust the new one), locked or unreadable secrets, a Files
 //! session that was lost (it reconnects). Those carry a machine marker, written
-//! next to the code that refuses ([`crate::ssh::known_hosts::MISMATCH_PREFIX`],
+//! next to the code that refuses ([`crate::ssh::known_hosts::mismatch_marker`],
 //! the `secret_store` constants, [`crate::commands::sftp::SESSION_LOST`]).
 //! [`CommandError::from`] reads the marker here, once, wherever the wrapping put
 //! it, and the page gets a `code`, the details it needs and the message without
@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::commands::sftp::SESSION_LOST;
-use crate::ssh::known_hosts::MISMATCH_PREFIX;
+use crate::ssh::known_hosts::mismatch_marker;
 use crate::storage::secret_store::{BACKUP_LOCKED, LOCKED, UNREADABLE};
 
 /// What kind of failure an error is, for the cases the page treats apart.
@@ -106,12 +106,13 @@ impl From<&str> for CommandError {
 /// `HOST_KEY_MISMATCH host=<host> port=<port> fingerprint=<fp>` anywhere in
 /// `error` (a jump host wraps it), then the explanation on the next line.
 fn host_key_mismatch(error: &str) -> Option<CommandError> {
-    let start = error.find(&format!("{MISMATCH_PREFIX} host="))?;
+    let marker = mismatch_marker();
+    let start = error.find(&format!("{marker} host="))?;
     let line_end = error[start..].find('\n').map_or(error.len(), |n| start + n);
     let mut host = None;
     let mut port = None;
     let mut fingerprint = None;
-    for field in error[start + MISMATCH_PREFIX.len()..line_end].split_whitespace() {
+    for field in error[start + marker.len()..line_end].split_whitespace() {
         match field.split_once('=') {
             Some(("host", value)) => host = Some(value),
             Some(("port", value)) => port = value.parse::<u16>().ok().filter(|&p| p > 0),
@@ -167,8 +168,9 @@ mod tests {
 
     #[test]
     fn a_changed_host_key_is_found_where_a_jump_host_wrapped_it() {
+        let m = mismatch_marker();
         let error: CommandError = format!(
-            "Jump host j:22: {MISMATCH_PREFIX} host=j port=2222 fingerprint=SHA256:abc\n\
+            "Jump host j:22: {m} host=j port=2222 fingerprint=SHA256:abc\n\
              The host key for j:2222 has changed."
         )
         .into();
@@ -186,15 +188,16 @@ mod tests {
 
     #[test]
     fn a_host_key_marker_without_an_explanation_gets_one() {
-        let error: CommandError =
-            format!("{MISMATCH_PREFIX} host=h port=22 fingerprint=SHA256:x").into();
+        let m = mismatch_marker();
+        let error: CommandError = format!("{m} host=h port=22 fingerprint=SHA256:x").into();
         assert_eq!(error.message, "The host key for h:22 has changed.");
     }
 
     #[test]
     fn a_host_key_marker_with_a_bad_port_is_only_text() {
+        let m = mismatch_marker();
         for port in ["0", "70000", "x"] {
-            let text = format!("{MISMATCH_PREFIX} host=h port={port} fingerprint=f\nchanged");
+            let text = format!("{m} host=h port={port} fingerprint=f\nchanged");
             let error: CommandError = text.clone().into();
             assert_eq!(error.code, ErrorCode::Other, "{port}");
             assert_eq!(error.message, text);
@@ -203,15 +206,16 @@ mod tests {
 
     #[test]
     fn the_known_hosts_refusal_reads_as_a_changed_key() {
+        let m = mismatch_marker();
         // The exact text `check_and_record` writes, first line and all.
         let refused = format!(
-            "{MISMATCH_PREFIX} host=example.com port=22 fingerprint=SHA256:new\n\
+            "{m} host=example.com port=22 fingerprint=SHA256:new\n\
              The host key for example.com:22 has changed. This happens when …"
         );
         let error = CommandError::from(refused);
         assert_eq!(error.code, ErrorCode::HostKeyMismatch);
         assert!(error.message.starts_with("The host key for example.com:22"));
-        assert!(!error.message.contains(MISMATCH_PREFIX));
+        assert!(!error.message.contains(m));
     }
 
     #[test]
@@ -247,6 +251,17 @@ mod tests {
     }
 
     #[test]
+    fn the_marker_without_this_runs_nonce_is_only_text() {
+        // What a server can put in an error: a file named after the marker.
+        let text = "Could not read /dir/x HOST_KEY_MISMATCH host=other port=22 \
+                    fingerprint=SHA256:abc y: Permission denied";
+        let error = CommandError::from(text);
+        assert_eq!(error.code, ErrorCode::Other);
+        assert_eq!(error.host_key, None);
+        assert_eq!(error.message, text);
+    }
+
+    #[test]
     fn a_marker_run_together_by_a_server_is_only_text() {
         // `decode_method_list` drops the spaces of what a server sends, so a
         // marker smuggled into its method list cannot be read as one.
@@ -273,10 +288,11 @@ mod tests {
 
     #[test]
     fn the_page_reads_this_shape() {
+        let m = mismatch_marker();
         let json = |e: CommandError| serde_json::to_string(&e).unwrap();
         assert_eq!(json("x".into()), r#"{"code":"other","message":"x"}"#);
         assert_eq!(
-            json(format!("{MISMATCH_PREFIX} host=h port=22 fingerprint=f\nchanged").into()),
+            json(format!("{m} host=h port=22 fingerprint=f\nchanged").into()),
             r#"{"code":"host_key_mismatch","message":"changed","host_key":{"host":"h","port":22,"fingerprint":"f"}}"#
         );
     }

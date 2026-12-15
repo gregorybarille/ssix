@@ -3,7 +3,8 @@ import { AlertCircle, RefreshCw, Pencil, ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { CommandError, Connection } from "@/types";
 import { useTrustHostKey } from "@/hooks/useTrustHostKey";
-import { hostKeyMismatchOf } from "@/lib/errors";
+import { hostKeyMismatchOf, isSecretsLocked } from "@/lib/errors";
+import { UnlockSecretsButton } from "@/components/secrets/UnlockSecretsButton";
 import { secondsUntilRetry, type ReconnectState } from "@/lib/reconnect";
 
 interface FailedTerminalProps {
@@ -170,6 +171,9 @@ export function FailedTerminal({
               <ShieldAlert aria-hidden="true" className="h-3.5 w-3.5 mr-1.5" />
               {trusting ? "Trusting…" : "Trust new host key"}
             </Button>
+          )}
+          {!waiting && isSecretsLocked(error) && (
+            <UnlockSecretsButton testId="failed-terminal-unlock" />
           )}
           {!waiting && connection && (
             <>
