@@ -215,8 +215,8 @@ pub(crate) mod wake {
     /// it readable, as a byte in the pipe does on Unix. `None` when it could not
     /// be made: a wait that holds it is then cut to 5 ms, as all waits were
     /// before, so a session still starts where loopback UDP is refused.
-    pub struct Waker(pub(super) Option<UdpSocket>);
-    pub struct WakeReceiver(pub(super) Option<UdpSocket>);
+    pub struct Waker(pub(in crate::ssh) Option<UdpSocket>);
+    pub struct WakeReceiver(pub(in crate::ssh) Option<UdpSocket>);
 
     /// `INVALID_SOCKET` in `winsock2.h`: what a missing wake socket stands as.
     const NO_SOCKET: Fd = !0;
