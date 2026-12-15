@@ -81,7 +81,8 @@ export const ConnectionList = memo(function ConnectionList({
         // New rows for the other layout: `contain-intrinsic-size: auto` remembers a row's last
         // size, and a tile off screen would stay as high as the list row it was.
         key={isTile ? "grid" : "rows"}
-        className={isTile ? "grid gap-3" : "space-y-1"}
+        // A row's buttons stay near its name on a wide window.
+        className={isTile ? "grid gap-3" : "max-w-5xl space-y-1"}
         data-testid={isTile ? "connection-grid" : "connection-list-rows"}
         role="list"
         aria-label="Connections"

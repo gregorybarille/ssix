@@ -562,7 +562,7 @@ export const FolderTree = React.memo(function FolderTree({
           role="tree"
           aria-label="Connections by folder"
           data-testid="folder-tree"
-          className="space-y-1 select-none"
+          className="max-w-5xl space-y-1 select-none"
           onKeyDown={onTreeKeyDown}
         >
           {rowElements}

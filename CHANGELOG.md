@@ -8,6 +8,9 @@ every commit since the release before it.
 
 ### Added
 
+- **Open in split, Open in new window** in a connection's row menu, for the
+  one time the default open mode is not wanted.
+- **Delete key on a connection row** asks to delete it, or the rows picked.
 - **Names under the sidebar icons**, as an option in Settings › Appearance ›
   Sidebar.
 - **Tick tag… and Tick folder…** in Scripts add a tag's or a folder's hosts to
@@ -87,6 +90,10 @@ every commit since the release before it.
 
 ### Changed
 
+- **Connection rows.** The list is at most 64rem wide, so a row's buttons stay
+  near its name; a row's spoken name includes its kind; the open-terminal and
+  Git Sync dots are darker, for contrast; a row's Disconnect… confirms with
+  "Disconnect".
 - **Small things.** The Files header's two buttons take the width of the other
   headers' buttons; empty Credentials and Snippets offer their + button only
   once their list has loaded; after the first item is made from an empty list,
