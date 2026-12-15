@@ -10,6 +10,7 @@ import { useTerminalsStore } from "@/store/useTerminalsStore";
 import type { Connection, FileEntry, FileListing, PaneTarget } from "@/types";
 import { renderInPanel } from "./panel";
 import { withPointerCoordinates } from "./pointerEvents";
+import { hostKeyMismatch, rejection } from "./backendErrors";
 
 vi.mock("@/lib/tauri", () => ({ invoke: vi.fn() }));
 const invokeMock = vi.mocked(invoke);
@@ -200,7 +201,7 @@ describe("FilesView", () => {
       sftp_connect: () => {
         if (refuse) {
           refuse = false;
-          throw "HOST_KEY_MISMATCH host=web port=22 fingerprint=SHA256:new\nThe key changed.";
+          throw rejection(hostKeyMismatch("web", 22, "SHA256:new", "The key changed."));
         }
         return { session_id: "s1", start_path: "/home/me", label: "me@web" };
       },
@@ -1069,7 +1070,10 @@ describe("folder sizes", () => {
           ? listing(input.path as string, input.path === "/home/me" ? [...REMOTE, entry("/home/me", "other", { kind: "dir", size: null })] : [])
           : listing(input.path as string, input.path === "/work" ? LOCAL : []),
       sftp_folder_size: () => {
-        throw "SFTP_SESSION_LOST\nThe connection to the server was lost (could not read /home/me/site: timed out)";
+        throw rejection(
+          "The connection to the server was lost (could not read /home/me/site: timed out)",
+          "sftp_session_lost",
+        );
       },
     });
     await show();
@@ -1493,7 +1497,7 @@ describe("changing files", () => {
   it("says a lost session stopped a change, since its dialog closes", async () => {
     answer({
       sftp_delete: () => {
-        throw "SFTP_SESSION_LOST\nThe connection to the server was lost.";
+        throw rejection("The connection to the server was lost.", "sftp_session_lost");
       },
     });
     await show();
@@ -1669,7 +1673,7 @@ describe("transfers", () => {
 
   it("shows why one failed", async () => {
     await uploading();
-    act(() => onEvent()({ type: "failed", id: "t1", error: "No space left" }));
+    act(() => onEvent()({ type: "failed", id: "t1", error: { code: "other", message: "No space left" } }));
     expect(screen.getByTestId("files-transfer-status")).toHaveTextContent("No space left");
   });
 
@@ -1804,7 +1808,7 @@ describe("transfers", () => {
         files_total: 1,
       }),
     );
-    act(() => onEvent()({ type: "failed", id: "t1", error: "Connection lost" }));
+    act(() => onEvent()({ type: "failed", id: "t1", error: { code: "other", message: "Connection lost" } }));
     fireEvent.click(screen.getByTestId("files-transfer-retry"));
     await waitFor(() => expect(calls("sftp_start_transfer")).toHaveLength(2));
     const [, second] = calls("sftp_start_transfer") as { input: { on_conflict: string } }[];

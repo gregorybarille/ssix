@@ -72,7 +72,7 @@ const genEvents: GenTransferEvent[] = [
   { type: "done", id: "", bytes: 0, files: 0, skipped: 0, notes: [], notes_dropped: 0, kept: 0, target: "" },
   { type: "cancelled", id: "" },
   { type: "conflict", id: "", target: "", target_is_dir: false },
-  { type: "failed", id: "", error: "" },
+  { type: "failed", id: "", error: { code: "other", message: "" } },
 ];
 const handEvents: TransferEvent[] = genEvents;
 const backToGenEvents: GenTransferEvent[] = handEvents;

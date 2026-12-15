@@ -286,7 +286,7 @@ describe("a connecting pane", () => {
     expect(prompts()).toEqual({});
     expect(useTerminalsStore.getState().tabs[0].panes[0]).toMatchObject({
       sessionId: paneId,
-      error: "Keyboard-interactive auth failed: nope",
+      error: { message: "Keyboard-interactive auth failed: nope" },
       retrying: false,
     });
   });

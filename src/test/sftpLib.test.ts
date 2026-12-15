@@ -11,8 +11,8 @@ import {
   mayOpenAsFolder,
   opensAsFolder,
   parseMode,
-  readableSftpError,
 } from "@/lib/sftp";
+import { rejection } from "./backendErrors";
 import { TAURI_UNAVAILABLE_MESSAGE } from "@/lib/runtime";
 import type { FileEntry, TransferEvent } from "@/types";
 
@@ -28,21 +28,10 @@ const entry = (patch: Partial<FileEntry>): FileEntry => ({
 });
 
 describe("sftp errors", () => {
-  it("recognises a lost session and drops the marker from what is shown", () => {
-    const error = "SFTP_SESSION_LOST The connection to the server was lost: timed out";
-    expect(isSessionLost(error)).toBe(true);
-    expect(readableSftpError(error)).toBe("The connection to the server was lost: timed out");
-  });
-
-  it("leaves other errors as they are", () => {
-    expect(isSessionLost("Permission denied")).toBe(false);
-    expect(readableSftpError("Permission denied")).toBe("Permission denied");
-  });
-
-  it("shows a host key mismatch as its explanation", () => {
-    const error =
-      "HOST_KEY_MISMATCH host=h port=22 fingerprint=SHA256:abc\nThe host key for h:22 has changed.";
-    expect(readableSftpError(error)).toBe("The host key for h:22 has changed.");
+  it("recognises a lost session by its code", () => {
+    expect(isSessionLost(rejection("The connection was lost", "sftp_session_lost"))).toBe(true);
+    expect(isSessionLost(rejection("Permission denied"))).toBe(false);
+    expect(isSessionLost("SFTP_SESSION_LOST text alone is not a code")).toBe(false);
   });
 });
 

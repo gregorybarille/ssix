@@ -44,6 +44,7 @@
 - **SSH sessions**: `ssh2` crate, one thread per session; the command layer talks to a worker through `SessionHandle` (mpsc + wake pipe). Shell output streams as raw bytes over a Tauri `Channel` (`src/lib/terminalOutput.ts` → `ssh_connect { onOutput }`), with `error`/`closed` notifications as JSON `OutputEvent`s on the same channel; port forwards live in `src-tauri/src/forwards.rs` and emit `ssix:forward:status:{id}` (use helpers there + `src/lib/events.ts`). Every handshake goes through `open_authenticated_session_over_stream` (timeouts + host-key verification in `ssh/known_hosts.rs`) — never call `Session::handshake` elsewhere
 - **Terminal**: xterm.js, stays mounted when hidden; port forwards live in `PortForwardsView`, not the terminal tab bar. New terminal behaviour is a `TerminalExtension` under `src/components/terminal/`, not an edit to `Terminal.tsx`
 - **Registries**: add views to `src/lib/views.ts`, form options to the section files under `src/components/connections/form/`, settings to `src/components/settings/`; shared lists carry `// roadmap:<stream>` anchors (see "Extension Points" in `docs/architecture.md`)
+- **Errors**: a failed command rejects with `{ code, message, host_key? }` (`CommandError`), which `invoke` throws as a `BackendError`; the page acts on `code` (`hostKeyMismatchOf`, `isSessionLost`, in `src/lib/errors.ts` and `src/lib/sftp.ts`), never on the words of a message. A new case the page treats apart is a new `ErrorCode` and a marker read in `error.rs`
 - **Persistence**: File-based at `~/.ssix/data.json`. All writes MUST use `atomic_write()` — never `fs::write` directly
 - **Models**: `src/types/index.ts` ↔ `src-tauri/src/models.rs` must stay in sync (snake_case throughout). `cargo test` regenerates ts-rs bindings into `src/types/generated/`; `src/test/typesParity.test.ts` fails when a generated field is missing from the hand-written index.ts. CI: run `cargo test && git diff --exit-code src/types/generated/`.
 - **IDs**: Generated server-side with `uuid::Uuid::new_v4()`; frontend never generates IDs
@@ -51,7 +52,7 @@
 ## Adding a Tauri Command (end-to-end)
 
 1. `src-tauri/src/models.rs` — add/extend serde struct/enum
-2. `src-tauri/src/commands/<area>.rs` — `load_data` → mutate → `save_data`, return `Result<T, String>`
+2. `src-tauri/src/commands/<area>.rs` — `load_data` → mutate → `save_data`, return `Result<T, CommandError>` (`src-tauri/src/error.rs`; `?` turns the `String` errors below it into one)
 3. `src-tauri/src/lib.rs` — register in `generate_handler![]`, `.manage()` if needed
 4. `src/types/index.ts` — mirror Rust shape with snake_case fields
 5. `src/store/use<Area>Store.ts` — `invoke("command_name", {...})` + update state

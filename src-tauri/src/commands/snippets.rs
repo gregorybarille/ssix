@@ -6,6 +6,7 @@
 
 use crate::commands::connections::normalize_tags;
 use crate::commands::{blocking, check_item_name};
+use crate::error::CommandError;
 use crate::models::Snippet;
 use crate::storage::{load_data, with_data_mut};
 use serde::Deserialize;
@@ -51,7 +52,7 @@ fn check_snippet(
 }
 
 #[tauri::command]
-pub async fn get_snippets() -> Result<Vec<Snippet>, String> {
+pub async fn get_snippets() -> Result<Vec<Snippet>, CommandError> {
     // Off the main thread: it waits for the data lock, which a save holds through fsync.
     blocking(get_snippets_sync).await
 }
@@ -61,7 +62,7 @@ fn get_snippets_sync() -> Result<Vec<Snippet>, String> {
 }
 
 #[tauri::command]
-pub async fn add_snippet(input: SnippetInput) -> Result<Snippet, String> {
+pub async fn add_snippet(input: SnippetInput) -> Result<Snippet, CommandError> {
     blocking(move || add_snippet_sync(input)).await
 }
 
@@ -80,7 +81,7 @@ fn add_snippet_sync(input: SnippetInput) -> Result<Snippet, String> {
 }
 
 #[tauri::command]
-pub async fn update_snippet(id: String, input: SnippetInput) -> Result<Snippet, String> {
+pub async fn update_snippet(id: String, input: SnippetInput) -> Result<Snippet, CommandError> {
     blocking(move || update_snippet_sync(id, input)).await
 }
 
@@ -100,7 +101,7 @@ fn update_snippet_sync(id: String, input: SnippetInput) -> Result<Snippet, Strin
 }
 
 #[tauri::command]
-pub async fn delete_snippet(id: String) -> Result<(), String> {
+pub async fn delete_snippet(id: String) -> Result<(), CommandError> {
     blocking(move || delete_snippet_sync(id)).await
 }
 

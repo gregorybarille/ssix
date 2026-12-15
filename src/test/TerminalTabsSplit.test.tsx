@@ -7,6 +7,7 @@ import { registerTerminal, unregisterTerminal } from "@/services/terminalRegistr
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import type { Terminal as XTerm } from "@xterm/xterm";
 import { terminalTabsCallbacks } from "./terminalTabsCallbacks";
+import { otherError } from "./backendErrors";
 
 const mounts = vi.hoisted(() => [] as string[]);
 
@@ -170,7 +171,7 @@ describe("the keyboard when a split closes", () => {
   it("goes to a pane with a shell, not to the tab's last pane when that one failed", () => {
     const focusB = vi.fn();
     registerTerminal("b", { focus: focusB, textarea: null } as unknown as XTerm);
-    const failed: TerminalSession = { sessionId: "c", connectionName: "c", error: "refused" };
+    const failed: TerminalSession = { sessionId: "c", connectionName: "c", error: otherError("refused") };
     const view = render(
       <TerminalTabs {...callbacks} tabs={[{ id: "t1", panes: [live("a"), live("b"), failed] }]} activeTabId="t1" />,
     );

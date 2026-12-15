@@ -11,6 +11,7 @@
 
 use crate::commands::blocking;
 use crate::commands::ssh::resolve_endpoint;
+use crate::error::CommandError;
 use crate::ssh::{open_authenticated_session_via, AuthMethod, Endpoint};
 use rand_core::OsRng;
 use serde::{Deserialize, Serialize};
@@ -178,7 +179,7 @@ fn create_new_file(path: &Path, content: &[u8], mode: u32) -> Result<(), String>
 }
 
 #[tauri::command]
-pub async fn generate_ssh_key(input: GenerateSshKeyInput) -> Result<GeneratedKey, String> {
+pub async fn generate_ssh_key(input: GenerateSshKeyInput) -> Result<GeneratedKey, CommandError> {
     blocking(move || generate_ssh_key_sync(input)).await
 }
 
@@ -465,7 +466,7 @@ fn install_public_key(
 #[tauri::command]
 pub async fn ssh_install_public_key_by_credential(
     input: InstallPublicKeyByCredentialInput,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     blocking(move || {
         let public_key = derive_public_key_for_credential(&input.credential_id)?;
         install_public_key(&input, &public_key)

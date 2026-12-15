@@ -1,6 +1,6 @@
 import { invoke } from "@/lib/tauri";
 import { errorMessage } from "@/lib/errors";
-import { baseName, opensAsFolder, readableSftpError } from "@/lib/sftp";
+import { baseName, opensAsFolder } from "@/lib/sftp";
 import type { FileListing, FolderSize } from "@/types";
 import { SftpState, visibleEntries } from "./model";
 import { keepUnchanged, listedFilter, paneRequests, pendingPaths, runtime, SftpGet, SftpHelpers, SftpSet } from "./context";
@@ -62,9 +62,9 @@ export function createPanesSlice(
         const typed = get()[side].filter;
         const filter = typed === "" ? (listedFilter[side] ?? "") : typed;
         listedFilter[side] = null;
-        patchPane(side, { loading: false, error: readableSftpError(message), errorPath: path, filter });
+        patchPane(side, { loading: false, error: message, errorPath: path, filter });
         keepVisibleSelection(side);
-        if (side === "remote") reconnectIfLost(message);
+        if (side === "remote") reconnectIfLost(err);
       }
     },
 
@@ -103,9 +103,9 @@ export function createPanesSlice(
           if (message === "Cancelled") return;
           // Checked before a lost connection clears the session: that is the error to show.
           const shown = still();
-          if (side === "remote") reconnectIfLost(message);
+          if (side === "remote") reconnectIfLost(err);
           if (shown) {
-            set({ changeError: `Could not add up ${baseName(path)}. ${readableSftpError(message)}` });
+            set({ changeError: `Could not add up ${baseName(path)}. ${message}` });
           }
         }
       }

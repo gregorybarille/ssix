@@ -11,6 +11,7 @@
 
 use crate::commands::ssh::{connect_session, find_connection, ConnectedSession};
 use crate::commands::{blocking, check_item_name};
+use crate::error::CommandError;
 use crate::logs::log_local;
 use crate::models::{AppData, Connection, Script, ScriptPlatform};
 use crate::ssh::remote_script::{self, ScriptResult, RUN_TIMEOUT};
@@ -125,7 +126,7 @@ fn check_runnable(
 }
 
 #[tauri::command]
-pub async fn get_scripts() -> Result<Vec<Script>, String> {
+pub async fn get_scripts() -> Result<Vec<Script>, CommandError> {
     // Off the main thread: it waits for the data lock, which a save holds through fsync.
     blocking(get_scripts_sync).await
 }
@@ -135,7 +136,7 @@ fn get_scripts_sync() -> Result<Vec<Script>, String> {
 }
 
 #[tauri::command]
-pub async fn add_script(input: ScriptInput) -> Result<Script, String> {
+pub async fn add_script(input: ScriptInput) -> Result<Script, CommandError> {
     blocking(move || add_script_sync(input)).await
 }
 
@@ -149,7 +150,7 @@ fn add_script_sync(input: ScriptInput) -> Result<Script, String> {
 }
 
 #[tauri::command]
-pub async fn update_script(id: String, input: ScriptInput) -> Result<Script, String> {
+pub async fn update_script(id: String, input: ScriptInput) -> Result<Script, CommandError> {
     blocking(move || update_script_sync(id, input)).await
 }
 
@@ -170,7 +171,7 @@ fn update_script_sync(id: String, input: ScriptInput) -> Result<Script, String> 
 }
 
 #[tauri::command]
-pub async fn delete_script(id: String) -> Result<(), String> {
+pub async fn delete_script(id: String) -> Result<(), CommandError> {
     blocking(move || {
         with_data_mut(|data| {
             data.scripts.retain(|s| s.id != id);
@@ -202,7 +203,7 @@ pub async fn run_script(
     script_id: String,
     connection_id: String,
     run: u64,
-) -> Result<ScriptResult, String> {
+) -> Result<ScriptResult, CommandError> {
     blocking(move || run_script_sync(&script_id, &connection_id, run)).await
 }
 
@@ -233,7 +234,7 @@ pub async fn run_command(
     input: CommandInput,
     connection_id: String,
     run: u64,
-) -> Result<ScriptResult, String> {
+) -> Result<ScriptResult, CommandError> {
     blocking(move || run_command_sync(input, &connection_id, run)).await
 }
 

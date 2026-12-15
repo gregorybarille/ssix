@@ -854,10 +854,8 @@ mod tests {
     fn output_events_have_the_shape_the_frontend_reads() {
         let json = |event: OutputEvent| serde_json::to_string(&event).unwrap();
         assert_eq!(
-            json(OutputEvent::Error {
-                message: "x".into()
-            }),
-            r#"{"kind":"error","message":"x"}"#
+            json(OutputEvent::Error("x".into())),
+            r#"{"kind":"error","code":"other","message":"x"}"#
         );
         assert_eq!(
             json(OutputEvent::Closed { exit_status: None }),
@@ -880,10 +878,8 @@ mod tests {
         );
         assert_eq!(json(OutputEvent::Reconnected), r#"{"kind":"reconnected"}"#);
         assert_eq!(
-            json(OutputEvent::ReconnectStopped {
-                message: "no".into()
-            }),
-            r#"{"kind":"reconnect_stopped","message":"no"}"#
+            json(OutputEvent::ReconnectStopped("no".into())),
+            r#"{"kind":"reconnect_stopped","code":"other","message":"no"}"#
         );
     }
 

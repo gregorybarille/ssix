@@ -1,4 +1,4 @@
-import { errorMessage } from "@/lib/errors";
+import { errorMessage, toCommandError } from "@/lib/errors";
 import { create } from "zustand";
 import { forwardStatusEvent } from "@/lib/events";
 import { invoke } from "@/lib/tauri";
@@ -229,11 +229,11 @@ export const usePortForwardsStore = create<PortForwardsState>((set, get) => ({
           set((state) => ({
             sessions: state.sessions.map((s) =>
               s.sessionId === sessionId
-                ? { ...s, error: event.message, lost: true, retrying: false, activeClients: 0 }
+                ? { ...s, error: event.error, lost: true, retrying: false, activeClients: 0 }
                 : s,
             ),
           }));
-          appLog.error("forward", `${conn.name} ended: ${event.message}`);
+          appLog.error("forward", `${conn.name} ended: ${event.error.message}`);
           return;
         }
         // `closed` always comes last. With no error before it the forward was
@@ -254,7 +254,7 @@ export const usePortForwardsStore = create<PortForwardsState>((set, get) => ({
       set((state) => ({
         sessions: state.sessions.map((s) =>
           s.sessionId === placeholderId
-            ? { ...s, error: errorMessage(err), retrying: false }
+            ? { ...s, error: toCommandError(err), retrying: false }
             : s,
         ),
       }));

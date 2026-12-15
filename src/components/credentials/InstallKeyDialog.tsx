@@ -1,4 +1,5 @@
 import React, { useActionState, useState, useEffect } from "react";
+import type { CommandError } from "@/types";
 import { invoke } from "@/lib/tauri";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,7 +19,7 @@ import { proxyCommandError } from "@/lib/formRules";
 import { cn } from "@/lib/utils";
 import { submitWithoutReset } from "@/lib/formSubmit";
 import { ConnectError } from "@/components/terminal/HostKeyChanged";
-import { errorMessage } from "@/lib/errors";
+import { otherError, toCommandError } from "@/lib/errors";
 
 interface InstallKeyDialogProps {
   open: boolean;
@@ -116,7 +117,7 @@ export function InstallKeyDialog({
    * even though useActionState preserves state across renders.
    */
   // `attempt`: the submit an error belongs to. Only the last submit's is shown.
-  type InstallState = { error: string | null; successEpoch: number; attempt: number };
+  type InstallState = { error: CommandError | null; successEpoch: number; attempt: number };
   const initialInstallState: InstallState = { error: null, successEpoch: 0, attempt: 0 };
   const [attempt, setAttempt] = useState(0);
   const [{ error: lastError, successEpoch, attempt: errorAttempt }, installAction, isSubmitting] =
@@ -145,7 +146,7 @@ export function InstallKeyDialog({
         // announcing it. The user closes via "Close" or "Done".
         return { error: null, successEpoch: prevState.successEpoch + 1, attempt };
       } catch (err) {
-        return { error: errorMessage(err), successEpoch: prevState.successEpoch, attempt };
+        return { error: toCommandError(err), successEpoch: prevState.successEpoch, attempt };
       }
     }, initialInstallState);
   const error = errorAttempt === attempt ? lastError : null;
@@ -178,7 +179,7 @@ export function InstallKeyDialog({
     setSentRoute(liveRoute);
     sendInstall(event);
   };
-  const shownError = checkError ?? error;
+  const shownError = checkError ? otherError(checkError) : error;
 
   useEffect(() => {
     onBusyChange?.(isSubmitting);

@@ -85,7 +85,7 @@ describe("planBulkUpload", () => {
     );
     expect(plan[0].status).toBe("pending");
     expect(plan[1].status).toBe("skipped");
-    expect(plan[1].error).toMatch(/port forward/i);
+    expect(plan[1].error?.message).toMatch(/port forward/i);
   });
 
   it("falls back to conn.remote_path when remotePath is unset", () => {
@@ -163,7 +163,7 @@ describe("runBulkScp", () => {
     );
     const final = await runBulkScp(steps, "upload", false, () => {});
     expect(final[0].status).toBe("error");
-    expect(final[0].error).toMatch(/connect failed/);
+    expect(final[0].error?.message).toMatch(/connect failed/);
     expect(final[1].status).toBe("success");
   });
 

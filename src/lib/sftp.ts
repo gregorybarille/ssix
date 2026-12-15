@@ -1,25 +1,13 @@
 /**
  * Pure helpers for the Files view, and the channel its transfers report on.
  */
-import { parseHostKeyMismatch } from "./hostKey";
+import { toCommandError } from "./errors";
 import { assertTauriRuntime } from "./runtime";
 import type { FileEntry, FilesSort, TransferEvent } from "@/types";
 
-/**
- * Starts an error that ended the remote pane's session. Mirrors
- * `SESSION_LOST` in `src-tauri/src/commands/sftp.rs`.
- */
-const SESSION_LOST = "SFTP_SESSION_LOST";
-
-export function isSessionLost(error: string): boolean {
-  return error.startsWith(SESSION_LOST);
-}
-
-/** A backend error as a person should read it, without its machine marker. */
-export function readableSftpError(error: string): string {
-  const mismatch = parseHostKeyMismatch(error);
-  if (mismatch) return mismatch.message;
-  return isSessionLost(error) ? error.slice(SESSION_LOST.length).trimStart() : error;
+/** The error ended the remote pane's session (`sftp_session_lost`): a new one can be opened. */
+export function isSessionLost(err: unknown): boolean {
+  return toCommandError(err).code === "sftp_session_lost";
 }
 
 export function formatSize(bytes: number): string {

@@ -1,5 +1,5 @@
 import { arrangeEntries } from "@/lib/sftp";
-import type { AppSettings, EditSession, FileEntry, FolderSize, OnConflict, TransferInput } from "@/types";
+import type { AppSettings, CommandError, EditSession, FileEntry, FolderSize, OnConflict, TransferInput } from "@/types";
 
 export type PaneSide = "local" | "remote";
 
@@ -144,7 +144,7 @@ export interface SftpState {
   paneSplit: number;
   setPaneSplit: (percent: number) => void;
   connecting: boolean;
-  connectError: string | null;
+  connectError: CommandError | null;
   local: PaneState;
   remote: PaneState;
   transfers: Transfer[];

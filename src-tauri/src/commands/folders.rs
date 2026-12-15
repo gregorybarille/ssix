@@ -7,6 +7,7 @@
 //! a forward keeps following the folder it was filed under.
 
 use crate::commands::blocking;
+use crate::error::CommandError;
 use crate::folder_path;
 use crate::models::Connection;
 use crate::storage::{load_data, with_data_mut};
@@ -15,7 +16,7 @@ use crate::storage::{load_data, with_data_mut};
 pub async fn move_connection_to_folder(
     id: String,
     folder: Option<String>,
-) -> Result<Connection, String> {
+) -> Result<Connection, CommandError> {
     blocking(move || move_connection_sync(&id, folder.as_deref().unwrap_or_default())).await
 }
 
@@ -33,7 +34,7 @@ fn move_connection_sync(id: &str, folder: &str) -> Result<Connection, String> {
 }
 
 #[tauri::command]
-pub async fn rename_folder(from: String, to: String) -> Result<Vec<Connection>, String> {
+pub async fn rename_folder(from: String, to: String) -> Result<Vec<Connection>, CommandError> {
     blocking(move || rename_folder_sync(&from, &to)).await
 }
 
@@ -78,7 +79,7 @@ fn rename_folder_sync(from: &str, to: &str) -> Result<Vec<Connection>, String> {
 }
 
 #[tauri::command]
-pub async fn delete_folder(path: String) -> Result<Vec<Connection>, String> {
+pub async fn delete_folder(path: String) -> Result<Vec<Connection>, CommandError> {
     blocking(move || delete_folder_sync(&path)).await
 }
 

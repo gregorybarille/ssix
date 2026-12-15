@@ -26,7 +26,8 @@ pub mod transfer;
 pub(crate) mod live_tests;
 
 /// Starts the message of an error that ended the session, the way
-/// `HOST_KEY_MISMATCH` starts a refused host key. Mirrored in `src/lib/sftp.ts`.
+/// `HOST_KEY_MISMATCH` starts a refused host key. `crate::error` turns it into the
+/// `sftp_session_lost` code, on which the Files view reconnects.
 pub(crate) const SESSION_LOST: &str = "SFTP_SESSION_LOST";
 
 /// How deep a recursive walk goes. A real tree never gets near it; a server

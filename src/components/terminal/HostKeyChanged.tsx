@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { ShieldAlert } from "lucide-react";
 import { useTrustHostKey } from "@/hooks/useTrustHostKey";
-import { parseHostKeyMismatch, type HostKeyMismatch } from "@/lib/hostKey";
+import { hostKeyMismatchOf } from "@/lib/errors";
+import type { CommandError, HostKeyMismatch } from "@/types";
 import { Button } from "@/components/ui/button";
 
 /**
@@ -12,10 +13,13 @@ import { Button } from "@/components/ui/button";
  */
 export function HostKeyChanged({
   mismatch,
+  message,
   testId,
   onTrusted,
 }: {
   mismatch: HostKeyMismatch;
+  /** What the backend said about it. */
+  message: string;
   testId: string;
   onTrusted?: () => void;
 }) {
@@ -26,7 +30,7 @@ export function HostKeyChanged({
   });
   return (
     <>
-      <span className="block">{mismatch.message}</span>
+      <span className="block">{message}</span>
       <span className="block font-mono text-xs break-all">{mismatch.fingerprint}</span>
       {trustError && (
         <span className="block" role="alert">
@@ -61,21 +65,22 @@ export function ConnectError({
   testId,
   onTrusted,
 }: {
-  error: string;
+  error: CommandError;
   testId: string;
   onTrusted?: () => void;
 }) {
-  const mismatch = parseHostKeyMismatch(error);
+  const mismatch = hostKeyMismatchOf(error);
   return mismatch ? (
     // Keyed so a second changed key (the target's after the jump host's) offers
     // its own button instead of the first one's "trusted".
     <HostKeyChanged
       key={`${mismatch.host}:${mismatch.port}:${mismatch.fingerprint}`}
       mismatch={mismatch}
+      message={error.message}
       testId={testId}
       onTrusted={onTrusted}
     />
   ) : (
-    <>{error}</>
+    <>{error.message}</>
   );
 }

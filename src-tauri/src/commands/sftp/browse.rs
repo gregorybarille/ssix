@@ -13,6 +13,7 @@ use super::{
 };
 use crate::commands::blocking;
 use crate::commands::ssh::{connect_session, find_connection};
+use crate::error::CommandError;
 use crate::logs::log_local;
 use dashmap::DashMap;
 use serde::{Deserialize, Serialize};
@@ -157,7 +158,7 @@ fn run_worker(mut browser: Browser, jobs: Receiver<Job>, session_id: String, kee
 
 /// Open the session behind a remote pane.
 #[tauri::command]
-pub async fn sftp_connect(connection_id: String) -> Result<SftpSessionInfo, String> {
+pub async fn sftp_connect(connection_id: String) -> Result<SftpSessionInfo, CommandError> {
     blocking(move || sftp_connect_sync(&connection_id)).await
 }
 
@@ -247,14 +248,14 @@ pub(crate) fn disconnect_all() {
 
 /// The home folder, where the local pane opens.
 #[tauri::command]
-pub fn sftp_local_home() -> Result<String, String> {
+pub fn sftp_local_home() -> Result<String, CommandError> {
     dirs::home_dir()
         .and_then(|home| home.to_str().map(str::to_string))
-        .ok_or_else(|| "Could not find your home folder".to_string())
+        .ok_or_else(|| "Could not find your home folder".into())
 }
 
 #[tauri::command]
-pub async fn sftp_list(target: PaneTarget, path: String) -> Result<FileListing, String> {
+pub async fn sftp_list(target: PaneTarget, path: String) -> Result<FileListing, CommandError> {
     blocking(move || match target {
         PaneTarget::Remote { session_id } => with_browser(&session_id, move |b| {
             list_remote(&b.sftp, &b.home, &path, &b.stale_reply)
@@ -265,7 +266,11 @@ pub async fn sftp_list(target: PaneTarget, path: String) -> Result<FileListing, 
 }
 
 #[tauri::command]
-pub async fn sftp_mkdir(target: PaneTarget, dir: String, name: String) -> Result<String, String> {
+pub async fn sftp_mkdir(
+    target: PaneTarget,
+    dir: String,
+    name: String,
+) -> Result<String, CommandError> {
     blocking(move || match target {
         PaneTarget::Remote { session_id } => {
             with_browser(&session_id, move |b| mkdir_remote(&b.sftp, &dir, &name))
@@ -281,7 +286,7 @@ pub async fn sftp_new_file(
     target: PaneTarget,
     dir: String,
     name: String,
-) -> Result<String, String> {
+) -> Result<String, CommandError> {
     blocking(move || match target {
         PaneTarget::Remote { session_id } => {
             with_browser(&session_id, move |b| new_file_remote(&b.sftp, &dir, &name))
@@ -296,7 +301,7 @@ pub async fn sftp_rename(
     target: PaneTarget,
     path: String,
     new_name: String,
-) -> Result<String, String> {
+) -> Result<String, CommandError> {
     blocking(move || match target {
         PaneTarget::Remote { session_id } => with_browser(&session_id, move |b| {
             rename_remote(&b.sftp, &path, &new_name)
@@ -309,7 +314,7 @@ pub async fn sftp_rename(
 /// Delete one entry, a folder with everything in it. Symlinks are removed,
 /// never followed.
 #[tauri::command]
-pub async fn sftp_delete(target: PaneTarget, path: String) -> Result<(), String> {
+pub async fn sftp_delete(target: PaneTarget, path: String) -> Result<(), CommandError> {
     blocking(move || match target {
         PaneTarget::Remote { session_id } => {
             with_browser(&session_id, move |b| delete_remote(&b.sftp, &b.home, &path))
@@ -320,7 +325,7 @@ pub async fn sftp_delete(target: PaneTarget, path: String) -> Result<(), String>
 }
 
 #[tauri::command]
-pub async fn sftp_chmod(target: PaneTarget, path: String, mode: u32) -> Result<(), String> {
+pub async fn sftp_chmod(target: PaneTarget, path: String, mode: u32) -> Result<(), CommandError> {
     blocking(move || {
         validate_mode(mode)?;
         match target {
@@ -364,7 +369,10 @@ fn size_walk_key(target: &PaneTarget) -> String {
 /// session's own thread, so its pane waits for this: the Files view cancels it
 /// when another folder is asked for.
 #[tauri::command]
-pub async fn sftp_folder_size(target: PaneTarget, path: String) -> Result<FolderSize, String> {
+pub async fn sftp_folder_size(
+    target: PaneTarget,
+    path: String,
+) -> Result<FolderSize, CommandError> {
     let cancel = SIZE_WALKS
         .entry(size_walk_key(&target))
         .or_insert_with(|| Arc::new(AtomicBool::new(false)))
@@ -1250,7 +1258,7 @@ mod tests {
         );
         // The folder asked about must exist; nothing is counted otherwise.
         let err = block_on(sftp_folder_size(PaneTarget::Local, dir.path("missing"))).unwrap_err();
-        assert!(err.contains("Could not read"), "{}", err);
+        assert!(err.message.contains("Could not read"), "{}", err);
         // A folder inside that cannot be read leaves the total a lower bound.
         #[cfg(unix)]
         {
@@ -1654,7 +1662,11 @@ mod tests {
             "/".to_string(),
         ))
         .unwrap_err();
-        assert!(err.starts_with(SESSION_LOST), "{}", err);
+        assert!(
+            err.code == crate::error::ErrorCode::SftpSessionLost,
+            "{}",
+            err
+        );
     }
 
     #[test]
@@ -1707,7 +1719,11 @@ mod tests {
             block_on(sftp_chmod(target(), victim, 0o700)).unwrap_err(),
         ];
         for err in refusals {
-            assert!(err.starts_with(SESSION_LOST), "{}", err);
+            assert!(
+                err.code == crate::error::ErrorCode::SftpSessionLost,
+                "{}",
+                err
+            );
         }
         let left: Vec<_> = fs::read_dir(&tmp.0)
             .unwrap()

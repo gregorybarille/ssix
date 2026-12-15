@@ -246,12 +246,12 @@ pub(super) fn log_recovery(ctx: &SessionContext, source: &str, event: &OutputEve
                 ctx.session_id, attempt, max_attempts, delay_ms
             ),
         ),
-        OutputEvent::ReconnectStopped { message } => ctx.log(
+        OutputEvent::ReconnectStopped(error) => ctx.log(
             "warn",
             source,
             format!(
                 "session {}: stopped reconnecting: {}",
-                ctx.session_id, message
+                ctx.session_id, error.message
             ),
         ),
         _ => {}

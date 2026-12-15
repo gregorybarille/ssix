@@ -1,7 +1,7 @@
-import { errorMessage } from "@/lib/errors";
+import { errorMessage, toCommandError } from "@/lib/errors";
 import { log as appLog } from "@/lib/log";
 import { useActionState, useState, useEffect, useRef, useCallback, useMemo } from "react";
-import { Connection, ConnectionAdvanced, ConnectionDraft, ConnectionInput, Credential, ConnectionType, TestAuth, TestConnectionInput, TestConnectionResult } from "@/types";
+import { Connection, ConnectionAdvanced, ConnectionDraft, ConnectionInput, Credential, ConnectionType, TestAuth, TestConnectionInput, TestConnectionResult, type CommandError } from "@/types";
 import { invoke } from "@/lib/tauri";
 import { SaveCredentialFields } from "@/components/connections/ConnectionFormFields";
 import { useFieldErrors } from "@/hooks/useFieldErrors";
@@ -784,7 +784,7 @@ export function useConnectionFormModel(props: ConnectionFormProps) {
   useRevealFirstError(formRef, submitState);
 
   // "Test": sign in with what the form holds, then disconnect; nothing is saved.
-  type TestState = { error: string | null; elapsedMs?: number };
+  type TestState = { error: CommandError | null; elapsedMs?: number };
   const [testState, setTestState] = useState<TestState>({ error: null });
   // The test running for this opening, if any: one left from before is not.
   const [testRun, setTestRun] = useState<object | null>(null);
@@ -802,7 +802,7 @@ export function useConnectionFormModel(props: ConnectionFormProps) {
     try {
       input = testInput(checkForm("test").formWithPorts);
     } catch (err) {
-      setTestState({ error: errorMessage(err) });
+      setTestState({ error: toCommandError(err) });
       return;
     }
     const run = {};
@@ -814,7 +814,7 @@ export function useConnectionFormModel(props: ConnectionFormProps) {
       const result = await invoke<TestConnectionResult>("ssh_test_connection", { input });
       if (current()) setTestState({ error: null, elapsedMs: result.elapsed_ms });
     } catch (err) {
-      if (current()) setTestState({ error: errorMessage(err) });
+      if (current()) setTestState({ error: toCommandError(err) });
     } finally {
       setTestRun((now) => (now === run ? null : now));
     }

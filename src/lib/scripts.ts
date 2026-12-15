@@ -1,4 +1,4 @@
-import type { Connection, ScriptPlatform, ScriptResult } from "@/types";
+import type { CommandError, Connection, ScriptPlatform, ScriptResult } from "@/types";
 
 /** Progress of one host in a batch operation (bulk SCP, script runs). */
 export type StepStatus = "pending" | "running" | "success" | "error" | "skipped" | "cancelled";
@@ -39,7 +39,7 @@ export interface ScriptRunStep {
   status: StepStatus;
   result?: ScriptResult;
   /** Why the script could not run at all (connect or auth failure). */
-  error?: string;
+  error?: CommandError;
 }
 
 /** A run that exited 0 succeeded; a cancelled one is neither; anything else failed. */

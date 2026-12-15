@@ -13,22 +13,22 @@ import { FilePane } from "../sftp/FilePane";
 import { TransferList } from "../sftp/TransferList";
 import { dropFolderAt } from "../sftp/useFileDrag";
 import { useOsFileDrop } from "../sftp/useOsFileDrop";
-import { parseHostKeyMismatch } from "@/lib/hostKey";
-import { readableSftpError } from "@/lib/sftp";
+import { hostKeyMismatchOf } from "@/lib/errors";
 import { isForwardConnection } from "@/lib/sshTerms";
+import type { CommandError } from "@/types";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { useSftpStore } from "@/store/useSftpStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 
-function ConnectFailure({ error }: { error: string }) {
+function ConnectFailure({ error }: { error: CommandError }) {
   const trustHostKey = useSftpStore((s) => s.trustHostKey);
   const retry = useSftpStore((s) => s.retryConnect);
-  const mismatch = parseHostKeyMismatch(error);
+  const mismatch = hostKeyMismatchOf(error);
   if (!mismatch) {
     return (
       <ErrorBanner
         className="mx-6 mt-2"
-        message={readableSftpError(error)}
+        message={error.message}
         onRetry={() => void retry()}
         testId="files-connect-error"
       />
@@ -43,7 +43,7 @@ function ConnectFailure({ error }: { error: string }) {
           <span className="block font-semibold">
             Host key for {mismatch.host}:{mismatch.port} has changed
           </span>
-          <span className="block">{mismatch.message}</span>
+          <span className="block">{error.message}</span>
           <span className="block font-mono text-xs break-all">{mismatch.fingerprint}</span>
           <Button
             variant="outline"

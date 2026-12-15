@@ -1,4 +1,5 @@
 mod commands;
+mod error;
 mod folder_path;
 mod forwards;
 mod git_sync;

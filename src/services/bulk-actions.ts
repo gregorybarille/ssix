@@ -1,5 +1,5 @@
-import { errorMessage } from "@/lib/errors";
-import type { Connection, ScpResult } from "@/types";
+import { otherError, toCommandError } from "@/lib/errors";
+import type { CommandError, Connection, ScpResult } from "@/types";
 import { invoke } from "@/lib/tauri";
 import { freeBroadcastGroup, MAX_PANES } from "@/lib/paneLayout";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
@@ -105,8 +105,8 @@ export interface BulkScpStep {
   bytes?: number;
   /** Item count on success; undefined otherwise. */
   entries?: number;
-  /** Error message string when status === "error". */
-  error?: string;
+  /** Why the step failed (`status === "error"`) or was skipped. */
+  error?: CommandError;
   /** Why a stop ended this row, in neutral words. */
   note?: string;
 }
@@ -143,7 +143,7 @@ export function planBulkUpload(
     remotePath: input.remotePath ?? conn.remote_path ?? "",
     localPath: input.localPath,
     status: isBulkActionable(conn) ? "pending" : "skipped",
-    error: isBulkActionable(conn) ? undefined : FORWARD_SKIP_REASON,
+    error: isBulkActionable(conn) ? undefined : otherError(FORWARD_SKIP_REASON),
   }));
 }
 
@@ -182,7 +182,7 @@ export function planBulkDownload(
       remotePath: input.remotePath,
       localPath,
       status: actionable ? "pending" : "skipped",
-      error: actionable ? undefined : FORWARD_SKIP_REASON,
+      error: actionable ? undefined : otherError(FORWARD_SKIP_REASON),
     };
   });
 }
@@ -260,7 +260,7 @@ export async function runBulkScp(
       }
     } catch (err) {
       step.status = "error";
-      step.error = errorMessage(err);
+      step.error = toCommandError(err);
     }
     emit();
   }

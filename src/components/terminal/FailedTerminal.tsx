@@ -1,14 +1,14 @@
 import { useEffect, useState } from "react";
 import { AlertCircle, RefreshCw, Pencil, ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Connection } from "@/types";
+import type { CommandError, Connection } from "@/types";
 import { useTrustHostKey } from "@/hooks/useTrustHostKey";
-import { parseHostKeyMismatch } from "@/lib/hostKey";
+import { hostKeyMismatchOf } from "@/lib/errors";
 import { secondsUntilRetry, type ReconnectState } from "@/lib/reconnect";
 
 interface FailedTerminalProps {
   connectionName: string;
-  error?: string;
+  error?: CommandError;
   connection?: Connection;
   isVisible: boolean;
   retrying?: boolean;
@@ -55,7 +55,7 @@ export function FailedTerminal({
   onClose,
 }: FailedTerminalProps) {
   const docked = !!reconnect || ended;
-  const mismatch = parseHostKeyMismatch(error);
+  const mismatch = hostKeyMismatchOf(error);
   // The button below only shows with a connection to retry.
   const {
     trusting,
@@ -74,7 +74,11 @@ export function FailedTerminal({
       }
       style={{ display: isVisible ? "flex" : "none" }}
       data-testid="failed-terminal"
-      data-error={error || ""}
+      data-error={error?.message ?? ""}
+      data-error-code={error?.code}
+      data-host-key={
+        mismatch ? `host=${mismatch.host} port=${mismatch.port} fingerprint=${mismatch.fingerprint}` : undefined
+      }
       data-ended={ended || undefined}
       data-reconnect-phase={reconnect?.phase}
       data-reconnect-attempt={waiting?.attempt}
@@ -130,14 +134,14 @@ export function FailedTerminal({
           )}
           {error && mismatch && (
             <>
-              <p className="text-xs text-muted-foreground break-words">{mismatch.message}</p>
+              <p className="text-xs text-muted-foreground break-words">{error.message}</p>
               <p className="text-xs text-muted-foreground-soft font-mono break-all mt-1">
                 {mismatch.fingerprint}
               </p>
             </>
           )}
           {error && !mismatch && (
-            <p className="text-xs text-muted-foreground font-mono break-all">{error}</p>
+            <p className="text-xs text-muted-foreground font-mono break-all">{error.message}</p>
           )}
           {trustError && (
             <p className="text-xs text-destructive break-words mt-1">{trustError}</p>

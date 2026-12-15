@@ -76,14 +76,17 @@ describe("OutputSink", () => {
 
   it("keeps control events in order with the bytes and never evicts them", () => {
     const sink = new OutputSink();
-    sink.pushEvent({ kind: "error", message: "auth failed" });
+    sink.pushEvent({ kind: "error", error: { code: "other", message: "auth failed" } });
     sink.push(new Uint8Array(3 * 1024 * 1024));
     sink.push(new Uint8Array(3 * 1024 * 1024)); // evicts bytes, not the event
     sink.pushEvent({ kind: "closed" });
 
     const { events, handler } = collector();
     sink.attach(handler);
-    expect(events).toEqual([{ kind: "error", message: "auth failed" }, { kind: "closed" }]);
+    expect(events).toEqual([
+      { kind: "error", error: { code: "other", message: "auth failed" } },
+      { kind: "closed" },
+    ]);
 
     sink.pushEvent({ kind: "closed" });
     expect(events).toHaveLength(3);
@@ -98,13 +101,30 @@ describe("deliverChannelMessage", () => {
 
     deliverChannelMessage(sink, bytes("ab").buffer);
     deliverChannelMessage(sink, [99]);
-    deliverChannelMessage(sink, { kind: "error", message: "boom" });
+    deliverChannelMessage(sink, { kind: "error", code: "other", message: "boom" });
+    deliverChannelMessage(sink, {
+      kind: "error",
+      code: "host_key_mismatch",
+      message: "changed",
+      host_key: { host: "h", port: 22, fingerprint: "f" },
+    });
     deliverChannelMessage(sink, { kind: "closed" });
     deliverChannelMessage(sink, { kind: "unknown" });
     deliverChannelMessage(sink, "garbage");
 
     expect(text(got)).toBe("abc");
-    expect(events).toEqual([{ kind: "error", message: "boom" }, { kind: "closed" }]);
+    expect(events).toEqual([
+      { kind: "error", error: { code: "other", message: "boom" } },
+      {
+        kind: "error",
+        error: {
+          code: "host_key_mismatch",
+          message: "changed",
+          host_key: { host: "h", port: 22, fingerprint: "f" },
+        },
+      },
+      { kind: "closed" },
+    ]);
   });
 
   it("passes on what a shell exited with, and nothing for one that was killed", () => {

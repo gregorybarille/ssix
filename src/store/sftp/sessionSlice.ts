@@ -1,5 +1,5 @@
 import { invoke } from "@/lib/tauri";
-import { errorMessage } from "@/lib/errors";
+import { errorMessage, toCommandError } from "@/lib/errors";
 import { useSettingsStore } from "@/store/useSettingsStore";
 import type { SftpSessionInfo } from "@/types";
 import { log as appLog } from "@/lib/log";
@@ -64,7 +64,7 @@ export function createSessionSlice(
         await get().navigate("remote", path || info.start_path);
       } catch (err) {
         if (request === runtime.connectRequests) {
-          set({ connecting: false, connectError: errorMessage(err) });
+          set({ connecting: false, connectError: toCommandError(err) });
         }
       }
     },
@@ -99,7 +99,7 @@ export function createSessionSlice(
       try {
         await invoke("ssh_trust_host_key", { host, port, fingerprint });
       } catch (err) {
-        set({ connectError: errorMessage(err) });
+        set({ connectError: toCommandError(err) });
         return;
       }
       await get().connect(connectionId);

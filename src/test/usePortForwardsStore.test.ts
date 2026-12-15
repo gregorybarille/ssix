@@ -149,7 +149,7 @@ describe("usePortForwardsStore", () => {
 
     expect(store().sessions).toHaveLength(1);
     expect(store().sessions[0]).toMatchObject({
-      error: "Lost the connection to the SSH server",
+      error: { code: "other", message: "Lost the connection to the SSH server" },
       lost: true,
       retrying: false,
       activeClients: 0,
@@ -175,7 +175,7 @@ describe("usePortForwardsStore", () => {
 
     await store().startForward(conn);
 
-    expect(store().sessions[0]).toMatchObject({ error: "gone at once", lost: true });
+    expect(store().sessions[0]).toMatchObject({ error: { message: "gone at once" }, lost: true });
     expect(unlisten).toHaveBeenCalledTimes(1);
   });
 
@@ -256,7 +256,7 @@ describe("usePortForwardsStore", () => {
     await store().startForward(conn);
 
     expect(store().sessions[0]).toMatchObject({
-      error: "SSH server refused to listen on port 8080",
+      error: { code: "other", message: "SSH server refused to listen on port 8080" },
       retrying: false,
     });
     expect(store().sessions[0].lost).toBeUndefined();
@@ -271,7 +271,7 @@ describe("usePortForwardsStore", () => {
     expect(store().sessions[0].error).toBeUndefined();
 
     channel.onmessage({ kind: "error", message: "lost" });
-    expect(store().sessions[0]).toMatchObject({ error: "lost", lost: true });
+    expect(store().sessions[0]).toMatchObject({ error: { message: "lost" }, lost: true });
   });
 });
 
@@ -287,8 +287,8 @@ describe("runningForwardCount", () => {
       runningForwardCount([
         row("running"),
         row("starting", { retrying: true }),
-        row("failed", { error: "refused" }),
-        row("lost", { error: "gone", lost: true }),
+        row("failed", { error: { code: "other", message: "refused" } }),
+        row("lost", { error: { code: "other", message: "gone" }, lost: true }),
       ]),
     ).toBe(2);
     expect(runningForwardCount([])).toBe(0);

@@ -9,6 +9,7 @@ use crate::commands::blocking;
 use crate::commands::connections::{
     apply_update, check_connection, insert_new_connection, ConnectionFields,
 };
+use crate::error::CommandError;
 use crate::models::{AppData, Connection, ConnectionKind, TagColor, OPEN_COLORS, TAG_COLORS_MAX};
 use crate::storage::{atomic_write, load_data, with_data_mut};
 use serde::{Deserialize, Serialize};
@@ -33,13 +34,16 @@ pub struct ExportInput {
 
 /// The JSON of the connections `ids`: no id, no credential, no secret.
 #[tauri::command]
-pub async fn export_connections(input: ExportInput) -> Result<String, String> {
+pub async fn export_connections(input: ExportInput) -> Result<String, CommandError> {
     blocking(move || export_text(&load_data()?, &input)).await
 }
 
 /// Writes the export to `path` on this computer.
 #[tauri::command]
-pub async fn export_connections_to_file(input: ExportInput, path: String) -> Result<usize, String> {
+pub async fn export_connections_to_file(
+    input: ExportInput,
+    path: String,
+) -> Result<usize, CommandError> {
     blocking(move || {
         let data = load_data()?;
         let text = export_text(&data, &input)?;
@@ -146,7 +150,7 @@ fn exported(conn: &Connection, input: &ExportInput) -> Result<Value, String> {
 
 /// The text of an export file picked on this computer, for the preview to read.
 #[tauri::command]
-pub async fn read_connections_export(path: String) -> Result<String, String> {
+pub async fn read_connections_export(path: String) -> Result<String, CommandError> {
     blocking(move || read_export(Path::new(&path))).await
 }
 
@@ -241,7 +245,7 @@ fn warnings_of(f: &ConnectionFields) -> Vec<String> {
 #[tauri::command]
 pub async fn import_connections_preview(
     input: ImportPreviewInput,
-) -> Result<ConnectionsImportPreview, String> {
+) -> Result<ConnectionsImportPreview, CommandError> {
     blocking(move || preview(&load_data()?, &input.text)).await
 }
 
@@ -469,7 +473,7 @@ pub struct ConnectionsImportResult {
 #[tauri::command]
 pub async fn import_connections_apply(
     input: ImportApplyInput,
-) -> Result<ConnectionsImportResult, String> {
+) -> Result<ConnectionsImportResult, CommandError> {
     blocking(move || {
         let (result, orphaned) = with_data_mut(|data| apply(data, &input))?;
         for id in &orphaned {

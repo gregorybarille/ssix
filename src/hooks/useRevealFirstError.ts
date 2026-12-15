@@ -8,7 +8,7 @@ import { useEffect, type RefObject } from "react";
  */
 export function useRevealFirstError(
   container: RefObject<HTMLElement | null>,
-  submitState: { error: string | null },
+  submitState: { error: unknown },
 ): void {
   useEffect(() => {
     if (!submitState.error) return;

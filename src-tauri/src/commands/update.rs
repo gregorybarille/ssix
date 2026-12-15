@@ -4,6 +4,7 @@
 //! the user: see `docs/features.md`.
 
 use crate::commands::blocking;
+use crate::error::CommandError;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 #[cfg(test)]
@@ -104,7 +105,7 @@ fn fetch_latest() -> Result<String, String> {
 }
 
 #[tauri::command]
-pub async fn check_for_update() -> Result<UpdateCheck, String> {
+pub async fn check_for_update() -> Result<UpdateCheck, CommandError> {
     blocking(|| interpret(env!("CARGO_PKG_VERSION"), &fetch_latest()?)).await
 }
 

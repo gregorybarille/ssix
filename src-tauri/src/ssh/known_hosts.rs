@@ -6,8 +6,9 @@
 //! recorded in `<data_dir>/known_hosts` (OpenSSH format, so it can be
 //! inspected or edited with the usual tools). A later connection whose key
 //! is not one of those recorded for that `host:port`, even a key of another
-//! type, is refused with an error that starts with [`MISMATCH_PREFIX`]; the
-//! frontend parses that line to offer a "trust new host key" action, which
+//! type, is refused with an error that starts with [`MISMATCH_PREFIX`];
+//! [`crate::error::CommandError`] reads that line into a `host_key_mismatch`
+//! error, for which the page offers a "trust new host key" action, which
 //! calls [`trust`] with the fingerprint it showed and reconnects. Only a key
 //! with that fingerprint then replaces the recorded ones.
 //!

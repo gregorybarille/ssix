@@ -4,14 +4,14 @@
  */
 import type { PaneLayout } from "@/lib/paneLayout";
 import type { ReconnectState } from "@/lib/reconnect";
-import type { Connection, ForwardConnection } from "@/types";
+import type { CommandError, Connection, ForwardConnection } from "@/types";
 
 export interface TerminalSession {
   /** Unique ID returned by ssh_connect, or a synthetic ID for failed sessions. */
   sessionId: string;
   connectionName: string;
   /** Set when the connection attempt failed before a shell was opened. */
-  error?: string;
+  error?: CommandError;
   /** True while a retry attempt is in flight. */
   retrying?: boolean;
   /** Set while this pane's live shell has lost its connection. */
@@ -51,7 +51,7 @@ export interface ForwardSession {
   // started for a forward connection. Narrow at the source so the
   // row's prop type doesn't need a runtime guard.
   connection: ForwardConnection;
-  error?: string;
+  error?: CommandError;
   retrying?: boolean;
   /** It ran and then ended on its own; `error` says why. */
   lost?: boolean;

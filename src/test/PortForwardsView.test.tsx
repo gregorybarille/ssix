@@ -8,6 +8,7 @@ import { PortForwardsView, ForwardSession } from "@/components/views/PortForward
 import { usePortForwardsStore } from "@/store/usePortForwardsStore";
 import { Connection, Credential } from "@/types";
 import { invoke } from "@/lib/tauri";
+import { hostKeyMismatch, otherError } from "./backendErrors";
 
 vi.mock("@/lib/tauri", () => ({ invoke: vi.fn() }));
 const invokeMock = vi.mocked(invoke);
@@ -226,7 +227,7 @@ describe("PortForwardsView", () => {
         sessionId: "failed",
         connectionName: "api-tunnel",
         connection: portForwardConn,
-        error: "Connection refused",
+        error: otherError("Connection refused"),
       },
     ];
     usePortForwardsStore.setState({ sessions });
@@ -246,7 +247,7 @@ describe("PortForwardsView", () => {
       connectionName: "api-tunnel",
       connection: portForwardConn,
       error:
-        "HOST_KEY_MISMATCH host=gateway.dev port=22 fingerprint=SHA256:new\nThe key gateway.dev:22 sent is not the one on record.",
+        hostKeyMismatch("gateway.dev", 22, "SHA256:new", "The key gateway.dev:22 sent is not the one on record."),
     };
     const expand = async (user: ReturnType<typeof userEvent.setup>) => {
       const row = screen.getByTestId("forward-row-pf-1");
@@ -291,7 +292,7 @@ describe("PortForwardsView", () => {
 
     it("offers no such thing for any other error", async () => {
       const user = userEvent.setup();
-      usePortForwardsStore.setState({ sessions: [{ ...refused, error: "Connection refused" }] });
+      usePortForwardsStore.setState({ sessions: [{ ...refused, error: otherError("Connection refused") }] });
       render(<PortForwardsView {...defaultProps} />);
       const row = await expand(user);
       expect(row).toHaveTextContent("Connection refused");
@@ -377,7 +378,7 @@ describe("PortForwardsView", () => {
         sessionId: "s-lost",
         connectionName: "api-tunnel",
         connection: portForwardConn,
-        error: "Lost the connection to the SSH server gateway.dev:22",
+        error: otherError("Lost the connection to the SSH server gateway.dev:22"),
         lost: true,
       },
     ];
@@ -553,7 +554,7 @@ describe("PortForwardsView", () => {
 
     it("stops nothing if it has failed since", async () => {
       const { onCloseSession, becomes, confirm } = await openStop();
-      becomes([{ ...running, error: "refused" }]);
+      becomes([{ ...running, error: otherError("refused") }]);
       await confirm();
       expect(onCloseSession).not.toHaveBeenCalled();
     });

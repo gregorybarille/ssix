@@ -14,6 +14,7 @@ import {
 import { useAuthPromptStore } from "@/store/useAuthPromptStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { useViewStore } from "@/store/useViewStore";
+import { otherError } from "./backendErrors";
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@/lib/tauri", () => ({ invoke }));
@@ -113,9 +114,9 @@ describe("terminalRegistry", () => {
       ["that lost its connection", dropped],
       [
         "that stopped trying to reconnect",
-        { reconnect: { phase: "stopped", message: "gone" }, error: "gone" },
+        { reconnect: { phase: "stopped", message: "gone" }, error: otherError("gone") },
       ],
-      ["that failed", { error: "refused" }],
+      ["that failed", { error: otherError("refused") }],
       ["whose shell ended", { ended: true }],
     ])("refuses a pane %s, where the text would be lost", (_name, change) => {
       liveTerminal("s1");

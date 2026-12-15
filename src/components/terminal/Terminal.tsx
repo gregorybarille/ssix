@@ -1,3 +1,4 @@
+import { errorMessage } from "@/lib/errors";
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { Terminal as XTerm } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
@@ -250,7 +251,7 @@ export function Terminal({ sessionId, isVisible, settings, connection }: Termina
       invoke("ssh_write", { sessionId, data, binary }).catch((err) => {
         if (!writeFailed) {
           writeFailed = true;
-          const msg = typeof err === "string" ? err : String(err ?? "session lost");
+          const msg = err ? errorMessage(err) : "session lost";
           term.write(`\r\n\x1b[31mInput dropped — SSH session lost: ${msg}\x1b[0m\r\n`);
         }
       });
@@ -285,7 +286,7 @@ export function Terminal({ sessionId, isVisible, settings, connection }: Termina
       },
       onEvent: (event) => {
         if (event.kind === "error") {
-          term.write(`\r\n\x1b[31mSSH Error: ${event.message}\x1b[0m\r\n`);
+          term.write(`\r\n\x1b[31mSSH Error: ${event.error.message}\x1b[0m\r\n`);
         } else {
           ended = true;
           term.write("\r\n\x1b[33mConnection closed.\x1b[0m\r\n");

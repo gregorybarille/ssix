@@ -34,6 +34,7 @@
  */
 import { assertTauriRuntime } from "./runtime";
 import { settlePendingDeletesBefore } from "./pendingDeletes";
+import { fromRejection } from "./errors";
 
 type InvokeFn = <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
 
@@ -42,7 +43,8 @@ type InvokeFn = <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
 let _invoke: Promise<InvokeFn> | null = null;
 
 /**
- * Call a backend command. Outside the desktop runtime (the dev server in a
+ * Call a backend command. A failed one rejects with a `BackendError`
+ * (`src/lib/errors.ts`). Outside the desktop runtime (the dev server in a
  * plain browser) this rejects with `TAURI_UNAVAILABLE_MESSAGE` instead of
  * the bridge's "__TAURI_INTERNALS__ is undefined" TypeError.
  */
@@ -51,5 +53,10 @@ export async function invoke<T>(cmd: string, args?: Record<string, unknown>): Pr
   // A connection deleted with Undo still offered is deleted for good first.
   await settlePendingDeletesBefore(cmd);
   _invoke ??= import("@tauri-apps/api/core").then((tauri) => tauri.invoke as InvokeFn);
-  return (await _invoke)<T>(cmd, args);
+  try {
+    return await (await _invoke)<T>(cmd, args);
+  } catch (reason) {
+    // A command's error arrives as `{ code, message, host_key? }`.
+    throw fromRejection(reason);
+  }
 }

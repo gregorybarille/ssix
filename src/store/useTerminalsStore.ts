@@ -1,4 +1,4 @@
-import { errorMessage } from "@/lib/errors";
+import { errorMessage, toCommandError } from "@/lib/errors";
 import { create } from "zustand";
 import { invoke } from "@/lib/tauri";
 import { log as appLog } from "@/lib/log";
@@ -337,7 +337,7 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
           updateSessionEverywhere(replaceSessionId, {
             reconnect: undefined,
             retrying: false,
-            error: errorMessage(err),
+            error: toCommandError(err),
           });
           appLog.error("ssh", `Reconnect failed for ${conn.name}: ${errorMessage(err)}`);
         }
@@ -416,7 +416,7 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
           return;
         }
         updateSessionEverywhere(placeholderId, {
-          error: errorMessage(err),
+          error: toCommandError(err),
           retrying: false,
         });
         appLog.error("ssh", `Connect failed for ${conn.name}: ${errorMessage(err)}`);

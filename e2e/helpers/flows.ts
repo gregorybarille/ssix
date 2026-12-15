@@ -382,6 +382,29 @@ export async function waitForFailedTerminalError(needle: string, timeoutMs = 30_
   return lastError;
 }
 
+/**
+ * Wait for a pane refused because the server's host key changed: its error
+ * code, not its words, and `needle` in what it reports. Returns
+ * `host=… port=… fingerprint=…`, a line, then the message the pane shows.
+ */
+export async function waitForHostKeyRefusal(needle = "", timeoutMs = 30_000): Promise<string> {
+  let last = "";
+  await browser.waitUntil(
+    async () => {
+      const failed = await browser.$(sel.failedTerminal);
+      if (!(await failed.isExisting())) return false;
+      if ((await failed.getAttribute("data-error-code")) !== "host_key_mismatch") return false;
+      last = `${await failed.getAttribute("data-host-key")}\n${await failed.getAttribute("data-error")}`;
+      return last.includes(needle);
+    },
+    {
+      timeout: timeoutMs,
+      timeoutMsg: `No FailedTerminal refused for a changed host key with ${JSON.stringify(needle)} within ${timeoutMs}ms (last: ${JSON.stringify(last)})`,
+    },
+  );
+  return last;
+}
+
 export async function waitForTerminalContains(needle: string, timeoutMs = 30_000): Promise<void> {
   try {
     await browser.waitUntil(

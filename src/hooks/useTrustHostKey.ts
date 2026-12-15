@@ -1,5 +1,6 @@
 import { useState } from "react";
-import type { HostKeyMismatch } from "@/lib/hostKey";
+import type { HostKeyMismatch } from "@/types";
+import { errorMessage } from "@/lib/errors";
 import { invoke } from "@/lib/tauri";
 
 /**
@@ -23,7 +24,7 @@ export function useTrustHostKey(mismatch: HostKeyMismatch | null, onTrusted: () 
       });
       onTrusted();
     } catch (err) {
-      setTrustError(String(err));
+      setTrustError(errorMessage(err));
     } finally {
       setTrusting(false);
     }

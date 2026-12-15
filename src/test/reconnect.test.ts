@@ -13,7 +13,9 @@ const RECONNECTING = JSON.parse(
   '{"kind":"reconnecting","attempt":2,"max_attempts":5,"delay_ms":4000,"message":"gone"}',
 );
 const RECONNECTED = JSON.parse('{"kind":"reconnected"}');
-const STOPPED = JSON.parse('{"kind":"reconnect_stopped","message":"no"}');
+const STOPPED_WIRE = JSON.parse('{"kind":"reconnect_stopped","code":"other","message":"no"}');
+/** What the sink makes of `STOPPED_WIRE`. */
+const STOPPED = { kind: "reconnect_stopped", error: { code: "other", message: "no" } } as const;
 
 describe("paneUpdateForReconnectEvent", () => {
   it("shows the attempt and when it starts", () => {
@@ -34,7 +36,7 @@ describe("paneUpdateForReconnectEvent", () => {
     expect(paneUpdateForReconnectEvent(STOPPED, 1000)).toEqual({
       reconnect: { phase: "stopped", message: "no" },
       retrying: false,
-      error: "no",
+      error: { code: "other", message: "no" },
     });
   });
 
@@ -85,7 +87,7 @@ describe("reconnect events on the output channel", () => {
 
     deliverChannelMessage(sink, RECONNECTING);
     deliverChannelMessage(sink, RECONNECTED);
-    deliverChannelMessage(sink, STOPPED);
+    deliverChannelMessage(sink, STOPPED_WIRE);
 
     expect(listener.mock.calls.map(([event]) => event)).toEqual([RECONNECTING, RECONNECTED, STOPPED]);
     expect(terminal.onEvent).not.toHaveBeenCalled();
@@ -95,7 +97,7 @@ describe("reconnect events on the output channel", () => {
   it("wait for a listener when they arrive before ssh_connect returned", () => {
     const sink = new OutputSink();
     deliverChannelMessage(sink, RECONNECTING);
-    deliverChannelMessage(sink, STOPPED);
+    deliverChannelMessage(sink, STOPPED_WIRE);
 
     const listener = vi.fn();
     sink.onReconnectEvent(listener);
@@ -112,7 +114,7 @@ describe("reconnect events on the output channel", () => {
     sink.attach(terminal);
     sink.onReconnectEvent(listener);
 
-    deliverChannelMessage(sink, { kind: "error", message: "lost" });
+    deliverChannelMessage(sink, { kind: "error", code: "other", message: "lost" });
     deliverChannelMessage(sink, { kind: "closed" });
 
     expect(terminal.onEvent).toHaveBeenCalledTimes(2);

@@ -13,6 +13,7 @@ import userEvent from "@testing-library/user-event";
 import { CredentialForm } from "@/components/credentials/CredentialForm";
 import { invoke } from "@/lib/tauri";
 import type { Credential } from "@/types";
+import { rejection } from "./backendErrors";
 
 vi.mock("@/lib/tauri", () => ({
   invoke: vi.fn(),
@@ -152,13 +153,14 @@ describe("CredentialForm — fetch-on-edit secrets", () => {
     });
   });
 
-  it("shows a locked store's message without its marker", async () => {
-    vi.mocked(invoke).mockRejectedValueOnce("SECRETS_LOCKED: Saved passwords and keys are locked");
+  it("shows a locked store's message", async () => {
+    vi.mocked(invoke).mockRejectedValueOnce(
+      rejection("Saved passwords and keys are locked", "secrets_locked"),
+    );
     render(<CredentialForm open onOpenChange={vi.fn()} credential={passwordCred} onSubmit={vi.fn()} />);
     await waitFor(() => expect(secretsState()).toBe("error"));
     const alert = screen.getByTestId("credential-form-secrets-error");
     expect(alert).toHaveTextContent(/Saved passwords and keys are locked/);
-    expect(alert).not.toHaveTextContent(/SECRETS_LOCKED/);
   });
 
   it("prefers the inline key when a legacy row holds both a path and an inline key", async () => {

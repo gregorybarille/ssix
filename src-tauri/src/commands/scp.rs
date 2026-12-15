@@ -28,6 +28,7 @@ use crate::commands::sftp::{
 };
 use crate::commands::ssh::{find_connection, ConnectedSession};
 use crate::commands::ssh_keygen::shell_single_quote;
+use crate::error::CommandError;
 use crate::models::Connection;
 use dashmap::mapref::entry::Entry;
 use dashmap::DashMap;
@@ -120,9 +121,9 @@ impl Drop for RunningCopy {
 /// progress returns, and its command then answers with `stopped` set. Asking when
 /// none runs is not an error: it may have ended while the request was on its way.
 #[tauri::command]
-pub fn scp_stop(connection_id: String) -> Result<(), String> {
+pub fn scp_stop(connection_id: String) -> Result<(), CommandError> {
     if connection_id.trim().is_empty() {
-        return Err("A connection id is required to stop a transfer".to_string());
+        return Err("A connection id is required to stop a transfer".into());
     }
     if let Some(stop) = COPIES.get(&connection_id) {
         stop.store(true, Ordering::SeqCst);
@@ -253,7 +254,7 @@ fn remote_home(sftp: &Sftp) -> Result<String, String> {
 }
 
 #[tauri::command]
-pub async fn scp_upload(input: ScpUploadInput) -> Result<ScpResult, String> {
+pub async fn scp_upload(input: ScpUploadInput) -> Result<ScpResult, CommandError> {
     // Before any wait, so that a stop finds it from the moment it can be asked for.
     let copy = RunningCopy::begin(&input.connection_id)?;
     blocking(move || scp_upload_sync(input, copy)).await
@@ -343,7 +344,7 @@ fn upload_target(
 }
 
 #[tauri::command]
-pub async fn scp_download(input: ScpDownloadInput) -> Result<ScpResult, String> {
+pub async fn scp_download(input: ScpDownloadInput) -> Result<ScpResult, CommandError> {
     // Before any wait, so that a stop finds it from the moment it can be asked for.
     let copy = RunningCopy::begin(&input.connection_id)?;
     blocking(move || scp_download_sync(input, copy)).await

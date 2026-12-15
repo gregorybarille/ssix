@@ -5,6 +5,7 @@
 
 use crate::commands::blocking;
 use crate::commands::connections::{apply_update, ConnectionFields, UpdateConnectionInput};
+use crate::error::CommandError;
 use crate::models::{AppData, Connection, ConnectionKind};
 use crate::storage::with_data_mut;
 use serde::Deserialize;
@@ -46,7 +47,9 @@ pub struct UpdateConnectionsInput {
 }
 
 #[tauri::command]
-pub async fn update_connections(input: UpdateConnectionsInput) -> Result<Vec<Connection>, String> {
+pub async fn update_connections(
+    input: UpdateConnectionsInput,
+) -> Result<Vec<Connection>, CommandError> {
     blocking(move || {
         let (updated, orphaned) = with_data_mut(|data| apply_patch(data, &input))?;
         for id in &orphaned {

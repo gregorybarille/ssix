@@ -65,15 +65,12 @@ pub struct SessionContext {
 #[derive(serde::Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum OutputEvent {
-    Error {
-        message: String,
-    },
+    /// The session failed. Flattened: `{"kind":"error","code":…,"message":…}`.
+    Error(crate::error::CommandError),
     /// The session is over. `exit_status` is what its shell exited with, when it
     /// exited by itself and the server said so: `None` for a shell that a signal
     /// killed, a session the user closed, or a server that hung up first.
-    Closed {
-        exit_status: Option<i32>,
-    },
+    Closed { exit_status: Option<i32> },
     /// The connection is lost: attempt `attempt` of `max_attempts` starts in
     /// `delay_ms`. `message` says what went wrong last.
     Reconnecting {
@@ -86,9 +83,7 @@ pub enum OutputEvent {
     Reconnected,
     /// The connection is lost and nothing more happens until the user asks
     /// (`ssh_reconnect`) or closes the pane.
-    ReconnectStopped {
-        message: String,
-    },
+    ReconnectStopped(crate::error::CommandError),
     /// The session's output goes to another window from here on.
     Moved,
 }
@@ -112,7 +107,7 @@ impl SessionContext {
     }
 
     pub(crate) fn emit_error(&self, message: String) {
-        self.send_event(OutputEvent::Error { message });
+        self.send_event(OutputEvent::Error(message.into()));
     }
 
     /// Put the session in the registry before its worker starts, so a

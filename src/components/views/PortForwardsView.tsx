@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
 import { Connection, Credential, ForwardConnection } from "@/types";
 import { DEFAULT_BIND_ADDRESS } from "@/lib/bindAddress";
-import { parseHostKeyMismatch } from "@/lib/hostKey";
 import { formatSize } from "@/lib/sftp";
 import { forwardEndpoint, hopTerms, isForwardConnection } from "@/lib/sshTerms";
 import { OpenForwardBadge } from "@/components/connections/OpenForwardBadge";
@@ -12,7 +11,7 @@ import { useItemMenu } from "@/components/common/ItemMenu";
 import { ConnectionFormPanel, type ConnectionFormHandlers } from "@/components/connections/ConnectionFormPanel";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
-import { HostKeyChanged } from "@/components/terminal/HostKeyChanged";
+import { ConnectError } from "@/components/terminal/HostKeyChanged";
 import {
   Cable,
   ChevronDown,
@@ -216,7 +215,6 @@ export function PortForwardsView({
               const session = getLatestSession(conn);
               const status = getStatus(session);
               const isExpanded = expanded.has(conn.id);
-              const mismatch = parseHostKeyMismatch(session?.error);
               const statusLabel =
                 status === "connected"
                   ? "Connected"
@@ -393,15 +391,11 @@ export function PortForwardsView({
                           <>
                             <dt className="text-muted-foreground">Error</dt>
                             <dd className="text-destructive">
-                              {mismatch ? (
-                                <HostKeyChanged
-                                  mismatch={mismatch}
-                                  testId={`forward-trust-host-key-${conn.id}`}
-                                  onTrusted={() => onConnect(conn)}
-                                />
-                              ) : (
-                                session.error
-                              )}
+                              <ConnectError
+                                error={session.error}
+                                testId={`forward-trust-host-key-${conn.id}`}
+                                onTrusted={() => onConnect(conn)}
+                              />
                             </dd>
                           </>
                         )}

@@ -11,6 +11,8 @@ import { registerTerminal, unregisterTerminal } from "@/services/terminalRegistr
 import { useAuthPromptStore } from "@/store/useAuthPromptStore";
 import type { Connection } from "@/types";
 import { terminalTabsCallbacks } from "./terminalTabsCallbacks";
+import { hostKeyMismatch, otherError } from "./backendErrors";
+import type { CommandError } from "@/types";
 
 vi.mock("@/lib/tauri", () => ({ invoke: vi.fn() }));
 const invokeMock = vi.mocked(invoke);
@@ -50,7 +52,7 @@ beforeEach(() => {
   useAuthPromptStore.setState({ prompts: {} });
 });
 
-function renderStatus(reconnect: ReconnectState, error?: string) {
+function renderStatus(reconnect: ReconnectState, error?: CommandError) {
   const props = { onRetry: vi.fn(), onEdit: vi.fn(), onClose: vi.fn(), onCancelReconnect: vi.fn() };
   render(
     <FailedTerminal
@@ -106,7 +108,7 @@ describe("the status of a shell that lost its connection", () => {
   });
 
   it("once stopped: shows the reason and offers Retry, Edit and Close", async () => {
-    const { onRetry, onClose } = renderStatus(STOPPED, STOPPED.message);
+    const { onRetry, onClose } = renderStatus(STOPPED, otherError(STOPPED.message));
     const alert = screen.getByRole("alert");
     expect(alert).toHaveTextContent("Connection to web lost");
     expect(alert).toHaveTextContent("Password auth failed: nope");
@@ -120,9 +122,8 @@ describe("the status of a shell that lost its connection", () => {
   });
 
   it("once stopped on a changed host key: offers to trust it", async () => {
-    const error =
-      "HOST_KEY_MISMATCH host=web.example port=22 fingerprint=SHA256:abc\nThe key changed.";
-    const { onRetry } = renderStatus({ phase: "stopped", message: error }, error);
+    const error = hostKeyMismatch("web.example", 22, "SHA256:abc", "The key changed.");
+    const { onRetry } = renderStatus({ phase: "stopped", message: error.message }, error);
     expect(screen.getByRole("alert")).toHaveTextContent("Host key for web.example:22 has changed");
 
     await userEvent.click(screen.getByTestId("trust-host-key-button"));
@@ -147,7 +148,7 @@ describe("the status of a shell that lost its connection", () => {
         connectionName="web"
         connection={conn}
         isVisible
-        error="refused"
+        error={otherError("refused")}
         onRetry={vi.fn()}
         onEdit={vi.fn()}
         onClose={vi.fn()}
@@ -275,7 +276,7 @@ describe("a pane's terminal", () => {
     expect(screen.getByTestId("terminal")).toBeInTheDocument();
     expect(screen.getByTestId("failed-terminal")).toBeInTheDocument();
 
-    rerender(tabs({ error: STOPPED.message, reconnect: STOPPED }));
+    rerender(tabs({ error: otherError(STOPPED.message), reconnect: STOPPED }));
     expect(screen.getByTestId("terminal")).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("Password auth failed");
 
@@ -290,7 +291,7 @@ describe("a pane's terminal", () => {
     expect(screen.queryByTestId("terminal")).not.toBeInTheDocument();
     expect(screen.getByTestId("failed-terminal")).toBeInTheDocument();
 
-    rerender(tabs({ error: "refused" }));
+    rerender(tabs({ error: otherError("refused") }));
     expect(screen.queryByTestId("terminal")).not.toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("Could not connect to web");
   });

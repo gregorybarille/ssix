@@ -17,6 +17,7 @@ import {
 import { useAuthPromptStore } from "@/store/useAuthPromptStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import type { Connection } from "@/types";
+import { otherError } from "./backendErrors";
 
 vi.mock("@/lib/tauri", () => ({ invoke: vi.fn(async () => undefined) }));
 
@@ -47,7 +48,7 @@ const reconnecting = (sessionId: string): TerminalSession => ({
 const NOT_LIVE: [string, TerminalSession][] = [
   ["is reconnecting", reconnecting("other")],
   ["stopped reconnecting", { ...live("other"), reconnect: { phase: "stopped", message: "gone" } }],
-  ["failed to connect", { ...live("other"), error: "TCP connect failed" }],
+  ["failed to connect", { ...live("other"), error: otherError("TCP connect failed") }],
   ["is still connecting", { ...live("other"), retrying: true }],
   ["whose shell ended", { ...live("other"), ended: true }],
 ];

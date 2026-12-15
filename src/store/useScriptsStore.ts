@@ -3,7 +3,7 @@ import type { CommandInput, Connection, Script, ScriptInput, ScriptResult } from
 import { useViewStore } from "./useViewStore";
 import { invoke } from "@/lib/tauri";
 import { runAsync, runAsyncRethrow } from "@/lib/asyncAction";
-import { errorMessage } from "@/lib/errors";
+import { toCommandError } from "@/lib/errors";
 import { scriptStatus, type ScriptRunStep } from "@/lib/scripts";
 
 /**
@@ -151,14 +151,14 @@ export const useScriptsStore = create<ScriptsState>((set, get) => ({
               : invoke<ScriptResult>("run_script", { scriptId, connectionId, run }));
             update(connectionId, { status: scriptStatus(result), result });
           } catch (err) {
-            update(connectionId, { status: "error", error: errorMessage(err) });
+            update(connectionId, { status: "error", error: toCommandError(err) });
           }
         }
       };
       await Promise.all(Array.from({ length: SCRIPT_HOSTS_AT_ONCE }, worker));
     } catch (err) {
       // Numbering the run failed, so no host started.
-      const error = errorMessage(err);
+      const error = toCommandError(err);
       for (const { connectionId } of steps) update(connectionId, { status: "error", error });
     } finally {
       set({ running: false, cancelling: false });
