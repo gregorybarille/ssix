@@ -113,6 +113,20 @@ describe("Editing and deleting several connections", () => {
     await click(sel.undoDelete);
     await (await browser.$(sel.connectionRowByName("conn-31-c"))).waitForExist({ timeout: 10_000 });
     await toast.waitForExist({ reverse: true, timeout: 10_000 });
+
+    // Ctrl+Z does the same, outside a text field.
+    await ctrlClick("conn-31-c");
+    await click(sel.selectionDelete);
+    await clickDialogFooterButton(sel.confirmTagActionConfirm);
+    await (await browser.$(sel.connectionRowByName("conn-31-c"))).waitForExist({ reverse: true, timeout: 10_000 });
+    await toast.waitForExist({ timeout: 10_000 });
+    // Beside Undo, × deletes at once, and says so.
+    expect(await (await browser.$(sel.undoDeleteDismiss)).getAttribute("aria-label")).toBe(
+      "Delete now, without Undo",
+    );
+    await browser.execute(() => (document.activeElement as HTMLElement | null)?.blur());
+    await browser.keys(["Control", "z"]);
+    await (await browser.$(sel.connectionRowByName("conn-31-c"))).waitForExist({ timeout: 10_000 });
   });
 
   it("disconnects the connections picked, closing their terminals", async () => {

@@ -27,6 +27,9 @@ import {
   type ScriptRunStep,
 } from "@/lib/scripts";
 import { cn } from "@/lib/utils";
+import { groupConnectionsByTag } from "@/lib/tags";
+import { connectionsInFolder, knownFolderPaths } from "@/lib/folders";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu";
 
 const ROW = "group flex items-center gap-1 rounded-md pr-1";
 const ROW_BUTTON =
@@ -349,6 +352,47 @@ interface ScriptRunAreaProps {
   onCancel: () => void;
 }
 
+/**
+ * A button that ticks a group of hosts at once (a tag's or a folder's), as a
+ * group's menu acts on it elsewhere. Each item says how many hosts it ticks.
+ */
+function TickGroupMenu({
+  label,
+  testId,
+  disabled,
+  groups,
+  onTick,
+}: {
+  label: string;
+  testId: string;
+  disabled: boolean;
+  groups: { key: string; label: string; ids: string[] }[];
+  onTick: (ids: readonly string[]) => void;
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        {/* One width for both, as a row of buttons has. */}
+        <Button size="xs" variant="outline" className="min-w-24" disabled={disabled} data-testid={testId}>
+          {label}
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start">
+        {groups.map((group) => (
+          <DropdownMenuItem key={group.key} onSelect={() => onTick(group.ids)} data-testid={`${testId}-item`}>
+            {group.label}
+            <span className="ml-auto pl-3 text-xs text-muted-foreground">
+              <span className="sr-only">, </span>
+              {group.ids.length}
+              <span className="sr-only">{group.ids.length === 1 ? " host" : " hosts"}</span>
+            </span>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 function ScriptRunArea({
   children,
   hosts,
@@ -375,6 +419,14 @@ function ScriptRunArea({
       return next;
     });
   const plan = planScriptRun(hosts, picked);
+  // Groups to tick at once, as a tag's or a folder's menu acts on them elsewhere.
+  const tagGroups = useMemo(() => groupConnectionsByTag(hosts, false), [hosts]);
+  const folderGroups = useMemo(
+    () =>
+      knownFolderPaths(hosts).map((path) => ({ path, ids: connectionsInFolder(hosts, path).map((h) => h.id) })),
+    [hosts],
+  );
+  const tick = (ids: readonly string[]) => setPicked((prev) => new Set([...prev, ...ids]));
 
   return (
     <div className="flex-1 min-w-0 overflow-y-auto p-6 space-y-5" data-testid="script-run-area">
@@ -399,6 +451,28 @@ function ScriptRunArea({
               />
               All hosts
             </label>
+            {(tagGroups.length > 0 || folderGroups.length > 0) && (
+              <div className="flex flex-wrap gap-2 pl-6">
+                {tagGroups.length > 0 && (
+                  <TickGroupMenu
+                    label="Tick tag…"
+                    testId="script-hosts-tag"
+                    disabled={running}
+                    groups={tagGroups.map((g) => ({ key: g.key, label: g.label, ids: g.connections.map((c) => c.id) }))}
+                    onTick={tick}
+                  />
+                )}
+                {folderGroups.length > 0 && (
+                  <TickGroupMenu
+                    label="Tick folder…"
+                    testId="script-hosts-folder"
+                    disabled={running}
+                    groups={folderGroups.map(({ path, ids }) => ({ key: path, label: path, ids }))}
+                    onTick={tick}
+                  />
+                )}
+              </div>
+            )}
             <div className="grid gap-1.5 pl-6 sm:grid-cols-2">
               {hosts.map((host) => (
                 <label

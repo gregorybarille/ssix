@@ -32,6 +32,7 @@ export const sel = {
   sidebarGroup: (group: "top" | "bottom") => `[data-testid="sidebar-${group}"]`,
   sidebarDragChip: '[data-testid="sidebar-drag-chip"]',
   settingsSidebarShow: (view: string) => `[data-testid="sidebar-show-${view.replace("_", "-")}"]`,
+  settingsSidebarLabels: '[data-testid="sidebar-labels"]',
   sidebarMenuItem: (name: string) => `//*[@role="menuitem"][normalize-space()="${name}"]`,
   contextMenu: '[role="menu"]',
   screenshotToast: '[data-testid="screenshot-toast"]',
@@ -200,6 +201,7 @@ export const sel = {
   forwardDeleteButton: '[data-testid^="forward-delete-"]',
   forwardExpand: '[data-testid^="forward-expand-"]',
   addForwardButton: '[data-testid="add-forward-button"]',
+  emptyAddForward: '[data-testid="empty-add-forward"]',
   forwardRowByName: (name: string) =>
     `[data-testid^="forward-row-"][data-name="${name}"]`,
   forwardStartButton: (id: string) => `[data-testid="connect-button-${id}"]`,
@@ -330,6 +332,13 @@ export const sel = {
   // Scoped under a script row.
   scriptRowSelect: '[data-testid="script-row-select"]',
   scriptHostByName: (name: string) => `[data-testid="script-host"][data-name="${name}"]`,
+  scriptHostsAll: '[data-testid="script-hosts-all"]',
+  scriptHostsTag: '[data-testid="script-hosts-tag"]',
+  scriptHostsFolder: '[data-testid="script-hosts-folder"]',
+  scriptHostsTagItem: (tag: string) =>
+    `//*[@data-testid="script-hosts-tag-item"][starts-with(normalize-space(), "${tag}")]`,
+  scriptHostsFolderItem: (path: string) =>
+    `//*[@data-testid="script-hosts-folder-item"][starts-with(normalize-space(), "${path}")]`,
   // The selected script's platform badge.
   scriptPlatform: '[data-testid="script-platform"]',
   scriptRun: '[data-testid="script-run"]',
@@ -404,6 +413,7 @@ export const sel = {
   confirmTagActionConfirm: '[data-testid="confirm-tag-action-confirm"]',
   undoDeleteToast: '[data-testid="undo-delete-toast"]',
   undoDelete: '[data-testid="undo-delete"]',
+  undoDeleteDismiss: '[data-testid="undo-delete-dismiss"]',
   confirmTagActionCancel: '[data-testid="confirm-tag-action-cancel"]',
 
   // Load-error banners (shown instead of an empty list when a load fails)
@@ -709,6 +719,7 @@ export const sel = {
   broadcastIndicator: '[data-testid="broadcast-indicator"]',
   broadcastSkipped: '[data-testid="broadcast-skipped"]',
   terminalTabBroadcast: '[data-testid="terminal-tab-broadcast"]',
+  terminalTabDuplicate: '[data-testid="terminal-tab-duplicate"]',
   terminalTabBroadcastAll: '[data-testid="terminal-tab-broadcast-all"]',
   terminalTabBroadcastTag: '[data-testid="terminal-tab-broadcast-tag"]',
   terminalTabBroadcastStop: '[data-testid="terminal-tab-broadcast-stop"]',

@@ -199,7 +199,7 @@ joins at one press.
   screen is in a group, opens the same picker: **Open N and add to the group**,
   from one tick, opens each in a tab that joins that group.
 - A tab's right-click menu has **Broadcast in this tab** (or **Stop broadcasting
-  in this tab**), **Broadcast in all tabs**, **Broadcast in tabs tagged** each tag
+  in this tab**), **Broadcast in all tabs**, **Broadcast to tag** each tag
   of that tab's connections, and **Stop broadcast in every tab**, which ends
   every group. **Broadcast in this tab** does what the button would, and names
   the group when there are several; it is greyed out where the button would open

@@ -120,11 +120,14 @@ describe("Scripts", () => {
         host: TARGETS[key].host,
         port: TARGETS[key].sshPort,
         credentialName: `cred-12-${key}`,
+        tags: ["scripts-12"],
       });
     }
 
     // The editor opens in the side panel, beside the list.
     await navigateTo("scripts");
+    // No earlier spec saves a script: the empty list offers + Script.
+    await (await browser.$(sel.emptyAddScript)).waitForExist({ timeout: 10_000 });
     await click(sel.addScriptButton);
     await (await browser.$(`${sel.appPanelSlot} ${sel.scriptForm}`)).waitForExist({ timeout: 10_000 });
     await click(sel.scriptFormCancel);
@@ -140,6 +143,25 @@ describe("Scripts", () => {
     expect(await b.getAttribute("data-exit-code")).toBe("4");
     expect(await textContentOf(await b.$(sel.scriptResultStdout))).toContain(TARGETS.b.user);
     expect(await textContentOf(b)).toContain("exit 4");
+  });
+
+  it("ticks the hosts of a tag at once", async () => {
+    await navigateTo("scripts");
+    await click(sel.commandRowSelect);
+    const checked = async (name: string) =>
+      (await (await browser.$(`${sel.scriptHostByName(name)} [role="checkbox"]`)).getAttribute("data-state")) ===
+      "checked";
+    // From nothing ticked: All hosts twice.
+    await click(sel.scriptHostsAll);
+    if (await checked("conn-12-a")) await click(sel.scriptHostsAll);
+    await click(sel.scriptHostsTag);
+    await click(sel.scriptHostsTagItem("scripts-12"));
+    await browser.waitUntil(async () => (await checked("conn-12-a")) && (await checked("conn-12-b")), {
+      timeout: 5_000,
+      timeoutMsg: "Tick tag did not tick the tag's two hosts",
+    });
+    await click(sel.scriptHostsAll);
+    if (await checked("conn-12-a")) await click(sel.scriptHostsAll);
   });
 
   it("cancels a running script and stops it on the server", async () => {

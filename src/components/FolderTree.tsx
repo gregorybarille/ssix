@@ -248,6 +248,11 @@ export const FolderTree = React.memo(function FolderTree({
   };
 
   const toggleFolder = (path: string) => {
+    // Closing it hides its rows: picked, they would be acted on unseen.
+    const open = searching ? !foldedPaths?.has(path) : !collapsed.has(path);
+    if (open) {
+      useConnectionSelectionStore.getState().removeMany(connectionsInFolder(connections, path).map((c) => c.id));
+    }
     const flip = (paths: Set<string>) => {
       const next = new Set(paths);
       if (!next.delete(path)) next.add(path);

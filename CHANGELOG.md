@@ -11,10 +11,17 @@ every commit since the release before it.
 - **Open in split, Open in new window** in a connection's row menu, for the
   one time the default open mode is not wanted.
 - **Delete key on a connection row** asks to delete it, or the rows picked.
+- **Names under the sidebar icons**, as an option in Settings › Appearance ›
+  Sidebar.
+- **Tick tag… and Tick folder…** in Scripts add a tag's or a folder's hosts to
+  those a script or command runs on.
+- **Duplicate tab** in a terminal tab's menu opens its hosts again in a new
+  tab (leaving out a host deleted since). **Mod+Shift+B** opens a new
+  broadcast group.
 - **Undo a delete.** Deleted connections leave the lists at once (their port
-  forwards stop) and a toast offers **Undo** for 8 seconds before they are
-  deleted for good; closing SSIX, or saving a connection meanwhile, deletes
-  them first.
+  forwards stop, and start again on Undo) and a toast offers **Undo**, or
+  Mod+Z, for 8 seconds before they are deleted for good; its × deletes at once.
+  Closing SSIX, or saving a connection meanwhile, deletes them first.
 - **+ Forward** in the Port forwards view opens the connection form on a new
   local forward.
 - **Select mode, and picking in every layout.** **Select** in the Connections
@@ -87,6 +94,18 @@ every commit since the release before it.
   near its name; a row's spoken name includes its kind; the open-terminal and
   Git Sync dots are darker, for contrast; a row's Disconnect… confirms with
   "Disconnect".
+- **Small things.** The Files header's two buttons take the width of the other
+  headers' buttons; empty Credentials and Snippets offer their + button only
+  once their list has loaded; after the first item is made from an empty list,
+  the keyboard goes to its row.
+- **Picks follow what is on screen.** Closing a folder lets go of the rows it
+  hides, and letting go of a tag keeps the hosts another picked tag shares
+  (one inside it, or just like it, keeps nothing).
+- **Shorter broadcast items.** "Broadcast in tabs tagged web" is now
+  "Broadcast to tag web".
+- **Port forwards keeps its own form.** Edit…, Clone… and + Forward open the
+  connection form beside the Port forwards list instead of switching to
+  Connections, and the empty list offers + Forward.
 - **One menu per row everywhere.** Credentials, port forwards, scripts and
   snippets have the row menu connections have: right-click, Shift+F10 or the
   row's **⋯**. It replaces the Edit and Delete icons (and a key credential's
@@ -95,8 +114,10 @@ every commit since the release before it.
 - **A steadier sidebar.** Terminals keeps its place at the top, greyed out
   while no terminal is open, so opening the first one no longer pushes every
   button down. Settings moved from the title bar to the foot of the sidebar,
-  with the update dot. Snippets is now in the top group, next to Scripts; an
-  order you saved yourself is kept.
+  with the update dot. Snippets is now in the top group, next to Scripts, in a
+  saved order too where Snippets was still first in the bottom group and
+  Scripts last in the top one (the data file's schema is 5: older builds open
+  it read-only); any other order you saved is kept.
 - **One list of actions on several connections.** A tag's menu, a folder's
   menu and the bar of selected connections offer the same actions, in the same
   order; the bar gains **More…** with broadcast, transfer, command, script and
