@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 import { Credential, CredentialType, LayoutMode } from "@/types";
 import { useItemMenu } from "./ItemMenu";
 import { Button } from "./ui/button";
@@ -125,7 +125,18 @@ export function CredentialList({
     />
   );
 
-  if (layout === "tile") {
+  const isTile = layout === "tile";
+  const rows = credentials.map((cred, index) => (
+    <CredentialRow
+      key={cred.id}
+      cred={cred}
+      tile={isTile}
+      props={{ ...roving.getItemProps(index), ...rowMenu.rowProps(cred) }}
+      actions={renderActions(cred)}
+    />
+  ));
+
+  if (isTile) {
     return (
       <>
         <div
@@ -136,38 +147,7 @@ export function CredentialList({
           onKeyDown={roving.onKeyDown}
           style={{ gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))" }}
         >
-          {credentials.map((cred, index) => {
-            const itemProps = roving.getItemProps(index);
-            return (
-              <div
-                key={cred.id}
-                {...itemProps}
-                {...rowMenu.rowProps(cred)}
-                role="listitem"
-                data-testid={`credential-row-${cred.id}`}
-                data-name={cred.name}
-                aria-label={`${cred.name}, ${KIND_DISPLAY[cred.type].noun} credential`}
-                className={cn(
-                  "group rounded-lg border p-3 hover:bg-accent transition-colors flex flex-col gap-2 cursor-pointer",
-                  "focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-                )}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <KindIcon type={cred.type} />
-                    <span className="font-medium text-sm truncate">{cred.name}</span>
-                  </div>
-                  <Badge variant="secondary" className="text-xs shrink-0">
-                    {KIND_DISPLAY[cred.type].badge}
-                  </Badge>
-                </div>
-                <p className="text-xs text-muted-foreground truncate">
-                  {cred.username}
-                </p>
-                <div className="flex justify-end">{renderActions(cred)}</div>
-              </div>
-            );
-          })}
+          {rows}
         </div>
         {installDialog}
         {rowMenu.menu}
@@ -183,49 +163,81 @@ export function CredentialList({
       aria-label="Credentials"
       onKeyDown={roving.onKeyDown}
     >
-      {credentials.map((cred, index) => {
-        const itemProps = roving.getItemProps(index);
-        return (
-          <div
-            key={cred.id}
-            {...itemProps}
-            {...rowMenu.rowProps(cred)}
-            role="listitem"
-            data-testid={`credential-row-${cred.id}`}
-            data-name={cred.name}
-            aria-label={`${cred.name}, ${KIND_DISPLAY[cred.type].noun} credential`}
-            className={cn(
-              "group flex items-center gap-3 rounded-lg p-3 hover:bg-accent transition-colors cursor-pointer",
-              "focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-            )}
-          >
-            <div className="flex-shrink-0">
-              <KindIcon type={cred.type} />
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="font-medium text-sm truncate">{cred.name}</span>
-                <Badge variant="secondary" className="text-xs shrink-0">
-                  {KIND_DISPLAY[cred.type].badge}
-                </Badge>
-              </div>
-              <p className="text-xs text-muted-foreground truncate">
-                {cred.username}
-                {/* Listed credentials are redacted, so an ssh_key row
-                    without a path is one whose key is stored inline. */}
-                {cred.type === "ssh_key" && (
-                  <span className="ml-2 text-muted-foreground-soft">
-                    · {cred.private_key_path ? cred.private_key_path : "inline"}
-                  </span>
-                )}
-              </p>
-            </div>
-            {renderActions(cred)}
-          </div>
-        );
-      })}
+      {rows}
       {installDialog}
       {rowMenu.menu}
+    </div>
+  );
+}
+
+/** One credential, as a row of the list or a tile of the grid. */
+function CredentialRow({
+  cred,
+  tile,
+  props,
+  actions,
+}: {
+  cred: Credential;
+  tile: boolean;
+  /** Its roving-focus and menu props, from the list. */
+  props: ComponentProps<"div">;
+  /** Its ⋯ button. */
+  actions: ReactNode;
+}) {
+  const badge = (
+    <Badge variant="secondary" className="text-xs shrink-0">
+      {KIND_DISPLAY[cred.type].badge}
+    </Badge>
+  );
+  return (
+    <div
+      {...props}
+      role="listitem"
+      data-testid={`credential-row-${cred.id}`}
+      data-name={cred.name}
+      aria-label={`${cred.name}, ${KIND_DISPLAY[cred.type].noun} credential`}
+      className={cn(
+        "group rounded-lg p-3 hover:bg-accent transition-colors cursor-pointer",
+        tile ? "border flex flex-col gap-2" : "flex items-center gap-3",
+        "focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+      )}
+    >
+      {tile ? (
+        <>
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <KindIcon type={cred.type} />
+              <span className="font-medium text-sm truncate">{cred.name}</span>
+            </div>
+            {badge}
+          </div>
+          <p className="text-xs text-muted-foreground truncate">{cred.username}</p>
+          <div className="flex justify-end">{actions}</div>
+        </>
+      ) : (
+        <>
+          <div className="flex-shrink-0">
+            <KindIcon type={cred.type} />
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="font-medium text-sm truncate">{cred.name}</span>
+              {badge}
+            </div>
+            <p className="text-xs text-muted-foreground truncate">
+              {cred.username}
+              {/* Listed credentials are redacted, so an ssh_key row
+                  without a path is one whose key is stored inline. */}
+              {cred.type === "ssh_key" && (
+                <span className="ml-2 text-muted-foreground-soft">
+                  · {cred.private_key_path ? cred.private_key_path : "inline"}
+                </span>
+              )}
+            </p>
+          </div>
+          {actions}
+        </>
+      )}
     </div>
   );
 }
