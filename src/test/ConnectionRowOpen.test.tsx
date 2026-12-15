@@ -165,3 +165,29 @@ describe("Delete on a row", () => {
     useConnectionSelectionStore.getState().clear();
   });
 });
+
+describe("a connection's color", () => {
+  it("is a bar inside the row that takes no width, not a border", () => {
+    render(
+      <ConnectionList
+        connections={[{ ...web, color: "red" }, db]}
+        credentials={[]}
+        onEdit={vi.fn()}
+        onClone={vi.fn()}
+        onDelete={vi.fn()}
+        onConnect={vi.fn()}
+      />,
+    );
+    const colored = screen.getByTestId("connection-row-c1");
+    expect(colored).toHaveAttribute("data-color", "red");
+    expect(colored.style.borderLeft).toBe("");
+    expect(colored.querySelector("[data-color-stripe]")).toHaveClass("absolute");
+    expect(screen.getByTestId("connection-row-c2").querySelector("[data-color-stripe]")).toBeNull();
+  });
+
+  it("leaves Connect neutral, as the row's other buttons are", () => {
+    list();
+    const connect = within(screen.getByTestId("connection-row-c1")).getByRole("button", { name: /^Connect/ });
+    expect(connect.className).not.toMatch(/green/);
+  });
+});

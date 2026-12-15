@@ -3,9 +3,9 @@ import type { AppSettings, Connection } from "@/types";
 
 /**
  * xterm colour schemes. A connection can pick one (`color_scheme`); without
- * one, a terminal follows the app theme: Tokyo Night when dark, Tokyo Night
- * Day when light, so the two share hue families and a pane never clashes with
- * the surrounding chrome after a theme switch.
+ * one, a terminal follows the app theme: Tokyo Night's colours when dark, Tokyo
+ * Night Day's when light, on the app's own background (`APP_BACKGROUND`), so a
+ * pane never clashes with the surrounding chrome after a theme switch.
  */
 const TOKYO_NIGHT: ITheme = {
   background: "#1a1b26",
@@ -205,6 +205,15 @@ export const TERMINAL_PALETTES: readonly TerminalPalette[] = [
   { id: "one-dark", label: "One Dark", theme: ONE_DARK },
 ];
 
+/**
+ * With no scheme of its own, a terminal takes the app's background (`--background`
+ * in `src/styles/globals.css`, as hex) under Tokyo Night's colours, so a pane
+ * and its header are one surface rather than two shades of dark.
+ */
+export const APP_BACKGROUND = { dark: "#1e2329", light: "#ffffff" } as const;
+const FOLLOW_APP_DARK: ITheme = { ...TOKYO_NIGHT, background: APP_BACKGROUND.dark };
+const FOLLOW_APP_LIGHT: ITheme = { ...TOKYO_NIGHT_DAY, background: APP_BACKGROUND.light };
+
 export function isKnownColorScheme(id: string): boolean {
   return TERMINAL_PALETTES.some((palette) => palette.id === id);
 }
@@ -217,7 +226,7 @@ export function isKnownColorScheme(id: string): boolean {
 export function terminalTheme(appTheme: string | undefined, colorScheme?: string | null): ITheme {
   const palette = TERMINAL_PALETTES.find((candidate) => candidate.id === colorScheme);
   if (palette) return palette.theme;
-  return appTheme === "light" ? TOKYO_NIGHT_DAY : TOKYO_NIGHT;
+  return appTheme === "light" ? FOLLOW_APP_LIGHT : FOLLOW_APP_DARK;
 }
 
 const DEFAULT_FONT_FAMILY = "'JetBrains Mono', 'Fira Code', monospace";

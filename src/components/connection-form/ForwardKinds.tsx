@@ -72,7 +72,7 @@ function BindAddressField({
       {open && (
         <p
           role="status"
-          className="text-xs text-yellow-600 dark:text-yellow-400"
+          className="text-xs text-warning"
           data-testid="connection-form-bind-warning"
         >
           {warning}

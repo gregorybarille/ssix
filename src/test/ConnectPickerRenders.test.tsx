@@ -9,9 +9,9 @@ vi.mock("@/lib/colors", async (actual) => {
   const real = await actual<typeof import("@/lib/colors")>();
   return {
     ...real,
-    getColorHex: (color?: string) => {
+    colorCss: (color?: string) => {
       colors.calls += 1;
-      return real.getColorHex(color);
+      return real.colorCss(color);
     },
   };
 });

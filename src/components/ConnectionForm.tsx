@@ -1829,7 +1829,7 @@ export function ConnectionForm({
             // green-600 on its tint is under 4.5:1 in both themes.
             testState.error
               ? "bg-destructive/10 text-destructive"
-              : "bg-green-500/10 text-green-700 dark:text-green-400",
+              : "bg-success/10 text-success",
           )}
           data-testid="connection-form-test-result"
           data-outcome={testState.error ? "error" : "ok"}

@@ -50,8 +50,8 @@ const CREDENTIAL_A = "cred-20-a";
 const CREDENTIAL_B = "cred-20-b";
 const RECONNECTED = "[SSIX] Reconnected.";
 const CLOSED = "Connection closed.";
-/** What a terminal shows with no scheme of its own: Tokyo Night, or Day on a light app theme. */
-const APP_BACKGROUNDS = ["#1a1b26", "#e1e2e7"];
+/** What a terminal shows with no scheme of its own: the app's background, dark or light. */
+const APP_BACKGROUNDS = ["#1e2329", "#ffffff"];
 /** Long enough for a key that was going to reach somewhere to have done so. */
 const SETTLE_MS = 500;
 

@@ -176,7 +176,7 @@ export function ExportConnectionsDialog({
           })}
         </ul>
         {error && <ErrorBanner message={error} testId="export-error" />}
-        <p role="status" aria-live="polite" className="text-sm text-green-600" data-testid="export-result">
+        <p role="status" aria-live="polite" className="text-sm text-success" data-testid="export-result">
           {message}
         </p>
         <DialogFooter className="shrink-0">
@@ -404,7 +404,7 @@ export function ImportConnectionsDialog({
           {error && <ErrorBanner message={error} testId="import-connections-error" />}
           {result && (
             <div role="status" aria-live="polite" className="space-y-1 text-sm" data-testid="import-connections-result">
-              <p className="text-green-600">{resultMessage(result)}</p>
+              <p className="text-success">{resultMessage(result)}</p>
               {result.skipped.map((skip, i) => (
                 <p key={i} className="text-xs text-muted-foreground">
                   {skip.name}: {skip.reason}

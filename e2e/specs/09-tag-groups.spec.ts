@@ -309,6 +309,9 @@ describe("Tag-group view + bulk actions", () => {
     await ensureConnectionRowsLayout();
     const row = await browser.$(sel.connectionRowByName("conn-09-a"));
     expect(await row.getAttribute("data-color")).toBe("grape");
+    // Drawn as a bar inside the row, not as a border that would push its content.
+    expect(await (await row.$(sel.colorStripe)).isExisting()).toBe(true);
+    expect(await row.getCSSProperty("border-left-width").then((p) => p.value)).toBe("0px");
     // The untagged connection keeps none.
     expect(await (await browser.$(sel.connectionRowByName("conn-09-untagged"))).getAttribute("data-color")).toBeNull();
   });

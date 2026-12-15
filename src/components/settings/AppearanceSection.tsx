@@ -1,5 +1,5 @@
 import { ConnectionLayout, FONT_FAMILIES, FONT_SIZES, OPEN_COLORS, OpenMode } from "@/types";
-import { COLOR_VALUES } from "@/lib/colors";
+import { colorCss } from "@/lib/colors";
 import { cn } from "@/lib/utils";
 import { Label } from "../ui/label";
 import { RadioGroup, RadioGroupItem } from "../ui/radio-group";
@@ -121,7 +121,7 @@ export function AppearanceSection({ form, applySettings }: SettingsSectionProps)
             >
               <div
                 className="w-6 h-6 rounded-full"
-                style={{ backgroundColor: COLOR_VALUES[color] }}
+                style={{ backgroundColor: colorCss(color) }}
                 aria-hidden="true"
               />
               <span className="text-xs capitalize">{color}</span>

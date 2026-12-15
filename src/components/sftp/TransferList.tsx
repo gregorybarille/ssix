@@ -15,7 +15,7 @@ function percent(transfer: Transfer): number {
 /** The bar's colour says how the copy ended. */
 const BAR_COLOR: Record<Transfer["status"], string> = {
   running: "bg-primary",
-  done: "bg-green-500",
+  done: "bg-success",
   failed: "bg-destructive",
   cancelled: "bg-muted-foreground",
   conflict: "",

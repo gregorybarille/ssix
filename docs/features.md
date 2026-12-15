@@ -359,7 +359,8 @@ puts them back and the toast says which and why
 - query terms are AND-matched, case-insensitive
 - in every tag field (connections, snippets), Enter, comma or Space adds the tag being typed, and pasted text is split on spaces and commas; Backspace in an empty field removes the last one. A tag saved earlier with a space in it is kept as it is
 - matches run across connection name, host, jump host / SSH server, target / remote host, tags and folder path; the same matcher powers the Connect Picker
-- color accents appear on connection cards and terminal tabs
+- color accents appear on connection cards and terminal tabs, as a short bar
+  inside the left edge that takes no room, so colored and uncolored rows line up
 - a tag can have a color (**Color…** in the tag's menu, in the Tag groups layout). A connection with no color of its own shows the color of its first tag that has one, in the order its tags were given; the connection form says so beside **None**. Tag colors are saved in Settings (`tag_colors`) and go with Git Sync
 
 ## SCP File Transfer
@@ -603,13 +604,17 @@ shown at the top of the panel for the final state of the burst.
 
 - theme (light / dark; switching previews immediately and auto-saves on
   change; terminal panes follow it too, swapping between the Tokyo Night
-  and Tokyo Night Day palettes live without reconnecting;
+  and Tokyo Night Day colors, on the app's own background, live without
+  reconnecting; the light theme uses the dark theme's slate;
   both themes are calibrated to meet WCAG AA — body text and
   tertiary metadata such as timestamps stay above the 4.5:1 contrast
   ratio on both themes)
 - font family
 - font size
-- color scheme
+- color scheme: the accent of buttons, focus rings and the active tab. Each
+  of the twelve colors has a bright shade in the dark theme, with a dark label
+  on a button, and a deeper one in the light theme, with a white label; a
+  connection's or a tag's color follows the theme the same way
 - list/tile layouts per section (the Connections view also offers
   **Tag groups** — see [Tag groups](#tag-groups) — and [Folders](folders.md))
 - default terminal open mode

@@ -273,7 +273,7 @@ function ToolButton({ label, icon: Icon, testId, disabled, destructive, pressed,
     <Button
       variant="ghost"
       size="icon"
-      className={cn("h-7 w-7 shrink-0", destructive && "text-destructive hover:text-destructive")}
+      className={cn("h-7 w-7 shrink-0", destructive && "hover:text-destructive focus-visible:text-destructive")}
       disabled={disabled}
       onClick={onClick}
       aria-label={label}

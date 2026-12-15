@@ -56,7 +56,7 @@ describe("ConnectionForm Test", () => {
     expect(shown).toHaveTextContent("Test passed: connected in 0.4 s");
     expect(shown).toHaveAttribute("role", "status");
     // A box in the colour of the outcome, not a grey line.
-    expect(shown).toHaveClass("bg-green-500/10", "text-green-700", "dark:text-green-400");
+    expect(shown).toHaveClass("bg-success/10", "text-success");
     expect(shown).not.toHaveClass("text-muted-foreground");
     expect(invoke).toHaveBeenCalledWith("ssh_test_connection", {
       input: { host: "10.0.0.5", port: 22, auth: { type: "credential", credential_id: "c1" } },

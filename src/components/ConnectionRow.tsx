@@ -22,7 +22,8 @@ import {
   Trash2,
 } from "lucide-react";
 import { KIND_LABELS, forwardEndpoint, isForwardConnection } from "@/lib/sshTerms";
-import { connectionColorName, getColorHex } from "@/lib/colors";
+import { colorCss, connectionColorName } from "@/lib/colors";
+import { ColorStripe } from "./ui/color-stripe";
 import { useTagColors } from "@/hooks/useTagColors";
 import { buildSshCommand } from "@/lib/ssh-command";
 import { cn } from "@/lib/utils";
@@ -97,7 +98,7 @@ function OpenSessionMark({ id }: { id: string }) {
     <span
       aria-hidden="true"
       // 600, not 500: 3:1 against a light row, as a mark that carries meaning must be.
-      className="inline-block h-2 w-2 shrink-0 rounded-full bg-green-600 dark:bg-green-500"
+      className="inline-block h-2 w-2 shrink-0 rounded-full bg-success"
       title="A terminal of it is open"
       data-testid={`connection-open-${id}`}
     />
@@ -159,7 +160,7 @@ function RowActions({
       {onConnect && (
         <Button
           {...button}
-          className={cn(ACTION_BUTTON, "text-green-500 hover:text-green-600")}
+          className={cn(ACTION_BUTTON, "hover:text-primary focus-visible:text-primary")}
           onClick={(e) => {
             e.stopPropagation();
             // The second click of a double-click must not open a second session.
@@ -483,7 +484,7 @@ function ChangedSinceSync() {
   return (
     <span
       aria-hidden="true"
-      className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-orange-600 dark:bg-orange-500"
+      className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-warning"
       title="Changed since the last Git Sync commit"
       data-testid="connection-changed-since-sync"
     >
@@ -534,7 +535,7 @@ export const ConnectionRow = React.memo(function ConnectionRow({
     s.tabs.some((tab) => tab.panes.some((p) => p.connection?.id === conn.id && !p.error && !p.ended)),
   );
   const colorName = connectionColorName(conn, useTagColors());
-  const color = getColorHex(colorName);
+  const color = colorCss(colorName);
   const credentialName = conn.credential_id
     ? (credentials.find((c) => c.id === conn.credential_id)?.name ?? null)
     : null;
@@ -547,7 +548,7 @@ export const ConnectionRow = React.memo(function ConnectionRow({
       aria-label={`${conn.name}${conn.type === "direct" ? "" : `, ${KIND_LABELS[conn.type].toLowerCase()}`}${isOpenToNetwork(conn) ? ", open to the network" : ""}${conn.tags && conn.tags.length > 0 ? `, tagged ${conn.tags.join(", ")}` : ""}${openInTerminal ? ", open in a terminal" : ""}${changedSinceSync ? ", changed since the last Git Sync commit" : ""}${selected ? ", selected" : ""}`}
       data-selected={selected || undefined}
       className={cn(
-        "group rounded-lg cursor-pointer transition-colors hover:bg-accent",
+        "group relative rounded-lg cursor-pointer transition-colors hover:bg-accent",
         // Rows off screen skip layout and paint, as in the Files view.
         "[content-visibility:auto]",
         // The content's height: a tile is 142 px with its padding and border, on screen or
@@ -558,7 +559,7 @@ export const ConnectionRow = React.memo(function ConnectionRow({
         selected && "bg-accent ring-2 ring-primary/60",
         className,
       )}
-      style={color ? { ...style, borderLeft: `3px solid ${color}` } : style}
+      style={style}
       data-color={colorName}
       // The second click of a double-click must not activate again
       // (it used to open two sessions).
@@ -572,6 +573,7 @@ export const ConnectionRow = React.memo(function ConnectionRow({
       onKeyDown={(e) => onRowKeyDown(conn, e)}
       onPointerDown={onRowPointerDown && ((e) => onRowPointerDown(conn, e))}
     >
+      <ColorStripe color={color} />
       {tile ? (
         <>
           {/* Each line of a tile has one height, with or without a badge: every tile is as high as the others. */}

@@ -411,7 +411,7 @@ export function ImportDialog({ open, onOpenChange }: ImportDialogProps) {
             <p
               role="status"
               aria-live="polite"
-              className="rounded-md bg-green-500/10 px-3 py-2 text-sm text-green-600"
+              className="rounded-md bg-success/10 px-3 py-2 text-sm text-success"
               data-testid="import-result"
             >
               {resultMessage(result)}

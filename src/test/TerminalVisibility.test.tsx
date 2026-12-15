@@ -525,7 +525,7 @@ describe("a terminal off screen", () => {
 
     it("opens with the app's colours when the stored scheme is unknown", () => {
       render(element({ connection: { ...connection, color_scheme: "retired-palette" } }));
-      expect((term().options.theme as { background: string }).background).toBe("#1a1b26");
+      expect((term().options.theme as { background: string }).background).toBe("#1e2329");
     });
 
     it("applies a saved edit to a terminal on screen, without a new terminal", () => {

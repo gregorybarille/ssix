@@ -12,8 +12,9 @@ import type { AppSettings, Connection } from "@/types";
 
 const settings = { theme: "dark", font_family: "Fira Code", font_size: 14 } as AppSettings;
 const connection = (fields: Partial<Connection>) => ({ id: "c1", ...fields }) as Connection;
-const TOKYO_NIGHT = "#1a1b26";
-const TOKYO_NIGHT_DAY = "#e1e2e7";
+// With no scheme, a terminal is on the app's own background.
+const APP_DARK = "#1e2329";
+const APP_LIGHT = "#ffffff";
 
 function luminance(hex: string): number {
   const channel = (start: number) => {
@@ -30,10 +31,10 @@ function contrast(a: string, b: string): number {
 
 describe("terminalTheme", () => {
   it("follows the app theme with no scheme", () => {
-    expect(terminalTheme("dark").background).toBe(TOKYO_NIGHT);
-    expect(terminalTheme("light").background).toBe(TOKYO_NIGHT_DAY);
-    expect(terminalTheme(undefined).background).toBe(TOKYO_NIGHT);
-    expect(terminalTheme("light", null).background).toBe(TOKYO_NIGHT_DAY);
+    expect(terminalTheme("dark").background).toBe(APP_DARK);
+    expect(terminalTheme("light").background).toBe(APP_LIGHT);
+    expect(terminalTheme(undefined).background).toBe(APP_DARK);
+    expect(terminalTheme("light", null).background).toBe(APP_LIGHT);
   });
 
   it("takes the connection's scheme over the app theme", () => {
@@ -42,8 +43,8 @@ describe("terminalTheme", () => {
   });
 
   it("falls back to the app's scheme for one it does not know", () => {
-    expect(terminalTheme("dark", "retired-palette").background).toBe(TOKYO_NIGHT);
-    expect(terminalTheme("light", "retired-palette").background).toBe(TOKYO_NIGHT_DAY);
+    expect(terminalTheme("dark", "retired-palette").background).toBe(APP_DARK);
+    expect(terminalTheme("light", "retired-palette").background).toBe(APP_LIGHT);
     expect(isKnownColorScheme("retired-palette")).toBe(false);
     expect(isKnownColorScheme("dracula")).toBe(true);
   });
@@ -64,14 +65,14 @@ describe("terminalAppearance", () => {
     const looks = terminalAppearance(connection({ font_size: 18 }), settings);
     expect(looks.fontFamily).toBe("'Fira Code', monospace");
     expect(looks.fontSize).toBe(18);
-    expect(looks.theme.background).toBe(TOKYO_NIGHT);
+    expect(looks.theme.background).toBe(APP_DARK);
   });
 
   it("has defaults with neither", () => {
     const looks = terminalAppearance(undefined, undefined);
     expect(looks.fontFamily).toContain("monospace");
     expect(looks.fontSize).toBe(14);
-    expect(looks.theme.background).toBe(TOKYO_NIGHT);
+    expect(looks.theme.background).toBe(APP_DARK);
   });
 
   it("passes over stored values a terminal could not use", () => {
@@ -81,7 +82,7 @@ describe("terminalAppearance", () => {
     );
     expect(looks.fontSize).toBe(14);
     expect(looks.fontFamily).toBe("'Fira Code', monospace");
-    expect(looks.theme.background).toBe(TOKYO_NIGHT);
+    expect(looks.theme.background).toBe(APP_DARK);
   });
 
   it("keeps quotes in a stored font out of the font string", () => {
@@ -171,4 +172,17 @@ describe("searchHighlight", () => {
       expect(highlight.activeMatchBorder).not.toBe(highlight.matchBorder);
     },
   );
+});
+
+describe("the default terminal", () => {
+  it.each(["dark", "light"])("stays readable on the app's %s background", (appTheme) => {
+    const theme = terminalTheme(appTheme);
+    const background = theme.background as string;
+    const foreground = theme.foreground as string;
+    expect(contrast(foreground, background)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(foreground, theme.selectionBackground as string)).toBeGreaterThanOrEqual(3);
+    const highlight = searchHighlight(theme);
+    expect(contrast(highlight.matchBorder, background)).toBeGreaterThanOrEqual(3);
+    expect(contrast(highlight.activeMatchBorder, background)).toBeGreaterThanOrEqual(3);
+  });
 });

@@ -1,5 +1,5 @@
 import { RadioGroup, RadioGroupItem } from "./radio-group";
-import { COLOR_VALUES, OPEN_COLORS } from "@/lib/colors";
+import { colorCss, OPEN_COLORS } from "@/lib/colors";
 import { cn } from "@/lib/utils";
 
 const NONE = "__none__";
@@ -56,7 +56,7 @@ export function ColorSwatches({
             "data-[state=checked]:ring-2 data-[state=checked]:ring-primary data-[state=checked]:ring-offset-2 data-[state=checked]:ring-offset-background",
             "data-[state=unchecked]:border-transparent data-[state=unchecked]:hover:scale-110",
           )}
-          style={{ backgroundColor: COLOR_VALUES[c] }}
+          style={{ backgroundColor: colorCss(c) }}
         />
       ))}
     </RadioGroup>

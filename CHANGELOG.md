@@ -90,6 +90,17 @@ every commit since the release before it.
 
 ### Changed
 
+- **Colors reviewed.** Every accent color now has a readable label: in the
+  dark theme the buttons take a bright shade with a dark label (the default
+  blue button included), in the light theme a deeper shade with a white label.
+  A connection's or tag's color is a short straight bar inside the row that
+  no longer pushes the row to the right. The Connect buttons and the Files
+  view's trash icon stay neutral until hover; green, yellow and orange keep to
+  status. The form's tabs show the picked choice as the list views do. The
+  light theme uses the dark theme's slate, with visible borders and three
+  steps of gray text in order. A terminal without its own scheme sits on the
+  app's background, and menus lift off the panels they open over.
+
 - **Connection rows.** The list is at most 64rem wide, so a row's buttons stay
   near its name; a row's spoken name includes its kind; the open-terminal and
   Git Sync dots are darker, for contrast; a row's Disconnect… confirms with

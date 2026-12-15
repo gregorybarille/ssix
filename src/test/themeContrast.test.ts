@@ -1,17 +1,18 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, it, expect } from "vitest";
+import { OPEN_COLORS } from "@/types";
+import { APP_BACKGROUND } from "@/lib/terminalTheme";
 
 /**
- * Lightweight WCAG 2.1 contrast computation. We parse the HSL strings
- * defined as CSS custom properties (e.g. `215 16% 38%`) into sRGB and
- * apply the standard relative-luminance formula.
- *
- * This guards `--muted-foreground-soft` (and a few related tokens)
- * against future regressions: any change to the HSL values must keep
- * the body-text contrast ratio at or above WCAG AA (4.5:1) on both the
- * light and dark surfaces it ships on.
+ * WCAG 2.1 contrast of the theme tokens, read from `src/styles/globals.css`
+ * itself: a change to a color there is checked here, with nothing to keep in
+ * step by hand.
  */
 
-function hslToRgb(h: number, s: number, l: number): [number, number, number] {
+type Rgb = [number, number, number];
+
+function hslToRgb(h: number, s: number, l: number): Rgb {
   s /= 100;
   l /= 100;
   const c = (1 - Math.abs(2 * l - 1)) * s;
@@ -29,7 +30,7 @@ function hslToRgb(h: number, s: number, l: number): [number, number, number] {
   return [(r + m) * 255, (g + m) * 255, (b + m) * 255];
 }
 
-function relativeLuminance([r, g, b]: [number, number, number]): number {
+function relativeLuminance([r, g, b]: Rgb): number {
   const channel = (v: number) => {
     const s = v / 255;
     return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
@@ -37,204 +38,120 @@ function relativeLuminance([r, g, b]: [number, number, number]): number {
   return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
 }
 
-function contrast(a: [number, number, number], b: [number, number, number]) {
+function contrast(a: Rgb, b: Rgb) {
   const la = relativeLuminance(a);
   const lb = relativeLuminance(b);
-  const lighter = Math.max(la, lb);
-  const darker = Math.min(la, lb);
-  return (lighter + 0.05) / (darker + 0.05);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
 }
 
-function parseHsl(triplet: string): [number, number, number] {
-  // "215 16% 38%" → [215, 16, 38]
-  const parts = triplet
-    .replace(/%/g, "")
-    .trim()
-    .split(/\s+/)
-    .map(Number);
-  if (parts.length !== 3 || parts.some(Number.isNaN)) {
-    throw new Error(`Bad HSL triplet: ${triplet}`);
-  }
-  return [parts[0], parts[1], parts[2]];
+function blend(fg: Rgb, alpha: number, bg: Rgb): Rgb {
+  return [0, 1, 2].map((i) => fg[i] * alpha + bg[i] * (1 - alpha)) as Rgb;
 }
 
-function rgbForToken(triplet: string) {
-  const [h, s, l] = parseHsl(triplet);
-  return hslToRgb(h, s, l);
+const css = readFileSync(resolve(__dirname, "../styles/globals.css"), "utf8");
+
+/** The custom properties of the block that opens with `selector {`. */
+function block(selector: string): Record<string, string> {
+  const start = css.indexOf(`${selector} {`);
+  if (start < 0) throw new Error(`No ${selector} block in globals.css`);
+  const body = css.slice(start, css.indexOf("\n  }", start));
+  const props: Record<string, string> = {};
+  for (const match of body.matchAll(/--([\w-]+):\s*([^;]+);/g)) props[match[1]] = match[2].trim();
+  return props;
 }
 
-// These mirror the values in src/styles/globals.css. If the CSS file
-// changes, update these constants too — and re-check the assertions.
-const TOKENS = {
-  light: {
-    background: "0 0% 100%",
-    foreground: "222.2 84% 4.9%",
-    mutedForeground: "215.4 16.3% 46.9%",
-    mutedForegroundSoft: "215 16% 38%",
-    accent: "210 40% 96.1%",
-    popover: "0 0% 100%",
-    destructive: "0 72% 51%",
-    destructiveText: "0 72% 35%",
-  },
-  dark: {
-    background: "215 16% 14%",
-    foreground: "210 20% 98%",
-    mutedForeground: "215 14% 74%",
-    mutedForegroundSoft: "215 14% 66%",
-    accent: "215 16% 24%",
-    popover: "215 16% 18%",
-    destructive: "0 72% 51%",
-    destructiveText: "0 84.2% 76%",
-  },
-} as const;
+const THEMES = { dark: block(".dark"), light: block(".light") } as const;
+type Theme = keyof typeof THEMES;
 
-function blend(
-  fg: [number, number, number],
-  alpha: number,
-  bg: [number, number, number],
-): [number, number, number] {
-  return [
-    fg[0] * alpha + bg[0] * (1 - alpha),
-    fg[1] * alpha + bg[1] * (1 - alpha),
-    fg[2] * alpha + bg[2] * (1 - alpha),
-  ];
+/** A token of `theme` as RGB: an HSL triplet, or `var(--other)`. */
+function token(theme: Theme, name: string): Rgb {
+  const value = THEMES[theme][name];
+  if (value === undefined) throw new Error(`--${name} is not set in the ${theme} theme`);
+  const ref = /^var\(--([\w-]+)\)$/.exec(value);
+  if (ref) return token(theme, ref[1]);
+  const parts = value.replace(/%/g, "").split(/\s+/).map(Number);
+  if (parts.length !== 3 || parts.some(Number.isNaN)) throw new Error(`Bad HSL triplet: ${value}`);
+  return hslToRgb(parts[0], parts[1], parts[2]);
 }
 
-const WHITE: [number, number, number] = [255, 255, 255];
+function lightness(theme: Theme, name: string): number {
+  return Number(THEMES[theme][name].split(/\s+/)[2].replace("%", ""));
+}
+
+function hex([r, g, b]: Rgb): string {
+  return `#${[r, g, b].map((v) => Math.round(v).toString(16).padStart(2, "0")).join("")}`;
+}
+
+const WHITE: Rgb = [255, 255, 255];
+const BOTH: Theme[] = ["dark", "light"];
+/** Where text sits: the page, a row on hover, a menu, a card. */
+const SURFACES = ["background", "accent", "popover", "card"];
 
 describe("Theme color contrast", () => {
-  /*
-   * Destructive buttons (Discard, Delete) are solid `bg-destructive` with
-   * white text in both themes, like the primary button. The label must
-   * meet AA, and the button must stand out from the page as a UI
-   * component (WCAG 1.4.11, >= 3:1).
-   */
-  for (const theme of ["light", "dark"] as const) {
-    it(`${theme}: white label on a destructive button meets WCAG AA (>= 4.5:1)`, () => {
-      expect(contrast(WHITE, rgbForToken(TOKENS[theme].destructive))).toBeGreaterThanOrEqual(4.5);
+  describe.each(BOTH)("%s", (theme) => {
+    it("secondary text is readable on every surface (>= 4.5:1)", () => {
+      for (const text of ["foreground", "muted-foreground", "muted-foreground-soft", "destructive-text", "success-text", "warning-text"]) {
+        for (const surface of SURFACES) {
+          expect(contrast(token(theme, text), token(theme, surface)), `${text} on ${surface}`).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+      expect(contrast(token(theme, "placeholder"), token(theme, "background"))).toBeGreaterThanOrEqual(4.5);
     });
 
-    it(`${theme}: a destructive button stands out from the background (>= 3:1)`, () => {
-      const ratio = contrast(
-        rgbForToken(TOKENS[theme].destructive),
-        rgbForToken(TOKENS[theme].background),
-      );
-      expect(ratio).toBeGreaterThanOrEqual(3);
+    it("its three steps of secondary text get fainter in order: muted, soft, placeholder", () => {
+      const bg = token(theme, "background");
+      const muted = contrast(token(theme, "muted-foreground"), bg);
+      const soft = contrast(token(theme, "muted-foreground-soft"), bg);
+      const placeholder = contrast(token(theme, "placeholder"), bg);
+      expect(muted).toBeGreaterThan(soft);
+      expect(soft).toBeGreaterThan(placeholder);
     });
-  }
 
-  it("light: muted-foreground-soft on background meets WCAG AA (>= 4.5:1)", () => {
-    const ratio = contrast(
-      rgbForToken(TOKENS.light.mutedForegroundSoft),
-      rgbForToken(TOKENS.light.background),
-    );
-    expect(ratio).toBeGreaterThanOrEqual(4.5);
+    it("a status text stays readable on its own tint, and a status fill shows (>= 3:1)", () => {
+      const bg = token(theme, "background");
+      for (const status of ["success", "warning", "destructive"]) {
+        const tint = blend(token(theme, status), 0.1, bg);
+        expect(contrast(token(theme, `${status}-text`), tint), status).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(token(theme, status), bg), status).toBeGreaterThanOrEqual(3);
+      }
+    });
+
+    it("a destructive button's white label is readable (>= 4.5:1)", () => {
+      expect(contrast(WHITE, token(theme, "destructive"))).toBeGreaterThanOrEqual(4.5);
+    });
+
+    it("each of the twelve colors carries the label of an accent button, and shows as a ring or a stripe", () => {
+      for (const color of OPEN_COLORS) {
+        const fill = token(theme, `oc-${color}`);
+        expect(contrast(token(theme, "on-accent"), fill), `label on ${color}`).toBeGreaterThanOrEqual(4.5);
+        for (const surface of SURFACES) {
+          expect(contrast(fill, token(theme, surface)), `${color} on ${surface}`).toBeGreaterThanOrEqual(3);
+        }
+      }
+    });
+
+    it("draws borders about as strongly as the other theme (>= 1.4:1)", () => {
+      expect(contrast(token(theme, "border"), token(theme, "background"))).toBeGreaterThanOrEqual(1.4);
+    });
+
+    it("gives a terminal with no scheme of its own the app's background", () => {
+      expect(hex(token(theme, "background"))).toBe(APP_BACKGROUND[theme]);
+    });
   });
 
-  it("dark: muted-foreground-soft on background meets WCAG AA (>= 4.5:1)", () => {
-    const ratio = contrast(
-      rgbForToken(TOKENS.dark.mutedForegroundSoft),
-      rgbForToken(TOKENS.dark.background),
-    );
-    expect(ratio).toBeGreaterThanOrEqual(4.5);
+  it("dark: a menu lifts off the card it opens over", () => {
+    expect(lightness("dark", "popover") - lightness("dark", "card")).toBeGreaterThanOrEqual(3);
   });
 
-  it("light: muted-foreground on background meets WCAG AA (>= 4.5:1)", () => {
-    const ratio = contrast(
-      rgbForToken(TOKENS.light.mutedForeground),
-      rgbForToken(TOKENS.light.background),
-    );
-    expect(ratio).toBeGreaterThanOrEqual(4.5);
+  it("light: the slate is the dark theme's hue", () => {
+    const hue = (theme: Theme, name: string) => THEMES[theme][name].split(/\s+/)[0];
+    for (const name of ["muted-foreground", "accent", "border"]) {
+      expect(hue("light", name), name).toBe(hue("dark", name));
+    }
   });
 
-  it("dark: muted-foreground on background meets WCAG AA (>= 4.5:1)", () => {
-    const ratio = contrast(
-      rgbForToken(TOKENS.dark.mutedForeground),
-      rgbForToken(TOKENS.dark.background),
-    );
-    expect(ratio).toBeGreaterThanOrEqual(4.5);
-  });
-
-  it("regression: the old `text-muted-foreground/70` blend FAILS AA on light theme (so we removed it)", () => {
-    // muted-foreground at 70% opacity on white blends to roughly:
-    //   r' = 0.3*255 + 0.7*r
-    const [r, g, b] = rgbForToken(TOKENS.light.mutedForeground);
-    const blended: [number, number, number] = [
-      0.3 * 255 + 0.7 * r,
-      0.3 * 255 + 0.7 * g,
-      0.3 * 255 + 0.7 * b,
-    ];
-    const ratio = contrast(blended, rgbForToken(TOKENS.light.background));
-    // Captures the original failure (~2.7:1) so we don't accidentally
-    // re-introduce the pattern.
-    expect(ratio).toBeLessThan(4.5);
-  });
-
-  /*
-   * Audit-3 #4: `text-destructive` semantic.
-   *
-   * `--destructive` is tuned to be a button BACKGROUND (paired with
-   * white text), so as text it only reaches ~3.3:1 on the dark
-   * surfaces — which is why we introduced `--destructive-text`. Lock
-   * both themes to AA on every surface where text-destructive appears.
-   */
-  it("dark: destructive-text on background meets WCAG AA (>= 4.5:1)", () => {
-    const ratio = contrast(
-      rgbForToken(TOKENS.dark.destructiveText),
-      rgbForToken(TOKENS.dark.background),
-    );
-    expect(ratio).toBeGreaterThanOrEqual(4.5);
-  });
-
-  it("dark: destructive-text on accent (row hover, menu hover) meets WCAG AA", () => {
-    const ratio = contrast(
-      rgbForToken(TOKENS.dark.destructiveText),
-      rgbForToken(TOKENS.dark.accent),
-    );
-    expect(ratio).toBeGreaterThanOrEqual(4.5);
-  });
-
-  it("dark: destructive-text on popover meets WCAG AA", () => {
-    const ratio = contrast(
-      rgbForToken(TOKENS.dark.destructiveText),
-      rgbForToken(TOKENS.dark.popover),
-    );
-    expect(ratio).toBeGreaterThanOrEqual(4.5);
-  });
-
-  it("dark: destructive-text on bg-destructive/10 over background meets WCAG AA", () => {
-    const tinted = blend(
-      rgbForToken(TOKENS.dark.destructive),
-      0.1,
-      rgbForToken(TOKENS.dark.background),
-    );
-    const ratio = contrast(rgbForToken(TOKENS.dark.destructiveText), tinted);
-    expect(ratio).toBeGreaterThanOrEqual(4.5);
-  });
-
-  it("light: destructive-text on background meets WCAG AA", () => {
-    const ratio = contrast(
-      rgbForToken(TOKENS.light.destructiveText),
-      rgbForToken(TOKENS.light.background),
-    );
-    expect(ratio).toBeGreaterThanOrEqual(4.5);
-  });
-
-  it("light: destructive-text on accent meets WCAG AA", () => {
-    const ratio = contrast(
-      rgbForToken(TOKENS.light.destructiveText),
-      rgbForToken(TOKENS.light.accent),
-    );
-    expect(ratio).toBeGreaterThanOrEqual(4.5);
-  });
-
-  it("regression: dark `--destructive` (button bg) used as text FAILS AA on dark background", () => {
-    const ratio = contrast(
-      rgbForToken(TOKENS.dark.destructive),
-      rgbForToken(TOKENS.dark.background),
-    );
-    // Captures the original failure (~2.0:1) so we don't accidentally
-    // re-route text-destructive back to the button-tuned token.
-    expect(ratio).toBeLessThan(4.5);
+  it("regression: `--destructive` (a button fill) used as text fails AA on the dark background", () => {
+    // Why `text-destructive` reads `--destructive-text` instead.
+    expect(contrast(token("dark", "destructive"), token("dark", "background"))).toBeLessThan(4.5);
   });
 });

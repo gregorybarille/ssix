@@ -11,7 +11,8 @@ import {
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { cn } from "@/lib/utils";
-import { connectionColorName, getColorHex } from "@/lib/colors";
+import { colorCss, connectionColorName } from "@/lib/colors";
+import { ColorStripe } from "./ui/color-stripe";
 import { useTagColors } from "@/hooks/useTagColors";
 import { connectionMatches, tokenize } from "@/lib/search";
 import { endpointSubtitle } from "@/lib/sshTerms";
@@ -53,7 +54,7 @@ const PickerRow = memo(function PickerRow({
   onHover: (index: number) => void;
   onChoose: (connection: Connection) => void;
 }) {
-  const color = getColorHex(connectionColorName(conn, useTagColors()));
+  const color = colorCss(connectionColorName(conn, useTagColors()));
   return (
     <div
       data-index={idx}
@@ -67,11 +68,11 @@ const PickerRow = memo(function PickerRow({
       // A tick leaves the keyboard in the search box, to go on searching and ticking.
       onMouseDown={ticked === undefined ? undefined : (event) => event.preventDefault()}
       className={cn(
-        "flex items-center gap-3 px-3 py-2 cursor-pointer transition-colors",
+        "relative flex items-center gap-3 px-3 py-2 cursor-pointer transition-colors",
         isActive ? "bg-accent" : "hover:bg-accent/60",
       )}
-      style={color ? { borderLeft: `3px solid ${color}` } : undefined}
     >
+      <ColorStripe color={color} />
       {ticked !== undefined && (
         <span
           className={cn(

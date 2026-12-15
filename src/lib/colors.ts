@@ -1,34 +1,21 @@
-import { OPEN_COLORS, OpenColor, type Connection, type TagColor } from "@/types";
+import { OPEN_COLORS, type Connection, type TagColor } from "@/types";
 
 /**
- * Open Color hex values used for the color scheme picker, the per-connection
- * color accent, and any other place that needs to render an Open Color swatch.
+ * One of the twelve colors as CSS, for the theme on screen: `--oc-<name>` in
+ * `src/styles/globals.css`, the one place their values live (a bright shade in
+ * the dark theme, a deeper one in the light theme). The app's accent, the
+ * swatches, and a connection's or a tag's color all read it.
  */
-export const COLOR_VALUES: Record<OpenColor, string> = {
-  blue: "#339af0",
-  green: "#51cf66",
-  red: "#ff6b6b",
-  yellow: "#fcc419",
-  grape: "#cc5de8",
-  cyan: "#22b8cf",
-  pink: "#f06595",
-  orange: "#ff922b",
-  teal: "#20c997",
-  violet: "#7950f2",
-  indigo: "#5c7cfa",
-  lime: "#94d82d",
-};
-
-export function getColorHex(name?: string | null): string | undefined {
-  if (!name) return undefined;
-  return (COLOR_VALUES as Record<string, string>)[name];
+export function colorCss(name?: string | null): string | undefined {
+  if (!name || !(OPEN_COLORS as readonly string[]).includes(name)) return undefined;
+  return `hsl(var(--oc-${name}))`;
 }
 
 /** The colour set for `tag`, ignoring case, if any that SSIX can show. */
 export function tagColorName(tag: string, tagColors: readonly TagColor[] | undefined): string | undefined {
   const key = tag.toLowerCase();
   const color = tagColors?.find((entry) => entry.tag.toLowerCase() === key)?.color;
-  return color && getColorHex(color) ? color : undefined;
+  return color && colorCss(color) ? color : undefined;
 }
 
 /**

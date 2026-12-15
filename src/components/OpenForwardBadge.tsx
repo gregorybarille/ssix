@@ -15,7 +15,7 @@ export function OpenForwardBadge({ conn, compact = false }: { conn: Connection; 
     return (
       <Hint label="Open to the network">
         <TriangleAlert
-          className="h-3.5 w-3.5 shrink-0 text-yellow-600 dark:text-yellow-400"
+          className="h-3.5 w-3.5 shrink-0 text-warning"
           role="img"
           aria-label="Open to the network"
           data-testid="open-forward-badge"
@@ -26,7 +26,7 @@ export function OpenForwardBadge({ conn, compact = false }: { conn: Connection; 
   return (
     <Badge
       variant="outline"
-      className="border-yellow-600/50 text-yellow-600 dark:border-yellow-400/50 dark:text-yellow-400"
+      className="border-warning/50 text-warning"
       role="img"
       // Short: the row beside it already reads out the address.
       aria-label="Open to the network"

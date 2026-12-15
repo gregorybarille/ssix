@@ -1,21 +1,5 @@
 import { useEffect } from "react";
-import { AppSettings } from "@/types";
-
-// HSL values for each Open Color scheme (primary + foreground on that primary)
-const COLOR_SCHEME_HSL: Record<string, { primary: string; ring: string }> = {
-  blue:   { primary: "210 83% 57%",  ring: "210 83% 57%" },
-  green:  { primary: "128 55% 56%",  ring: "128 55% 56%" },
-  red:    { primary: "0 100% 71%",   ring: "0 100% 71%" },
-  yellow: { primary: "45 97% 55%",   ring: "45 97% 55%" },
-  grape:  { primary: "290 72% 63%",  ring: "290 72% 63%" },
-  cyan:   { primary: "187 65% 47%",  ring: "187 65% 47%" },
-  pink:   { primary: "337 80% 67%",  ring: "337 80% 67%" },
-  orange: { primary: "28 100% 58%",  ring: "28 100% 58%" },
-  teal:   { primary: "162 62% 47%",  ring: "162 62% 47%" },
-  violet: { primary: "263 88% 63%",  ring: "263 88% 63%" },
-  indigo: { primary: "226 93% 67%",  ring: "226 93% 67%" },
-  lime:   { primary: "80 68% 51%",   ring: "80 68% 51%" },
-};
+import { OPEN_COLORS, type AppSettings } from "@/types";
 
 export function useApplySettings(settings: AppSettings) {
   useEffect(() => {
@@ -30,13 +14,12 @@ export function useApplySettings(settings: AppSettings) {
       root.classList.add("dark");
     }
 
-    // Color scheme: update --primary and --ring CSS variables
-    const scheme = COLOR_SCHEME_HSL[settings.color_scheme];
-    if (scheme) {
-      root.style.setProperty("--primary", scheme.primary);
-      // Always use white text on the colored primary buttons
-      root.style.setProperty("--primary-foreground", "0 0% 100%");
-      root.style.setProperty("--ring", scheme.ring);
+    // Accent: the chosen color, as the theme on screen draws it (`--oc-*` in
+    // globals.css), with the label that reads on it in that theme.
+    if ((OPEN_COLORS as readonly string[]).includes(settings.color_scheme)) {
+      root.style.setProperty("--primary", `var(--oc-${settings.color_scheme})`);
+      root.style.setProperty("--primary-foreground", "var(--on-accent)");
+      root.style.setProperty("--ring", `var(--oc-${settings.color_scheme})`);
     }
 
     // Font family and size applied to body

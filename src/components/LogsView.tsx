@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 
 /**
  * P2-A2: log levels were previously distinguished only by foreground
- * color (red / yellow / blue / muted). The text label "ERROR" /
+ * color (red / yellow / muted). The text label "ERROR" /
  * "WARN" already carried the meaning, but visual prominence relied on
  * color alone, which is a WCAG 1.4.1 (Use of Color) papercut for
  * colorblind users. We now render each level as a bordered badge with
@@ -20,9 +20,8 @@ function levelBadgeClass(level: string) {
     case "error":
       return "border-destructive/60 bg-destructive/10 text-destructive";
     case "warn":
-      return "border-yellow-500/60 bg-yellow-500/10 text-yellow-600 dark:text-yellow-400";
-    case "info":
-      return "border-blue-500/60 bg-blue-500/10 text-blue-600 dark:text-blue-300";
+      return "border-warning/60 bg-warning/10 text-warning";
+    // Info, the most common level, stays quiet: only what needs a look is colored.
     default:
       return "border-border bg-muted text-muted-foreground";
   }
