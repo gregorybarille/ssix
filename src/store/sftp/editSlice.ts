@@ -1,6 +1,5 @@
 import { invoke } from "@/lib/tauri";
 import { errorMessage } from "@/lib/errors";
-import { readableSftpError } from "@/lib/sftp";
 import type { EditSaveOutcome, EditSession, EditStatus } from "@/types";
 import { SftpState, draftChanged, editableText } from "./model";
 import { runtime, SftpGet, SftpHelpers, SftpSet } from "./context";
@@ -43,7 +42,7 @@ export function createEditSlice(
           },
         });
       } catch (err) {
-        set({ editOpening: false, editError: readableSftpError(errorMessage(err)) });
+        set({ editOpening: false, editError: errorMessage(err) });
         return;
       }
       const editId = get().edit?.session.edit_id;
@@ -141,7 +140,7 @@ export function createEditSlice(
           });
         }
       } catch (err) {
-        patchEdit(editId, { saving: false, saveError: readableSftpError(errorMessage(err)) });
+        patchEdit(editId, { saving: false, saveError: errorMessage(err) });
       }
     },
 

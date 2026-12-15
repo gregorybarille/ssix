@@ -1,7 +1,7 @@
 import { invoke } from "@/lib/tauri";
 import { errorMessage } from "@/lib/errors";
 import { useSettingsStore } from "@/store/useSettingsStore";
-import { baseName, createTransferChannel, isSessionLost, readableSftpError } from "@/lib/sftp";
+import { baseName, createTransferChannel, isSessionLost } from "@/lib/sftp";
 import type { FileEntry, PaneTarget, TransferEvent, TransferInput } from "@/types";
 import { ConflictAnswer, EditState, PaneSide, PaneState, SftpState, Transfer, draftChanged, hiddenKey, paneSettings, visibleEntries } from "./model";
 import type { StoreApi } from "zustand";
@@ -143,9 +143,9 @@ export function createHelpers(set: SftpSet, get: SftpGet) {
    * error. A folder that takes the new session down too must not loop, so
    * that error stays on screen and the next try is the user's.
    */
-  const reconnectIfLost = (message: string) => {
+  const reconnectIfLost = (err: unknown) => {
     const { connectionId, remote } = get();
-    if (!isSessionLost(message) || !connectionId) return;
+    if (!isSessionLost(err) || !connectionId) return;
     if (runtime.justReconnected) {
       runtime.justReconnected = false;
       return;
@@ -172,12 +172,11 @@ export function createHelpers(set: SftpSet, get: SftpGet) {
     try {
       await change();
     } catch (err) {
-      const message = errorMessage(err);
-      const readable = readableSftpError(message);
+      const readable = errorMessage(err);
       if (side === "remote") {
-        reconnectIfLost(message);
+        reconnectIfLost(err);
         // Reconnecting closes the dialog that would have shown this.
-        if (get().dialog === null && isSessionLost(message)) {
+        if (get().dialog === null && isSessionLost(err)) {
           set({ changeError: `That change did not finish. ${readable}` });
         }
       }
@@ -262,7 +261,7 @@ export function createHelpers(set: SftpSet, get: SftpGet) {
         patchTransfer(id, base, { status: "cancelled" });
         break;
       case "failed":
-        patchTransfer(id, base, { status: "failed", error: readableSftpError(event.error) });
+        patchTransfer(id, base, { status: "failed", error: event.error.message });
         break;
     }
     // Finished one way or another: a folder may be partly there.
@@ -313,7 +312,7 @@ export function createHelpers(set: SftpSet, get: SftpGet) {
       runtime.refusedTransfers += 1;
       patchTransfer(`refused-${runtime.refusedTransfers}`, base, {
         status: "failed",
-        error: readableSftpError(errorMessage(err)),
+        error: errorMessage(err),
       });
     }
   };

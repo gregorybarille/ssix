@@ -7,7 +7,7 @@ use crate::ssh::auth_prompt;
 /// Hand the answers to the connection waiting on `prompt_id`, one per field.
 #[tauri::command]
 pub fn ssh_auth_answer(prompt_id: String, answers: Vec<String>) -> Result<(), CommandError> {
-    auth_prompt::answer(&prompt_id, answers)
+    Ok(auth_prompt::answer(&prompt_id, answers)?)
 }
 
 /// Give up on the connection waiting on `prompt_id`. A prompt that already

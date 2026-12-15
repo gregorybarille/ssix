@@ -6,14 +6,6 @@ import type { SecretsStatus } from "@/types";
 /** Mirrors `PASSWORD_MIN` in `src-tauri/src/storage/secret_store.rs`. */
 export const MASTER_PASSWORD_MIN = 8;
 
-/** `LOCKED`, `BACKUP_LOCKED` and `UNREADABLE` in `storage/secret_store.rs`, which start an error. */
-const MARKER = /\b(?:BACKUP_)?SECRETS_(?:LOCKED|UNREADABLE): /;
-
-/** The error as a person reads it: the machine marker taken out. */
-export function withoutSecretsMarker(text: string): string {
-  return text.replace(MARKER, "");
-}
-
 /** Why a new master password cannot be used, by field; empty when it can. */
 export function masterPasswordErrors(
   password: string,

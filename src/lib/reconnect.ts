@@ -1,3 +1,4 @@
+import type { CommandError } from "@/types";
 import type { ReconnectEvent } from "./terminalOutput";
 
 /**
@@ -24,7 +25,7 @@ export type ReconnectState =
 interface ReconnectPaneUpdate {
   reconnect: ReconnectState | undefined;
   retrying: boolean;
-  error: string | undefined;
+  error: CommandError | undefined;
 }
 
 export function paneUpdateForReconnectEvent(event: ReconnectEvent, now: number): ReconnectPaneUpdate {
@@ -43,9 +44,9 @@ export function paneUpdateForReconnectEvent(event: ReconnectEvent, now: number):
       };
     case "reconnect_stopped":
       return {
-        reconnect: { phase: "stopped", message: event.message },
+        reconnect: { phase: "stopped", message: event.error.message },
         retrying: false,
-        error: event.message,
+        error: event.error,
       };
     case "reconnected":
       return { reconnect: undefined, retrying: false, error: undefined };

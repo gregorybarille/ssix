@@ -251,7 +251,7 @@ pub(crate) fn disconnect_all() {
 pub fn sftp_local_home() -> Result<String, CommandError> {
     dirs::home_dir()
         .and_then(|home| home.to_str().map(str::to_string))
-        .ok_or_else(|| "Could not find your home folder".to_string())
+        .ok_or_else(|| "Could not find your home folder".into())
 }
 
 #[tauri::command]
@@ -1258,7 +1258,7 @@ mod tests {
         );
         // The folder asked about must exist; nothing is counted otherwise.
         let err = block_on(sftp_folder_size(PaneTarget::Local, dir.path("missing"))).unwrap_err();
-        assert!(err.contains("Could not read"), "{}", err);
+        assert!(err.message.contains("Could not read"), "{}", err);
         // A folder inside that cannot be read leaves the total a lower bound.
         #[cfg(unix)]
         {
@@ -1662,7 +1662,11 @@ mod tests {
             "/".to_string(),
         ))
         .unwrap_err();
-        assert!(err.starts_with(SESSION_LOST), "{}", err);
+        assert!(
+            err.code == crate::error::ErrorCode::SftpSessionLost,
+            "{}",
+            err
+        );
     }
 
     #[test]
@@ -1715,7 +1719,11 @@ mod tests {
             block_on(sftp_chmod(target(), victim, 0o700)).unwrap_err(),
         ];
         for err in refusals {
-            assert!(err.starts_with(SESSION_LOST), "{}", err);
+            assert!(
+                err.code == crate::error::ErrorCode::SftpSessionLost,
+                "{}",
+                err
+            );
         }
         let left: Vec<_> = fs::read_dir(&tmp.0)
             .unwrap()

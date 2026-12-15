@@ -231,9 +231,9 @@ fn live_sftp_browses_and_changes_files() {
         let made = block_on(sftp_mkdir(sid(), dir.path.clone(), "sub".to_string())).unwrap();
         assert_eq!(made, dir.child("sub"));
         let err = block_on(sftp_mkdir(sid(), dir.path.clone(), "sub".to_string())).unwrap_err();
-        assert!(err.contains("already exists"), "{}", err);
+        assert!(err.message.contains("already exists"), "{}", err);
         let err = block_on(sftp_mkdir(sid(), dir.path.clone(), "../up".to_string())).unwrap_err();
-        assert!(err.contains("cannot contain"), "{}", err);
+        assert!(err.message.contains("cannot contain"), "{}", err);
 
         sh(id, &format!("printf hello > {}", dir.child("a.txt")));
         sh(id, &format!("ln -s sub {}", dir.child("link")));
@@ -252,12 +252,12 @@ fn live_sftp_browses_and_changes_files() {
             block_on(sftp_rename(sid(), dir.child("a.txt"), "b.txt".to_string())).unwrap();
         assert_eq!(renamed, dir.child("b.txt"));
         let err = block_on(sftp_rename(sid(), dir.child("b.txt"), "sub".to_string())).unwrap_err();
-        assert!(err.contains("already exists"), "{}", err);
+        assert!(err.message.contains("already exists"), "{}", err);
         // A change of case onto another file, which a server that keeps case lists: refused.
         sh(id, &format!("printf other > {}", dir.child("B.txt")));
         let err =
             block_on(sftp_rename(sid(), dir.child("b.txt"), "B.txt".to_string())).unwrap_err();
-        assert!(err.contains("already exists"), "{}", err);
+        assert!(err.message.contains("already exists"), "{}", err);
         sh(id, &format!("rm {}", dir.child("B.txt")));
         // With nothing there, a change of case renames.
         let renamed =
@@ -269,9 +269,9 @@ fn live_sftp_browses_and_changes_files() {
         let file = listing.entries.iter().find(|e| e.name == "b.txt").unwrap();
         assert_eq!(file.mode, Some(0o640));
         let err = block_on(sftp_chmod(sid(), dir.child("link"), 0o600)).unwrap_err();
-        assert!(err.contains("symbolic link"), "{}", err);
+        assert!(err.message.contains("symbolic link"), "{}", err);
         let err = block_on(sftp_chmod(sid(), dir.child("b.txt"), 0o10000)).unwrap_err();
-        assert!(err.contains("not a valid file mode"), "{}", err);
+        assert!(err.message.contains("not a valid file mode"), "{}", err);
 
         // The link to "sub" is not followed; "sub" holds a file of its own.
         sh(id, &format!("printf abc > {}", dir.child("sub/c.txt")));
@@ -285,17 +285,29 @@ fn live_sftp_browses_and_changes_files() {
             }
         );
         let err = block_on(sftp_folder_size(sid(), dir.child("missing"))).unwrap_err();
-        assert!(!err.starts_with(super::SESSION_LOST), "{}", err);
+        assert!(
+            err.code != crate::error::ErrorCode::SftpSessionLost,
+            "{}",
+            err
+        );
 
         let err = block_on(sftp_list(sid(), dir.child("missing"))).unwrap_err();
-        assert!(err.contains("Could not open"), "{}", err);
-        assert!(!err.contains(super::SESSION_LOST), "{}", err);
+        assert!(err.message.contains("Could not open"), "{}", err);
+        assert!(
+            err.code != crate::error::ErrorCode::SftpSessionLost,
+            "{}",
+            err
+        );
         // A failed call leaves the session usable.
         assert!(block_on(sftp_list(sid(), dir.path.clone())).is_ok());
 
         sftp_disconnect(session.session_id.clone());
         let err = block_on(sftp_list(sid(), dir.path.clone())).unwrap_err();
-        assert!(err.starts_with(super::SESSION_LOST), "{}", err);
+        assert!(
+            err.code == crate::error::ErrorCode::SftpSessionLost,
+            "{}",
+            err
+        );
     });
 }
 
@@ -370,7 +382,7 @@ fn live_sftp_delete_removes_links_and_keeps_what_they_point_to() {
             format!("{}/{}", dir.child("alias"), name),
         ] {
             let err = block_on(sftp_delete(sid(), refused.clone())).unwrap_err();
-            assert!(err.contains("login folder"), "{}: {}", refused, err);
+            assert!(err.message.contains("login folder"), "{}: {}", refused, err);
         }
         sh(id, &format!("test -e {sentinel} && rm {sentinel}"));
         sftp_disconnect(session.session_id);
@@ -1026,11 +1038,11 @@ fn live_sftp_a_new_file_is_empty_and_never_replaces_what_is_there() {
         sh(id, &format!("printf kept > {}", made));
         let err =
             block_on(sftp_new_file(sid(), dir.path.clone(), "a.txt".to_string())).unwrap_err();
-        assert!(err.contains("already exists"), "{}", err);
+        assert!(err.message.contains("already exists"), "{}", err);
         assert_eq!(sh(id, &format!("cat {}", made)), "kept");
         let err =
             block_on(sftp_new_file(sid(), dir.path.clone(), "../up".to_string())).unwrap_err();
-        assert!(err.contains("cannot contain"), "{}", err);
+        assert!(err.message.contains("cannot contain"), "{}", err);
         sftp_disconnect(session.session_id.clone());
     });
 }

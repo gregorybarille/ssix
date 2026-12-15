@@ -506,7 +506,7 @@ pub fn ssh_write(
 ) -> Result<(), CommandError> {
     let bytes = input_bytes(data, binary.unwrap_or(false))?;
     let handle = state.sessions.get(&session_id).ok_or("Session not found")?;
-    handle.send(SessionMsg::Write(bytes))
+    Ok(handle.send(SessionMsg::Write(bytes))?)
 }
 
 /// The terminal has taken `bytes` of a session's output. See `OUTPUT_PAUSE_BYTES`.
@@ -531,7 +531,7 @@ pub fn ssh_resize(
     rows: u32,
 ) -> Result<(), CommandError> {
     let handle = state.sessions.get(&session_id).ok_or("Session not found")?;
-    handle.send(SessionMsg::Resize { cols, rows })
+    Ok(handle.send(SessionMsg::Resize { cols, rows })?)
 }
 
 /// Send a session's output to `on_output`, made by the calling window, which
@@ -576,7 +576,7 @@ pub fn ssh_reconnect(
     session_id: String,
 ) -> Result<(), CommandError> {
     let handle = state.sessions.get(&session_id).ok_or("Session not found")?;
-    handle.send(SessionMsg::Reconnect)
+    Ok(handle.send(SessionMsg::Reconnect)?)
 }
 
 /// Stop retrying a dropped shell. Its pane stays, and `ssh_reconnect` can
@@ -587,7 +587,7 @@ pub fn ssh_cancel_reconnect(
     session_id: String,
 ) -> Result<(), CommandError> {
     let handle = state.sessions.get(&session_id).ok_or("Session not found")?;
-    handle.send(SessionMsg::CancelReconnect)
+    Ok(handle.send(SessionMsg::CancelReconnect)?)
 }
 
 /// Let the next connection to `host:port` replace its recorded keys with the
@@ -598,7 +598,7 @@ pub fn ssh_trust_host_key(
     port: u16,
     fingerprint: String,
 ) -> Result<(), CommandError> {
-    crate::ssh::known_hosts::trust(&host, port, &fingerprint)
+    Ok(crate::ssh::known_hosts::trust(&host, port, &fingerprint)?)
 }
 
 #[cfg(test)]

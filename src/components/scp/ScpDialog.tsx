@@ -1,5 +1,5 @@
 import { useActionState, useEffect, useState } from "react";
-import { Connection, ScpResult } from "@/types";
+import { Connection, ScpResult, type CommandError } from "@/types";
 import { invoke } from "@/lib/tauri";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,7 +14,7 @@ import { localPathError as localPathRuleError } from "@/lib/formRules";
 import { submitWithoutReset } from "@/lib/formSubmit";
 import { useHoldScpTarget } from "@/store/useDialogsStore";
 import { ConnectError } from "@/components/terminal/HostKeyChanged";
-import { errorMessage } from "@/lib/errors";
+import { toCommandError } from "@/lib/errors";
 
 interface ScpDialogProps {
   open: boolean;
@@ -46,7 +46,7 @@ export function ScpDialog({ open, onOpenChange, connection }: ScpDialogProps) {
   // stale status is never shown for another mode, another connection, or a
   // later opening of the dialog.
   type ScpState = {
-    error: string | null;
+    error: CommandError | null;
     result: ScpResult | null;
     mode: ScpMode | null;
     opening: number;
@@ -88,7 +88,7 @@ export function ScpDialog({ open, onOpenChange, connection }: ScpDialogProps) {
               });
         return { error: null, result: next, mode, opening };
       } catch (err) {
-        return { error: errorMessage(err), result: null, mode, opening };
+        return { error: toCommandError(err), result: null, mode, opening };
       }
     }, initialScpState);
   // Only surface the outcome of the transfer kind currently selected, from

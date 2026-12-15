@@ -663,6 +663,40 @@ export interface RestoreDiff {
 /** Where saved secrets are kept: `plain` is an older version's unencrypted file. */
 export type StoreKind = "plain" | "keychain" | "password";
 
+/**
+ * What kind of failure an error is, for the cases the page treats apart.
+ * Mirrors `ErrorCode` in `src-tauri/src/error.rs`.
+ */
+export type ErrorCode =
+  | "other"
+  | "host_key_mismatch"
+  | "secrets_locked"
+  | "backup_secrets_locked"
+  | "secrets_unreadable"
+  | "sftp_session_lost";
+
+/** The server whose host key changed, and the new key. Mirrors `HostKeyMismatch` in `error.rs`. */
+export interface HostKeyMismatch {
+  /** The name the key is recorded under: the host, or its host key alias. */
+  host: string;
+  port: number;
+  /** `SHA256:…` of the key the server presented. */
+  fingerprint: string;
+}
+
+/**
+ * An error as the backend reports it: a failed command (see
+ * `src/lib/errors.ts`), and the session and transfer events that carry one.
+ * Mirrors `CommandError` in `src-tauri/src/error.rs`.
+ */
+export interface CommandError {
+  code: ErrorCode;
+  /** What a person reads. */
+  message: string;
+  /** Set when `code` is `host_key_mismatch`. */
+  host_key?: HostKeyMismatch;
+}
+
 /** Mirrors `SecretsStatus` in `src-tauri/src/storage/keychain.rs`. */
 export interface SecretsStatus {
   store: StoreKind;
@@ -846,7 +880,7 @@ export type TransferEvent =
     }
   | { type: "cancelled"; id: string }
   | { type: "conflict"; id: string; target: string; target_is_dir: boolean }
-  | { type: "failed"; id: string; error: string };
+  | { type: "failed"; id: string; error: CommandError };
 
 export interface EditSession {
   edit_id: string;

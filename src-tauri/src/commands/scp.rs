@@ -123,7 +123,7 @@ impl Drop for RunningCopy {
 #[tauri::command]
 pub fn scp_stop(connection_id: String) -> Result<(), CommandError> {
     if connection_id.trim().is_empty() {
-        return Err("A connection id is required to stop a transfer".to_string());
+        return Err("A connection id is required to stop a transfer".into());
     }
     if let Some(stop) = COPIES.get(&connection_id) {
         stop.store(true, Ordering::SeqCst);

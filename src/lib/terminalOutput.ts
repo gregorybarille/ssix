@@ -31,6 +31,8 @@
  * session. A terminal off screen stays attached and goes on parsing.
  */
 
+import type { CommandError } from "@/types";
+import { otherError, toCommandError } from "./errors";
 import { parseAuthEvent, type AuthEvent } from "./authPrompt";
 import { assertTauriRuntime } from "./runtime";
 import { invoke } from "./tauri";
@@ -46,7 +48,7 @@ const MAX_BUFFERED_BYTES = 4 * 1024 * 1024;
 const ACK_BATCH_BYTES = 256 * 1024;
 
 export type OutputEvent =
-  | { kind: "error"; message: string }
+  | { kind: "error"; error: CommandError }
   /** `exit_status`: what the shell exited with; absent when it was killed or the server never said. */
   | { kind: "closed"; exit_status?: number };
 
@@ -60,7 +62,7 @@ export type ReconnectEvent =
       message: string;
     }
   | { kind: "reconnected" }
-  | { kind: "reconnect_stopped"; message: string };
+  | { kind: "reconnect_stopped"; error: CommandError };
 
 export interface OutputHandler {
   /** `done`, when given, must be called once the chunk has been dealt with. */
@@ -248,13 +250,18 @@ function toBytes(payload: unknown): Uint8Array | null {
   return null;
 }
 
+/** The `CommandError` an `error` or `reconnect_stopped` event carries, flattened beside its `kind`. */
+function eventError(p: { code?: unknown; message?: unknown; host_key?: unknown }): CommandError {
+  return typeof p.code === "string" ? toCommandError(p) : otherError(String(p.message ?? ""));
+}
+
 function toEvent(payload: unknown): OutputEvent | null {
   if (typeof payload !== "object" || payload === null) return null;
   const p = payload as { kind?: unknown; message?: unknown; exit_status?: unknown };
   if (p.kind === "closed") {
     return { kind: "closed", exit_status: typeof p.exit_status === "number" ? p.exit_status : undefined };
   }
-  if (p.kind === "error") return { kind: "error", message: String(p.message ?? "") };
+  if (p.kind === "error") return { kind: "error", error: eventError(p) };
   return null;
 }
 
@@ -274,7 +281,7 @@ function toReconnectEvent(payload: unknown): ReconnectEvent | null {
     case "reconnected":
       return { kind: "reconnected" };
     case "reconnect_stopped":
-      return { kind: "reconnect_stopped", message };
+      return { kind: "reconnect_stopped", error: eventError(p) };
     default:
       return null;
   }
