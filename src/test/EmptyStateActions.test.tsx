@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { ConnectionList } from "@/components/ConnectionList";
-import { FolderTree } from "@/components/FolderTree";
-import { ImportExportMenu } from "@/components/ConnectionTransfer";
+import { ConnectionList } from "@/components/connections/ConnectionList";
+import { FolderTree } from "@/components/connections/FolderTree";
+import { ImportExportMenu } from "@/components/connections/ConnectionTransfer";
 import type { Connection } from "@/types";
-import { CredentialList } from "@/components/CredentialList";
+import { CredentialList } from "@/components/credentials/CredentialList";
 import { useTransferPanelStore } from "@/store/useTransferPanelStore";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { useDialogsStore } from "@/store/useDialogsStore";

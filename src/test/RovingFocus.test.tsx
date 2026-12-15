@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
-import { ConnectionList } from "@/components/ConnectionList";
-import { CredentialList } from "@/components/CredentialList";
+import { ConnectionList } from "@/components/connections/ConnectionList";
+import { CredentialList } from "@/components/credentials/CredentialList";
 import type { Connection, Credential } from "@/types";
 
 const cred: Credential = {

@@ -1,6 +1,6 @@
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { ConnectionForm } from "@/components/ConnectionForm";
+import { ConnectionForm } from "@/components/connections/ConnectionForm";
 import { WSL_PROXY_COMMAND } from "@/lib/platform";
 import type { Connection, Credential } from "@/types";
 import { chooseSelectValue } from "./radixSelect";

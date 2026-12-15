@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { ConnectPicker } from "@/components/ConnectPicker";
+import { ConnectPicker } from "@/components/connections/ConnectPicker";
 import type { Connection } from "@/types";
 
 // Called once per row render.

@@ -39,7 +39,7 @@ the hot files into registries so the streams never touch the same lines.
      `session_log_dir: Option<String>`
    - `Snippet { id, name, command, tags }` and `snippets: Vec<Snippet>` on `AppData`
 2. **Form and settings sections.** The connection form's Advanced area
-   becomes one file per stream under `src/components/connection-form/`
+   becomes one file per stream under `src/components/connections/form/`
    (`AuthOptions`, `SessionOptions`, `TerminalOptions`, `ForwardKinds`),
    fed by a pass-through `advanced` state object. Credential kind tabs
    become a table. `SettingsPanel.tsx` is split into section files under

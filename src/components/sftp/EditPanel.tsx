@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { Button } from "../ui/button";
 import { ErrorBanner } from "../ui/error-banner";
-import { FieldError, invalidAria } from "../ConnectionFormFields";
+import { FieldError, invalidAria } from "@/components/connections/ConnectionFormFields";
 import { Textarea } from "../ui/textarea";
 import {
   Dialog,
@@ -11,7 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "../ui/dialog";
-import { ConfirmDialog } from "../ConfirmDialog";
+import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { formatModified, formatSize } from "@/lib/sftp";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import {

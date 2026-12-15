@@ -10,7 +10,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor, fireEvent, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { CredentialForm } from "@/components/CredentialForm";
+import { CredentialForm } from "@/components/credentials/CredentialForm";
 import { invoke } from "@/lib/tauri";
 import type { Credential } from "@/types";
 

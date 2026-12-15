@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { ConnectionForm } from "@/components/ConnectionForm";
+import { ConnectionForm } from "@/components/connections/ConnectionForm";
 import { connectionTextErrors } from "@/lib/connectionLimits";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import type { Connection, Credential } from "@/types";

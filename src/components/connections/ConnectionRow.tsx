@@ -1,0 +1,361 @@
+import React from "react";
+import {
+  Cable,
+  CornerDownRight,
+  Ellipsis,
+  Play,
+  Server,
+} from "lucide-react";
+import { KIND_LABELS, forwardEndpoint, isForwardConnection } from "@/lib/sshTerms";
+import { colorCss, connectionColorName } from "@/lib/colors";
+import { ColorStripe } from "@/components/ui/color-stripe";
+import { useTagColors } from "@/hooks/useTagColors";
+import { cn } from "@/lib/utils";
+import { useGitSyncStore } from "@/store/useGitSyncStore";
+import { useConnectionSelectionStore } from "@/store/useConnectionSelectionStore";
+import { Checkbox } from "@/components/ui/checkbox";
+import { useTerminalsStore } from "@/store/useTerminalsStore";
+import type { Connection, Credential } from "@/types";
+import { Badge } from "@/components/ui/badge";
+import { OpenForwardBadge } from "./OpenForwardBadge";
+import { isOpenToNetwork } from "@/lib/bindAddress";
+import { Button } from "@/components/ui/button";
+
+import type { ConnectionRowActions } from "@/hooks/useConnectionRowMenu";
+
+function ConnIcon({ conn, className }: { conn: Connection; className?: string }) {
+  const cls = cn("h-5 w-5 text-muted-foreground", className);
+  if (isForwardConnection(conn)) return <Cable className={cls} aria-hidden="true" />;
+  if (conn.type === "jump_shell") return <CornerDownRight className={cls} aria-hidden="true" />;
+  return <Server className={cls} aria-hidden="true" />;
+}
+
+function describe(conn: Connection): React.ReactNode {
+  if (isForwardConnection(conn)) {
+    return (
+      <>
+        {forwardEndpoint(conn)} via {conn.gateway_host}
+      </>
+    );
+  }
+  if (conn.type === "jump_shell") {
+    return (
+      <>
+        {conn.destination_host}:{conn.destination_port} via {conn.gateway_host}
+      </>
+    );
+  }
+  return (
+    <>
+      {conn.host}:{conn.port}
+    </>
+  );
+}
+
+/**
+ * The kind of a connection that is not a plain one, as a small capitalised
+ * word with no outline: drawn unlike the tag chips beside it, so a kind is not
+ * read as a tag.
+ */
+function TypeBadge({ conn }: { conn: Connection }) {
+  if (conn.type === "direct") return null;
+  return (
+    <span
+      className="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground"
+      data-testid="connection-kind"
+    >
+      {KIND_LABELS[conn.type].toLowerCase()}
+    </span>
+  );
+}
+
+/** A live terminal of this connection is open: a green dot; the row's name says it in words. */
+function OpenSessionMark({ id }: { id: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      // `success` is >= 3:1 on a row, hovered or not, as a mark that carries meaning must be.
+      className="inline-block h-2 w-2 shrink-0 rounded-full bg-success"
+      title="A terminal of it is open"
+      data-testid={`connection-open-${id}`}
+    />
+  );
+}
+
+function TagBadges({ tags }: { tags?: string[] }) {
+  return (
+    <>
+      {tags?.map((t) => (
+        <Badge key={t} variant="outline" className="text-[10px] py-0 px-1.5">
+          {t}
+        </Badge>
+      ))}
+    </>
+  );
+}
+
+const ACTION_BUTTON = "h-7 w-7";
+
+
+/**
+ * The per-row actions, identical in row and tile layouts: Connect, the one
+ * thing a row is for, and a "More actions" button that opens the row's menu.
+ */
+function RowActions({
+  conn,
+  onConnect,
+  onMenuButton,
+  menuOpen,
+  tabIndex,
+}: {
+  conn: Connection;
+  onConnect?: (connection: Connection) => void;
+  menuOpen: boolean;
+  onMenuButton: (conn: Connection, button: HTMLElement, phase: "press" | "click" | "key") => void;
+  tabIndex?: number;
+}) {
+  const button = { variant: "ghost", size: "icon", tabIndex } as const;
+  return (
+    <div className="flex items-center gap-1">
+      {onConnect && (
+        <Button
+          {...button}
+          className={cn(ACTION_BUTTON, "hover:text-primary focus-visible:text-primary")}
+          onClick={(e) => {
+            e.stopPropagation();
+            // The second click of a double-click must not open a second session.
+            if (e.detail <= 1) onConnect(conn);
+          }}
+          aria-label={`Connect to ${conn.name}`}
+          title="Connect"
+          data-testid={`connect-button-${conn.id}`}
+        >
+          <Play className="h-3.5 w-3.5" aria-hidden="true" />
+        </Button>
+      )}
+      <Button
+        {...button}
+        className={ACTION_BUTTON}
+        // Seen before the menu's close-on-outside-press, so a second press only shuts it.
+        onMouseDown={(e) => onMenuButton(conn, e.currentTarget, "press")}
+        onClick={(e) => {
+          e.stopPropagation();
+          // A keyboard click (detail 0) had no press of its own to read.
+          onMenuButton(conn, e.currentTarget, e.detail > 0 ? "click" : "key");
+        }}
+        aria-label={`More actions for ${conn.name}`}
+        title="More actions"
+        aria-haspopup="menu"
+        aria-expanded={menuOpen}
+        data-testid={`connection-more-${conn.id}`}
+      >
+        <Ellipsis className="h-3.5 w-3.5" aria-hidden="true" />
+      </Button>
+    </div>
+  );
+}
+
+interface ConnectionRowProps extends Omit<React.ComponentProps<"div">, "onClick"> {
+  conn: Connection;
+  credentials: Credential[];
+  /** "tile" renders a card; otherwise a full-width row. */
+  tile?: boolean;
+  actions: ConnectionRowActions;
+  /** Click on the row itself. */
+  onActivate: (conn: Connection) => void;
+  /** Picked for an action on several connections. */
+  selected?: boolean;
+  /**
+   * A click with Ctrl/Cmd or Shift: true when it picked the row (in the
+   * selection), so the click does not connect.
+   */
+  onSelectClick?: (conn: Connection, e: React.MouseEvent) => boolean;
+  /** From `useConnectionRowMenu`. */
+  onRowContextMenu: (conn: Connection, e: React.MouseEvent) => void;
+  onRowKeyDown: (conn: Connection, e: React.KeyboardEvent<HTMLElement>) => void;
+  /** The row's "More actions" button: opens the same menu, under it. */
+  onRowMenuButton: (conn: Connection, button: HTMLElement, phase: "press" | "click" | "key") => void;
+  /** This row's ⋯ menu is open (from `menuButtonOpenFor`). */
+  menuOpen?: boolean;
+  /** A press on the row, for a layout that can drag it. */
+  onRowPointerDown?: (conn: Connection, e: React.PointerEvent<HTMLElement>) => void;
+  /**
+   * `tabIndex` of the row's action buttons, for a layout that is one tab stop.
+   * Everything they do must then also be on the keyboard: Enter on the row
+   * connects, and the rest is in the row's context menu.
+   */
+  actionTabIndex?: number;
+}
+
+/** A connection changed since the last Git Sync commit: a dot; the row's name says it in words. */
+function ChangedSinceSync() {
+  return (
+    <span
+      aria-hidden="true"
+      className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-warning"
+      title="Changed since the last Git Sync commit"
+      data-testid="connection-changed-since-sync"
+    >
+    </span>
+  );
+}
+
+/**
+ * One connection, in any layout. Everything else on the element (its role, the
+ * roving-focus props, a tree row's ARIA) comes from the layout through the
+ * remaining props. Memoized: a list re-renders on every focus move and right
+ * click, and with hundreds of rows that was most of the wait. Every function
+ * passed here has to keep its identity, or this does nothing.
+ */
+export const ConnectionRow = React.memo(function ConnectionRow({
+  conn,
+  credentials,
+  tile = false,
+  actions,
+  onActivate,
+  selected = false,
+  onSelectClick,
+  onRowContextMenu,
+  onRowKeyDown,
+  onRowMenuButton,
+  menuOpen = false,
+  onRowPointerDown,
+  actionTabIndex,
+  className,
+  style,
+  ...rowProps
+}: ConnectionRowProps) {
+  // Unsynced: a boolean per row, so only a row whose mark changes redraws.
+  const changedSinceSync = useGitSyncStore((s) => s.changedConnections.has(conn.name));
+  const selecting = useConnectionSelectionStore((s) => s.selecting);
+  // In Select mode, a tick box says what a click does; the row's name says "selected".
+  const tickBox = selecting && (
+    <Checkbox
+      checked={selected}
+      tabIndex={-1}
+      aria-hidden="true"
+      className="pointer-events-none shrink-0"
+      data-testid={`connection-select-${conn.id}`}
+    />
+  );
+  // A boolean per row, as above: only a row whose mark changes redraws.
+  const openInTerminal = useTerminalsStore((s) =>
+    s.tabs.some((tab) => tab.panes.some((p) => p.connection?.id === conn.id && !p.error && !p.ended)),
+  );
+  const colorName = connectionColorName(conn, useTagColors());
+  const color = colorCss(colorName);
+  const credentialName = conn.credential_id
+    ? (credentials.find((c) => c.id === conn.credential_id)?.name ?? null)
+    : null;
+  return (
+    <div
+      role="listitem"
+      {...rowProps}
+      data-testid={`connection-row-${conn.id}`}
+      data-name={conn.name}
+      aria-label={`${conn.name}${conn.type === "direct" ? "" : `, ${KIND_LABELS[conn.type].toLowerCase()}`}${isOpenToNetwork(conn) ? ", open to the network" : ""}${conn.tags && conn.tags.length > 0 ? `, tagged ${conn.tags.join(", ")}` : ""}${openInTerminal ? ", open in a terminal" : ""}${changedSinceSync ? ", changed since the last Git Sync commit" : ""}${selected ? ", selected" : ""}`}
+      data-selected={selected || undefined}
+      className={cn(
+        "group relative rounded-lg cursor-pointer transition-colors hover:bg-accent",
+        // Rows off screen skip layout and paint, as in the Files view.
+        "[content-visibility:auto]",
+        // The content's height: a tile is 142 px with its padding and border, on screen or
+        // not, so a row sized before its tiles are drawn cannot cut their buttons.
+        tile ? "[contain-intrinsic-size:auto_116px]" : "[contain-intrinsic-size:auto_62px]",
+        "focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+        tile ? "border p-3 flex flex-col gap-2 h-full" : "flex flex-wrap items-center gap-3 p-3",
+        selected && "bg-accent ring-2 ring-primary/60",
+        className,
+      )}
+      style={style}
+      data-color={colorName}
+      // The second click of a double-click must not activate again
+      // (it used to open two sessions).
+      onClick={(e) => {
+        if (onSelectClick?.(conn, e)) return;
+        if (e.detail <= 1) onActivate(conn);
+      }}
+      // Shift-click picks a range of rows, not the text between them.
+      onMouseDown={onSelectClick && ((e) => e.shiftKey && e.preventDefault())}
+      onContextMenu={(e) => onRowContextMenu(conn, e)}
+      onKeyDown={(e) => onRowKeyDown(conn, e)}
+      onPointerDown={onRowPointerDown && ((e) => onRowPointerDown(conn, e))}
+    >
+      <ColorStripe color={color} />
+      {tile ? (
+        <>
+          {/* Each line of a tile has one height, with or without a badge: every tile is as high as the others. */}
+          <div className="flex h-6 items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              {tickBox}
+              <ConnIcon conn={conn} className="shrink-0" />
+              <span className="font-medium text-sm truncate">{conn.name}</span>
+              {openInTerminal && <OpenSessionMark id={conn.id} />}
+              {changedSinceSync && <ChangedSinceSync />}
+            </div>
+            <TypeBadge conn={conn} />
+          </div>
+          <p className="h-4 text-xs text-muted-foreground truncate">
+            {describe(conn)}
+            {credentialName && (
+              <span className="ml-1 text-muted-foreground-soft">· {credentialName}</span>
+            )}
+          </p>
+          {/* Always rendered (empty when untagged), and one line cut at the
+              tile's edge, so the action row sits on the same baseline across
+              every tile. What does not fit shows on hover. */}
+          <div
+            className="flex h-6 items-center gap-1 overflow-hidden"
+            title={conn.tags?.join(", ")}
+            data-testid="connection-tile-tags"
+          >
+            <OpenForwardBadge conn={conn} />
+            <TagBadges tags={conn.tags} />
+          </div>
+          <div className="flex items-center justify-start mt-auto">
+            <RowActions
+              conn={conn}
+              onConnect={actions.onConnect}
+              onMenuButton={onRowMenuButton}
+              menuOpen={menuOpen}
+              tabIndex={actionTabIndex}
+            />
+          </div>
+        </>
+      ) : (
+        <>
+          {tickBox}
+          <div className="flex-shrink-0">
+            <ConnIcon conn={conn} />
+          </div>
+          {/* The name keeps its room: without it the actions go on a line of their own. */}
+          <div className="flex-1 min-w-40">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="font-medium text-sm truncate">{conn.name}</span>
+              {openInTerminal && <OpenSessionMark id={conn.id} />}
+              {changedSinceSync && <ChangedSinceSync />}
+              <TypeBadge conn={conn} />
+              <OpenForwardBadge conn={conn} />
+              <TagBadges tags={conn.tags} />
+            </div>
+            <p className="text-xs text-muted-foreground truncate">
+              {describe(conn)}
+              {credentialName && (
+                <span className="ml-2 text-muted-foreground-soft">· {credentialName}</span>
+              )}
+            </p>
+          </div>
+          <div className="ml-auto">
+            <RowActions
+              conn={conn}
+              onConnect={actions.onConnect}
+              onMenuButton={onRowMenuButton}
+              menuOpen={menuOpen}
+              tabIndex={actionTabIndex}
+            />
+          </div>
+        </>
+      )}
+    </div>
+  );
+});

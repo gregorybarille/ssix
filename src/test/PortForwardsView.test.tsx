@@ -4,7 +4,7 @@ import { chooseFromItemMenu } from "./itemMenu";
 import { renderInPanel } from "./panel";
 import { useDialogsStore } from "@/store/useDialogsStore";
 import userEvent from "@testing-library/user-event";
-import { PortForwardsView, ForwardSession } from "@/components/PortForwardsView";
+import { PortForwardsView, ForwardSession } from "@/components/views/PortForwardsView";
 import { usePortForwardsStore } from "@/store/usePortForwardsStore";
 import { Connection, Credential } from "@/types";
 import { invoke } from "@/lib/tauri";

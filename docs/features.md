@@ -968,7 +968,7 @@ tabindex pattern (via the shared `useRovingFocus` hook in
 ### Right-click context menus
 
 Right-clicking surfaces a contextual action menu rendered by the shared
-`ContextMenu` primitive in `src/components/ContextMenu.tsx`. The
+`ContextMenu` primitive in `src/components/common/ContextMenu.tsx`. The
 primitive is keyboard-navigable end-to-end:
 
 - Opens at the cursor position (clamped inside the viewport so it never
@@ -1004,7 +1004,7 @@ Wired surfaces today:
   written in brackets, as `ssh` needs.
 - **Credentials, port forwards, scripts and snippets** — the same pattern as a
   connection row: right-click, Shift+F10 or the row's `⋯` button
-  (`useItemMenu` in `src/components/ItemMenu.tsx`, built, as the connection rows' menu is, on `useAnchoredMenu` in `src/components/AnchoredMenu.tsx`) open one menu. A credential's
+  (`useItemMenu` in `src/components/common/ItemMenu.tsx`, built, as the connection rows' menu is, on `useAnchoredMenu` in `src/components/common/AnchoredMenu.tsx`) open one menu. A credential's
   has Install public key… (SSH keys only), Edit… and Delete…; a forward's
   Edit…, Clone… and Delete…; a script's and a snippet's Edit… and Delete….
   A forward's row keeps its Connect or Disconnect button beside the `⋯`; a

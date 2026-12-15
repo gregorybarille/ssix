@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ConnectionForm } from "@/components/ConnectionForm";
+import { ConnectionForm } from "@/components/connections/ConnectionForm";
 import {
   parseRows,
   placeLeftover,
@@ -9,7 +9,7 @@ import {
   rowsProblem,
   tableRowMessage,
   EMPTY_ROW,
-} from "@/components/connection-form/BulkRows";
+} from "@/components/connections/form/BulkRows";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import type { Connection, ConnectionInput, Credential } from "@/types";
 import { chooseSelectValue } from "./radixSelect";

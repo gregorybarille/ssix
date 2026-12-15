@@ -1,8 +1,8 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { SelectionBar } from "@/components/BulkEditDialog";
-import { ConnectionList } from "@/components/ConnectionList";
-import { TagGroupGrid } from "@/components/TagGroupGrid";
+import { SelectionBar } from "@/components/connections/BulkEditDialog";
+import { ConnectionList } from "@/components/connections/ConnectionList";
+import { TagGroupGrid } from "@/components/connections/TagGroupGrid";
 import { GROUP_ACTIONS, groupMenuItems, runGroupAction } from "@/services/groupActions";
 import { connectionsInFolder } from "@/lib/folders";
 import { useBulkEditStore } from "@/store/useBulkEditStore";

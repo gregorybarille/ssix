@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { mirroredEndpoint } from "@/components/connection-form/endpoint";
+import { mirroredEndpoint } from "@/components/connections/form/endpoint";
 import { forwardEndpoint, hopTerms } from "@/lib/sshTerms";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { usePortForwardsStore } from "@/store/usePortForwardsStore";

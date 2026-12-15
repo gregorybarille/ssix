@@ -1,9 +1,9 @@
 import { useEffect, useRef } from "react";
-import { TitleBar } from "./components/TitleBar";
-import { TerminalTabs } from "./components/TerminalTabs";
-import { CloseWindowGuard } from "./components/CloseWindowGuard";
-import { AppToast } from "./components/AppToast";
-import { ClosePaneConfirm } from "./components/ClosePaneConfirm";
+import { TitleBar } from "./components/app/TitleBar";
+import { TerminalTabs } from "./components/terminal/TerminalTabs";
+import { CloseWindowGuard } from "./components/app/CloseWindowGuard";
+import { AppToast } from "./components/app/AppToast";
+import { ClosePaneConfirm } from "./components/terminal/ClosePaneConfirm";
 import { useApplySettings } from "./hooks/useApplySettings";
 import { useCopyOnSelect } from "./hooks/useCopyOnSelect";
 import { useRightClickPaste } from "./hooks/useRightClickPaste";

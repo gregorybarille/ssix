@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, act } from "@testing-library/react";
-import { CredentialForm } from "@/components/CredentialForm";
+import { CredentialForm } from "@/components/credentials/CredentialForm";
 import type { Credential } from "@/types";
 
 const a = { id: "a", name: "cred-a", username: "alice", type: "password" } as Credential;

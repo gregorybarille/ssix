@@ -10,7 +10,7 @@ import {
   Trash2,
   Unplug,
 } from "lucide-react";
-import type { ContextMenuItem } from "@/components/ContextMenu";
+import type { ContextMenuItem } from "@/components/common/ContextMenu";
 import { isBulkActionable } from "@/services/bulk-actions";
 import { buildSshCommand } from "@/lib/ssh-command";
 import type { TagMenuAction } from "@/lib/tags";

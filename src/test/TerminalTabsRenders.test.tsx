@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { render } from "@testing-library/react";
-import { TerminalTabs, type TerminalTab } from "@/components/TerminalTabs";
+import { TerminalTabs, type TerminalTab } from "@/components/terminal/TerminalTabs";
 
 const terminals = vi.hoisted(() => ({ renders: 0 }));
-vi.mock("@/components/Terminal", () => ({
+vi.mock("@/components/terminal/Terminal", () => ({
   Terminal: () => {
     terminals.renders += 1;
     return null;

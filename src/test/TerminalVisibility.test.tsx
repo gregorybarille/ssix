@@ -1,6 +1,6 @@
 import { act, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Terminal } from "@/components/Terminal";
+import { Terminal } from "@/components/terminal/Terminal";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { useViewStore } from "@/store/useViewStore";
 import type { AppSettings, Connection } from "@/types";

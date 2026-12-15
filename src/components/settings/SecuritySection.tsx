@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Button } from "../ui/button";
 import { ErrorBanner } from "../ui/error-banner";
 import { SectionHeading } from "../ui/field-help";
-import { ConfirmDialog } from "../ConfirmDialog";
+import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { errorMessage } from "@/lib/errors";
 import { useSecretsStore } from "@/store/useSecretsStore";
 import { forgetAllSecrets } from "@/services/secrets";

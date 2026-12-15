@@ -3,7 +3,7 @@ import { render, screen, fireEvent, waitFor, act } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { LogsView } from "@/components/LogsView";
+import { LogsView } from "@/components/views/LogsView";
 import { useFrontendLogsStore } from "@/lib/log";
 import { LogEntry } from "@/types";
 

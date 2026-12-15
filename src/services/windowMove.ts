@@ -21,7 +21,7 @@ import { errorMessage } from "@/lib/errors";
 import { isLiveShell, registeredTerminal } from "./terminalRegistry";
 import { outputHeld, outputMoved, releaseOutput } from "@/lib/terminalOutput";
 import { useTerminalsStore, type MovedTabPanes } from "@/store/useTerminalsStore";
-import type { TerminalTab } from "@/components/TerminalTabs";
+import type { TerminalTab } from "@/components/terminal/TerminalTabs";
 import type { Connection } from "@/types";
 import { useViewStore } from "@/store/useViewStore";
 

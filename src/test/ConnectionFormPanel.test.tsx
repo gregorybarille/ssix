@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { ConnectionFormPanel } from "@/components/ConnectionFormPanel";
+import { ConnectionFormPanel } from "@/components/connections/ConnectionFormPanel";
 import { useViewStore } from "@/store/useViewStore";
 import type { ConnectionInput } from "@/types";
 
 // The form itself is tested elsewhere: here only what the panel does with a save.
 const { saved } = vi.hoisted(() => ({ saved: { input: null as unknown } }));
-vi.mock("@/components/ConnectionForm", () => ({
+vi.mock("@/components/connections/ConnectionForm", () => ({
   ConnectionForm: ({ onSubmit }: { onSubmit: (data: unknown) => Promise<void> }) => (
     <button type="button" onClick={() => void onSubmit(saved.input)}>
       save

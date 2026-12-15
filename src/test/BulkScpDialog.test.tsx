@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { BulkScpDialog } from "@/components/BulkScpDialog";
+import { BulkScpDialog } from "@/components/scp/BulkScpDialog";
 import { invoke } from "@/lib/tauri";
 import type { Connection, ScpResult } from "@/types";
 

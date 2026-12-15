@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Terminal as XTerm } from "@xterm/xterm";
-import type { TerminalSession } from "@/components/TerminalTabs";
+import type { TerminalSession } from "@/components/terminal/TerminalTabs";
 import {
   fillVariables,
   CONNECTING_MESSAGE,

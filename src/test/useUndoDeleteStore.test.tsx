@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { invoke } from "@/lib/tauri";
 import { pendingDeleteIds } from "@/lib/pendingDeletes";
-import { UndoDeleteToast } from "@/components/UndoDeleteToast";
+import { UndoDeleteToast } from "@/components/app/UndoDeleteToast";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { usePortForwardsStore } from "@/store/usePortForwardsStore";
 import { UNDO_DELETE_MS, useUndoDeleteStore } from "@/store/useUndoDeleteStore";

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { CredentialForm } from "../components/CredentialForm";
+import { CredentialForm } from "@/components/credentials/CredentialForm";
 import { renderInPanel } from "./panel";
 
 describe("CredentialForm SSH key source toggle", () => {

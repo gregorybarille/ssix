@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
-import { InstallKeyDialog } from "../components/InstallKeyDialog";
+import { InstallKeyDialog } from "@/components/credentials/InstallKeyDialog";
 
 describe("InstallKeyDialog", () => {
   beforeEach(() => {

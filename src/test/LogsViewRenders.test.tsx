@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
-import { LogsView } from "@/components/LogsView";
+import { LogsView } from "@/components/views/LogsView";
 import { useFrontendLogsStore } from "@/lib/log";
 import { cn } from "@/lib/utils";
 import type { LogEntry } from "@/types";

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { TerminalTabs, type TerminalSession, type TerminalTab } from "@/components/TerminalTabs";
+import { TerminalTabs, type TerminalSession, type TerminalTab } from "@/components/terminal/TerminalTabs";
 import type { PaneLayout, SplitDirection } from "@/lib/paneLayout";
 import { registerTerminal, unregisterTerminal } from "@/services/terminalRegistry";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
@@ -11,7 +11,7 @@ import { terminalTabsCallbacks } from "./terminalTabsCallbacks";
 const mounts = vi.hoisted(() => [] as string[]);
 
 /** An xterm lives exactly as long as this does: see the `[sessionId]` effect of the real one. */
-vi.mock("@/components/Terminal", () => ({
+vi.mock("@/components/terminal/Terminal", () => ({
   Terminal: ({ sessionId }: { sessionId: string }) => {
     React.useEffect(() => {
       mounts.push(`mount ${sessionId}`);

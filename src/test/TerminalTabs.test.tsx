@@ -7,7 +7,7 @@ import {
   TerminalTabs,
   TerminalSession,
   TerminalTab,
-} from "@/components/TerminalTabs";
+} from "@/components/terminal/TerminalTabs";
 import { MAX_PANES } from "@/lib/paneLayout";
 import * as windowMove from "@/services/windowMove";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
@@ -25,7 +25,7 @@ vi.mock("@/store/useSftpStore", async (importOriginal) => ({
   browseFiles,
 }));
 
-vi.mock("@/components/Terminal", () => ({
+vi.mock("@/components/terminal/Terminal", () => ({
   Terminal: ({ sessionId, isVisible }: {
     sessionId: string;
     isVisible: boolean;

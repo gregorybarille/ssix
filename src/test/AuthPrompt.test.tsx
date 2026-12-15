@@ -2,15 +2,15 @@ import { StrictMode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { AuthPrompt } from "@/components/AuthPrompt";
-import { TerminalTabs } from "@/components/TerminalTabs";
+import { AuthPrompt } from "@/components/terminal/AuthPrompt";
+import { TerminalTabs } from "@/components/terminal/TerminalTabs";
 import type { AuthPromptRequest } from "@/lib/authPrompt";
 import { invoke } from "@/lib/tauri";
 import { useAuthPromptStore } from "@/store/useAuthPromptStore";
 import { terminalTabsCallbacks } from "./terminalTabsCallbacks";
 
 vi.mock("@/lib/tauri", () => ({ invoke: vi.fn() }));
-vi.mock("@/components/Terminal", () => ({
+vi.mock("@/components/terminal/Terminal", () => ({
   Terminal: ({ sessionId }: { sessionId: string }) => <div data-testid={`terminal-${sessionId}`} />,
 }));
 

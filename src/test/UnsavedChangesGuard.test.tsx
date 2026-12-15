@@ -7,8 +7,8 @@ import {
   cleanup,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { CredentialForm } from "@/components/CredentialForm";
-import { ConnectionForm } from "@/components/ConnectionForm";
+import { CredentialForm } from "@/components/credentials/CredentialForm";
+import { ConnectionForm } from "@/components/connections/ConnectionForm";
 import { invoke } from "@/lib/tauri";
 
 vi.mock("@/lib/tauri", () => ({

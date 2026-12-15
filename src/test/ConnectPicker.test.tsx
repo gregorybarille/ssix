@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
-import { ConnectPicker } from "@/components/ConnectPicker";
+import { ConnectPicker } from "@/components/connections/ConnectPicker";
 import { Connection, Credential } from "@/types";
 
 const conns: Connection[] = [

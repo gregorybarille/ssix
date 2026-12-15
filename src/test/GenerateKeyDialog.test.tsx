@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
-import { GenerateKeyDialog } from "@/components/GenerateKeyDialog";
+import { GenerateKeyDialog } from "@/components/credentials/GenerateKeyDialog";
 import { invoke } from "@/lib/tauri";
 
 vi.mock("@/lib/tauri", () => ({

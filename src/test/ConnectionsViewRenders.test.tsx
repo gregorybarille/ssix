@@ -5,9 +5,9 @@ import { useConnectionsStore } from "@/store/useConnectionsStore";
 import type { AppSettings, Connection } from "@/types";
 
 const list = vi.hoisted(() => ({ renders: 0 }));
-vi.mock("@/components/ConnectionList", async (importOriginal) => {
+vi.mock("@/components/connections/ConnectionList", async (importOriginal) => {
   const { memo } = await import("react");
-  const actual = await importOriginal<typeof import("@/components/ConnectionList")>();
+  const actual = await importOriginal<typeof import("@/components/connections/ConnectionList")>();
   const Real = actual.ConnectionList;
   return {
     ...actual,

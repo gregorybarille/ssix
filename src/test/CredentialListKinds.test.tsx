@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { CredentialList } from "@/components/CredentialList";
+import { CredentialList } from "@/components/credentials/CredentialList";
 import type { Credential } from "@/types";
 
 const agent = { id: "a1", name: "laptop", username: "me", type: "agent" } as Credential;

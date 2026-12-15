@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Terminal as XTerm } from "@xterm/xterm";
-import type { TerminalSession, TerminalTab } from "@/components/TerminalTabs";
+import type { TerminalSession, TerminalTab } from "@/components/terminal/TerminalTabs";
 import {
   activeSessionId,
   handKeyboardTo,

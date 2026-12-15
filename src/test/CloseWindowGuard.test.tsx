@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { CloseWindowGuard } from "@/components/CloseWindowGuard";
+import { CloseWindowGuard } from "@/components/app/CloseWindowGuard";
 import { useDialogsStore } from "@/store/useDialogsStore";
 import { usePortForwardsStore } from "@/store/usePortForwardsStore";
 import { useScriptsStore } from "@/store/useScriptsStore";

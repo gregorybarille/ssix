@@ -1,4 +1,4 @@
-import { BackupsList } from "../BackupsList";
+import { BackupsList } from "./BackupsList";
 import { Label } from "../ui/label";
 import { NumberInput } from "../ui/number-input";
 import {

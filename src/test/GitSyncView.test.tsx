@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { GitSyncView } from "@/components/GitSyncView";
+import { GitSyncView } from "@/components/views/GitSyncView";
 import { useGitSyncStore } from "@/store/useGitSyncStore";
 
 describe("GitSyncView", () => {

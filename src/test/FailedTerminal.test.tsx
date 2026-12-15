@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { FailedTerminal } from "@/components/FailedTerminal";
+import { FailedTerminal } from "@/components/terminal/FailedTerminal";
 import { Connection } from "@/types";
 import { invoke } from "@/lib/tauri";
 

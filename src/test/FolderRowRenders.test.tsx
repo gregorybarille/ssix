@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { FolderTree } from "@/components/FolderTree";
+import { FolderTree } from "@/components/connections/FolderTree";
 import type { Connection } from "@/types";
 
 // Each row draws one chevron, and with every folder collapsed only folder rows show.

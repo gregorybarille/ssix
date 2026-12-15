@@ -6,7 +6,7 @@ const read = (rel: string) => readFileSync(resolve(__dirname, "..", rel), "utf8"
 
 describe("App shell structure", () => {
   const app = read("App.tsx");
-  const toast = read("components/AppToast.tsx");
+  const toast = read("components/app/AppToast.tsx");
 
   it("contains settings scrolling inside the settings view wrapper", () => {
     const start = app.indexOf('view === "settings"');
@@ -44,7 +44,7 @@ describe("App shell structure", () => {
 
   it("routes the close-terminal confirm by a typed target, not a string sentinel", () => {
     // The question is shared with detached windows (`ClosePaneConfirm`).
-    const confirm = read("components/ClosePaneConfirm.tsx");
+    const confirm = read("components/terminal/ClosePaneConfirm.tsx");
     expect(app).toContain("<ClosePaneConfirm />");
     expect(confirm).not.toContain("__tab__");
     expect(confirm).toMatch(/target\.kind === "tab"/);

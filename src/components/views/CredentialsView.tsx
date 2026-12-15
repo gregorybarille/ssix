@@ -1,6 +1,6 @@
 import { Plus } from "lucide-react";
-import { CredentialList } from "../CredentialList";
-import { CredentialForm } from "../CredentialForm";
+import { CredentialList } from "@/components/credentials/CredentialList";
+import { CredentialForm } from "@/components/credentials/CredentialForm";
 import { LayoutToggle } from "../ui/layout-toggle";
 import { Button, HEADER_BUTTON } from "../ui/button";
 import { useShallow } from "zustand/react/shallow";

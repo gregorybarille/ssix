@@ -28,8 +28,8 @@ import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { useDialogsStore } from "@/store/useDialogsStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import type { Connection, Credential } from "@/types";
-import { isContextMenuKey, type ContextMenuItem } from "@/components/ContextMenu";
-import { useAnchoredMenu } from "@/components/AnchoredMenu";
+import { isContextMenuKey, type ContextMenuItem } from "@/components/common/ContextMenu";
+import { useAnchoredMenu } from "@/components/common/AnchoredMenu";
 
 /*
  * The menu of a connection's row, the same in the list, the tiles and the

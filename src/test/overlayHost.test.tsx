@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach } from "vitest";
 import { readFileSync } from "node:fs";
 import { render, screen } from "@testing-library/react";
 
-import { ContextMenu } from "@/components/ContextMenu";
+import { ContextMenu } from "@/components/common/ContextMenu";
 import { overlayHost } from "@/lib/overlayHost";
 
 describe("the overlay host", () => {

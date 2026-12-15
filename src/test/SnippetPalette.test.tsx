@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import type { Terminal as XTerm } from "@xterm/xterm";
-import { SnippetPalette } from "@/components/SnippetPalette";
+import { SnippetPalette } from "@/components/snippets/SnippetPalette";
 import { invoke } from "@/lib/tauri";
 import {
   LOGIN_PROMPT_MESSAGE,

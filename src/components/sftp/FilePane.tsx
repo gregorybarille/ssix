@@ -39,7 +39,7 @@ import {
 import { Button } from "../ui/button";
 import { ErrorBanner } from "../ui/error-banner";
 import { Input } from "../ui/input";
-import { ContextMenu, isContextMenuKey, useContextMenu, type ContextMenuItem } from "../ContextMenu";
+import { ContextMenu, isContextMenuKey, useContextMenu, type ContextMenuItem } from "@/components/common/ContextMenu";
 import { DragChip } from "../ui/drag-chip";
 import { useBandSelect } from "./useBandSelect";
 import { useFileDrag } from "./useFileDrag";

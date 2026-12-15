@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { act, render, screen, fireEvent, within } from "@testing-library/react";
-import { Sidebar } from "@/components/Sidebar";
+import { Sidebar } from "@/components/app/Sidebar";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { useAuthPromptStore } from "@/store/useAuthPromptStore";
 import { useUpdateStore } from "@/store/useUpdateStore";

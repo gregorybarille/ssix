@@ -1,11 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
-import { SettingsPanel } from "@/components/SettingsPanel";
+import { SettingsPanel } from "@/components/settings/SettingsPanel";
 import type { AppSettings } from "@/types";
 import { useUpdateStore } from "@/store/useUpdateStore";
 
 // The backups list has its own store and tests (BackupsList.test.tsx).
-vi.mock("@/components/BackupsList", () => ({ BackupsList: () => null }));
+vi.mock("@/components/settings/BackupsList", () => ({ BackupsList: () => null }));
 vi.mock("@/components/settings/SecuritySection", () => ({ SecuritySection: () => null }));
 
 /** Must match SETTINGS_SAVE_DEBOUNCE_MS in SettingsPanel.tsx. */

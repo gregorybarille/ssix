@@ -1,11 +1,11 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { ConnectionForm } from "@/components/ConnectionForm";
-import { CredentialForm } from "@/components/CredentialForm";
-import { ScpDialog } from "@/components/ScpDialog";
-import { GenerateKeyDialog } from "@/components/GenerateKeyDialog";
-import { InstallKeyDialog } from "@/components/InstallKeyDialog";
-import { ConnectPicker } from "@/components/ConnectPicker";
+import { ConnectionForm } from "@/components/connections/ConnectionForm";
+import { CredentialForm } from "@/components/credentials/CredentialForm";
+import { ScpDialog } from "@/components/scp/ScpDialog";
+import { GenerateKeyDialog } from "@/components/credentials/GenerateKeyDialog";
+import { InstallKeyDialog } from "@/components/credentials/InstallKeyDialog";
+import { ConnectPicker } from "@/components/connections/ConnectPicker";
 
 /*
  * Every dialog in SSIX must wire a real

@@ -5,13 +5,13 @@ import {
   TerminalTabs,
   type TerminalSession,
   type TerminalTab,
-} from "@/components/TerminalTabs";
+} from "@/components/terminal/TerminalTabs";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import type { Connection } from "@/types";
 import { terminalTabsCallbacks } from "./terminalTabsCallbacks";
 
-vi.mock("@/components/Terminal", () => ({
+vi.mock("@/components/terminal/Terminal", () => ({
   Terminal: ({
     sessionId,
     isVisible,

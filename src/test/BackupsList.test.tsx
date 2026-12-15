@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
-import { BackupsList } from "@/components/BackupsList";
+import { BackupsList } from "@/components/settings/BackupsList";
 import { invoke } from "@/lib/tauri";
 import { useBackupsStore } from "@/store/useBackupsStore";
 import type { BackupInfo, RestoreDiff } from "@/types";

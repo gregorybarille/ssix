@@ -1,5 +1,5 @@
 import { parseKeepaliveSeconds, parseReconnectAttempts } from "@/lib/reconnect";
-import { FieldError, invalidAria } from "../ConnectionFormFields";
+import { FieldError, invalidAria } from "@/components/connections/ConnectionFormFields";
 import { CommitInput, NumberInput } from "../ui/number-input";
 import { Switch } from "../ui/switch";
 import type { SettingsSectionProps } from "./section";

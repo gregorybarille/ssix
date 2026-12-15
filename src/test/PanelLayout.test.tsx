@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { ConnectPicker } from "@/components/ConnectPicker";
-import { ConnectionForm } from "@/components/ConnectionForm";
+import { ConfirmDialog } from "@/components/common/ConfirmDialog";
+import { ConnectPicker } from "@/components/connections/ConnectPicker";
+import { ConnectionForm } from "@/components/connections/ConnectionForm";
 import { useDialogsStore } from "@/store/useDialogsStore";
 import type { Connection } from "@/types";
 import { renderInPanel } from "./panel";

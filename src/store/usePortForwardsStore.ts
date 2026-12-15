@@ -6,7 +6,7 @@ import { log as appLog } from "@/lib/log";
 import { isForwardConnection } from "@/lib/sshTerms";
 import { createOutputChannel, type OutputEvent } from "@/lib/terminalOutput";
 import type { Connection } from "@/types";
-import type { ForwardSession } from "@/components/PortForwardsView";
+import type { ForwardSession } from "@/components/views/PortForwardsView";
 import { useViewStore } from "./useViewStore";
 
 /**

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { SnippetPalette } from "@/components/SnippetPalette";
-import { Terminal } from "@/components/Terminal";
+import { SnippetPalette } from "@/components/snippets/SnippetPalette";
+import { Terminal } from "@/components/terminal/Terminal";
 import {
   registerTerminalExtension,
   type TerminalExtension,

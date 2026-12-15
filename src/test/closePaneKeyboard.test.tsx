@@ -1,7 +1,7 @@
 import { act, render, screen } from "@testing-library/react";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { TerminalTabs, type TerminalTab } from "@/components/TerminalTabs";
+import { TerminalTabs, type TerminalTab } from "@/components/terminal/TerminalTabs";
 import { focusSession } from "@/services/terminalRegistry";
 import { useDialogsStore } from "@/store/useDialogsStore";
 
@@ -10,7 +10,7 @@ vi.mock("@/services/terminalRegistry", async (original) => ({
   focusSession: vi.fn(),
 }));
 
-vi.mock("@/components/Terminal", () => ({
+vi.mock("@/components/terminal/Terminal", () => ({
   Terminal: ({ sessionId }: { sessionId: string }) => <div data-testid={`terminal-${sessionId}`} />,
 }));
 
