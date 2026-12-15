@@ -1,11 +1,11 @@
 use crate::commands::blocking;
-#[cfg(test)]
-use ts_rs::TS;
 use crate::error::CommandError;
 use crate::models::{AgentKey, Credential, CredentialKind, CredentialSecrets};
 use crate::storage::keychain;
 use crate::storage::{load_data, with_data_mut};
 use serde::Deserialize;
+#[cfg(test)]
+use ts_rs::TS;
 
 #[derive(Debug, Deserialize)]
 pub struct AddCredentialInput {

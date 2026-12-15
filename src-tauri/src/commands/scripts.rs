@@ -9,8 +9,6 @@
 //! so each host of the run, even one whose call arrives after the cancel,
 //! sees it is cancelled, and no other run does.
 
-#[cfg(test)]
-use ts_rs::TS;
 use crate::commands::ssh::{connect_session, find_connection, ConnectedSession};
 use crate::commands::{blocking, check_item_name};
 use crate::error::CommandError;
@@ -25,6 +23,8 @@ use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::LazyLock;
 use std::thread;
 use std::time::Duration;
+#[cfg(test)]
+use ts_rs::TS;
 
 const INTERPRETER_MAX_CHARS: usize = 256;
 const BODY_MAX_BYTES: usize = 256 * 1024;
