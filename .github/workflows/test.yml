@@ -17,6 +17,13 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request makes the run for the push before it pointless,
+# and cancels it. Any other run (a push to main, a release's checks) has a group
+# of its own, so none waits for, or is dropped by, another.
+concurrency:
+  group: ${{ github.workflow }}-test-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test-frontend:
     name: Frontend Tests
@@ -71,10 +78,47 @@ jobs:
         run: git diff --exit-code src/types/generated/
       - name: The third-party licence list is up to date
         run: node scripts/third-party-licenses.mjs --check
-      - name: Script tests on a Linux SSH server
+
+  # The tests against a real SSH server, beside the job above rather than after
+  # it, in two groups of about 6 minutes: the SCP ones (two wait out real
+  # timeouts) and all the others. Together they are every `live_` test.
+  test-live:
+    name: Live SSH tests (${{ matrix.group }})
+    runs-on: ubuntu-26.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: scp
+            filter: scp::live_tests
+            skip: ""
+          - group: others
+            filter: live_
+            skip: --skip scp::live_tests
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
+      - name: Install Tauri system dependencies
         run: |
-          docker compose -f ../docker/docker-compose.yml up -d --wait server-a
-          cargo test live_ -- --ignored --test-threads=1
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            build-essential \
+            libxdo-dev \
+            libssl-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: "src-tauri -> target"
+      - name: Start a Linux SSH server
+        run: docker compose -f docker/docker-compose.yml up -d --wait server-a
+      - name: Script tests on a Linux SSH server
+        run: cargo test ${{ matrix.filter }} -- --ignored --test-threads=1 ${{ matrix.skip }}
         working-directory: src-tauri
         env:
           SSIX_LIVE_SSH: 127.0.0.1:2201
@@ -95,14 +139,6 @@ jobs:
       - uses: actions/checkout@v5
         with:
           ref: ${{ inputs.ref }}
-      # The release runs these on Windows too, so a failure here would only
-      # show up at release time.
-      - uses: actions/setup-node@v5
-        with:
-          node-version: "26"
-          cache: "npm"
-      - run: npm ci
-      - run: npm test
       - name: Start a Windows OpenSSH server
         shell: pwsh
         run: |
@@ -147,6 +183,22 @@ jobs:
       - name: Script tests, PowerShell as the server's default shell
         run: cargo test live_ -- --ignored --test-threads=1
         working-directory: src-tauri
+
+  # The release runs the frontend tests on Windows too, so a failure here would
+  # only show up at release time. A job of its own, beside the script tests.
+  test-frontend-windows:
+    name: Frontend Tests on Windows
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "26"
+          cache: "npm"
+      - run: npm ci
+      - run: npm test
 
   audit-backend:
     name: Backend Dependency Audit

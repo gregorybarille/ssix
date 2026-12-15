@@ -1,7 +1,7 @@
 /**
  * The Files view, for the specs that drive it: panes, rows and transfers.
  */
-import { click, fill } from "./flows.js";
+import { click, fill, retryStale } from "./flows.js";
 import { sel } from "./selectors.js";
 
 export type Side = "local" | "remote";
@@ -88,16 +88,19 @@ export async function rowNames(side: Side): Promise<string[]> {
 
 /** Pick only this row; rows sit in an overflow list, so go through the page. */
 export async function pick(side: Side, name: string): Promise<void> {
-  const row = await rowAppears(side, name);
-  await row.scrollIntoView({ block: "center" });
-  await row.click();
-  await browser.waitUntil(
-    async () => (await row.getAttribute("aria-current")) === "true",
-    {
-      timeout: 5_000,
-      timeoutMsg: `Row ${name} was never selected`,
-    },
-  );
+  // The list redraws after a transfer: a row found just before can be replaced.
+  await retryStale(async () => {
+    const row = await rowAppears(side, name);
+    await row.scrollIntoView({ block: "center" });
+    await row.click();
+    await browser.waitUntil(
+      async () => (await row.getAttribute("aria-current")) === "true",
+      {
+        timeout: 5_000,
+        timeoutMsg: `Row ${name} was never selected`,
+      },
+    );
+  });
 }
 
 export async function waitForTransfer(

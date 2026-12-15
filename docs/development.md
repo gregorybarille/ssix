@@ -197,13 +197,17 @@ Backend:
   key on `server-d` through `server-b` (start both:
   `docker compose -f docker/docker-compose.yml up -d --wait server-b server-d`).
 
-Continuous integration (`.github/workflows/test.yml`, on every push to `main` and every pull request):
+Continuous integration (`.github/workflows/test.yml`, on every push to `main` and every pull request; a new push to a pull request cancels the run for the one before, and every other run goes to the end). The jobs run side by side:
 
 - Frontend: `npm audit --omit=dev --audit-level=high`, `npm test`, `npm run build`
+- Frontend on Windows: `npm test` on a `windows-2022` runner
 - Backend: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, and a
   `git diff --exit-code src/types/generated/` check so regenerated ts-rs
-  bindings are always committed, then the live tests against `server-a`
-- Scripts on Windows: `npm test`, `cargo check --lib`, the unit tests, then the script tests on a `windows-2022` runner against the
+  bindings are always committed
+- Live SSH tests against `server-a`, in two jobs of about 6 minutes: the SCP
+  tests (`cargo test scp::live_tests -- --ignored --test-threads=1`) and all the
+  other `live_` tests (`--skip scp::live_tests`)
+- Scripts on Windows: `cargo check --lib`, the unit tests, then the script tests on a `windows-2022` runner against the
   `docker/windows-sshd` container, once with cmd and once with PowerShell as
   the server's default shell
 - `cargo audit --file src-tauri/Cargo.lock`, run from the repo root, for advisories in the lockfile. `.cargo/audit.toml` (at the repo root, where the audit runs) ignores advisories for optional crates that are in the lockfile but never compiled, with the reason for each
@@ -216,6 +220,14 @@ End-to-end:
   requests via `.github/workflows/e2e.yml` (advisory status — does not block
   merges). A pull request that only changes docs or Markdown skips it.
   Trigger manually from the Actions tab via `workflow_dispatch`.
+- **Four groups side by side**: CI runs the specs in four jobs of about 6
+  minutes each, each with its own app, data folder and SSH servers.
+  `e2e/shard.ts` makes the groups from each spec's time in `SPEC_SECONDS`;
+  every spec is in exactly one group, a new one included, and runs in its
+  usual order within it. `node e2e/shard.ts 2 4` prints the `--spec` arguments
+  of group 2. A spec must not depend on another having run first: it makes the
+  connections and credentials it uses. Give a new spec its time once CI shows
+  it, to keep the groups even.
 - **Locally optional**: developers run `npm test` + `cargo test` only.
   E2E does NOT run locally as part of the standard workflow because
   `tauri-driver` is unsupported on macOS.
@@ -236,7 +248,8 @@ End-to-end:
   `onComplete` (see `helpers/data-dir.ts`). Because the Tauri app
   process is started once and inherits the env var at launch, cross-spec
   isolation relies on every spec using unique credential / connection
-  names rather than separate directories. Runs cannot leak into the
+  names rather than separate directories (in CI, each of the four groups has
+  its own). Runs cannot leak into the
   developer's real `~/.ssix`. Failure artifacts (screenshots, docker
   logs) are written to `e2e/.artifacts/` and uploaded as a workflow
   artifact in CI.

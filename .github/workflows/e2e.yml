@@ -27,10 +27,18 @@ concurrency:
 
 jobs:
   e2e:
-    name: E2E (tauri-driver + Docker SSH)
+    # The specs run in four groups side by side, each with its own app, data
+    # folder and SSH servers: about 6 minutes of specs each, instead of 25 in a
+    # row. `e2e/shard.ts` makes the groups; every spec is in one of them.
+    name: E2E ${{ matrix.shard }}/4 (tauri-driver + Docker SSH)
     runs-on: ubuntu-26.04
-    # The job takes 30 to 35 minutes, build included, and a slow runner has gone past 40 with every spec passing.
-    timeout-minutes: 60
+    # A group takes about 10 minutes, build included; a slow runner can take twice that.
+    timeout-minutes: 30
+    strategy:
+      # One group failing does not stop the others: every failure shows at once.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
 
     steps:
       - uses: actions/checkout@v5
@@ -92,9 +100,18 @@ jobs:
         # the executable for tauri-driver to launch.
         run: npm run tauri build -- --debug --no-bundle
 
+      # A step of its own, so a failure stops the job here: an empty list would
+      # make wdio run every spec.
+      - name: Pick this group's specs
+        id: shard
+        run: |
+          specs="$(node e2e/shard.ts ${{ matrix.shard }} 4)"
+          test -n "$specs"
+          echo "specs=$specs" >> "$GITHUB_OUTPUT"
+
       - name: Run E2E suite
         # In an unlocked keyring: the app seals its secrets with the Secret Service.
-        run: e2e/with-keyring.sh xvfb-run -a npm run e2e:wdio
+        run: e2e/with-keyring.sh xvfb-run -a npm run e2e:wdio -- ${{ steps.shard.outputs.specs }}
 
       - name: Capture docker-compose logs (always)
         if: always()
@@ -132,7 +149,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: e2e-artifacts-${{ github.run_id }}
+          name: e2e-artifacts-${{ github.run_id }}-${{ matrix.shard }}
           path: e2e/.artifacts
           # The folder's name starts with a dot, which upload-artifact skips by default.
           include-hidden-files: true
