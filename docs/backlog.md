@@ -8,17 +8,17 @@ Lesser notes left by the audit rounds since 2026-11-29. The backlog was gone thr
 
 ## SSH core and host keys
 
+Gone through again on 2026-12-15, after the architecture refactors: every name a note points at was checked against the code, eleven notes were fixed or found already fixed and are gone, and the paths below are the current ones. What is left needs one of: a patched libssh2 (2, 8, the keepalive replies), a machine this was not run on (Windows, macOS), a running app to see it (the pane and picker notes, the moved-terminal notes), a crash failpoint (41), or was left by judgement, as its note says.
+
 2. A server that offers only certificate host keys cannot connect: libssh2 cannot check them (its `*-cert-v01` host key methods have no verify function). The error says so and is not retried. Studied on 2026-12-02: `russh` 0.65 can negotiate certificate host keys, but moving to it rewrites the whole SSH layer (weeks of work, a young library with many recent advisories). The smaller path is to patch libssh2's cert host key methods (OpenSSL backend) and check the CA in Rust with `ssh-key`, which would also let `@cert-authority` and `@revoked` lines count. Parked until a real user needs it.
 8. After a partial publickey success (`AuthenticationMethods publickey,password`), the client asks the server again which methods are left (a "none" request), which OpenSSH counts as a failed try. Reproduced on a local sshd with `MaxAuthTries 1`: the login is cut. libssh2 1.11 throws away the failure reply that holds the method list, so the only way round is to try keyboard-interactive without asking, which changes the "refused" messages and cannot be tested without PAM. `ssh/auth.rs` `authenticate`.
-15. `ssh_connect` reads `data.json` on the async runtime thread before entering `blocking`. Not reproduced: no effect was seen, so the code is unchanged. `commands/ssh.rs` `ssh_connect`.
 
 Small notes left by the fixes of 2026-12-02:
 
 - When a hung log write later fails, the terminal can show two warnings; a failed log open is reported from the log thread, so its warning can land inside shell output; log entries still queued when the app quits are lost.
 - A `known_hosts` line another process added between load and save, and that libssh2 refuses, is kept on save and then blocks connections with "unreadable at line N" (only when the cross-instance lock could not be had). Reproduced on 2026-12-03 and left by judgement: such a line can only be a hand edit (another SSIX writes what libssh2 wrote), it blocks the next load whether or not this save runs, and dropping it would throw that edit away. The error names the line.
 - A session's log stops once it falls 8 MB behind its output (a slow but working network share under very fast output), where before the terminal slowed down instead.
-- On Linux, Edit's **Open in editor** tries `$VISUAL` then `$EDITOR` before the desktop's text editor. A terminal editor that, with no terminal, neither exits nor opens a window within 3 s counts as opened, so nothing shows; vim gives up after about 2 s (each try adds that wait). `sftp/edit.rs` `LAUNCH_WAIT`.
-- A folder listing reads on past the end until it sees two ends in a row; a server that rewinds a folder after its end would list forever. None known does. `sftp/browse.rs` `collect_entries`.
+- On Linux, Edit's **Open in editor** tries `$VISUAL` then `$EDITOR` before the desktop's text editor. A terminal editor that, with no terminal, neither exits nor opens a window within 3 s counts as opened, so nothing shows; vim gives up after about 2 s (each try adds that wait). `commands/sftp/edit.rs` `LAUNCH_WAIT`.
 - Listing the agent's keys gives up after 5 s, but an agent that never answers keeps that thread blocked until it does or the app quits (`ssh/agent.rs` `list_keys_within`).
 
 Notes left by the review of 2026-12-02 (second round):
@@ -30,7 +30,7 @@ Notes left by the review of 2026-12-02 (second round):
 Notes left by the audit fixes of 2026-12-03:
 
 - A Git Sync remote with a port and an `@` later in its path (`https://host:8443/team@x/r`) is shown and exported as `https://x/r`: it reads the same as a password holding `/` after digits, and hiding a password wins. Never passed to git. `git_sync.rs` `without_url_credentials`.
-- A crash between claiming a backup name and writing it leaves a 0-byte `ssix-backup-*.zip`; it is hidden for its first minute (another instance may be writing it), then listed as broken until deleted. On Windows the rename over the claimed file can fail with access denied while another process holds it open (the same pattern as `data.json`). `backup.rs`.
+- A crash between claiming a backup name and writing it leaves a 0-byte `ssix-backup-*.zip`; it is hidden for its first minute (another instance may be writing it), then listed as broken until deleted. On Windows the rename over the claimed file can fail with access denied while another process holds it open (the same pattern as `data.json`). `storage/backup.rs`.
 - Not reproduced (audit of 2026-12-03, round 3): a settings preview that keeps an old value after a change. Left as it is until a test shows it.
 - Without a `HostName`, a host stops when an `Include` that may apply to it is past the 64-file or 1 MiB limit; `ssh` would read it. `ssh_config.rs`.
 
@@ -45,46 +45,33 @@ Notes left by the audit of 2026-12-04:
 
 Notes left by the secret store reviews of 2026-12-07 (not reproduced, traced only):
 
-- Settings › Security says "Encrypted, with the key in the system keychain" when that key is missing (or on macOS for a folder sealed on Linux): `SecretsStatus` has no unreadable flag. The error appears as soon as a credential is opened.
-- A restore with "keep the secrets saved now" still stops when the backup's own secrets fail to derive or parse (`backup.rs` `restored_secrets`), instead of restoring the rest.
 - On macOS, restoring an unencrypted backup over a damaged live file writes the backup's secrets unencrypted (they were unencrypted in the backup); the next start offers a master password again.
 
-Notes left by the open-forward mark review of 2026-12-07:
-
-- An IPv4-mapped loopback bind address (`::ffff:127.0.0.1`) counts as open to the network: the form warns and the row is marked, though only this machine can connect. `isLoopbackAddress` in `src/lib/bindAddress.ts` checks a `127.` prefix and `::1` only; Rust's `Ipv6Addr::is_loopback()` in `ssh_config/import.rs` agrees with it. Shown when not needed, never missing.
 
 Notes left by the more-panes work of 2026-12-07:
 
 - Opening the tab bar's New menu and choosing a split while the connect picker is still fading out from the last choice opens no picker: seen in E2E spec 29 (`e2e/specs/29-windows.spec.ts`, which now waits for the picker to go). Two quick New tab choices should do the same, so it is not from the layout tree. `useDialogsStore` `openPicker`, `ConnectPicker.tsx`.
-- Browse files in a tab's menu opens at the folder of the first pane on that server, not the pane the keyboard is in; with up to 8 panes that is more often the wrong one. `buildTabItems` in `TerminalTabs.tsx`.
 - A failure view taller or wider than its pane (8 panes stacked, or a long connection name with no break in a narrow pane) has its top or left edge cut where scrolling cannot reach: it is centred with `items-center justify-center`, and a scroll box only scrolls toward the bottom and right. Same as on main, where panes were bigger. Suggested: `items-center-safe justify-center-safe` on its root. An earlier attempt with a scroll box inside the view (`max-h-full overflow-y-auto`) broke buttons in narrow panes, so test a narrow and a short pane in spec 29. Not reproduced. `FailedTerminal.tsx`.
 - Not reproduced, traced only: while a divider is dragged, a pane two levels deep may show a scrollbar for one frame on WebViews with classic scrollbars (Windows), because the ResizeObserver delivers the slot before the terminal; `overflow-hidden` on the terminal container in `Terminal.tsx` would avoid it. The divider's grab area also covers the outer 4px of such a scrollbar.
 
-Notes left by the review of the Files header (2026-12-07):
-
-- In an empty folder the **..** row cannot be reached from the keyboard: Up from the first row is the way to it, and there is no row. Backspace still goes up. `FilePane.tsx`.
-- The **..** row takes no drop: files dropped on it go to the folder shown, not to the parent.
 
 Notes left by the folder size review (2026-12-07, not reproduced):
 
-- A cancel sent before a size walk has taken its stop flag (the walk's command body has not started yet) stops nothing, and the walk then holds up the server pane's next listing until it ends. Timing only; a person can hardly hit it. Taking the flag before the command goes async would close it. `browse.rs` `sftp_folder_size`.
-- A server whose listing describes a link to a file by its target gets that target's bytes counted: only links to folders are checked with `lstat`, to keep one round trip per file off the walk. OpenSSH describes the link itself. `browse.rs` `size_remote`.
-- Switching servers just as one folder's size ends and the next goes out: if the backend runs `sftp_disconnect` first, that call answers "connection lost" instead of "Cancelled", and `reconnectIfLost` then connects again to the new server, dropping the login already under way. Reasoned, not reproduced; `if (side === "remote" && shown) reconnectIfLost(message)` in `measureFolders` would close it.
-- A size asked for on a session whose worker has already ended leaves its stop flag in `SIZE_WALKS` until a reload: one small entry per dead session. `browse.rs` `sftp_folder_size`.
-- On Windows, whether `DirEntry::metadata` follows a junction was not checked; a junction followed would be counted in the folder's size. `browse.rs` `size_local`.
+- A cancel sent before a size walk has taken its stop flag (the walk's command body has not started yet) stops nothing, and the walk then holds up the server pane's next listing until it ends. Timing only; a person can hardly hit it. Taking the flag before the command goes async would close it. `commands/sftp/browse.rs` `sftp_folder_size`.
+- A server whose listing describes a link to a file by its target gets that target's bytes counted: only links to folders are checked with `lstat`, to keep one round trip per file off the walk. OpenSSH describes the link itself. `commands/sftp/browse.rs` `size_remote`.
+- On Windows, whether `DirEntry::metadata` follows a junction was not checked; a junction followed would be counted in the folder's size. `commands/sftp/browse.rs` `size_local`.
 
 Notes left by the audit of 2026-12-07:
 
 - A tunnel whose far end is done, and whose client has data left to take, no longer watches the session socket (it could not read it, and span a CPU core). When it is the session's only tunnel and it has nothing to send, packets that come meanwhile (a server's keepalive, say) wait until the client reads on or the forward's next probe, 30 s at most. While its client drains, each refill takes the watch and gives it up again, which wakes the session's other tunnels (about 32 times at most). Not taking the watch at all once the far end is done would end that. Two rarer cases cost a tunnel one 250 ms wait: the look at the far end's close reads the socket, and a packet it takes in for another tunnel on an idle pass is not announced; and another tunnel's send filling the socket makes a tunnel waiting on its window give up the watch for one pass. `ssh/tunnel.rs` `forward_bidi`, `done_reading`.
-- A cut copy whose temporary file is read-only (a new file copied from a read-only one, or a download over a read-only file) starts over on Retry instead of going on: the file cannot be opened again. Root could open it, and starts over too. Staging with owner write and setting the mode before the rename would keep the resume. `transfer.rs` `resume_download`, `resume_upload`.
-- A terminal moved to another window does not keep a scroll region a program set (`CSI r`): `@xterm/addon-serialize` leaves it out, and xterm's public API does not tell it. Not reproduced with a program: full-screen programs redraw on the resize that comes with the move. `windowMove.ts` `modesLeftOut`.
-- A key typed in the moment a moved terminal waits for its scrollback is kept and sent after, in the form of a terminal without modes: an arrow typed then reaches a program in application cursor mode as `ESC [ A`, not `ESC O A`. A paste of one character or of one escape sequence is sent as the key it looks like (one line break as Enter), and typed text of several characters at once (an input method) as a paste. `pasteGuard.ts` `keepUntilModes`.
-- A moved terminal released without its scrollback (it did not come in 10 s, or the old window could not send it) never learns the shell's modes: a scrollback that comes later is thrown away (`OutputSink.release`), and every later paste of several lines goes out without brackets. Traced, not reproduced; it was so before input was kept. `windowMove.ts`, `terminalOutput.ts`.
-- A paste kept while a moved terminal waited is not sent when no scrollback came, and nothing says so. `pasteGuard.ts` `keepUntilModes`.
-- A paste shaped exactly like an answer of xterm's (a color, a DECRQSS reply) that lands while the scrollback is being read (tens of ms for a full one) goes on as typed keys; in vim that is an edit one can undo. Keys kept for a shell that dropped and came back during the wait go to the new shell. `pasteGuard.ts` `ANSWER`.
+- A cut copy whose temporary file is read-only (a new file copied from a read-only one, or a download over a read-only file) starts over on Retry instead of going on: the file cannot be opened again. Root could open it, and starts over too. Staging with owner write and setting the mode before the rename would keep the resume. `commands/sftp/transfer.rs` `resume_download`, `resume_upload`.
+- A terminal moved to another window does not keep a scroll region a program set (`CSI r`): `@xterm/addon-serialize` leaves it out, and xterm's public API does not tell it. Not reproduced with a program: full-screen programs redraw on the resize that comes with the move. `services/windowMove.ts` `modesLeftOut`.
+- A key typed in the moment a moved terminal waits for its scrollback is kept and sent after, in the form of a terminal without modes: an arrow typed then reaches a program in application cursor mode as `ESC [ A`, not `ESC O A`. A paste of one character or of one escape sequence is sent as the key it looks like (one line break as Enter), and typed text of several characters at once (an input method) as a paste. `terminal/pasteGuard.ts` `keepUntilModes`.
+- A moved terminal released without its scrollback (it did not come in 10 s, or the old window could not send it) never learns the shell's modes: a scrollback that comes later is thrown away (`OutputSink.release`), and every later paste of several lines goes out without brackets. Traced, not reproduced; it was so before input was kept. `services/windowMove.ts`, `terminalOutput.ts`.
+- A paste kept while a moved terminal waited is not sent when no scrollback came, and nothing says so. `terminal/pasteGuard.ts` `keepUntilModes`.
+- A paste shaped exactly like an answer of xterm's (a color, a DECRQSS reply) that lands while the scrollback is being read (tens of ms for a full one) goes on as typed keys; in vim that is an edit one can undo. Keys kept for a shell that dropped and came back during the wait go to the new shell. `terminal/pasteGuard.ts` `ANSWER`.
 - Not reproduced, traced only: **Edit** on a failed pane in a detached window opens the connection form in the main window before the main window's unsaved-changes question is answered; the form then shows on the next visit to Connections. `App.tsx`.
-- A forward carrying under 1 byte a second sends no traffic update, so its totals lag by those bytes until the next one. `forwards.rs` `TrafficMeter::sample`.
-- After Cancel on a script run with hosts still waiting for their turn, each of them is still asked of the backend (which answers "cancelled" at once), 32 at a time. `useScriptsStore.ts` `runScript`.
+- After Cancel on a script run with hosts still waiting for their turn, each of them is still asked of the backend (which answers "cancelled" at once), 32 at a time. `store/useScriptsStore.ts` `runScript`.
 
 Notes left by the review of 2026-12-13 (not reproduced):
 

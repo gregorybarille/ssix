@@ -185,6 +185,21 @@ every commit since the release before it.
   failed download show that prompt, with **Trust new host key**, for a host it
   chose. The marker now carries a random value of the run, which no server
   text can hold.
+- **Settings › Security says when the encrypted secrets cannot be read** (their
+  key is gone from the system keychain, or the file was changed), and then
+  offers only what still works: restoring a backup or forgetting them. It used
+  to say "Encrypted, with the key in the system keychain".
+- **A restore that keeps the secrets saved now** no longer stops because the
+  backup's own secrets do not open (a wrong password typed, a damaged entry).
+- **Browse files** in a tab's menu opens at the folder of the pane the keyboard
+  is in, when that pane is on the server, not always the first pane's.
+- **Files:** a drop on the **..** row goes to the parent folder, and Tab reaches
+  that row in an empty folder. A size still being added up for a server you
+  left no longer makes the Files view reconnect. A server that starts a
+  folder's listing over after its end is listed once, not forever.
+- **Port forwards:** a bind address of `::ffff:127.0.0.1` (IPv4's loopback
+  written as IPv6) is no longer marked as open to the network, and the totals
+  of a forward carrying under a byte a second keep up.
 - **Git Sync: a change made since the last export shows at once.** Adding or
   editing a connection, credential, script or snippet used to show "no changes"
   until **Export** or **Refresh diff** wrote the snapshot again. The status now
