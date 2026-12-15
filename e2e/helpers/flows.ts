@@ -9,11 +9,35 @@
 import { sel } from "./selectors.js";
 
 /**
+ * Run `action` again, up to three times in all, when Linux tauri-driver/WebKit
+ * loses an element: its search, or a handle it made, can land on a node as
+ * React replaces it (a list that refreshes, a dialog that reflows), and it
+ * throws a stale element error though the page is fine. Only for actions that
+ * can be repeated: finding, waiting, a click that did not happen.
+ */
+export async function retryStale<T>(action: () => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await action();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      const stale = /stale element|Node with identifier .* was not found/i.test(message);
+      if (!stale || attempt >= 3) throw error;
+      await browser.pause(250);
+    }
+  }
+}
+
+/**
  * Open the closed fold (`FormFold`, e.g. the connection form's "Advanced
  * options") or the Settings tab that holds the element, as a person would
  * before using it.
  */
 export async function openFoldFor(selector: string): Promise<void> {
+  await retryStale(() => openFoldOnce(selector));
+}
+
+async function openFoldOnce(selector: string): Promise<void> {
   const el = await browser.$(selector);
   await el.waitForExist({ timeout: 10_000 });
   // An XPath selector names nothing in a fold, and querySelector would throw on it.
@@ -54,9 +78,11 @@ export async function waitForGone(selector: string): Promise<void> {
 
 export async function click(selector: string): Promise<void> {
   await openFoldFor(selector);
-  const el = await browser.$(selector);
-  await el.waitForClickable({ timeout: 10_000 });
-  await el.click();
+  await retryStale(async () => {
+    const el = await browser.$(selector);
+    await el.waitForClickable({ timeout: 10_000 });
+    await el.click();
+  });
 }
 
 /** Bring a field far down a form into view. */
