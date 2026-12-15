@@ -4,6 +4,7 @@
 //! so the frontend can stream updates live. The buffer is capped at
 //! [`MAX_ENTRIES`]; the oldest entry is evicted when full.
 
+use crate::error::CommandError;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
@@ -97,13 +98,13 @@ fn push_into(buf: &mut VecDeque<LogEntry>, entry: LogEntry) {
 }
 
 #[tauri::command]
-pub fn get_logs() -> Result<Vec<LogEntry>, String> {
+pub fn get_logs() -> Result<Vec<LogEntry>, CommandError> {
     let buf = BUFFER.lock().map_err(|e| e.to_string())?;
     Ok(buf.iter().cloned().collect())
 }
 
 #[tauri::command]
-pub fn clear_logs() -> Result<(), String> {
+pub fn clear_logs() -> Result<(), CommandError> {
     let mut buf = BUFFER.lock().map_err(|e| e.to_string())?;
     buf.clear();
     Ok(())

@@ -4,6 +4,7 @@
 use crate::commands::blocking;
 use crate::commands::connections::check_host;
 use crate::commands::ssh::resolve_endpoint;
+use crate::error::CommandError;
 use crate::ssh::{open_authenticated_session_via, AuthMethod, Endpoint};
 use serde::{Deserialize, Serialize};
 use std::time::Instant;
@@ -211,7 +212,7 @@ fn test_connection(input: &TestConnectionInput) -> Result<TestConnectionResult, 
 #[tauri::command]
 pub async fn ssh_test_connection(
     input: TestConnectionInput,
-) -> Result<TestConnectionResult, String> {
+) -> Result<TestConnectionResult, CommandError> {
     blocking(move || test_connection(&input)).await
 }
 

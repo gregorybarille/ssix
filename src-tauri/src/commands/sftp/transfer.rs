@@ -25,6 +25,7 @@ use super::{
 use crate::commands::blocking;
 use crate::commands::scripts::connect_unless_cancelled;
 use crate::commands::ssh::{find_connection, ConnectedSession};
+use crate::error::CommandError;
 use crate::logs::log_local;
 use crate::ssh::login_wait::connection_failed;
 use dashmap::{DashMap, DashSet};
@@ -211,7 +212,7 @@ pub enum TransferEvent {
     },
     Failed {
         id: String,
-        error: String,
+        error: CommandError,
     },
 }
 
@@ -258,7 +259,7 @@ impl Stop {
 pub async fn sftp_start_transfer(
     input: TransferInput,
     on_event: Channel<TransferEvent>,
-) -> Result<String, String> {
+) -> Result<String, CommandError> {
     let emit: Emit = Arc::new(move |event| {
         let _ = on_event.send(event);
     });
@@ -506,7 +507,10 @@ fn run_transfer(item: Queued, session: Option<TransferSession>) -> Option<Transf
         },
         Err(Stop::Failed(error)) => {
             log_local("error", "sftp", format!("{}: {}", input.source, error));
-            TransferEvent::Failed { id, error }
+            TransferEvent::Failed {
+                id,
+                error: error.into(),
+            }
         }
     };
     emit(event);

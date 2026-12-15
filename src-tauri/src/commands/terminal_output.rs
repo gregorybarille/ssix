@@ -1,5 +1,6 @@
 //! Saving what a terminal shows to a file on this computer.
 
+use crate::error::CommandError;
 use std::path::{Path, PathBuf};
 
 use crate::commands::blocking;
@@ -12,7 +13,7 @@ const MAX_OUTPUT_BYTES: usize = 64 * 1024 * 1024;
 /// dialog. Readable by its owner only, as a session log is: output can hold
 /// secrets a command printed.
 #[tauri::command]
-pub async fn save_terminal_output(path: String, text: String) -> Result<(), String> {
+pub async fn save_terminal_output(path: String, text: String) -> Result<(), CommandError> {
     blocking(move || write_output(Path::new(&path), &text)).await
 }
 

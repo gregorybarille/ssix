@@ -2,6 +2,7 @@
 //! of its own (`docs/windows.md`). Its sessions stay connected: the new window
 //! takes over their output (`ssh_attach_output`).
 
+use crate::error::CommandError;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
@@ -18,7 +19,7 @@ static NEXT: AtomicU64 = AtomicU64::new(1);
 ///
 /// Async: a window made from a synchronous command deadlocks on Windows.
 #[tauri::command]
-pub async fn open_detached_window(app: tauri::AppHandle) -> Result<String, String> {
+pub async fn open_detached_window(app: tauri::AppHandle) -> Result<String, CommandError> {
     let label = format!("{DETACHED_PREFIX}{}", NEXT.fetch_add(1, Ordering::SeqCst));
     let builder = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App("index.html".into()))
         .title("SSIX")

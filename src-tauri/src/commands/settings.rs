@@ -1,4 +1,5 @@
 use crate::commands::blocking;
+use crate::error::CommandError;
 use crate::git_sync::{validate_git_branch, validate_git_remote};
 use crate::models::{
     AppSettings, BACKUP_INTERVAL_HOURS, BACKUP_KEEP, FILES_SORTS, FONT_SIZES, OPEN_MODES,
@@ -7,7 +8,7 @@ use crate::models::{
 use crate::storage::{load_data, with_data_mut};
 
 #[tauri::command]
-pub async fn get_settings() -> Result<AppSettings, String> {
+pub async fn get_settings() -> Result<AppSettings, CommandError> {
     // Off the main thread: it waits for the data lock, which a save holds through fsync.
     blocking(get_settings_sync).await
 }
@@ -29,7 +30,7 @@ pub async fn save_settings(
     app: tauri::AppHandle,
     settings: AppSettings,
     base: Option<AppSettings>,
-) -> Result<AppSettings, String> {
+) -> Result<AppSettings, CommandError> {
     let saved = blocking(move || save_settings_sync(settings, base)).await?;
     let _ = tauri::Emitter::emit(&app, SETTINGS_CHANGED_EVENT, &saved);
     Ok(saved)

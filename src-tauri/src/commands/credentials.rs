@@ -1,4 +1,5 @@
 use crate::commands::blocking;
+use crate::error::CommandError;
 use crate::models::{AgentKey, Credential, CredentialKind, CredentialSecrets};
 use crate::storage::keychain;
 use crate::storage::{load_data, with_data_mut};
@@ -204,7 +205,7 @@ fn redacted(mut cred: Credential) -> Credential {
 /// `redact_secrets`). The edit form fetches a single credential's secrets
 /// on demand through `get_credential_secrets`.
 #[tauri::command]
-pub async fn get_credentials() -> Result<Vec<Credential>, String> {
+pub async fn get_credentials() -> Result<Vec<Credential>, CommandError> {
     // Off the main thread: it waits for the data lock, which a save holds through fsync.
     blocking(get_credentials_sync).await
 }
@@ -222,7 +223,7 @@ fn get_credentials_sync() -> Result<Vec<Credential>, String> {
 /// Read the secrets of one credential. Only the credential edit form calls
 /// this, when it opens, so secrets never sit in the frontend store.
 #[tauri::command]
-pub async fn get_credential_secrets(id: String) -> Result<CredentialSecrets, String> {
+pub async fn get_credential_secrets(id: String) -> Result<CredentialSecrets, CommandError> {
     blocking(move || get_credential_secrets_sync(&id)).await
 }
 
@@ -239,12 +240,12 @@ fn get_credential_secrets_sync(id: &str) -> Result<CredentialSecrets, String> {
 /// The keys the SSH agent holds, for the credential form to pin one. Nothing
 /// is signed.
 #[tauri::command]
-pub async fn list_agent_keys() -> Result<Vec<AgentKey>, String> {
+pub async fn list_agent_keys() -> Result<Vec<AgentKey>, CommandError> {
     blocking(crate::ssh::agent::list_keys).await
 }
 
 #[tauri::command]
-pub async fn add_credential(input: AddCredentialInput) -> Result<Credential, String> {
+pub async fn add_credential(input: AddCredentialInput) -> Result<Credential, CommandError> {
     blocking(move || add_credential_sync(input)).await
 }
 
@@ -302,7 +303,7 @@ fn add_credential_sync(mut input: AddCredentialInput) -> Result<Credential, Stri
 }
 
 #[tauri::command]
-pub async fn update_credential(input: UpdateCredentialInput) -> Result<Credential, String> {
+pub async fn update_credential(input: UpdateCredentialInput) -> Result<Credential, CommandError> {
     blocking(move || update_credential_sync(input)).await
 }
 
@@ -367,7 +368,7 @@ fn update_credential_sync(input: UpdateCredentialInput) -> Result<Credential, St
 }
 
 #[tauri::command]
-pub async fn delete_credential(id: String) -> Result<(), String> {
+pub async fn delete_credential(id: String) -> Result<(), CommandError> {
     blocking(move || delete_credential_sync(&id)).await
 }
 

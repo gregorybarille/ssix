@@ -1,3 +1,5 @@
+pub(crate) use crate::error::CommandError;
+
 pub mod auth;
 pub mod backup;
 pub mod bulk_edit;
@@ -25,7 +27,10 @@ pub mod update;
 /// Synchronous Tauri commands run on the main (UI) thread; anything that
 /// does file I/O with fsync, spawns a subprocess or talks to the network
 /// must go through here so the window never freezes while it works.
-pub(crate) async fn blocking<T, F>(f: F) -> Result<T, String>
+///
+/// The body works in `String` errors, as the rest of the backend does; what
+/// it returns is the page's [`CommandError`].
+pub(crate) async fn blocking<T, F>(f: F) -> Result<T, CommandError>
 where
     T: Send + 'static,
     F: FnOnce() -> Result<T, String> + Send + 'static,
@@ -33,6 +38,7 @@ where
     tauri::async_runtime::spawn_blocking(f)
         .await
         .map_err(|e| format!("Background task failed: {}", e))?
+        .map_err(CommandError::from)
 }
 
 /// Longest name a connection, credential, script or snippet may have.

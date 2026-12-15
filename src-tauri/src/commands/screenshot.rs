@@ -1,10 +1,11 @@
+use crate::error::CommandError;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use base64::{engine::general_purpose::STANDARD, Engine};
 
 #[tauri::command]
-pub async fn take_screenshot(image_data: String) -> Result<String, String> {
+pub async fn take_screenshot(image_data: String) -> Result<String, CommandError> {
     crate::commands::blocking(move || {
         let desktop =
             dirs::desktop_dir().ok_or_else(|| "Could not locate Desktop directory".to_string())?;

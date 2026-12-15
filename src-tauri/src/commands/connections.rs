@@ -1,5 +1,6 @@
 use crate::commands::blocking;
 use crate::commands::settings::validate_keepalive_interval;
+use crate::error::CommandError;
 use crate::models::{AppData, Connection, ConnectionKind, Credential, CredentialKind};
 use crate::storage::{load_data, with_data_mut};
 use serde::Deserialize;
@@ -157,7 +158,7 @@ pub struct UpdateConnectionInput {
 pub type CloneConnectionInput = UpdateConnectionInput;
 
 #[tauri::command]
-pub async fn get_connections() -> Result<Vec<Connection>, String> {
+pub async fn get_connections() -> Result<Vec<Connection>, CommandError> {
     // Off the main thread: it waits for the data lock, which a save holds through fsync.
     blocking(get_connections_sync).await
 }
@@ -356,7 +357,7 @@ fn validate_connection_credentials(
 }
 
 #[tauri::command]
-pub async fn add_connection(input: AddConnectionInput) -> Result<Connection, String> {
+pub async fn add_connection(input: AddConnectionInput) -> Result<Connection, CommandError> {
     blocking(move || add_connection_sync(input)).await
 }
 
@@ -364,7 +365,9 @@ pub async fn add_connection(input: AddConnectionInput) -> Result<Connection, Str
 /// each checked as one saved from its form, and if one is refused nothing is
 /// saved and the error names it (by its row, from 1).
 #[tauri::command]
-pub async fn add_connections(inputs: Vec<AddConnectionInput>) -> Result<Vec<Connection>, String> {
+pub async fn add_connections(
+    inputs: Vec<AddConnectionInput>,
+) -> Result<Vec<Connection>, CommandError> {
     blocking(move || add_connections_sync(inputs)).await
 }
 
@@ -498,7 +501,7 @@ fn apply_fields(f: ConnectionFields, c: &mut Connection) {
 }
 
 #[tauri::command]
-pub async fn update_connection(input: UpdateConnectionInput) -> Result<Connection, String> {
+pub async fn update_connection(input: UpdateConnectionInput) -> Result<Connection, CommandError> {
     blocking(move || update_connection_sync(input)).await
 }
 
@@ -561,7 +564,7 @@ fn take_orphaned_private(data: &mut AppData, id: &str) -> Option<String> {
 }
 
 #[tauri::command]
-pub async fn delete_connection(id: String) -> Result<(), String> {
+pub async fn delete_connection(id: String) -> Result<(), CommandError> {
     blocking(move || delete_connection_sync(&id)).await
 }
 
@@ -585,7 +588,7 @@ fn delete_connection_sync(id: &str) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn clone_connection(input: CloneConnectionInput) -> Result<Connection, String> {
+pub async fn clone_connection(input: CloneConnectionInput) -> Result<Connection, CommandError> {
     blocking(move || clone_connection_sync(input)).await
 }
 

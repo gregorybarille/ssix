@@ -1,4 +1,5 @@
 use crate::commands::blocking;
+use crate::error::CommandError;
 use crate::forwards::{listen_addr, start_port_forward};
 use crate::models::{AppData, AppSettings, Connection, ConnectionKind, Credential, CredentialKind};
 use crate::ssh::auth_prompt::PromptScope;
@@ -365,7 +366,7 @@ pub async fn ssh_connect(
     remote_path: Option<String>,
     on_output: Channel<InvokeResponseBody>,
     login: Option<AskedLogin>,
-) -> Result<String, String> {
+) -> Result<String, CommandError> {
     let session_id = uuid::Uuid::new_v4().to_string();
     // The session belongs to the window that asked, until a move hands it on.
     let on_output = SessionOutput::new(on_output, window.label());
@@ -502,7 +503,7 @@ pub fn ssh_write(
     session_id: String,
     data: String,
     binary: Option<bool>,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     let bytes = input_bytes(data, binary.unwrap_or(false))?;
     let handle = state.sessions.get(&session_id).ok_or("Session not found")?;
     handle.send(SessionMsg::Write(bytes))
@@ -516,7 +517,7 @@ pub fn ssh_output_ack(
     state: tauri::State<'_, SshState>,
     session_id: String,
     bytes: u64,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     let handle = state.sessions.get(&session_id).ok_or("Session not found")?;
     handle.ack_output(bytes);
     Ok(())
@@ -528,7 +529,7 @@ pub fn ssh_resize(
     session_id: String,
     cols: u32,
     rows: u32,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     let handle = state.sessions.get(&session_id).ok_or("Session not found")?;
     handle.send(SessionMsg::Resize { cols, rows })
 }
@@ -542,7 +543,7 @@ pub fn ssh_attach_output(
     window: tauri::Window,
     session_id: String,
     on_output: Channel<InvokeResponseBody>,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     let handle = state.sessions.get(&session_id).ok_or("Session not found")?;
     let output = handle.output().ok_or("This session's output cannot move")?;
     output.attach(on_output, window.label());
@@ -557,7 +558,10 @@ pub fn ssh_sessions_elsewhere(state: tauri::State<'_, SshState>, window: tauri::
 }
 
 #[tauri::command]
-pub fn ssh_disconnect(state: tauri::State<'_, SshState>, session_id: String) -> Result<(), String> {
+pub fn ssh_disconnect(
+    state: tauri::State<'_, SshState>,
+    session_id: String,
+) -> Result<(), CommandError> {
     if let Some((_, handle)) = state.sessions.remove(&session_id) {
         let _ = handle.send(SessionMsg::Disconnect);
     }
@@ -567,7 +571,10 @@ pub fn ssh_disconnect(state: tauri::State<'_, SshState>, session_id: String) -> 
 /// Retry a dropped shell now, in its own pane. Does nothing while its
 /// connection is up.
 #[tauri::command]
-pub fn ssh_reconnect(state: tauri::State<'_, SshState>, session_id: String) -> Result<(), String> {
+pub fn ssh_reconnect(
+    state: tauri::State<'_, SshState>,
+    session_id: String,
+) -> Result<(), CommandError> {
     let handle = state.sessions.get(&session_id).ok_or("Session not found")?;
     handle.send(SessionMsg::Reconnect)
 }
@@ -578,7 +585,7 @@ pub fn ssh_reconnect(state: tauri::State<'_, SshState>, session_id: String) -> R
 pub fn ssh_cancel_reconnect(
     state: tauri::State<'_, SshState>,
     session_id: String,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     let handle = state.sessions.get(&session_id).ok_or("Session not found")?;
     handle.send(SessionMsg::CancelReconnect)
 }
@@ -586,7 +593,11 @@ pub fn ssh_cancel_reconnect(
 /// Let the next connection to `host:port` replace its recorded keys with the
 /// key whose fingerprint the user was shown, and with no other.
 #[tauri::command]
-pub fn ssh_trust_host_key(host: String, port: u16, fingerprint: String) -> Result<(), String> {
+pub fn ssh_trust_host_key(
+    host: String,
+    port: u16,
+    fingerprint: String,
+) -> Result<(), CommandError> {
     crate::ssh::known_hosts::trust(&host, port, &fingerprint)
 }
 

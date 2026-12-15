@@ -1147,7 +1147,12 @@ fn live_sftp_refuses_a_changed_host_key_on_every_path() {
         assert!(err.contains(marker), "{}", err);
         let local = TempDir::new("live-hostkey");
         match download(id, "/etc/hostname", &local.0, OnConflict::Ask) {
-            TransferEvent::Failed { error, .. } => assert!(error.contains(marker), "{}", error),
+            TransferEvent::Failed { error, .. } => assert_eq!(
+                error.code,
+                crate::error::ErrorCode::HostKeyMismatch,
+                "{}",
+                error
+            ),
             other => panic!("expected a refusal, got {:?}", other),
         }
     });

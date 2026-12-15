@@ -240,9 +240,7 @@ impl<S: Discard + Send + 'static> Recovery<'_, S> {
                 }
             } else {
                 automatic = false;
-                emit(OutputEvent::ReconnectStopped {
-                    message: message.clone(),
-                });
+                emit(OutputEvent::ReconnectStopped(message.clone().into()));
                 loop {
                     match wait_for_user(control, None, pty_size) {
                         Some(UserAction::Close) => return None,
@@ -503,7 +501,11 @@ mod tests {
         h.wait_for_event("reconnect_stopped");
         thread::sleep(Duration::from_millis(50));
         assert_eq!(h.opens(), 1);
-        assert!(h.events().last().unwrap().contains("HOST_KEY_MISMATCH"));
+        assert!(h
+            .events()
+            .last()
+            .unwrap()
+            .contains(r#""code":"host_key_mismatch""#));
         h.close();
     }
 
@@ -550,7 +552,7 @@ mod tests {
         for _ in 0..drops {
             // Out of attempts, a recovery parks for the user: closing ends it.
             let emit = |event: OutputEvent| {
-                if matches!(event, OutputEvent::ReconnectStopped { .. }) {
+                if matches!(event, OutputEvent::ReconnectStopped(_)) {
                     stopper.send(SessionMsg::Disconnect).unwrap();
                 }
             };
@@ -638,7 +640,7 @@ mod tests {
         let mut pty_size = None;
         let stopper = handle.clone();
         let emit = |event: OutputEvent| {
-            if matches!(event, OutputEvent::ReconnectStopped { .. }) {
+            if matches!(event, OutputEvent::ReconnectStopped(_)) {
                 stopper.send(SessionMsg::Reconnect).unwrap();
             }
         };

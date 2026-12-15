@@ -23,6 +23,7 @@ use super::{
 };
 use crate::commands::blocking;
 use crate::commands::ssh::{connect_session, find_connection};
+use crate::error::CommandError;
 use crate::logs::log_local;
 use crate::storage::data_dir;
 use dashmap::DashMap;
@@ -241,7 +242,7 @@ pub async fn sftp_edit_open(
     connection_id: String,
     remote_path: String,
     session_id: Option<String>,
-) -> Result<EditSession, String> {
+) -> Result<EditSession, CommandError> {
     blocking(move || {
         session_id
             .and_then(|id| edit_open_over(&id, &connection_id, &remote_path))
@@ -403,7 +404,7 @@ fn fill_copy(
 
 /// Whether the copy differs from what the server held. Polled by the panel.
 #[tauri::command]
-pub async fn sftp_edit_status(edit_id: String) -> Result<EditStatus, String> {
+pub async fn sftp_edit_status(edit_id: String) -> Result<EditStatus, CommandError> {
     blocking(move || edit_status(&edit_id)).await
 }
 
@@ -447,7 +448,7 @@ pub(super) fn edit_status(edit_id: &str) -> Result<EditStatus, String> {
 /// Open the copy in the system's text editor. Never a program that would
 /// run it: a server chooses this file's name and contents.
 #[tauri::command]
-pub async fn sftp_edit_launch(edit_id: String) -> Result<(), String> {
+pub async fn sftp_edit_launch(edit_id: String) -> Result<(), CommandError> {
     blocking(move || {
         let rec = record(&edit_id)?;
         launch_editor(editor_commands(&rec.copy), &rec.copy)
@@ -577,7 +578,7 @@ fn launch_one(mut command: Command) -> Result<(), String> {
 /// Upload the copy. Without `force`, a server file that is no longer the
 /// one downloaded comes back as `RemoteChanged` and stays as it is.
 #[tauri::command]
-pub async fn sftp_edit_save(edit_id: String, force: bool) -> Result<EditSaveOutcome, String> {
+pub async fn sftp_edit_save(edit_id: String, force: bool) -> Result<EditSaveOutcome, CommandError> {
     blocking(move || edit_save(&edit_id, force)).await
 }
 
@@ -709,7 +710,7 @@ const NOT_TEXT: &str = "It is not plain text (UTF-8): open it in your editor.";
 
 /// The copy's text, for the panel's text box.
 #[tauri::command]
-pub async fn sftp_edit_read(edit_id: String) -> Result<String, String> {
+pub async fn sftp_edit_read(edit_id: String) -> Result<String, CommandError> {
     blocking(move || edit_read(&edit_id)).await
 }
 
@@ -728,7 +729,7 @@ pub(super) fn edit_read(edit_id: &str) -> Result<String, String> {
 
 /// Put the panel's text in the copy, whole: written beside it, then renamed over it.
 #[tauri::command]
-pub async fn sftp_edit_write(edit_id: String, text: String) -> Result<(), String> {
+pub async fn sftp_edit_write(edit_id: String, text: String) -> Result<(), CommandError> {
     blocking(move || edit_write(&edit_id, &text)).await
 }
 
@@ -760,7 +761,7 @@ pub(super) fn edit_write(edit_id: &str, text: &str) -> Result<(), String> {
 
 /// End an edit and remove its copy.
 #[tauri::command]
-pub async fn sftp_edit_close(edit_id: String) -> Result<(), String> {
+pub async fn sftp_edit_close(edit_id: String) -> Result<(), CommandError> {
     blocking(move || edit_close(&edit_id)).await
 }
 
