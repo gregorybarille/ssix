@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { act, render, screen, within } from "@testing-library/react";
-import { Sidebar } from "@/components/Sidebar";
+import { Sidebar } from "@/components/app/Sidebar";
 import { VIEWS } from "@/lib/views";
 import { useSettingsStore } from "@/store/useSettingsStore";
 

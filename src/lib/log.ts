@@ -9,7 +9,7 @@ interface LogsState {
   clear: () => void;
 }
 
-export const useFrontendLogs = create<LogsState>((set) => ({
+export const useFrontendLogsStore = create<LogsState>((set) => ({
   entries: [],
   push: (entry) =>
     set((s) => {
@@ -21,7 +21,7 @@ export const useFrontendLogs = create<LogsState>((set) => ({
 }));
 
 function emit(level: LogEntry["level"], source: string, message: string) {
-  useFrontendLogs.getState().push({
+  useFrontendLogsStore.getState().push({
     ts: Date.now(),
     level,
     source,

@@ -3,7 +3,7 @@ import { Terminal as XTerm } from "@xterm/xterm";
 import type { TerminalExtensionContext } from "@/components/terminal/extensions";
 import { pasteGuard } from "@/components/terminal/pasteGuard";
 import { OutputSink, disposeOutput, registerOutputSink, releaseOutput } from "@/lib/terminalOutput";
-import { registerTerminal, unregisterTerminal, writeToSession } from "@/lib/terminalRegistry";
+import { registerTerminal, unregisterTerminal, writeToSession } from "@/services/terminalRegistry";
 import { invoke } from "@/lib/tauri";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 

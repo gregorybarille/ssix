@@ -3,7 +3,7 @@ import type { Terminal as XTerm } from "@xterm/xterm";
 import { broadcastInput, isTypedInput } from "@/components/terminal/broadcastInput";
 import { runTerminalData, type TerminalExtensionContext } from "@/components/terminal/extensions";
 import "@/components/terminal/registerExtensions";
-import type { TerminalSession, TerminalTab } from "@/components/TerminalTabs";
+import type { TerminalSession, TerminalTab } from "@/components/terminal/TerminalTabs";
 import type { AuthEvent } from "@/lib/authPrompt";
 import { broadcastAsks, broadcastTarget, freeBroadcastGroup } from "@/lib/paneLayout";
 import { invoke } from "@/lib/tauri";
@@ -13,7 +13,7 @@ import {
   registerTerminal,
   unregisterTerminal,
   writeToSession,
-} from "@/lib/terminalRegistry";
+} from "@/services/terminalRegistry";
 import { useAuthPromptStore } from "@/store/useAuthPromptStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import type { Connection } from "@/types";

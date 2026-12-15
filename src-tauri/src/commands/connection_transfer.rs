@@ -473,7 +473,7 @@ pub async fn import_connections_apply(
     blocking(move || {
         let (result, orphaned) = with_data_mut(|data| apply(data, &input))?;
         for id in &orphaned {
-            crate::keychain::delete_all_for_credential(id);
+            crate::storage::keychain::delete_all_for_credential(id);
         }
         Ok(result)
     })

@@ -1,20 +1,20 @@
 import { describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { ConnectionForm } from "@/components/ConnectionForm";
-import type { ConnectionFormSectionProps } from "@/components/connection-form/advanced";
+import { ConnectionForm } from "@/components/connections/ConnectionForm";
+import type { ConnectionFormSectionProps } from "@/components/connections/form/advanced";
 import {
   advancedFromConnection,
   advancedPayload,
   serializeAdvanced,
-} from "@/components/connection-form/advanced";
-import { CONNECTION_KIND_CHOICES } from "@/components/connection-form/ForwardKinds";
+} from "@/components/connections/form/advanced";
+import { CONNECTION_KIND_CHOICES } from "@/components/connections/form/ForwardKinds";
 import { chooseSelectValue } from "./radixSelect";
-import { CREDENTIAL_KIND_TABS } from "@/components/credential-form/kinds";
+import { CREDENTIAL_KIND_TABS } from "@/components/credentials/form/kinds";
 import { credentialFieldErrors } from "@/lib/credentialValidation";
 import type { Connection, Credential } from "@/types";
 
 // What a stream's section does: read `advanced`, change it through `onChange`.
-vi.mock("@/components/connection-form/AuthOptions", () => ({
+vi.mock("@/components/connections/form/AuthOptions", () => ({
   AuthOptions: ({ advanced, onChange }: ConnectionFormSectionProps) => (
     <button
       type="button"

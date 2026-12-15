@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, renderHook } from "@testing-library/react";
-import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { isTypingSurface } from "@/lib/focus";
 import {
   useGlobalShortcuts,
@@ -20,6 +20,12 @@ import { useDialogsStore } from "@/store/useDialogsStore";
 import { useTerminalSearchStore } from "@/store/useTerminalSearchStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { useViewStore } from "@/store/useViewStore";
+
+const { openTerminalFind } = vi.hoisted(() => ({ openTerminalFind: vi.fn() }));
+vi.mock("@/services/terminalSearch", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/services/terminalSearch")>()),
+  openTerminalFind,
+}));
 import { MAX_PANES } from "@/lib/paneLayout";
 
 // Mirror the same platform detection used by the hook so tests are
@@ -66,10 +72,8 @@ describe("SHORTCUTS", () => {
     expect(find?.allowInTypingSurface).toBe(true);
     useViewStore.setState({ view: "terminals" });
     useTerminalSearchStore.setState({ sessionId: null });
-    const open = vi.spyOn(useTerminalSearchStore.getState(), "open");
     find?.handler(new KeyboardEvent("keydown"));
-    expect(open).toHaveBeenCalledOnce();
-    open.mockRestore();
+    expect(openTerminalFind).toHaveBeenCalledOnce();
   });
 });
 

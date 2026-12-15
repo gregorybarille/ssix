@@ -105,7 +105,7 @@ export const FORWARD_TYPES = ["port_forward", "remote_forward", "dynamic_forward
 export type ForwardType = (typeof FORWARD_TYPES)[number];
 
 /**
- * Audit-4 Phase 4b: shared fields on every connection regardless of
+ * Shared fields on every connection regardless of
  * variant. Mirrors the top-level fields of Rust's `Connection` struct
  * (with `ConnectionKind` flattened into it via serde).
  */
@@ -164,7 +164,7 @@ interface ConnectionBase {
 /**
  * The per-connection options the roadmap streams add inputs for, as one
  * object the connection form carries through load, dirty-tracking and
- * submit (see `src/components/connection-form/`). Mirrors
+ * submit (see `src/components/connections/form/`). Mirrors
  * `ConnectionAdvanced` in `src-tauri/src/commands/connections.rs`; the
  * fields are flattened into the connection payload.
  */
@@ -265,7 +265,7 @@ export type DistributiveOmit<T, K extends keyof T> = T extends unknown
 export type ConnectionInput = DistributiveOmit<Connection, "id">;
 
 /**
- * Audit-4 Phase 4b: form-only "every-field-optional" view of a
+ * Form-only "every-field-optional" view of a
  * Connection. The form is a builder UI that lets the user fill in any
  * combination of fields and only commits to a specific variant on
  * submit (where it's narrowed back to a `Connection`). We deliberately
@@ -407,7 +407,7 @@ export interface HighlightRule {
 
 export type BackupReason = "manual" | "automatic" | "before_restore" | "before_forget";
 
-/** One archive in `~/.ssix/backups` (see `src-tauri/src/backup.rs`). */
+/** One archive in `~/.ssix/backups` (see `src-tauri/src/storage/backup.rs`). */
 export interface BackupInfo {
   /** File name; also the id passed to restore and delete. */
   name: string;
@@ -428,7 +428,7 @@ export interface BackupList {
 
 /**
  * `import_ssh_config_preview` / `import_ssh_config_apply`
- * (`src-tauri/src/commands/import_config.rs`).
+ * (`src-tauri/src/ssh_config/import.rs`).
  */
 export type ImportSkipCategory =
   | "pattern"
@@ -495,7 +495,7 @@ export interface ImportResult {
   credentials: string[];
 }
 
-/** A saved command to paste into a terminal (see `src/lib/snippets.ts`). */
+/** A saved command to paste into a terminal (see `src/services/snippets.ts`). */
 export interface Snippet {
   id: string;
   name: string;
@@ -663,7 +663,7 @@ export interface RestoreDiff {
 /** Where saved secrets are kept: `plain` is an older version's unencrypted file. */
 export type StoreKind = "plain" | "keychain" | "password";
 
-/** Mirrors `SecretsStatus` in `src-tauri/src/keychain.rs`. */
+/** Mirrors `SecretsStatus` in `src-tauri/src/storage/keychain.rs`. */
 export interface SecretsStatus {
   store: StoreKind;
   /** A master password protects them and has not been typed in this run. */

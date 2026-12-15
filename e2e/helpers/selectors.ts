@@ -35,7 +35,7 @@ export const sel = {
   settingsSidebarLabels: '[data-testid="sidebar-labels"]',
   sidebarMenuItem: (name: string) => `//*[@role="menuitem"][normalize-space()="${name}"]`,
   contextMenu: '[role="menu"]',
-  screenshotToast: '[data-testid="screenshot-toast"]',
+  appToast: '[data-testid="app-toast"]',
   // Each sidebar button's tooltip is `${its testid}-tooltip`.
   navTooltip: (navTestId: string) => `[data-testid="${navTestId}-tooltip"]`,
 

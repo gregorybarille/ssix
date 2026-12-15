@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { useState } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { FolderPicker } from "@/components/FolderPicker";
+import { FolderPicker } from "@/components/connections/FolderPicker";
 
 const FOLDERS = ["prod", "prod/eu", "staging"];
 

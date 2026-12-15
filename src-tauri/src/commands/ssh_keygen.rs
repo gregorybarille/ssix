@@ -381,7 +381,7 @@ fn install_route(
         .map(str::trim)
         .filter(|c| !c.is_empty());
     if let Some(command) = proxy {
-        crate::proxy::validate(command)?;
+        crate::ssh::proxy::validate(command)?;
     }
     let ports = std::iter::once(input.port).chain(input.jump_host.as_ref().map(|j| j.port));
     if ports.into_iter().any(|p| p == 0) {
@@ -490,7 +490,7 @@ fn derive_public_key_for_credential(credential_id: &str) -> Result<String, Strin
         .iter_mut()
         .find(|c| c.id == credential_id)
         .ok_or_else(|| format!("Credential {} not found", credential_id))?;
-    crate::keychain::enrich_credential(cred)?;
+    crate::storage::keychain::enrich_credential(cred)?;
     match &cred.kind {
         CredentialKind::Password { .. } => {
             Err("This credential is a password, not an SSH key".to_string())
@@ -718,7 +718,7 @@ mod tests {
             use std::os::unix::fs::PermissionsExt;
             let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
             assert_eq!(mode, 0o600);
-            // Audit-3 P2#13: also pin the public-key mode. The
+            // Also pin the public-key mode. The
             // atomic_write helper applies the requested mode to the
             // temp BEFORE the payload is written, so a mid-write
             // crash never leaks a private key as world-readable.
@@ -959,7 +959,7 @@ mod tests {
             },
         );
         let id = credential.id.clone();
-        crate::keychain::replace_for_credential(
+        crate::storage::keychain::replace_for_credential(
             &id,
             &CredentialSecrets {
                 password: Some(password.into()),
@@ -1105,7 +1105,8 @@ mod tests {
             };
             install_public_key(&input, &key.public_key).unwrap();
             // The target's key went on record under the alias, as a shell's does.
-            let known = std::fs::read_to_string(crate::known_hosts::known_hosts_path()).unwrap();
+            let known =
+                std::fs::read_to_string(crate::ssh::known_hosts::known_hosts_path()).unwrap();
             assert!(
                 known.lines().any(|l| l.starts_with("ssix-live-d ")),
                 "{known}"

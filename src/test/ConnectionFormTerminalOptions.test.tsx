@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { TerminalOptions } from "@/components/connection-form/TerminalOptions";
+import { TerminalOptions } from "@/components/connections/form/TerminalOptions";
 import { TERMINAL_PALETTES } from "@/lib/terminalTheme";
 import type { ConnectionAdvanced } from "@/types";
 

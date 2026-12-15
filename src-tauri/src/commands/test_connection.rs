@@ -120,7 +120,7 @@ fn test_route(input: &TestConnectionInput) -> Result<(Option<Endpoint>, Endpoint
         .map(str::trim)
         .filter(|c| !c.is_empty());
     if let Some(command) = proxy {
-        crate::proxy::validate(command)?;
+        crate::ssh::proxy::validate(command)?;
     }
     let ports = std::iter::once(input.port).chain(input.jump_host.as_ref().map(|j| j.port));
     if ports.into_iter().any(|p| p == 0) {

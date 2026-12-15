@@ -5,7 +5,7 @@ use crate::storage::{load_data, with_data_mut};
 use serde::Deserialize;
 use uuid::Uuid;
 
-/// Audit-4 Dup H3: shared field set between AddConnectionInput and
+/// Shared field set between AddConnectionInput and
 /// UpdateConnectionInput. Previously these two structs duplicated 9
 /// fields verbatim — adding a new connection attribute required editing
 /// both sites and the test suite couldn't catch a drift if only one was
@@ -169,7 +169,7 @@ fn get_connections_sync() -> Result<Vec<Connection>, String> {
 
 pub(crate) use crate::commands::MAX_NAME_CHARS;
 
-/// Audit-4 H6: validate user-provided connection fields BEFORE we mutate
+/// Validate user-provided connection fields BEFORE we mutate
 /// state. Without this, the frontend was the only line of defence — a
 /// hand-crafted IPC call (or a future programmatic caller) could persist
 /// blank names, blank hosts, or port 0, then silently fail at SSH-connect
@@ -446,7 +446,7 @@ pub(crate) fn check_connection(
     validate_look_and_args(f)?;
     f.proxy_command = normalize_optional_text(f.proxy_command.take());
     if let Some(command) = &f.proxy_command {
-        crate::proxy::validate(command)?;
+        crate::ssh::proxy::validate(command)?;
     }
     if data
         .connections
@@ -508,7 +508,7 @@ fn update_connection_sync(input: UpdateConnectionInput) -> Result<Connection, St
     // transaction would leave a failed save pointing at a credential with
     // no password, hidden from the user.
     for old_id in &orphaned_private {
-        crate::keychain::delete_all_for_credential(old_id);
+        crate::storage::keychain::delete_all_for_credential(old_id);
     }
     Ok(updated)
 }
@@ -579,7 +579,7 @@ fn delete_connection_sync(id: &str) -> Result<(), String> {
     })?;
     // After the save, as in `update_connection_sync`.
     for cred_id in &orphaned {
-        crate::keychain::delete_all_for_credential(cred_id);
+        crate::storage::keychain::delete_all_for_credential(cred_id);
     }
     Ok(())
 }
@@ -627,14 +627,14 @@ fn clone_connection_sync(input: CloneConnectionInput) -> Result<Connection, Stri
         if let Some(orig_cred) = private {
             let new_cred_id = Uuid::new_v4().to_string();
             // Copy every secret in one read and one write.
-            let secrets = crate::keychain::snapshot_of(&orig_cred)?;
+            let secrets = crate::storage::keychain::snapshot_of(&orig_cred)?;
             if matches!(orig_cred.kind, CredentialKind::Password { .. })
                 && secrets.password.is_none()
             {
                 return Err("Failed to read password from secrets store while duplicating private credential".to_string());
             }
             if secrets != crate::models::CredentialSecrets::default() {
-                crate::keychain::replace_for_credential(&new_cred_id, &secrets)?;
+                crate::storage::keychain::replace_for_credential(&new_cred_id, &secrets)?;
             }
             created_private_credential = Some(new_cred_id.clone());
             let mut copy = Credential {
@@ -654,7 +654,7 @@ fn clone_connection_sync(input: CloneConnectionInput) -> Result<Connection, Stri
     // so the next run doesn't see ghost secrets.
     if result.is_err() {
         if let Some(id) = created_private_credential {
-            crate::keychain::delete_all_for_credential(&id);
+            crate::storage::keychain::delete_all_for_credential(&id);
         }
     }
 
@@ -1319,7 +1319,7 @@ mod tests {
             let copy = data.credentials.iter().find(|c| c.id == copy_id).unwrap();
             assert!(copy.is_private);
             assert_eq!(
-                crate::keychain::snapshot_for_credential(&copy_id)
+                crate::storage::keychain::snapshot_for_credential(&copy_id)
                     .unwrap()
                     .password
                     .as_deref(),
@@ -1454,7 +1454,7 @@ mod tests {
         let mut cred = password_credential(name);
         cred.is_private = true;
         store_credential(&cred);
-        crate::keychain::replace_for_credential(
+        crate::storage::keychain::replace_for_credential(
             &cred.id,
             &crate::models::CredentialSecrets {
                 password: Some("s3cret".to_string()),
@@ -1505,7 +1505,8 @@ mod tests {
             .unwrap_err();
             assert_eq!(err, "A connection named 'web' already exists");
             assert_eq!(load_data().unwrap().credentials.len(), 1);
-            let secrets = std::fs::read_to_string(crate::keychain::secrets_path()).unwrap();
+            let secrets =
+                std::fs::read_to_string(crate::storage::keychain::secrets_path()).unwrap();
             assert_eq!(secrets.matches("s3cret").count(), 1);
         });
     }
@@ -1525,7 +1526,7 @@ mod tests {
             fields.kind = jump_kind(&private.id);
             let jump = add_connection_sync(AddConnectionInput { fields }).unwrap();
             let password = || {
-                crate::keychain::snapshot_for_credential(&private.id)
+                crate::storage::keychain::snapshot_for_credential(&private.id)
                     .unwrap()
                     .password
             };
@@ -1572,7 +1573,7 @@ mod tests {
                 .collect();
             assert_eq!(left, [saved.id]);
             assert_eq!(
-                crate::keychain::snapshot_for_credential(&private.id)
+                crate::storage::keychain::snapshot_for_credential(&private.id)
                     .unwrap()
                     .password,
                 None
@@ -1590,7 +1591,7 @@ mod tests {
                 fields: direct_fields(Some(private.id.clone())),
             })
             .unwrap();
-            let secrets = crate::keychain::secrets_path();
+            let secrets = crate::storage::keychain::secrets_path();
 
             // The transaction alone drops the credential but keeps its
             // secrets, so a save that then fails loses nothing.
@@ -1741,7 +1742,7 @@ mod tests {
         );
     }
 
-    // Audit-4 H6 regression tests: backend validation of connection fields.
+    // Backend validation of connection fields.
     #[test]
     fn test_validate_rejects_blank_name() {
         let err = validate_connection_fields("   ", "host", 22).unwrap_err();
@@ -1784,7 +1785,7 @@ mod tests {
                 fields: direct_fields(Some(cred.id.clone())),
             })
             .unwrap();
-            crate::keychain::replace_for_credential(
+            crate::storage::keychain::replace_for_credential(
                 "other",
                 &crate::models::CredentialSecrets {
                     password: Some("x".into()),
@@ -1792,12 +1793,12 @@ mod tests {
                 },
             )
             .unwrap();
-            crate::keychain::change_store(
-                crate::secret_store::StoreKind::Password,
+            crate::storage::keychain::change_store(
+                crate::storage::secret_store::StoreKind::Password,
                 Some("correct horse"),
             )
             .unwrap();
-            crate::secret_store::forget_unlocked();
+            crate::storage::secret_store::forget_unlocked();
 
             let mut fields = direct_fields(Some(cred.id.clone()));
             fields.name = "web copy".to_string();

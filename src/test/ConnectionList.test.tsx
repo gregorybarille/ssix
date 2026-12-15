@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { act, render, screen, fireEvent, within } from "@testing-library/react";
-import { ConnectionList } from "@/components/ConnectionList";
+import { ConnectionList } from "@/components/connections/ConnectionList";
 import { chooseRowAction, openRowMenu } from "./rowMenu";
 import { Connection, Credential } from "@/types";
 

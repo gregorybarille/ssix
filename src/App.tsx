@@ -1,26 +1,26 @@
 import { ErrorBanner } from "./components/ui/error-banner";
 import { errorMessage } from "@/lib/errors";
 import React, { Suspense, useEffect, lazy } from "react";
-import { Sidebar, type SettingsSaveFailure } from "./components/Sidebar";
-import { TitleBar } from "./components/TitleBar";
-import { TerminalTabs } from "./components/TerminalTabs";
-import { PortForwardsView } from "./components/PortForwardsView";
+import { Sidebar, type SettingsSaveFailure } from "./components/app/Sidebar";
+import { TitleBar } from "./components/app/TitleBar";
+import { TerminalTabs } from "./components/terminal/TerminalTabs";
+import { PortForwardsView } from "./components/views/PortForwardsView";
 import { ConnectionsView } from "./components/views/ConnectionsView";
 import { CredentialsView } from "./components/views/CredentialsView";
 import { PanelSlot, PanelSlotProvider } from "./components/ui/panel-slot";
-import { ConnectPicker } from "./components/ConnectPicker";
-import { ConfirmDialog } from "./components/ConfirmDialog";
-import { ScreenshotToast } from "./components/ScreenshotToast";
-import { UndoDeleteToast } from "./components/UndoDeleteToast";
+import { ConnectPicker } from "./components/connections/ConnectPicker";
+import { ConfirmDialog } from "./components/common/ConfirmDialog";
+import { AppToast } from "./components/app/AppToast";
+import { UndoDeleteToast } from "./components/app/UndoDeleteToast";
 import { useUndoDeleteStore } from "./store/useUndoDeleteStore";
-import { CloseWindowGuard } from "./components/CloseWindowGuard";
-import { ClosePaneConfirm } from "./components/ClosePaneConfirm";
-import { DeleteCredentialConfirm } from "./components/DeleteCredentialConfirm";
+import { CloseWindowGuard } from "./components/app/CloseWindowGuard";
+import { ClosePaneConfirm } from "./components/terminal/ClosePaneConfirm";
+import { DeleteCredentialConfirm } from "./components/credentials/DeleteCredentialConfirm";
 import { useTerminalCloseRequests } from "./hooks/useTerminalCloseRequests";
-import { EDIT_CONNECTION_EVENT, moveTab, receiveMovedTabs } from "./lib/windowMove";
+import { EDIT_CONNECTION_EVENT, moveTab, receiveMovedTabs } from "./services/windowMove";
 import { useLatestCallback } from "./hooks/useLatestCallback";
 import { useRightClickPaste } from "./hooks/useRightClickPaste";
-import { ViewFallback } from "./components/ViewFallback";
+import { ViewFallback } from "./components/app/ViewFallback";
 import { useConnectionsStore } from "./store/useConnectionsStore";
 import { useCredentialsStore } from "./store/useCredentialsStore";
 import { useSettingsStore } from "./store/useSettingsStore";
@@ -41,11 +41,11 @@ import { useScreenshotToast } from "./hooks/useScreenshotToast";
 import { useShallow } from "zustand/react/shallow";
 import { log as appLog } from "./lib/log";
 import { AppSettings, Connection, ConnectionInput, Credential } from "./types";
-import { connectAsBroadcastGroup, openBroadcastSplit } from "./lib/bulk-actions";
+import { connectAsBroadcastGroup, openBroadcastSplit } from "./services/bulk-actions";
 import type { TagGroup, TagMenuAction } from "./lib/tags";
-import { runGroupAction } from "./lib/groupActions";
-import { TagActionConfirm } from "./components/TagActionConfirm";
-import { TagColorDialog } from "./components/TagColorDialog";
+import { runGroupAction } from "./services/groupActions";
+import { TagActionConfirm } from "./components/connections/TagActionConfirm";
+import { TagColorDialog } from "./components/connections/TagColorDialog";
 import { VIEWS } from "./lib/views";
 
 /**
@@ -54,16 +54,16 @@ import { VIEWS } from "./lib/views";
  * shifts their cost to first use, like the views in `lib/views.ts`.
  */
 const SettingsPanel = lazy(() =>
-  import("./components/SettingsPanel").then((m) => ({ default: m.SettingsPanel })),
+  import("./components/settings/SettingsPanel").then((m) => ({ default: m.SettingsPanel })),
 );
 const ScpDialog = lazy(() =>
-  import("./components/ScpDialog").then((m) => ({ default: m.ScpDialog })),
+  import("./components/scp/ScpDialog").then((m) => ({ default: m.ScpDialog })),
 );
 const BulkScpDialog = lazy(() =>
-  import("./components/BulkScpDialog").then((m) => ({ default: m.BulkScpDialog })),
+  import("./components/scp/BulkScpDialog").then((m) => ({ default: m.BulkScpDialog })),
 );
 const SnippetPalette = lazy(() =>
-  import("./components/SnippetPalette").then((m) => ({ default: m.SnippetPalette })),
+  import("./components/snippets/SnippetPalette").then((m) => ({ default: m.SnippetPalette })),
 );
 
 /**
@@ -549,7 +549,7 @@ function App() {
           </Suspense>
         )}
 
-        <ScreenshotToast />
+        <AppToast />
         <UndoDeleteToast />
         <CloseWindowGuard />
         <SecretsDialogs />

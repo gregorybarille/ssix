@@ -1,16 +1,16 @@
-use crate::auth_prompt::PromptScope;
 use crate::commands::blocking;
 use crate::forwards::{listen_addr, start_port_forward};
-use crate::keychain;
 use crate::models::{AppData, AppSettings, Connection, ConnectionKind, Credential, CredentialKind};
-use crate::reconnect::ReconnectPolicy;
-use crate::session_log::SessionLogPlan;
+use crate::ssh::auth_prompt::PromptScope;
+use crate::ssh::reconnect::ReconnectPolicy;
+use crate::ssh::session_log::SessionLogPlan;
 use crate::ssh::{
     build_startup_command, open_authenticated_session, open_authenticated_session_via,
     open_jump_shell, open_shell, start_shell_session, AuthMethod, Endpoint, OpenShell,
     SessionContext, SessionMsg, SessionOutput, ShellOptions, ShellResilience, SshState,
 };
 use crate::storage;
+use crate::storage::keychain;
 use tauri::ipc::{Channel, InvokeResponseBody};
 
 /// Resolve a credential by id from the loaded data, enriching it with the
@@ -587,7 +587,7 @@ pub fn ssh_cancel_reconnect(
 /// key whose fingerprint the user was shown, and with no other.
 #[tauri::command]
 pub fn ssh_trust_host_key(host: String, port: u16, fingerprint: String) -> Result<(), String> {
-    crate::known_hosts::trust(&host, port, &fingerprint)
+    crate::ssh::known_hosts::trust(&host, port, &fingerprint)
 }
 
 #[cfg(test)]
@@ -770,7 +770,7 @@ mod tests {
                 .err()
                 .unwrap();
             assert_eq!(error, "Connection not found");
-            assert!(!crate::reconnect::is_retryable_connect_error(&error));
+            assert!(!crate::ssh::reconnect::is_retryable_connect_error(&error));
         });
     }
 }
@@ -787,8 +787,8 @@ mod tests {
 #[cfg(test)]
 mod live {
     use super::*;
-    use crate::auth_prompt;
-    use crate::reconnect::is_retryable_connect_error;
+    use crate::ssh::auth_prompt;
+    use crate::ssh::reconnect::is_retryable_connect_error;
     use crate::ssh::MAIN_WINDOW;
     use crate::storage::test_support::with_isolated_data_dir;
     use std::sync::atomic::{AtomicBool, Ordering};

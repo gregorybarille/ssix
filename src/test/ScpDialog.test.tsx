@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { ScpDialog } from "@/components/ScpDialog";
+import { ScpDialog } from "@/components/scp/ScpDialog";
 import { invoke } from "@/lib/tauri";
 import { useDialogsStore } from "@/store/useDialogsStore";
 
@@ -40,7 +40,7 @@ describe("ScpDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: /upload/i }));
 
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("scp_upload", expect.any(Object)));
-    // Audit-3 P2#8: success text now appears in two places — the
+    // Success text now appears in two places — the
     // visible result <div> AND the sr-only role=status live region
     // (so AT actually announces it). Both should match.
     const matches = await screen.findAllByText(/Transferred 12 bytes/);
@@ -202,7 +202,7 @@ describe("ScpDialog", () => {
   });
 
   /*
-   * Audit-3 P2#7: the recursive toggle was a hand-rolled native
+   * The recursive toggle was a hand-rolled native
    * <input type="checkbox"> with `accent-primary`, which renders a
    * different glyph on every OS, ignores theme tokens, and has no
    * consistent focus ring. It now goes through the shared <Checkbox>
@@ -233,7 +233,7 @@ describe("ScpDialog", () => {
   });
 
   /*
-   * Audit-3 P2#8: the only visual progress signal was the submit
+   * The only visual progress signal was the submit
    * button's label flipping to 'Transferring…', and the only
    * success signal was a static <div>Transferred N bytes</div>
    * appearing after the await. Neither was announced to screen
@@ -276,7 +276,7 @@ describe("ScpDialog", () => {
   });
 
   /*
-   * Audit-3 follow-up P2#6 / helper-text association: the persistent
+   * Helper-text association: the persistent
    * <p> describing remote-path semantics ("Uses the connection
    * remote path as the base directory…") must be wired to the
    * input via aria-describedby. Otherwise AT users tabbing into

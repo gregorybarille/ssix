@@ -1,7 +1,7 @@
 //! Settings › Security and the unlock panel: where saved secrets are kept.
 use crate::commands::blocking;
-use crate::keychain::{self, SecretsStatus};
-use crate::secret_store::StoreKind;
+use crate::storage::keychain::{self, SecretsStatus};
+use crate::storage::secret_store::StoreKind;
 
 #[tauri::command]
 pub async fn secrets_status() -> Result<SecretsStatus, String> {

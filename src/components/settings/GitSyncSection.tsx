@@ -1,5 +1,5 @@
 import React from "react";
-import { FieldError, invalidAria } from "../ConnectionFormFields";
+import { FieldError, invalidAria } from "@/components/connections/ConnectionFormFields";
 import { Button } from "../ui/button";
 import { errorMessage } from "@/lib/errors";
 import { checkGitSyncRepo, createGitSyncRepoPart } from "@/store/useGitSyncStore";

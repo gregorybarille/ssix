@@ -115,7 +115,7 @@ export const useGitSyncStore = create<GitSyncState>((set, get) => ({
   history: [],
   changesError: null,
 
-  // Audit-4 Dup H1: actions that the caller awaits and reacts to
+  // Actions that the caller awaits and reacts to
   // (commit, run, exportSnapshot) use
   // runAsyncRethrow. Pure refresh actions (fetchStatus, fetchDiff)
   // use runAsync.

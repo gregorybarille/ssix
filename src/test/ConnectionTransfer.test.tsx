@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ExportConnectionsDialog, ImportConnectionsDialog } from "@/components/ConnectionTransfer";
+import { ExportConnectionsDialog, ImportConnectionsDialog } from "@/components/connections/ConnectionTransfer";
 import { invoke } from "@/lib/tauri";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { useCredentialsStore } from "@/store/useCredentialsStore";

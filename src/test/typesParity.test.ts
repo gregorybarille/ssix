@@ -1,5 +1,5 @@
 /**
- * Audit-4 Phase 6a: structural parity between hand-written
+ * Structural parity between hand-written
  * `src/types/index.ts` and the ts-rs-generated bindings in
  * `src/types/generated/`.
  *

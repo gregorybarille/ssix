@@ -1,5 +1,5 @@
 import { useShallow } from "zustand/react/shallow";
-import { ConfirmDialog } from "../ConfirmDialog";
+import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { ConflictDialog } from "./ConflictDialog";
 import { SingleFieldDialog } from "../ui/single-field-dialog";
 import { requireFree, requireName } from "@/lib/fileNames";

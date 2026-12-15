@@ -1,6 +1,6 @@
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { ConnectionForm } from "@/components/ConnectionForm";
+import { ConnectionForm } from "@/components/connections/ConnectionForm";
 import { Connection, Credential } from "@/types";
 import { renderInPanel } from "./panel";
 import { openAdvancedOptions } from "./connectionForm";

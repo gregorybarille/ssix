@@ -1,4 +1,4 @@
-import { isLiveShell } from "@/lib/terminalRegistry";
+import { isLiveShell } from "@/services/terminalRegistry";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import type { TerminalExtension, TerminalExtensionContext } from "./extensions";
 

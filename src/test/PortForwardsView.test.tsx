@@ -4,7 +4,7 @@ import { chooseFromItemMenu } from "./itemMenu";
 import { renderInPanel } from "./panel";
 import { useDialogsStore } from "@/store/useDialogsStore";
 import userEvent from "@testing-library/user-event";
-import { PortForwardsView, ForwardSession } from "@/components/PortForwardsView";
+import { PortForwardsView, ForwardSession } from "@/components/views/PortForwardsView";
 import { usePortForwardsStore } from "@/store/usePortForwardsStore";
 import { Connection, Credential } from "@/types";
 import { invoke } from "@/lib/tauri";
@@ -141,7 +141,7 @@ describe("PortForwardsView", () => {
     expect(screen.getAllByText("api-tunnel").length).toBeGreaterThan(0);
   });
 
-  it("opens a confirm dialog before stopping (Audit-2 #2) and only calls onCloseSession after confirmation", async () => {
+  it("opens a confirm dialog before stopping and only calls onCloseSession after confirmation", async () => {
     const user = userEvent.setup();
     const onCloseSession = vi.fn();
     const sessions: ForwardSession[] = [
@@ -156,7 +156,7 @@ describe("PortForwardsView", () => {
       <PortForwardsView {...defaultProps} onCloseSession={onCloseSession} />,
     );
 
-    // Audit-2 #1: the icon-only button must expose an aria-label that
+    // The icon-only button must expose an aria-label that
     // identifies which tunnel it disconnects (title alone is unreliable
     // across AT and not announced on touch).
     const closeBtn = screen.getByRole("button", {

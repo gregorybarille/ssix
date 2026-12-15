@@ -3,8 +3,8 @@ import { render, screen, fireEvent, waitFor, act } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { LogsView } from "@/components/LogsView";
-import { useFrontendLogs } from "@/lib/log";
+import { LogsView } from "@/components/views/LogsView";
+import { useFrontendLogsStore } from "@/lib/log";
 import { LogEntry } from "@/types";
 
 const mockBackendEntries: LogEntry[] = [
@@ -27,7 +27,7 @@ describe("LogsView", () => {
     // Ensure get_logs always resolves with an array by default so
     // setBackend(list) never receives undefined and breaks the render.
     vi.mocked(invoke).mockResolvedValue([]);
-    useFrontendLogs.setState({ entries: [] });
+    useFrontendLogsStore.setState({ entries: [] });
   });
 
   it("renders the Backend tab by default and shows fetched entries", async () => {
@@ -64,7 +64,7 @@ describe("LogsView", () => {
 
   it("renders frontend entries when the Frontend tab is selected", async () => {
     const user = userEvent.setup();
-    useFrontendLogs.setState({ entries: [mockFrontendEntry] });
+    useFrontendLogsStore.setState({ entries: [mockFrontendEntry] });
     render(<LogsView />);
     await user.click(screen.getByRole("tab", { name: /Frontend/ }));
     await waitFor(() => {
@@ -78,13 +78,13 @@ describe("LogsView", () => {
   it("keeps a row's element when a new line moves the list under it", async () => {
     const user = userEvent.setup();
     const line = (n: number): LogEntry => ({ ts: 1, level: "info", source: "app", message: `line ${n}` });
-    useFrontendLogs.setState({ entries: [line(0), line(1), line(2)] });
+    useFrontendLogsStore.setState({ entries: [line(0), line(1), line(2)] });
     render(<LogsView />);
     await user.click(screen.getByRole("tab", { name: /Frontend/ }));
     const row = screen.getByText("line 1").closest('[data-testid="log-entry"]');
 
     // What the store does at its cap: the oldest goes, one arrives.
-    act(() => useFrontendLogs.setState((s) => ({ entries: [...s.entries.slice(1), line(3)] })));
+    act(() => useFrontendLogsStore.setState((s) => ({ entries: [...s.entries.slice(1), line(3)] })));
 
     expect(screen.queryByText("line 0")).toBeNull();
     expect(screen.getByText("line 1").closest('[data-testid="log-entry"]')).toBe(row);
@@ -116,7 +116,7 @@ describe("LogsView", () => {
 
   it("clears frontend entries when Clear is clicked on the Frontend tab", async () => {
     const user = userEvent.setup();
-    useFrontendLogs.setState({ entries: [mockFrontendEntry] });
+    useFrontendLogsStore.setState({ entries: [mockFrontendEntry] });
     render(<LogsView />);
     await user.click(screen.getByRole("tab", { name: /Frontend/ }));
     // Wait until the tab is actually selected before clicking Clear.
@@ -126,12 +126,12 @@ describe("LogsView", () => {
       ).toHaveAttribute("aria-selected", "true"),
     );
     fireEvent.click(screen.getByRole("button", { name: /Clear/i }));
-    expect(useFrontendLogs.getState().entries).toHaveLength(0);
+    expect(useFrontendLogsStore.getState().entries).toHaveLength(0);
   });
 
   it("displays the correct entry count in each tab label", async () => {
     vi.mocked(invoke).mockResolvedValueOnce(mockBackendEntries);
-    useFrontendLogs.setState({ entries: [mockFrontendEntry] });
+    useFrontendLogsStore.setState({ entries: [mockFrontendEntry] });
     render(<LogsView />);
     await waitFor(() => {
       expect(

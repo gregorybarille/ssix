@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import type { Terminal as XTerm } from "@xterm/xterm";
-import { SnippetPalette } from "@/components/SnippetPalette";
+import { SnippetPalette } from "@/components/snippets/SnippetPalette";
 import { invoke } from "@/lib/tauri";
 import {
   LOGIN_PROMPT_MESSAGE,
@@ -9,8 +9,8 @@ import {
   RECONNECTING_MESSAGE,
   SEVERAL_LINES_MESSAGE,
   TAB_MESSAGE,
-} from "@/lib/snippets";
-import { registerTerminal, unregisterTerminal } from "@/lib/terminalRegistry";
+} from "@/services/snippets";
+import { registerTerminal, unregisterTerminal } from "@/services/terminalRegistry";
 import { useAuthPromptStore } from "@/store/useAuthPromptStore";
 import { useSnippetsStore } from "@/store/useSnippetsStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";

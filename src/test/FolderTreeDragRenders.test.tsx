@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { FolderTree } from "@/components/FolderTree";
+import { FolderTree } from "@/components/connections/FolderTree";
 import type { Connection } from "@/types";
 import { withPointerCoordinates } from "./pointerEvents";
 

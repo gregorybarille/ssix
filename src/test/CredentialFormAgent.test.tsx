@@ -1,8 +1,8 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { AuthOptions } from "@/components/connection-form/AuthOptions";
-import { CredentialForm } from "@/components/CredentialForm";
+import { AuthOptions } from "@/components/connections/form/AuthOptions";
+import { CredentialForm } from "@/components/credentials/CredentialForm";
 import { invoke } from "@/lib/tauri";
 import type { AgentKey, Credential } from "@/types";
 

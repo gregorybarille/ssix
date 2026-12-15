@@ -2,7 +2,7 @@ import type { ReconnectEvent } from "./terminalOutput";
 
 /**
  * What a pane shows while its shell's connection is lost. The session's
- * worker in the backend owns the reconnect (`src-tauri/src/reconnect.rs`):
+ * worker in the backend owns the reconnect (`src-tauri/src/ssh/reconnect.rs`):
  * it keeps the session id, and with it the terminal's scrollback, and reports
  * its progress as {@link ReconnectEvent}s. See `docs/session-resilience.md`.
  *

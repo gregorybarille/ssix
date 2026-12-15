@@ -126,7 +126,7 @@ Spec `29-windows` covers both; both are built.
 ### How
 
 - **Each session belongs to a window.** The output of a session goes through
-  `SessionOutput` (`ssh.rs`): the channel of the window showing it and that
+  `SessionOutput` (`ssh/output.rs`): the channel of the window showing it and that
   window's label. A reload ends only the sessions of the window that reloaded
   (`SshState::disconnect_window`, from `on_page_load`), and a detached window
   closed ends its own (`windows::destroyed`). A connect begun before a reload
@@ -136,7 +136,7 @@ Spec `29-windows` covers both; both are built.
   channel's last message is `moved`, so everything sent before it is in the
   old window. Login questions and a reconnect go through the same output, so
   they follow the move.
-- **The hand-over** (`src/lib/windowMove.ts`): the source sends the tab to the
+- **The hand-over** (`src/services/windowMove.ts`): the source sends the tab to the
   target (`ssix:tab:adopt`); the target attaches each session's output, holding
   what arrives (`OutputSink.hold`), and answers with the sessions it took
   (`ssix:tab:adopted`). For each, once `moved` has arrived, the source lets its

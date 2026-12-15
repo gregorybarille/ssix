@@ -298,10 +298,10 @@ describe("Sidebar order", () => {
 describe("Screenshot shortcut", () => {
   async function expectToastAfterShortcut(): Promise<void> {
     await browser.keys(["Control", "Shift", "p"]);
-    const toast = await browser.$(sel.screenshotToast);
+    const toast = await browser.$(sel.appToast);
     await toast.waitForExist({ timeout: 30_000 });
     expect(await textContentOf(toast)).not.toBe("");
-    await waitForGone(sel.screenshotToast);
+    await waitForGone(sel.appToast);
   }
 
   // The terminal is the one the last test of the suite above left open.

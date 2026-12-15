@@ -1,15 +1,15 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import type { Terminal as XTerm } from "@xterm/xterm";
-import { registerTerminal, unregisterTerminal } from "@/lib/terminalRegistry";
+import { registerTerminal, unregisterTerminal } from "@/services/terminalRegistry";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   TerminalTabs,
   TerminalSession,
   TerminalTab,
-} from "@/components/TerminalTabs";
+} from "@/components/terminal/TerminalTabs";
 import { MAX_PANES } from "@/lib/paneLayout";
-import * as windowMove from "@/lib/windowMove";
+import * as windowMove from "@/services/windowMove";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { shellMarks, type ShellMarks } from "@/lib/shellMarks";
@@ -19,13 +19,13 @@ const { browseFiles, saveTerminalOutput } = vi.hoisted(() => ({
   browseFiles: vi.fn(),
   saveTerminalOutput: vi.fn(),
 }));
-vi.mock("@/lib/saveTerminalOutput", () => ({ saveTerminalOutput }));
+vi.mock("@/services/saveTerminalOutput", () => ({ saveTerminalOutput }));
 vi.mock("@/store/useSftpStore", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/store/useSftpStore")>()),
   browseFiles,
 }));
 
-vi.mock("@/components/Terminal", () => ({
+vi.mock("@/components/terminal/Terminal", () => ({
   Terminal: ({ sessionId, isVisible }: {
     sessionId: string;
     isVisible: boolean;
@@ -708,7 +708,7 @@ describe("TerminalTabs", () => {
   });
 
   /*
-   * Audit-3 follow-up P1#1: any pane in a tab whose .error is set
+   * Any pane in a tab whose .error is set
    * causes the visible red dot at the leading edge of the tab.
    * Without a corresponding 'connection failed' suffix in the tab's
    * accessible name, AT users have no way to know which tab needs
@@ -751,7 +751,7 @@ describe("TerminalTabs", () => {
   });
 
   /*
-   * Audit-3 follow-up P2#5: the visible "x" close affordance is
+   * The visible "x" close affordance is
    * mouse-only (aria-hidden, since nesting an interactive element
    * inside a role="tab" button is invalid HTML). The keyboard
    * shortcuts (Delete / Cmd+W) had no equivalent discoverability

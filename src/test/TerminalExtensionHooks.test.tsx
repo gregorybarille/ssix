@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { SnippetPalette } from "@/components/SnippetPalette";
-import { Terminal } from "@/components/Terminal";
+import { SnippetPalette } from "@/components/snippets/SnippetPalette";
+import { Terminal } from "@/components/terminal/Terminal";
 import {
   registerTerminalExtension,
   type TerminalExtension,
   type TerminalExtensionContext,
 } from "@/components/terminal/extensions";
-import { activeSessionId, writeToSession } from "@/lib/terminalRegistry";
+import { activeSessionId, writeToSession } from "@/services/terminalRegistry";
 import { useSnippetsStore } from "@/store/useSnippetsStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { useViewStore } from "@/store/useViewStore";

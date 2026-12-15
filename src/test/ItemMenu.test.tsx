@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { useItemMenu } from "@/components/ItemMenu";
+import { useItemMenu } from "@/components/common/ItemMenu";
 import { useDialogsStore } from "@/store/useDialogsStore";
 
 type Item = { id: string; name: string };

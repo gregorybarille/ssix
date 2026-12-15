@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Terminal as XTerm } from "@xterm/xterm";
-import type { TerminalSession, TerminalTab } from "@/components/TerminalTabs";
+import type { TerminalSession, TerminalTab } from "@/components/terminal/TerminalTabs";
 import {
   activeSessionId,
   handKeyboardTo,
@@ -10,7 +10,7 @@ import {
   terminalText,
   unregisterTerminal,
   writeToSession,
-} from "@/lib/terminalRegistry";
+} from "@/services/terminalRegistry";
 import { useAuthPromptStore } from "@/store/useAuthPromptStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { useViewStore } from "@/store/useViewStore";

@@ -39,12 +39,12 @@ use serde::Serialize;
 use ssh2::{Channel, ErrorCode, Session};
 use tauri::Emitter;
 
+use crate::ssh::debug::SshDebug;
 use crate::ssh::{
     close_channel, connect_endpoint, connect_tcp, control_channel, forward_bidi, is_eagain,
     open_authenticated_session_over_stream, wake, ControlRx, Endpoint, SessionContext,
     SessionHandle, SessionMsg, SessionReaders, Traffic, SESSION_TIMEOUT_MS, SHARED_WAIT_STEP,
 };
-use crate::ssh_debug::SshDebug;
 
 mod socks5;
 

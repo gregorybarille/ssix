@@ -5,7 +5,7 @@ import { useTerminalSearchStore } from "@/store/useTerminalSearchStore";
 import type { AppSettings } from "@/types";
 
 /**
- * Audit-3 P1#1: Terminal clipboard interactions.
+ * Terminal clipboard interactions.
  *
  * Auto-copy is a terminal extension and is tested directly against a stand-in
  * for xterm. It is OPT-IN (gated on `settings.auto_copy_selection`): the default

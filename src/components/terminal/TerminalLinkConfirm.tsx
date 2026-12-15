@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { openExternalUrl } from "@/lib/externalLinks";
 import { useTerminalLinksStore } from "@/store/useTerminalLinksStore";
-import { ConfirmDialog } from "../ConfirmDialog";
+import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 
 /**
  * Shows where a link really goes before it opens. See `activateTerminalLink`

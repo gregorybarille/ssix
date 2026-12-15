@@ -7,8 +7,8 @@ import {
   OutputSink,
   registerOutputSink,
 } from "@/lib/terminalOutput";
-import { registerTerminal, unregisterTerminal } from "@/lib/terminalRegistry";
-import { moveTab, receiveMovedTabs, tabMovable } from "@/lib/windowMove";
+import { registerTerminal, unregisterTerminal } from "@/services/terminalRegistry";
+import { moveTab, receiveMovedTabs, tabMovable } from "@/services/windowMove";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import type { Connection } from "@/types";
 

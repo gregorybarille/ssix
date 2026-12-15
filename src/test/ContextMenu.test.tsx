@@ -1,7 +1,7 @@
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, it, expect, vi, beforeEach } from "vitest";
-import { ContextMenu, useContextMenu } from "@/components/ContextMenu";
+import { ContextMenu, useContextMenu } from "@/components/common/ContextMenu";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { renderInPanel } from "./panel";
 

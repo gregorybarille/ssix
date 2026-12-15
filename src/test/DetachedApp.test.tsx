@@ -15,7 +15,7 @@ vi.mock("@tauri-apps/api/webviewWindow", () => ({
   getCurrentWebviewWindow: () => ({ listen: async () => () => {}, setFocus: async () => {} }),
 }));
 // Terminals need a canvas jsdom does not have; the tab bar is what this is about.
-vi.mock("@/components/Terminal", () => ({ Terminal: () => null }));
+vi.mock("@/components/terminal/Terminal", () => ({ Terminal: () => null }));
 
 const windowMocks = (globalThis as unknown as { __windowMocks: { destroy: ReturnType<typeof vi.fn> } })
   .__windowMocks;

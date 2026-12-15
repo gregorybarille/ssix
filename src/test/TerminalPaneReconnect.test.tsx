@@ -3,11 +3,11 @@ import type { Terminal as XTerm } from "@xterm/xterm";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FailedTerminal } from "@/components/FailedTerminal";
-import { TerminalTabs, type TerminalSession } from "@/components/TerminalTabs";
+import { FailedTerminal } from "@/components/terminal/FailedTerminal";
+import { TerminalTabs, type TerminalSession } from "@/components/terminal/TerminalTabs";
 import { invoke } from "@/lib/tauri";
 import type { ReconnectState } from "@/lib/reconnect";
-import { registerTerminal, unregisterTerminal } from "@/lib/terminalRegistry";
+import { registerTerminal, unregisterTerminal } from "@/services/terminalRegistry";
 import { useAuthPromptStore } from "@/store/useAuthPromptStore";
 import type { Connection } from "@/types";
 import { terminalTabsCallbacks } from "./terminalTabsCallbacks";
@@ -16,7 +16,7 @@ vi.mock("@/lib/tauri", () => ({ invoke: vi.fn() }));
 const invokeMock = vi.mocked(invoke);
 
 const mounts = vi.fn();
-vi.mock("@/components/Terminal", () => ({
+vi.mock("@/components/terminal/Terminal", () => ({
   Terminal: ({ sessionId, isVisible }: { sessionId: string; isVisible: boolean }) => {
     useEffect(() => {
       mounts(sessionId);

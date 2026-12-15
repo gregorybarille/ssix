@@ -1,11 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
-import { SettingsPanel } from "@/components/SettingsPanel";
+import { SettingsPanel } from "@/components/settings/SettingsPanel";
 import type { AppSettings } from "@/types";
 import { useUpdateStore } from "@/store/useUpdateStore";
 
 // The backups list has its own store and tests (BackupsList.test.tsx).
-vi.mock("@/components/BackupsList", () => ({ BackupsList: () => null }));
+vi.mock("@/components/settings/BackupsList", () => ({ BackupsList: () => null }));
 vi.mock("@/components/settings/SecuritySection", () => ({ SecuritySection: () => null }));
 
 /** Must match SETTINGS_SAVE_DEBOUNCE_MS in SettingsPanel.tsx. */
@@ -562,7 +562,7 @@ describe("SettingsPanel", () => {
   });
 
   /*
-   * Audit-3 P1#1: the auto-copy-on-selection toggle must default to OFF
+   * The auto-copy-on-selection toggle must default to OFF
    * (so the existing user contract — "highlighting text never silently
    * overwrites my clipboard" — is preserved on first run) and must be
    * exposed as a real `role="switch"` with an accessible name + helpful
@@ -583,7 +583,7 @@ describe("SettingsPanel", () => {
   });
 
   /*
-   * Audit-3 P1#5: the color-scheme and theme pickers were hand-rolled
+   * The color-scheme and theme pickers were hand-rolled
    * <button> grids — invisible to AT as a *group*, no arrow-key
    * navigation, no aria-checked. They must now be real WAI-ARIA radio
    * groups so AT announces "Color Scheme (Open Colors), radio group,
@@ -658,13 +658,13 @@ describe("SettingsPanel", () => {
   });
 
   /*
-   * Audit-3 P1#5: keyboard users must be able to navigate the
+   * Keyboard users must be able to navigate the
    * radiogroup with arrow keys (WAI-ARIA Authoring Practices). Radix
    * RadioGroup wires this for free; this test pins the contract so a
    * future swap to a hand-rolled control can't silently regress it.
    */
   /*
-   * Audit-3 P1#5: keyboard arrow-key navigation across the radiogroup
+   * Keyboard arrow-key navigation across the radiogroup
    * is provided by Radix's RovingFocusGroup (the item registers a
    * document-level keydown listener that arms a ref, then the
    * focus-shift triggered by RovingFocusGroup invokes `onFocus` →
@@ -679,7 +679,7 @@ describe("SettingsPanel", () => {
    */
 
   /*
-   * Audit-3 follow-up P2#6: each settings section is now a
+   * Each settings section is now a
    * role=group with aria-labelledby pointing at its <h3> heading.
    * Sighted users see a heading; AT users hear "Layout group" /
    * "Git Sync group" when navigating into a section, which gives
@@ -712,7 +712,7 @@ describe("SettingsPanel", () => {
   });
 
   /*
-   * Audit-3 follow-up P3#9: the success status text used to rely on
+   * The success status text used to rely on
    * green color alone. Per AGENTS.md ('color is supplementary'),
    * a leading checkmark glyph is required so colorblind users get
    * the same affirmative cue. The Check icon is decorative

@@ -1,14 +1,14 @@
 import React, { Suspense, lazy } from "react";
 import { ListChecks, Plus, Server } from "lucide-react";
-import { ConnectionList } from "../ConnectionList";
-import { ConnectionFormPanel } from "../ConnectionFormPanel";
-import { FolderTree } from "../FolderTree";
-import { ImportExportMenu } from "../ConnectionTransfer";
-import { SearchBar } from "../SearchBar";
+import { ConnectionList } from "@/components/connections/ConnectionList";
+import { ConnectionFormPanel } from "@/components/connections/ConnectionFormPanel";
+import { FolderTree } from "@/components/connections/FolderTree";
+import { ImportExportMenu } from "@/components/connections/ConnectionTransfer";
+import { SearchBar } from "@/components/common/SearchBar";
 import { LayoutToggle } from "../ui/layout-toggle";
 import { Button, HEADER_BUTTON_WHEN_ROOM } from "../ui/button";
-import { ViewFallback } from "../ViewFallback";
-import { BulkEditDialog, SelectionBar } from "../BulkEditDialog";
+import { ViewFallback } from "@/components/app/ViewFallback";
+import { BulkEditDialog, SelectionBar } from "@/components/connections/BulkEditDialog";
 import { useConnectionSelectionStore } from "@/store/useConnectionSelectionStore";
 import { useShallow } from "zustand/react/shallow";
 import { useDialogsStore } from "@/store/useDialogsStore";
@@ -21,12 +21,12 @@ import { ErrorBanner } from "../ui/error-banner";
 import { EmptyState } from "../ui/EmptyState";
 import { filterConnections } from "@/lib/search";
 import { useLatestCallback } from "@/hooks/useLatestCallback";
-import { runGroupAction } from "@/lib/groupActions";
+import { runGroupAction } from "@/services/groupActions";
 import type { TagGroup, TagMenuAction } from "@/lib/tags";
 import type { AppSettings, Connection, ConnectionInput, ConnectionLayout, Credential } from "@/types";
 
 const TagGroupGrid = lazy(() =>
-  import("../TagGroupGrid").then((m) => ({ default: m.TagGroupGrid })),
+  import("@/components/connections/TagGroupGrid").then((m) => ({ default: m.TagGroupGrid })),
 );
 
 interface ConnectionsViewProps {

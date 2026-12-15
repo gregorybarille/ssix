@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { hideToast, showToast } from "@/lib/appToast";
+import { hideToast, showToast } from "@/services/appToast";
 import { takeScreenshot } from "@/lib/screenshot";
 
 /**

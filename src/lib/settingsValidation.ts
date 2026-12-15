@@ -3,7 +3,7 @@ import defaultHighlightRules from "./defaultHighlightRules.json";
 import { detectPlatform } from "@/lib/platform";
 
 // Same rules and words as `save_settings` (`commands/settings.rs`,
-// `validate_git_remote` and `validate_git_branch` in `commands/git_sync.rs`).
+// `validate_git_remote` and `validate_git_branch` in `src-tauri/src/git_sync.rs`).
 // Checked before a save, so one bad value is never sent with every later
 // setting and refused with it.
 

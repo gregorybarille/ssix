@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { TagColorDialog } from "@/components/TagColorDialog";
+import { TagColorDialog } from "@/components/connections/TagColorDialog";
 import { invoke } from "@/lib/tauri";
 import { useSettingsStore } from "@/store/useSettingsStore";
 import type { AppSettings } from "@/types";

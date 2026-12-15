@@ -4,7 +4,7 @@ import { LayoutToggle } from "@/components/ui/layout-toggle";
 import type { ConnectionLayout } from "@/types";
 
 /*
- * Audit-3 follow-up P1#1: the toggle is icon-only, so each button
+ * The toggle is icon-only, so each button
  * MUST have an explicit aria-label (title= alone is not exposed
  * reliably to AT and not at all on touch devices). These tests query
  * by accessible name (`getByRole("button", { name })`) rather than
@@ -56,7 +56,7 @@ describe("LayoutToggle", () => {
 
   it("hides the decorative lucide icons from AT (aria-hidden)", () => {
     /*
-     * Audit-3 follow-up P1#1: the lucide List/LayoutGrid glyphs are
+     * The lucide List/LayoutGrid glyphs are
      * decorative — the button's accessible name comes from
      * aria-label. Without aria-hidden, lucide's auto-derived
      * "list" / "layout grid" names would be appended to the

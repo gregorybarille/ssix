@@ -10,7 +10,7 @@
  *
  * Session control notifications (`error`, `closed`) travel on the same
  * channel as small JSON messages (`OutputEvent`, mirrored by `OutputEvent`
- * in `src-tauri/src/ssh.rs`). Sharing the channel keeps them ordered with
+ * in `src-tauri/src/ssh/output.rs`). Sharing the channel keeps them ordered with
  * the bytes and buffered alongside them, so a shell that exits before the
  * terminal mounts is still reported instead of lost.
  *
@@ -18,7 +18,7 @@
  * Those events are for the pane, not the terminal, so the sink hands them to
  * whoever owns the pane (`useTerminalsStore`) instead of its output handler.
  *
- * A tab moved to another window keeps its sessions (`src/lib/windowMove.ts`):
+ * A tab moved to another window keeps its sessions (`src/services/windowMove.ts`):
  * the new window makes a channel and attaches it (`adoptOutput`), and the old
  * channel's last message is `moved`. The new window holds the live output back
  * until the old one has sent the scrollback, which is written first.

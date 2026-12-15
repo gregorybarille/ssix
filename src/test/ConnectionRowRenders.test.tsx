@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { useState } from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 
-import { ConnectionList } from "@/components/ConnectionList";
+import { ConnectionList } from "@/components/connections/ConnectionList";
 import type { Connection, Credential } from "@/types";
 
 // Each row draws exactly one ⋯ (its More actions button), so this counts row renders.

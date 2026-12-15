@@ -5,7 +5,7 @@
 # and hmac-ripemd160 for older servers that still need them (current OpenSSH no longer
 # offers them by default). Left off: arcfour, 3des, blowfish, cast128 and hmac-md5 (weak),
 # and DSA (off before too).
-# `ssh_algorithms_are_the_chosen_set` in src-tauri/src/known_hosts.rs fails if the set drifts.
+# `ssh_algorithms_are_the_chosen_set` in src-tauri/src/ssh/known_hosts.rs fails if the set drifts.
 #
 # cc adds HOST_CFLAGS (native build) or TARGET_CFLAGS (cross build) to CFLAGS rather than
 # replacing it, so a CFLAGS from makepkg or the shell still applies. The -D names are

@@ -1,8 +1,8 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { ConnectionForm } from "@/components/ConnectionForm";
-import { CredentialForm } from "@/components/CredentialForm";
+import { ConnectionForm } from "@/components/connections/ConnectionForm";
+import { CredentialForm } from "@/components/credentials/CredentialForm";
 import type { Credential } from "@/types";
 
 const credentials: Credential[] = [

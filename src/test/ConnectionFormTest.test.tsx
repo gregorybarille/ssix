@@ -1,6 +1,6 @@
 import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { ConnectionForm } from "@/components/ConnectionForm";
+import { ConnectionForm } from "@/components/connections/ConnectionForm";
 import { invoke } from "@/lib/tauri";
 import type { Connection, Credential } from "@/types";
 import { chooseSelectValue } from "./radixSelect";

@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render } from "@testing-library/react";
 import App from "@/App";
-import type { ForwardSession } from "@/components/PortForwardsView";
+import type { ForwardSession } from "@/components/views/PortForwardsView";
 import { usePortForwardsStore } from "@/store/usePortForwardsStore";
 import { useSettingsStore } from "@/store/useSettingsStore";
 import { useUpdateStore } from "@/store/useUpdateStore";
 import { useViewStore } from "@/store/useViewStore";
-import type { SettingsSaveFailure } from "@/components/Sidebar";
+import type { SettingsSaveFailure } from "@/components/app/Sidebar";
 
 // A child of App that takes the count, and is not memoised: its renders are App's.
 const sidebar = vi.hoisted(() => ({
@@ -14,7 +14,7 @@ const sidebar = vi.hoisted(() => ({
   forwardCount: -1,
   onSettingsSaved: undefined as undefined | ((failure: SettingsSaveFailure | null) => void),
 }));
-vi.mock("@/components/Sidebar", () => ({
+vi.mock("@/components/app/Sidebar", () => ({
   Sidebar: ({ forwardCount, onSettingsSaved }: {
     forwardCount: number;
     onSettingsSaved: (failure: SettingsSaveFailure | null) => void;

@@ -17,7 +17,7 @@
  * `window.__ssixTerminalText`, which also reads the ones off screen.
  *
  * Exercises `src/components/terminal/broadcastInput.ts`, `BroadcastToggle.tsx`,
- * the tab menu in `src/components/TerminalTabs.tsx` and `setBroadcast` in
+ * the tab menu in `src/components/terminal/TerminalTabs.tsx` and `setBroadcast` in
  * `src/store/useTerminalsStore.ts`. See docs/terminal-ux.md.
  */
 import { waitForAppReady } from "../helpers/app.js";

@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { DeleteCredentialConfirm } from "@/components/DeleteCredentialConfirm";
+import { DeleteCredentialConfirm } from "@/components/credentials/DeleteCredentialConfirm";
 import { connectionsUsing } from "@/lib/credentialUse";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { useCredentialsStore } from "@/store/useCredentialsStore";

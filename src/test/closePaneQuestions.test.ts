@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useTerminalCloseRequests } from "@/hooks/useTerminalCloseRequests";
-import type { TerminalTab } from "@/components/TerminalTabs";
+import type { TerminalTab } from "@/components/terminal/TerminalTabs";
 import { useDialogsStore, type ClosePaneTarget } from "@/store/useDialogsStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 

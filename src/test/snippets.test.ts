@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Terminal as XTerm } from "@xterm/xterm";
-import type { TerminalSession } from "@/components/TerminalTabs";
+import type { TerminalSession } from "@/components/terminal/TerminalTabs";
 import {
   fillVariables,
   CONNECTING_MESSAGE,
@@ -14,14 +14,14 @@ import {
   snippetMatches,
   snippetVariables,
   TAB_MESSAGE,
-} from "@/lib/snippets";
+} from "@/services/snippets";
 import { tokenize } from "@/lib/search";
 import {
   acceptsBracketedPaste,
   handKeyboardTo,
   registerTerminal,
   unregisterTerminal,
-} from "@/lib/terminalRegistry";
+} from "@/services/terminalRegistry";
 import { useAuthPromptStore } from "@/store/useAuthPromptStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { useViewStore } from "@/store/useViewStore";

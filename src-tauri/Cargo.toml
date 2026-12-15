@@ -24,7 +24,7 @@ dirs = "7"
 # ECDSA or curve25519, and about 1 login in 256 fails on it: see docs/architecture.md.
 ssh2 = { version = "0.9", features = ["openssl-on-win32"] }
 # The libssh2 that ssh2 links, for the calls ssh2 does not wrap: see
-# src/libssh2_ext.rs.
+# src/ssh/libssh2_ext.rs.
 libssh2-sys = "0.3"
 ssh-key = { version = "0.6", features = ["ed25519", "alloc", "encryption"] }
 rand_core = { version = "0.6", features = ["getrandom"] }
@@ -37,7 +37,7 @@ sha2 = "0.10"
 # platform's TLS: OpenSSL (already vendored) on Linux, the system's elsewhere.
 ureq = { version = "3", default-features = false, features = ["native-tls"] }
 semver = "1"
-# Secrets at rest (src/secret_store.rs): AES-256-GCM, Argon2id for the master
+# Secrets at rest (src/storage/secret_store.rs): AES-256-GCM, Argon2id for the master
 # password, and the OS keychain for the key (Secret Service over zbus on Linux,
 # no libdbus).
 aes-gcm = "0.10"
@@ -45,7 +45,7 @@ argon2 = "0.5"
 keyring = "4.2"
 zeroize = "1"
 
-# Moving a window by its title bar on macOS (window_drag.rs); already in Tauri's tree.
+# Moving a window by its title bar on macOS (window/drag.rs); already in Tauri's tree.
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSGeometry"] }
@@ -59,7 +59,7 @@ libc = "0.2"
 # Only `#[cfg_attr(test, derive(TS))]` uses it: `cargo test` writes the
 # bindings to `src/types/generated/`, and release builds never pull it in.
 ts-rs = "12"
-# Signs for the stand-in SSH agent of the live tests in src/agent.rs.
+# Signs for the stand-in SSH agent of the live tests in src/ssh/agent.rs.
 ed25519-dalek = "2"
 
 

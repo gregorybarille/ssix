@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { ConnectionForm } from "@/components/ConnectionForm";
-import { CredentialForm } from "@/components/CredentialForm";
+import { ConnectionForm } from "@/components/connections/ConnectionForm";
+import { CredentialForm } from "@/components/credentials/CredentialForm";
 
 describe("Form sticky footer layout", () => {
   it("ConnectionForm renders the action buttons outside the scrollable body", () => {

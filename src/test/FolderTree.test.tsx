@@ -3,7 +3,7 @@ import { useState } from "react";
 import { act, createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { invoke } from "@tauri-apps/api/core";
-import { FolderTree } from "@/components/FolderTree";
+import { FolderTree } from "@/components/connections/FolderTree";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { loadCollapsedFolders } from "@/lib/folders";
 import { useConnectionsStore } from "@/store/useConnectionsStore";

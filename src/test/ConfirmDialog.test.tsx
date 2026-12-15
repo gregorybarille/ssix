@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import React from "react";
-import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 
 describe("ConfirmDialog", () => {
   it("renders title and description when open", () => {
@@ -120,7 +120,7 @@ describe("ConfirmDialog", () => {
   });
 
   /*
-   * Audit-3 #2: Radix Dialog automatically returns focus to the
+   * Radix Dialog automatically returns focus to the
    * element that had focus when the dialog opened. Verify this
    * holds for our open-from-state usage pattern (no DialogTrigger).
    * If this test ever regresses, the most likely cause is the parent

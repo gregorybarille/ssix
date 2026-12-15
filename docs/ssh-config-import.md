@@ -225,7 +225,7 @@ every host still ticks them.
 ## How it is built
 
 `src-tauri/src/ssh_config.rs` reads the file and answers "what applies to this
-host?". `src-tauri/src/commands/import_config.rs` turns that into a plan, with
+host?". `src-tauri/src/ssh_config/import.rs` turns that into a plan, with
 `import_ssh_config_preview(path)` and `import_ssh_config_apply({ path, keys })`.
 Both run the plan on a copy of the data through the checks every saved connection
 passes (`check_connection`), so a preview cannot promise what a save would refuse.

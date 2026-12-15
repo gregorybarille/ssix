@@ -2,12 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
+  closeTerminalFind,
   findInTerminal,
   onSearchResults,
   SEARCH_HIGHLIGHT_LIMIT,
   type SearchDirection,
   type SearchResults,
-} from "@/lib/terminalSearch";
+} from "@/services/terminalSearch";
 import { useTerminalSearchStore } from "@/store/useTerminalSearchStore";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -35,7 +36,7 @@ export function TerminalSearchBar({
   atBottom: boolean;
 }) {
   const focusRequest = useTerminalSearchStore((s) => s.focusRequest);
-  const close = useTerminalSearchStore((s) => s.close);
+  const close = closeTerminalFind;
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResults | null>(null);

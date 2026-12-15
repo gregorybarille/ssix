@@ -26,7 +26,7 @@ Host machine
 - **server-d** is reachable through **server-b** via the `private_b` internal network.
 - All servers have `AllowTcpForwarding yes` in sshd, which local forwards and jump host connections need.
 - **server-a** also has `GatewayPorts clientspecified`, set by its `command:` in `docker-compose.yml`, so a remote forward can choose the address it binds on the server.
-- **server-e** offers keyboard-interactive and refuses the password method. It is built from `Dockerfile.kbdint`, which runs Alpine's PAM build of sshd (`sshd.pam`); the other servers share `Dockerfile`. It has `PerSourcePenalties` off: its tests fail logins on purpose, all from one address, and the penalty would turn the tests after them away before their handshake.
+- **server-e** offers keyboard-interactive and refuses the password method. It is built from `Dockerfile.kbdint`, which runs Alpine's PAM build of sshd (`sshd.pam`); the other servers share `Dockerfile`. It has `PerSourcePenalties` off: its tests fail logins on purpose, all from one address, and the penalty would turn the tests after them away before their handshake. server-a has it off too (`docker-compose.yml`), for the same reason: its tests refuse keys and close logins on purpose.
 - Servers built from `Dockerfile` have `bash` installed, for tests that need a shell honouring bracketed paste, and `tmux`, for the "Keep with tmux" login command. Their login shell stays BusyBox `ash`.
 
 ## Usage
@@ -165,7 +165,7 @@ COMPOSE_PROJECT_NAME=ssix-auth npm run e2e:teardown
 local user `ssix` / `Remote-Run-2026!`. It runs only on a Windows host whose kernel
 matches the base image (`ltsc2022`, so Windows Server 2022 or a `windows-2022`
 GitHub runner); Docker on macOS and Linux cannot run it. CI uses it to run the
-script tests in `src-tauri/src/remote_script.rs` (`remote_script::live`) against a
+script tests in `src-tauri/src/ssh/remote_script.rs` (`remote_script::live`) against a
 real Windows host:
 
 ```powershell

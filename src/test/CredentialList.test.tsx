@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { CredentialList } from "@/components/CredentialList";
+import { CredentialList } from "@/components/credentials/CredentialList";
 import { Credential } from "@/types";
 import { chooseFromItemMenu } from "./itemMenu";
 

@@ -6,6 +6,7 @@ import { masterPasswordErrors, shouldOfferProtection, withoutSecretsMarker } fro
 import { SecuritySection } from "@/components/settings/SecuritySection";
 import { SecretsDialogs } from "@/components/secrets/SecretsDialogs";
 import { useSecretsStore } from "@/store/useSecretsStore";
+import { forgetAllSecrets } from "@/services/secrets";
 import type { SecretsStatus } from "@/types";
 
 vi.mock("@/lib/tauri", () => ({ invoke: vi.fn() }));
@@ -181,7 +182,7 @@ describe("forgetting", () => {
       secrets_forget_all: () => status_({ store: "plain", has_secrets: false }),
       get_credentials: () => [],
     });
-    await useSecretsStore.getState().forgetAll();
+    await forgetAllSecrets();
     expect(useSecretsStore.getState().dialog).toBe("master-password");
     // The "Before forget" backup shows in the list beside it.
     expect(mockInvoke).toHaveBeenCalledWith("list_backups");

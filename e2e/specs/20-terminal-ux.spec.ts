@@ -14,7 +14,7 @@
  * `window.__ssixTerminalText`, which also reads one off screen. The suite runs
  * on Linux only, where the shortcut modifier is Ctrl.
  *
- * Exercises `src/components/Terminal.tsx`, `src/components/terminal/`,
+ * Exercises `src/components/terminal/Terminal.tsx`, `src/components/terminal/`,
  * `src/lib/terminalTheme.ts` and `validate_color_scheme` in
  * `src-tauri/src/commands/connections.rs`. See docs/terminal-ux.md.
  */

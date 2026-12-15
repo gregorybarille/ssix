@@ -1,6 +1,6 @@
 //! SCP / SFTP file-transfer commands.
 //!
-//! Audit-4 Phase 5a: extracted from `commands/ssh.rs` (which had grown to
+//! Extracted from `commands/ssh.rs` (which had grown to
 //! ~700 lines mixing PTY shell sessions, port-forward bookkeeping, and
 //! file-transfer plumbing). The wire commands (`scp_upload`, `scp_download`)
 //! are what `ScpDialog` and the bulk action call.

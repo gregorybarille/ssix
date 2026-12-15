@@ -1,8 +1,8 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { StrictMode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ConnectionList } from "@/components/ConnectionList";
-import { FolderTree } from "@/components/FolderTree";
+import { ConnectionList } from "@/components/connections/ConnectionList";
+import { FolderTree } from "@/components/connections/FolderTree";
 import { ConnectionsView } from "@/components/views/ConnectionsView";
 import { ScriptsView } from "@/components/views/ScriptsView";
 import { invoke } from "@/lib/tauri";

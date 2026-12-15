@@ -108,7 +108,7 @@ const VIEW_TABLE = [
     description: "What the app and your connections did",
     icon: ScrollText,
     placement: "footer",
-    component: lazy(() => import("@/components/LogsView").then((m) => ({ default: m.LogsView }))),
+    component: lazy(() => import("@/components/views/LogsView").then((m) => ({ default: m.LogsView }))),
   },
   {
     id: "terminals",
@@ -124,7 +124,7 @@ const VIEW_TABLE = [
     icon: GitBranch,
     placement: "footer",
     component: lazy(() =>
-      import("@/components/GitSyncView").then((m) => ({ default: m.GitSyncView })),
+      import("@/components/views/GitSyncView").then((m) => ({ default: m.GitSyncView })),
     ),
   },
   {

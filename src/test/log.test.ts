@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { log, useFrontendLogs } from "@/lib/log";
+import { log, useFrontendLogsStore } from "@/lib/log";
 
 describe("frontend log helper", () => {
   beforeEach(() => {
-    useFrontendLogs.getState().clear();
+    useFrontendLogsStore.getState().clear();
     vi.spyOn(console, "info").mockImplementation(() => {});
     vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.spyOn(console, "error").mockImplementation(() => {});
@@ -17,7 +17,7 @@ describe("frontend log helper", () => {
 
   it("error() pushes an entry into the in-memory ring", () => {
     log.error("settings", "Failed to save layout settings: boom");
-    const entries = useFrontendLogs.getState().entries;
+    const entries = useFrontendLogsStore.getState().entries;
     expect(entries).toHaveLength(1);
     expect(entries[0]).toMatchObject({
       level: "error",

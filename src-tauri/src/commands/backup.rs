@@ -1,7 +1,7 @@
-//! Local backups of `~/.ssix` (see `crate::backup`).
+//! Local backups of `~/.ssix` (see `crate::storage::backup`).
 
-use crate::backup::{self, BackupInfo, BackupList, BackupReason};
 use crate::commands::blocking;
+use crate::storage::backup::{self, BackupInfo, BackupList, BackupReason};
 
 #[tauri::command]
 pub async fn list_backups() -> Result<BackupList, String> {
@@ -30,7 +30,7 @@ pub async fn restore_backup(
 pub async fn preview_restore(
     name: String,
     password: Option<String>,
-) -> Result<crate::backup_diff::RestoreDiff, String> {
+) -> Result<crate::storage::backup_diff::RestoreDiff, String> {
     blocking(move || backup::preview(&name, password.as_deref())).await
 }
 

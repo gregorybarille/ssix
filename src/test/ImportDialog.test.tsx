@@ -1,14 +1,14 @@
 /**
  * The import panel: a preview before anything is written, rows the user can
  * untick, skips with their reasons, and a confirm that sends only what stays
- * ticked. The mapping itself is tested in `commands/import_config.rs`.
+ * ticked. The mapping itself is tested in `ssh_config/import.rs`.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import { PanelSlot, PanelSlotProvider } from "@/components/ui/panel-slot";
 import userEvent from "@testing-library/user-event";
-import { ImportDialog } from "@/components/ImportDialog";
-import { ImportExportMenu } from "@/components/ConnectionTransfer";
+import { ImportDialog } from "@/components/connections/ImportDialog";
+import { ImportExportMenu } from "@/components/connections/ConnectionTransfer";
 import { ConnectionsView } from "@/components/views/ConnectionsView";
 import { invoke } from "@/lib/tauri";
 import { pickFile } from "@/lib/dialog";

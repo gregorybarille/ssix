@@ -1,5 +1,5 @@
 /**
- * Audit-4 Dup H1: shared async-action wrapper for Zustand stores.
+ * Shared async-action wrapper for Zustand stores.
  *
  * Every store action followed the same 4-line pattern:
  *

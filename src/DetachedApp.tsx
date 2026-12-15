@@ -1,9 +1,9 @@
 import { useEffect, useRef } from "react";
-import { TitleBar } from "./components/TitleBar";
-import { TerminalTabs } from "./components/TerminalTabs";
-import { CloseWindowGuard } from "./components/CloseWindowGuard";
-import { ScreenshotToast } from "./components/ScreenshotToast";
-import { ClosePaneConfirm } from "./components/ClosePaneConfirm";
+import { TitleBar } from "./components/app/TitleBar";
+import { TerminalTabs } from "./components/terminal/TerminalTabs";
+import { CloseWindowGuard } from "./components/app/CloseWindowGuard";
+import { AppToast } from "./components/app/AppToast";
+import { ClosePaneConfirm } from "./components/terminal/ClosePaneConfirm";
 import { useApplySettings } from "./hooks/useApplySettings";
 import { useCopyOnSelect } from "./hooks/useCopyOnSelect";
 import { useRightClickPaste } from "./hooks/useRightClickPaste";
@@ -18,8 +18,8 @@ import { useTerminalCloseRequests } from "./hooks/useTerminalCloseRequests";
 import { useSettingsStore } from "./store/useSettingsStore";
 import { useTerminalsStore } from "./store/useTerminalsStore";
 import { MAIN_WINDOW } from "./lib/windowLabel";
-import { announceReady, EDIT_CONNECTION_EVENT, moveTab, receiveMovedTabs } from "./lib/windowMove";
-import { listenForDisconnects } from "./lib/disconnect";
+import { announceReady, EDIT_CONNECTION_EVENT, moveTab, receiveMovedTabs } from "./services/windowMove";
+import { listenForDisconnects } from "./services/disconnect";
 import { errorMessage } from "./lib/errors";
 import { log as appLog } from "./lib/log";
 import type { AppSettings, Connection } from "./types";
@@ -128,7 +128,7 @@ export function DetachedApp() {
       <ClosePaneConfirm />
       <CloseWindowGuard />
       {/* Where a saved output says where it went, or why it could not be saved. */}
-      <ScreenshotToast />
+      <AppToast />
     </div>
   );
 }

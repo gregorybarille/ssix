@@ -4,7 +4,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
-import { CredentialForm } from "@/components/CredentialForm";
+import { CredentialForm } from "@/components/credentials/CredentialForm";
 import { useCredentialsStore } from "@/store/useCredentialsStore";
 import { invoke } from "@/lib/tauri";
 import type { Credential } from "@/types";

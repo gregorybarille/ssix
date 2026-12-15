@@ -1,7 +1,7 @@
 //! Answers to the keyboard-interactive prompts a terminal pane shows (see
-//! `crate::auth_prompt`). Neither command logs or stores what it is given.
+//! `crate::ssh::auth_prompt`). Neither command logs or stores what it is given.
 
-use crate::auth_prompt;
+use crate::ssh::auth_prompt;
 
 /// Hand the answers to the connection waiting on `prompt_id`, one per field.
 #[tauri::command]

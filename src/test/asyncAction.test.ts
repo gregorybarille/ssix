@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { runAsync, runAsyncRethrow } from "@/lib/asyncAction";
 
 /**
- * Audit-4 Dup H1: regression tests for the shared async-action wrapper.
+ * Regression tests for the shared async-action wrapper.
  *
  * These mirror the contract every Zustand store relies on:
  *   - isLoading is true during the call, false after

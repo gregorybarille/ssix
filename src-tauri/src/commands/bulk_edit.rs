@@ -50,7 +50,7 @@ pub async fn update_connections(input: UpdateConnectionsInput) -> Result<Vec<Con
     blocking(move || {
         let (updated, orphaned) = with_data_mut(|data| apply_patch(data, &input))?;
         for id in &orphaned {
-            crate::keychain::delete_all_for_credential(id);
+            crate::storage::keychain::delete_all_for_credential(id);
         }
         Ok(updated)
     })

@@ -29,7 +29,7 @@ import type { Connection, OpenMode } from "@/types";
 import type {
   TerminalTab,
   TerminalSession,
-} from "@/components/TerminalTabs";
+} from "@/types/sessions";
 import { useAuthPromptStore, type AskedLogin } from "./useAuthPromptStore";
 
 /** The pane's error when its login prompt was left without an answer. */
@@ -44,7 +44,7 @@ import { usePortForwardsStore } from "./usePortForwardsStore";
 import { useSettingsStore } from "./useSettingsStore";
 
 /**
- * Audit-4 Phase 5d: terminal pane/tab lifecycle extracted from
+ * Terminal pane/tab lifecycle extracted from
  * App.tsx. The store owns:
  *
  *  - the list of `tabs` (each with up to `MAX_PANES` panes in a layout tree — the split flow)

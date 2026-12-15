@@ -75,7 +75,7 @@ export function AppearanceSection({ form, applySettings }: SettingsSectionProps)
 
       <div className="space-y-4">
         {/*
-          Audit-3 P1#5: Color swatches were a hand-rolled <button> grid
+          Color swatches were a hand-rolled <button> grid
           which screen readers announce as N unrelated buttons rather
           than as a single radio group with one selected option, and
           which gives keyboard users no arrow-key navigation. The
@@ -91,7 +91,7 @@ export function AppearanceSection({ form, applySettings }: SettingsSectionProps)
         <RadioGroup
           aria-labelledby="settings-color-scheme-heading"
           /*
-            Audit-3 follow-up P1#2: NO `orientation` prop here. The
+            NO `orientation` prop here. The
             swatches lay out in a 4-column grid (`grid-cols-4`), so
             keyboard users need BOTH ArrowLeft/Right (across a row)
             AND ArrowUp/Down (between rows). Radix RadioGroup's

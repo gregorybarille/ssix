@@ -4,7 +4,7 @@ import type { ITheme } from "@xterm/xterm";
 import { DEFAULT_HIGHLIGHT_RULES, HIGHLIGHT_RULES_MAX, highlightWordError } from "@/lib/settingsValidation";
 import { terminalTheme } from "@/lib/terminalTheme";
 import { HIGHLIGHT_COLORS, type HighlightColor, type HighlightRule } from "@/types";
-import { FieldError, invalidAria } from "../ConnectionFormFields";
+import { FieldError, invalidAria } from "@/components/connections/ConnectionFormFields";
 import { Button } from "../ui/button";
 import { FieldLabel } from "../ui/field-help";
 import { Input } from "../ui/input";

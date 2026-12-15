@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { act, fireEvent, screen, within } from "@testing-library/react";
-import { ImportDialog } from "@/components/ImportDialog";
+import { ImportDialog } from "@/components/connections/ImportDialog";
 import { invoke } from "@/lib/tauri";
 import { renderInPanel } from "./panel";
 import type { ImportItem, ImportPreview } from "@/types";

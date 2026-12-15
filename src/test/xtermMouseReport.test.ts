@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Terminal } from "@xterm/xterm";
-import { serializeTerminal } from "@/lib/windowMove";
+import { serializeTerminal } from "@/services/windowMove";
 
 /**
  * What `Terminal.tsx` relies on: xterm sends a mouse report in the classic

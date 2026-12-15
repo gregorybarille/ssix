@@ -1,5 +1,5 @@
 //! Reader for OpenSSH client configuration (`ssh_config(5)`), used by the
-//! import in `commands::import_config`. It follows `readconf.c` wherever the
+//! import in `ssh_config::import`. It follows `readconf.c` wherever the
 //! import depends on the behaviour:
 //!
 //! - Options before the first `Host` line apply to every host.
@@ -32,6 +32,7 @@
 //! every host its block may apply to (a `Match` block may apply to any), so
 //! that connecting does not dial an alias the unread file may have renamed.
 
+pub(crate) mod import;
 use std::borrow::Cow;
 use std::cell::Cell;
 use std::cmp::Ordering;

@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { BulkEditDialog, SelectionBar, useBulkEditStore } from "@/components/BulkEditDialog";
-import { ConnectionList } from "@/components/ConnectionList";
+import { BulkEditDialog, SelectionBar, useBulkEditStore } from "@/components/connections/BulkEditDialog";
+import { ConnectionList } from "@/components/connections/ConnectionList";
 import { useConnectionSelectionStore } from "@/store/useConnectionSelectionStore";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { useCredentialsStore } from "@/store/useCredentialsStore";

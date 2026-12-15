@@ -1,7 +1,7 @@
 //! Saved snippets: commands the user pastes into a terminal.
 //!
 //! The backend only stores them. Variables, the paste itself and what happens
-//! to a snippet's newlines live in `src/lib/snippets.ts`. A command is kept
+//! to a snippet's newlines live in `src/services/snippets.ts`. A command is kept
 //! exactly as written, because Git Sync exports it that way too.
 
 use crate::commands::connections::normalize_tags;

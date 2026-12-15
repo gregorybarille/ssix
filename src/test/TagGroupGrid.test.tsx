@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, onTestFinished } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { TagGroupGrid } from "@/components/TagGroupGrid";
+import { TagGroupGrid } from "@/components/connections/TagGroupGrid";
 import { useSettingsStore } from "@/store/useSettingsStore";
 import type { Connection } from "@/types";
 

@@ -4,7 +4,7 @@
 //! test container is about scripts.
 
 use super::*;
-use crate::remote_script::live::Target;
+use crate::ssh::remote_script::live::Target;
 use crate::storage::test_support::with_isolated_data_dir;
 use std::sync::mpsc::Receiver;
 use std::sync::Mutex;
@@ -614,7 +614,7 @@ fn open_tunnel_beside(
         channel
     });
     session.set_blocking(false);
-    let (client, far) = crate::proxy::loopback_pair().unwrap();
+    let (client, far) = crate::ssh::proxy::loopback_pair().unwrap();
     let forwarder = thread::spawn(move || {
         let _neighbour = neighbour;
         forward_bidi(
@@ -1091,7 +1091,7 @@ fn live_idle_tunnels_on_a_busy_session_sleep_and_still_hear_at_once() {
         let mut clients: Vec<TcpStream> = channels
             .into_iter()
             .map(|channel| {
-                let (client, far) = crate::proxy::loopback_pair().unwrap();
+                let (client, far) = crate::ssh::proxy::loopback_pair().unwrap();
                 let (session, readers) = (session.clone(), readers.clone());
                 thread::spawn(move || {
                     forward_bidi(far, channel, &session, &readers, &Traffic::default());

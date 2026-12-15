@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { SessionOptions } from "@/components/connection-form/SessionOptions";
+import { SessionOptions } from "@/components/connections/form/SessionOptions";
 import { SessionSection } from "@/components/settings/SessionSection";
 import type { AppSettings, ConnectionAdvanced } from "@/types";
 import { chooseSelectValue } from "./radixSelect";

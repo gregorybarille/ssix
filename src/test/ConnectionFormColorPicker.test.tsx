@@ -1,10 +1,10 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, within, fireEvent } from "@testing-library/react";
-import { ConnectionForm } from "@/components/ConnectionForm";
+import { ConnectionForm } from "@/components/connections/ConnectionForm";
 import { openAdvancedOptions } from "./connectionForm";
 
 /*
- * Audit-3 follow-up P0#1: the connection-form color picker MUST be
+ * The connection-form color picker MUST be
  * a Radix RadioGroup (per AGENTS.md). These tests pin the structural
  * a11y contract: a single radiogroup labeled "Color", N+1 radio
  * options (None + every OPEN_COLOR), aria-label on each swatch so

@@ -2,13 +2,13 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { Button, HEADER_BUTTON, HEADER_BUTTON_WHEN_ROOM } from "@/components/ui/button";
 import { LayoutToggle } from "@/components/ui/layout-toggle";
-import { useItemMenu } from "@/components/ItemMenu";
-import { ConnectionList } from "@/components/ConnectionList";
+import { useItemMenu } from "@/components/common/ItemMenu";
+import { ConnectionList } from "@/components/connections/ConnectionList";
 import { ConnectionsView } from "@/components/views/ConnectionsView";
 import { CredentialsView } from "@/components/views/CredentialsView";
 import { ScriptsView } from "@/components/views/ScriptsView";
 import { SnippetsView } from "@/components/views/SnippetsView";
-import { LogsView } from "@/components/LogsView";
+import { LogsView } from "@/components/views/LogsView";
 import type { AppSettings, Connection } from "@/types";
 
 vi.mock("@/lib/tauri", () => ({ invoke: vi.fn().mockResolvedValue([]) }));

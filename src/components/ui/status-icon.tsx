@@ -1,6 +1,6 @@
 import { Ban, CheckCircle2, Circle, Loader2, MinusCircle, XCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { StepStatus } from "@/lib/bulk-actions";
+import type { StepStatus } from "@/lib/scripts";
 
 /** Per-host progress glyph for batch operations (bulk SCP, script runs). */
 export function StatusIcon({ status }: { status: StepStatus }) {

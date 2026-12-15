@@ -309,7 +309,7 @@ plain click picks it (a tile, its tag's connections) rather than connecting.
 
 A bar above the list says how many are picked and offers the actions every
 group of connections has, from the one list a tag's and a folder's menu use too
-(`GROUP_ACTIONS` in `src/lib/groupActions.tsx`): the four most used as buttons,
+(`GROUP_ACTIONS` in `src/services/groupActions.tsx`): the four most used as buttons,
 the rest under **More…**. Enter or Space on a row in Select mode picks it too.
 
 - **Connect…**, **Disconnect…** and **Delete…**: the same confirmation as a
@@ -701,7 +701,7 @@ the sidebar, not here.
 
 - macOS uses the native traffic-light buttons and nothing is rendered on the
   right. The window is moved by the app itself while the empty
-  bar is held (`src-tauri/src/window_drag.rs`): recent macOS refuses the system
+  bar is held (`src-tauri/src/window/drag.rs`): recent macOS refuses the system
   move Tauri's drag region asks for. Double-click still zooms it.
 - Windows / Linux render Minimize, Maximize/Restore, and Close buttons.
   The Maximize button's icon and `aria-label` (`"Maximize window"` vs
@@ -968,7 +968,7 @@ tabindex pattern (via the shared `useRovingFocus` hook in
 ### Right-click context menus
 
 Right-clicking surfaces a contextual action menu rendered by the shared
-`ContextMenu` primitive in `src/components/ContextMenu.tsx`. The
+`ContextMenu` primitive in `src/components/common/ContextMenu.tsx`. The
 primitive is keyboard-navigable end-to-end:
 
 - Opens at the cursor position (clamped inside the viewport so it never
@@ -1004,7 +1004,7 @@ Wired surfaces today:
   written in brackets, as `ssh` needs.
 - **Credentials, port forwards, scripts and snippets** — the same pattern as a
   connection row: right-click, Shift+F10 or the row's `⋯` button
-  (`useItemMenu` in `src/components/ItemMenu.tsx`, built, as the connection rows' menu is, on `useAnchoredMenu` in `src/components/AnchoredMenu.tsx`) open one menu. A credential's
+  (`useItemMenu` in `src/components/common/ItemMenu.tsx`, built, as the connection rows' menu is, on `useAnchoredMenu` in `src/components/common/AnchoredMenu.tsx`) open one menu. A credential's
   has Install public key… (SSH keys only), Edit… and Delete…; a forward's
   Edit…, Clone… and Delete…; a script's and a snippet's Edit… and Delete….
   A forward's row keeps its Connect or Disconnect button beside the `⋯`; a

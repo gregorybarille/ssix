@@ -1,6 +1,6 @@
 import { normalizeEvent } from "@/hooks/useGlobalShortcuts";
 import { paneToward, type PaneDirection } from "@/lib/paneLayout";
-import { focusSession } from "@/lib/terminalRegistry";
+import { focusSession } from "@/services/terminalRegistry";
 import type { TerminalExtension } from "./extensions";
 
 const PANE_KEYS: Record<string, PaneDirection> = {

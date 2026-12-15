@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
-import { GenerateKeyDialog } from "@/components/GenerateKeyDialog";
+import { GenerateKeyDialog } from "@/components/credentials/GenerateKeyDialog";
 import { invoke } from "@/lib/tauri";
 
 vi.mock("@/lib/tauri", () => ({
@@ -16,7 +16,7 @@ describe("GenerateKeyDialog", () => {
   });
 
   /*
-   * Audit-3 P2#9: storage picker was three hand-rolled
+   * Storage picker was three hand-rolled
    * <input type=radio> with `accent-primary` — different glyph per
    * OS, no theme tokens, no consistent focus ring. Now goes through
    * the shared <RadioGroup> primitive (Radix-backed). Pin the
@@ -84,7 +84,7 @@ describe("GenerateKeyDialog", () => {
   });
 
   /*
-   * Audit-3 P2#10: error message was a plain <p> — silent to
+   * Error message was a plain <p> — silent to
    * screen readers. Submit-blocking errors must be role=alert +
    * aria-live=assertive so AT announces them when they appear.
    */

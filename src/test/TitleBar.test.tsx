@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import { TitleBar } from "@/components/TitleBar";
+import { TitleBar } from "@/components/app/TitleBar";
 
 type WindowMocks = {
   isMaximized: ReturnType<typeof vi.fn>;

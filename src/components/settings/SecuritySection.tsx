@@ -2,9 +2,10 @@ import { useEffect, useState } from "react";
 import { Button } from "../ui/button";
 import { ErrorBanner } from "../ui/error-banner";
 import { SectionHeading } from "../ui/field-help";
-import { ConfirmDialog } from "../ConfirmDialog";
+import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { errorMessage } from "@/lib/errors";
 import { useSecretsStore } from "@/store/useSecretsStore";
+import { forgetAllSecrets } from "@/services/secrets";
 import type { SecretsStatus } from "@/types";
 
 function where(status: SecretsStatus): string {
@@ -24,7 +25,7 @@ function where(status: SecretsStatus): string {
 
 /** Where the passwords and keys of credentials are kept, and how to change it. */
 export function SecuritySection() {
-  const { status, error, fetchStatus, useKeychain, forgetAll, openDialog } = useSecretsStore();
+  const { status, error, fetchStatus, useKeychain, openDialog } = useSecretsStore();
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [forgetting, setForgetting] = useState(false);
@@ -144,7 +145,7 @@ export function SecuritySection() {
         description="The passwords, passphrases and private keys saved with your credentials are deleted. The credentials and connections stay: type the passwords again when you connect. A backup is taken first, and older backups keep theirs. Use this when the master password is lost."
         confirmLabel="Forget passwords"
         variant="destructive"
-        onConfirm={() => run(forgetAll)}
+        onConfirm={() => run(forgetAllSecrets)}
         testId="secrets-forget-dialog"
       />
     </div>

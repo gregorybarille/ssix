@@ -1,5 +1,5 @@
 use crate::commands::blocking;
-use crate::commands::git_sync::{validate_git_branch, validate_git_remote};
+use crate::git_sync::{validate_git_branch, validate_git_remote};
 use crate::models::{
     AppSettings, BACKUP_INTERVAL_HOURS, BACKUP_KEEP, FILES_SORTS, FONT_SIZES, OPEN_MODES,
     RECONNECT_ATTEMPTS, THEMES,

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { act, render, screen, fireEvent, within } from "@testing-library/react";
-import { Sidebar } from "@/components/Sidebar";
+import { Sidebar } from "@/components/app/Sidebar";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { useAuthPromptStore } from "@/store/useAuthPromptStore";
 import { useUpdateStore } from "@/store/useUpdateStore";
@@ -172,7 +172,7 @@ describe("Sidebar", () => {
   });
 
   /*
-   * Audit-3 #1: prior implementation buried "(pending changes)" inside
+   * Prior implementation buried "(pending changes)" inside
    * an aria-hidden parent, so AT users had no way to distinguish a
    * dirty git state from a clean one. The dot must contribute to the
    * button's accessible name.
@@ -205,7 +205,7 @@ describe("Sidebar", () => {
   });
 
   /*
-   * Audit-3 follow-up P3#10: the outer <aside> previously also
+   * The outer <aside> previously also
    * carried aria-label="Primary navigation" while the inner <nav>
    * was labelled "Primary". Both ended up in the AT landmark list
    * as essentially the same item (one as 'complementary', one as

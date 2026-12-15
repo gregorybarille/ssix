@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { Sidebar } from "@/components/Sidebar";
+import { Sidebar } from "@/components/app/Sidebar";
 import { useSettingsStore } from "@/store/useSettingsStore";
 import { withPointerCoordinates } from "./pointerEvents";
 

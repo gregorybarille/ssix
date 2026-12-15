@@ -1,6 +1,6 @@
 use crate::commands::blocking;
-use crate::keychain;
 use crate::models::{AgentKey, Credential, CredentialKind, CredentialSecrets};
+use crate::storage::keychain;
 use crate::storage::{load_data, with_data_mut};
 use serde::Deserialize;
 
@@ -118,7 +118,7 @@ fn split_secrets(kind: &CredentialKind) -> Result<(CredentialKind, CredentialSec
             key_comment,
         } => {
             let fingerprint = key_fingerprint.as_deref().filter(|f| !f.is_empty());
-            if fingerprint.is_some_and(|f| !crate::known_hosts::is_sha256_fingerprint(f)) {
+            if fingerprint.is_some_and(|f| !crate::ssh::known_hosts::is_sha256_fingerprint(f)) {
                 return Err(
                     "The agent key must be given by its SHA256 fingerprint, as ssh-add -l prints it"
                         .to_string(),
@@ -136,7 +136,7 @@ fn split_secrets(kind: &CredentialKind) -> Result<(CredentialKind, CredentialSec
     }
 }
 
-/// Audit-4 H6: validate user-provided credential fields BEFORE we mutate
+/// Validate user-provided credential fields BEFORE we mutate
 /// state or touch the keychain. Without this, the frontend was the only
 /// line of defence — a hand-crafted IPC call could persist blank names,
 /// blank usernames, or names exceeding sane limits.
@@ -240,7 +240,7 @@ fn get_credential_secrets_sync(id: &str) -> Result<CredentialSecrets, String> {
 /// is signed.
 #[tauri::command]
 pub async fn list_agent_keys() -> Result<Vec<AgentKey>, String> {
-    blocking(crate::agent::list_keys).await
+    blocking(crate::ssh::agent::list_keys).await
 }
 
 #[tauri::command]
@@ -814,7 +814,7 @@ mod tests {
                             password: Some("p2".into()),
                             ..Default::default()
                         };
-                        crate::keychain::replace_for_credential(&id, &new)
+                        crate::storage::keychain::replace_for_credential(&id, &new)
                     })
                     .unwrap();
                 })
@@ -1090,7 +1090,7 @@ mod tests {
         assert!(secrets.passphrase.is_none());
     }
 
-    // Audit-4 H6 regression tests: backend validation of credential fields.
+    // Backend validation of credential fields.
     #[test]
     fn test_validate_credential_rejects_blank_name() {
         let err = super::validate_credential_fields("  ", "user", false).unwrap_err();
@@ -1123,12 +1123,12 @@ mod tests {
                 serde_json::from_value(serde_json::json!({"type": "agent"})).unwrap();
             let agent = add("agent", agent_kind.clone());
             let pw = add("pw", password_kind());
-            crate::keychain::change_store(
-                crate::secret_store::StoreKind::Password,
+            crate::storage::keychain::change_store(
+                crate::storage::secret_store::StoreKind::Password,
                 Some("correct horse"),
             )
             .unwrap();
-            crate::secret_store::forget_unlocked();
+            crate::storage::secret_store::forget_unlocked();
 
             assert_eq!(
                 super::get_credential_secrets_sync(&agent.id).unwrap(),
@@ -1144,19 +1144,22 @@ mod tests {
             .unwrap();
             assert_eq!(renamed.name, "agent renamed");
             let err = super::get_credential_secrets_sync(&pw.id).unwrap_err();
-            assert!(err.starts_with(crate::secret_store::LOCKED), "{err}");
+            assert!(
+                err.starts_with(crate::storage::secret_store::LOCKED),
+                "{err}"
+            );
         });
     }
     #[test]
     fn an_agent_credential_is_created_while_the_store_is_locked() {
         with_isolated_data_dir(|| {
             add("pw", password_kind());
-            crate::keychain::change_store(
-                crate::secret_store::StoreKind::Password,
+            crate::storage::keychain::change_store(
+                crate::storage::secret_store::StoreKind::Password,
                 Some("correct horse"),
             )
             .unwrap();
-            crate::secret_store::forget_unlocked();
+            crate::storage::secret_store::forget_unlocked();
             let agent_kind: CredentialKind =
                 serde_json::from_value(serde_json::json!({"type": "agent"})).unwrap();
             add("agent", agent_kind);
@@ -1171,13 +1174,13 @@ mod tests {
                 password: String::new(),
             };
             let cred = add("blank", blank());
-            crate::keychain::change_store(
-                crate::secret_store::StoreKind::Password,
+            crate::storage::keychain::change_store(
+                crate::storage::secret_store::StoreKind::Password,
                 Some("correct horse"),
             )
             .unwrap();
             // A rename writes no secret: the file is not sealed again.
-            let sealed = std::fs::read(crate::keychain::secrets_path()).unwrap();
+            let sealed = std::fs::read(crate::storage::keychain::secrets_path()).unwrap();
             super::update_credential_sync(UpdateCredentialInput {
                 id: cred.id,
                 name: "renamed".into(),
@@ -1186,10 +1189,10 @@ mod tests {
                 keep_secrets: false,
             })
             .unwrap();
-            let after = std::fs::read(crate::keychain::secrets_path()).unwrap();
+            let after = std::fs::read(crate::storage::keychain::secrets_path()).unwrap();
             assert!(after == sealed, "the secrets file was written again");
 
-            crate::secret_store::forget_unlocked();
+            crate::storage::secret_store::forget_unlocked();
             add("blank while locked", blank());
         });
     }

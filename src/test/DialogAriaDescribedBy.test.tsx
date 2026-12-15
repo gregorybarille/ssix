@@ -1,14 +1,14 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { ConnectionForm } from "@/components/ConnectionForm";
-import { CredentialForm } from "@/components/CredentialForm";
-import { ScpDialog } from "@/components/ScpDialog";
-import { GenerateKeyDialog } from "@/components/GenerateKeyDialog";
-import { InstallKeyDialog } from "@/components/InstallKeyDialog";
-import { ConnectPicker } from "@/components/ConnectPicker";
+import { ConnectionForm } from "@/components/connections/ConnectionForm";
+import { CredentialForm } from "@/components/credentials/CredentialForm";
+import { ScpDialog } from "@/components/scp/ScpDialog";
+import { GenerateKeyDialog } from "@/components/credentials/GenerateKeyDialog";
+import { InstallKeyDialog } from "@/components/credentials/InstallKeyDialog";
+import { ConnectPicker } from "@/components/connections/ConnectPicker";
 
 /*
- * Audit-3 follow-up P1#5: every dialog in SSIX must wire a real
+ * Every dialog in SSIX must wire a real
  * <DialogDescription> so its aria-describedby points at non-empty
  * descriptive prose. The dialog primitive USED to render an empty
  * sr-only fallback Description to silence Radix's missing-

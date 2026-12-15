@@ -61,7 +61,7 @@ function DialogOverlay({
 }
 
 /*
- * Audit-3 #2: track the last interactive element the user focused
+ * Track the last interactive element the user focused
  * outside any open Dialog. Radix's built-in focus restore relies on
  * `document.activeElement` at content-mount time, which is often
  * already <body> in jsdom and Safari/WebKit (button click doesn't
@@ -206,7 +206,7 @@ function DialogContent({
         {...props}
       >
         {/*
-          Audit-3 follow-up P1#5: NO empty fallback DialogDescription
+          NO empty fallback DialogDescription
           here. Previously this primitive rendered an empty sr-only
           <DialogPrimitive.Description /> to silence Radix's
           missing-description warning. That broke the wiring: Radix's

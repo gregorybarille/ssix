@@ -9,16 +9,16 @@ import { ErrorBanner } from "../ui/error-banner";
 import { Label } from "../ui/label";
 import { StatusIcon } from "../ui/status-icon";
 import { Textarea } from "../ui/textarea";
-import { DeleteItemDialog, editDeleteItems } from "../ItemActions";
-import { useItemMenu } from "../ItemMenu";
-import { ScriptForm } from "../ScriptForm";
-import { ScriptPlatformChoice } from "../ScriptPlatformChoice";
-import { ConnectError } from "../HostKeyChanged";
+import { DeleteItemDialog, editDeleteItems } from "@/components/common/ItemActions";
+import { useItemMenu } from "@/components/common/ItemMenu";
+import { ScriptForm } from "@/components/scripts/ScriptForm";
+import { ScriptPlatformChoice } from "@/components/scripts/ScriptPlatformChoice";
+import { ConnectError } from "@/components/terminal/HostKeyChanged";
 import { COMMAND_ID, useScriptsStore } from "@/store/useScriptsStore";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { saveAsSnippet } from "@/store/useSnippetsStore";
 import { useEditorPanel } from "@/hooks/useEditorPanel";
-import { isBulkActionable } from "@/lib/bulk-actions";
+import { isBulkActionable } from "@/services/bulk-actions";
 import { sizeError } from "@/lib/formRules";
 import {
   formatDuration,

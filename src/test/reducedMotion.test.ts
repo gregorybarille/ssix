@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 /*
- * Audit-3 #3: prefers-reduced-motion guard.
+ * Prefers-reduced-motion guard.
  *
  * jsdom can't actually evaluate `@media (prefers-reduced-motion:
  * reduce)` rules against a real OS preference, so testing the live
