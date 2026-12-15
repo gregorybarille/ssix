@@ -164,6 +164,7 @@ changes, because the unsaved-changes baseline follows the fetched values.
 - GPU-accelerated rendering (xterm WebGL addon) when the WebView supports it, 10 000 lines of scrollback
 - right-click pastes into the terminal under the cursor only
 - keepalive, auto-reconnect in the same tab and session logs: see [Session resilience](session-resilience.md)
+- select all of a terminal, or save its output to a text file, from the tab's menu: see [Terminal UX](terminal-ux.md#copy-and-paste)
 - find in scrollback, clickable links, broadcast input, highlighted words, shell integration (Browse files at the shell's folder, jump between prompts, a long command's end), a look per connection, and terminals that keep their state across views: see [Terminal UX](terminal-ux.md)
 
 ### Host-key verification
@@ -1013,7 +1014,9 @@ Wired surfaces today:
 - **Terminal tabs** — Duplicate tab (main window only: the tab's hosts again,
   in a new tab; a split comes back tiled), Move to new window (in a detached window, Move back to
   the main window), Browse files, which opens the tab's server in the
-  [Files view](sftp.md) (one item per server on a split; main window only), the
+  [Files view](sftp.md) (one item per server on a split; main window only), Select
+  all and Save output… (of the pane the keyboard was last in, named on a split:
+  see [Terminal UX](terminal-ux.md#copy-and-paste)), the
   broadcast items (see [Broadcast input](terminal-ux.md#broadcast-input)), Close
   tab, Close other tabs, Close tabs to the right (the latter two are disabled
   when they would be no-ops, and ask once for all the tabs that have a session).
@@ -1098,6 +1101,7 @@ the app runs them from (`shortcutHelp` in `src/hooks/useGlobalShortcuts.ts`).
 | `Mod+Z`        | Undo a delete of connections while its toast offers Undo, outside a text field, a terminal or a dialog |
 | `Cmd+F` on macOS, `Ctrl+Shift+F` elsewhere | Find in the visible terminal: see [Terminal UX](terminal-ux.md#find) |
 | `Cmd+C` on macOS, `Ctrl+Shift+C` elsewhere | Copy the terminal's selection: see [Terminal UX](terminal-ux.md#copy-and-paste) |
+| `Cmd+A` on macOS, `Ctrl+Shift+A` elsewhere | Select everything in the terminal, scrollback included. Plain `Ctrl+A` goes to the program |
 | `Cmd+V` on macOS, `Ctrl+Shift+V` elsewhere | Paste into the terminal. Plain `Ctrl+C` and `Ctrl+V` always go to the program |
 | `Mod+Shift+Up`, `Mod+Shift+Down` | Scroll the focused terminal to the prompt above or below, when its shell marks them: see [Terminal UX](terminal-ux.md#shell-integration) |
 | `Mod+Alt+Left/Right/Up/Down` | From a terminal, move the keyboard to the pane that way in its tab: see [More panes](windows.md) |

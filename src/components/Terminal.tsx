@@ -209,7 +209,10 @@ export function Terminal({ sessionId, isVisible, settings, connection }: Termina
       // textarea, empty the clipboard copying the cleared selection, or open
       // its dev tools on Ctrl+Shift+C.
       e.preventDefault();
-      if (clipboardKey === "copy") {
+      if (clipboardKey === "selectAll") {
+        // Scrollback included: the copy key then copies it all.
+        term.selectAll();
+      } else if (clipboardKey === "copy") {
         const selection = term.getSelection();
         if (selection) {
           navigator.clipboard.writeText(selection).catch(() => {});

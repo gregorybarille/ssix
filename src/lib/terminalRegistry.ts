@@ -185,6 +185,71 @@ export function terminalText(sessionId?: string): string | null {
   return [...terminals.values()].map(bufferText).join("\n");
 }
 
+/** The part of an xterm buffer `outputLines` reads, so a test can hand it lines of its own. */
+export interface BufferLike {
+  length: number;
+  getLine(y: number):
+    | {
+        isWrapped: boolean;
+        length: number;
+        translateToString(trimRight?: boolean): string;
+        getCell(x: number): { getChars(): string; getWidth(): number } | undefined;
+      }
+    | undefined;
+}
+
+/**
+ * A buffer as the lines it was printed as: a line the window was too narrow
+ * for, wrapped onto the next rows, is one line again, with no break where the
+ * window cut it. Spaces at the end of a line are dropped, and blank lines at
+ * the end (the empty rows under the prompt).
+ */
+export function outputLines(buffer: BufferLike): string[] {
+  const lines: string[] = [];
+  for (let y = 0; y < buffer.length; y++) {
+    const row = buffer.getLine(y);
+    if (!row) continue;
+    // A row that goes on into the next keeps its spaces: they are in the line.
+    const next = buffer.getLine(y + 1);
+    const continues = next?.isWrapped ?? false;
+    let text = row.translateToString(!continues);
+    // A wide character (CJK) that did not fit in the last column went to the
+    // next row and left that column empty: not a space of the line.
+    if (continues && next?.getCell(0)?.getWidth() === 2 && row.getCell(row.length - 1)?.getChars() === "") {
+      text = text.slice(0, -1);
+    }
+    if (row.isWrapped && lines.length > 0) lines[lines.length - 1] += text;
+    else lines.push(text);
+  }
+  while (lines.length > 0 && lines[lines.length - 1] === "") lines.pop();
+  return lines;
+}
+
+/**
+ * What a session printed, as text for a file: its scrollback and screen. The
+ * shell's own buffer, also while a full-screen program (vim, less) has the
+ * screen, since that program's screen is not output. Null for no terminal.
+ */
+export function terminalOutput(sessionId: string): string | null {
+  const term = terminals.get(sessionId);
+  if (!term) return null;
+  const lines = outputLines(term.buffer.normal);
+  return lines.length > 0 ? `${lines.join("\n")}\n` : "";
+}
+
+/**
+ * Select everything a session's terminal holds, scrollback included, and give
+ * it the keyboard, so the copy key copies it (and auto-copy, when on, already
+ * has). Whether there was a terminal.
+ */
+export function selectAllIn(sessionId: string): boolean {
+  const term = terminals.get(sessionId);
+  if (!term) return false;
+  term.selectAll();
+  term.focus();
+  return true;
+}
+
 /** What the e2e suite checks of a terminal. */
 export interface TerminalState {
   cols: number;

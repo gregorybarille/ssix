@@ -71,8 +71,30 @@ While the bar is open, moving between matches does not trigger
 | | macOS | Linux and Windows |
 |---|---|---|
 | Copy the selection | `Cmd+C` | `Ctrl+Shift+C` |
+| Select all, scrollback included | `Cmd+A` | `Ctrl+Shift+A` |
 | Paste | `Cmd+V` | `Ctrl+Shift+V` |
 | Paste | Right-click | Right-click |
+
+A tab's right-click menu has the same **Select all**, and **Save output…**, which
+writes everything the terminal holds (its scrollback, up to 10 000 lines, and the
+screen) to a text file you choose. On a split, both act on the pane the keyboard
+was last in, and say which. Neither needs anything on the server: they read what
+the terminal already shows.
+
+- A line the window was too narrow for, and wrapped, is one line in the file
+  again; spaces at the ends of lines and the blank rows under the prompt are left
+  out. Colors and other formatting are not kept.
+- With a full-screen program up (`vim`, `less`), the file has the shell's output
+  from before it, not the program's screen.
+- The text is taken when you choose **Save output…**: what the session prints
+  while the dialog is open is not in it.
+- Only you can read the file (mode 0600 on macOS and Linux), as with a session
+  log: output can hold secrets a command printed. A toast says where it went, or
+  why it could not be saved, in a detached window too. Picking a link saves to
+  the file it points at, and keeps the link.
+- **Select all** on a tab not on screen brings it on screen first.
+- A pane whose connection dropped keeps its terminal, so its output can still be
+  saved.
 
 A right-click only pastes what you copied. It does not select the word under the
 mouse, as macOS terminals usually do: with auto-copy on, that word would replace

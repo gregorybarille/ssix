@@ -31,6 +31,14 @@ describe("clipboardKeyAction", () => {
     expect(clipboardKeyAction(key("c", { ...CMD, shiftKey: true }), "macos")).toBeNull();
   });
 
+  it("selects all with Ctrl+Shift+A, or Cmd+A on macOS, and leaves plain Ctrl+A to readline", () => {
+    expect(clipboardKeyAction(key("A", CTRL_SHIFT), "linux")).toBe("selectAll");
+    expect(clipboardKeyAction(key("A", CTRL_SHIFT), "windows")).toBe("selectAll");
+    expect(clipboardKeyAction(key("a", CMD), "macos")).toBe("selectAll");
+    expect(clipboardKeyAction(key("a", CTRL), "linux")).toBeNull();
+    expect(clipboardKeyAction(key("a", CTRL), "macos")).toBeNull();
+  });
+
   it("leaves other keys and Alt combinations alone", () => {
     expect(clipboardKeyAction(key("f", CTRL_SHIFT), "linux")).toBeNull();
     expect(clipboardKeyAction(key("c", { ...CTRL_SHIFT, altKey: true }), "linux")).toBeNull();

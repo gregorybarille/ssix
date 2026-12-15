@@ -17,6 +17,8 @@ import {
   CircleCheck,
   AppWindow,
   Copy,
+  Save,
+  TextCursorInput,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useLatestCallback } from "@/hooks/useLatestCallback";
@@ -25,7 +27,14 @@ import { colorCss, connectionColorName } from "@/lib/colors";
 import { ColorStripe } from "./ui/color-stripe";
 import { useTagColors } from "@/hooks/useTagColors";
 import { isPanelOpen, markArrowed, nobodyTypingElsewhere } from "@/lib/focus";
-import { activeSessionId, focusSession, isLiveShell } from "@/lib/terminalRegistry";
+import {
+  activeSessionId,
+  focusSession,
+  isLiveShell,
+  registeredTerminal,
+  selectAllIn,
+} from "@/lib/terminalRegistry";
+import { saveTerminalOutput } from "@/lib/saveTerminalOutput";
 import type { ReconnectState } from "@/lib/reconnect";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { useDialogsStore } from "@/store/useDialogsStore";
@@ -625,11 +634,45 @@ export function TerminalTabs({
             },
           ]
         : [];
+    // What the terminal holds, of the pane the keyboard was last in (else the
+    // first with a terminal): selected, to copy, or saved to a file. A pane that
+    // dropped keeps its terminal, and its output with it.
+    const withTerminal = tab.panes.filter((pane) => registeredTerminal(pane.sessionId));
+    const outputPane =
+      withTerminal.find((pane) => pane.sessionId === tab.focusedPaneId) ?? withTerminal[0];
+    const outputName = outputPane?.connection?.name ?? outputPane?.connectionName ?? "terminal";
+    const ofPane = tab.panes.length > 1 ? ` in ${outputName}` : "";
+    const outputItems: ContextMenuItem[] = outputPane
+      ? [
+          {
+            label: `Select all${ofPane}`,
+            icon: <TextCursorInput className="h-3.5 w-3.5" />,
+            onClick: () => {
+              // A tab not on screen comes on screen first: its terminal is hidden,
+              // and could neither show the selection nor take the keyboard.
+              onSelectTab(tabId);
+              selectAllIn(outputPane.sessionId);
+              // After the menu gives the keyboard back to the tab: to the
+              // terminal, so the copy key copies what is selected.
+              window.setTimeout(() => focusSession(outputPane.sessionId));
+            },
+            testId: "terminal-tab-select-all",
+          },
+          {
+            label: tab.panes.length > 1 ? `Save output of ${outputName}…` : "Save output…",
+            icon: <Save className="h-3.5 w-3.5" />,
+            onClick: () => void saveTerminalOutput(outputPane.sessionId, outputName),
+            testId: "terminal-tab-save-output",
+          },
+          { separator: true as const },
+        ]
+      : [];
     return [
       ...duplicateItems,
       ...moveItems,
       ...browseItems,
       ...(browseItems.length > 0 ? [{ separator: true as const }] : []),
+      ...outputItems,
       ...broadcastItems(tab),
       { separator: true as const },
       {

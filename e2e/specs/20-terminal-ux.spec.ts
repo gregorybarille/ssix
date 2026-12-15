@@ -18,7 +18,8 @@
  * `src/lib/terminalTheme.ts` and `validate_color_scheme` in
  * `src-tauri/src/commands/connections.rs`. See docs/terminal-ux.md.
  */
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { waitForAppReady } from "../helpers/app.js";
 import { currentTestDataDir } from "../helpers/data-dir.js";
@@ -969,6 +970,63 @@ describe("Terminal UX", () => {
       await press("echo AFTER-$((40+2))\n");
       await browser.pause(SETTLE_MS);
       expect(await textOf(id)).not.toContain("AFTER-42");
+    });
+
+    it("selects all on Ctrl+Shift+A and from the tab's menu, and saves the output", async () => {
+      await createConnectionA("conn-20-output");
+      const id = await openShell("conn-20-output");
+      await typeIn(id, "echo SAVE-ME-$((40+2))\n");
+      await waitForText(id, "SAVE-ME-42");
+      // Half a command on the line: a Ctrl+A reaching the shell would move its
+      // cursor to the start, and the rest typed below would land before it.
+      await press("echo KEYS-");
+
+      await browser.keys(["Control", "Shift", "a"]);
+      await browser.waitUntil(async () => (await stateOf(id)).hasSelection, {
+        timeout: 10_000,
+        timeoutMsg: "Ctrl+Shift+A selected nothing",
+      });
+      // The copy key takes it, as any selection, and neither key reached the shell.
+      await browser.keys(["Control", "Shift", "c"]);
+      await browser.waitUntil(async () => !(await stateOf(id)).hasSelection, {
+        timeout: 10_000,
+        timeoutMsg: "The selection stayed after the copy",
+      });
+      await press("$((40+2))\n");
+      await waitForText(id, "\nKEYS-42");
+
+      await rightClick(sel.terminalTabByName("conn-20-output"));
+      await click(sel.terminalTabSelectAll);
+      await browser.waitUntil(async () => (await stateOf(id)).hasSelection, {
+        timeout: 10_000,
+        timeoutMsg: "Select all in the tab's menu selected nothing",
+      });
+      await browser.waitUntil(async () => (await stateOf(id)).focused, {
+        timeout: 10_000,
+        timeoutMsg: "The terminal did not get the keyboard back after Select all",
+      });
+
+      // Save output… opens the system's save dialog, which WebDriver cannot reach:
+      // the item is there, and the command it ends with writes what it is given.
+      await rightClick(sel.terminalTabByName("conn-20-output"));
+      await (await browser.$(sel.terminalTabSaveOutput)).waitForExist({ timeout: 10_000 });
+      await browser.keys(["Escape"]);
+      const folder = mkdtempSync(join(tmpdir(), "ssix-e2e-output-"));
+      const path = join(folder, "conn-20-output.txt");
+      const failed = await browser.execute(async (file: string) => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const invoke = (window as any).__TAURI_INTERNALS__.invoke;
+        try {
+          await invoke("save_terminal_output", { path: file, text: "SAVE-ME-42\n" });
+          return null;
+        } catch (err) {
+          return String(err);
+        }
+      }, path);
+      expect(failed).toBeNull();
+      expect(readFileSync(path, "utf8")).toBe("SAVE-ME-42\n");
+      expect(statSync(path).mode & 0o777).toBe(0o600);
+      rmSync(folder, { recursive: true, force: true });
     });
 
     it("leaves Ctrl+V to the program", async () => {

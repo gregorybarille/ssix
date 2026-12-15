@@ -202,6 +202,7 @@ pub fn run() {
             commands::update::check_for_update,
             commands::test_connection::ssh_test_connection,
             commands::screenshot::take_screenshot,
+            commands::terminal_output::save_terminal_output,
             logs::get_logs,
             logs::clear_logs,
             // Roadmap streams append their commands under their anchor

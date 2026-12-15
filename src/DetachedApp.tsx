@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { TitleBar } from "./components/TitleBar";
 import { TerminalTabs } from "./components/TerminalTabs";
 import { CloseWindowGuard } from "./components/CloseWindowGuard";
+import { ScreenshotToast } from "./components/ScreenshotToast";
 import { ClosePaneConfirm } from "./components/ClosePaneConfirm";
 import { useApplySettings } from "./hooks/useApplySettings";
 import { useCopyOnSelect } from "./hooks/useCopyOnSelect";
@@ -126,6 +127,8 @@ export function DetachedApp() {
       </main>
       <ClosePaneConfirm />
       <CloseWindowGuard />
+      {/* Where a saved output says where it went, or why it could not be saved. */}
+      <ScreenshotToast />
     </div>
   );
 }

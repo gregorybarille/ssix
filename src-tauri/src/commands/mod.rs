@@ -16,6 +16,7 @@ pub mod sftp;
 pub mod snippets;
 pub mod ssh;
 pub mod ssh_keygen;
+pub mod terminal_output;
 pub mod test_connection;
 pub mod update;
 

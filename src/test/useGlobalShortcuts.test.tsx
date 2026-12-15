@@ -287,6 +287,7 @@ describe("tabs, splits and the shortcut list", () => {
     // Ctrl+K waits outside a terminal on Linux; the find bar works from one.
     expect(rows.find((r) => r.keys === "Ctrl+K")?.inTerminal).toBe(false);
     expect(rows.find((r) => r.keys === "Ctrl+Shift+F")?.inTerminal).toBe(true);
+    expect(rows.find((r) => r.keys === "Ctrl+Shift+A")?.inTerminal).toBe(true);
     expect(shortcutHelp(true).every((r) => r.inTerminal)).toBe(true);
   });
 });
