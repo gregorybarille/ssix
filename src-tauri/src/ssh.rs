@@ -44,12 +44,12 @@ mod shell;
 mod transport;
 mod tunnel;
 
-pub use auth::*;
+pub(crate) use auth::*;
 pub use control::*;
 pub use output::*;
 pub use shell::*;
-pub use transport::*;
-pub use tunnel::*;
+pub(crate) use transport::*;
+pub(crate) use tunnel::*;
 
 /// TCP connect timeout for every outbound connection (direct host or gateway).
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
