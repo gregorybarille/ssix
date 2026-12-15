@@ -276,7 +276,7 @@ export function PortForwardsView({
                       {status === "connecting" ? (
                         <Loader2
                           data-testid={`forward-status-${conn.id}`}
-                          className="h-3.5 w-3.5 -mx-0.5 shrink-0 animate-spin text-amber-500"
+                          className="h-3.5 w-3.5 -mx-0.5 shrink-0 animate-spin text-warning"
                           aria-label={`${conn.name}: ${statusLabel}`}
                           role="img"
                         />
@@ -285,8 +285,8 @@ export function PortForwardsView({
                           data-testid={`forward-status-${conn.id}`}
                           className={cn(
                             "h-2.5 w-2.5 shrink-0 rounded-full border",
-                            status === "connected" && "bg-green-500 border-green-400",
-                            status === "error" && "bg-red-500 border-red-400",
+                            status === "connected" && "bg-success border-success",
+                            status === "error" && "bg-destructive border-destructive",
                             status === "disconnected" &&
                               "bg-muted-foreground/60 border-muted-foreground/50",
                           )}
@@ -302,7 +302,7 @@ export function PortForwardsView({
                           <OpenForwardBadge conn={conn} compact />
                           {status === "connecting" && (
                             <span
-                              className="shrink-0 text-xs text-amber-600 dark:text-amber-400"
+                              className="shrink-0 text-xs text-warning"
                               data-testid={`forward-connecting-${conn.id}`}
                             >
                               Connecting…

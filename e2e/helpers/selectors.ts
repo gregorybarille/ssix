@@ -49,6 +49,8 @@ export const sel = {
   // `connection-list-rows`; specs use the row testid pattern).
   connectionList: '[data-testid="connection-grid"], [data-testid="connection-list-rows"]',
   connectionRow: (id: string) => `[data-testid="connection-row-${id}"]`,
+  /** A connection's or a tag's color bar, inside its row, tile or tab. */
+  colorStripe: "[data-color-stripe]",
   connectionRowByName: (name: string) =>
     `[data-testid^="connection-row-"][data-name="${name}"]`,
   addConnectionButton: '[data-testid="add-connection-button"]',

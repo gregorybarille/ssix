@@ -305,7 +305,7 @@ export function SettingsPanel({ settings, onSave, onPreview }: SettingsPanelProp
             className={cn(
               // Wide enough for either text, so the button beside it stays put.
               "text-sm inline-flex min-w-32 items-center justify-end gap-1.5",
-              saveState === "saved" ? "text-green-600 dark:text-green-400" : "text-muted-foreground",
+              saveState === "saved" ? "text-success" : "text-muted-foreground",
             )}
             data-testid="settings-saved-status"
           >
@@ -351,7 +351,7 @@ export function SettingsPanel({ settings, onSave, onPreview }: SettingsPanelProp
       >
         <TabsList
           aria-label="Settings categories"
-          className="sticky top-0 w-40 shrink-0 bg-transparent p-0"
+          className="sticky top-0 w-40 shrink-0 border-0 bg-transparent p-0"
         >
           {tabs.map(({ id, label }) => {
             const error = refused.has(id);
@@ -361,10 +361,7 @@ export function SettingsPanel({ settings, onSave, onPreview }: SettingsPanelProp
                 key={id}
                 value={id}
                 // A list down the side, not a segmented control: no dividers between tabs.
-                className={cn(
-                  "h-8 flex-none border! data-[state=inactive]:border-transparent!",
-                  "data-[state=active]:border-primary/60!",
-                )}
+                className="h-8 flex-none border-transparent!"
                 data-testid={`settings-tab-${id}`}
               >
                 {label}

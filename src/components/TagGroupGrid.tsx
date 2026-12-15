@@ -7,7 +7,8 @@ import { ContextMenu, isContextMenuKey, useContextMenu, type ContextMenuItem } f
 import { cn } from "@/lib/utils";
 import { groupMenuItems } from "@/lib/groupActions";
 import { escapeSelection, useConnectionSelectionStore } from "@/store/useConnectionSelectionStore";
-import { connectionColorName, getColorHex, tagColorName } from "@/lib/colors";
+import { colorCss, connectionColorName, tagColorName } from "@/lib/colors";
+import { ColorStripe } from "./ui/color-stripe";
 import { useTagColors } from "@/hooks/useTagColors";
 import { useRovingFocus } from "@/hooks/useRovingFocus";
 import { NoConnectionsYet } from "./NoConnectionsYet";
@@ -182,13 +183,13 @@ export function TagGroupGrid({
         const colors = Array.from(
           new Set(
             group.connections
-              .map((c) => getColorHex(connectionColorName(c, tagColors)))
+              .map((c) => colorCss(connectionColorName(c, tagColors)))
               .filter((c): c is string => Boolean(c)),
           ),
         ).slice(0, 6);
         const isUntagged = group.key === UNTAGGED_KEY;
         const tagId = isUntagged ? "untagged" : slugifyTagId(group.label);
-        const ownColor = isUntagged ? undefined : getColorHex(tagColorName(group.label, tagColors));
+        const ownColor = isUntagged ? undefined : colorCss(tagColorName(group.label, tagColors));
         const picked = group.connections.every((c) => selected.has(c.id));
         return (
           <div
@@ -224,15 +225,15 @@ export function TagGroupGrid({
             data-tag={isUntagged ? "" : group.label}
             aria-label={`Tag ${group.label}, ${group.connections.length} connection${group.connections.length === 1 ? "" : "s"}${picked ? ", selected" : ""}`}
             className={cn(
-              "group rounded-lg border p-3 flex flex-col gap-2 transition-colors hover:bg-accent",
+              "group relative rounded-lg border p-3 flex flex-col gap-2 transition-colors hover:bg-accent",
               "focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
               isUntagged && "border-dashed",
               picked && "bg-accent ring-2 ring-primary/60",
             )}
-            // The tag's own colour, as a connection row shows its colour.
-            style={ownColor ? { borderLeft: `3px solid ${ownColor}` } : undefined}
             data-color={ownColor ? tagColorName(group.label, tagColors) : undefined}
           >
+            {/* The tag's own colour, as a connection row shows its colour. */}
+            <ColorStripe color={ownColor} />
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <TagsIcon
@@ -275,7 +276,7 @@ export function TagGroupGrid({
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-7 w-7 text-green-500 hover:text-green-600"
+                className="h-7 w-7 hover:text-primary focus-visible:text-primary"
                 onClick={(e) => {
                   e.stopPropagation();
                   onConnectAll(group);

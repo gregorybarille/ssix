@@ -383,8 +383,9 @@ ends of a folder name are dropped, as for the connection's own remote path.
 
 The connection form's **Terminal** section sets a font, a font size and a color
 scheme for one connection. Each is taken from the connection first, then from
-Settings. Without a scheme, a terminal follows the app theme: Tokyo Night when
-dark, Tokyo Night Day when light.
+Settings. Without a scheme, a terminal follows the app theme: Tokyo Night's
+colors when dark, Tokyo Night Day's when light, on the app's own background, so
+a pane and its header are one surface.
 
 Schemes: Tokyo Night, Tokyo Night Day, Dracula, Nord, Solarized Dark, Solarized
 Light, Gruvbox Dark, One Dark. Their foreground is at least 4.5:1 against their

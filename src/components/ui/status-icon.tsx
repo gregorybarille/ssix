@@ -11,7 +11,7 @@ export function StatusIcon({ status }: { status: StepStatus }) {
     case "running":
       return <Loader2 className={cn(cls, "text-foreground animate-spin")} aria-label="Running" />;
     case "success":
-      return <CheckCircle2 className={cn(cls, "text-green-500")} aria-label="Success" />;
+      return <CheckCircle2 className={cn(cls, "text-success")} aria-label="Success" />;
     case "error":
       return <XCircle className={cn(cls, "text-destructive")} aria-label="Error" />;
     case "skipped":

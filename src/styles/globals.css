@@ -41,6 +41,10 @@
   --color-destructive: hsl(var(--destructive));
   --color-destructive-foreground: hsl(var(--destructive-foreground));
 
+  /* Status: a fill (dots, bars, tints) and a text color, as destructive has. */
+  --color-success: hsl(var(--success));
+  --color-warning: hsl(var(--warning));
+
   --color-muted: hsl(var(--muted));
   --color-muted-foreground: hsl(var(--muted-foreground));
   --color-muted-foreground-soft: hsl(var(--muted-foreground-soft));
@@ -118,8 +122,18 @@
   .focus\:text-destructive:focus {
     color: hsl(var(--destructive-text)) !important;
   }
+  .focus-visible\:text-destructive:focus-visible {
+    color: hsl(var(--destructive-text)) !important;
+  }
   .group:hover .group-hover\:text-destructive {
     color: hsl(var(--destructive-text)) !important;
+  }
+  /* The same for the status colors: as text they read their `-text` token. */
+  .text-success {
+    color: hsl(var(--success-text)) !important;
+  }
+  .text-warning {
+    color: hsl(var(--warning-text)) !important;
   }
 }
 
@@ -139,7 +153,8 @@
     --foreground: 210 20% 98%;
     --card: 215 16% 17%;
     --card-foreground: 210 20% 98%;
-    --popover: 215 16% 18%;
+    /* A step above cards (17%), so a menu lifts off the panel it opens over. */
+    --popover: 215 16% 21%;
     --popover-foreground: 210 20% 98%;
     --primary: 210 20% 98%;
     --primary-foreground: 215 25% 13%;
@@ -197,47 +212,99 @@
     --input: 215 16% 26%;
     --ring: 215 14% 70%;
     --radius: 0.5rem;
+    /*
+     * Status colors (see the light block for the rules they meet). `success`
+     * and `warning` are fills: dots, bars, tints, >= 3:1 on the background.
+     * Their `-text` twins are >= 4.5:1 on every surface and on their own tint.
+     */
+    --success: 142 55% 45%;
+    --success-text: 142 60% 62%;
+    --warning: 38 90% 52%;
+    --warning-text: 42 92% 62%;
+    /*
+     * The twelve colors a user picks from: the app's accent (Settings ›
+     * Appearance) and a connection's or a tag's color. The one place they
+     * are defined; `src/lib/colors.ts` names them. In the dark theme they are
+     * the bright shades, and a button in the accent takes a dark label
+     * (`--on-accent`): >= 4.5:1 on all twelve, and each one is >= 3:1 on a
+     * card, so it still works as a focus ring or a stripe.
+     */
+    --oc-blue: 207 86% 57%;
+    --oc-green: 130 57% 56%;
+    --oc-red: 0 100% 71%;
+    --oc-yellow: 45 97% 54%;
+    --oc-grape: 288 75% 64%;
+    --oc-cyan: 188 72% 47%;
+    --oc-pink: 339 82% 67%;
+    --oc-orange: 29 100% 58%;
+    --oc-teal: 162 73% 46%;
+    --oc-violet: 255 93% 72%;
+    --oc-indigo: 228 96% 72%;
+    --oc-lime: 84 69% 51%;
+    --on-accent: 215 25% 13%;
   }
 
-  /* Light theme */
+  /*
+   * Light theme: the same slate as the dark one (hue 215, low saturation),
+   * so switching themes changes the brightness, not the character.
+   */
   .light {
     color-scheme: light;
     --background: 0 0% 100%;
-    --foreground: 222.2 84% 4.9%;
+    --foreground: 215 28% 10%;
     --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
+    --card-foreground: 215 28% 10%;
     --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
-    --primary: 222.2 47.4% 11.2%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 210 40% 96.1%;
-    --secondary-foreground: 222.2 47.4% 11.2%;
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
+    --popover-foreground: 215 28% 10%;
+    --primary: 215 28% 12%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 215 20% 95%;
+    --secondary-foreground: 215 28% 12%;
+    --muted: 215 20% 95%;
     /*
-     * Light theme (#ffffff background): hsl(215 16% 38%) ≈ #51596a
-     * yields ~7.5:1 contrast and remains visually softer than the
-     * primary foreground (#0a1020). Previously this was rendered as
-     * `text-muted-foreground/70` which blended to ~#a3a8af on white
-     * and only achieved ~2.7:1 — failing WCAG AA.
+     * Three steps of secondary text, each lighter than the one before, as in
+     * the dark theme: muted (~7:1), soft (~5.4:1, >= 4.5 on accent too), and
+     * placeholder (~4.8:1 on a field), which must not pass for a typed value.
      */
-    --muted-foreground-soft: 215 16% 38%;
-    /* Light theme: ~4.75:1 on white, against ~20:1 for a typed value. */
-    --placeholder: 215.4 16.3% 46.9%;
-    --accent: 210 40% 96.1%;
-    --accent-foreground: 222.2 47.4% 11.2%;
+    --muted-foreground: 215 16% 36%;
+    --muted-foreground-soft: 215 13% 43%;
+    --placeholder: 215 12% 46%;
+    --accent: 215 20% 95%;
+    --accent-foreground: 215 28% 12%;
     --destructive: 0 72% 51%;
     --destructive-foreground: 210 40% 98%;
-    /*
-     * Light theme: hsl(0 72% 35%) ≈ #9b1e1e yields ≥ 7.5:1 on every
-     * surface (white background, muted #f1f5f9, accent, etc.).
-     * The previous `--destructive` value used directly as text only
-     * achieved 3.76:1 on white — failing WCAG AA.
-     */
+    /* >= 7.4:1 on every light surface (background, muted, accent). */
     --destructive-text: 0 72% 35%;
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 222.2 84% 4.9%;
+    /*
+     * About as strong against white as the dark theme's borders are against
+     * theirs (~1.45:1): boxes drawn only by a border (the Files panes, tiles)
+     * stay visible.
+     */
+    --border: 215 16% 85%;
+    --input: 215 16% 85%;
+    --ring: 215 28% 10%;
+    --success: 142 64% 34%;
+    --success-text: 142 72% 26%;
+    --warning: 32 95% 40%;
+    --warning-text: 28 90% 31%;
+    /*
+     * The twelve colors, as deeper shades of the same hues: on white they are
+     * >= 4.5:1, so a button in the accent keeps a white label and a focus ring
+     * or a stripe stays visible.
+     */
+    --oc-blue: 209 77% 43%;
+    --oc-green: 130 57% 33%;
+    --oc-red: 0 65% 48%;
+    --oc-yellow: 45 97% 29%;
+    --oc-grape: 288 54% 46%;
+    --oc-cyan: 189 85% 28%;
+    --oc-pink: 339 68% 45%;
+    --oc-orange: 29 100% 36%;
+    --oc-teal: 162 88% 26%;
+    --oc-violet: 255 78% 60%;
+    --oc-indigo: 228 69% 55%;
+    --oc-lime: 84 68% 30%;
+    --on-accent: 0 0% 100%;
   }
 }
 
@@ -254,30 +321,6 @@
     @apply bg-background text-foreground;
     font-feature-settings: "rlig" 1, "calt" 1;
   }
-}
-
-:root {
-  --oc-blue-0: #e7f5ff;
-  --oc-blue-1: #d0ebff;
-  --oc-blue-2: #a5d8ff;
-  --oc-blue-3: #74c0fc;
-  --oc-blue-4: #4dabf7;
-  --oc-blue-5: #339af0;
-  --oc-blue-6: #228be6;
-  --oc-blue-7: #1c7ed6;
-  --oc-blue-8: #1971c2;
-  --oc-blue-9: #1864ab;
-  --oc-green-5: #51cf66;
-  --oc-red-5: #ff6b6b;
-  --oc-yellow-5: #fcc419;
-  --oc-grape-5: #cc5de8;
-  --oc-cyan-5: #22b8cf;
-  --oc-pink-5: #f06595;
-  --oc-orange-5: #ff922b;
-  --oc-teal-5: #20c997;
-  --oc-violet-5: #7950f2;
-  --oc-indigo-5: #5c7cfa;
-  --oc-lime-5: #94d82d;
 }
 
 /*

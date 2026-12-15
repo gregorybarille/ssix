@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { connectionColorName, tagColorName, withTagColor } from "@/lib/colors";
+import { colorCss, connectionColorName, tagColorName, withTagColor } from "@/lib/colors";
 import type { TagColor } from "@/types";
 
 const colors: TagColor[] = [
@@ -32,5 +32,17 @@ describe("tag colours", () => {
     ]);
     expect(withTagColor(colors, "PROD", null)).toEqual([{ tag: "db", color: "teal" }]);
     expect(withTagColor(undefined, "web", "lime")).toEqual([{ tag: "web", color: "lime" }]);
+  });
+});
+
+describe("colorCss", () => {
+  it("names the theme's value of a color, so it follows the theme on screen", () => {
+    expect(colorCss("teal")).toBe("hsl(var(--oc-teal))");
+  });
+
+  it("gives nothing for no color, or one SSIX cannot show", () => {
+    expect(colorCss(undefined)).toBeUndefined();
+    expect(colorCss(null)).toBeUndefined();
+    expect(colorCss("purple")).toBeUndefined();
   });
 });

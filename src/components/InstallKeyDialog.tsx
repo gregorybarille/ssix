@@ -428,7 +428,7 @@ export function InstallKeyDialog({
             <p
               role="status"
               aria-live="polite"
-              className="text-sm text-green-600 bg-green-500/10 px-3 py-2 rounded-md"
+              className="text-sm text-success bg-success/10 px-3 py-2 rounded-md"
             >
               Public key installed successfully.
             </p>

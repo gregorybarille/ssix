@@ -21,7 +21,8 @@ import {
 import { cn } from "@/lib/utils";
 import { useLatestCallback } from "@/hooks/useLatestCallback";
 import { AppSettings, Connection, OpenMode } from "@/types";
-import { connectionColorName, getColorHex } from "@/lib/colors";
+import { colorCss, connectionColorName } from "@/lib/colors";
+import { ColorStripe } from "./ui/color-stripe";
 import { useTagColors } from "@/hooks/useTagColors";
 import { isPanelOpen, markArrowed, nobodyTypingElsewhere } from "@/lib/focus";
 import { activeSessionId, focusSession, isLiveShell } from "@/lib/terminalRegistry";
@@ -727,7 +728,7 @@ export function TerminalTabs({
         {tabs.map((tab, idx) => {
           const headSession = tab.panes[0];
           // Use first pane's color as the tab accent.
-          const color = getColorHex(connectionColorName(headSession?.connection, tagColors));
+          const color = colorCss(connectionColorName(headSession?.connection, tagColors));
           const isActive = activeTabId === tab.id;
           const label = tabLabel(tab);
           /*
@@ -778,7 +779,7 @@ export function TerminalTabs({
               // The name in full, for a tab narrowed to a few letters.
               title={label}
               className={cn(
-                "group flex items-center gap-1.5 px-3 py-1.5 text-xs cursor-pointer border-r border-border/80 shadow-[inset_-1px_0_0_hsl(var(--border))] max-w-[200px] transition-colors text-left",
+                "group relative flex items-center gap-1.5 px-3 py-1.5 text-xs cursor-pointer border-r border-border/80 shadow-[inset_-1px_0_0_hsl(var(--border))] max-w-[200px] transition-colors text-left",
                 // No `shrink-0`: tabs narrow before the bar scrolls, which puts some of them
                 // out of view. Only the name gives way, down to its own floor, so nothing spills.
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
@@ -786,12 +787,12 @@ export function TerminalTabs({
                   ? "bg-background text-foreground shadow-[inset_-1px_0_0_hsl(var(--border)),inset_0_-2px_0_hsl(var(--primary))]"
                   : "bg-card text-muted-foreground hover:bg-accent/50 hover:text-foreground",
               )}
-              style={color ? { borderLeft: `3px solid ${color}` } : undefined}
               onClick={() => onSelectTab(tab.id)}
               onBlur={(e) => markArrowed(e.currentTarget, false)}
               onContextMenu={(e) => openTabContextMenu(e, tab.id)}
               onKeyDown={(e) => handleTabKeyDown(e, idx)}
             >
+              <ColorStripe color={color} />
               {tab.panes.some((p) => p.error) && (
                 <span
                   className="h-1.5 w-1.5 rounded-full bg-destructive shrink-0"

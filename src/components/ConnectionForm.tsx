@@ -1826,10 +1826,10 @@ export function ConnectionForm({
           role={testState.error ? "alert" : "status"}
           className={cn(
             "mx-6 mt-3 flex shrink-0 items-start gap-2 rounded-md px-3 py-2 text-sm",
-            // green-600 on its tint is under 4.5:1 in both themes.
+            // The status text tokens are >= 4.5:1 on their own tint, in both themes.
             testState.error
               ? "bg-destructive/10 text-destructive"
-              : "bg-green-500/10 text-green-700 dark:text-green-400",
+              : "bg-success/10 text-success",
           )}
           data-testid="connection-form-test-result"
           data-outcome={testState.error ? "error" : "ok"}
