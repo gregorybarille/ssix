@@ -103,7 +103,9 @@ export function createPanesSlice(
           if (message === "Cancelled") return;
           // Checked before a lost connection clears the session: that is the error to show.
           const shown = still();
-          if (side === "remote") reconnectIfLost(err);
+          // Only for the server still on screen: the walk of one left behind ends
+          // "lost" too, and reconnecting then would drop the login under way.
+          if (side === "remote" && shown) reconnectIfLost(err);
           if (shown) {
             set({ changeError: `Could not add up ${baseName(path)}. ${message}` });
           }

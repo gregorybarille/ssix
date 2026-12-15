@@ -1063,6 +1063,30 @@ describe("folder sizes", () => {
     expect(useSftpStore.getState().remote.sizes).toEqual({});
   });
 
+  it("does not reconnect for a size that ends lost on the server left behind", async () => {
+    let fail!: (reason: unknown) => void;
+    answer({ sftp_folder_size: () => new Promise((_, reject) => (fail = reject)) });
+    await show();
+    await calculate("remote", "site");
+    await waitFor(() => expect(sizeOf("remote", "site")).toBe("…"));
+    invokeMock.mockImplementation(async (command: string, args?: unknown) => {
+      if (command === "sftp_connect") return { session_id: "s2", start_path: "/home/me", label: "me@other" } as never;
+      const input = (args ?? {}) as Record<string, unknown>;
+      if (command === "sftp_list") return listing(input.path as string, REMOTE) as never;
+      return undefined as never;
+    });
+    await act(() => useSftpStore.getState().connect("c1"));
+    await waitFor(() => expect(useSftpStore.getState().sessionId).toBe("s2"));
+    const connects = calls("sftp_connect").length;
+    await act(async () => {
+      fail(rejection("The connection to the server was lost.", "sftp_session_lost"));
+      await new Promise((r) => setTimeout(r, 10));
+    });
+    expect(calls("sftp_connect")).toHaveLength(connects);
+    expect(useSftpStore.getState().sessionId).toBe("s2");
+    expect(useSftpStore.getState().changeError).toBeNull();
+  });
+
   it("stops at a lost connection and says so, not that the rest had no server", async () => {
     answer({
       sftp_list: (input) =>
