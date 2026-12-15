@@ -11,6 +11,7 @@ import type { Connection, FileEntry, FileListing, PaneTarget } from "@/types";
 import { renderInPanel } from "./panel";
 import { withPointerCoordinates } from "./pointerEvents";
 import { hostKeyMismatch, rejection } from "./backendErrors";
+import { useSecretsStore } from "@/store/useSecretsStore";
 
 vi.mock("@/lib/tauri", () => ({ invoke: vi.fn() }));
 const invokeMock = vi.mocked(invoke);
@@ -196,6 +197,20 @@ describe("FilesView", () => {
       expect(screen.getByTestId("files-pane-remote")).toHaveAttribute("data-path", "/home/me"),
     );
     expect(screen.queryByTestId("files-connect-error")).not.toBeInTheDocument();
+  });
+
+  it("offers to unlock the saved passwords when the connection waits for them", async () => {
+    answer({
+      sftp_connect: () => {
+        throw rejection("Saved passwords and keys are locked.", "secrets_locked");
+      },
+    });
+    await show({ connect: false });
+    await act(() => useSftpStore.getState().connect("c1"));
+    expect(screen.getByTestId("files-connect-error")).toHaveTextContent("are locked");
+    useSecretsStore.setState({ dialog: null });
+    fireEvent.click(screen.getByTestId("files-unlock"));
+    expect(useSecretsStore.getState().dialog).toBe("unlock");
   });
 
   it("offers to trust a changed host key and connects again", async () => {
