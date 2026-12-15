@@ -126,6 +126,8 @@ describe("Scripts", () => {
 
     // The editor opens in the side panel, beside the list.
     await navigateTo("scripts");
+    // No earlier spec saves a script: the empty list offers + Script.
+    await (await browser.$(sel.emptyAddScript)).waitForExist({ timeout: 10_000 });
     await click(sel.addScriptButton);
     await (await browser.$(`${sel.appPanelSlot} ${sel.scriptForm}`)).waitForExist({ timeout: 10_000 });
     await click(sel.scriptFormCancel);

@@ -94,6 +94,10 @@ every commit since the release before it.
   near its name; a row's spoken name includes its kind; the open-terminal and
   Git Sync dots are darker, for contrast; a row's Disconnect… confirms with
   "Disconnect".
+- **Small things.** The Files header's two buttons take the width of the other
+  headers' buttons; empty Credentials and Snippets offer their + button only
+  once their list has loaded; after the first item is made from an empty list,
+  the keyboard goes to its row.
 - **Picks follow what is on screen.** Closing a folder lets go of the rows it
   hides, and letting go of a tag keeps the hosts another picked tag shares
   (one inside it, or just like it, keeps nothing).

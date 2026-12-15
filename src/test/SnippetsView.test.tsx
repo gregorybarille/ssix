@@ -110,7 +110,7 @@ describe("SnippetsView", () => {
 
   it("offers + Snippet in the empty list, which opens an empty form", async () => {
     await renderView([]);
-    fireEvent.click(screen.getByTestId("empty-add-snippet"));
+    fireEvent.click(await screen.findByTestId("empty-add-snippet"));
     expect(await screen.findByTestId("snippet-form")).toBeInTheDocument();
     expect(screen.getByTestId("snippet-form-name")).toHaveValue("");
   });

@@ -19,6 +19,23 @@ import {
 import { sel } from "../helpers/selectors.js";
 
 describe("Credentials CRUD", () => {
+  // The first spec: nothing is saved yet, so the empty lists show their buttons.
+  it("offers a way to fill the empty Connections and Credentials lists", async () => {
+    await waitForAppReady();
+    await navigateTo("connections");
+    await (await browser.$(sel.emptyAddConnection)).waitForExist({ timeout: 10_000 });
+    await click(sel.emptyImportSshConfig);
+    await (await browser.$(sel.importDialog)).waitForExist({ timeout: 10_000 });
+    await click(sel.importClose);
+    await (await browser.$(sel.importDialog)).waitForExist({ reverse: true, timeout: 10_000 });
+
+    await navigateTo("credentials");
+    await click(sel.emptyAddCredential);
+    await (await browser.$(sel.credentialForm)).waitForExist({ timeout: 10_000 });
+    await browser.keys(["Escape"]);
+    await (await browser.$(sel.credentialForm)).waitForExist({ reverse: true, timeout: 10_000 });
+  });
+
   it("creates a password credential and lists it", async () => {
     await waitForAppReady();
     await createPasswordCredential({
