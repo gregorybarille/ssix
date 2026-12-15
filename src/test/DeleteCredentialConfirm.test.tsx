@@ -10,8 +10,8 @@ import type { Connection, Credential } from "@/types";
 
 vi.mock("@/lib/tauri", () => ({ invoke: vi.fn() }));
 
-const cred: Credential = { id: "k1", name: "deploy key", username: "u", type: "password" };
-const other: Credential = { id: "k2", name: "other", username: "u", type: "password" };
+const cred: Credential = { id: "k1", name: "deploy key", username: "u", type: "password", password: "" };
+const other: Credential = { id: "k2", name: "other", username: "u", type: "password", password: "" };
 const web = { id: "c1", name: "web", type: "direct", host: "h", port: 22, credential_id: "k1" } as Connection;
 const jump = {
   id: "c2",

@@ -40,7 +40,7 @@ export function buildSshCommand(
   connection: Connection,
   credentials: Credential[],
 ): string {
-  const find = (id?: string) =>
+  const find = (id?: string | null) =>
     id ? credentials.find((c) => c.id === id) : undefined;
 
   const parts: string[] = ["ssh"];

@@ -8,8 +8,8 @@ import { chooseSelectValue } from "./radixSelect";
 vi.mock("@/lib/tauri", () => ({ invoke: vi.fn() }));
 
 const credentials: Credential[] = [
-  { id: "c1", name: "target", username: "u", type: "password" },
-  { id: "g1", name: "jump", username: "j", type: "password" },
+  { id: "c1", name: "target", username: "u", type: "password", password: "" },
+  { id: "g1", name: "jump", username: "j", type: "password", password: "" },
 ];
 
 function renderForm(connection?: Connection) {

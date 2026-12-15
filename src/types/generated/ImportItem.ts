@@ -12,7 +12,7 @@ key: string, name: string,
 /**
  * The connection kind (`direct`, `jump_shell`, `port_forward`, ...).
  */
-type: string, 
+type: "direct" | "port_forward" | "jump_shell" | "remote_forward" | "dynamic_forward", 
 /**
  * Where it goes, in one line.
  */

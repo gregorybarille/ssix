@@ -12,8 +12,8 @@ name: string,
 /**
  * Unix time in milliseconds; the file's mtime when it has no manifest.
  */
-created_at: number, size: number, reason: BackupReason | null, files: Array<string>, 
+created_at: number, size: number, reason?: BackupReason | null, files: Array<string>, 
 /**
  * Why the archive cannot be restored, when it cannot.
  */
-error: string | null, };
+error?: string | null, };

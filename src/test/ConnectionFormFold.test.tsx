@@ -4,7 +4,7 @@ import { ConnectionForm } from "@/components/connections/ConnectionForm";
 import type { Connection, Credential } from "@/types";
 import { chooseSelectValue } from "./radixSelect";
 
-const credentials: Credential[] = [{ id: "c1", name: "default", username: "u", type: "password" }];
+const credentials: Credential[] = [{ id: "c1", name: "default", username: "u", type: "password", password: "" }];
 const plain: Connection = { id: "p1", name: "plain", host: "10.0.0.5", port: 22, type: "direct", credential_id: "c1" };
 
 function renderForm(connection?: Connection) {

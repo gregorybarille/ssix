@@ -31,6 +31,7 @@ const credential: Credential = {
   name: "deploy",
   username: "deploy",
   type: "password",
+  password: "",
 };
 
 const direct: Connection = {

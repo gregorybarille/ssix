@@ -6,19 +6,19 @@ export type AppSettings = { font_size: number, font_family: string, color_scheme
 /**
  * Layout for the Connections list ("list" or "tile"). Defaults to "list".
  */
-connection_layout: string, 
+connection_layout: "list" | "tile" | "tags" | "folders", 
 /**
  * Layout for the Credentials list ("list" or "tile"). Defaults to "list".
  */
-credential_layout: string, 
+credential_layout: "list" | "tile" | "tags", 
 /**
  * Layout for the Tunnels list ("list" or "tile"). Defaults to "list".
  */
-tunnel_layout: string, 
+tunnel_layout: "list" | "tile" | "tags", 
 /**
  * Default behavior when launching a new terminal: "tab", "split_right", or "split_down".
  */
-default_open_mode: string, 
+default_open_mode: "tab" | "split_right" | "split_down", 
 /**
  * When true, selecting text in a terminal pane immediately copies it to
  * the system clipboard (classic xterm behavior). Defaults to `false` so
@@ -29,7 +29,7 @@ auto_copy_selection: boolean,
 /**
  * Filesystem path to a local git checkout used for sanitized SSIX config sync.
  */
-git_sync_repo_path: string | null, 
+git_sync_repo_path?: string | null, 
 /**
  * Git remote name used for fetch/pull/push checks.
  */
@@ -37,7 +37,7 @@ git_sync_remote: string,
 /**
  * Optional branch override. When omitted, SSIX uses the current branch.
  */
-git_sync_branch: string | null, 
+git_sync_branch?: string | null, 
 /**
  * Take automatic local backups of the data directory (see `backup.rs`).
  */
@@ -74,7 +74,7 @@ close_on_exit: boolean,
 /**
  * Where session logs go; `None` is `<data_dir>/session-logs`.
  */
-session_log_dir?: string | null, 
+session_log_dir?: string, 
 /**
  * View ids of the sidebar's top group, in order. Both empty is the default
  * order, which then follows the app as views are added.
@@ -108,7 +108,7 @@ files_show_hidden_remote: boolean,
 /**
  * Files view: the column rows are sorted by, one of `FILES_SORTS`.
  */
-files_sort: string, 
+files_sort: "name" | "size" | "modified", 
 /**
  * Files view: sort from the largest, newest or last name first.
  */

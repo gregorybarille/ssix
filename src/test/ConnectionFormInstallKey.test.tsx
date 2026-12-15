@@ -279,7 +279,7 @@ describe("the install panel of the connection form", () => {
     const option = screen.getAllByRole("option").find((o) => o.textContent?.includes(name))!;
     await act(async () => { fireEvent.click(option); });
   };
-  const pass = { id: "p1", name: "pass", username: "carol", type: "password" } as Credential;
+  const pass = { id: "p1", name: "pass", username: "carol", type: "password", password: "" } as Credential;
   const all = { ...props, credentials: [k1, k2, pass] };
 
   it("is over once its key left the form: picking a key again does not bring it back", async () => {

@@ -90,7 +90,7 @@ describe("rows pasted or typed", () => {
   });
 });
 
-const credentials: Credential[] = [{ id: "c1", name: "deploy", username: "root", type: "password" }];
+const credentials: Credential[] = [{ id: "c1", name: "deploy", username: "root", type: "password", password: "" }];
 
 function renderForm(connection?: Connection) {
   const onSubmit = vi.fn().mockResolvedValue(undefined);

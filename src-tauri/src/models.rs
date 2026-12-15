@@ -90,6 +90,7 @@ pub struct Credential {
     pub kind: CredentialKind,
     /// When true the credential was auto-created for inline auth and is not
     /// shown in the credentials list. Treated as false when absent (legacy data).
+    #[cfg_attr(test, ts(as = "Option<bool>", optional))]
     #[serde(default)]
     pub is_private: bool,
 }
