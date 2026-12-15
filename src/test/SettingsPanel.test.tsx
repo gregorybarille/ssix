@@ -453,7 +453,7 @@ describe("SettingsPanel", () => {
       expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ theme: "light" }));
     });
 
-    it("shows a refusal from the backend, which rejects with a plain string", async () => {
+    it("shows a refusal from the save, whatever it rejects with", async () => {
       const onSave = vi.fn().mockRejectedValue("Git remote is invalid");
       render(<SettingsPanel settings={defaults} onSave={onSave} />);
 

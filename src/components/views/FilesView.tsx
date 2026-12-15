@@ -13,6 +13,7 @@ import { FilePane } from "../sftp/FilePane";
 import { TransferList } from "../sftp/TransferList";
 import { dropFolderAt } from "../sftp/useFileDrag";
 import { useOsFileDrop } from "../sftp/useOsFileDrop";
+import { hostKeyMismatchOf } from "@/lib/errors";
 import { isForwardConnection } from "@/lib/sshTerms";
 import type { CommandError } from "@/types";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
@@ -22,7 +23,7 @@ import { useTerminalsStore } from "@/store/useTerminalsStore";
 function ConnectFailure({ error }: { error: CommandError }) {
   const trustHostKey = useSftpStore((s) => s.trustHostKey);
   const retry = useSftpStore((s) => s.retryConnect);
-  const mismatch = error.code === "host_key_mismatch" ? error.host_key : undefined;
+  const mismatch = hostKeyMismatchOf(error);
   if (!mismatch) {
     return (
       <ErrorBanner

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ShieldAlert } from "lucide-react";
 import { useTrustHostKey } from "@/hooks/useTrustHostKey";
+import { hostKeyMismatchOf } from "@/lib/errors";
 import type { CommandError, HostKeyMismatch } from "@/types";
 import { Button } from "@/components/ui/button";
 
@@ -68,7 +69,7 @@ export function ConnectError({
   testId: string;
   onTrusted?: () => void;
 }) {
-  const mismatch = error.code === "host_key_mismatch" ? error.host_key : undefined;
+  const mismatch = hostKeyMismatchOf(error);
   return mismatch ? (
     // Keyed so a second changed key (the target's after the jump host's) offers
     // its own button instead of the first one's "trusted".

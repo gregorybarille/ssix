@@ -252,7 +252,9 @@ function toBytes(payload: unknown): Uint8Array | null {
 
 /** The `CommandError` an `error` or `reconnect_stopped` event carries, flattened beside its `kind`. */
 function eventError(p: { code?: unknown; message?: unknown; host_key?: unknown }): CommandError {
-  return typeof p.code === "string" ? toCommandError(p) : otherError(String(p.message ?? ""));
+  return typeof p.code === "string" && typeof p.message === "string"
+    ? toCommandError(p)
+    : otherError(String(p.message ?? ""));
 }
 
 function toEvent(payload: unknown): OutputEvent | null {

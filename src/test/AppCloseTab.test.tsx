@@ -6,6 +6,7 @@ import { useDialogsStore } from "@/store/useDialogsStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { useViewStore } from "@/store/useViewStore";
 import type { Connection } from "@/types";
+import { otherError } from "./backendErrors";
 
 vi.mock("@/components/terminal/Terminal", () => ({
   Terminal: ({ sessionId }: { sessionId: string }) => <div data-testid={`terminal-${sessionId}`} />,
@@ -42,7 +43,7 @@ describe("closing a terminal tab", () => {
   it("asks once for the tabs a menu action closes together, and closes them all on Close", async () => {
     const tab = (id: string, live: boolean) => ({
       id,
-      panes: [{ sessionId: `s-${id}`, connectionName: id, connection: conn, ...(live ? {} : { error: "down" }) }],
+      panes: [{ sessionId: `s-${id}`, connectionName: id, connection: conn, ...(live ? {} : { error: otherError("down") }) }],
     });
     useDialogsStore.setState({ confirmClosePane: null, closePaneQueue: [] });
     useTerminalsStore.setState({

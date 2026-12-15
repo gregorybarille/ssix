@@ -3,6 +3,7 @@ import { AlertCircle, RefreshCw, Pencil, ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { CommandError, Connection } from "@/types";
 import { useTrustHostKey } from "@/hooks/useTrustHostKey";
+import { hostKeyMismatchOf } from "@/lib/errors";
 import { secondsUntilRetry, type ReconnectState } from "@/lib/reconnect";
 
 interface FailedTerminalProps {
@@ -54,7 +55,7 @@ export function FailedTerminal({
   onClose,
 }: FailedTerminalProps) {
   const docked = !!reconnect || ended;
-  const mismatch = error?.code === "host_key_mismatch" ? (error.host_key ?? null) : null;
+  const mismatch = hostKeyMismatchOf(error);
   // The button below only shows with a connection to retry.
   const {
     trusting,

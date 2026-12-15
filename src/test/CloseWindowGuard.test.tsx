@@ -8,6 +8,7 @@ import { useSftpStore, type EditState } from "@/store/useSftpStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
 import type { Connection } from "@/types";
+import { otherError } from "./backendErrors";
 
 type CloseHandler = (event: { preventDefault: () => void }) => Promise<void>;
 const windowMocks = (globalThis as unknown as {
@@ -77,7 +78,7 @@ describe("closing the window", () => {
       tabs: [
         {
           id: "t",
-          panes: [{ sessionId: "failed-c1-1", connectionName: "web", connection: conn, error: "refused" }],
+          panes: [{ sessionId: "failed-c1-1", connectionName: "web", connection: conn, error: otherError("refused") }],
         },
       ],
     });
@@ -148,7 +149,7 @@ describe("closing the window", () => {
 
   it("closes at once when the only forward failed and the last script run is over", async () => {
     usePortForwardsStore.setState({
-      sessions: [{ sessionId: "f", connectionName: "db-tunnel", connection: conn, error: "refused" }],
+      sessions: [{ sessionId: "f", connectionName: "db-tunnel", connection: conn, error: otherError("refused") }],
     } as never);
     useScriptsStore.setState({ running: false });
     render(<CloseWindowGuard />);

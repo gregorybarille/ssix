@@ -25,6 +25,7 @@ import {
 import { useAuthPromptStore } from "@/store/useAuthPromptStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { useViewStore } from "@/store/useViewStore";
+import { otherError } from "./backendErrors";
 
 vi.mock("@/lib/tauri", () => ({ invoke: vi.fn() }));
 
@@ -323,7 +324,7 @@ describe("planPaste and the registry", () => {
       ],
       [
         "stopped reconnecting",
-        { reconnect: { phase: "stopped", message: "gone" }, error: "gone" },
+        { reconnect: { phase: "stopped", message: "gone" }, error: otherError("gone") },
         RECONNECTING_MESSAGE,
       ],
       ["is still connecting", { retrying: true }, CONNECTING_MESSAGE],

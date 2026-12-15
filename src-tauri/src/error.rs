@@ -103,14 +103,6 @@ impl From<&str> for CommandError {
     }
 }
 
-/// For code that still works in `String` errors and calls something that
-/// returns a [`CommandError`]: the message, as the page would show it.
-impl From<CommandError> for String {
-    fn from(error: CommandError) -> Self {
-        error.message
-    }
-}
-
 /// `HOST_KEY_MISMATCH host=<host> port=<port> fingerprint=<fp>` anywhere in
 /// `error` (a jump host wraps it), then the explanation on the next line.
 fn host_key_mismatch(error: &str) -> Option<CommandError> {
@@ -252,6 +244,16 @@ mod tests {
         let text = format!("X{LOCKED}: no");
         assert_eq!(CommandError::from(text.clone()).code, ErrorCode::Other);
         assert_eq!(CommandError::from(text.clone()).message, text);
+    }
+
+    #[test]
+    fn a_marker_run_together_by_a_server_is_only_text() {
+        // `decode_method_list` drops the spaces of what a server sends, so a
+        // marker smuggled into its method list cannot be read as one.
+        let text = "Refused, methods: publickeyHOST_KEY_MISMATCHhost=aport=22fingerprint=b";
+        let error = CommandError::from(text);
+        assert_eq!(error.code, ErrorCode::Other);
+        assert_eq!(error.host_key, None);
     }
 
     #[test]

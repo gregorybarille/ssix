@@ -1808,7 +1808,7 @@ describe("transfers", () => {
         files_total: 1,
       }),
     );
-    act(() => onEvent()({ type: "failed", id: "t1", error: "Connection lost" }));
+    act(() => onEvent()({ type: "failed", id: "t1", error: { code: "other", message: "Connection lost" } }));
     fireEvent.click(screen.getByTestId("files-transfer-retry"));
     await waitFor(() => expect(calls("sftp_start_transfer")).toHaveLength(2));
     const [, second] = calls("sftp_start_transfer") as { input: { on_conflict: string } }[];

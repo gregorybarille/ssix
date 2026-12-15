@@ -14,6 +14,7 @@ import {
 import { useTerminalSearchStore } from "@/store/useTerminalSearchStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { useViewStore } from "@/store/useViewStore";
+import { otherError } from "./backendErrors";
 
 vi.mock("@/lib/tauri", () => ({ invoke: vi.fn(async () => undefined) }));
 vi.mock("@xterm/addon-search", () => ({
@@ -123,7 +124,7 @@ describe("opening the find bar", () => {
 
   it("does nothing when the visible tab has no live terminal", () => {
     useTerminalsStore.setState({
-      tabs: [{ id: "t9", panes: [{ sessionId: "failed", connectionName: "x", error: "no" }] }],
+      tabs: [{ id: "t9", panes: [{ sessionId: "failed", connectionName: "x", error: otherError("no") }] }],
       activeTabId: "t9",
     });
     openTerminalFind();
