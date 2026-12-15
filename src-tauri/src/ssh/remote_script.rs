@@ -82,8 +82,10 @@ pub struct ScriptResult {
     /// The remote exit status; `None` when the script was killed by a
     /// signal, cancelled or stopped at the time limit, or the server sent
     /// none.
+    #[cfg_attr(test, ts(optional = nullable))]
     pub exit_code: Option<i32>,
     /// The signal that ended the script, without the `SIG` prefix.
+    #[cfg_attr(test, ts(optional = nullable))]
     pub exit_signal: Option<String>,
     #[cfg_attr(test, ts(type = "number"))]
     pub duration_ms: u64,

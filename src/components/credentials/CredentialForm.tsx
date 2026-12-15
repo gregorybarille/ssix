@@ -95,11 +95,11 @@ function initialCredentialState(
       credential.type === "ssh_key" && (secrets?.private_key || !credential.private_key_path)
         ? "inline"
         : "path",
-    privateKeyPath: credential.private_key_path ?? "",
+    privateKeyPath: (credential.type === "ssh_key" && credential.private_key_path) || "",
     privateKey: secrets?.private_key ?? "",
     passphrase: secrets?.passphrase ?? "",
-    agentKey: credential.key_fingerprint ?? "",
-    agentKeyComment: credential.key_comment ?? "",
+    agentKey: (credential.type === "agent" && credential.key_fingerprint) || "",
+    agentKeyComment: (credential.type === "agent" && credential.key_comment) || "",
   };
 }
 

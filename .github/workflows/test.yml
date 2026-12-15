@@ -75,7 +75,10 @@ jobs:
       - run: cargo test
         working-directory: src-tauri
       - name: Generated TS bindings are committed
-        run: git diff --exit-code src/types/generated/
+        # --intent-to-add: a binding no commit has yet shows in the diff too.
+        run: |
+          git add --intent-to-add src/types/generated/
+          git diff --exit-code src/types/generated/
       - name: The third-party licence list is up to date
         run: node scripts/third-party-licenses.mjs --check
 

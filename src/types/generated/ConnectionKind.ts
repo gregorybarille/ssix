@@ -27,4 +27,4 @@ bind_address?: string, local_port: number, destination_host: string, destination
 /**
  * The local address to listen on, an IP. Absent means `127.0.0.1`.
  */
-bind_address?: string, local_port: number, } | { "type": "tunnel", gateway_host: string, gateway_port: number, gateway_credential_id: string | null, destination_host: string, destination_port: number, };
+bind_address?: string, local_port: number, };

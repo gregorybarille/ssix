@@ -159,7 +159,7 @@ export function initialFormState(
     name: isClone ? `${connection.name} (copy)` : connection.name,
     host: connection.host,
     port: connection.port,
-    credential_id: connection.credential_id,
+    credential_id: connection.credential_id ?? undefined,
     type: connection.type,
     verbosity: connection.verbosity ?? 0,
     extra_args: connection.extra_args ?? "",

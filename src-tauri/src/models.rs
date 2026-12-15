@@ -29,10 +29,13 @@ pub enum CredentialKind {
     /// set. The unset field is `None`/absent. `passphrase` is optional in both
     /// cases.
     SshKey {
+        #[cfg_attr(test, ts(optional))]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         private_key_path: Option<String>,
+        #[cfg_attr(test, ts(optional))]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         private_key: Option<String>,
+        #[cfg_attr(test, ts(optional))]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         passphrase: Option<String>,
     },
@@ -42,10 +45,12 @@ pub enum CredentialKind {
     Agent {
         /// The one agent key to offer, by its `SHA256:` fingerprint
         /// (`ssh-add -l`). Absent: every key, in the agent's order.
+        #[cfg_attr(test, ts(optional))]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         key_fingerprint: Option<String>,
         /// That key's comment when it was picked, to name it while the agent
         /// does not hold it.
+        #[cfg_attr(test, ts(optional))]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         key_comment: Option<String>,
     },
@@ -85,6 +90,7 @@ pub struct Credential {
     pub kind: CredentialKind,
     /// When true the credential was auto-created for inline auth and is not
     /// shown in the credentials list. Treated as false when absent (legacy data).
+    #[cfg_attr(test, ts(as = "Option<bool>", optional))]
     #[serde(default)]
     pub is_private: bool,
 }
@@ -112,10 +118,13 @@ impl Credential {
 #[cfg_attr(test, derive(TS))]
 #[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
 pub struct CredentialSecrets {
+    #[cfg_attr(test, ts(optional))]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub password: Option<String>,
+    #[cfg_attr(test, ts(optional))]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub passphrase: Option<String>,
+    #[cfg_attr(test, ts(optional))]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub private_key: Option<String>,
 }
@@ -184,6 +193,7 @@ pub enum ConnectionKind {
     /// files. Migrated to `JumpShell` on load (see `migrate_legacy_kinds`).
     /// New code MUST NOT construct this variant.
     #[serde(rename = "tunnel")]
+    #[cfg_attr(test, ts(skip))]
     LegacyTunnel {
         gateway_host: String,
         gateway_port: u16,
@@ -201,6 +211,7 @@ pub struct Connection {
     pub name: String,
     pub host: String,
     pub port: u16,
+    #[cfg_attr(test, ts(optional = nullable))]
     pub credential_id: Option<String>,
     #[serde(flatten)]
     #[cfg_attr(test, ts(flatten))]
@@ -209,6 +220,7 @@ pub struct Connection {
     /// (connection steps), 2 = `-vv` (negotiated algorithms), 3 = `-vvv`
     /// (local proposals and timings). Lines go to the Logs view; from 1 the
     /// terminal also shows a "Connected" banner.
+    #[cfg_attr(test, ts(as = "Option<u8>", optional))]
     #[serde(default)]
     pub verbosity: u8,
     /// Additional CLI-style flags passed to the SSH subsystem (e.g. `-C` for
@@ -217,12 +229,14 @@ pub struct Connection {
     // already has #[serde(default)]. Round-trips identically and shaves
     // noise from data.json for the common case (most connections leave
     // these unset). Mirrors the existing treatment of `color`.
+    #[cfg_attr(test, ts(optional))]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub extra_args: Option<String>,
     /// Local command whose stdin/stdout carry the SSH connection to the
     /// first hop, like OpenSSH's `ProxyCommand` (`%h`, `%p`, `%r`, `%%`).
     /// The first hop is the host of a direct connection, the jump host or
     /// the SSH server of a local forward.
+    #[cfg_attr(test, ts(optional))]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub proxy_command: Option<String>,
     /// The name the connection's SSH server is recorded under in known_hosts,
@@ -231,46 +245,58 @@ pub struct Connection {
     /// otherwise share one record, each a "changed key" to the other. The
     /// server is the host of a direct connection, the target of a jump
     /// connection and the SSH server of a forward.
+    #[cfg_attr(test, ts(optional))]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host_key_alias: Option<String>,
     /// Command to run after the shell session opens, e.g. `sudo su - deploy`.
+    #[cfg_attr(test, ts(optional))]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub login_command: Option<String>,
     /// Preferred starting directory on the remote host.
+    #[cfg_attr(test, ts(optional))]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remote_path: Option<String>,
     /// User-defined tags. Used for filtering/search. Empty by default.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<String>,
     /// Optional Open Color name (e.g. "blue", "violet") used as the tab accent.
+    #[cfg_attr(test, ts(optional))]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
     /// Forward the local SSH agent to the remote host (`ssh -A`).
     /// Stored only for now (roadmap: auth).
+    #[cfg_attr(test, ts(as = "Option<bool>", optional))]
     #[serde(default)]
     pub agent_forwarding: bool,
     /// Seconds between keepalive requests, 0 for none; `None` uses
     /// `AppSettings::keepalive_interval`.
+    #[cfg_attr(test, ts(optional))]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keepalive_interval: Option<u16>,
     /// Reconnect after the session drops; `None` uses `AppSettings::auto_reconnect`.
+    #[cfg_attr(test, ts(optional))]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto_reconnect: Option<bool>,
     /// Log the session's output to disk; `None` uses `AppSettings::session_log_enabled`.
+    #[cfg_attr(test, ts(optional))]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub log_session: Option<bool>,
     /// Terminal font family for this connection; `None` uses the setting
     /// (roadmap: terminal-ux).
+    #[cfg_attr(test, ts(optional))]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub font_family: Option<String>,
     /// Terminal font size for this connection; `None` uses the setting.
+    #[cfg_attr(test, ts(optional))]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub font_size: Option<u8>,
     /// Terminal colour scheme for this connection; `None` uses the setting.
+    #[cfg_attr(test, ts(optional))]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color_scheme: Option<String>,
     /// Folder path the connection is filed under, `/`-separated
     /// (`prod/eu`); `None` is the root (roadmap: folders).
+    #[cfg_attr(test, ts(optional))]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub folder: Option<String>,
     /// A direct connection saved with no credential on purpose: it asks for a
@@ -404,15 +430,19 @@ pub struct AppSettings {
     #[serde(default = "default_theme")]
     pub theme: String,
     /// Layout for the Connections list ("list" or "tile"). Defaults to "list".
+    #[cfg_attr(test, ts(type = "\"list\" | \"tile\" | \"tags\" | \"folders\""))]
     #[serde(default = "default_layout")]
     pub connection_layout: String,
     /// Layout for the Credentials list ("list" or "tile"). Defaults to "list".
+    #[cfg_attr(test, ts(type = "\"list\" | \"tile\" | \"tags\""))]
     #[serde(default = "default_layout")]
     pub credential_layout: String,
     /// Layout for the Tunnels list ("list" or "tile"). Defaults to "list".
+    #[cfg_attr(test, ts(type = "\"list\" | \"tile\" | \"tags\""))]
     #[serde(default = "default_layout")]
     pub tunnel_layout: String,
     /// Default behavior when launching a new terminal: "tab", "split_right", or "split_down".
+    #[cfg_attr(test, ts(type = "\"tab\" | \"split_right\" | \"split_down\""))]
     #[serde(default = "default_open_mode")]
     pub default_open_mode: String,
     /// When true, selecting text in a terminal pane immediately copies it to
@@ -422,12 +452,14 @@ pub struct AppSettings {
     #[serde(default)]
     pub auto_copy_selection: bool,
     /// Filesystem path to a local git checkout used for sanitized SSIX config sync.
+    #[cfg_attr(test, ts(optional = nullable))]
     #[serde(default)]
     pub git_sync_repo_path: Option<String>,
     /// Git remote name used for fetch/pull/push checks.
     #[serde(default = "default_git_remote")]
     pub git_sync_remote: String,
     /// Optional branch override. When omitted, SSIX uses the current branch.
+    #[cfg_attr(test, ts(optional = nullable))]
     #[serde(default)]
     pub git_sync_branch: Option<String>,
     /// Take automatic local backups of the data directory (see `backup.rs`).
@@ -456,6 +488,7 @@ pub struct AppSettings {
     #[serde(default)]
     pub close_on_exit: bool,
     /// Where session logs go; `None` is `<data_dir>/session-logs`.
+    #[cfg_attr(test, ts(optional))]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session_log_dir: Option<String>,
     /// View ids of the sidebar's top group, in order. Both empty is the default
@@ -482,6 +515,7 @@ pub struct AppSettings {
     #[serde(default = "default_true")]
     pub files_show_hidden_remote: bool,
     /// Files view: the column rows are sorted by, one of `FILES_SORTS`.
+    #[cfg_attr(test, ts(type = "\"name\" | \"size\" | \"modified\""))]
     #[serde(default = "default_files_sort")]
     pub files_sort: String,
     /// Files view: sort from the largest, newest or last name first.
@@ -533,6 +567,10 @@ pub const OPEN_COLORS: [&str; 12] = [
 pub struct HighlightRule {
     pub word: String,
     /// One of `HIGHLIGHT_COLORS`: the terminal theme's colour of that name.
+    #[cfg_attr(
+        test,
+        ts(type = "\"red\" | \"yellow\" | \"green\" | \"blue\" | \"magenta\" | \"cyan\"")
+    )]
     pub color: String,
 }
 

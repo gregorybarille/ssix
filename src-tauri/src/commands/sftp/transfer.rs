@@ -128,6 +128,8 @@ pub(super) struct Staging {
 pub(super) static LOGINS: AtomicUsize = AtomicUsize::new(0);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[cfg_attr(test, derive(TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
 #[serde(rename_all = "snake_case")]
 pub enum TransferDirection {
     Upload,
@@ -136,6 +138,8 @@ pub enum TransferDirection {
 
 /// What to do when something already has the target's name.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[cfg_attr(test, derive(TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
 #[serde(rename_all = "snake_case")]
 pub enum OnConflict {
     /// Stop before writing anything and say so: the user chooses.
@@ -151,6 +155,8 @@ pub enum OnConflict {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(test, derive(TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
 pub struct TransferInput {
     pub connection_id: String,
     pub direction: TransferDirection,

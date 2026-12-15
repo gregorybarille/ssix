@@ -6,16 +6,19 @@ import type { Credential } from "@/types";
 import { chooseSelectValue } from "./radixSelect";
 
 const credentials: Credential[] = [
-  { id: "c1", name: "default", username: "ubuntu", type: "password" },
-  { id: "c2", name: "taken-name", username: "root", type: "password" },
+  { id: "c1", name: "default", username: "ubuntu", type: "password", password: "" },
+  { id: "c2", name: "taken-name", username: "root", type: "password", password: "" },
 ];
 
 function renderForm(props: Partial<Parameters<typeof ConnectionForm>[0]> = {}) {
   const onSubmit = vi.fn().mockResolvedValue(undefined);
-  const onCreateCredential = vi.fn(async (data: Omit<Credential, "id">) => ({
-    ...data,
-    id: "new-cred",
-  }));
+  const onCreateCredential = vi.fn(
+    async (data: Omit<Credential, "id">) =>
+      ({
+        ...data,
+        id: "new-cred",
+      }) as Credential,
+  );
   const onDiscardCredential = vi.fn().mockResolvedValue(undefined);
   render(
     <ConnectionForm

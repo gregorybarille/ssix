@@ -22,10 +22,15 @@ pub(crate) const DEFAULT_COMMIT_MESSAGE: &str = "sync ssix config snapshot";
 pub(crate) const LAST_EXPORT_RECORD: &str = "ssix-sync-last-export";
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(test, derive(TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
 pub struct GitSyncStatus {
     pub configured: bool,
+    #[cfg_attr(test, ts(optional = nullable))]
     pub repo_path: Option<String>,
+    #[cfg_attr(test, ts(optional = nullable))]
     pub branch: Option<String>,
+    #[cfg_attr(test, ts(optional = nullable))]
     pub remote: Option<String>,
     pub has_local_changes: bool,
     pub has_remote_changes: bool,
@@ -98,18 +103,24 @@ pub struct GitSyncCommitInput {
 /// The repository, remote and branch typed in Settings, checked before they are
 /// used: what is missing, so the panel can offer to create it.
 #[derive(Debug, Deserialize)]
+#[cfg_attr(test, derive(TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
 pub struct GitSyncRepoInput {
     pub repo_path: String,
     pub remote: String,
     /// Empty for the current branch.
+    #[cfg_attr(test, ts(optional))]
     pub branch: Option<String>,
     /// Ask the remote whether it has the branch (`ls-remote`). Not on every
     /// opening of Settings: an SSH remote may want a key touched or approved.
+    #[cfg_attr(test, ts(as = "Option<bool>", optional))]
     #[serde(default)]
     pub ask_remote: bool,
 }
 
 #[derive(Debug, Default, PartialEq, Serialize)]
+#[cfg_attr(test, derive(TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
 pub struct GitSyncRepoCheck {
     /// The folder exists.
     pub path_exists: bool,
@@ -120,12 +131,15 @@ pub struct GitSyncRepoCheck {
     pub remote_unknown: bool,
     /// The branch Sync uses: the override, else the current one (none on a
     /// detached HEAD or before the repository is created).
+    #[cfg_attr(test, ts(optional = nullable))]
     pub branch: Option<String>,
     /// Whether the remote has that branch; `None` when it was not asked (no
     /// branch, unknown remote) or did not answer.
+    #[cfg_attr(test, ts(optional = nullable))]
     pub branch_on_remote: Option<bool>,
     /// Why the remote did not answer: git's message, the command in it without
     /// a URL's credentials.
+    #[cfg_attr(test, ts(optional = nullable))]
     pub remote_error: Option<String>,
     /// HEAD has a commit, so the branch can be created on the remote now.
     /// Before the first commit the first Sync creates it.
@@ -378,6 +392,8 @@ pub(crate) fn create_branch(path: &Path, remote: &str, branch: &str) -> Result<(
 
 /// One commit of the sync repository that touched the snapshot.
 #[derive(Debug, PartialEq, Serialize)]
+#[cfg_attr(test, derive(TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
 pub struct GitSyncCommit {
     pub hash: String,
     pub subject: String,

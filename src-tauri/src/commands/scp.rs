@@ -39,6 +39,8 @@ use std::io::{Read, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock};
+#[cfg(test)]
+use ts_rs::TS;
 
 #[cfg(all(test, unix))]
 mod live_tests;
@@ -64,13 +66,18 @@ pub struct ScpDownloadInput {
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(test, derive(TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
 pub struct ScpResult {
     pub local_path: String,
     pub remote_path: String,
+    #[cfg_attr(test, ts(type = "number"))]
     pub bytes: u64,
+    #[cfg_attr(test, ts(as = "Option<u32>", optional = nullable))]
     pub entries: Option<u64>,
     /// Set when a stop ended the copy: what to tell the user. `bytes` and
     /// `entries` then say how far it got.
+    #[cfg_attr(test, ts(optional = nullable))]
     pub stopped: Option<String>,
 }
 

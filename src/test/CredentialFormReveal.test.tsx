@@ -3,8 +3,8 @@ import { render, screen, fireEvent, act } from "@testing-library/react";
 import { CredentialForm } from "@/components/credentials/CredentialForm";
 import type { Credential } from "@/types";
 
-const a = { id: "a", name: "cred-a", username: "alice", type: "password" } as Credential;
-const b = { id: "b", name: "cred-b", username: "bob", type: "password" } as Credential;
+const a = { id: "a", name: "cred-a", username: "alice", type: "password", password: "" } as Credential;
+const b = { id: "b", name: "cred-b", username: "bob", type: "password", password: "" } as Credential;
 
 describe("the reveal toggle of the credential form", () => {
   it("does not show the next credential's saved password after a reveal on the last one", async () => {

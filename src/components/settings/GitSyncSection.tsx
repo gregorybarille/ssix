@@ -143,7 +143,7 @@ export function GitSyncSection({
   // Checked as saved: a value refused under its field is not what Sync would use.
   const input: GitSyncRepoInput | null =
     repoPath && !errors.git_sync_remote && !errors.git_sync_branch
-      ? { repo_path: repoPath, remote: form.git_sync_remote, branch: form.git_sync_branch }
+      ? { repo_path: repoPath, remote: form.git_sync_remote, branch: form.git_sync_branch ?? undefined }
       : null;
   return (
     <div

@@ -56,7 +56,7 @@ describe("ConnectionForm proxy command", () => {
     render(
       <ConnectionForm
         {...defaultProps}
-        credentials={[{ id: "c1", name: "default", username: "u", type: "password" }]}
+        credentials={[{ id: "c1", name: "default", username: "u", type: "password", password: "" }]}
         onSubmit={onSubmit}
       />,
     );

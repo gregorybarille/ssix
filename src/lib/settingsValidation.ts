@@ -68,7 +68,7 @@ export function settingErrors(
     if (error) errors.git_sync_remote = error;
   }
   if ("git_sync_branch" in partial) {
-    const error = branchError(partial.git_sync_branch);
+    const error = branchError(partial.git_sync_branch ?? undefined);
     if (error) errors.git_sync_branch = error;
   }
   if ("session_log_dir" in partial) {

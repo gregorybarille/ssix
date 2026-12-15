@@ -20,8 +20,8 @@ beforeEach(() => {
   useConnectionsStore.setState({ connections: conns, error: null, isLoading: false });
   useCredentialsStore.setState({
     credentials: [
-      { id: "c1", name: "one", username: "root", type: "password" },
-      { id: "c2", name: "two", username: "deploy", type: "password" },
+      { id: "c1", name: "one", username: "root", type: "password", password: "" },
+      { id: "c2", name: "two", username: "deploy", type: "password", password: "" },
     ] as never,
   });
 });

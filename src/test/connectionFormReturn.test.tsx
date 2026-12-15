@@ -27,7 +27,7 @@ function renderView() {
   renderInPanel(
     <ConnectionsView
       connections={[tunnel]}
-      credentials={[{ id: "cred", name: "cred", username: "u", type: "password" } as never]}
+      credentials={[{ id: "cred", name: "cred", username: "u", type: "password", password: "" } as never]}
       settings={{ connection_layout: "list" } as AppSettings}
       onLayoutChange={vi.fn()}
       onSubmit={onSubmit}

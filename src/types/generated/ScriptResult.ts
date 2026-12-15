@@ -9,11 +9,11 @@ export type ScriptResult = { stdout: string, stderr: string,
  * signal, cancelled or stopped at the time limit, or the server sent
  * none.
  */
-exit_code: number | null, 
+exit_code?: number | null, 
 /**
  * The signal that ended the script, without the `SIG` prefix.
  */
-exit_signal: string | null, duration_ms: number, 
+exit_signal?: string | null, duration_ms: number, 
 /**
  * Either stream went past `OUTPUT_CAP` and was cut there.
  */

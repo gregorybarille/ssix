@@ -8,4 +8,4 @@ export type HighlightRule = { word: string,
 /**
  * One of `HIGHLIGHT_COLORS`: the terminal theme's colour of that name.
  */
-color: string, };
+color: "red" | "yellow" | "green" | "blue" | "magenta" | "cyan", };

@@ -9,33 +9,46 @@ use crate::error::CommandError;
 use crate::models::{AppData, Connection, ConnectionKind};
 use crate::storage::with_data_mut;
 use serde::Deserialize;
+#[cfg(test)]
+use ts_rs::TS;
 
 /// What changes; a field left out (`None`) stays as each connection has it.
 #[derive(Debug, Default, Deserialize)]
+#[cfg_attr(test, derive(TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
 pub struct ConnectionsPatch {
     /// The credential a direct connection signs in with, and a jump host's target.
+    #[cfg_attr(test, ts(optional))]
     #[serde(default)]
     pub credential_id: Option<String>,
     /// The port of a direct connection; the other kinds keep theirs.
+    #[cfg_attr(test, ts(optional))]
     #[serde(default)]
     pub port: Option<u16>,
+    #[cfg_attr(test, ts(as = "Option<Vec<String>>", optional))]
     #[serde(default)]
     pub add_tags: Vec<String>,
     /// Compared ignoring case, as tags are.
+    #[cfg_attr(test, ts(as = "Option<Vec<String>>", optional))]
     #[serde(default)]
     pub remove_tags: Vec<String>,
     /// `Some("")`: out of any folder.
+    #[cfg_attr(test, ts(optional))]
     #[serde(default)]
     pub folder: Option<String>,
     /// `Some("")`: no colour of its own.
+    #[cfg_attr(test, ts(optional))]
     #[serde(default)]
     pub color: Option<String>,
+    #[cfg_attr(test, ts(optional))]
     #[serde(default)]
     pub verbosity: Option<u8>,
     /// `Some("")`: none.
+    #[cfg_attr(test, ts(optional))]
     #[serde(default)]
     pub login_command: Option<String>,
     /// `Some("")`: none.
+    #[cfg_attr(test, ts(optional))]
     #[serde(default)]
     pub remote_path: Option<String>,
 }

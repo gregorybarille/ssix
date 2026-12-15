@@ -90,11 +90,11 @@ describe("rows pasted or typed", () => {
   });
 });
 
-const credentials: Credential[] = [{ id: "c1", name: "deploy", username: "root", type: "password" }];
+const credentials: Credential[] = [{ id: "c1", name: "deploy", username: "root", type: "password", password: "" }];
 
 function renderForm(connection?: Connection) {
   const onSubmit = vi.fn().mockResolvedValue(undefined);
-  const onCreateCredential = vi.fn(async (data: Omit<Credential, "id">) => ({ ...data, id: "new-cred" }));
+  const onCreateCredential = vi.fn(async (data: Omit<Credential, "id">) => ({ ...data, id: "new-cred" }) as Credential);
   const onDiscardCredential = vi.fn().mockResolvedValue(undefined);
   render(
     <ConnectionForm

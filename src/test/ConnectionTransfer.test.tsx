@@ -20,7 +20,7 @@ beforeEach(() => {
   invokeMock.mockReset();
   useConnectionsStore.setState({ connections: [conn("a", "web"), conn("b", "db")], error: null, isLoading: false });
   useCredentialsStore.setState({
-    credentials: [{ id: "c1", name: "deploy", username: "root", type: "password" }] as never,
+    credentials: [{ id: "c1", name: "deploy", username: "root", type: "password", password: "" }] as never,
     error: null,
     isLoading: false,
   });

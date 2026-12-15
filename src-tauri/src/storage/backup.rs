@@ -85,9 +85,11 @@ pub struct BackupInfo {
     pub created_at: u64,
     #[cfg_attr(test, ts(type = "number"))]
     pub size: u64,
+    #[cfg_attr(test, ts(optional = nullable))]
     pub reason: Option<BackupReason>,
     pub files: Vec<String>,
     /// Why the archive cannot be restored, when it cannot.
+    #[cfg_attr(test, ts(optional = nullable))]
     pub error: Option<String>,
 }
 

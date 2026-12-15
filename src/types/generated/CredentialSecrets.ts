@@ -8,4 +8,4 @@
  * when it opens; `get_credentials`, `add_credential` and
  * `update_credential` all return redacted credentials.
  */
-export type CredentialSecrets = { password?: string | null, passphrase?: string | null, private_key?: string | null, };
+export type CredentialSecrets = { password?: string, passphrase?: string, private_key?: string, };
