@@ -25,8 +25,8 @@ import {
   DialogHeader,
   DialogTitle,
   DialogDescription,
-  DialogFooter,
-} from "./ui/dialog";
+  } from "./ui/dialog";
+import { FormFooter } from "./ui/form-footer";
 import {
   Select,
   SelectContent,
@@ -1848,16 +1848,23 @@ export function ConnectionForm({
           </div>
         </div>
       )}
-      <DialogFooter className="px-6 py-3 border-t bg-background shrink-0">
-        <Button
-          type="button"
-          variant="outline"
-          onClick={requestCloseDialog}
-          disabled={isSubmitting}
-          data-testid="connection-form-cancel"
-        >
-          Cancel
-        </Button>
+      <FormFooter
+        testIdPrefix="connection-form"
+        onCancel={requestCloseDialog}
+        busy={isSubmitting}
+        submitLabel={
+          isClone
+            ? "Clone"
+            : connection
+            ? "Save"
+            : isSeveral
+            ? filledRows.length === 0
+              ? "Create connections"
+              : `Create ${filledRows.length} connection${filledRows.length === 1 ? "" : "s"}`
+            : "Create"
+        }
+        describedBy={visibleError ? "connection-form-error" : undefined}
+      >
         {/* A test signs in to one host: open one of the connections to try it. */}
         {!isSeveral && (
         <Button
@@ -1873,26 +1880,7 @@ export function ConnectionForm({
           {isTesting ? "Testing…" : "Test"}
         </Button>
         )}
-        <Button
-          type="submit"
-          disabled={isSubmitting}
-          aria-busy={isSubmitting}
-          data-testid="connection-form-submit"
-          aria-describedby={visibleError ? "connection-form-error" : undefined}
-        >
-          {isSubmitting
-            ? "Saving…"
-            : isClone
-            ? "Clone"
-            : connection
-            ? "Save"
-            : isSeveral
-            ? filledRows.length === 0
-              ? "Create connections"
-              : `Create ${filledRows.length} connection${filledRows.length === 1 ? "" : "s"}`
-            : "Create"}
-        </Button>
-      </DialogFooter>
+      </FormFooter>
     </>
   );
 

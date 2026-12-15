@@ -14,8 +14,8 @@ import {
   DialogHeader,
   DialogTitle,
   DialogDescription,
-  DialogFooter,
-} from "./ui/dialog";
+  } from "./ui/dialog";
+import { FormFooter } from "./ui/form-footer";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs";
 import { GenerateKeyDialog, GeneratedKey, KeyStorageMode } from "./GenerateKeyDialog";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -646,26 +646,14 @@ export function CredentialForm({
           </p>
         )}
 
-        <DialogFooter className="px-6 py-3 border-t bg-background shrink-0">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={requestCloseDialog}
-            disabled={isSubmitting}
-            data-testid="credential-form-cancel"
-          >
-            Cancel
-          </Button>
-          <Button
-            type="submit"
-            disabled={isSubmitting || secretsLoading}
-            aria-busy={isSubmitting || secretsLoading}
-            data-testid="credential-form-submit"
-            aria-describedby={visibleError ? "credential-form-error" : undefined}
-          >
-            {isSubmitting ? "Saving…" : credential ? "Save" : "Create"}
-          </Button>
-        </DialogFooter>
+        <FormFooter
+          testIdPrefix="credential-form"
+          onCancel={requestCloseDialog}
+          busy={isSubmitting}
+          waiting={secretsLoading}
+          submitLabel={credential ? "Save" : "Create"}
+          describedBy={visibleError ? "credential-form-error" : undefined}
+        />
       </form>
       {/* Mounted while open only, so a failed attempt's error does not come back. */}
       {generateOpen && (

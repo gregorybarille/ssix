@@ -2,15 +2,14 @@ import type { ReactNode, RefObject } from "react";
 import type { EditorFormGuard } from "@/hooks/useEditorPanel";
 import { submitWithoutReset } from "@/lib/formSubmit";
 import { ConfirmDialog } from "./ConfirmDialog";
-import { Button } from "./ui/button";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "./ui/dialog";
+import { FormFooter } from "./ui/form-footer";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 
@@ -90,26 +89,13 @@ export function EditorPanel({
                 </p>
               )}
             </div>
-            <DialogFooter className="px-6 py-3 border-t bg-background shrink-0">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={guard.closeForm}
-                disabled={isSubmitting}
-                data-testid={`${testIdPrefix}-form-cancel`}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                disabled={isSubmitting}
-                aria-busy={isSubmitting}
-                data-testid={`${testIdPrefix}-form-submit`}
-                aria-describedby={error ? errorId : undefined}
-              >
-                {isSubmitting ? "Saving…" : submitLabel}
-              </Button>
-            </DialogFooter>
+            <FormFooter
+              testIdPrefix={`${testIdPrefix}-form`}
+              onCancel={guard.closeForm}
+              busy={isSubmitting}
+              submitLabel={submitLabel}
+              describedBy={error ? errorId : undefined}
+            />
           </form>
         </DialogContent>
       </Dialog>
