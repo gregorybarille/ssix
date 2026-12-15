@@ -3,12 +3,12 @@ import { Connection, Credential, LayoutMode } from "@/types";
 import { Server } from "lucide-react";
 import { useLatestCallback } from "@/hooks/useLatestCallback";
 import { useRovingFocus } from "@/hooks/useRovingFocus";
+import { ConnectionRow } from "./ConnectionRow";
 import {
-  ConnectionRow,
   useConnectionRowMenu,
   useStableRowActions,
   type ConnectionRowActions,
-} from "./ConnectionRow";
+} from "@/hooks/useConnectionRowMenu";
 import { NoConnectionsYet } from "./NoConnectionsYet";
 import { escapeSelection, selectionClick, useConnectionSelectionStore } from "@/store/useConnectionSelectionStore";
 
@@ -22,16 +22,8 @@ interface ConnectionListProps extends ConnectionRowActions {
 export const ConnectionList = memo(function ConnectionList({
   connections,
   credentials,
-  onEdit,
-  onDelete,
-  onClone,
-  onConnect,
-  onScp,
-  onBrowse,
-  onRunCommand,
-  onRunScript,
-  onPasteSnippet,
   layout = "list",
+  ...rowActions
 }: ConnectionListProps) {
   const isTile = layout === "tile";
 
@@ -41,7 +33,7 @@ export const ConnectionList = memo(function ConnectionList({
   // Enter or Space: connects, or in Select mode picks, as a click does.
   const activateRow = useLatestCallback((conn: Connection) => {
     if (useConnectionSelectionStore.getState().selecting) useConnectionSelectionStore.getState().toggle(conn.id);
-    else onConnect?.(conn);
+    else rowActions.onConnect?.(conn);
   });
   const roving = useRovingFocus({
     itemCount: connections.length,
@@ -51,17 +43,7 @@ export const ConnectionList = memo(function ConnectionList({
     orientation: isTile ? "grid" : "vertical",
   });
 
-  const actions = useStableRowActions({
-    onEdit,
-    onDelete,
-    onClone,
-    onConnect,
-    onScp,
-    onBrowse,
-    onRunCommand,
-    onRunScript,
-    onPasteSnippet,
-  });
+  const actions = useStableRowActions(rowActions);
   const { onRowContextMenu, onRowKeyDown, onRowMenuButton, menuButtonOpenFor, menu } = useConnectionRowMenu(credentials, actions);
   const selected = useConnectionSelectionStore((s) => s.selected);
   // In the order shown, for a Shift-click range.

@@ -35,12 +35,12 @@ import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { escapeSelection, selectionClick, useConnectionSelectionStore } from "@/store/useConnectionSelectionStore";
 import type { Connection, Credential } from "@/types";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { ConnectionRow } from "./ConnectionRow";
 import {
-  ConnectionRow,
   useConnectionRowMenu,
   useStableRowActions,
   type ConnectionRowActions,
-} from "./ConnectionRow";
+} from "@/hooks/useConnectionRowMenu";
 import { ContextMenu, isContextMenuKey, useContextMenu, type ContextMenuItem } from "./ContextMenu";
 import { FolderPicker } from "./FolderPicker";
 import { Button } from "./ui/button";
@@ -195,15 +195,7 @@ export const FolderTree = React.memo(function FolderTree({
   connections,
   credentials,
   query,
-  onEdit,
-  onDelete,
-  onClone,
-  onConnect,
-  onScp,
-  onBrowse,
-  onRunCommand,
-  onRunScript,
-  onPasteSnippet,
+  ...rowActions
 }: FolderTreeProps) {
   const moveConnectionToFolder = useConnectionsStore((s) => s.moveConnectionToFolder);
   const renameFolder = useConnectionsStore((s) => s.renameFolder);
@@ -274,7 +266,7 @@ export const FolderTree = React.memo(function FolderTree({
     if (row.kind === "folder") {
       if (row.count > 0) toggleFolder(row.path);
     } else {
-      onConnect?.(row.connection);
+      rowActions.onConnect?.(row.connection);
     }
   };
   const roving = useRovingFocus({ itemCount: rows.length, onActivate: activateRow });
@@ -329,18 +321,7 @@ export const FolderTree = React.memo(function FolderTree({
     }
   };
 
-  const actions = useStableRowActions({
-    onEdit,
-    onDelete,
-    onClone,
-    onConnect,
-    onScp,
-    onBrowse,
-    onRunCommand,
-    onRunScript,
-    onPasteSnippet,
-    onMove: (connection) => setMoving(connection),
-  });
+  const actions = useStableRowActions({ ...rowActions, onMove: (connection) => setMoving(connection) });
   const { onRowContextMenu, onRowKeyDown, onRowMenuButton, menuButtonOpenFor, menu: rowMenu } = useConnectionRowMenu(
     credentials,
     actions,
@@ -348,7 +329,7 @@ export const FolderTree = React.memo(function FolderTree({
   // Enter or Space: connects, or in Select mode picks, as a click does.
   const connectRow = useLatestCallback((connection: Connection) => {
     if (useConnectionSelectionStore.getState().selecting) useConnectionSelectionStore.getState().toggle(connection.id);
-    else onConnect?.(connection);
+    else rowActions.onConnect?.(connection);
   });
   // Rows picked for an action on several, as in the list: Ctrl/Cmd-click, Shift-click
   // over the rows in the order shown, or a plain click in Select mode.
