@@ -566,7 +566,10 @@ pub const OPEN_COLORS: [&str; 12] = [
 pub struct HighlightRule {
     pub word: String,
     /// One of `HIGHLIGHT_COLORS`: the terminal theme's colour of that name.
-    #[cfg_attr(test, ts(type = "\"red\" | \"yellow\" | \"green\" | \"blue\" | \"magenta\" | \"cyan\""))]
+    #[cfg_attr(
+        test,
+        ts(type = "\"red\" | \"yellow\" | \"green\" | \"blue\" | \"magenta\" | \"cyan\"")
+    )]
     pub color: String,
 }
 
