@@ -569,9 +569,18 @@ fn collect_entries(
 ) -> Result<Vec<(PathBuf, FileStat)>, ssh2::Error> {
     let mut entries = Vec::new();
     let mut maybe_end = false;
+    // The first name read, and whether an end was seen since: a server that
+    // starts the folder over after its end sends that name again, and would
+    // otherwise be listed forever. A folder holds no name twice.
+    let mut first: Option<PathBuf> = None;
+    let mut past_an_end = false;
     loop {
         match next() {
             Ok((name, stat)) => {
+                if past_an_end && first.as_ref() == Some(&name) {
+                    return Ok(entries);
+                }
+                first.get_or_insert_with(|| name.clone());
                 maybe_end = false;
                 if name != Path::new(".") && name != Path::new("..") {
                     entries.push((name, stat));
@@ -582,6 +591,7 @@ fn collect_entries(
                     return Ok(entries);
                 }
                 maybe_end = true;
+                past_an_end = true;
             }
             // Refusing to be asked past the end is an end too; a lost link is not.
             Err(e) if maybe_end && !super::transport_failed(&e) => return Ok(entries),
@@ -1197,6 +1207,17 @@ mod tests {
             .collect();
         assert_eq!(names, [PathBuf::from("a"), PathBuf::from("b")]);
         assert!(replies.next().is_none(), "the end is asked twice");
+
+        // A server that starts the folder over after its end is listed once.
+        let mut replies = vec![entry("."), entry("a"), entry("b"), Err(end())]
+            .into_iter()
+            .cycle();
+        let names: Vec<_> = collect_entries(|| replies.next().unwrap())
+            .unwrap()
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect();
+        assert_eq!(names, [PathBuf::from("a"), PathBuf::from("b")]);
 
         // A server that refuses to be asked past its end still lists.
         let refused = || ssh2::Error::new(ErrorCode::SFTP(4), "failure");
