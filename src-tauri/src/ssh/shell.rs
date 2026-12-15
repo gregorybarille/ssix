@@ -9,7 +9,7 @@ pub struct OpenShell {
     pub(super) keepalive_interval: u16,
 }
 
-impl crate::reconnect::Discard for OpenShell {
+impl crate::ssh::reconnect::Discard for OpenShell {
     /// On its non-blocking session, the channel's free would stop at EAGAIN
     /// waiting for the server and keep the whole session. With the socket shut
     /// it gives up and frees, as for a shell the watchdog drops.
@@ -59,7 +59,7 @@ pub(super) fn start_shell(
         .request_pty("xterm-256color", None, Some((80, 24, 0, 0)))
         .map_err(|e| format!("PTY request failed: {}", e))?;
     if opts.agent_forwarding {
-        crate::agent::request_forwarding(&session, &mut channel, &debug);
+        crate::ssh::agent::request_forwarding(&session, &mut channel, &debug);
     }
     debug.at(1, || "Requesting a shell.".to_string());
     channel
@@ -131,7 +131,7 @@ pub fn start_shell_session(
     ctx: SessionContext,
     resilience: ShellResilience,
 ) -> Result<SessionHandle, String> {
-    let _prompts = crate::auth_prompt::PromptScope::enter(&ctx.output, None);
+    let _prompts = crate::ssh::auth_prompt::PromptScope::enter(&ctx.output, None);
     let shell = match &gateway {
         Some(gateway) => open_jump_shell(gateway, &target, &opts)?,
         None => open_shell(&target, &opts)?,
@@ -142,7 +142,7 @@ pub fn start_shell_session(
     let (handle, control) = match registered {
         Ok(pair) => pair,
         Err(e) => {
-            crate::reconnect::Discard::discard(shell);
+            crate::ssh::reconnect::Discard::discard(shell);
             return Err(e);
         }
     };
@@ -584,7 +584,7 @@ pub(super) fn run_io_loop<O: ShellOutput>(shell: OpenShell, io: &mut ShellIo<O>)
         keepalive_interval,
     } = shell;
     // Serves a forwarded agent for as long as this shell's connection lives.
-    let agent_pump = crate::agent::ForwardPump::start(&session);
+    let agent_pump = crate::ssh::agent::ForwardPump::start(&session);
     let mut buf = vec![0u8; 32 * 1024];
     let mut pending: Vec<u8> = Vec::with_capacity(OUTPUT_COALESCE_MAX);
     let fds = [wake::fd_of(&session), io.control.wake.fd()];
@@ -614,7 +614,7 @@ pub(super) fn run_io_loop<O: ShellOutput>(shell: OpenShell, io: &mut ShellIo<O>)
         // so that what it says is never old news.
         let pump_heard = agent_pump
             .as_ref()
-            .is_some_and(crate::agent::ForwardPump::take_heard);
+            .is_some_and(crate::ssh::agent::ForwardPump::take_heard);
         if watchdog.enabled() && (pump_heard || wake::is_readable(fds[0])) {
             watchdog.heard(Instant::now());
         }
@@ -736,7 +736,7 @@ pub(super) fn run_io_loop<O: ShellOutput>(shell: OpenShell, io: &mut ShellIo<O>)
             }
             let serving = agent_pump
                 .as_ref()
-                .is_some_and(crate::agent::ForwardPump::serving);
+                .is_some_and(crate::ssh::agent::ForwardPump::serving);
             let readers = 1 + usize::from(serving || pump_was_serving);
             pump_was_serving = serving;
             // A shut window has to wait for the server: the socket is writable

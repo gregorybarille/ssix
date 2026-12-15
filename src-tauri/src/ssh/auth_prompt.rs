@@ -14,11 +14,11 @@
 //! A reconnect attempt can be abandoned while a prompt waits: closing the pane
 //! or cancelling the reconnect sets its flag, which ends the wait as Cancel
 //! does. Every way out of a prompt fails the login with a message that says
-//! "auth" and is not retryable (`crate::reconnect`), so nobody is asked again
+//! "auth" and is not retryable (`crate::ssh::reconnect`), so nobody is asked again
 //! and again by a connection they walked away from.
 //!
 //! The server going silent is different: nobody walked away, the network did.
-//! The exchange runs through `crate::login_wait`, so that silence is told apart
+//! The exchange runs through `crate::ssh::login_wait`, so that silence is told apart
 //! from someone typing and ends the attempt as a connection failure.
 //!
 //! Answers are passed along and dropped. Nothing here logs, stores or formats
@@ -37,9 +37,9 @@ use tauri::ipc::InvokeResponseBody;
 
 use crate::ssh::SessionOutput;
 
-use crate::login_wait::{LoginWait, REPLY_STALL, REQUEST_STALL};
+use crate::ssh::debug::SshDebug;
+use crate::ssh::login_wait::{LoginWait, REPLY_STALL, REQUEST_STALL};
 use crate::ssh::{is_eagain, wake, Endpoint};
-use crate::ssh_debug::SshDebug;
 
 /// How long a pane may wait for an answer. A server usually gives up first
 /// (OpenSSH's `LoginGraceTime` is two minutes).
@@ -194,7 +194,7 @@ pub(crate) enum PromptFailure {
     /// it) has only refused the credential.
     NothingAsked,
     /// Something on our side ended it: one of [`CANCELLED`], [`TIMED_OUT`] or
-    /// `crate::login_wait::STALLED`.
+    /// `crate::ssh::login_wait::STALLED`.
     GaveUp(&'static str),
     /// The connection failed before any question, so nobody has answered anything.
     ConnectionLost,
@@ -216,7 +216,7 @@ fn exchange_outcome(
     }
     match result {
         Ok(()) => Ok(()),
-        Err(e) if !asked && crate::login_wait::connection_failed(&e) => {
+        Err(e) if !asked && crate::ssh::login_wait::connection_failed(&e) => {
             Err(PromptFailure::ConnectionLost)
         }
         Err(_) if !asked => Err(PromptFailure::NothingAsked),
@@ -703,7 +703,7 @@ mod tests {
     fn giving_up_is_an_auth_failure_that_is_not_retried() {
         for reason in [CANCELLED, TIMED_OUT] {
             assert!(reason.to_lowercase().contains("auth"), "{reason}");
-            assert!(!crate::reconnect::is_retryable_connect_error(reason));
+            assert!(!crate::ssh::reconnect::is_retryable_connect_error(reason));
         }
     }
 
@@ -863,8 +863,8 @@ mod tests {
 #[cfg(test)]
 mod live {
     use super::*;
-    use crate::login_wait::test_support::FreezingProxy;
-    use crate::login_wait::STALLED;
+    use crate::ssh::login_wait::test_support::FreezingProxy;
+    use crate::ssh::login_wait::STALLED;
     use crate::ssh::{connect_endpoint, open_authenticated_session_over_stream, AuthMethod};
     use crate::storage::test_support::with_isolated_data_dir;
     use std::sync::Mutex;
@@ -980,7 +980,7 @@ mod live {
             error.contains("Keyboard-interactive auth failed"),
             "{error}"
         );
-        assert!(!crate::reconnect::is_retryable_connect_error(&error));
+        assert!(!crate::ssh::reconnect::is_retryable_connect_error(&error));
     }
 
     #[test]
@@ -1082,7 +1082,7 @@ mod live {
         let error = session.err().expect("cancelled");
         assert!(error.contains("Key auth failed"), "{error}");
         assert!(error.contains(CANCELLED), "{error}");
-        assert!(!crate::reconnect::is_retryable_connect_error(&error));
+        assert!(!crate::ssh::reconnect::is_retryable_connect_error(&error));
         assert_eq!(events[0]["refused"], "The server refused the stored key.");
     }
 
@@ -1193,7 +1193,7 @@ mod live {
     /// exchange: the method list.
     fn session_up_to_login(proxy: &FreezingProxy, target: &Target) -> Session {
         let session = proxy.session();
-        let _ = crate::libssh2_ext::userauth_list(&session, &target.username);
+        let _ = crate::ssh::libssh2_ext::userauth_list(&session, &target.username);
         session
     }
 
@@ -1240,7 +1240,7 @@ mod live {
 
     fn assert_stalled(given_up: Option<&'static str>, took: Duration) {
         assert_eq!(given_up, Some(STALLED));
-        assert!(crate::reconnect::is_retryable_connect_error(STALLED));
+        assert!(crate::ssh::reconnect::is_retryable_connect_error(STALLED));
         assert!(took < Duration::from_secs(10), "took {took:?}");
     }
 

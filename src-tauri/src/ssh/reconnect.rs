@@ -42,8 +42,8 @@ const RETRYABLE_ERRORS: [&str; 13] = [
     "Failed to connect inner SSH session",
     "via jump host timed out",
     "forwarder exited",
-    crate::login_wait::STALLED,
-    crate::login_wait::LOST,
+    crate::ssh::login_wait::STALLED,
+    crate::ssh::login_wait::LOST,
 ];
 
 pub(crate) fn is_retryable_connect_error(message: &str) -> bool {
@@ -428,8 +428,8 @@ mod tests {
             "Target connect via jump host timed out after 25s",
             "Target connect via jump host failed: forwarder exited",
             "Failed to connect inner SSH session: refused",
-            crate::login_wait::STALLED,
-            crate::login_wait::LOST,
+            crate::ssh::login_wait::STALLED,
+            crate::ssh::login_wait::LOST,
             "Jump host j:22: The connection was lost during login",
         ] {
             assert!(is_retryable_connect_error(retryable), "{retryable}");
@@ -448,8 +448,8 @@ mod tests {
             "Key auth failed: [Session(-19)] Waiting for publickey USERAUTH response",
             "Key auth failed: x. The server then stopped answering",
             "Key auth failed: x. The connection then closed",
-            crate::auth_prompt::CANCELLED,
-            crate::auth_prompt::TIMED_OUT,
+            crate::ssh::auth_prompt::CANCELLED,
+            crate::ssh::auth_prompt::TIMED_OUT,
             "Agent auth failed: Could not reach an SSH agent: refused",
             "Agent auth failed: The SSH agent holds no keys. Add one with ssh-add",
             "Agent auth failed: the server accepted none of the 1 key(s) in the SSH agent (x)",
@@ -482,8 +482,8 @@ mod tests {
     #[test]
     fn a_login_that_needed_an_answer_or_an_agent_is_never_retried() {
         for failure in [
-            crate::auth_prompt::CANCELLED,
-            crate::auth_prompt::TIMED_OUT,
+            crate::ssh::auth_prompt::CANCELLED,
+            crate::ssh::auth_prompt::TIMED_OUT,
             "Keyboard-interactive auth failed: [Session(-18)] Authentication failed",
             "Agent auth failed: The SSH agent holds no keys. Add one with ssh-add",
         ] {

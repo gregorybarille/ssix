@@ -13,7 +13,7 @@
  * server is asked for the recorded types first. server-a holds RSA, ECDSA P-256
  * and Ed25519 keys (`ssh-keygen -A`), and libssh2 on its own picks ECDSA.
  *
- * Exercises `src-tauri/src/known_hosts.rs`, the `ssh_trust_host_key`
+ * Exercises `src-tauri/src/ssh/known_hosts.rs`, the `ssh_trust_host_key`
  * command, the FailedTerminal trust action and the same action in the SCP
  * dialog (shared with bulk SCP, script results and Install key).
  */

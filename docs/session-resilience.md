@@ -118,7 +118,7 @@ It never retries:
 
 - **a failed login or a changed host key.** Anything but a known network
   failure stops the retries at once (the allow-list is `RETRYABLE_ERRORS` in
-  `src-tauri/src/reconnect.rs`), so a server is never hammered with a bad
+  `src-tauri/src/ssh/reconnect.rs`), so a server is never hammered with a bad
   password, and a changed key is never quietly tried again;
 - **a session that was closed**: closing the pane or tab, or a shell that ended
   by itself, such as `exit`, or a program killed on the server;

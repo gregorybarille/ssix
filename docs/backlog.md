@@ -19,7 +19,7 @@ Small notes left by the fixes of 2026-12-02:
 - A session's log stops once it falls 8 MB behind its output (a slow but working network share under very fast output), where before the terminal slowed down instead.
 - On Linux, Edit's **Open in editor** tries `$VISUAL` then `$EDITOR` before the desktop's text editor. A terminal editor that, with no terminal, neither exits nor opens a window within 3 s counts as opened, so nothing shows; vim gives up after about 2 s (each try adds that wait). `sftp/edit.rs` `LAUNCH_WAIT`.
 - A folder listing reads on past the end until it sees two ends in a row; a server that rewinds a folder after its end would list forever. None known does. `sftp/browse.rs` `collect_entries`.
-- Listing the agent's keys gives up after 5 s, but an agent that never answers keeps that thread blocked until it does or the app quits (`agent.rs` `list_keys_within`).
+- Listing the agent's keys gives up after 5 s, but an agent that never answers keeps that thread blocked until it does or the app quits (`ssh/agent.rs` `list_keys_within`).
 
 Notes left by the review of 2026-12-02 (second round):
 
@@ -88,7 +88,7 @@ Notes left by the audit of 2026-12-07:
 
 Notes left by the review of 2026-12-13 (not reproduced):
 
-- A proxy command whose server stops reading (frozen, not closed) can outlive its session: the thread that ends it is blocked writing to the command's stdin, so it never sees the socket close. The command and its three threads stay until the command exits or the app quits (`stop_all`). Killing the command from the stdout thread, or from a watcher, when the session's side closes would end it; on Windows the blocked write has no portable way out. `proxy.rs` `pump`.
+- A proxy command whose server stops reading (frozen, not closed) can outlive its session: the thread that ends it is blocked writing to the command's stdin, so it never sees the socket close. The command and its three threads stay until the command exits or the app quits (`stop_all`). Killing the command from the stdout thread, or from a watcher, when the session's side closes would end it; on Windows the blocked write has no portable way out. `ssh/proxy.rs` `pump`.
 
 ## Storage, import, sync and backups
 

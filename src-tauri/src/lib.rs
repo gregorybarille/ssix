@@ -1,31 +1,13 @@
-mod agent;
-mod auth_prompt;
-mod backup;
-mod backup_diff;
 mod commands;
 mod folder_path;
 mod forwards;
 mod git_sync;
-mod keychain;
-mod known_hosts;
-mod libssh2_ext;
-#[cfg(target_os = "linux")]
-mod linux_webview;
-mod login_wait;
 mod logs;
 mod models;
-mod proxy;
-mod reconnect;
-mod remote_script;
-mod secret_store;
-mod session_log;
 mod ssh;
 mod ssh_config;
-mod ssh_debug;
 mod storage;
-mod window_close;
-mod window_drag;
-mod windows;
+mod window;
 
 use ssh::SshState;
 
@@ -64,7 +46,7 @@ pub fn run() {
     // Before anything else, while SSIX is one thread and WebKitGTK has not
     // read its environment.
     #[cfg(target_os = "linux")]
-    linux_webview::prepare();
+    window::linux_webview::prepare();
     let builder = tauri::Builder::default();
     #[cfg(target_os = "macos")]
     let builder = builder.menu(macos_menu).on_menu_event(|app, event| {
@@ -83,8 +65,8 @@ pub fn run() {
     });
     builder
         .on_window_event(|window, event| match event {
-            tauri::WindowEvent::CloseRequested { .. } => window_close::requested(window),
-            tauri::WindowEvent::Destroyed => windows::destroyed(window),
+            tauri::WindowEvent::CloseRequested { .. } => window::close::requested(window),
+            tauri::WindowEvent::Destroyed => window::detached::destroyed(window),
             _ => {}
         })
         .on_page_load(|webview, payload| {
@@ -110,17 +92,17 @@ pub fn run() {
         .setup(|app| {
             logs::init(app.handle().clone());
             #[cfg(target_os = "macos")]
-            window_drag::install();
+            window::drag::install();
             #[cfg(unix)]
             forwards::raise_open_file_limit();
-            backup::spawn_scheduler();
+            storage::backup::spawn_scheduler();
             tauri::async_runtime::spawn_blocking(commands::sftp::edit::purge_stale_copies);
             // Write any load-time repair once, off the UI thread.
             tauri::async_runtime::spawn_blocking(|| {
                 storage::restrict_data_dir();
                 // Seal an older version's plain secrets with the keychain, where
                 // that is the default; macOS asks for a master password instead.
-                if let Err(e) = keychain::ensure_protected() {
+                if let Err(e) = storage::keychain::ensure_protected() {
                     logs::log_local(
                         "warn",
                         "secrets",
@@ -138,8 +120,8 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            window_close::window_close_heard,
-            windows::open_detached_window,
+            window::close::window_close_heard,
+            window::detached::open_detached_window,
             commands::credentials::get_credentials,
             commands::credentials::get_credential_secrets,
             commands::credentials::list_agent_keys,
@@ -256,7 +238,7 @@ pub fn run() {
             if matches!(event, tauri::RunEvent::Exit) {
                 commands::sftp::edit::remove_open_copies();
                 commands::sftp::transfer::remove_staged_downloads();
-                proxy::stop_all();
+                ssh::proxy::stop_all();
             }
         });
 }

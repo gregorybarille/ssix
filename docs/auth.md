@@ -206,4 +206,4 @@ Windows.
   skip there and the spec above covers `server-e`, reconnects included.
 - The second-factor test needs a server that takes a password and then a prompt.
   See `live_keyboard_interactive_as_second_factor` in
-  `src-tauri/src/auth_prompt.rs` for the container to start.
+  `src-tauri/src/ssh/auth_prompt.rs` for the container to start.

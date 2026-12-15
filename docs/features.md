@@ -701,7 +701,7 @@ the sidebar, not here.
 
 - macOS uses the native traffic-light buttons and nothing is rendered on the
   right. The window is moved by the app itself while the empty
-  bar is held (`src-tauri/src/window_drag.rs`): recent macOS refuses the system
+  bar is held (`src-tauri/src/window/drag.rs`): recent macOS refuses the system
   move Tauri's drag region asks for. Double-click still zooms it.
 - Windows / Linux render Minimize, Maximize/Restore, and Close buttons.
   The Maximize button's icon and `aria-label` (`"Maximize window"` vs

@@ -25,8 +25,8 @@ use super::{
 use crate::commands::blocking;
 use crate::commands::scripts::connect_unless_cancelled;
 use crate::commands::ssh::{find_connection, ConnectedSession};
-use crate::login_wait::connection_failed;
 use crate::logs::log_local;
+use crate::ssh::login_wait::connection_failed;
 use dashmap::{DashMap, DashSet};
 use serde::{Deserialize, Serialize};
 use ssh2::{FileStat, OpenFlags, OpenType, Session, Sftp};

@@ -11,7 +11,7 @@
 //!   update of an ad-hoc signed app.
 //!
 //! A master password key, once typed, lives in memory until the app quits.
-//! Callers hold the secrets lock (`keychain.rs`) around every read and write.
+//! Callers hold the secrets lock (`storage/keychain.rs`) around every read and write.
 use aes_gcm::aead::{Aead, KeyInit};
 use aes_gcm::{Aes256Gcm, Nonce};
 use base64::engine::general_purpose::STANDARD;

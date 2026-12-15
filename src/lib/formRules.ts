@@ -64,7 +64,7 @@ export function proxyCommandError(command: string): string | undefined {
   return undefined;
 }
 
-/** `config_path` in `commands/import_config.rs`. Blank is `~/.ssh/config`. */
+/** `config_path` in `ssh_config/import.rs`. Blank is `~/.ssh/config`. */
 export function configPathError(path: string): string | undefined {
   const p = trimLikeRust(path);
   return p === "" || p.startsWith("~/") || (!p.startsWith("~") && absolute(p))

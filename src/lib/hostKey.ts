@@ -1,6 +1,6 @@
 /**
  * Host-key mismatch errors from the backend start with a machine-readable
- * line (see `src-tauri/src/known_hosts.rs`):
+ * line (see `src-tauri/src/ssh/known_hosts.rs`):
  *
  *   HOST_KEY_MISMATCH host=<host> port=<port> fingerprint=<fp>
  *   <human-readable explanation>

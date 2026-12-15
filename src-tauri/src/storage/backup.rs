@@ -155,7 +155,9 @@ fn check_name(name: &str) -> Result<(), String> {
 /// (data, secrets, known_hosts) matches the order other code nests them.
 fn with_files_locked<T>(f: impl FnOnce() -> T) -> T {
     crate::storage::with_data_file_locked(|| {
-        crate::keychain::with_secrets_file_locked(|| crate::known_hosts::with_known_hosts_locked(f))
+        crate::storage::keychain::with_secrets_file_locked(|| {
+            crate::ssh::known_hosts::with_known_hosts_locked(f)
+        })
     })
 }
 
@@ -349,7 +351,7 @@ fn read_verified(path: &Path) -> Result<Files, String> {
             "data.json" => serde_json::from_slice::<crate::models::AppData>(bytes)
                 .map(|_| ())
                 .map_err(|e| e.to_string()),
-            "secrets.json" => crate::secret_store::check_shape(bytes),
+            "secrets.json" => crate::storage::secret_store::check_shape(bytes),
             _ => std::str::from_utf8(bytes)
                 .map(|_| ())
                 .map_err(|e| e.to_string()),
@@ -430,7 +432,7 @@ pub fn create(reason: BackupReason) -> Result<BackupInfo, String> {
 /// What a restore would do with a backup's secrets.
 enum RestoredSecrets {
     /// Readable, with the seal the backup was made with (see `restore_seal`).
-    Map(HashMap<String, String>, crate::secret_store::Seal),
+    Map(HashMap<String, String>, crate::storage::secret_store::Seal),
     /// Left as they are now: the backup's cannot be read here.
     KeepLive { need_password: bool },
 }
@@ -439,17 +441,19 @@ fn restored_secrets(files: &Files, password: Option<&str>) -> Result<RestoredSec
     let Some((_, bytes)) = files.iter().find(|(name, _)| name == "secrets.json") else {
         return Ok(RestoredSecrets::Map(
             HashMap::new(),
-            crate::secret_store::Seal::Plain,
+            crate::storage::secret_store::Seal::Plain,
         ));
     };
-    match crate::secret_store::open_backup(bytes, password) {
-        Ok(crate::secret_store::BackupSecrets::Map(map, seal)) => {
+    match crate::storage::secret_store::open_backup(bytes, password) {
+        Ok(crate::storage::secret_store::BackupSecrets::Map(map, seal)) => {
             Ok(RestoredSecrets::Map(map, seal))
         }
-        Ok(crate::secret_store::BackupSecrets::Unreadable) => Ok(RestoredSecrets::KeepLive {
-            need_password: false,
-        }),
-        Err(e) if e.starts_with(crate::secret_store::BACKUP_LOCKED) => {
+        Ok(crate::storage::secret_store::BackupSecrets::Unreadable) => {
+            Ok(RestoredSecrets::KeepLive {
+                need_password: false,
+            })
+        }
+        Err(e) if e.starts_with(crate::storage::secret_store::BACKUP_LOCKED) => {
             Ok(RestoredSecrets::KeepLive {
                 need_password: true,
             })
@@ -464,21 +468,21 @@ fn restored_secrets(files: &Files, password: Option<&str>) -> Result<RestoredSec
 /// cannot be opened (its keychain key lost) is replaced: the safety backup
 /// keeps a copy. Locked stops the restore.
 fn restore_seal(
-    backup_seal: crate::secret_store::Seal,
-) -> Result<crate::secret_store::Seal, String> {
-    use crate::secret_store::Seal;
-    let live = match crate::keychain::live_seal() {
-        Err(e) if !e.starts_with(crate::secret_store::UNREADABLE) => return Err(e),
+    backup_seal: crate::storage::secret_store::Seal,
+) -> Result<crate::storage::secret_store::Seal, String> {
+    use crate::storage::secret_store::Seal;
+    let live = match crate::storage::keychain::live_seal() {
+        Err(e) if !e.starts_with(crate::storage::secret_store::UNREADABLE) => return Err(e),
         live => live,
     };
     Ok(match (live, backup_seal) {
         (Ok(Seal::Plain), Seal::Plain) => Seal::Plain,
         (Ok(Seal::Plain) | Err(_), sealed @ (Seal::Keychain(_) | Seal::Password { .. })) => {
-            crate::secret_store::adopt(&sealed);
+            crate::storage::secret_store::adopt(&sealed);
             sealed
         }
-        (Err(_), Seal::Plain) if crate::secret_store::keychain_available() => {
-            crate::secret_store::keychain_seal()?
+        (Err(_), Seal::Plain) if crate::storage::secret_store::keychain_available() => {
+            crate::storage::secret_store::keychain_seal()?
         }
         (Err(_), Seal::Plain) => Seal::Plain,
         (Ok(live), _) => live,
@@ -490,7 +494,7 @@ fn restore_seal(
 pub fn preview(
     name: &str,
     password: Option<&str>,
-) -> Result<crate::backup_diff::RestoreDiff, String> {
+) -> Result<crate::storage::backup_diff::RestoreDiff, String> {
     check_name(name)?;
     let restored = read_verified(&backups_dir().join(name))?;
     let live = with_files_locked(read_live_files)?;
@@ -500,9 +504,9 @@ pub fn preview(
             .find(|(n, _)| n == "secrets.json")
             .map(|(_, b)| b.as_slice());
         // Unreadable (a lost keychain key): what a restore replaces counts as empty.
-        match crate::secret_store::open(bytes) {
+        match crate::storage::secret_store::open(bytes) {
             Ok((map, _)) => Ok(map),
-            Err(e) if e.starts_with(crate::secret_store::UNREADABLE) => Ok(HashMap::new()),
+            Err(e) if e.starts_with(crate::storage::secret_store::UNREADABLE) => Ok(HashMap::new()),
             Err(e) => Err(e),
         }
     };
@@ -532,9 +536,9 @@ pub fn preview(
             return Ok((serde_json::Value::Null, secrets));
         };
         if data.schema_version <= crate::models::CURRENT_SCHEMA_VERSION {
-            crate::keychain::take_inline_secrets(&mut data.credentials, &mut secrets);
+            crate::storage::keychain::take_inline_secrets(&mut data.credentials, &mut secrets);
             data.migrate_to_current();
-            crate::keychain::retain_owned_secrets(&mut secrets, &data.credentials);
+            crate::storage::keychain::retain_owned_secrets(&mut secrets, &data.credentials);
         }
         let value = serde_json::to_value(&data).map_err(|e| e.to_string())?;
         Ok((value, secrets))
@@ -551,7 +555,7 @@ pub fn preview(
     let (now_data, now_secrets) = side(&live, now_secrets_raw)?;
     let (restored_data, restored_secrets) = side(&restored, restored_raw)?;
     let (now_hosts, restored_hosts) = (hosts(&live), hosts(&restored));
-    let mut diff = crate::backup_diff::diff(&crate::backup_diff::Sides {
+    let mut diff = crate::storage::backup_diff::diff(&crate::storage::backup_diff::Sides {
         data: (&now_data, &restored_data),
         secrets: (&now_secrets, &restored_secrets),
         known_hosts: (&now_hosts, &restored_hosts),
@@ -586,7 +590,7 @@ pub fn restore(
         } if !keep_secrets => {
             return Err(format!(
                 "{}: This backup's passwords were saved under another master password.",
-                crate::secret_store::BACKUP_LOCKED
+                crate::storage::secret_store::BACKUP_LOCKED
             ))
         }
         _ if keep_secrets => None,
@@ -618,7 +622,7 @@ pub fn restore(
             let path = data_dir.join(target);
             if target == "secrets.json" {
                 if let Some((map, seal)) = &secrets {
-                    crate::keychain::save_secrets(map, seal).map_err(keep_note)?;
+                    crate::storage::keychain::save_secrets(map, seal).map_err(keep_note)?;
                 }
                 continue;
             }
@@ -844,7 +848,7 @@ mod tests {
 
             assert!(!live("data.json").unwrap().contains("plain-password"));
             assert_eq!(
-                crate::keychain::snapshot_for_credential("old")
+                crate::storage::keychain::snapshot_for_credential("old")
                     .unwrap()
                     .password
                     .as_deref(),
@@ -859,7 +863,7 @@ mod tests {
         with_isolated_data_dir(|| {
             write_live("data.json", &data_json(15));
             let other =
-                crate::storage::lock_across_instances(&crate::known_hosts::known_hosts_path())
+                crate::storage::lock_across_instances(&crate::ssh::known_hosts::known_hosts_path())
                     .expect("a lock");
             let (done, finished) = std::sync::mpsc::channel();
             std::thread::spawn(move || {
@@ -1307,13 +1311,13 @@ mod tests {
     }
 
     fn live_secret(id: &str) -> Option<String> {
-        crate::keychain::snapshot_for_credential(id)
+        crate::storage::keychain::snapshot_for_credential(id)
             .unwrap()
             .password
     }
 
     fn set_live_secret(value: &str) {
-        crate::keychain::replace_for_credential(
+        crate::storage::keychain::replace_for_credential(
             "c1",
             &crate::models::CredentialSecrets {
                 password: Some(value.into()),
@@ -1326,14 +1330,16 @@ mod tests {
     #[test]
     fn a_backup_under_another_master_password_asks_for_it_or_keeps_the_live_secrets() {
         with_isolated_data_dir(|| {
-            use crate::secret_store::StoreKind;
+            use crate::storage::secret_store::StoreKind;
             write_live("data.json", &data_json(15));
             set_live_secret("old-secret");
-            crate::keychain::change_store(StoreKind::Password, Some("first password")).unwrap();
+            crate::storage::keychain::change_store(StoreKind::Password, Some("first password"))
+                .unwrap();
             let backup = create(BackupReason::Manual).unwrap();
             assert!(!live("secrets.json").unwrap().contains("old-secret"));
 
-            crate::keychain::change_store(StoreKind::Password, Some("second password")).unwrap();
+            crate::storage::keychain::change_store(StoreKind::Password, Some("second password"))
+                .unwrap();
             set_live_secret("new-secret");
 
             let diff = preview(&backup.name, None).unwrap();
@@ -1342,7 +1348,10 @@ mod tests {
                 "{diff:?}"
             );
             let err = restore(&backup.name, None, false).unwrap_err();
-            assert!(err.starts_with(crate::secret_store::BACKUP_LOCKED), "{err}");
+            assert!(
+                err.starts_with(crate::storage::secret_store::BACKUP_LOCKED),
+                "{err}"
+            );
             assert!(restore(&backup.name, Some("wrong password"), false).is_err());
             assert_eq!(live_secret("c1").as_deref(), Some("new-secret"));
 
@@ -1350,8 +1359,8 @@ mod tests {
             assert_eq!(diff.secrets_changed, ["c1"]);
             restore(&backup.name, Some("first password"), false).unwrap();
             // Restored under the live seal: the second password still opens it.
-            crate::secret_store::forget_unlocked();
-            crate::keychain::unlock("second password").unwrap();
+            crate::storage::secret_store::forget_unlocked();
+            crate::storage::keychain::unlock("second password").unwrap();
             assert_eq!(live_secret("c1").as_deref(), Some("old-secret"));
 
             set_live_secret("newer-secret");
@@ -1365,12 +1374,14 @@ mod tests {
     #[test]
     fn a_broken_live_file_still_previews_a_backup_that_needs_its_password() {
         with_isolated_data_dir(|| {
-            use crate::secret_store::StoreKind;
+            use crate::storage::secret_store::StoreKind;
             write_live("data.json", &data_json(15));
             set_live_secret("old-secret");
-            crate::keychain::change_store(StoreKind::Password, Some("first password")).unwrap();
+            crate::storage::keychain::change_store(StoreKind::Password, Some("first password"))
+                .unwrap();
             let backup = create(BackupReason::Manual).unwrap();
-            crate::keychain::change_store(StoreKind::Password, Some("second password")).unwrap();
+            crate::storage::keychain::change_store(StoreKind::Password, Some("second password"))
+                .unwrap();
             write_live("data.json", "{ not json");
 
             let diff = preview(&backup.name, None).unwrap();
@@ -1383,17 +1394,17 @@ mod tests {
     #[test]
     fn a_backup_sealed_with_a_keychain_key_this_machine_lacks_keeps_the_live_secrets() {
         with_isolated_data_dir(|| {
-            use crate::secret_store::StoreKind;
+            use crate::storage::secret_store::StoreKind;
             write_live("data.json", &data_json(15));
             set_live_secret("theirs");
-            crate::keychain::change_store(StoreKind::Keychain, None).unwrap();
+            crate::storage::keychain::change_store(StoreKind::Keychain, None).unwrap();
             let backup = create(BackupReason::Manual).unwrap();
 
             // Another machine: no key in its keychain, its own secrets.
-            crate::keychain::forget_all().unwrap();
-            crate::secret_store::os_keychain::delete_key().unwrap();
+            crate::storage::keychain::forget_all().unwrap();
+            crate::storage::secret_store::os_keychain::delete_key().unwrap();
             set_live_secret("mine");
-            crate::keychain::change_store(StoreKind::Keychain, None).unwrap();
+            crate::storage::keychain::change_store(StoreKind::Keychain, None).unwrap();
 
             let diff = preview(&backup.name, None).unwrap();
             assert!(
@@ -1409,16 +1420,20 @@ mod tests {
     #[test]
     fn a_restore_while_locked_changes_nothing() {
         with_isolated_data_dir(|| {
-            use crate::secret_store::StoreKind;
+            use crate::storage::secret_store::StoreKind;
             write_live("data.json", &data_json(15));
             set_live_secret("pw");
             let backup = create(BackupReason::Manual).unwrap();
-            crate::keychain::change_store(StoreKind::Password, Some("correct horse")).unwrap();
+            crate::storage::keychain::change_store(StoreKind::Password, Some("correct horse"))
+                .unwrap();
             write_live("data.json", &data_json(20));
-            crate::secret_store::forget_unlocked();
+            crate::storage::secret_store::forget_unlocked();
 
             let err = restore(&backup.name, None, false).unwrap_err();
-            assert!(err.starts_with(crate::secret_store::LOCKED), "{err}");
+            assert!(
+                err.starts_with(crate::storage::secret_store::LOCKED),
+                "{err}"
+            );
             assert_eq!(crate::storage::load_data().unwrap().settings.font_size, 20);
         });
     }
@@ -1426,12 +1441,12 @@ mod tests {
     #[test]
     fn forgetting_keeps_the_keychain_key_so_backups_still_restore() {
         with_isolated_data_dir(|| {
-            use crate::secret_store::StoreKind;
+            use crate::storage::secret_store::StoreKind;
             write_live("data.json", &data_json(15));
             set_live_secret("saved");
-            crate::keychain::change_store(StoreKind::Keychain, None).unwrap();
+            crate::storage::keychain::change_store(StoreKind::Keychain, None).unwrap();
             let backup = create(BackupReason::Manual).unwrap();
-            crate::keychain::forget_all().unwrap();
+            crate::storage::keychain::forget_all().unwrap();
 
             assert!(!preview(&backup.name, None).unwrap().secrets_unreadable);
             restore(&backup.name, None, false).unwrap();
@@ -1441,7 +1456,7 @@ mod tests {
 
     #[test]
     fn an_unencrypted_backup_restored_into_an_encrypted_store_stays_encrypted() {
-        use crate::secret_store::StoreKind;
+        use crate::storage::secret_store::StoreKind;
         for (store, password) in [
             (StoreKind::Keychain, None),
             (StoreKind::Password, Some("correct horse")),
@@ -1450,13 +1465,13 @@ mod tests {
                 write_live("data.json", &data_json(15));
                 set_live_secret("from-backup");
                 let backup = create(BackupReason::Manual).unwrap();
-                crate::keychain::change_store(store, password).unwrap();
+                crate::storage::keychain::change_store(store, password).unwrap();
                 set_live_secret("newer");
 
                 restore(&backup.name, None, false).unwrap();
                 assert_eq!(live_secret("c1").as_deref(), Some("from-backup"));
                 assert!(!live("secrets.json").unwrap().contains("from-backup"));
-                assert_eq!(crate::keychain::status().unwrap().store, store);
+                assert_eq!(crate::storage::keychain::status().unwrap().store, store);
             });
         }
     }
@@ -1464,13 +1479,13 @@ mod tests {
     #[test]
     fn a_backup_restores_when_the_live_keychain_key_is_gone() {
         with_isolated_data_dir(|| {
-            use crate::secret_store::StoreKind;
+            use crate::storage::secret_store::StoreKind;
             write_live("data.json", &data_json(15));
             set_live_secret("from-backup");
             let backup = create(BackupReason::Manual).unwrap();
-            crate::keychain::change_store(StoreKind::Keychain, None).unwrap();
-            crate::secret_store::os_keychain::delete_key().unwrap();
-            crate::secret_store::forget_unlocked();
+            crate::storage::keychain::change_store(StoreKind::Keychain, None).unwrap();
+            crate::storage::secret_store::os_keychain::delete_key().unwrap();
+            crate::storage::secret_store::forget_unlocked();
 
             preview(&backup.name, None).unwrap();
             restore(&backup.name, None, false).unwrap();
@@ -1482,13 +1497,14 @@ mod tests {
     #[test]
     fn a_sealed_backup_is_not_restored_unencrypted_into_a_plain_store() {
         with_isolated_data_dir(|| {
-            use crate::secret_store::StoreKind;
+            use crate::storage::secret_store::StoreKind;
             write_live("data.json", &data_json(15));
             set_live_secret("sealed");
-            crate::keychain::change_store(StoreKind::Password, Some("first password")).unwrap();
+            crate::storage::keychain::change_store(StoreKind::Password, Some("first password"))
+                .unwrap();
             let backup = create(BackupReason::Manual).unwrap();
             fs::remove_file(crate::storage::data_dir().join("secrets.json")).unwrap();
-            crate::secret_store::forget_unlocked();
+            crate::storage::secret_store::forget_unlocked();
 
             restore(&backup.name, Some("first password"), false).unwrap();
             assert!(!live("secrets.json").unwrap().contains("sealed"));
@@ -1498,16 +1514,16 @@ mod tests {
     #[test]
     fn a_restore_never_writes_over_secrets_whose_keychain_is_only_unreachable() {
         with_isolated_data_dir(|| {
-            use crate::secret_store::StoreKind;
+            use crate::storage::secret_store::StoreKind;
             write_live("data.json", &data_json(15));
             set_live_secret("old");
             let backup = create(BackupReason::Manual).unwrap();
-            crate::keychain::change_store(StoreKind::Keychain, None).unwrap();
+            crate::storage::keychain::change_store(StoreKind::Keychain, None).unwrap();
             set_live_secret("newer");
             let sealed = live("secrets.json").unwrap();
             // A new run whose keyring is not up.
-            crate::secret_store::reset();
-            crate::secret_store::os_keychain::AVAILABLE
+            crate::storage::secret_store::reset();
+            crate::storage::secret_store::os_keychain::AVAILABLE
                 .store(false, std::sync::atomic::Ordering::SeqCst);
 
             assert!(preview(&backup.name, None).is_err());
@@ -1518,18 +1534,19 @@ mod tests {
     #[test]
     fn a_keychain_backup_restores_without_its_secrets_where_the_keychain_is_unreachable() {
         with_isolated_data_dir(|| {
-            use crate::secret_store::StoreKind;
+            use crate::storage::secret_store::StoreKind;
             write_live("data.json", &data_json(15));
             set_live_secret("theirs");
-            crate::keychain::change_store(StoreKind::Keychain, None).unwrap();
+            crate::storage::keychain::change_store(StoreKind::Keychain, None).unwrap();
             let backup = create(BackupReason::Manual).unwrap();
             // This machine: a master password, and no keyring running.
-            crate::keychain::change_store(StoreKind::Password, Some("correct horse")).unwrap();
+            crate::storage::keychain::change_store(StoreKind::Password, Some("correct horse"))
+                .unwrap();
             set_live_secret("mine");
             write_live("data.json", &data_json(20));
-            crate::secret_store::os_keychain::AVAILABLE
+            crate::storage::secret_store::os_keychain::AVAILABLE
                 .store(false, std::sync::atomic::Ordering::SeqCst);
-            crate::secret_store::clear_keychain_cache();
+            crate::storage::secret_store::clear_keychain_cache();
 
             assert!(preview(&backup.name, None).unwrap().secrets_unreadable);
             restore(&backup.name, None, false).unwrap();
@@ -1582,12 +1599,13 @@ mod tests {
     #[test]
     fn a_damaged_master_password_file_is_repaired_by_a_restore() {
         with_isolated_data_dir(|| {
-            use crate::secret_store::StoreKind;
+            use crate::storage::secret_store::StoreKind;
             write_live("data.json", &data_json(15));
             set_live_secret("theirs");
-            crate::keychain::change_store(StoreKind::Password, Some("correct horse")).unwrap();
+            crate::storage::keychain::change_store(StoreKind::Password, Some("correct horse"))
+                .unwrap();
             let backup = create(BackupReason::Manual).unwrap();
-            crate::secret_store::forget_unlocked();
+            crate::storage::secret_store::forget_unlocked();
             let mut file: serde_json::Value =
                 serde_json::from_str(&live("secrets.json").unwrap()).unwrap();
             file["nonce"] = "!!".into();
@@ -1602,7 +1620,7 @@ mod tests {
         with_isolated_data_dir(|| {
             write_live("data.json", &data_json(15));
             set_live_secret("theirs");
-            crate::keychain::forget_all().unwrap();
+            crate::storage::keychain::forget_all().unwrap();
             assert_eq!(live_secret("c1"), None);
             let kept = list()
                 .unwrap()

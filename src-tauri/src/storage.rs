@@ -1,3 +1,8 @@
+pub(crate) mod backup;
+pub(crate) mod backup_diff;
+pub(crate) mod keychain;
+pub(crate) mod secret_store;
+
 use crate::models::AppData;
 use std::fs;
 use std::io::Write;
@@ -109,9 +114,9 @@ pub(crate) mod test_support {
         std::env::set_var("SSIX_DATA_DIR", &dir);
         // Before and after: a test that panicked must not leave a key or a
         // refused keychain behind for the next one.
-        crate::secret_store::reset();
+        crate::storage::secret_store::reset();
         test();
-        crate::secret_store::reset();
+        crate::storage::secret_store::reset();
         match prev {
             Some(v) => std::env::set_var("SSIX_DATA_DIR", v),
             None => std::env::remove_var("SSIX_DATA_DIR"),
@@ -259,12 +264,12 @@ pub fn restrict_data_dir() {
     }
     // By SSIX's own names only: the folder may hold other programs' files.
     remove_stale_temp_files(&data_dir(), |name| {
-        crate::backup::FILES
+        crate::storage::backup::FILES
             .iter()
             .any(|file| is_temp_of(name, file))
     });
-    remove_stale_temp_files(&crate::backup::backups_dir(), |name| {
-        is_temp_of(name, crate::backup::PREFIX)
+    remove_stale_temp_files(&crate::storage::backup::backups_dir(), |name| {
+        is_temp_of(name, crate::storage::backup::PREFIX)
     });
 }
 
@@ -307,9 +312,9 @@ fn remove_stale_temp_files(dir: &Path, ours: impl Fn(&str) -> bool) {
 fn restrict_dir_and_files(dir: &Path, close_dir: bool) -> Vec<String> {
     let mut problems = Vec::new();
     if close_dir && !dir.is_symlink() {
-        problems.extend(crate::backup::ensure_private_dir(dir).err());
+        problems.extend(crate::storage::backup::ensure_private_dir(dir).err());
     }
-    for name in crate::backup::FILES {
+    for name in crate::storage::backup::FILES {
         problems.extend(restrict_file(&dir.join(name)).err());
     }
     problems
@@ -358,13 +363,13 @@ pub fn persist_migrations() -> Result<bool, String> {
     // and the next launch finishes the job; the other order would lose them.
     // Locked (a master password not typed yet): the rows keep their secrets
     // inline until the unlock runs this again.
-    let moved = match crate::keychain::move_inline_secrets(&mut data.credentials) {
-        Err(e) if e.starts_with(crate::secret_store::LOCKED) => false,
+    let moved = match crate::storage::keychain::move_inline_secrets(&mut data.credentials) {
+        Err(e) if e.starts_with(crate::storage::secret_store::LOCKED) => false,
         moved => moved?,
     };
     let migrated = data.migrate_to_current();
-    if let Err(e) = crate::keychain::drop_orphan_secrets(&data.credentials).or_else(|e| {
-        if e.starts_with(crate::secret_store::LOCKED) {
+    if let Err(e) = crate::storage::keychain::drop_orphan_secrets(&data.credentials).or_else(|e| {
+        if e.starts_with(crate::storage::secret_store::LOCKED) {
             Ok(())
         } else {
             Err(e)
@@ -645,13 +650,13 @@ mod tests {
     fn a_locked_store_leaves_inline_secrets_in_place_until_unlocked() {
         test_support::with_isolated_data_dir(|| {
             let empty = crate::models::CredentialSecrets::default();
-            crate::keychain::replace_for_credential("other", &empty).unwrap();
-            crate::keychain::change_store(
-                crate::secret_store::StoreKind::Password,
+            crate::storage::keychain::replace_for_credential("other", &empty).unwrap();
+            crate::storage::keychain::change_store(
+                crate::storage::secret_store::StoreKind::Password,
                 Some("correct horse"),
             )
             .unwrap();
-            crate::secret_store::forget_unlocked();
+            crate::storage::secret_store::forget_unlocked();
 
             let mut data = AppData::default();
             data.credentials.push(crate::models::Credential {
@@ -670,13 +675,13 @@ mod tests {
                 .unwrap()
                 .contains("inline-pw"));
 
-            crate::keychain::unlock("correct horse").unwrap();
+            crate::storage::keychain::unlock("correct horse").unwrap();
             assert!(persist_migrations().unwrap());
             assert!(!fs::read_to_string(get_data_path())
                 .unwrap()
                 .contains("inline-pw"));
             assert_eq!(
-                crate::keychain::snapshot_for_credential("c1")
+                crate::storage::keychain::snapshot_for_credential("c1")
                     .unwrap()
                     .password
                     .as_deref(),
@@ -879,7 +884,7 @@ mod tests {
 
             let err = load_data().unwrap_err();
             assert!(err.contains("could not be read"), "got: {}", err);
-            let err = crate::keychain::snapshot_for_credential("any").unwrap_err();
+            let err = crate::storage::keychain::snapshot_for_credential("any").unwrap_err();
             assert!(err.contains("failed to read"), "got: {}", err);
         });
     }
@@ -891,7 +896,7 @@ mod tests {
     fn a_link_whose_target_is_gone_is_not_a_missing_file() {
         test_support::with_isolated_data_dir(|| {
             let gone = data_dir().join("unmounted").join("file.json");
-            let secrets = crate::keychain::secrets_path();
+            let secrets = crate::storage::keychain::secrets_path();
             std::os::unix::fs::symlink(&gone, get_data_path()).unwrap();
             std::os::unix::fs::symlink(&gone, &secrets).unwrap();
 
@@ -899,10 +904,10 @@ mod tests {
             assert!(err.contains("could not be read"), "got: {}", err);
             assert!(with_data_mut(|_| Ok(())).is_err());
             assert!(persist_migrations().is_err());
-            let err = crate::keychain::snapshot_for_credential("any").unwrap_err();
+            let err = crate::storage::keychain::snapshot_for_credential("any").unwrap_err();
             assert!(err.contains("failed to read"), "got: {}", err);
             let store = crate::models::CredentialSecrets::default();
-            assert!(crate::keychain::replace_for_credential("any", &store).is_err());
+            assert!(crate::storage::keychain::replace_for_credential("any", &store).is_err());
 
             assert!(get_data_path().is_symlink());
             assert!(secrets.is_symlink());
@@ -962,7 +967,7 @@ mod tests {
             .into_iter()
             .find(|c| c.id == id)
             .unwrap();
-        crate::keychain::enrich_credential(&mut cred).unwrap();
+        crate::storage::keychain::enrich_credential(&mut cred).unwrap();
         cred.kind
     }
 
@@ -998,16 +1003,16 @@ mod tests {
             assert!(persist_migrations().unwrap());
 
             assert_no_secret_in_data_json();
-            let secrets = crate::keychain::snapshot_for_credential("inline").unwrap();
+            let secrets = crate::storage::keychain::snapshot_for_credential("inline").unwrap();
             assert_eq!(secrets.private_key.as_deref(), Some("PLAIN-KEY"));
             assert_eq!(secrets.passphrase.as_deref(), Some("plain-key-passphrase"));
             assert_inline_rows_still_authenticate();
 
             // Nothing is left to do, so the rerun writes neither file.
-            let secrets_file = fs::read(crate::keychain::secrets_path()).unwrap();
+            let secrets_file = fs::read(crate::storage::keychain::secrets_path()).unwrap();
             assert!(!persist_migrations().unwrap());
             assert_eq!(
-                fs::read(crate::keychain::secrets_path()).unwrap(),
+                fs::read(crate::storage::keychain::secrets_path()).unwrap(),
                 secrets_file
             );
             assert_inline_rows_still_authenticate();
@@ -1019,24 +1024,26 @@ mod tests {
         test_support::with_isolated_data_dir(|| {
             write_raw(&with_inline_secrets(crate::models::CURRENT_SCHEMA_VERSION));
             assert!(persist_migrations().unwrap());
-            let mut secrets: std::collections::HashMap<String, String> =
-                serde_json::from_slice(&fs::read(crate::keychain::secrets_path()).unwrap())
-                    .unwrap();
+            let mut secrets: std::collections::HashMap<String, String> = serde_json::from_slice(
+                &fs::read(crate::storage::keychain::secrets_path()).unwrap(),
+            )
+            .unwrap();
             let kept = secrets.clone();
             // Left behind by a delete whose secrets write failed.
             secrets.insert("gone".into(), "old-password".into());
             secrets.insert("gone:passphrase".into(), "old-passphrase".into());
             fs::write(
-                crate::keychain::secrets_path(),
+                crate::storage::keychain::secrets_path(),
                 serde_json::to_string(&secrets).unwrap(),
             )
             .unwrap();
 
             persist_migrations().unwrap();
 
-            let after: std::collections::HashMap<String, String> =
-                serde_json::from_slice(&fs::read(crate::keychain::secrets_path()).unwrap())
-                    .unwrap();
+            let after: std::collections::HashMap<String, String> = serde_json::from_slice(
+                &fs::read(crate::storage::keychain::secrets_path()).unwrap(),
+            )
+            .unwrap();
             assert_eq!(after, kept);
             assert_inline_rows_still_authenticate();
         });
@@ -1049,7 +1056,9 @@ mod tests {
         test_support::with_isolated_data_dir(|| {
             write_raw(&with_inline_secrets(crate::models::CURRENT_SCHEMA_VERSION));
             let mut unsaved = load_data().unwrap();
-            assert!(crate::keychain::move_inline_secrets(&mut unsaved.credentials).unwrap());
+            assert!(
+                crate::storage::keychain::move_inline_secrets(&mut unsaved.credentials).unwrap()
+            );
             assert!(fs::read_to_string(get_data_path())
                 .unwrap()
                 .contains("plain-password"));
@@ -1068,14 +1077,14 @@ mod tests {
                 password: Some("newer-password".into()),
                 ..Default::default()
             };
-            crate::keychain::replace_for_credential("pw", &newer).unwrap();
+            crate::storage::keychain::replace_for_credential("pw", &newer).unwrap();
             write_raw(&with_inline_secrets(crate::models::CURRENT_SCHEMA_VERSION));
 
             assert!(persist_migrations().unwrap());
 
             assert_no_secret_in_data_json();
             assert_eq!(
-                crate::keychain::snapshot_for_credential("pw").unwrap(),
+                crate::storage::keychain::snapshot_for_credential("pw").unwrap(),
                 newer
             );
         });
@@ -1105,7 +1114,7 @@ mod tests {
                 }
             ));
             assert_eq!(
-                crate::keychain::snapshot_for_credential("empty").unwrap(),
+                crate::storage::keychain::snapshot_for_credential("empty").unwrap(),
                 crate::models::CredentialSecrets::default()
             );
         });
@@ -1116,13 +1125,13 @@ mod tests {
         test_support::with_isolated_data_dir(|| {
             write_raw(&with_inline_secrets(crate::models::CURRENT_SCHEMA_VERSION));
             let before = fs::read_to_string(get_data_path()).unwrap();
-            fs::write(crate::keychain::secrets_path(), b"{ not json").unwrap();
+            fs::write(crate::storage::keychain::secrets_path(), b"{ not json").unwrap();
 
             assert!(persist_migrations().is_err());
 
             assert_eq!(fs::read_to_string(get_data_path()).unwrap(), before);
             assert_eq!(
-                fs::read(crate::keychain::secrets_path()).unwrap(),
+                fs::read(crate::storage::keychain::secrets_path()).unwrap(),
                 b"{ not json"
             );
             assert!(matches!(
@@ -1141,7 +1150,7 @@ mod tests {
             let before = fs::read_to_string(get_data_path()).unwrap();
             assert!(!persist_migrations().unwrap());
             assert_eq!(fs::read_to_string(get_data_path()).unwrap(), before);
-            assert!(!crate::keychain::secrets_path().exists());
+            assert!(!crate::storage::keychain::secrets_path().exists());
         });
     }
 
@@ -1362,13 +1371,13 @@ mod tests {
     fn restricting_fixes_old_files_and_closes_the_folder() {
         let dir = tmp_dir();
         set_mode(&dir, 0o755);
-        for name in crate::backup::FILES {
+        for name in crate::storage::backup::FILES {
             fs::write(dir.join(name), "old").unwrap();
             set_mode(&dir.join(name), 0o644);
         }
         assert!(restrict_dir_and_files(&dir, true).is_empty());
         assert_eq!(mode(&dir), 0o700);
-        for name in crate::backup::FILES {
+        for name in crate::storage::backup::FILES {
             assert_eq!(mode(&dir.join(name)), 0o600, "{}", name);
             assert_eq!(fs::read_to_string(dir.join(name)).unwrap(), "old");
         }
@@ -1405,7 +1414,7 @@ mod tests {
     fn temp_files_a_crash_left_are_removed_at_startup() {
         test_support::with_isolated_data_dir(|| {
             let dir = data_dir();
-            let backups = crate::backup::backups_dir();
+            let backups = crate::storage::backup::backups_dir();
             fs::create_dir_all(&backups).unwrap();
             let hour_ago = SystemTime::now() - std::time::Duration::from_secs(3600);
             let write = |path: PathBuf, modified: SystemTime| {

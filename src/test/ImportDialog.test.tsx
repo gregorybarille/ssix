@@ -1,7 +1,7 @@
 /**
  * The import panel: a preview before anything is written, rows the user can
  * untick, skips with their reasons, and a confirm that sends only what stays
- * ticked. The mapping itself is tested in `commands/import_config.rs`.
+ * ticked. The mapping itself is tested in `ssh_config/import.rs`.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";

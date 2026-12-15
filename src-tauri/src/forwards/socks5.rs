@@ -226,7 +226,7 @@ mod tests {
 
     #[test]
     fn a_client_that_trickles_bytes_runs_out_of_time() {
-        let (mut client, server) = crate::proxy::loopback_pair().unwrap();
+        let (mut client, server) = crate::ssh::proxy::loopback_pair().unwrap();
         // No timeout of the socket's own: only the deadline can end the read.
         client.write_all(&[VERSION]).unwrap();
         let started = Instant::now();

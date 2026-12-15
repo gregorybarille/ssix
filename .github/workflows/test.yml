@@ -157,7 +157,7 @@ jobs:
         run: cargo test --no-run
         working-directory: src-tauri
       # The tests use a keychain in memory: this compiles the real one
-      # (Windows Credential Manager, src/secret_store.rs) before a release does.
+      # (Windows Credential Manager, src/storage/secret_store.rs) before a release does.
       - name: Check the app build
         run: cargo check --lib
         working-directory: src-tauri

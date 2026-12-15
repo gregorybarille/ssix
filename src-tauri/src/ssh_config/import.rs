@@ -643,7 +643,7 @@ pub(crate) fn route(
             let command = value.raw.trim();
             // With the real values: connecting expands it the same way, and
             // refuses a host or user that is not safe in a command line.
-            crate::proxy::expand(
+            crate::ssh::proxy::expand(
                 command,
                 &server.host_name,
                 server.port,
@@ -734,7 +734,7 @@ impl PlannedConnection {
             "proxy": self.proxy_command,
             "host_key_alias": self.host_key_alias,
         });
-        crate::backup::sha256_hex(contents.to_string().as_bytes())
+        crate::storage::backup::sha256_hex(contents.to_string().as_bytes())
     }
 
     fn signature(&self) -> Json {
@@ -1720,7 +1720,7 @@ mod tests {
             let preview = f.preview(BASIC);
             assert_eq!(names(&preview), ["web"]);
             assert!(!crate::storage::get_data_path().exists());
-            assert!(!crate::keychain::secrets_path().exists());
+            assert!(!crate::storage::keychain::secrets_path().exists());
         });
     }
 
@@ -1774,7 +1774,7 @@ mod tests {
             assert!(data.contains("id_web"));
             assert!(!data.contains("SENTINEL"));
             // A path-only credential has nothing to put in the secrets file.
-            assert!(!crate::keychain::secrets_path().exists());
+            assert!(!crate::storage::keychain::secrets_path().exists());
         });
     }
 
@@ -2214,7 +2214,7 @@ mod tests {
             f.apply_all(&preview);
             let direct = stored("web");
             assert_eq!(
-                crate::proxy::expand(
+                crate::ssh::proxy::expand(
                     direct.proxy_command.as_deref().unwrap(),
                     &direct.host,
                     direct.port,

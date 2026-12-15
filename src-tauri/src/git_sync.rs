@@ -1,7 +1,7 @@
-use crate::backup::sha256_hex;
-use crate::keychain;
 use crate::models::{AppData, AppSettings, CredentialKind};
 use crate::storage;
+use crate::storage::backup::sha256_hex;
+use crate::storage::keychain;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
@@ -389,7 +389,7 @@ pub struct GitSyncCommit {
 pub(crate) fn changes_in(
     repo_path: &Path,
     data: &AppData,
-) -> Result<Vec<crate::backup_diff::ItemChange>, String> {
+) -> Result<Vec<crate::storage::backup_diff::ItemChange>, String> {
     let path = format!("HEAD:{}/{}", EXPORT_DIR, DATA_FILE);
     let current = with_secret_markers(
         serde_json::to_value(sanitize_app_data(data)?).map_err(|e| e.to_string())?,
@@ -407,7 +407,7 @@ pub(crate) fn changes_in(
         empty_like(&current)
     };
     let (no_secrets, no_hosts) = (HashMap::new(), "");
-    let diff = crate::backup_diff::diff(&crate::backup_diff::Sides {
+    let diff = crate::storage::backup_diff::diff(&crate::storage::backup_diff::Sides {
         data: (&committed, &current),
         secrets: (&no_secrets, &no_secrets),
         known_hosts: (no_hosts, no_hosts),
@@ -1143,7 +1143,7 @@ fn git_within(
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        cmd.creation_flags(crate::proxy::CREATE_NO_WINDOW);
+        cmd.creation_flags(crate::ssh::proxy::CREATE_NO_WINDOW);
     }
     let mut child = cmd
         .spawn()
@@ -1220,7 +1220,7 @@ fn stop_git(child: &mut Child) {
         // `Child::kill` ends git alone; this ends what it started too.
         let _ = Command::new("taskkill")
             .args(["/T", "/F", "/PID", &child.id().to_string()])
-            .creation_flags(crate::proxy::CREATE_NO_WINDOW)
+            .creation_flags(crate::ssh::proxy::CREATE_NO_WINDOW)
             .output();
     }
     let _ = child.kill();
@@ -1787,7 +1787,7 @@ mod tests {
         let changes = changes_in(&fx.repo, &changed).unwrap();
         let web = changes.iter().find(|c| c.list == "connections").unwrap();
         assert_eq!(web.name, "web-01");
-        assert_eq!(web.change, crate::backup_diff::ChangeKind::Added);
+        assert_eq!(web.change, crate::storage::backup_diff::ChangeKind::Added);
         let settings = changes.iter().find(|c| c.list == "settings").unwrap();
         assert!(settings.fields.iter().any(|f| f.field == "theme"
             && f.now.as_deref() == Some("one")

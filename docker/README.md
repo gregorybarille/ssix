@@ -165,7 +165,7 @@ COMPOSE_PROJECT_NAME=ssix-auth npm run e2e:teardown
 local user `ssix` / `Remote-Run-2026!`. It runs only on a Windows host whose kernel
 matches the base image (`ltsc2022`, so Windows Server 2022 or a `windows-2022`
 GitHub runner); Docker on macOS and Linux cannot run it. CI uses it to run the
-script tests in `src-tauri/src/remote_script.rs` (`remote_script::live`) against a
+script tests in `src-tauri/src/ssh/remote_script.rs` (`remote_script::live`) against a
 real Windows host:
 
 ```powershell

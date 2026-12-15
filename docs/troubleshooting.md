@@ -17,7 +17,7 @@ Older builds showed this as `TypeError: ... window.__TAURI_INTERNALS__ is undefi
 
 Text selected in a field that does not show as selected, a view that only updates when the mouse moves, or a blank or flickering window, mostly in a virtual machine or with an NVIDIA driver.
 
-- WebKitGTK, the webview SSIX uses on Linux, passes frames to the window through DMA-BUF buffers, which some GPU drivers handle badly. SSIX starts with `WEBKIT_DISABLE_DMABUF_RENDERER=1` (`src-tauri/src/linux_webview.rs`), which turns that path off: recent WebKitGTK then draws through shared memory, at some CPU cost when the window repaints. Programs SSIX starts, such as a browser opened from a link, inherit the variable.
+- WebKitGTK, the webview SSIX uses on Linux, passes frames to the window through DMA-BUF buffers, which some GPU drivers handle badly. SSIX starts with `WEBKIT_DISABLE_DMABUF_RENDERER=1` (`src-tauri/src/window/linux_webview.rs`), which turns that path off: recent WebKitGTK then draws through shared memory, at some CPU cost when the window repaints. Programs SSIX starts, such as a browser opened from a link, inherit the variable.
 - A value you set yourself is kept. `WEBKIT_DISABLE_DMABUF_RENDERER=0 ssix` goes back to the DMA-BUF renderer, for example to compare.
 - If the window still misdraws, try `WEBKIT_DISABLE_COMPOSITING_MODE=1 ssix` and say in the issue whether it helped, with the distribution, Wayland or X11, and the GPU or VM.
 

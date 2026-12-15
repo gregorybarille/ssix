@@ -425,7 +425,7 @@ pub(super) fn bridge_unless_cancelled(
     let gateway_session = open_hop_unless_cancelled(gateway, "Jump host", verbosity, cancelled)?;
     let debug = SshDebug::new(verbosity, gateway.addr());
     // Past the jump host's login, so no port is open while that takes its time.
-    let (stream, local_stream) = crate::proxy::loopback_pair()
+    let (stream, local_stream) = crate::ssh::proxy::loopback_pair()
         .map_err(|e| format!("Failed to connect inner SSH session: {}", e))?;
     let peer = local_stream
         .peer_addr()

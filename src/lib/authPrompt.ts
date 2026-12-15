@@ -3,7 +3,7 @@
  *
  * While a shell logs in, the backend sends the server's questions on the
  * session's output channel, as JSON next to its bytes (`AuthEvent` in
- * `src-tauri/src/auth_prompt.rs`). Every prompt ends with a closed event,
+ * `src-tauri/src/ssh/auth_prompt.rs`). Every prompt ends with a closed event,
  * whatever became of it. `useAuthPromptStore` holds the open ones.
  */
 

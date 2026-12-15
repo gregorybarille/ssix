@@ -1,6 +1,6 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
-/** The main window's label; a detached window's starts with `detached-` (`windows.rs`). */
+/** The main window's label; a detached window's starts with `detached-` (`window/detached.rs`). */
 export const MAIN_WINDOW = "main";
 
 /** This window's label: `main`, or a detached window's. */

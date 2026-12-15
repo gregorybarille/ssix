@@ -407,7 +407,7 @@ export interface HighlightRule {
 
 export type BackupReason = "manual" | "automatic" | "before_restore" | "before_forget";
 
-/** One archive in `~/.ssix/backups` (see `src-tauri/src/backup.rs`). */
+/** One archive in `~/.ssix/backups` (see `src-tauri/src/storage/backup.rs`). */
 export interface BackupInfo {
   /** File name; also the id passed to restore and delete. */
   name: string;
@@ -428,7 +428,7 @@ export interface BackupList {
 
 /**
  * `import_ssh_config_preview` / `import_ssh_config_apply`
- * (`src-tauri/src/commands/import_config.rs`).
+ * (`src-tauri/src/ssh_config/import.rs`).
  */
 export type ImportSkipCategory =
   | "pattern"
@@ -663,7 +663,7 @@ export interface RestoreDiff {
 /** Where saved secrets are kept: `plain` is an older version's unencrypted file. */
 export type StoreKind = "plain" | "keychain" | "password";
 
-/** Mirrors `SecretsStatus` in `src-tauri/src/keychain.rs`. */
+/** Mirrors `SecretsStatus` in `src-tauri/src/storage/keychain.rs`. */
 export interface SecretsStatus {
   store: StoreKind;
   /** A master password protects them and has not been typed in this run. */

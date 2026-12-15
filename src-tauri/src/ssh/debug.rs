@@ -95,7 +95,7 @@ impl SshDebug {
             let algs = session
                 .supported_algs(m)
                 .map(|a| match m {
-                    MethodType::HostKey => crate::known_hosts::checkable(a),
+                    MethodType::HostKey => crate::ssh::known_hosts::checkable(a),
                     _ => a,
                 })
                 .map(|a| a.join(","))

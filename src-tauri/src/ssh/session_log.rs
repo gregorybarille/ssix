@@ -168,7 +168,7 @@ impl SessionLog {
         let path = dir.join(format!(
             "{}_{}_{}.log",
             safe_file_stem(&plan.connection_name),
-            crate::backup::timestamp(now_ms()),
+            crate::storage::backup::timestamp(now_ms()),
             safe_file_stem(&id),
         ));
         let file = create_private_file(&path).map_err(|e| fail("create", &path, e))?;
@@ -190,7 +190,7 @@ impl<W: Write> SessionLog<W> {
     pub fn note(&mut self, text: &str) -> io::Result<()> {
         let line = format!(
             "\r\n[SSIX {}] {}\r\n",
-            crate::backup::timestamp(now_ms()),
+            crate::storage::backup::timestamp(now_ms()),
             text
         );
         self.file.write_all(line.as_bytes())

@@ -17,7 +17,7 @@
  * Commands print `<tag>-42` from `$((40+2))`, so the echo of the typed line
  * can never be mistaken for the shell's answer.
  *
- * Exercises `src-tauri/src/reconnect.rs`, `session_log.rs`, the shell worker in
+ * Exercises `src-tauri/src/ssh/reconnect.rs`, `ssh/session_log.rs`, the shell worker in
  * `ssh.rs` and the status bar of `FailedTerminal`. See docs/session-resilience.md.
  */
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";

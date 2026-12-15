@@ -52,7 +52,7 @@ const sentence = (risks: string[]) =>
  * asks first when it would lose something; otherwise it closes at once. With a
  * close-requested listener here, Tauri keeps the window until this answers; a
  * second close while a request went unheard for a second closes it anyway, so
- * a frozen page cannot keep the app open (`window_close.rs`).
+ * a frozen page cannot keep the app open (`window/close.rs`).
  */
 export function CloseWindowGuard() {
   const [risks, setRisks] = useState<string[] | null>(null);
@@ -66,7 +66,7 @@ export function CloseWindowGuard() {
       try {
         const { getCurrentWindow } = await import("@tauri-apps/api/window");
         const off = await getCurrentWindow().onCloseRequested(async (event) => {
-          // Heard, first thing: a page that is alive keeps the say (`window_close.rs`).
+          // Heard, first thing: a page that is alive keeps the say (`window/close.rs`).
           void invoke("window_close_heard").catch(() => {});
           try {
             // The editor may have saved since the last poll, two seconds ago.

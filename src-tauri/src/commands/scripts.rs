@@ -13,7 +13,7 @@ use crate::commands::ssh::{connect_session, find_connection, ConnectedSession};
 use crate::commands::{blocking, check_item_name};
 use crate::logs::log_local;
 use crate::models::{AppData, Connection, Script, ScriptPlatform};
-use crate::remote_script::{self, ScriptResult, RUN_TIMEOUT};
+use crate::ssh::remote_script::{self, ScriptResult, RUN_TIMEOUT};
 use crate::storage::{load_data, with_data_mut};
 use dashmap::DashSet;
 use serde::Deserialize;

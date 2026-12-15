@@ -9,7 +9,7 @@ import {
 } from "@/lib/formRules";
 
 // Each case is one the backend's own tests refuse or accept, with its words:
-// `commands/mod.rs`, `commands/scripts.rs`, `commands/snippets.rs`, `proxy.rs`, `commands/scp.rs`.
+// `commands/mod.rs`, `commands/scripts.rs`, `commands/snippets.rs`, `ssh/proxy.rs`, `commands/scp.rs`.
 describe("the backend's rules, checked in the forms", () => {
   afterEach(() => vi.restoreAllMocks());
 

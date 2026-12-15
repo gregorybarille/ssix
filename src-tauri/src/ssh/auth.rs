@@ -10,7 +10,7 @@ pub(super) fn list_auth_methods(
     username: &str,
     debug: &SshDebug,
 ) -> Result<Option<String>, LostConnection> {
-    match crate::libssh2_ext::userauth_list(session, username) {
+    match crate::ssh::libssh2_ext::userauth_list(session, username) {
         Ok(methods) => {
             debug.at(1, || {
                 format!("Authentications that can continue: {}", methods)
@@ -22,7 +22,7 @@ pub(super) fn list_auth_methods(
             debug.at(1, || {
                 format!("Could not list authentication methods: {}", e)
             });
-            if crate::login_wait::connection_failed(&e) {
+            if crate::ssh::login_wait::connection_failed(&e) {
                 Err(LostConnection)
             } else {
                 Ok(None)
@@ -115,10 +115,10 @@ pub(super) fn credential_label(auth: &AuthMethod) -> String {
 pub(super) fn prompt_failure_message(
     first_step: &str,
     refused: bool,
-    failure: crate::auth_prompt::PromptFailure,
+    failure: crate::ssh::auth_prompt::PromptFailure,
 ) -> String {
-    use crate::auth_prompt::PromptFailure;
-    use crate::login_wait::{LOST, STALLED};
+    use crate::ssh::auth_prompt::PromptFailure;
+    use crate::ssh::login_wait::{LOST, STALLED};
     match failure {
         PromptFailure::NothingAsked => first_step.to_string(),
         PromptFailure::GaveUp(reason) if !refused => reason.to_string(),
@@ -156,7 +156,7 @@ pub(super) fn continue_after_credential(
         return Err(error);
     }
     let refused = tried && !accepted_as_first_factor(offered, remaining);
-    let Some(pane) = crate::auth_prompt::current_pane() else {
+    let Some(pane) = crate::ssh::auth_prompt::current_pane() else {
         // A server that only turned the credential down has no question waiting:
         // saying a shell would help would send the user the wrong way.
         return Err(if refused {
@@ -176,7 +176,7 @@ pub(super) fn continue_after_credential(
         )
     });
     let note = refused.then(|| format!("The server refused {}.", credential_label(&endpoint.auth)));
-    crate::auth_prompt::authenticate(pane, session, endpoint, debug, note.as_deref())
+    crate::ssh::auth_prompt::authenticate(pane, session, endpoint, debug, note.as_deref())
         .map_err(|failure| prompt_failure_message(&error, refused, failure))?;
     if session.authenticated() {
         Ok(())
@@ -191,7 +191,7 @@ pub(super) fn continue_after_credential(
 /// credential in a shell, whose user can still answer. A method the server does
 /// not offer is skipped, so a saved password never goes to a server that
 /// refuses passwords, and a saved password never answers a prompt: only the
-/// user does, in the pane (see `crate::auth_prompt`).
+/// user does, in the pane (see `crate::ssh::auth_prompt`).
 pub(crate) fn authenticate(
     session: &Session,
     endpoint: &Endpoint,
@@ -201,7 +201,7 @@ pub(crate) fn authenticate(
     // Listing the methods sends a "none" request, as `ssh -v` does. A
     // server that accepts it leaves nothing else to do.
     let offered = list_auth_methods(session, username, debug)
-        .map_err(|LostConnection| crate::login_wait::LOST.to_string())?;
+        .map_err(|LostConnection| crate::ssh::login_wait::LOST.to_string())?;
     if session.authenticated() {
         debug.at(1, || "Authentication succeeded (none).".to_string());
         return Ok(());
@@ -297,7 +297,7 @@ pub(super) fn authenticate_with_credential(
             .userauth_pubkey_memory(username, None, private_key, passphrase.as_deref())
             .map_err(|e| key_failure(e, &|| Some(private_key.clone()))),
         AuthMethod::Agent { key_fingerprint } => {
-            crate::agent::authenticate(session, username, key_fingerprint.as_deref(), debug)
+            crate::ssh::agent::authenticate(session, username, key_fingerprint.as_deref(), debug)
         }
     }
 }
@@ -351,9 +351,9 @@ pub(super) fn dropped_key_cipher(key: &str) -> Option<&'static str> {
 #[cfg(test)]
 mod credential_failure_tests {
     use super::*;
-    use crate::auth_prompt::{PromptFailure, CANCELLED, TIMED_OUT};
-    use crate::login_wait::{LOST, STALLED};
-    use crate::reconnect::is_retryable_connect_error;
+    use crate::ssh::auth_prompt::{PromptFailure, CANCELLED, TIMED_OUT};
+    use crate::ssh::login_wait::{LOST, STALLED};
+    use crate::ssh::reconnect::is_retryable_connect_error;
 
     fn failure(code: i32, reason: &'static str) -> CredentialFailure {
         let error = ssh2::Error::new(ssh2::ErrorCode::Session(code), reason);

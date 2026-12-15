@@ -51,7 +51,7 @@ pub async fn git_sync_create_branch(input: GitSyncRepoInput) -> Result<GitSyncRe
 /// item by item (a connection added, a port changed), as a restore preview
 /// says it: `now` is the commit's value, `restored` the config's. Reads only.
 #[tauri::command]
-pub async fn git_sync_changes() -> Result<Vec<crate::backup_diff::ItemChange>, String> {
+pub async fn git_sync_changes() -> Result<Vec<crate::storage::backup_diff::ItemChange>, String> {
     blocking(|| {
         let (data, repo_path) = require_configured_repo()?;
         changes_in(&repo_path, &data)

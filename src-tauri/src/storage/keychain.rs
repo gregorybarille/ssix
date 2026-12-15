@@ -2,14 +2,14 @@
 ///
 /// Secrets (passwords, SSH key passphrases, inline private keys) are stored in
 /// `~/.ssix/secrets.json` with permissions `0600` (owner read/write only),
-/// sealed as `secret_store.rs` describes: under a key kept in the OS keychain,
+/// sealed as `storage/secret_store.rs` describes: under a key kept in the OS keychain,
 /// or one derived from a master password. A file from an older version is a
 /// plain map, read as it is and sealed by `ensure_protected`.
 ///
 /// The map is a flat JSON object mapping a string key to a string secret:
 ///   { "<credential_id>": "password", "<credential_id>:passphrase": "pp" }
 use crate::models::{Credential, CredentialKind, CredentialSecrets};
-use crate::secret_store::{self, Seal, StoreKind};
+use crate::storage::secret_store::{self, Seal, StoreKind};
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
@@ -408,7 +408,7 @@ pub fn forget_all() -> Result<(), String> {
     // A copy first: the key may only be out of reach (another folder path, a
     // closed keyring). Before the secrets lock: a backup takes the data lock first.
     if secrets_path().exists() && crate::storage::data_dir().join("data.json").exists() {
-        crate::backup::create(crate::backup::BackupReason::BeforeForget)
+        crate::storage::backup::create(crate::storage::backup::BackupReason::BeforeForget)
             .map_err(|e| format!("Could not back up the saved passwords first: {e}"))?;
     }
     let _lock = lock_secrets_for_change();
@@ -1084,7 +1084,7 @@ mod tests {
             assert!(forget_all().is_err());
             assert_eq!(fs::read_to_string(secrets_path()).unwrap(), newer);
             // Refused before any backup: one this version could not restore.
-            assert!(crate::backup::list().unwrap().backups.is_empty());
+            assert!(crate::storage::backup::list().unwrap().backups.is_empty());
         });
     }
     #[test]

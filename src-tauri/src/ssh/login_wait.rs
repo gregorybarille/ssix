@@ -10,7 +10,7 @@
 //! run non-blocking, and [`LoginWait`] waits on the socket between calls. libssh2
 //! asks for an answer or a signature inside a call, so only silence from the
 //! server counts here. It ends the step with [`STALLED`], a network failure that
-//! a reconnect retries (`crate::reconnect`), and a cancelled attempt can stop at
+//! a reconnect retries (`crate::ssh::reconnect`), and a cancelled attempt can stop at
 //! any of these waits.
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -74,7 +74,7 @@ pub(crate) enum Interrupted {
 impl Interrupted {
     pub(crate) fn message(self) -> &'static str {
         match self {
-            Self::Cancelled => crate::auth_prompt::CANCELLED,
+            Self::Cancelled => crate::ssh::auth_prompt::CANCELLED,
             Self::Stalled => STALLED,
         }
     }
@@ -254,10 +254,10 @@ mod tests {
     #[test]
     fn only_a_stall_is_a_failure_to_retry() {
         assert!(!STALLED.to_lowercase().contains("auth"));
-        assert!(crate::reconnect::is_retryable_connect_error(
+        assert!(crate::ssh::reconnect::is_retryable_connect_error(
             Interrupted::Stalled.message()
         ));
-        assert!(!crate::reconnect::is_retryable_connect_error(
+        assert!(!crate::ssh::reconnect::is_retryable_connect_error(
             Interrupted::Cancelled.message()
         ));
     }
@@ -265,7 +265,7 @@ mod tests {
     #[test]
     fn a_lost_connection_reads_as_a_connection_problem() {
         assert!(!LOST.to_lowercase().contains("auth"));
-        assert!(crate::reconnect::is_retryable_connect_error(LOST));
+        assert!(crate::ssh::reconnect::is_retryable_connect_error(LOST));
     }
 
     #[test]

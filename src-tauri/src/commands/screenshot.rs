@@ -34,7 +34,7 @@ fn take_screenshot_into_dir(
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_millis() as u64;
-    let stamp = crate::backup::timestamp(ms);
+    let stamp = crate::storage::backup::timestamp(ms);
     // Never over an earlier file: two shots in one millisecond, or a clock set back.
     let path = (1..)
         .map(|n| match n {

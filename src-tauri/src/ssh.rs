@@ -13,11 +13,11 @@
 //! [`open_authenticated_session_over_stream`], which enforces a connect
 //! timeout, a libssh2 setup timeout and host-key verification. A
 //! connection's verbosity adds `ssh -v` style lines to the Logs view along
-//! the way (see `crate::ssh_debug`).
+//! the way (see `crate::ssh::debug`).
 //!
 //! A shell's worker also watches for a dead connection (keepalives, see
-//! [`KeepaliveWatchdog`]), reconnects in place (`crate::reconnect`) and writes
-//! the session log (`crate::session_log`).
+//! [`KeepaliveWatchdog`]), reconnects in place (`crate::ssh::reconnect`) and writes
+//! the session log (`crate::ssh::session_log`).
 
 use std::io::{self, Read, Write};
 use std::net::{Shutdown, SocketAddr, TcpStream, ToSocketAddrs};
@@ -31,15 +31,27 @@ use std::time::{Duration, Instant};
 use ssh2::Session;
 
 use crate::commands::ssh_keygen::shell_single_quote;
-use crate::reconnect::{reconnect_delay, AttemptCount, OpenAttempt, ReconnectPolicy, Recovery};
-use crate::session_log::{LogEntry, LogEvent, LogWriter, SessionLogPlan};
-use crate::ssh_debug::{host_key_type_name, SshDebug};
+use crate::ssh::debug::{host_key_type_name, SshDebug};
+use crate::ssh::reconnect::{
+    reconnect_delay, AttemptCount, OpenAttempt, ReconnectPolicy, Recovery,
+};
+use crate::ssh::session_log::{LogEntry, LogEvent, LogWriter, SessionLogPlan};
 use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::{AppHandle, Manager};
 
+pub(crate) mod agent;
 mod auth;
+pub(crate) mod auth_prompt;
 mod control;
+pub(crate) mod debug;
+pub(crate) mod known_hosts;
+pub(crate) mod libssh2_ext;
+pub(crate) mod login_wait;
 mod output;
+pub(crate) mod proxy;
+pub(crate) mod reconnect;
+pub(crate) mod remote_script;
+pub(crate) mod session_log;
 mod shell;
 mod transport;
 mod tunnel;
@@ -103,7 +115,7 @@ pub enum AuthMethod {
         private_key: String,
         passphrase: Option<String>,
     },
-    /// Keys held by the SSH agent, FIDO2 keys included (see `crate::agent`):
+    /// Keys held by the SSH agent, FIDO2 keys included (see `crate::ssh::agent`):
     /// only the one with this `SHA256:` fingerprint when set, else every one.
     Agent {
         key_fingerprint: Option<String>,
@@ -118,7 +130,7 @@ pub struct Endpoint {
     pub username: String,
     pub auth: AuthMethod,
     /// OpenSSH-style `ProxyCommand` used instead of a TCP connection; set
-    /// on the first hop only (see `crate::proxy`).
+    /// on the first hop only (see `crate::ssh::proxy`).
     pub proxy_command: Option<String>,
     /// The connection's `host_key_alias`, on its own SSH server only.
     pub host_key_alias: Option<String>,
@@ -302,8 +314,8 @@ mod tests {
             none.contains("only arcfour, 3des, blowfish, cast128 or hmac-md5"),
             "{none}"
         );
-        assert!(!crate::reconnect::is_retryable_connect_error(&none));
-        assert!(crate::reconnect::is_retryable_connect_error(&cut));
+        assert!(!crate::ssh::reconnect::is_retryable_connect_error(&none));
+        assert!(crate::ssh::reconnect::is_retryable_connect_error(&cut));
     }
 
     #[test]
@@ -1023,7 +1035,7 @@ mod tests {
     #[test]
     #[ignore]
     fn live_a_host_key_alias_is_the_name_on_record() {
-        let target = crate::remote_script::live::Target::from_env();
+        let target = crate::ssh::remote_script::live::Target::from_env();
         crate::storage::test_support::with_isolated_data_dir(|| {
             let aliased = target.endpoint.clone().recorded_as(Some("alias-of-a"));
             drop(open_authenticated_session(&aliased, 0, None).unwrap());
@@ -1033,7 +1045,7 @@ mod tests {
                     .filter_map(|line| line.split(' ').next().map(str::to_string))
                     .collect()
             };
-            let path = crate::known_hosts::known_hosts_path();
+            let path = crate::ssh::known_hosts::known_hosts_path();
             assert_eq!(names(&record(&path)), ["alias-of-a"]);
             // Checked under it the second time, and the address is its own record.
             drop(open_authenticated_session(&aliased, 0, None).unwrap());
@@ -1109,7 +1121,7 @@ Pv4aLitteKRQNKvBk3xAE+aA==
     #[test]
     #[ignore]
     fn live_a_key_in_a_dropped_cipher_says_so() {
-        let target = crate::remote_script::live::Target::from_env();
+        let target = crate::ssh::remote_script::live::Target::from_env();
         crate::storage::test_support::with_isolated_data_dir(|| {
             let path = crate::storage::data_dir().join("id_3des");
             std::fs::write(&path, KEY_3DES).unwrap();
@@ -1140,7 +1152,7 @@ Pv4aLitteKRQNKvBk3xAE+aA==
     /// wording has to stay on `reconnect`'s allow-list.
     #[test]
     fn real_network_failures_are_retryable() {
-        use crate::reconnect::is_retryable_connect_error;
+        use crate::ssh::reconnect::is_retryable_connect_error;
         let endpoint = |port| Endpoint {
             host: "127.0.0.1".into(),
             port,
@@ -1177,7 +1189,7 @@ Pv4aLitteKRQNKvBk3xAE+aA==
     #[test]
     #[ignore]
     fn live_keepalive_replies_show_on_the_socket_only() {
-        let target = crate::remote_script::live::Target::from_env();
+        let target = crate::ssh::remote_script::live::Target::from_env();
         crate::storage::test_support::with_isolated_data_dir(|| {
             let opts = ShellOptions {
                 keepalive_interval: 2,
@@ -1213,7 +1225,7 @@ Pv4aLitteKRQNKvBk3xAE+aA==
     #[test]
     #[ignore]
     fn live_fast_typing_keeps_the_session() {
-        let target = crate::remote_script::live::Target::from_env();
+        let target = crate::ssh::remote_script::live::Target::from_env();
         crate::storage::test_support::with_isolated_data_dir(|| {
             let OpenShell {
                 session,
@@ -1243,7 +1255,7 @@ Pv4aLitteKRQNKvBk3xAE+aA==
         use std::mem::ManuallyDrop;
         use std::os::fd::FromRawFd;
 
-        let target = crate::remote_script::live::Target::from_env();
+        let target = crate::ssh::remote_script::live::Target::from_env();
         crate::storage::test_support::with_isolated_data_dir(|| {
             let relay = Relay::start(&target.endpoint);
             let opts = ShellOptions {
@@ -1290,7 +1302,7 @@ Pv4aLitteKRQNKvBk3xAE+aA==
     #[test]
     #[ignore]
     fn live_a_cancelled_attempt_neither_logs_in_nor_starts_the_login_command() {
-        let target = crate::remote_script::live::Target::from_env();
+        let target = crate::ssh::remote_script::live::Target::from_env();
         crate::storage::test_support::with_isolated_data_dir(|| {
             let opts = ShellOptions {
                 startup_command: Some("true".to_string()),
@@ -1313,7 +1325,7 @@ Pv4aLitteKRQNKvBk3xAE+aA==
     /// A saved password and a stored key.
     fn credentials_for_a_lost_login() -> Vec<Endpoint> {
         use crate::commands::ssh_keygen::{generate_ssh_key_sync, GenerateSshKeyInput, KeyStorage};
-        let password = crate::remote_script::live::Target::from_env().endpoint;
+        let password = crate::ssh::remote_script::live::Target::from_env().endpoint;
         let key = generate_ssh_key_sync(GenerateSshKeyInput {
             storage: KeyStorage::Inline,
             name_hint: None,
@@ -1336,7 +1348,7 @@ Pv4aLitteKRQNKvBk3xAE+aA==
             error.starts_with("Password auth failed") || error.starts_with("Key auth failed"),
             "{error}"
         );
-        assert!(!crate::reconnect::is_retryable_connect_error(&error));
+        assert!(!crate::ssh::reconnect::is_retryable_connect_error(&error));
     }
 
     /// Once a credential went out, a close can be a server hanging up on it, and
@@ -1344,7 +1356,7 @@ Pv4aLitteKRQNKvBk3xAE+aA==
     #[test]
     #[ignore]
     fn live_a_connection_closed_after_the_credential_went_out_is_not_retried() {
-        use crate::login_wait::test_support::FreezingProxy;
+        use crate::ssh::login_wait::test_support::FreezingProxy;
         for endpoint in credentials_for_a_lost_login() {
             let proxy = FreezingProxy::to(&endpoint.addr());
             let session = proxy.session();
@@ -1360,7 +1372,7 @@ Pv4aLitteKRQNKvBk3xAE+aA==
     #[test]
     #[ignore]
     fn live_a_credential_with_no_reply_in_time_is_not_retried() {
-        use crate::login_wait::test_support::FreezingProxy;
+        use crate::ssh::login_wait::test_support::FreezingProxy;
         for endpoint in credentials_for_a_lost_login() {
             let proxy = FreezingProxy::to(&endpoint.addr());
             let session = proxy.session();
@@ -1384,14 +1396,14 @@ Pv4aLitteKRQNKvBk3xAE+aA==
     }
 
     fn assert_lost(error: String) {
-        assert_eq!(error, crate::login_wait::LOST);
-        assert!(crate::reconnect::is_retryable_connect_error(&error));
+        assert_eq!(error, crate::ssh::login_wait::LOST);
+        assert!(crate::ssh::reconnect::is_retryable_connect_error(&error));
     }
 
     #[test]
     #[ignore]
     fn live_a_connection_closed_before_the_credential_went_out_can_be_retried() {
-        use crate::login_wait::test_support::FreezingProxy;
+        use crate::ssh::login_wait::test_support::FreezingProxy;
         for endpoint in every_credential_kind() {
             let proxy = FreezingProxy::to(&endpoint.addr());
             let session = proxy.session();
@@ -1404,7 +1416,7 @@ Pv4aLitteKRQNKvBk3xAE+aA==
     #[test]
     #[ignore]
     fn live_a_network_stalled_before_the_credential_went_out_can_be_retried() {
-        use crate::login_wait::test_support::FreezingProxy;
+        use crate::ssh::login_wait::test_support::FreezingProxy;
         for endpoint in every_credential_kind() {
             let proxy = FreezingProxy::to(&endpoint.addr());
             let session = proxy.session();
@@ -1420,7 +1432,7 @@ Pv4aLitteKRQNKvBk3xAE+aA==
     #[test]
     #[ignore]
     fn live_a_lost_connection_is_a_failed_read_and_counts_as_dropped() {
-        let target = crate::remote_script::live::Target::from_env();
+        let target = crate::ssh::remote_script::live::Target::from_env();
         crate::storage::test_support::with_isolated_data_dir(|| {
             let relay = Relay::start(&target.endpoint);
             let OpenShell {
@@ -1449,7 +1461,7 @@ Pv4aLitteKRQNKvBk3xAE+aA==
     #[test]
     #[ignore]
     fn live_logins_use_curve25519_and_know_ed25519_on_every_platform() {
-        let target = crate::remote_script::live::Target::from_env();
+        let target = crate::ssh::remote_script::live::Target::from_env();
         crate::storage::test_support::with_isolated_data_dir(|| {
             let session = open_authenticated_session(&target.endpoint, 0, None).unwrap();
             let kex = session.methods(ssh2::MethodType::Kex).unwrap_or_default();
@@ -1467,7 +1479,7 @@ Pv4aLitteKRQNKvBk3xAE+aA==
     #[test]
     #[ignore]
     fn live_a_shell_that_exits_reads_as_zero() {
-        let target = crate::remote_script::live::Target::from_env();
+        let target = crate::ssh::remote_script::live::Target::from_env();
         if target.windows() {
             return;
         }
@@ -1505,7 +1517,7 @@ Pv4aLitteKRQNKvBk3xAE+aA==
     #[test]
     #[ignore]
     fn live_merged_extended_data_leaves_the_end_visible() {
-        let target = crate::remote_script::live::Target::from_env();
+        let target = crate::ssh::remote_script::live::Target::from_env();
         if target.windows() {
             return;
         }
@@ -1532,7 +1544,7 @@ Pv4aLitteKRQNKvBk3xAE+aA==
     #[test]
     #[ignore]
     fn live_a_goodbye_that_arrives_with_the_connection_end_counts_as_closed() {
-        let target = crate::remote_script::live::Target::from_env();
+        let target = crate::ssh::remote_script::live::Target::from_env();
         if target.windows() {
             return;
         }

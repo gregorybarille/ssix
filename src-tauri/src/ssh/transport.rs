@@ -38,7 +38,7 @@ pub(crate) fn connect_endpoint(endpoint: &Endpoint, verbosity: u8) -> Result<Tcp
     });
     let started = Instant::now();
     let tcp = match endpoint.proxy_command.as_deref() {
-        Some(command) => crate::proxy::connect(command, endpoint, &debug)?,
+        Some(command) => crate::ssh::proxy::connect(command, endpoint, &debug)?,
         None => connect_tcp(&endpoint.host, endpoint.port)?,
     };
     debug.at(1, || "Connection established.".to_string());
@@ -122,7 +122,7 @@ pub(super) fn open_session_unless_cancelled(
 
     let (known_host, known_port) = endpoint.known_host();
     let host_key_order =
-        crate::known_hosts::prefer_recorded_key_types(&session, known_host, known_port)?;
+        crate::ssh::known_hosts::prefer_recorded_key_types(&session, known_host, known_port)?;
     debug.proposal(&session);
     if let Some(order) = host_key_order {
         debug.at(3, || {
@@ -143,16 +143,16 @@ pub(super) fn open_session_unless_cancelled(
         Some((_, kind)) => format!(
             "Server host key: {} {}",
             host_key_type_name(kind),
-            crate::known_hosts::fingerprint(&session)
+            crate::ssh::known_hosts::fingerprint(&session)
         ),
         None => "Server presented no host key.".to_string(),
     });
 
-    crate::known_hosts::verify_session(&session, known_host, known_port)?;
+    crate::ssh::known_hosts::verify_session(&session, known_host, known_port)?;
     debug.at(1, || {
         format!(
             "Host key verified against {}",
-            crate::known_hosts::known_hosts_path().display()
+            crate::ssh::known_hosts::known_hosts_path().display()
         )
     });
 

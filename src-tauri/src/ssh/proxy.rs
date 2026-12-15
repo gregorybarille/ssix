@@ -15,9 +15,9 @@ use std::process::{Child, Command, Stdio};
 use std::sync::LazyLock;
 use std::thread;
 
+use crate::ssh::debug::SshDebug;
 use crate::ssh::Endpoint;
 use crate::ssh_config::expand_tokens;
-use crate::ssh_debug::SshDebug;
 
 /// Keeps a console program from flashing a window of its own.
 #[cfg(windows)]

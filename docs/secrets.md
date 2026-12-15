@@ -134,5 +134,5 @@ only. Key settings read from a file are capped (256 MiB, 8 passes, 4 lanes),
 so a hand edit or a backup from elsewhere cannot make an unlock hang. A newer `ssix_secrets` than this version knows
 is refused and left alone.
 
-Code: `src-tauri/src/secret_store.rs` (format, keys, keychain), with
-`keychain.rs` routing every read and write through it.
+Code: `src-tauri/src/storage/secret_store.rs` (format, keys, keychain), with
+`storage/keychain.rs` routing every read and write through it.

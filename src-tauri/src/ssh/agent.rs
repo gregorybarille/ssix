@@ -1,7 +1,7 @@
 //! The SSH agent: logging in with its keys, and forwarding it to a server.
 //!
 //! **Logging in.** Each key the agent holds is offered in turn, as `ssh` does,
-//! through `crate::login_wait`: a signature can take as long as a touch, which
+//! through `crate::ssh::login_wait`: a signature can take as long as a touch, which
 //! must not read as a server that stopped answering. A credential can pin one
 //! key by its fingerprint, as `IdentitiesOnly` does: then only that key is
 //! offered, and a login without it in the agent fails rather than offer others.
@@ -19,7 +19,7 @@
 //!
 //! **Forwarding.** With `ssh -A`, the server opens a channel for each program
 //! that talks to `SSH_AUTH_SOCK`. libssh2 reports each one through a callback
-//! (`crate::libssh2_ext`), which runs while some thread reads the session and
+//! (`crate::ssh::libssh2_ext`), which runs while some thread reads the session and
 //! only queues the channel. A [`ForwardPump`] thread then pipes bytes between
 //! the channel and a new connection to the local agent. It understands none of
 //! them: signing is the local agent's decision, as it is with `ssh`.
@@ -53,10 +53,10 @@ use std::time::Duration;
 
 use ssh2::{Agent, PublicKey, Session};
 
-use crate::login_wait::{Interrupted, LoginWait, REQUEST_STALL, STALLED};
 use crate::models::AgentKey;
+use crate::ssh::debug::SshDebug;
+use crate::ssh::login_wait::{Interrupted, LoginWait, REQUEST_STALL, STALLED};
 use crate::ssh::CredentialFailure;
-use crate::ssh_debug::SshDebug;
 
 /// Log in with the first key in the agent that the server accepts, or with
 /// only the key whose fingerprint is `pinned`.
@@ -180,7 +180,7 @@ fn keys_to_offer(keys: Vec<PublicKey>, pinned: Option<&str>) -> Result<Vec<Publi
 
 /// What a failure says. All but one say "auth", which is how they read as a login
 /// failure rather than a connection problem wherever they are shown, and none of
-/// those is one a reconnect should retry (`crate::reconnect`). A server that
+/// those is one a reconnect should retry (`crate::ssh::reconnect`). A server that
 /// stopped answering is a connection problem, and is left to read as one.
 fn agent_failure(failure: CredentialFailure) -> CredentialFailure {
     let said = |reason| format!("Agent auth failed: {}", reason);
@@ -216,7 +216,7 @@ fn offer_keys(
     socket: Option<&Path>,
     stall: Duration,
 ) -> Result<(), CredentialFailure> {
-    let mut wait = LoginWait::begin(session, crate::auth_prompt::attempt_flag());
+    let mut wait = LoginWait::begin(session, crate::ssh::auth_prompt::attempt_flag());
     let mut last_error = String::new();
     // Whether the server turned a key down, rather than us never getting a key
     // in front of it: an agent that would not sign, say.
@@ -237,7 +237,7 @@ fn offer_keys(
             wait.until_done(stall, || agent.userauth(username, key))
                 .map(|attempt| {
                     attempt.map_err(|e| {
-                        lost.set(crate::login_wait::connection_failed(&e));
+                        lost.set(crate::ssh::login_wait::connection_failed(&e));
                         CredentialFailure::from_error(&e, e.to_string())
                     })
                 })
@@ -256,7 +256,7 @@ fn offer_keys(
         if accepted {
             let left = wait
                 .until_done(stall, || {
-                    crate::libssh2_ext::userauth_list(session, username)
+                    crate::ssh::libssh2_ext::userauth_list(session, username)
                 })
                 .map_err(|stopped| CredentialFailure::Local(stopped.message().to_string()))?
                 .ok();
@@ -379,7 +379,7 @@ mod sign {
     use ssh2::Session;
 
     use super::{ssh_string, CredentialFailure, Interrupted, LoginWait};
-    use crate::libssh2_ext;
+    use crate::ssh::libssh2_ext;
 
     /// How long a security key may take to sign, which means waiting for a touch.
     const SIGNATURE_TIMEOUT: Duration = Duration::from_secs(120);
@@ -549,9 +549,9 @@ mod forward {
 
     use ssh2::Session;
 
-    use crate::libssh2_ext::{self, AgentChannelSink, Locked, RawChannel};
+    use crate::ssh::debug::SshDebug;
+    use crate::ssh::libssh2_ext::{self, AgentChannelSink, Locked, RawChannel};
     use crate::ssh::wake;
-    use crate::ssh_debug::SshDebug;
 
     /// Agent connections served at once; a server asking for more gets the
     /// extra channels closed at once.
@@ -1142,7 +1142,7 @@ mod tests {
 mod live {
     use super::forward::{request_forwarding_to, ForwardPump};
     use super::*;
-    use crate::login_wait::test_support::FreezingProxy;
+    use crate::ssh::login_wait::test_support::FreezingProxy;
     use crate::ssh::{open_authenticated_session, AuthMethod, Endpoint};
     use crate::storage::test_support::with_isolated_data_dir;
     use base64::Engine;
@@ -1411,7 +1411,7 @@ mod live {
         let error = failure.into_message();
         assert!(error.contains("Agent auth failed"), "{error}");
         assert!(error.contains("holds no keys"), "{error}");
-        assert!(!crate::reconnect::is_retryable_connect_error(&error));
+        assert!(!crate::ssh::reconnect::is_retryable_connect_error(&error));
 
         let refused = TestKey::new(random_seed(), false, "ssix-live-refused");
         let agent = start_agent(vec![refused]);
@@ -1422,7 +1422,7 @@ mod live {
         let error = failure.into_message();
         assert!(error.contains("Agent auth failed"), "{error}");
         assert!(error.contains("accepted none of the 1 key(s)"), "{error}");
-        assert!(!crate::reconnect::is_retryable_connect_error(&error));
+        assert!(!crate::ssh::reconnect::is_retryable_connect_error(&error));
     }
 
     #[test]
@@ -1450,7 +1450,7 @@ mod live {
         let error = failure.into_message();
         assert!(error.contains("Agent auth failed"), "{error}");
         assert!(error.contains("Could not reach an SSH agent"), "{error}");
-        assert!(!crate::reconnect::is_retryable_connect_error(&error));
+        assert!(!crate::ssh::reconnect::is_retryable_connect_error(&error));
     }
 
     /// A close while keys are offered can be a server counting them against
@@ -1470,7 +1470,7 @@ mod live {
 
         let error = failure.into_message();
         assert!(error.contains("Agent auth failed"), "{error}");
-        assert!(!crate::reconnect::is_retryable_connect_error(&error));
+        assert!(!crate::ssh::reconnect::is_retryable_connect_error(&error));
     }
 
     /// More keys than `MaxAuthTries`: a real server hanging up on them.
@@ -1491,7 +1491,7 @@ mod live {
         let error = failure.into_message();
         assert!(error.contains("Agent auth failed"), "{error}");
         assert!(error.contains("so the others were never tried"), "{error}");
-        assert!(!crate::reconnect::is_retryable_connect_error(&error));
+        assert!(!crate::ssh::reconnect::is_retryable_connect_error(&error));
     }
 
     /// The same agent with one key pinned: only it is offered, so the
@@ -1577,7 +1577,7 @@ mod live {
         assert!(matches!(failure, CredentialFailure::Local(_)));
         let error = agent_failure(failure).into_message();
         assert!(error.starts_with("Agent auth failed: "), "{error}");
-        assert!(!crate::reconnect::is_retryable_connect_error(&error));
+        assert!(!crate::ssh::reconnect::is_retryable_connect_error(&error));
     }
 
     #[test]
@@ -1603,7 +1603,7 @@ mod live {
                 },
             ]
         );
-        assert!(crate::known_hosts::is_sha256_fingerprint(
+        assert!(crate::ssh::known_hosts::is_sha256_fingerprint(
             &keys[1].fingerprint
         ));
 
@@ -1639,7 +1639,7 @@ mod live {
         let session = proxy.session();
         let refused = TestKey::new(random_seed(), false, "ssix-live-stalled");
         let agent = start_agent(vec![refused]);
-        let _ = crate::libssh2_ext::userauth_list(&session, &username());
+        let _ = crate::ssh::libssh2_ext::userauth_list(&session, &username());
         proxy.freeze();
 
         let started = Instant::now();
@@ -1657,8 +1657,8 @@ mod live {
 
         assert!(matches!(failure, CredentialFailure::Local(_)));
         let error = failure.into_message();
-        assert_eq!(error, crate::login_wait::STALLED);
-        assert!(crate::reconnect::is_retryable_connect_error(&error));
+        assert_eq!(error, crate::ssh::login_wait::STALLED);
+        assert!(crate::ssh::reconnect::is_retryable_connect_error(&error));
         assert!(started.elapsed() < Duration::from_secs(10));
         assert!(session.is_blocking());
     }
