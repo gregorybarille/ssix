@@ -12,7 +12,6 @@ every commit since the release before it.
   output…**, which writes the terminal's scrollback and screen to a text file
   you choose, and **Select all** (also `Cmd+A` on macOS, `Ctrl+Shift+A`
   elsewhere), so the copy key takes everything. Nothing changes on the server.
-
 - **Open in split, Open in new window** in a connection's row menu, for the
   one time the default open mode is not wanted.
 - **Delete key on a connection row** asks to delete it, or the rows picked.

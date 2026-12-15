@@ -307,6 +307,7 @@ export function shortcutHelp(mac: boolean = isMac): ShortcutHelp[] {
     { keys: formatCombo("mod+shift+p", mac), description: "Screenshot of the window, saved to the desktop", inTerminal: true },
     { keys: formatCombo(mac ? "mod+c" : "mod+shift+c", mac), description: "Copy the terminal's selection", inTerminal: true },
     { keys: formatCombo(mac ? "mod+v" : "mod+shift+v", mac), description: "Paste into the terminal", inTerminal: true },
+    { keys: formatCombo(mac ? "mod+a" : "mod+shift+a", mac), description: "Select everything in the terminal, scrollback included", inTerminal: true },
     {
       keys: `${formatCombo("mod+shift+up", mac)} / ${formatCombo("mod+shift+down", mac)}`,
       description: "Previous or next prompt in the terminal",

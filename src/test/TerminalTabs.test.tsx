@@ -846,20 +846,20 @@ describe("a tab's output", () => {
     saveTerminalOutput.mockClear();
   });
 
-  it("is saved, or selected, from the tab's menu", () => {
+  it("is saved, or selected, from the tab's menu", async () => {
     const term = fakeTerm();
     registerTerminal("o1", term);
     const tabs = [tab("one", [{ sessionId: "o1", connectionName: "prod-server", connection: mockConn }])];
     render(<TerminalTabs {...defaultProps} tabs={tabs} activeTabId="one" />);
     fireEvent.contextMenu(screen.getAllByRole("tab")[0]);
     fireEvent.click(screen.getByRole("menuitem", { name: "Save output…" }));
-    expect(saveTerminalOutput).toHaveBeenCalledWith("o1", "prod-server");
+    await waitFor(() => expect(saveTerminalOutput).toHaveBeenCalledWith("o1", "prod-server"));
     fireEvent.contextMenu(screen.getAllByRole("tab")[0]);
     fireEvent.click(screen.getByRole("menuitem", { name: "Select all" }));
-    expect(term.selectAll).toHaveBeenCalled();
+    await waitFor(() => expect(term.selectAll).toHaveBeenCalled());
   });
 
-  it("of a split is the pane the keyboard was last in, named", () => {
+  it("of a split is the pane the keyboard was last in, named", async () => {
     registerTerminal("o1", fakeTerm());
     registerTerminal("o2", fakeTerm());
     const tabs = [
@@ -875,7 +875,22 @@ describe("a tab's output", () => {
     fireEvent.contextMenu(screen.getAllByRole("tab")[0]);
     expect(screen.getByRole("menuitem", { name: "Select all in db" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("menuitem", { name: "Save output of db…" }));
-    expect(saveTerminalOutput).toHaveBeenCalledWith("o2", "db");
+    await waitFor(() => expect(saveTerminalOutput).toHaveBeenCalledWith("o2", "db"));
+  });
+
+  it("comes on screen first, for Select all in a tab not shown", async () => {
+    const term = fakeTerm();
+    registerTerminal("o2", term);
+    const onSelectTab = vi.fn();
+    const tabs = [
+      tab("one", [{ sessionId: "o1", connectionName: "prod-server", connection: mockConn }]),
+      tab("two", [{ sessionId: "o2", connectionName: "db", connection: other }]),
+    ];
+    render(<TerminalTabs {...defaultProps} onSelectTab={onSelectTab} tabs={tabs} activeTabId="one" />);
+    fireEvent.contextMenu(screen.getAllByRole("tab")[1]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Select all" }));
+    await waitFor(() => expect(term.selectAll).toHaveBeenCalled());
+    expect(onSelectTab).toHaveBeenCalledWith("two");
   });
 
   it("is not offered for a tab with no terminal", () => {

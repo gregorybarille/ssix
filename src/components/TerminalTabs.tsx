@@ -640,7 +640,7 @@ export function TerminalTabs({
     const withTerminal = tab.panes.filter((pane) => registeredTerminal(pane.sessionId));
     const outputPane =
       withTerminal.find((pane) => pane.sessionId === tab.focusedPaneId) ?? withTerminal[0];
-    const outputName = outputPane?.connection?.name ?? "terminal";
+    const outputName = outputPane?.connection?.name ?? outputPane?.connectionName ?? "terminal";
     const ofPane = tab.panes.length > 1 ? ` in ${outputName}` : "";
     const outputItems: ContextMenuItem[] = outputPane
       ? [
@@ -648,6 +648,9 @@ export function TerminalTabs({
             label: `Select all${ofPane}`,
             icon: <TextCursorInput className="h-3.5 w-3.5" />,
             onClick: () => {
+              // A tab not on screen comes on screen first: its terminal is hidden,
+              // and could neither show the selection nor take the keyboard.
+              onSelectTab(tabId);
               selectAllIn(outputPane.sessionId);
               // After the menu gives the keyboard back to the tab: to the
               // terminal, so the copy key copies what is selected.

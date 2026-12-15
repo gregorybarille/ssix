@@ -90,7 +90,9 @@ the terminal already shows.
   while the dialog is open is not in it.
 - Only you can read the file (mode 0600 on macOS and Linux), as with a session
   log: output can hold secrets a command printed. A toast says where it went, or
-  why it could not be saved.
+  why it could not be saved, in a detached window too. Picking a link saves to
+  the file it points at, and keeps the link.
+- **Select all** on a tab not on screen brings it on screen first.
 - A pane whose connection dropped keeps its terminal, so its output can still be
   saved.
 

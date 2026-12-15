@@ -188,7 +188,14 @@ export function terminalText(sessionId?: string): string | null {
 /** The part of an xterm buffer `outputLines` reads, so a test can hand it lines of its own. */
 export interface BufferLike {
   length: number;
-  getLine(y: number): { isWrapped: boolean; translateToString(trimRight?: boolean): string } | undefined;
+  getLine(y: number):
+    | {
+        isWrapped: boolean;
+        length: number;
+        translateToString(trimRight?: boolean): string;
+        getCell(x: number): { getChars(): string; getWidth(): number } | undefined;
+      }
+    | undefined;
 }
 
 /**
@@ -203,8 +210,14 @@ export function outputLines(buffer: BufferLike): string[] {
     const row = buffer.getLine(y);
     if (!row) continue;
     // A row that goes on into the next keeps its spaces: they are in the line.
-    const continues = buffer.getLine(y + 1)?.isWrapped ?? false;
-    const text = row.translateToString(!continues);
+    const next = buffer.getLine(y + 1);
+    const continues = next?.isWrapped ?? false;
+    let text = row.translateToString(!continues);
+    // A wide character (CJK) that did not fit in the last column went to the
+    // next row and left that column empty: not a space of the line.
+    if (continues && next?.getCell(0)?.getWidth() === 2 && row.getCell(row.length - 1)?.getChars() === "") {
+      text = text.slice(0, -1);
+    }
     if (row.isWrapped && lines.length > 0) lines[lines.length - 1] += text;
     else lines.push(text);
   }
