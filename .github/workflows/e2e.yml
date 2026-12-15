@@ -100,9 +100,18 @@ jobs:
         # the executable for tauri-driver to launch.
         run: npm run tauri build -- --debug --no-bundle
 
+      # A step of its own, so a failure stops the job here: an empty list would
+      # make wdio run every spec.
+      - name: Pick this group's specs
+        id: shard
+        run: |
+          specs="$(node e2e/shard.ts ${{ matrix.shard }} 4)"
+          test -n "$specs"
+          echo "specs=$specs" >> "$GITHUB_OUTPUT"
+
       - name: Run E2E suite
         # In an unlocked keyring: the app seals its secrets with the Secret Service.
-        run: e2e/with-keyring.sh xvfb-run -a npm run e2e:wdio -- $(node e2e/shard.ts ${{ matrix.shard }} 4)
+        run: e2e/with-keyring.sh xvfb-run -a npm run e2e:wdio -- ${{ steps.shard.outputs.specs }}
 
       - name: Capture docker-compose logs (always)
         if: always()

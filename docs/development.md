@@ -197,7 +197,7 @@ Backend:
   key on `server-d` through `server-b` (start both:
   `docker compose -f docker/docker-compose.yml up -d --wait server-b server-d`).
 
-Continuous integration (`.github/workflows/test.yml`, on every push to `main` and every pull request; a new push to a pull request cancels the run for the one before). The jobs run side by side:
+Continuous integration (`.github/workflows/test.yml`, on every push to `main` and every pull request; a new push to a pull request cancels the run for the one before, and every other run goes to the end). The jobs run side by side:
 
 - Frontend: `npm audit --omit=dev --audit-level=high`, `npm test`, `npm run build`
 - Frontend on Windows: `npm test` on a `windows-2022` runner

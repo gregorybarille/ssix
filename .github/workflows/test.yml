@@ -17,10 +17,11 @@ on:
 permissions:
   contents: read
 
-# A new push to a pull request makes the run for the push before it pointless.
-# Every commit on main is still checked to the end.
+# A new push to a pull request makes the run for the push before it pointless,
+# and cancels it. Any other run (a push to main, a release's checks) has a group
+# of its own, so none waits for, or is dropped by, another.
 concurrency:
-  group: ${{ github.workflow }}-test-${{ github.ref }}
+  group: ${{ github.workflow }}-test-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
