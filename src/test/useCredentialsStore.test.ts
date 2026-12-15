@@ -58,6 +58,6 @@ describe("useCredentialsStore — fetch-on-edit secrets", () => {
       .updateCredential({ ...redactedPassword, username: "deploy", password: "new" });
     const [row] = useCredentialsStore.getState().credentials;
     expect(row.username).toBe("deploy");
-    expect(row.password).toBe("");
+    expect(row).toMatchObject({ type: "password", password: "" });
   });
 });

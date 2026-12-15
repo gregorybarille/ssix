@@ -15,6 +15,8 @@ use crate::storage::{atomic_write, load_data, with_data_mut};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::path::Path;
+#[cfg(test)]
+use ts_rs::TS;
 
 /// What the file says it is, so another JSON is refused with a clear message.
 const FORMAT: &str = "ssix-connections";
@@ -25,6 +27,9 @@ const MAX_CONNECTIONS: usize = 10_000;
 const MAX_TEXT_BYTES: usize = 16 * 1024 * 1024;
 
 #[derive(Debug, Deserialize)]
+#[cfg_attr(test, derive(TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(rename = "ConnectionsExportInput"))]
 pub struct ExportInput {
     /// The connections to export, in the list's order.
     pub ids: Vec<String>,
@@ -171,27 +176,41 @@ pub struct ImportPreviewInput {
 
 /// A connection already here that an imported one matches.
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(rename = "ConnectionImportMatch"))]
 pub struct ImportMatch {
     pub id: String,
     pub name: String,
     /// `name`: the same name (ignoring case). `address`: another name, the same
     /// kind, host and port.
+    #[cfg_attr(test, ts(type = "\"name\" | \"address\""))]
     pub by: String,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
+#[cfg_attr(test, derive(TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
 pub struct ImportedConnection {
     /// Its position in the file, which the apply step names it by.
     pub index: usize,
     pub name: String,
+    #[cfg_attr(
+        test,
+        ts(
+            type = "\"direct\" | \"port_forward\" | \"jump_shell\" | \"remote_forward\" | \"dynamic_forward\" | \"tunnel\""
+        )
+    )]
     #[serde(rename = "type")]
     pub kind: String,
     /// `host:port`, or the jump host or SSH server's for the other kinds.
     pub address: String,
     pub tags: Vec<String>,
+    #[cfg_attr(test, ts(optional = nullable))]
     pub folder: Option<String>,
     /// Signs in through a jump host or SSH server, which needs a credential.
     pub needs_credential: bool,
+    #[cfg_attr(test, ts(optional = nullable))]
     pub matches: Option<ImportMatch>,
     /// What in it runs on this computer or opens it to the network, as the
     /// SSH config import warns of: such a connection starts on Skip.
@@ -199,6 +218,8 @@ pub struct ImportedConnection {
 }
 
 #[derive(Debug, PartialEq, Serialize)]
+#[cfg_attr(test, derive(TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
 pub struct ConnectionsImportPreview {
     pub connections: Vec<ImportedConnection>,
 }
@@ -423,6 +444,9 @@ fn preview(data: &AppData, text: &str) -> Result<ConnectionsImportPreview, Strin
 
 /// What to do with one connection of the file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[cfg_attr(test, derive(TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(rename = "ConnectionImportAction"))]
 #[serde(rename_all = "snake_case")]
 pub enum ImportAction {
     Skip,
@@ -436,12 +460,18 @@ pub enum ImportAction {
 }
 
 #[derive(Debug, Deserialize)]
+#[cfg_attr(test, derive(TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(rename = "ConnectionImportChoice"))]
 pub struct ImportChoice {
     pub index: usize,
     pub action: ImportAction,
 }
 
 #[derive(Debug, Deserialize)]
+#[cfg_attr(test, derive(TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(rename = "ConnectionsImportInput"))]
 pub struct ImportApplyInput {
     pub text: String,
     pub choices: Vec<ImportChoice>,
@@ -450,16 +480,22 @@ pub struct ImportApplyInput {
     /// The credential the added connections sign in with (the target's of a
     /// jump host, the SSH server's of a forward). None: a direct connection
     /// asks for its login when it opens; the other kinds cannot be added.
+    #[cfg_attr(test, ts(optional))]
     pub credential_id: Option<String>,
 }
 
 #[derive(Debug, Default, PartialEq, Serialize)]
+#[cfg_attr(test, derive(TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[cfg_attr(test, ts(rename = "ConnectionImportSkip"))]
 pub struct ImportedSkip {
     pub name: String,
     pub reason: String,
 }
 
 #[derive(Debug, Default, PartialEq, Serialize)]
+#[cfg_attr(test, derive(TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
 pub struct ConnectionsImportResult {
     pub added: usize,
     pub replaced: usize,

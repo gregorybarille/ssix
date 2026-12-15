@@ -9,6 +9,8 @@ use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
+#[cfg(test)]
+use ts_rs::TS;
 
 use serde::{Deserialize, Serialize};
 use std::sync::{LazyLock, OnceLock};
@@ -21,10 +23,14 @@ const MAX_MESSAGE_CHARS: usize = 8192;
 const CUT_MARK: &str = " … (cut)";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(test, derive(TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
 pub struct LogEntry {
     /// Rises by one per entry: two entries alike in every other field differ here.
+    #[cfg_attr(test, ts(as = "Option<u32>", optional))]
     pub seq: u64,
     /// Unix timestamp in milliseconds.
+    #[cfg_attr(test, ts(type = "number"))]
     pub ts: u64,
     /// "info", "warn", "error", or "debug".
     pub level: String,

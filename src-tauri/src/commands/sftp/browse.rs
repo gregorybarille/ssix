@@ -57,6 +57,8 @@ pub struct SftpSessionInfo {
 /// session, so a missing session is a refused call and never means this
 /// computer. Mirrored in `src/types/index.ts`.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(test, derive(TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
 #[serde(tag = "side", rename_all = "snake_case")]
 pub enum PaneTarget {
     Local,

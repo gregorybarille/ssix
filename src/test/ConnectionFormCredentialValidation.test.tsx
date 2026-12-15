@@ -12,10 +12,13 @@ const credentials: Credential[] = [
 
 function renderForm(props: Partial<Parameters<typeof ConnectionForm>[0]> = {}) {
   const onSubmit = vi.fn().mockResolvedValue(undefined);
-  const onCreateCredential = vi.fn(async (data: Omit<Credential, "id">) => ({
-    ...data,
-    id: "new-cred",
-  }));
+  const onCreateCredential = vi.fn(
+    async (data: Omit<Credential, "id">) =>
+      ({
+        ...data,
+        id: "new-cred",
+      }) as Credential,
+  );
   const onDiscardCredential = vi.fn().mockResolvedValue(undefined);
   render(
     <ConnectionForm
