@@ -18,7 +18,7 @@
  * `src/lib/terminalTheme.ts` and `validate_color_scheme` in
  * `src-tauri/src/commands/connections.rs`. See docs/terminal-ux.md.
  */
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { waitForAppReady } from "../helpers/app.js";
 import { currentTestDataDir } from "../helpers/data-dir.js";
@@ -969,6 +969,56 @@ describe("Terminal UX", () => {
       await press("echo AFTER-$((40+2))\n");
       await browser.pause(SETTLE_MS);
       expect(await textOf(id)).not.toContain("AFTER-42");
+    });
+
+    it("selects all on Ctrl+Shift+A and from the tab's menu, and saves the output", async () => {
+      await createConnectionA("conn-20-output");
+      const id = await openShell("conn-20-output");
+      await typeIn(id, "echo SAVE-ME-$((40+2))\n");
+      await waitForText(id, "SAVE-ME-42");
+
+      await browser.keys(["Control", "Shift", "a"]);
+      await browser.waitUntil(async () => (await stateOf(id)).hasSelection, {
+        timeout: 10_000,
+        timeoutMsg: "Ctrl+Shift+A selected nothing",
+      });
+      // The copy key takes it, as any selection, and the shell got no key.
+      await browser.keys(["Control", "Shift", "c"]);
+      await browser.waitUntil(async () => !(await stateOf(id)).hasSelection, {
+        timeout: 10_000,
+        timeoutMsg: "The selection stayed after the copy",
+      });
+
+      await rightClick(sel.terminalTabByName("conn-20-output"));
+      await click(sel.terminalTabSelectAll);
+      await browser.waitUntil(async () => (await stateOf(id)).hasSelection, {
+        timeout: 10_000,
+        timeoutMsg: "Select all in the tab's menu selected nothing",
+      });
+      await browser.waitUntil(async () => (await stateOf(id)).focused, {
+        timeout: 10_000,
+        timeoutMsg: "The terminal did not get the keyboard back after Select all",
+      });
+
+      // Save output… opens the system's save dialog, which WebDriver cannot reach:
+      // the item is there, and the command it ends with writes what it is given.
+      await rightClick(sel.terminalTabByName("conn-20-output"));
+      await (await browser.$(sel.terminalTabSaveOutput)).waitForExist({ timeout: 10_000 });
+      await browser.keys(["Escape"]);
+      const path = join(dataDir(), "conn-20-output.txt");
+      const failed = await browser.execute(async (file: string) => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const invoke = (window as any).__TAURI_INTERNALS__.invoke;
+        try {
+          await invoke("save_terminal_output", { path: file, text: "SAVE-ME-42\n" });
+          return null;
+        } catch (err) {
+          return String(err);
+        }
+      }, path);
+      expect(failed).toBeNull();
+      expect(readFileSync(path, "utf8")).toBe("SAVE-ME-42\n");
+      expect(statSync(path).mode & 0o777).toBe(0o600);
     });
 
     it("leaves Ctrl+V to the program", async () => {

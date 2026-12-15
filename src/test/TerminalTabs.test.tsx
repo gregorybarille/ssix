@@ -1,4 +1,6 @@
-import { beforeEach, describe, it, expect, vi } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
+import type { Terminal as XTerm } from "@xterm/xterm";
+import { registerTerminal, unregisterTerminal } from "@/lib/terminalRegistry";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
@@ -13,7 +15,11 @@ import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { shellMarks, type ShellMarks } from "@/lib/shellMarks";
 import { Connection } from "@/types";
 
-const { browseFiles } = vi.hoisted(() => ({ browseFiles: vi.fn() }));
+const { browseFiles, saveTerminalOutput } = vi.hoisted(() => ({
+  browseFiles: vi.fn(),
+  saveTerminalOutput: vi.fn(),
+}));
+vi.mock("@/lib/saveTerminalOutput", () => ({ saveTerminalOutput }));
 vi.mock("@/store/useSftpStore", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/store/useSftpStore")>()),
   browseFiles,
@@ -827,5 +833,55 @@ describe("Duplicate tab", () => {
     render(<TerminalTabs {...defaultProps} onNewTab={undefined} tabs={tabs} activeTabId="one" />);
     fireEvent.contextMenu(screen.getAllByRole("tab")[0]);
     expect(screen.queryByRole("menuitem", { name: "Duplicate tab" })).toBeNull();
+  });
+});
+
+describe("a tab's output", () => {
+  const other: Connection = { ...mockConn, id: "conn-2", name: "db" };
+  const fakeTerm = () => ({ selectAll: vi.fn(), focus: vi.fn() }) as unknown as XTerm;
+
+  afterEach(() => {
+    unregisterTerminal("o1");
+    unregisterTerminal("o2");
+    saveTerminalOutput.mockClear();
+  });
+
+  it("is saved, or selected, from the tab's menu", () => {
+    const term = fakeTerm();
+    registerTerminal("o1", term);
+    const tabs = [tab("one", [{ sessionId: "o1", connectionName: "prod-server", connection: mockConn }])];
+    render(<TerminalTabs {...defaultProps} tabs={tabs} activeTabId="one" />);
+    fireEvent.contextMenu(screen.getAllByRole("tab")[0]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Save output…" }));
+    expect(saveTerminalOutput).toHaveBeenCalledWith("o1", "prod-server");
+    fireEvent.contextMenu(screen.getAllByRole("tab")[0]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Select all" }));
+    expect(term.selectAll).toHaveBeenCalled();
+  });
+
+  it("of a split is the pane the keyboard was last in, named", () => {
+    registerTerminal("o1", fakeTerm());
+    registerTerminal("o2", fakeTerm());
+    const tabs = [
+      {
+        ...tab("two", [
+          { sessionId: "o1", connectionName: "prod-server", connection: mockConn },
+          { sessionId: "o2", connectionName: "db", connection: other },
+        ]),
+        focusedPaneId: "o2",
+      },
+    ];
+    render(<TerminalTabs {...defaultProps} tabs={tabs} activeTabId="two" />);
+    fireEvent.contextMenu(screen.getAllByRole("tab")[0]);
+    expect(screen.getByRole("menuitem", { name: "Select all in db" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Save output of db…" }));
+    expect(saveTerminalOutput).toHaveBeenCalledWith("o2", "db");
+  });
+
+  it("is not offered for a tab with no terminal", () => {
+    const tabs = [tab("one", [{ sessionId: "o9", connectionName: "prod-server", connection: mockConn }])];
+    render(<TerminalTabs {...defaultProps} tabs={tabs} activeTabId="one" />);
+    fireEvent.contextMenu(screen.getAllByRole("tab")[0]);
+    expect(screen.queryByRole("menuitem", { name: "Save output…" })).toBeNull();
   });
 });
