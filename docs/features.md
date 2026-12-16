@@ -609,6 +609,7 @@ shown at the top of the panel for the final state of the burst.
 - copy selection to clipboard automatically (off by default; the whole app, not
   from anything editable: see [Terminal UX](terminal-ux.md#copy-and-paste))
 - sidebar buttons shown or hidden (Appearance)
+- the color and the sound of a long command that ended unseen (Terminal; see [Terminal UX](terminal-ux.md#the-last-command))
 - highlighted words and colored timestamps (Terminal; see [Terminal UX](terminal-ux.md#highlighted-words))
 - keepalive, auto-reconnect and session logs (Sessions; see [Session resilience](session-resilience.md))
 - Files: show the Size column (on by default; see [Files (SFTP)](sftp.md))
@@ -1122,6 +1123,7 @@ the app runs them from (`shortcutHelp` in `src/hooks/useGlobalShortcuts.ts`).
 | `Cmd+A` on macOS, `Ctrl+Shift+A` elsewhere | Select everything in the terminal, scrollback included. Plain `Ctrl+A` goes to the program |
 | `Cmd+V` on macOS, `Ctrl+Shift+V` elsewhere | Paste into the terminal. Plain `Ctrl+C` and `Ctrl+V` always go to the program |
 | `Mod+Shift+Up`, `Mod+Shift+Down` | Scroll the focused terminal to the prompt above or below, when its shell marks them: see [Terminal UX](terminal-ux.md#shell-integration) |
+| `Mod+Shift+L` | Copy what the last command in the terminal printed: see [Terminal UX](terminal-ux.md#the-last-command); works from inside a terminal |
 | `Mod+Alt+Left/Right/Up/Down` | From a terminal, move the keyboard to the pane that way in its tab: see [More panes](windows.md) |
 
 On macOS the shortcuts work everywhere, including while a terminal
@@ -1131,10 +1133,10 @@ picker without clicking out of the terminal first. On Linux and
 Windows, `Ctrl` combos are suppressed when focus is in an input,
 textarea, `contenteditable` element, or anywhere inside an `xterm`
 instance, because `Ctrl+K`, `Ctrl+W` and friends are readline bindings
-inside the shell. `Mod+Shift+S`, `Mod+Shift+P`, the split, maximize, broadcast-group and next-tab shortcuts are the
+inside the shell. `Mod+Shift+S`, `Mod+Shift+P`, the split, maximize, broadcast-group, copy-output and next-tab shortcuts are the
 exceptions and work everywhere: they are useful from inside a terminal, and
 neither the shell nor a text field has a use for them: xterm sends nothing for
-`Ctrl+Shift+E`, `Ctrl+Shift+O` or `Ctrl+Shift+B`, and the terminal lets `Ctrl+Tab`,
+`Ctrl+Shift+E`, `Ctrl+Shift+O`, `Ctrl+Shift+L` or `Ctrl+Shift+B`, and the terminal lets `Ctrl+Tab`,
 `Ctrl+Shift+Tab` and `Mod+Shift+Enter` through to the window rather than sending a Tab or a Return
 (`src/components/terminal/windowKeys.ts`). The split shortcuts do nothing with
 no tab open or a tab already full. From

@@ -11,6 +11,14 @@ export function colorCss(name?: string | null): string | undefined {
   return `hsl(var(--oc-${name}))`;
 }
 
+/** How much of the color, in percent: `themeContrast.test.ts` reads text on it. */
+export const DONE_TINT = 20;
+
+/** The background of what a long command ended in, until it is seen: a tint text stays readable on. */
+export function doneTint(name: string): string {
+  return `color-mix(in srgb, ${colorCss(name) ?? colorCss("green")} ${DONE_TINT}%, hsl(var(--card)))`;
+}
+
 /** The colour set for `tag`, ignoring case, if any that SSIX can show. */
 export function tagColorName(tag: string, tagColors: readonly TagColor[] | undefined): string | undefined {
   const key = tag.toLowerCase();

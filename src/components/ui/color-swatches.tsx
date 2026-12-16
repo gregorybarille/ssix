@@ -10,8 +10,8 @@ interface ColorSwatchesProps {
   onChange: (color: string | undefined) => void;
   "aria-labelledby"?: string;
   "aria-label"?: string;
-  /** What the first choice says: no colour, or what no colour falls back to. */
-  noneLabel?: string;
+  /** What the first choice says: no colour, or what no colour falls back to. `null`: there is always a colour. */
+  noneLabel?: string | null;
 }
 
 /**
@@ -34,7 +34,7 @@ export function ColorSwatches({
       onValueChange={(v) => onChange(v === NONE ? undefined : v)}
       className="flex flex-wrap gap-2"
     >
-      <RadioGroupItem
+      {noneLabel !== null && <RadioGroupItem
         value={NONE}
         // What None falls back to is said too, not only shown.
         aria-label={noneLabel === "None" ? "No color" : `No color (${noneLabel})`}
@@ -45,7 +45,7 @@ export function ColorSwatches({
         )}
       >
         {noneLabel}
-      </RadioGroupItem>
+      </RadioGroupItem>}
       {OPEN_COLORS.map((c) => (
         <RadioGroupItem
           key={c}

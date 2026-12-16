@@ -24,6 +24,12 @@ every commit since the release before it.
 - **Undo and Restore in Git Sync's history.** Click a commit to see what it changed. **Undo…**
   takes back that one and keeps what came after; **Restore…** brings everything back as it was
   then. Both show what would change first, and make a backup.
+- **Copy last output** (Cmd/Ctrl+Shift+L, a tab's menu or Cmd/Ctrl+K) copies what the last
+  command printed, and **Copy last command** the command. Nothing is needed on the server.
+- **See when a long command ends.** One of 10 seconds or more that ends while you are on
+  another tab or page colors its tab, the Terminals button and its connection until you look.
+  Settings › Terminal has the color, and a sound if you want one. This needed a line in the
+  server's shell setup before, and marked only the tab and the button.
 - **Command palette.** Cmd/Ctrl+K now finds actions and snippets beside your
   connections; start with `>` for actions only.
 - **A font with icons comes with SSIX**: MesloLGS Nerd Font, the new default, for prompts

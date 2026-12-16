@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, it, expect } from "vitest";
 import { OPEN_COLORS } from "@/types";
+import { DONE_TINT } from "@/lib/colors";
 import { APP_BACKGROUND } from "@/lib/terminalTheme";
 
 /**
@@ -142,6 +143,15 @@ describe("Theme color contrast", () => {
       for (const name of [...OPEN_COLORS.map((color) => `oc-${color}`), "muted-foreground"]) {
         const icon = token(theme, name);
         expect(contrast(icon, blend(icon, 0.14, token(theme, "card"))), name).toBeGreaterThanOrEqual(3);
+      }
+    });
+
+    it("text stays readable on the tint of a finished command (>= 4.5:1)", () => {
+      for (const color of OPEN_COLORS) {
+        const tint = blend(token(theme, `oc-${color}`), DONE_TINT / 100, token(theme, "card"));
+        for (const text of ["foreground", "muted-foreground"]) {
+          expect(contrast(token(theme, text), tint), `${text} on ${color}`).toBeGreaterThanOrEqual(4.5);
+        }
       }
     });
 

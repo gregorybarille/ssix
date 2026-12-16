@@ -5,12 +5,16 @@
  *     folder: Browse files in the tab's menu opens the Files view there;
  *   • New terminal here in the Files view opens a terminal at that folder;
  *   • Mod+Shift+Up and Down jump between the prompts it marks;
- *   • a command of 10 s or more that ends in a tab not on screen marks the tab.
+ *   • a command of 10 s or more that ends in a tab not on screen marks the tab;
+ *   • with nothing set up (the second terminal's shell), Mod+Shift+L copies what
+ *     the last command printed, and a long one that ends while another view is on
+ *     screen marks its tab, the Terminals button and the connection's row.
  *
  * The bash line is read from the docs, so the documented setup is the one
  * tested. The servers' login shell is BusyBox ash; bash is started inside it.
  *
  * Exercises `src/components/terminal/shellIntegration.ts`, `src/lib/shellMarks.ts`,
+ * `src/lib/commandWatch.ts`,
  * `browseFiles` in `src/store/useSftpStore.ts`, `FilesView.tsx` and the
  * `remote_path` of `ssh_connect`. See docs/terminal-ux.md.
  */
@@ -24,7 +28,9 @@ import {
   connectToConnection,
   createDirectConnection,
   createPasswordCredential,
+  navigateTo,
   rightClick,
+  textContentOf,
 } from "../helpers/flows.js";
 import { sel } from "../helpers/selectors.js";
 
@@ -153,5 +159,40 @@ describe("Shell integration", () => {
     expect(await (await browser.$$('[role="tab"]'))[0].getAttribute("aria-label")).toContain("command finished");
     await showTab(0);
     await mark.waitForExist({ reverse: true, timeout: 5_000, timeoutMsg: "the mark stayed once the tab showed" });
+  });
+
+  it("copies what the last command printed, with nothing set up on the server", async () => {
+    // What reaches the clipboard, kept where the test can read it.
+    await browser.execute(() => {
+      const copied: string[] = [];
+      (window as unknown as { __copied: string[] }).__copied = copied;
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: { writeText: async (text: string) => void copied.push(text), readText: async () => "" },
+      });
+    });
+    await showTab(1);
+    await typeLine(second, "seq 41 43");
+    await waitForText(second, "\n43\n");
+    await browser.waitUntil(async () => (await textOf(second)).trimEnd().endsWith(AT_FOLDER), { timeout: 10_000 });
+    await browser.keys(["Control", "Shift", "l"]);
+    await browser.waitUntil(
+      async () => (await textContentOf(await browser.$(sel.appToast))).includes("Copied 3 lines of: seq 41 43"),
+      { timeout: 10_000, timeoutMsg: "no toast said what was copied" },
+    );
+    const copied = await browser.execute(() => (window as unknown as { __copied: string[] }).__copied);
+    expect(copied).toEqual(["41\n42\n43"]);
+  });
+
+  it("colors the connection's row when a long command ends behind another view", async () => {
+    await typeLine(second, "sleep 11");
+    await navigateTo("connections");
+    const row = await browser.$(sel.connectionRowByName(CONN));
+    const mark = await row.$(sel.connectionCommandFinished);
+    await mark.waitForExist({ timeout: 25_000, timeoutMsg: "the connection's row was not marked" });
+    expect(await (await browser.$(sel.navTerminals)).getAttribute("aria-label")).toContain("command finished");
+    await click(sel.navTerminals);
+    await navigateTo("connections");
+    await mark.waitForExist({ reverse: true, timeout: 5_000, timeoutMsg: "the mark stayed once the terminal showed" });
   });
 });

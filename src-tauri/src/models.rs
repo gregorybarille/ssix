@@ -491,6 +491,13 @@ pub struct AppSettings {
     /// Check snippets and scripts for mistakes while they are written.
     #[serde(default = "default_true")]
     pub lint_shell_code: bool,
+    /// The color of a terminal, in the lists and tabs, where a long command
+    /// ended unseen: one of `OPEN_COLORS`.
+    #[serde(default = "default_command_done_color")]
+    pub command_done_color: String,
+    /// Play a sound then too.
+    #[serde(default)]
+    pub command_done_sound: bool,
     /// Take automatic local backups of the data directory (see `backup.rs`).
     #[serde(default = "default_true")]
     pub backup_enabled: bool,
@@ -666,6 +673,10 @@ pub const LIST_LAYOUTS: [&str; 2] = ["list", "tile"];
 /// What the connection list can show: the folder tree exists only there.
 pub const CONNECTION_LAYOUTS: [&str; 3] = ["list", "tile", "folders"];
 pub const ITEM_SIZES: [&str; 3] = ["compact", "normal", "large"];
+fn default_command_done_color() -> String {
+    "green".to_string()
+}
+
 fn default_item_size() -> String {
     "normal".to_string()
 }
@@ -722,6 +733,11 @@ impl AppSettings {
         reset(&mut self.tunnel_layout, &LIST_LAYOUTS, default_layout);
         reset(&mut self.snippet_layout, &LIST_LAYOUTS, default_layout);
         reset(&mut self.item_size, &ITEM_SIZES, default_item_size);
+        reset(
+            &mut self.command_done_color,
+            &OPEN_COLORS,
+            default_command_done_color,
+        );
         reset(&mut self.theme, &THEMES, default_theme);
         reset(&mut self.default_open_mode, &OPEN_MODES, default_open_mode);
         reset(&mut self.files_sort, &FILES_SORTS, default_files_sort);
@@ -877,7 +893,7 @@ impl AppSettings {
         self.highlight_rules.len() != before
     }
 
-    /// Refuse a layout its list cannot show, or a size there is not, so it can never be stored.
+    /// Refuse a layout its list cannot show, or a size or color there is not, so it can never be stored.
     pub fn check_layouts(&self) -> Result<(), String> {
         for (label, layout, known) in [
             (
@@ -895,6 +911,12 @@ impl AppSettings {
         }
         if !ITEM_SIZES.contains(&self.item_size.as_str()) {
             return Err(format!("There is no {:?} item size", self.item_size));
+        }
+        if !OPEN_COLORS.contains(&self.command_done_color.as_str()) {
+            return Err(format!(
+                "There is no color {:?} for a finished command",
+                self.command_done_color
+            ));
         }
         Ok(())
     }
@@ -923,6 +945,8 @@ impl Default for AppSettings {
             git_sync_branch: None,
             git_sync_pull_on_start: false,
             lint_shell_code: true,
+            command_done_color: default_command_done_color(),
+            command_done_sound: false,
             backup_enabled: true,
             backup_interval_hours: default_backup_interval_hours(),
             backup_keep: default_backup_keep(),
@@ -996,7 +1020,8 @@ pub struct AppData {
 ///   Raised so 2.0.0 does not save the settings without them.
 /// - 5 — scripts gained `tags`, and settings `sidebar_labels`. Scripts and
 ///   Snippets became one view, Snippets: it shows when only Snippets was hidden.
-///   Settings gained `git_sync_pull_on_start`, `lint_shell_code`, `item_size`, `show_addresses`,
+///   Settings gained `git_sync_pull_on_start`, `lint_shell_code`, `command_done_color`,
+///   `command_done_sound`, `item_size`, `show_addresses`,
 ///   `snippet_layout` and the terminal's look (`terminal_font_family`, `terminal_font_size`,
 ///   `terminal_color_scheme`), with no migration.
 pub const CURRENT_SCHEMA_VERSION: u32 = 5;
@@ -1723,7 +1748,8 @@ mod tests {
             (
                 5,
                 "auto_copy_selection auto_reconnect backup_enabled backup_interval_hours \
-                 backup_keep close_on_exit color_scheme connection_layout credential_layout \
+                 backup_keep close_on_exit color_scheme command_done_color \
+                 command_done_sound connection_layout credential_layout \
                  default_open_mode files_show_hidden files_show_hidden_remote files_show_size files_sort \
                  files_sort_descending font_family font_size git_sync_branch \
                  git_sync_pull_on_start git_sync_remote git_sync_repo_path highlight_rules highlight_timestamps \
@@ -2011,6 +2037,18 @@ mod tests {
             assert_eq!(loaded.terminal_font_size, None);
             assert_eq!(loaded.terminal_color_scheme, None);
         }
+    }
+
+    #[test]
+    fn a_finished_command_color_there_is_not_is_refused_and_goes_back_on_load() {
+        let mut settings = AppSettings {
+            command_done_color: "mauve".to_string(),
+            ..AppSettings::default()
+        };
+        assert!(settings.check_layouts().is_err());
+        assert!(settings.reset_unknown_choices());
+        assert_eq!(settings.command_done_color, "green");
+        assert!(settings.check_layouts().is_ok());
     }
 
     #[test]

@@ -528,6 +528,8 @@ describe("TerminalTabs", () => {
         useTerminalsStore.setState({ tabs: finishedTabs(), activeTabId: "t1" });
         const { rerender } = render(<TerminalTabs {...defaultProps} tabs={finishedTabs()} activeTabId="t1" />);
         expect(marks()).toHaveLength(1);
+        expect(screen.getByRole("tab", { name: /^Terminal db/ }).style.backgroundColor).toContain("--oc-green");
+        expect(screen.getByRole("tab", { name: /^Terminal web/ }).style.backgroundColor).toBe("");
         expect(screen.getByRole("tab", { name: /^Terminal db/ }).getAttribute("aria-label")).toContain(
           "command finished",
         );

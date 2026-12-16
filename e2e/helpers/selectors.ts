@@ -710,6 +710,9 @@ export const sel = {
   terminalTabBroadcast: '[data-testid="terminal-tab-broadcast"]',
   terminalTabDuplicate: '[data-testid="terminal-tab-duplicate"]',
   terminalTabSelectAll: '[data-testid="terminal-tab-select-all"]',
+  terminalTabCopyOutput: '[data-testid="terminal-tab-copy-output"]',
+  // Scoped under a connection row (see connectionRowByName).
+  connectionCommandFinished: '[data-testid^="connection-command-finished-"]',
   terminalTabSaveOutput: '[data-testid="terminal-tab-save-output"]',
   terminalTabBroadcastAll: '[data-testid="terminal-tab-broadcast-all"]',
   terminalTabBroadcastTag: '[data-testid="terminal-tab-broadcast-tag"]',

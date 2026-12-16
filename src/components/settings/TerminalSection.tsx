@@ -1,6 +1,8 @@
 import { Switch } from "../ui/switch";
 import type { SettingsSectionProps } from "./section";
 import { FieldLabel } from "../ui/field-help";
+import { playDoneSound } from "@/lib/doneSound";
+import { ColorSwatches } from "../ui/color-swatches";
 import { Separator } from "../ui/separator";
 import { TerminalLook } from "./TerminalLook";
 import { HighlightRules } from "./HighlightRules";
@@ -63,6 +65,45 @@ export function TerminalSection(props: SettingsSectionProps) {
           />
         </div>
         <HighlightRules {...props} />
+      </div>
+      <Separator />
+      <div className="space-y-4" role="group" aria-labelledby="settings-command-done-heading">
+        <h3 id="settings-command-done-heading" className="text-sm font-medium">When a command ends</h3>
+        <div className="space-y-2">
+          <FieldLabel
+            id="command-done-color-label"
+            helpId="command-done-color-description"
+            help="A command of 10 seconds or more that ends while its terminal is not on screen colors its tab, the Terminals button and its connection, until you look at the terminal. SSIX tells from the prompt coming back, so not inside tmux."
+          >
+            Color until seen
+          </FieldLabel>
+          <ColorSwatches
+            value={form.command_done_color}
+            onChange={(color) => color && applySettings({ command_done_color: color })}
+            aria-labelledby="command-done-color-label"
+            noneLabel={null}
+          />
+        </div>
+        <div className="flex items-start justify-between gap-4">
+          <FieldLabel
+            htmlFor="command-done-sound"
+            className="cursor-pointer"
+            helpId="command-done-sound-description"
+            help="Two short notes when that happens. Turning this on plays them."
+          >
+            Play a sound
+          </FieldLabel>
+          <Switch
+            id="command-done-sound"
+            checked={form.command_done_sound}
+            onCheckedChange={(v) => {
+              applySettings({ command_done_sound: v });
+              if (v) playDoneSound();
+            }}
+            aria-describedby="command-done-sound-description"
+            data-testid="settings-command-done-sound"
+          />
+        </div>
       </div>
     </>
   );

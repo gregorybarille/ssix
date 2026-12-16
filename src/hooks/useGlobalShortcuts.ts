@@ -7,6 +7,7 @@ import { useViewStore } from "@/store/useViewStore";
 // roadmap:snippets
 import { useSnippetsStore } from "@/store/useSnippetsStore";
 // roadmap:terminal-ux
+import { copyLast } from "@/services/copyLastOutput";
 import { openTerminalFind } from "@/services/terminalSearch";
 
 /**
@@ -60,6 +61,7 @@ export const PREVIOUS_TAB_COMBO = previousTabCombo(isMac);
 export const SPLIT_RIGHT_COMBO = "mod+shift+e";
 export const SPLIT_DOWN_COMBO = "mod+shift+o";
 export const BROADCAST_GROUP_COMBO = "mod+shift+b";
+export const COPY_OUTPUT_COMBO = "mod+shift+l";
 export const MAXIMIZE_PANE_COMBO = "mod+shift+enter";
 
 /**
@@ -193,6 +195,13 @@ export const SHORTCUTS: readonly ShortcutEntry[] = [
     available: onTerminals,
     // Its main use is from inside a terminal: `terminalSearch.ts` keeps the key
     // from the program in it.
+    allowInTypingSurface: true,
+  },
+  {
+    combo: COPY_OUTPUT_COMBO,
+    description: "Copy last output: what the last command in the terminal printed",
+    handler: () => void copyLast("output"),
+    available: onTerminals,
     allowInTypingSurface: true,
   },
 ];

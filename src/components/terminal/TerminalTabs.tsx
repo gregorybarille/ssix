@@ -15,6 +15,7 @@ import {
   ChevronDown,
   FolderOpen,
   CircleCheck,
+  ClipboardCopy,
   AppWindow,
   Copy,
   Maximize2,
@@ -27,7 +28,7 @@ import { formatCombo, MAXIMIZE_PANE_COMBO } from "@/hooks/useGlobalShortcuts";
 import { useLatestCallback } from "@/hooks/useLatestCallback";
 import { AppSettings, Connection, OpenMode } from "@/types";
 import type { TerminalSession, TerminalTab } from "@/types/sessions";
-import { colorCss, connectionColorName } from "@/lib/colors";
+import { colorCss, connectionColorName, doneTint } from "@/lib/colors";
 import { ColorStripe } from "@/components/ui/color-stripe";
 import { useTagColors } from "@/hooks/useTagColors";
 import { isPanelOpen, markArrowed, nobodyTypingElsewhere } from "@/lib/focus";
@@ -39,9 +40,11 @@ import {
   selectAllIn,
 } from "@/services/terminalRegistry";
 import { isBulkActionable } from "@/services/bulk-actions";
+import { copyLast } from "@/services/copyLastOutput";
 import { saveTerminalOutput } from "@/services/saveTerminalOutput";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { useDialogsStore } from "@/store/useDialogsStore";
+import { useSettingsStore } from "@/store/useSettingsStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { BroadcastToggle } from "./BroadcastToggle";
 import { TerminalLinkConfirm } from "./TerminalLinkConfirm";
@@ -522,6 +525,7 @@ export function TerminalTabs({
   const [menuOpen, setMenuOpen] = useState(false);
   const activeTab = tabs.find((t) => t.id === activeTabId);
   const tabRefs = React.useRef(new Map<string, HTMLButtonElement>());
+  const doneColor = useSettingsStore((s) => s.settings.command_done_color);
   const prompts = useAuthPromptStore((state) => state.prompts);
 
   // Right-click context menu for terminal tabs.
@@ -657,6 +661,13 @@ export function TerminalTabs({
             },
             testId: "terminal-tab-select-all",
           },
+          ...(["output", "command"] as const).map((what) => ({
+            label: `Copy last ${what}${ofPane}`,
+            icon: <ClipboardCopy className="h-3.5 w-3.5" />,
+            disabled: !outputPane,
+            onClick: () => outputPane && void copyLast(what, outputPane.sessionId),
+            testId: `terminal-tab-copy-${what}`,
+          })),
           {
             label: tab.panes.length > 1 ? `Save output of ${outputName}…` : "Save output…",
             icon: <Save className="h-3.5 w-3.5" />,
@@ -829,6 +840,7 @@ export function TerminalTabs({
                   ? "bg-background text-foreground shadow-[inset_-1px_0_0_hsl(var(--border)),inset_0_-2px_0_hsl(var(--primary))]"
                   : "bg-card text-muted-foreground hover:bg-accent/50 hover:text-foreground",
               )}
+              style={finished ? { backgroundColor: doneTint(doneColor), color: "hsl(var(--foreground))" } : undefined}
               onClick={() => onSelectTab(tab.id)}
               onBlur={(e) => markArrowed(e.currentTarget, false)}
               onContextMenu={(e) => openTabContextMenu(e, tab.id)}
@@ -861,7 +873,7 @@ export function TerminalTabs({
               )}
               {finished && (
                 <span title="A long command finished" aria-hidden="true" data-testid="terminal-tab-command-finished">
-                  <CircleCheck className="h-3 w-3 shrink-0 text-primary" />
+                  <CircleCheck className="h-3 w-3 shrink-0" style={{ color: colorCss(doneColor) }} />
                 </span>
               )}
               {/* Clamped to a line, not `truncate`: text that may break has a smallest

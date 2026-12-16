@@ -1,0 +1,239 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { Terminal } from "@xterm/xterm";
+import { commandWatches, expectCommand, openCommandWatch, samePrompt, SETTLE_MS } from "@/lib/commandWatch";
+
+const PROMPT = "me@web:~$ ";
+let term: Terminal | undefined;
+let close: (() => void) | undefined;
+const onEnd = vi.fn();
+
+function open(cols = 40, rows = 10, scrollback = 1000) {
+  term = new Terminal({ cols, rows, scrollback, allowProposedApi: true });
+  close = openCommandWatch("s1", term, onEnd);
+}
+const write = (text: string) => new Promise<void>((done) => term!.write(text, done));
+const watch = () => commandWatches.get("s1")!;
+const settle = () => new Promise((done) => setTimeout(done, SETTLE_MS + 30));
+/** The keys as they leave, then the shell's echo. */
+async function type(text: string, echo = text) {
+  for (const key of text) watch().input(key);
+  await write(echo);
+}
+async function run(command: string, output: string, prompt = PROMPT) {
+  await type(command);
+  watch().input("\r");
+  await write(`\r\n${output}${prompt}`);
+}
+const rows = (from: number, to: number) =>
+  Array.from({ length: to - from }, (_, i) => term!.buffer.normal.getLine(from + i)!.translateToString(true));
+function last() {
+  const found = watch().last();
+  return found.state === "known" ? { command: found.command, output: rows(found.from, found.to) } : found.state;
+}
+
+afterEach(() => {
+  close?.();
+  term?.dispose();
+  close = term = undefined;
+  onEnd.mockReset();
+});
+
+describe("samePrompt", () => {
+  it.each([
+    ["me@web:~$ ", "me@web:/var/log$ ", true],
+    ["[me@web ~]$ ", "[me@web log]$ ", true],
+    ["me@web:~$ ", "root@web:~# ", false],
+    ["me@web:~$ ", "me@db:~$ ", false],
+    ["Password: ", "Password: ", true],
+    ["Continue? ", "Continued ", false],
+  ])("%j and %j: %s", (a, b, same) => expect(samePrompt(a, b)).toBe(same));
+});
+
+describe("the last command", () => {
+  it("has its text and its output, with nothing set up on the server", async () => {
+    open();
+    await write(`Welcome\r\n${PROMPT}`);
+    expect(last()).toBe("none");
+    await run("ls", "a\r\nb\r\n");
+    await settle();
+    expect(last()).toEqual({ command: "ls", output: ["a", "b"] });
+    expect(onEnd).toHaveBeenCalledOnce();
+    await run("true", "");
+    expect(last()).toEqual({ command: "true", output: [] });
+  });
+
+  it("is still the one before while the next is typed, and after an empty line", async () => {
+    open();
+    await write(PROMPT);
+    await run("ls", "a\r\n");
+    await type("mak");
+    expect(last()).toEqual({ command: "ls", output: ["a"] });
+    watch().input("\x03");
+    await write(`^C\r\n${PROMPT}`);
+    watch().input("\r");
+    await write(`\r\n${PROMPT}`);
+    await settle();
+    expect(last()).toEqual({ command: "ls", output: ["a"] });
+  });
+
+  it("is running until the prompt is back for good", async () => {
+    open();
+    await write(PROMPT);
+    await type("make");
+    watch().input("\r");
+    await write("\r\nstep 1\r\n");
+    await settle();
+    expect(last()).toBe("running");
+    // A chunk that ends on the prompt's text, with more to come.
+    await write(PROMPT);
+    await write("is my prompt\r\n");
+    await settle();
+    expect(onEnd).not.toHaveBeenCalled();
+    await write(PROMPT);
+    await settle();
+    expect(onEnd).toHaveBeenCalledOnce();
+    expect(last()).toEqual({ command: "make", output: ["step 1", `${PROMPT}is my prompt`] });
+  });
+
+  it("follows the prompt into another folder", async () => {
+    open();
+    await write(PROMPT);
+    await run("cd /var", "", "me@web:/var$ ");
+    await run("ls", "log\r\n", "me@web:/var$ ");
+    expect(last()).toEqual({ command: "ls", output: ["log"] });
+  });
+
+  it("learns a prompt it could not tell, from the next command on", async () => {
+    open();
+    await write(PROMPT);
+    await run("sudo -i", "", "root@web:~# ");
+    await settle();
+    expect(last()).toBe("running");
+    await run("id", "uid=0\r\n", "root@web:~# ");
+    expect(last()).toEqual({ command: "id", output: ["uid=0"] });
+  });
+
+  it("goes back to the command, not to the answers it was given", async () => {
+    open();
+    await write(PROMPT);
+    await type("sudo id");
+    watch().input("\r");
+    await write("\r\nPassword: ");
+    await type("secret", "");
+    watch().input("\r");
+    await write(`\r\nuid=0\r\n${PROMPT}`);
+    expect(last()).toEqual({ command: "sudo id", output: ["Password: ", "uid=0"] });
+  });
+
+  it("leaves out the rows a long command is wrapped on", async () => {
+    open(20);
+    await write(PROMPT);
+    await run("echo 0123456789 0123456789", "done\r\n");
+    expect(last()).toEqual({ command: "echo 0123456789 0123456789", output: ["done"] });
+  });
+
+  it("leaves out what zsh writes at the right edge", async () => {
+    open(30);
+    await write("web% ");
+    await type("ls", "ls                 12:30");
+    watch().input("\r");
+    await write("\r\na\r\nweb% ");
+    expect(last()).toEqual({ command: "ls", output: ["a"] });
+  });
+
+  it("says its start is gone, rather than give a wrong text, once the screen was cleared", async () => {
+    open();
+    await write(PROMPT);
+    await run("ls", "a\r\n");
+    await run("clear; ls", `\x1b[H\x1b[2J\x1b[3Ja\r\nb\r\nc\r\n`);
+    expect(last()).toBe("gone");
+    await run("ls", "a\r\n");
+    expect(last()).toEqual({ command: "ls", output: ["a"] });
+    await write(`\x1b[H\x1b[2J${PROMPT}`);
+    expect(last()).toBe("gone");
+  });
+
+  it("says when its start left the scrollback", async () => {
+    open(40, 5, 10);
+    await write(PROMPT);
+    await run("seq 50", Array.from({ length: 50 }, (_, i) => `${i}\r\n`).join(""));
+    await settle();
+    expect(last()).toBe("gone");
+    expect(onEnd).toHaveBeenCalledOnce();
+    await run("ls", "a\r\n");
+    expect(last()).toEqual({ command: "ls", output: ["a"] });
+    watch().input("x");
+    await write("\r\n".repeat(30));
+    expect(last()).toBe("gone");
+  });
+
+  it("is unsure when the line no longer starts with its prompt", async () => {
+    open();
+    await write(`path\r\n${PROMPT}`);
+    await type("ls");
+    watch().input("\r");
+    // A shell that draws the prompt it leaves behind in a short form.
+    await write(`\r\x1b[K> ls\r\na\r\n${PROMPT}`);
+    expect(last()).toBe("unsure");
+  });
+
+  it("takes no line break of a paste for Enter", async () => {
+    open();
+    await write(PROMPT);
+    watch().input("\x1b[200~echo a\necho b\x1b[201~");
+    await write("echo a");
+    expect(last()).toBe("none");
+  });
+
+  it("does not look into a full-screen program", async () => {
+    open();
+    await write(PROMPT);
+    await type("vim");
+    watch().input("\r");
+    await write(`\r\n\x1b[?1049h${PROMPT}`);
+    watch().input(":");
+    watch().input("\r");
+    await settle();
+    expect(last()).toBe("running");
+    await write(`\x1b[?1049l${PROMPT}`);
+    await settle();
+    expect(last()).toEqual({ command: "vim", output: [] });
+  });
+
+  it("finds a command SSIX typed before the first prompt", async () => {
+    expectCommand("s1", "uptime\r");
+    open();
+    // Echoed by the terminal first, then by the shell behind its prompt.
+    await write("Welcome\r\nuptime\r\n");
+    expect(last()).toBe("none");
+    await write(`${PROMPT}uptime\r\nup 3 days\r\n${PROMPT}`);
+    await settle();
+    expect(onEnd).toHaveBeenCalledOnce();
+    expect(last()).toEqual({ command: "uptime", output: ["up 3 days"] });
+  });
+
+  it("forgets what was running when the connection drops", async () => {
+    open();
+    await write(PROMPT);
+    await type("make");
+    watch().input("\r");
+    watch().reset();
+    await write(`\r\n${PROMPT}`);
+    await settle();
+    expect(onEnd).not.toHaveBeenCalled();
+    expect(last()).toBe("none");
+  });
+
+  it("counts the time from the last Enter", async () => {
+    open();
+    await write(PROMPT);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    await type("make");
+    watch().input("\r");
+    vi.setSystemTime(Date.now() + 12_000);
+    await write(`\r\n${PROMPT}`);
+    await settle();
+    vi.useRealTimers();
+    expect(onEnd).toHaveBeenCalledWith(12_000);
+  });
+});

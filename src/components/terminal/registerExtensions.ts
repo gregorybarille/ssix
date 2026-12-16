@@ -1,5 +1,6 @@
 import { autoCopySelection } from "./autoCopySelection";
 import { broadcastInput } from "./broadcastInput";
+import { commandWatch } from "./commandWatch";
 import { endedShell } from "./endedShell";
 import { registerTerminalExtension } from "./extensions";
 import { keywordHighlight } from "./keywordHighlight";
@@ -26,4 +27,6 @@ registerTerminalExtension(paneFocus);
 registerTerminalExtension(windowKeys);
 // Before broadcast, so the other pane gets the cleaned text too.
 registerTerminalExtension(pasteGuard);
+// After it: it sees what is sent.
+registerTerminalExtension(commandWatch);
 registerTerminalExtension(broadcastInput);

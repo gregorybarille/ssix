@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, CircleCheck, EyeOff, KeyRound, RotateCcw } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { doneTint } from "@/lib/colors";
 import { errorMessage } from "@/lib/errors";
 import { log as appLog } from "@/lib/log";
 import {
@@ -113,6 +114,7 @@ function NavButton({
    * cascades, so the sr-only text was silently swallowed and an AT
    * user heard "Git Sync" with no hint that a sync was pending.
    */
+  const doneColor = useSettingsStore((s) => s.settings.command_done_color);
   const accessibleName = [
     label,
     badge !== undefined && badge > 0 ? `${badge} active` : null,
@@ -143,6 +145,7 @@ function NavButton({
           onPointerDown={onPointerDown}
           onContextMenu={onContextMenu}
           onKeyDown={onKeyDown}
+          style={finished ? { backgroundColor: doneTint(doneColor), color: "hsl(var(--foreground))" } : undefined}
           data-lifted={lifted ? "true" : undefined}
           data-drop-line={dropLine}
           className={cn(
@@ -200,7 +203,8 @@ function NavButton({
           )}
           {finished && (
             <span
-              className="absolute -bottom-0.5 -left-0.5 rounded-full p-0.5 bg-primary text-primary-foreground"
+              className="absolute -bottom-0.5 -left-0.5 rounded-full p-0.5 text-white"
+              style={{ backgroundColor: `hsl(var(--oc-${doneColor}-fill))` }}
               aria-hidden="true"
               data-testid={testId ? `${testId}-finished` : undefined}
             >

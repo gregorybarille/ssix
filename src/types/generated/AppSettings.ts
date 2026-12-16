@@ -68,6 +68,15 @@ git_sync_pull_on_start: boolean,
  */
 lint_shell_code: boolean, 
 /**
+ * The color of a terminal, in the lists and tabs, where a long command
+ * ended unseen: one of `OPEN_COLORS`.
+ */
+command_done_color: string, 
+/**
+ * Play a sound then too.
+ */
+command_done_sound: boolean, 
+/**
  * Take automatic local backups of the data directory (see `backup.rs`).
  */
 backup_enabled: boolean, 
