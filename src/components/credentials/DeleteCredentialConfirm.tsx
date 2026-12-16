@@ -41,7 +41,7 @@ export function DeleteCredentialConfirm() {
           </>
         )
       }
-      confirmLabel="Delete credential"
+      confirmLabel="Delete"
       confirmDisabled={users.length > 0}
       variant="destructive"
       testId="confirm-delete-credential"

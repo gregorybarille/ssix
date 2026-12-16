@@ -124,6 +124,23 @@ describe("the header of a pane in a split", () => {
     expect(screen.queryByTestId("terminal-pane-move")).toBeNull();
   });
 
+  it("maximizes its pane over the others, which stay mounted, and shows them again", () => {
+    useTerminalsStore.setState({ tabs: [tab("a", "b")], activeTabId: "t1" });
+    const current = () => element(useTerminalsStore.getState().tabs[0]);
+    const view = render(current());
+    fireEvent.click(screen.getByRole("button", { name: "Maximize pane b" }));
+    view.rerender(current());
+    const [a, b] = screen.getAllByTestId("terminal-pane");
+    expect(a).toHaveClass("invisible");
+    expect(a).toHaveAttribute("data-covered");
+    expect(b).not.toHaveClass("invisible");
+    expect(b).toHaveTextContent("1 hidden");
+    fireEvent.click(within(b).getByTestId("terminal-pane-maximize"));
+    view.rerender(current());
+    expect(a).not.toHaveClass("invisible");
+    expect(mounts).toEqual(["mount a", "mount b"]);
+  });
+
   it("is not there for a tab of one pane, whose tab closes it", () => {
     render(element(tab("a")));
     expect(screen.queryByTestId("terminal-pane-header")).toBeNull();

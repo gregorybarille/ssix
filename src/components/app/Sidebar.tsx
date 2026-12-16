@@ -26,7 +26,9 @@ import { DragChip } from "@/components/ui/drag-chip";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useAuthPromptStore } from "@/store/useAuthPromptStore";
 import { useUpdateStore } from "@/store/useUpdateStore";
+import { gitSyncSummary, useGitSyncStore } from "@/store/useGitSyncStore";
 import { useSettingsStore } from "@/store/useSettingsStore";
+import { filesOpen, useSftpStore } from "@/store/useSftpStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 
 interface SidebarProps {
@@ -83,7 +85,7 @@ function NavButton({
   dotLabel?: string;
   /** The dot's colour class. */
   dotTone?: string;
-  /** Nothing behind it yet (Terminals with none open): it keeps its place, greyed out. */
+  /** Nothing behind it yet (Terminals or Files with none open): it keeps its place, greyed out. */
   disabled?: boolean;
   /** Its name under its icon (Settings › Appearance › Sidebar). */
   showLabel?: boolean;
@@ -159,7 +161,7 @@ function NavButton({
         >
           {icon}
           {showLabel && (
-            <span className="w-full truncate px-0.5 text-[10px] leading-tight" aria-hidden="true">
+            <span className="w-full truncate px-0.5 text-[0.625rem] leading-tight" aria-hidden="true">
               {label}
             </span>
           )}
@@ -174,7 +176,7 @@ function NavButton({
           )}
           {badge !== undefined && badge > 0 && (
             <span
-              className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 rounded-full bg-primary text-primary-foreground text-[10px] font-bold flex items-center justify-center px-1"
+              className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 rounded-full bg-primary text-primary-foreground font-[system-ui] text-[0.6875rem] leading-none font-semibold flex items-center justify-center px-1"
               aria-hidden="true"
             >
               {badge}
@@ -236,6 +238,9 @@ export function Sidebar({
   const commandFinished = useTerminalsStore((state) =>
     state.tabs.some((tab) => tab.panes.some((pane) => pane.commandFinished)),
   );
+  const filesInUse = useSftpStore(filesOpen);
+  // What its dot stands for.
+  const gitHint = useGitSyncStore(gitSyncSummary);
   const storedTop = useSettingsStore((state) => state.settings.sidebar_top);
   const storedBottom = useSettingsStore((state) => state.settings.sidebar_bottom);
   const hidden = useSettingsStore((state) => state.settings.sidebar_hidden);
@@ -262,6 +267,12 @@ export function Sidebar({
   };
   const finished: Partial<Record<NavItem, string>> = {
     terminals: commandFinished ? "command finished" : undefined,
+  };
+
+  // Nothing behind these yet, and where to start it. Never the view on screen.
+  const idle: Partial<Record<NavItem, string>> = {
+    terminals: terminalCount === 0 ? "No terminal open: connect to a host to open one" : undefined,
+    files: filesInUse || active === "files" ? undefined : "No files open: use Browse files on a connection",
   };
 
   const [announcement, setAnnouncement] = useState("");
@@ -415,15 +426,12 @@ export function Sidebar({
         onClick: () => moveFromMenu(id, down),
       },
       { separator: true },
-      ...(id === ALWAYS_SHOWN
-        ? []
-        : [
-            {
-              label: "Hide",
-              icon: <EyeOff className="h-3.5 w-3.5" />,
-              onClick: () => hide(id),
-            },
-          ]),
+      {
+        label: "Hide",
+        icon: <EyeOff className="h-3.5 w-3.5" />,
+        disabled: id === ALWAYS_SHOWN,
+        onClick: () => hide(id),
+      },
       {
         label: "Reset order",
         icon: <RotateCcw className="h-3.5 w-3.5" />,
@@ -447,8 +455,8 @@ export function Sidebar({
       dot={dots[view.id]}
       dotLabel={dotLabels[view.id]}
       dotTone={dotTones[view.id]}
-      hint={view.id === "terminals" && terminalCount === 0 ? "No terminal open: connect to a host to open one" : view.description}
-      disabled={view.id === "terminals" && terminalCount === 0}
+      hint={idle[view.id] ?? (view.id === "git_sync" ? gitHint : null) ?? view.description}
+      disabled={idle[view.id] !== undefined}
       showLabel={showLabels}
       waiting={waiting[view.id]}
       finished={finished[view.id]}

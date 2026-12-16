@@ -17,6 +17,8 @@
  * `darkMode: ["class"]` semantics.
  */
 @custom-variant dark (&:is(.dark *));
+/* The smallest of the sizes a list's items can have (`item_size`, below). */
+@custom-variant compact-items (:root[data-item-size="compact"] &);
 
 /*
  * Theme tokens. v4 expects design tokens as CSS custom properties
@@ -34,6 +36,8 @@
 
   --color-primary: hsl(var(--primary));
   --color-primary-foreground: hsl(var(--primary-foreground));
+  /* `text-primary` alone: the accent as an icon or a word, brighter than its fill in the dark theme. */
+  --text-color-primary: hsl(var(--primary-text));
 
   --color-secondary: hsl(var(--secondary));
   --color-secondary-foreground: hsl(var(--secondary-foreground));
@@ -71,6 +75,45 @@
  * utility. `--theme(--breakpoint-sm)` resolves to v4's built-in sm
  * breakpoint (40rem / 640px), keeping behaviour identical.
  */
+/*
+ * How big a list's rows and tiles are (Settings › Appearance › Item size), which
+ * `ui/item-list.tsx` draws with. Here and not in a prop: changing it redraws no row.
+ */
+@layer base {
+  :root {
+    --item-pad: 0.75rem;
+    --item-icon: 2.25rem;
+    --item-glyph: 1.25rem;
+    --item-name: 0.875rem;
+    --item-name-line: 1.25rem;
+    --item-text: 0.75rem;
+    --item-text-line: 1rem;
+    --item-badge: 0.625rem;
+    --item-button: 1.75rem;
+    --item-button-glyph: 1rem;
+    --item-tile: 21rem;
+  }
+  :root[data-item-size="compact"] {
+    --item-pad: 0.25rem;
+    --item-icon: 1.75rem;
+    --item-glyph: 1rem;
+    --item-tile: 18rem;
+  }
+  :root[data-item-size="large"] {
+    --item-pad: 1rem;
+    --item-icon: 3rem;
+    --item-glyph: 1.75rem;
+    --item-name: 1.125rem;
+    --item-name-line: 1.625rem;
+    --item-text: 0.9375rem;
+    --item-text-line: 1.375rem;
+    --item-badge: 0.75rem;
+    --item-button: 2.25rem;
+    --item-button-glyph: 1.25rem;
+    --item-tile: 27rem;
+  }
+}
+
 @utility container {
   margin-inline: auto;
   padding-inline: 2rem;
@@ -96,6 +139,20 @@
   ::file-selector-button {
     border-color: var(--color-gray-200, currentcolor);
   }
+}
+
+/* The bundled font (`src/lib/bundledFont.ts`); its license is beside the files. */
+@font-face {
+  font-family: "MesloLGS Nerd Font Mono";
+  src: url("../assets/fonts/MesloLGSNerdFontMono-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-display: block;
+}
+@font-face {
+  font-family: "MesloLGS Nerd Font Mono";
+  src: url("../assets/fonts/MesloLGSNerdFontMono-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-display: block;
 }
 
 /*
@@ -157,6 +214,7 @@
     --popover: 215 16% 21%;
     --popover-foreground: 210 20% 98%;
     --primary: 210 20% 98%;
+    --primary-text: 210 20% 98%;
     --primary-foreground: 215 25% 13%;
     --secondary: 215 16% 24%;
     --secondary-foreground: 210 20% 98%;
@@ -225,9 +283,8 @@
      * The twelve colors a user picks from: the app's accent (Settings ›
      * Appearance) and a connection's or a tag's color. The one place they
      * are defined; `src/lib/colors.ts` names them. In the dark theme they are
-     * the bright shades, and a button in the accent takes a dark label
-     * (`--on-accent`): >= 4.5:1 on all twelve, and each one is >= 3:1 on a
-     * card, so it still works as a focus ring or a stripe.
+     * the bright shades, each >= 3:1 on a card, so it works as a focus ring, a
+     * stripe or an icon; a button in the accent takes the `-fill` shade below.
      */
     --oc-blue: 207 86% 57%;
     --oc-green: 130 57% 56%;
@@ -241,7 +298,23 @@
     --oc-violet: 255 93% 72%;
     --oc-indigo: 228 96% 72%;
     --oc-lime: 84 69% 51%;
-    --on-accent: 215 25% 13%;
+    /*
+     * The same twelve as a fill under a white label (buttons, ticks, badges):
+     * the brightest shade of each that keeps white at >= 4.5:1, as the red
+     * button does. Still >= 3:1 on a card.
+     */
+    --oc-blue-fill: 207 86% 43%;
+    --oc-green-fill: 130 57% 34%;
+    --oc-red-fill: 0 100% 46%;
+    --oc-yellow-fill: 45 97% 29%;
+    --oc-grape-fill: 288 75% 53%;
+    --oc-cyan-fill: 188 72% 33%;
+    --oc-pink-fill: 339 82% 49%;
+    --oc-orange-fill: 29 100% 37%;
+    --oc-teal-fill: 162 73% 30%;
+    --oc-violet-fill: 255 93% 65%;
+    --oc-indigo-fill: 228 96% 62%;
+    --oc-lime-fill: 84 69% 30%;
   }
 
   /*
@@ -257,6 +330,7 @@
     --popover: 0 0% 100%;
     --popover-foreground: 215 28% 10%;
     --primary: 215 28% 12%;
+    --primary-text: 215 28% 12%;
     --primary-foreground: 0 0% 100%;
     --secondary: 215 20% 95%;
     --secondary-foreground: 215 28% 12%;
@@ -304,13 +378,29 @@
     --oc-violet: 255 78% 60%;
     --oc-indigo: 228 69% 55%;
     --oc-lime: 84 68% 30%;
-    --on-accent: 0 0% 100%;
+    /* Deep enough already for a white label. */
+    --oc-blue-fill: var(--oc-blue);
+    --oc-green-fill: var(--oc-green);
+    --oc-red-fill: var(--oc-red);
+    --oc-yellow-fill: var(--oc-yellow);
+    --oc-grape-fill: var(--oc-grape);
+    --oc-cyan-fill: var(--oc-cyan);
+    --oc-pink-fill: var(--oc-pink);
+    --oc-orange-fill: var(--oc-orange);
+    --oc-teal-fill: var(--oc-teal);
+    --oc-violet-fill: var(--oc-violet);
+    --oc-indigo-fill: var(--oc-indigo);
+    --oc-lime-fill: var(--oc-lime);
   }
 }
 
 @layer base {
   * {
     @apply border-border;
+  }
+  /* An example, not a value: the color alone is easy to miss. Selects do the same in `select.tsx`. */
+  ::placeholder {
+    font-style: italic;
   }
   /* The app scrolls inside its views. WebKitGTK could otherwise scroll the page itself past them. */
   html,

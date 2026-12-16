@@ -2,5 +2,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
+    // Started by the app itself to check a snippet: no window, nothing of the user's is read.
+    if ssix_lib::lint::ran_as_child() {
+        return;
+    }
     ssix_lib::run();
 }

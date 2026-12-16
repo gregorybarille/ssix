@@ -392,7 +392,7 @@ export function ImportDialog({ open, onOpenChange }: ImportDialogProps) {
               disabled={isLoading || isApplying}
               data-testid="import-load"
             >
-              Read file
+              Read
             </Button>
           </div>
           <FieldError id="import-path-error" message={pathError} testId="import-path-error" />

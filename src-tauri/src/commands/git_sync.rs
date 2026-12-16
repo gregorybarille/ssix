@@ -78,24 +78,52 @@ pub async fn git_sync_history() -> Result<Vec<GitSyncCommit>, CommandError> {
     .await
 }
 
+/// What one commit of the history changed. Reads only.
 #[tauri::command]
-pub async fn git_sync_export_snapshot(
-    input: GitSyncRunInput,
-) -> Result<GitSyncSnapshot, CommandError> {
-    blocking(move || git_sync_export_snapshot_sync(input)).await
-}
-
-#[tauri::command]
-pub async fn git_sync_diff() -> Result<GitSyncDiff, CommandError> {
-    blocking(git_sync_diff_sync).await
-}
-
-#[tauri::command]
-pub async fn git_sync_commit(input: GitSyncCommitInput) -> Result<GitSyncRunResult, CommandError> {
-    blocking(move || git_sync_commit_sync(input)).await
+pub async fn git_sync_commit_changes(
+    commit: String,
+) -> Result<Vec<crate::storage::backup_diff::ItemChange>, CommandError> {
+    blocking(move || {
+        let (_, repo_path) = require_configured_repo()?;
+        commit_changes_in(&repo_path, &commit)
+    })
+    .await
 }
 
 #[tauri::command]
 pub async fn git_sync_run(input: GitSyncRunInput) -> Result<GitSyncRunResult, CommandError> {
     blocking(move || git_sync_run_sync(input)).await
+}
+
+/// What was pulled and is not in SSIX yet, or what `past` would change, against
+/// the data here. Reads only.
+#[tauri::command]
+pub async fn git_sync_incoming(
+    past: Option<import::GitSyncPast>,
+) -> Result<import::GitSyncIncoming, CommandError> {
+    blocking(move || import::git_sync_incoming_sync(past)).await
+}
+
+/// Brings it in, after a backup, which it returns.
+#[tauri::command]
+pub async fn git_sync_apply(
+    app: tauri::AppHandle,
+    input: import::GitSyncApplyInput,
+) -> Result<crate::storage::backup::BackupInfo, CommandError> {
+    let backup = blocking(move || import::git_sync_apply_sync(input)).await?;
+    // Detached windows follow the settings that came in.
+    if let Ok(settings) = crate::commands::settings::get_settings().await {
+        let _ = tauri::Emitter::emit(
+            &app,
+            crate::commands::settings::SETTINGS_CHANGED_EVENT,
+            &settings,
+        );
+    }
+    Ok(backup)
+}
+
+/// The pull of a Sync, alone: what "Pull when SSIX starts" runs.
+#[tauri::command]
+pub async fn git_sync_pull() -> Result<GitSyncRunResult, CommandError> {
+    blocking(git_sync_pull_sync).await
 }

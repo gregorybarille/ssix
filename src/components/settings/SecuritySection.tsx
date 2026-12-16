@@ -69,9 +69,10 @@ export function SecuritySection() {
           className="min-w-28"
           disabled={busy}
           onClick={() => setForgetting(true)}
+          aria-label="Forget saved passwords…"
           data-testid="secrets-forget"
         >
-          Forget saved passwords…
+          Forget…
         </Button>
       )}
       {status && (
@@ -99,45 +100,44 @@ export function SecuritySection() {
                 Unlock
               </Button>
             )}
-            {!status.locked && !status.unreadable && (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className="min-w-28"
-                disabled={busy}
-                onClick={() => openDialog("master-password")}
-                data-testid="secrets-master-password"
-              >
-                {status.store === "password" ? "Change master password" : "Use a master password"}
-              </Button>
-            )}
-            {!status.locked && !status.unreadable && status.store !== "keychain" && status.keychain_available && (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className="min-w-28"
-                disabled={busy}
-                onClick={() => run(useKeychain)}
-                data-testid="secrets-use-keychain"
-              >
-                Use the system keychain
-              </Button>
-            )}
-            {status.has_secrets && (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className="min-w-28"
-                disabled={busy}
-                onClick={() => setForgetting(true)}
-                data-testid="secrets-forget"
-              >
-                Forget saved passwords…
-              </Button>
-            )}
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="min-w-28"
+              disabled={busy || status.locked || status.unreadable}
+              onClick={() => openDialog("master-password")}
+              title={status.store === "password" ? "Change the master password" : "Use a master password"}
+              aria-label={status.store === "password" ? "Change master password…" : "Use a master password…"}
+              data-testid="secrets-master-password"
+            >
+              Password…
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="min-w-28"
+              disabled={busy || status.locked || status.unreadable || status.store === "keychain" || !status.keychain_available}
+              onClick={() => run(useKeychain)}
+              title="Keep the key in the system keychain"
+              aria-label="Use the system keychain"
+              data-testid="secrets-use-keychain"
+            >
+              Keychain
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="min-w-28"
+              disabled={busy || !status.has_secrets}
+              onClick={() => setForgetting(true)}
+              aria-label="Forget saved passwords…"
+              data-testid="secrets-forget"
+            >
+              Forget…
+            </Button>
           </div>
         </>
       )}
@@ -151,7 +151,7 @@ export function SecuritySection() {
         onOpenChange={setForgetting}
         title="Forget every saved password?"
         description="The passwords, passphrases and private keys saved with your credentials are deleted. The credentials and connections stay: type the passwords again when you connect. A backup is taken first, and older backups keep theirs. Use this when the master password is lost."
-        confirmLabel="Forget passwords"
+        confirmLabel="Forget"
         variant="destructive"
         onConfirm={() => run(forgetAllSecrets)}
         testId="secrets-forget-dialog"

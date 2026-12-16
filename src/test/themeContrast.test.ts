@@ -126,13 +126,22 @@ describe("Theme color contrast", () => {
       expect(contrast(WHITE, token(theme, "destructive"))).toBeGreaterThanOrEqual(4.5);
     });
 
-    it("each of the twelve colors carries the label of an accent button, and shows as a ring or a stripe", () => {
+    it("each of the twelve colors has a button fill that carries a white label, and shows as a ring or a stripe", () => {
       for (const color of OPEN_COLORS) {
+        const button = token(theme, `oc-${color}-fill`);
+        expect(contrast(WHITE, button), `white on ${color}`).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(button, token(theme, "card")), `${color} button on a card`).toBeGreaterThanOrEqual(3);
         const fill = token(theme, `oc-${color}`);
-        expect(contrast(token(theme, "on-accent"), fill), `label on ${color}`).toBeGreaterThanOrEqual(4.5);
         for (const surface of SURFACES) {
           expect(contrast(fill, token(theme, surface)), `${color} on ${surface}`).toBeGreaterThanOrEqual(3);
         }
+      }
+    });
+
+    it("an item's icon shows on its own tint (>= 3:1)", () => {
+      for (const name of [...OPEN_COLORS.map((color) => `oc-${color}`), "muted-foreground"]) {
+        const icon = token(theme, name);
+        expect(contrast(icon, blend(icon, 0.14, token(theme, "card"))), name).toBeGreaterThanOrEqual(3);
       }
     });
 

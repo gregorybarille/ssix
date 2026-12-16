@@ -15,6 +15,7 @@ import {
   createPasswordCredential,
   fill,
   navigateTo,
+  pickConnectionKind,
   pickOption,
   saveConnectionForm,
 } from "../helpers/flows.js";
@@ -83,7 +84,7 @@ describe("Port forward (server-a → server-c:22)", () => {
     await navigateTo("connections");
     await click(sel.addConnectionButton);
     await fill(sel.connectionFormName, "forward-05-c");
-    await pickOption(sel.connectionFormType, sel.connectionFormKindLocalForward);
+    await pickConnectionKind(sel.connectionFormKindLocalForward);
     // port_forward = local forward: uses SSH server/remote fields, not the
     // top-level direct host/port. Auth section is hidden (port_forward
     // has no remote shell, so only the SSH server needs creds).
@@ -100,9 +101,8 @@ describe("Port forward (server-a → server-c:22)", () => {
     // and updates that row in place as the session comes up.
     const forwardRow = await browser.$(sel.forwardRowByName("forward-05-c"));
     await forwardRow.waitForExist({ timeout: 10_000 });
-    const startBtn = await forwardRow.$('[data-testid^="connect-button-"]');
-    await startBtn.waitForClickable({ timeout: 10_000 });
-    await startBtn.click();
+    // As a row of Connections does; 16 uses the play button.
+    await (await forwardRow.$(sel.forwardMain)).doubleClick();
 
     await browser.waitUntil(
       async () => (await forwardRow.getAttribute("data-status")) !== "disconnected",
@@ -114,6 +114,17 @@ describe("Port forward (server-a → server-c:22)", () => {
 
     const banner = await readBannerEventually("127.0.0.1", LOCAL_PORT);
     expect(banner.toUpperCase()).toContain("SSH-2.0");
+  });
+
+  it("shows in Connections under its own type only", async () => {
+    await navigateTo("connections");
+    const row = await browser.$(sel.connectionRowByName("forward-05-c"));
+    await row.waitForExist({ timeout: 10_000 });
+    await pickOption(sel.connectionsTypeFilter, "Direct");
+    await row.waitForExist({ timeout: 10_000, reverse: true });
+    await pickOption(sel.connectionsTypeFilter, "Port forward");
+    await (await browser.$(sel.connectionRowByName("forward-05-c"))).waitForExist({ timeout: 10_000 });
+    await pickOption(sel.connectionsTypeFilter, "All types");
   });
 
   it("frees the port when the page reloads", async () => {

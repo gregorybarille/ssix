@@ -8,6 +8,7 @@ import {
   registerOutputSink,
 } from "@/lib/terminalOutput";
 import { MAX_PANES } from "@/lib/paneLayout";
+import { recentConnectionIds } from "@/lib/recentConnections";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { useAuthPromptStore } from "@/store/useAuthPromptStore";
 import type { Connection } from "@/types";
@@ -92,6 +93,77 @@ describe("connections opened side by side", () => {
     expect(tab().panes).toHaveLength(MAX_PANES);
     // Done before the next test: none left connecting.
     await vi.waitFor(() => expect(tab().panes.every((p) => p.sessionId.startsWith("split-"))).toBe(true));
+  });
+});
+
+describe("the connections opened last", () => {
+  it("are noted as they open, and not again by a retry", async () => {
+    localStorage.clear();
+    await connectLive();
+    await useTerminalsStore.getState().connect({ ...conn, id: "c2" });
+    await useTerminalsStore.getState().connect(conn, { replaceSessionId: "session-1" });
+    expect(recentConnectionIds()).toEqual(["c2", "c1"]);
+  });
+});
+
+describe("a maximized pane", () => {
+  const tab = () => useTerminalsStore.getState().tabs[0];
+  const p = (sessionId: string) => ({ sessionId, connectionName: sessionId });
+  beforeEach(() => {
+    useTerminalsStore.setState({ tabs: [{ id: "t", panes: ["a", "b", "c"].map(p) }], activeTabId: "t" });
+    useTerminalsStore.getState().toggleMaximized("b");
+  });
+
+  it("takes the keyboard's next split, and goes back on a second press", () => {
+    expect(tab()).toMatchObject({ maximizedPaneId: "b", focusedPaneId: "b" });
+    useTerminalsStore.getState().toggleMaximized("b");
+    expect(tab().maximizedPaneId).toBeUndefined();
+  });
+
+  it("stays so when a pane behind it closes, until it is the only one", async () => {
+    await useTerminalsStore.getState().closePane("a");
+    expect(tab().maximizedPaneId).toBe("b");
+    await useTerminalsStore.getState().closePane("c");
+    expect(tab().maximizedPaneId).toBeUndefined();
+  });
+
+  it("shows the others when it closes, and when the tab is split", async () => {
+    await useTerminalsStore.getState().connect(conn, { mode: "split_right" });
+    expect(tab().panes).toHaveLength(4);
+    expect(tab().maximizedPaneId).toBeUndefined();
+    useTerminalsStore.getState().toggleMaximized("b");
+    await useTerminalsStore.getState().closePane("b");
+    expect(tab().maximizedPaneId).toBeUndefined();
+  });
+
+  it("is nothing for a tab of one pane", () => {
+    useTerminalsStore.setState({ tabs: [{ id: "t", panes: [p("a")] }] });
+    useTerminalsStore.getState().toggleMaximized("a");
+    expect(tab().maximizedPaneId).toBeUndefined();
+  });
+});
+
+describe("a command to run in a new terminal", () => {
+  const run = { text: "uptime && exit\r", closeOnSuccess: true };
+
+  it("is sent once the shell is there, after a failed attempt's retry too, and never again", async () => {
+    let refuse = true;
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command !== "ssh_connect") return undefined;
+      if (refuse) throw "refused";
+      return "session-1";
+    });
+    await useTerminalsStore.getState().connect(conn, { mode: "tab", run });
+    expect(calls("ssh_write")).toHaveLength(0);
+    refuse = false;
+    await useTerminalsStore.getState().connect(conn, { mode: "tab", replaceSessionId: pane()!.sessionId });
+    expect(calls("ssh_write")).toEqual([["ssh_write", { sessionId: "session-1", data: "uptime && exit\r" }]]);
+    expect(pane()).toMatchObject({ sessionId: "session-1", closeOnSuccess: true });
+
+    // The live pane opened again (its shell ended): a plain shell.
+    await useTerminalsStore.getState().connect(conn, { mode: "tab", replaceSessionId: "session-1" });
+    expect(calls("ssh_write")).toHaveLength(1);
+    expect(pane()?.closeOnSuccess).toBeUndefined();
   });
 });
 

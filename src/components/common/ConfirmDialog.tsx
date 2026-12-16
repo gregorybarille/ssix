@@ -15,8 +15,8 @@ interface ConfirmDialogProps {
   onOpenChange: (open: boolean) => void;
   title: string;
   description: React.ReactNode;
+  /** One word: the title says what it acts on. */
   confirmLabel?: string;
-  cancelLabel?: string;
   /** "destructive" renders the confirm button red. */
   variant?: "destructive" | "default";
   onConfirm: () => void | Promise<void>;
@@ -52,7 +52,6 @@ export function ConfirmDialog({
   title,
   description,
   confirmLabel = "Confirm",
-  cancelLabel = "Cancel",
   variant = "default",
   onConfirm,
   testId,
@@ -110,7 +109,7 @@ export function ConfirmDialog({
             disabled={busy}
             data-testid={testId ? `${testId}-cancel` : undefined}
           >
-            {cancelLabel}
+            Cancel
           </Button>
           <Button
             variant={variant === "destructive" ? "destructive" : "default"}

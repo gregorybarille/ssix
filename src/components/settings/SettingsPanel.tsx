@@ -5,6 +5,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Check, Loader2, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useUpdateStore } from "@/store/useUpdateStore";
+import { useViewStore } from "@/store/useViewStore";
 import { cn } from "@/lib/utils";
 import { useDebouncedCallback } from "@/hooks/useDebouncedCallback";
 import { errorMessage } from "@/lib/errors";
@@ -18,6 +19,8 @@ import { ShortcutsSection } from "./ShortcutsSection";
 import { SessionSection } from "./SessionSection";
 import { FilesSection } from "./FilesSection";
 import { TerminalSection } from "./TerminalSection";
+import { SearchBar } from "@/components/common/SearchBar";
+import { findSettings, revealSetting, type SettingMatch } from "./settingsSearch";
 import type { SettingsSectionProps } from "./section";
 
 /**
@@ -39,9 +42,6 @@ function sameValue(a: unknown, b: unknown): boolean {
   return a === b || JSON.stringify(a) === JSON.stringify(b);
 }
 
-/** The tab Settings opened at last, while the app runs. */
-let lastTab = "appearance";
-
 /** The tab each key `settingErrors` can refuse is set in. */
 const ERROR_TABS: Partial<Record<keyof AppSettings, string>> = {
   git_sync_remote: "sync",
@@ -50,7 +50,14 @@ const ERROR_TABS: Partial<Record<keyof AppSettings, string>> = {
 };
 
 export function SettingsPanel({ settings, onSave, onPreview }: SettingsPanelProps) {
-  const [tab, setTab] = React.useState(lastTab);
+  const tab = useViewStore((s) => s.settingsTab);
+  const setTab = useViewStore((s) => s.setSettingsTab);
+  const field = useViewStore((s) => s.settingsField);
+  useEffect(() => {
+    if (!field) return;
+    document.getElementById(field)?.focus();
+    useViewStore.setState({ settingsField: null });
+  }, [field]);
   const updateNewer = useUpdateStore((s) => s.result?.newer === true);
   const [form, setForm] = React.useState(settings);
   const [savedAt, setSavedAt] = React.useState(0);
@@ -285,9 +292,34 @@ export function SettingsPanel({ settings, onSave, onPreview }: SettingsPanelProp
     { id: "about", label: "About", content: <AboutSection {...section} /> },
   ];
 
+  const [query, setQuery] = React.useState("");
+  const panels = React.useRef(new Map<string, HTMLElement>());
+  const matches =
+    query.trim() === ""
+      ? null
+      : findSettings(
+          tabs.flatMap(({ id, label }) => {
+            const element = panels.current.get(id);
+            return element ? [{ id, label, element }] : [];
+          }),
+          query,
+        );
+  // Shown once its tab is: a setting in a hidden panel cannot be scrolled to.
+  const [found, setFound] = React.useState<SettingMatch | null>(null);
+  React.useEffect(() => {
+    if (!found) return;
+    revealSetting(found);
+    setFound(null);
+  }, [found]);
+  const goTo = (match: SettingMatch) => {
+    setTab(match.tabId);
+    setQuery("");
+    setFound(match);
+  };
+
   return (
-    <div className="space-y-6 p-6" data-testid="settings-panel">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+    <div className="flex h-full flex-col gap-6 pt-6 pl-6" data-testid="settings-panel">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pr-6">
         <div className="min-w-0">
           <h2 className="text-lg font-semibold">Settings</h2>
           <p className="text-xs text-muted-foreground">
@@ -331,27 +363,46 @@ export function SettingsPanel({ settings, onSave, onPreview }: SettingsPanelProp
             data-testid="settings-revert"
           >
             <RotateCcw aria-hidden="true" className="h-3.5 w-3.5" />
-            Revert changes
+            Revert
           </Button>
         </div>
       </div>
       {saveError && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="pr-6 text-sm text-destructive">
           {saveError}
         </p>
       )}
+      <div
+        className="pr-6"
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing || !matches || !(e.target instanceof HTMLInputElement)) return;
+          if (e.key === "Enter" && matches.length > 0) {
+            e.preventDefault();
+            goTo(matches[0]);
+          } else if (e.key === "Escape") {
+            e.stopPropagation();
+            setQuery("");
+          }
+        }}
+      >
+        <SearchBar value={query} onChange={setQuery} placeholder="Search settings…" testId="settings-search" />
+      </div>
       <Tabs
-        value={tab}
+        // None while the results cover them, so a press on any tab ends the search;
+        // Tab on the way to the results only passes over them.
+        value={matches ? "" : tab}
+        activationMode={matches ? "manual" : "automatic"}
         onValueChange={(next) => {
-          lastTab = next;
+          setQuery("");
           setTab(next);
         }}
         orientation="vertical"
-        className="flex-row items-start gap-6"
+        className="min-h-0 flex-1 flex-row gap-5"
       >
         <TabsList
           aria-label="Settings categories"
-          className="sticky top-0 w-40 shrink-0 border-0 bg-transparent p-0"
+          // Beside what scrolls, so it stays in place; it scrolls itself only in a window too low for it.
+          className="max-h-full w-40 shrink-0 justify-start overflow-y-auto border-0 bg-transparent p-0"
         >
           {tabs.map(({ id, label }) => {
             const error = refused.has(id);
@@ -378,6 +429,30 @@ export function SettingsPanel({ settings, onSave, onPreview }: SettingsPanelProp
             );
           })}
         </TabsList>
+        {matches && (
+          <div className="min-w-0 flex-1 overflow-y-auto pr-6 pb-6" data-testid="settings-results">
+            <p className="pb-2 text-xs text-muted-foreground" role="status">
+              {matches.length === 0
+                ? `No setting matches “${query.trim()}”.`
+                : `${matches.length} ${matches.length === 1 ? "setting" : "settings"}`}
+            </p>
+            <ul className="space-y-1">
+              {matches.map((match, i) => (
+                <li key={i}>
+                  <button
+                    type="button"
+                    onClick={() => goTo(match)}
+                    className="w-full rounded-md px-3 py-2 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                    data-testid="settings-result"
+                  >
+                    <span className="block text-sm">{match.label}</span>
+                    <span className="block text-xs text-muted-foreground">{match.where}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         {tabs.map(({ id, content }) => (
           // Every tab stays mounted, so a field keeps what is typed in it while
           // another tab is open; only the open one shows.
@@ -385,10 +460,15 @@ export function SettingsPanel({ settings, onSave, onPreview }: SettingsPanelProp
             key={id}
             value={id}
             forceMount
+            ref={(element) => {
+              if (element) panels.current.set(id, element);
+              else panels.current.delete(id);
+            }}
             // A panel that starts with a control needs no Tab stop of its own;
             // About starts with text (version, author), which Tab must reach.
             tabIndex={id === "about" ? 0 : -1}
-            className="min-w-0 space-y-6 data-[state=inactive]:hidden"
+            // The left padding is room for the focus ring of a field, which a scroller cuts.
+            className="min-w-0 space-y-6 overflow-y-auto overscroll-contain pr-6 pb-6 pl-1 data-[state=inactive]:hidden"
             data-testid={`settings-panel-${id}`}
           >
             {content}

@@ -30,14 +30,14 @@ function renderView() {
       credentials={[{ id: "cred", name: "cred", username: "u", type: "password", password: "" } as never]}
       settings={{ connection_layout: "list" } as AppSettings}
       onLayoutChange={vi.fn()}
+      onItemSizeChange={vi.fn()}
+      onShowAddressesChange={vi.fn()}
       onSubmit={onSubmit}
       onCloneSubmit={onSubmit}
       onCreateCredential={vi.fn()}
       onDiscardCredential={vi.fn()}
       onDelete={vi.fn()}
       onConnect={vi.fn()}
-      onConnectAllInTag={vi.fn()}
-      onScpAllInTag={vi.fn()}
     />,
   );
 }

@@ -18,6 +18,7 @@ import { ClosePaneConfirm } from "./components/terminal/ClosePaneConfirm";
 import { DeleteCredentialConfirm } from "./components/credentials/DeleteCredentialConfirm";
 import { useTerminalCloseRequests } from "./hooks/useTerminalCloseRequests";
 import { EDIT_CONNECTION_EVENT, moveTab, receiveMovedTabs } from "./services/windowMove";
+import { refreshOpenElsewhere } from "./services/disconnect";
 import { useLatestCallback } from "./hooks/useLatestCallback";
 import { useRightClickPaste } from "./hooks/useRightClickPaste";
 import { ViewFallback } from "./components/app/ViewFallback";
@@ -30,12 +31,13 @@ import { SecretsDialogs } from "./components/secrets/SecretsDialogs";
 import { useGitSyncStore } from "./store/useGitSyncStore";
 import { useViewStore } from "./store/useViewStore";
 import { useDialogsStore } from "./store/useDialogsStore";
+import { useScriptsStore } from "./store/useScriptsStore";
 import { useSnippetsStore } from "./store/useSnippetsStore";
 import { useTerminalsStore } from "./store/useTerminalsStore";
 import { runningForwardCount, usePortForwardsStore } from "./store/usePortForwardsStore";
 import { useApplySettings } from "./hooks/useApplySettings";
 import { useCopyOnSelect } from "./hooks/useCopyOnSelect";
-import { useGitSyncChanges, useGitSyncStatusRefresh } from "./hooks/useGitSyncStatusRefresh";
+import { useGitSyncChanges, useGitSyncPullOnStart, useGitSyncStatusRefresh } from "./hooks/useGitSyncStatusRefresh";
 import { TABLE_SHORTCUTS, useGlobalShortcuts } from "./hooks/useGlobalShortcuts";
 import { useScreenshotToast } from "./hooks/useScreenshotToast";
 import { useShallow } from "zustand/react/shallow";
@@ -62,6 +64,12 @@ const ScpDialog = lazy(() =>
 const BulkScpDialog = lazy(() =>
   import("./components/scp/BulkScpDialog").then((m) => ({ default: m.BulkScpDialog })),
 );
+const RunPanel = lazy(() =>
+  import("./components/scripts/RunPanel").then((m) => ({ default: m.RunPanel })),
+);
+const SnippetsView = lazy(() =>
+  import("./components/views/SnippetsView").then((m) => ({ default: m.SnippetsView })),
+);
 const SnippetPalette = lazy(() =>
   import("./components/snippets/SnippetPalette").then((m) => ({ default: m.SnippetPalette })),
 );
@@ -77,6 +85,11 @@ const SnippetPalette = lazy(() =>
  *  - the top-level layout and the app-wide dialogs
  */
 function App() {
+  useEffect(() => {
+    const refresh = () => void refreshOpenElsewhere();
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, []);
   const view = useViewStore((s) => s.view);
   const setView = useViewStore((s) => s.setView);
   const currentView = VIEWS.find((v) => v.id === view);
@@ -155,6 +168,7 @@ function App() {
   const captureScreenshot = useScreenshotToast();
 
   // Terminal & port forward session state
+  const runPanel = useScriptsStore((s) => s.panel);
   const snippetPaletteOpen = useSnippetsStore((s) => s.paletteOpen);
   const tabs = useTerminalsStore((s) => s.tabs);
   const activeTabId = useTerminalsStore((s) => s.activeTabId);
@@ -181,6 +195,7 @@ function App() {
 
   useGitSyncStatusRefresh();
   useGitSyncChanges();
+  useGitSyncPullOnStart();
 
   useRightClickPaste();
 
@@ -225,30 +240,9 @@ function App() {
     return await addCredential(data);
   };
 
-  /**
-   * Bulk actions on a tag group always go through a confirmation,
-   * regardless of host count: "Connect all" can spawn dozens of SSH
-   * sessions and bulk SCP is hard to interrupt cleanly. The confirm
-   * handler runs `connectMany` (every tab opens at once, in order) or
-   * opens the bulk SCP dialog with the membership frozen at click time.
-   */
-  const handleConnectAllInTag = (group: TagGroup) => {
-    dialogs.setConfirmTagAction({
-      kind: "connect",
-      label: group.label,
-      connections: group.connections,
-    });
-  };
-  const handleScpAllInTag = (group: TagGroup) => {
-    dialogs.setConfirmTagAction({
-      kind: "scp",
-      label: group.label,
-      connections: group.connections,
-    });
-  };
   /** The tag whose colour is being picked. */
   const [colorTag, setColorTag] = React.useState<string | null>(null);
-  /** An item of a tag tile's menu: the actions on hosts ask first, with the hosts listed. */
+  /** An action on a tag's connections: those on hosts ask first, whatever their number, with the hosts listed. */
   const handleTagAction = (action: TagMenuAction, group: TagGroup) => {
     if (action === "color") setColorTag(group.label);
     else runGroupAction(action, { label: group.label, connections: group.connections });
@@ -316,7 +310,7 @@ function App() {
   /* ----------------------------- Layout helpers ----------------------------- */
 
   // A refused save of one list's layout or of the sidebar order: the view stays as it was.
-  type LayoutKey = "connection_layout" | "credential_layout" | "tunnel_layout";
+  type LayoutKey = "connection_layout" | "credential_layout" | "tunnel_layout" | "snippet_layout" | "item_size" | "show_addresses";
   type SaveKind = LayoutKey | "sidebar";
   const [settingsSaveError, setSettingsSaveError] = React.useState<
     (SettingsSaveFailure & { kind: SaveKind }) | null
@@ -435,14 +429,14 @@ function App() {
                     credentials={credentials}
                     settings={settings}
                     onLayoutChange={(v) => updateLayout("connection_layout", v)}
+                    onItemSizeChange={(v) => updateLayout("item_size", v)}
+                    onShowAddressesChange={(v) => updateLayout("show_addresses", v)}
                     onSubmit={handleConnSubmit}
                     onCloneSubmit={handleCloneSubmit}
                     onCreateCredential={handleCreateCredential}
                     onDiscardCredential={deleteCredential}
                     onDelete={handleDeleteConnection}
                     onConnect={(c) => void connect(c)}
-                    onConnectAllInTag={handleConnectAllInTag}
-                    onScpAllInTag={handleScpAllInTag}
                     onTagAction={handleTagAction}
                   />
                 )}
@@ -452,6 +446,7 @@ function App() {
                     credentials={credentials}
                     settings={settings}
                     onLayoutChange={(v) => updateLayout("credential_layout", v)}
+                    onItemSizeChange={(v) => updateLayout("item_size", v)}
                     onSubmit={handleCredSubmit}
                   />
                 )}
@@ -460,6 +455,9 @@ function App() {
                   <PortForwardsView
                     connections={connections}
                     credentials={credentials}
+                    layout={settings.tunnel_layout}
+                    onLayoutChange={(v) => updateLayout("tunnel_layout", v)}
+                    onItemSizeChange={(v) => updateLayout("item_size", v)}
                     onCloseSession={stopForward}
                     onConnect={(c) => void connect(c)}
                     // The form opens beside this list: the forward stays in view.
@@ -476,6 +474,16 @@ function App() {
                   />
                 )}
 
+                {view === "snippets" && (
+                  <Suspense fallback={<ViewFallback label="Loading snippets…" />}>
+                    <SnippetsView
+                      settings={settings}
+                      onLayoutChange={(v) => updateLayout("snippet_layout", v)}
+                      onItemSizeChange={(v) => updateLayout("item_size", v)}
+                    />
+                  </Suspense>
+                )}
+
                 {/* Views that take no props: rendered from the table in lib/views.ts. */}
                 {currentView?.component && (
                   <Suspense
@@ -486,7 +494,7 @@ function App() {
                 )}
                 {view === "settings" && (
                   <Suspense fallback={<ViewFallback label="Loading settings…" />}>
-                    <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
+                    <div className="flex-1 min-h-0">
                       <SettingsPanel
                         settings={settings}
                         onSave={async (next) => {
@@ -505,7 +513,7 @@ function App() {
           <PanelSlot />
         </div>
 
-        {/* Quick connect picker (Cmd+K, "+ tab") */}
+        {/* The command palette (Cmd+K), and the connect picker ("+ tab", a split, a group) */}
         <ConnectPicker
           open={dialogs.pickerOpen}
           onOpenChange={dialogs.setPickerOpen}
@@ -523,6 +531,7 @@ function App() {
               : undefined
           }
           joinsGroup={dialogs.pickerJoins !== undefined}
+          palette={dialogs.pickerPalette}
         />
 
         <Suspense fallback={null}>
@@ -541,6 +550,13 @@ function App() {
             groupLabel={dialogs.bulkScpLabel}
           />
         </Suspense>
+
+        {/* Run a command… and Run a snippet…, from a connection or a group of them. */}
+        {runPanel && (
+          <Suspense fallback={null}>
+            <RunPanel key={runPanel.opening} request={runPanel} />
+          </Suspense>
+        )}
 
         {/* Snippet palette (Cmd/Ctrl+Shift+S) */}
         {snippetPaletteOpen && (
@@ -566,7 +582,7 @@ function App() {
               </>
             ) : null
           }
-          confirmLabel="Delete connection"
+          confirmLabel="Delete"
           variant="destructive"
           testId="confirm-delete-connection"
           onConfirm={async () => {
@@ -580,7 +596,7 @@ function App() {
 
         <ClosePaneConfirm />
 
-        {/* Tag-group bulk action confirm (see handleConnectAllInTag). */}
+        {/* What an action on several connections asks first (see `runGroupAction`). */}
         <TagActionConfirm />
         <TagColorDialog tag={colorTag} onClose={() => setColorTag(null)} />
       </div>

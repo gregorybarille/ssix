@@ -32,6 +32,15 @@ export function interpreterForPlatform(platform: ScriptPlatform, current: string
   return !value || INTERPRETER_PRESETS[other].includes(value) ? defaultInterpreter(platform) : current;
 }
 
+const SHELLS = ["sh", "dash", "bash", "ksh", "mksh", "zsh"];
+
+/** The shell a script's interpreter is ("bash -s", "sudo /bin/sh -s"), or null for anything else. */
+export function shellOf(platform: ScriptPlatform, interpreter: string): string | null {
+  if (platform !== "posix") return null;
+  const words = (interpreter.trim() || defaultInterpreter("posix")).split(/\s+/);
+  return words.map((word) => word.slice(word.lastIndexOf("/") + 1)).find((word) => SHELLS.includes(word)) ?? null;
+}
+
 /** One host of a script run. */
 export interface ScriptRunStep {
   connectionId: string;

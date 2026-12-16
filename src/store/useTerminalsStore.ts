@@ -25,10 +25,12 @@ import {
   type PaneLayout,
   type SplitDirection,
 } from "@/lib/paneLayout";
+import { noteRecentConnection } from "@/lib/recentConnections";
 import type { Connection, OpenMode } from "@/types";
 import type {
   TerminalTab,
   TerminalSession,
+  TerminalRun,
 } from "@/types/sessions";
 import { useAuthPromptStore, type AskedLogin } from "./useAuthPromptStore";
 
@@ -87,7 +89,7 @@ interface TerminalsState {
    */
   connect: (
     conn: Connection,
-    options?: { mode?: OpenMode; replaceSessionId?: string; remotePath?: string },
+    options?: { mode?: OpenMode; replaceSessionId?: string; remotePath?: string; run?: TerminalRun },
   ) => Promise<void>;
 
   /** A long command ended in a session that was not on screen: its tab says so. */
@@ -121,6 +123,12 @@ interface TerminalsState {
 
   /** The keyboard went into this pane: the next split of its tab splits it. */
   focusPane: (sessionId: string) => void;
+
+  /**
+   * Show one pane of a split over the others, which stay connected behind it, or
+   * show them all again. A split, or that pane closing, shows them all too.
+   */
+  toggleMaximized: (sessionId: string) => void;
 
   /**
    * Open the connections side by side in one new tab, tiled (`gridLayout`), at
@@ -180,6 +188,8 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
                 ...t,
                 layout: splitPane(layoutOf(t), target, session.sessionId, direction),
                 panes: [...t.panes, session],
+                // All of them show again, the new one included.
+                maximizedPaneId: undefined,
                 // Out of the broadcast group, so the new pane does not join it unseen.
                 broadcast: undefined,
                 broadcastWas: t.broadcast ?? t.broadcastWas,
@@ -207,6 +217,7 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
         panes: t.panes.map((p) => (p === pane ? next : p)),
         layout: t.layout && from !== to ? renamePane(t.layout, from, to) : t.layout,
         focusedPaneId: t.focusedPaneId === from ? to : t.focusedPaneId,
+        maximizedPaneId: t.maximizedPaneId === from ? to : t.maximizedPaneId,
       };
     });
 
@@ -243,6 +254,8 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
             layout: single || !layout ? undefined : layout,
             focusedPaneId: t.focusedPaneId === sessionId ? undefined : t.focusedPaneId,
             panes: remainingPanes,
+            // A shell that ends behind the maximized pane leaves it so.
+            maximizedPaneId: single || t.maximizedPaneId === sessionId ? undefined : t.maximizedPaneId,
             broadcast: single ? undefined : t.broadcast,
             broadcastWas: single ? (t.broadcast ?? t.broadcastWas) : t.broadcastWas,
           } as TerminalTab;
@@ -289,6 +302,7 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
     setActiveTabId: (id) => set({ activeTabId: id }),
 
     connect: async (conn, options) => {
+      if (!options?.replaceSessionId) noteRecentConnection(conn.id);
       if (isForwardConnection(conn)) {
         await usePortForwardsStore.getState().startForward(conn);
         return;
@@ -301,6 +315,7 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
       if (replaceSessionId && !findPane(replaceSessionId)) return;
       const remotePath =
         options?.remotePath ?? (replaceSessionId ? findPane(replaceSessionId)?.remotePath : undefined);
+      const run = options?.run ?? (replaceSessionId ? findPane(replaceSessionId)?.run : undefined);
       const placeholderId =
         replaceSessionId ?? `failed-${conn.id}-${++placeholderSeq}`;
       const placeholder: TerminalSession = {
@@ -308,6 +323,7 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
         connectionName: conn.name,
         connection: conn,
         remotePath,
+        run,
         retrying: true,
       };
 
@@ -404,12 +420,18 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
             connectionName: conn.name,
             connection: conn,
             remotePath,
+            closeOnSuccess: run?.closeOnSuccess,
           })),
         }));
         sink.onReconnectEvent((event) =>
           updateSessionEverywhere(sessionId, paneUpdateForReconnectEvent(event, Date.now())),
         );
         appLog.info("ssh", `Connected to ${conn.name}`);
+        if (run) {
+          invoke("ssh_write", { sessionId, data: run.text }).catch((err) =>
+            appLog.error("ssh", `Could not run the command on ${conn.name}: ${errorMessage(err)}`),
+          );
+        }
       } catch (err) {
         if (cancelled.has(placeholderId)) {
           cancelled.delete(placeholderId);
@@ -506,7 +528,22 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
       }));
     },
 
+    toggleMaximized: (sessionId) => {
+      set((state) => ({
+        tabs: state.tabs.map((t) =>
+          t.panes.length > 1 && t.panes.some((p) => p.sessionId === sessionId)
+            ? {
+                ...t,
+                maximizedPaneId: t.maximizedPaneId === sessionId ? undefined : sessionId,
+                focusedPaneId: sessionId,
+              }
+            : t,
+        ),
+      }));
+    },
+
     connectSplit: (connections) => {
+      for (const conn of connections.slice(0, MAX_PANES).reverse()) noteRecentConnection(conn.id);
       const panes: TerminalSession[] = connections.slice(0, MAX_PANES).map((conn) => ({
         sessionId: `failed-${conn.id}-${++placeholderSeq}`,
         connectionName: conn.name,

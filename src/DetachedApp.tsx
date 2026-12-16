@@ -9,6 +9,7 @@ import { useCopyOnSelect } from "./hooks/useCopyOnSelect";
 import { useRightClickPaste } from "./hooks/useRightClickPaste";
 import {
   FIND_COMBO,
+  MAXIMIZE_PANE_COMBO,
   NEXT_TAB_COMBO,
   PREVIOUS_TAB_COMBO,
   TABLE_SHORTCUTS,
@@ -28,7 +29,7 @@ import type { AppSettings, Connection } from "./types";
 const DETACHED_SHORTCUTS = Object.fromEntries(
   Object.entries(TABLE_SHORTCUTS).filter(
     ([combo]) =>
-      /^mod\+\d$/.test(combo) || [FIND_COMBO, NEXT_TAB_COMBO, PREVIOUS_TAB_COMBO].includes(combo),
+      /^mod\+\d$/.test(combo) || [FIND_COMBO, MAXIMIZE_PANE_COMBO, NEXT_TAB_COMBO, PREVIOUS_TAB_COMBO].includes(combo),
   ),
 );
 

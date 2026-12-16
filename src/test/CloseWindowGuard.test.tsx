@@ -122,7 +122,7 @@ describe("closing the window", () => {
   it("asks for shells in other windows, which close with the main one", async () => {
     const { invoke } = await import("@tauri-apps/api/core");
     vi.mocked(invoke).mockImplementation(async (cmd: string) =>
-      cmd === "ssh_sessions_elsewhere" ? 2 : undefined,
+      cmd === "ssh_sessions_elsewhere" ? ["c1", "c2"] : undefined,
     );
     render(<CloseWindowGuard />);
     expect(await requestClose()).toBe(true);
@@ -143,7 +143,7 @@ describe("closing the window", () => {
     render(<CloseWindowGuard />);
     expect(await requestClose()).toBe(true);
     expect(screen.getByTestId("confirm-close-window")).toHaveTextContent(
-      "SSIX still has 2 running port forwards and a running script, lost if the window closes now.",
+      "SSIX still has 2 running port forwards and a running command, lost if the window closes now.",
     );
   });
 

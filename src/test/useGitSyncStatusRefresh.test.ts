@@ -8,7 +8,7 @@ import { useConnectionsStore } from "@/store/useConnectionsStore";
 vi.mock("@/lib/tauri", () => ({ invoke: vi.fn() }));
 const invokeMock = vi.mocked(invoke);
 
-const STATUS = { configured: true, has_local_changes: false, has_remote_changes: false, ahead: 0, behind: 0, changed_files: [], unexported_files: [] };
+const STATUS = { configured: true, has_local_changes: false, has_remote_changes: false, ahead: 0, behind: 0 };
 
 describe("useGitSyncStatusRefresh", () => {
   beforeEach(() => {

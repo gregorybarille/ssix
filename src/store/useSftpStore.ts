@@ -49,6 +49,19 @@ useViewStore.subscribe((state, previous) => {
 });
 
 /**
+ * Something is behind the Files button: a session, one being opened or that
+ * failed, a transfer in the list, or a file being edited. All outlast leaving
+ * the view, so the button has to lead back to them.
+ */
+export const filesOpen = (s: SftpState): boolean =>
+  s.sessionId !== null ||
+  s.connecting ||
+  s.connectError !== null ||
+  s.transfers.length > 0 ||
+  s.edit !== null ||
+  s.editOpening;
+
+/**
  * The Browse-files action: show a connection's files in the Files view, at
  * `path` when given (the folder a shell reported), else where it starts.
  */

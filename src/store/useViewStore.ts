@@ -19,6 +19,12 @@ interface ViewState {
   /** `onChanged` runs once the view has changed: never, if the user keeps editing. */
   setView: (view: NavItem, onChanged?: () => void) => void;
   setLeaveGuard: (guard: FormSwitchGuard | null) => void;
+  /** The tab Settings shows: the one it was left on, while the app runs. */
+  settingsTab: string;
+  /** The id of a field Settings gives the keyboard to once it shows. */
+  settingsField: string | null;
+  setSettingsTab: (tab: string) => void;
+  openSettings: (tab: string, field?: string) => void;
 }
 
 export const useViewStore = create<ViewState>((set, get) => ({
@@ -34,4 +40,9 @@ export const useViewStore = create<ViewState>((set, get) => ({
     else change();
   },
   setLeaveGuard: (leaveGuard) => set({ leaveGuard }),
+  settingsTab: "appearance",
+  settingsField: null,
+  setSettingsTab: (settingsTab) => set({ settingsTab }),
+  openSettings: (settingsTab, field) =>
+    get().setView("settings", () => set({ settingsTab, settingsField: field ?? null })),
 }));

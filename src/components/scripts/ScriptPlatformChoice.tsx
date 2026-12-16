@@ -1,3 +1,4 @@
+import { useId } from "react";
 import type { ScriptPlatform } from "@/types";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -5,7 +6,7 @@ import { PLATFORM_LABELS } from "@/lib/scripts";
 import { cn } from "@/lib/utils";
 
 interface ScriptPlatformChoiceProps {
-  /** Prefix of the ids and test ids: `<prefix>-platform-heading`, `<prefix>-platform-<value>`. */
+  /** Prefix of the test ids: `<prefix>-platform-<value>`. */
   prefix: string;
   value: ScriptPlatform;
   onChange: (platform: ScriptPlatform) => void;
@@ -13,7 +14,7 @@ interface ScriptPlatformChoiceProps {
 
 /** "Runs on": the kind of host a script or a command is written for. */
 export function ScriptPlatformChoice({ prefix, value, onChange }: ScriptPlatformChoiceProps) {
-  const headingId = `${prefix}-platform-heading`;
+  const headingId = useId();
   return (
     <div className="space-y-2">
       <Label id={headingId}>Runs on</Label>

@@ -1,3 +1,5 @@
+import { isForwardType } from "@/lib/sshTerms";
+import { hasTag } from "@/lib/tags";
 import type { Connection } from "@/types";
 
 /**
@@ -8,7 +10,7 @@ import type { Connection } from "@/types";
  *
  * Filtering happens on the already-loaded list: there is no backend
  * round trip per keystroke, and the store keeps the full, unfiltered
- * list so other views (tag groups, port forwards) always see every host.
+ * list so other views (port forwards) always see every host.
  */
 export function tokenize(query: string): string[] {
   return query.toLowerCase().split(/\s+/).filter(Boolean);
@@ -32,8 +34,22 @@ export function connectionMatches(conn: Connection, tokens: string[]): boolean {
   return tokens.every((t) => haystack.includes(t));
 }
 
-export function filterConnections(connections: Connection[], query: string): Connection[] {
+/** A type the Connections view can be narrowed to: the three forwards are one. */
+export type TypeFilter = "all" | "direct" | "jump_shell" | "forward";
+
+export function filterConnections(
+  connections: Connection[],
+  query: string,
+  type: TypeFilter = "all",
+  /** The key of a tag group (`groupConnectionsByTag`), or null for every connection. */
+  tag: string | null = null,
+): Connection[] {
   const tokens = tokenize(query);
-  if (tokens.length === 0) return connections;
-  return connections.filter((c) => connectionMatches(c, tokens));
+  if (tokens.length === 0 && type === "all" && tag === null) return connections;
+  return connections.filter(
+    (c) =>
+      (tag === null || hasTag(c, tag)) &&
+      (type === "all" || (isForwardType(c.type) ? "forward" : c.type) === type) &&
+      connectionMatches(c, tokens),
+  );
 }

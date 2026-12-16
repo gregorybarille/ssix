@@ -10,8 +10,8 @@ import type { Connection } from "@/types";
 export const UNTAGGED_KEY = "\u0000__untagged__";
 
 /**
- * An item of a tag tile's menu. Those a confirmation names act on the hosts
- * left ticked there; `command` and `script` open the Scripts view with the
+ * An item of a tag's menu. Those a confirmation names act on the hosts
+ * left ticked there; `command` and `script` open the Run panel with the
  * hosts picked; `copy-ssh` copies one `ssh` command per host; `edit` changes
  * fields of all of them (bulk edit); `color` picks the
  * tag's colour. No snippet: the
@@ -29,14 +29,14 @@ export type TagMenuAction =
   | "color"
   | "delete";
 
-/** A grouping of connections that share a tag. */
-export interface TagGroup {
+/** A grouping of connections, or of other tagged items (snippets), that share a tag. */
+export interface TagGroup<T = Connection> {
   /** Internal key — the lowercased tag, or {@link UNTAGGED_KEY}. */
   key: string;
   /** User-facing label ("Untagged" for the sentinel, otherwise the first spelling seen). */
   label: string;
   /** All connections that carry this tag (or are untagged). */
-  connections: Connection[];
+  connections: T[];
 }
 
 /**
@@ -53,11 +53,11 @@ export interface TagGroup {
  * Untagged bucket — when present — pinned to the end so it doesn't
  * push real tags around when names start with leading punctuation.
  */
-export function groupConnectionsByTag(
-  connections: Connection[],
+export function groupConnectionsByTag<T extends Pick<Connection, "tags">>(
+  connections: T[],
   includeUntagged = true,
-): TagGroup[] {
-  const buckets = new Map<string, Connection[]>();
+): TagGroup<T>[] {
+  const buckets = new Map<string, T[]>();
   // Tags compare case-insensitively, as `normalize_tags` and TagInput do.
   const labels = new Map<string, string>();
   for (const conn of connections) {
@@ -79,10 +79,10 @@ export function groupConnectionsByTag(
     }
   }
 
-  const groups: TagGroup[] = [];
-  let untagged: TagGroup | null = null;
+  const groups: TagGroup<T>[] = [];
+  let untagged: TagGroup<T> | null = null;
   for (const [key, conns] of buckets) {
-    const group: TagGroup = {
+    const group: TagGroup<T> = {
       key,
       label: key === UNTAGGED_KEY ? "Untagged" : labels.get(key)!,
       connections: conns,
@@ -95,18 +95,10 @@ export function groupConnectionsByTag(
   return groups;
 }
 
-/**
- * Filter a list of tag groups by a free-text query that matches the
- * group label only (i.e. the tag itself). Empty/whitespace queries
- * pass everything through untouched.
- */
-export function filterTagGroups(
-  groups: TagGroup[],
-  query: string,
-): TagGroup[] {
-  const q = query.trim().toLowerCase();
-  if (!q) return groups;
-  return groups.filter((g) => g.label.toLowerCase().includes(q));
+/** Whether `conn` is in the tag group `key`; tags compare as in {@link groupConnectionsByTag}. */
+export function hasTag(conn: Pick<Connection, "tags">, key: string): boolean {
+  if (key === UNTAGGED_KEY) return !conn.tags?.length;
+  return !!conn.tags?.some((tag) => tag.toLowerCase() === key);
 }
 
 /**

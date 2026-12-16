@@ -213,7 +213,7 @@ describe("Typing into many tabs", () => {
     expect(await open.isEnabled()).toBe(false);
     await click(sel.connectPickerOption(TAGGED_A));
     await click(sel.connectPickerOption(TAGGED_B));
-    await browser.waitUntil(async () => (await open.getText()).includes("Open 2"), {
+    await browser.waitUntil(async () => (await open.isEnabled()) && (await textContentOf(await browser.$(sel.connectPickerTicked))) === "2 ticked", {
       timeout: 10_000,
       timeoutMsg: "The button never counted the two ticked connections",
     });
@@ -273,7 +273,7 @@ describe("Typing into many tabs", () => {
     const add = await browser.$(sel.connectPickerOpenGroup);
     await add.waitForExist({ timeout: 10_000 });
     await click(sel.connectPickerOption(OTHER));
-    await browser.waitUntil(async () => (await add.getText()).includes("Open 1 and add"), {
+    await browser.waitUntil(async () => (await add.isEnabled()) && (await add.getText()) === "Add", {
       timeout: 10_000,
       timeoutMsg: "The button never offered to add the one ticked connection",
     });

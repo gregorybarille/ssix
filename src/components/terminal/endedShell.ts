@@ -31,7 +31,9 @@ const paneOf = (sessionId: string) =>
 export function shellEnded({ sessionId, settings }: TerminalExtensionContext, exitStatus?: number): void {
   const terminals = useTerminalsStore.getState();
   const exited = exitStatus !== undefined && (exitStatus === 0 || typedIn.has(sessionId));
-  if (settings?.close_on_exit && exited) void terminals.closePane(sessionId);
+  // A run asked to close after a success (`cmd && exit`): a failure leaves the shell open.
+  const runSucceeded = exitStatus === 0 && !!paneOf(sessionId)?.closeOnSuccess;
+  if ((settings?.close_on_exit && exited) || runSucceeded) void terminals.closePane(sessionId);
   else terminals.markSessionEnded(sessionId);
 }
 

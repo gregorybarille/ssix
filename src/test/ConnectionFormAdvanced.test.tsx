@@ -7,8 +7,8 @@ import {
   advancedPayload,
   serializeAdvanced,
 } from "@/components/connections/form/advanced";
-import { CONNECTION_KIND_CHOICES } from "@/components/connections/form/ForwardKinds";
-import { chooseSelectValue } from "./radixSelect";
+import { CONNECTION_TYPE_CHOICES, FORWARD_KIND_CHOICES } from "@/components/connections/form/ForwardKinds";
+import { chooseForwardKind, chooseSelectValue } from "./radixSelect";
 import { CREDENTIAL_KIND_TABS } from "@/components/credentials/form/kinds";
 import { credentialFieldErrors } from "@/lib/credentialValidation";
 import type { Connection, Credential } from "@/types";
@@ -142,9 +142,12 @@ describe("ConnectionForm with remote and dynamic forwards", () => {
   };
 
   it("offers every kind, terminals first, naming the ssh flags", () => {
-    expect(CONNECTION_KIND_CHOICES.map((choice) => choice.label)).toEqual([
+    expect(CONNECTION_TYPE_CHOICES.map((choice) => choice.label)).toEqual([
       "Direct",
       "Jump host (-J)",
+      "Port forward",
+    ]);
+    expect(FORWARD_KIND_CHOICES.map((choice) => choice.label)).toEqual([
       "Local forward (-L)",
       "Remote forward (-R)",
       "Dynamic forward (-D)",
@@ -164,16 +167,29 @@ describe("ConnectionForm with remote and dynamic forwards", () => {
       />,
     );
     expect(screen.getByTestId("connection-form-local-port")).toBeInTheDocument();
-    expect(screen.getByTestId("connection-form-type")).toHaveTextContent("Local forward");
+    expect(screen.getByTestId("connection-form-type")).toHaveTextContent("Port forward");
+    expect(screen.getByTestId("connection-form-forward-kind")).toHaveTextContent("Local forward (-L)");
     fireEvent.click(screen.getByTestId("connection-form-cancel"));
     expect(screen.queryByText(/Discard unsaved changes/)).toBeNull();
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
+  it("asks for the kind of a port forward only, and explains the three", () => {
+    renderForm(null);
+    expect(screen.queryByTestId("connection-form-forward-kind")).toBeNull();
+    chooseSelectValue(screen.getByTestId("connection-form-type"), "port_forward");
+    const kind = screen.getByTestId("connection-form-forward-kind");
+    expect(kind).toHaveTextContent("Local forward (-L)");
+    expect(kind).toHaveAccessibleDescription(/Local.*Remote.*Dynamic/);
+    chooseForwardKind("dynamic_forward");
+    // Still a port forward: only its kind changed.
+    expect(screen.getByTestId("connection-form-type")).toHaveTextContent("Port forward");
+  });
+
   it("asks for the remote port when remote forward is chosen", () => {
     renderForm(null);
     expect(screen.queryByTestId("connection-form-remote-port")).not.toBeInTheDocument();
-    chooseSelectValue(screen.getByTestId("connection-form-type"), "remote_forward");
+    chooseForwardKind("remote_forward");
     expect(screen.getByTestId("connection-form-remote-port")).toBeInTheDocument();
     expect(screen.queryByTestId("connection-form-local-port")).not.toBeInTheDocument();
     // Its target is on this machine's side, not somewhere behind the server.
@@ -185,7 +201,7 @@ describe("ConnectionForm with remote and dynamic forwards", () => {
 
   it("asks for the SOCKS port and no target when dynamic forward is chosen", () => {
     renderForm(null);
-    chooseSelectValue(screen.getByTestId("connection-form-type"), "dynamic_forward");
+    chooseForwardKind("dynamic_forward");
     expect(screen.getByTestId("connection-form-socks-port")).toBeInTheDocument();
     expect(screen.queryByTestId("connection-form-target-host")).not.toBeInTheDocument();
   });
@@ -300,7 +316,7 @@ describe("ConnectionForm bind address", () => {
     expect(screen.queryByTestId("connection-form-bind-address")).not.toBeInTheDocument();
     chooseSelectValue(screen.getByTestId("connection-form-type"), "port_forward");
     expect(field()).toBeInTheDocument();
-    chooseSelectValue(screen.getByTestId("connection-form-type"), "remote_forward");
+    chooseForwardKind("remote_forward");
     expect(screen.queryByTestId("connection-form-bind-address")).not.toBeInTheDocument();
   });
 });

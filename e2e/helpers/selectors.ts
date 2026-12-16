@@ -6,18 +6,6 @@
  * a refactor that renames a testid only requires editing this file.
  */
 
-/**
- * Mirrors the slugifyTagId helper in TagGroupGrid.tsx — must stay
- * identical so selectors match the data-testid values rendered by the
- * component. Convert a tag label to a safe CSS-selector fragment.
- */
-function slugifyTagId(label: string): string {
-  return label
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-}
-
 export const sel = {
   // Top-level navigation
   sidebar: '[data-testid="sidebar"]',
@@ -27,7 +15,6 @@ export const sel = {
   navSettings: '[data-testid="nav-settings"]',
   navGitSync: '[data-testid="nav-git-sync"]',
   navLogs: '[data-testid="nav-logs"]',
-  navScripts: '[data-testid="nav-scripts"]',
   // The sidebar's two reorderable groups, and what a drag of one of their buttons shows.
   sidebarGroup: (group: "top" | "bottom") => `[data-testid="sidebar-${group}"]`,
   sidebarDragChip: '[data-testid="sidebar-drag-chip"]',
@@ -36,6 +23,7 @@ export const sel = {
   sidebarMenuItem: (name: string) => `//*[@role="menuitem"][normalize-space()="${name}"]`,
   contextMenu: '[role="menu"]',
   appToast: '[data-testid="app-toast"]',
+  appToastAction: '[data-testid="app-toast-action"]',
   // Each sidebar button's tooltip is `${its testid}-tooltip`.
   navTooltip: (navTestId: string) => `[data-testid="${navTestId}-tooltip"]`,
 
@@ -50,13 +38,14 @@ export const sel = {
   connectionList: '[data-testid="connection-grid"], [data-testid="connection-list-rows"]',
   connectionRow: (id: string) => `[data-testid="connection-row-${id}"]`,
   /** A connection's or a tag's color bar, inside its row, tile or tab. */
-  colorStripe: "[data-color-stripe]",
+  itemIcon: "[data-item-icon]",
   connectionRowByName: (name: string) =>
     `[data-testid^="connection-row-"][data-name="${name}"]`,
   addConnectionButton: '[data-testid="add-connection-button"]',
   connectionFormSeveral: '[data-testid="connection-form-several"]',
   bulkCreatePaste: '[data-testid="bulk-create-paste"]',
   bulkCreatePasteRows: '[data-testid="bulk-create-paste-rows"]',
+  bulkCreateCount: '[data-testid="bulk-create-count"]',
   bulkCreateRow: '[data-testid="bulk-create-row"]',
   bulkCreateAddRow: '[data-testid="bulk-create-add-row"]',
   bulkCreateProblem: '[data-testid="bulk-create-problem"]',
@@ -70,7 +59,6 @@ export const sel = {
   connectionRowOpenMark: '[data-testid^="connection-open-"]',
   connectionRowOpenInSplit: '[data-testid^="open-in-split-"]',
   connectionRowOpenInWindow: '[data-testid^="open-in-window-"]',
-  connectionRowKind: '[data-testid="connection-kind"]',
   connectionSearchInput: '[data-testid="connection-search-input"]',
   connectionsNoMatch: '[data-testid="connections-no-match"]',
   connectionSearchClear: '[data-testid="connection-search-clear"]',
@@ -96,6 +84,9 @@ export const sel = {
   connectionFormNameError: "#name-error",
   // The Type dropdown, and the names of its options for `pickOption`.
   connectionFormType: '[data-testid="connection-form-type"]',
+  // Under Type once it is Port forward; `pickConnectionKind` fills both.
+  connectionFormForwardKind: '[data-testid="connection-form-forward-kind"]',
+  connectionFormTypePortForward: 'Port forward',
   connectionFormKindDirect: 'Direct',
   connectionFormKindJumpHost: 'Jump host (-J)',
   connectionFormKindLocalForward: 'Local forward (-L)',
@@ -201,9 +192,7 @@ export const sel = {
   // Scoped under a forward row: its ⋯, whose menu holds Edit…, Clone… and Delete….
   forwardMoreButton: '[data-testid^="forward-more-"]',
   forwardDeleteButton: '[data-testid^="forward-delete-"]',
-  forwardExpand: '[data-testid^="forward-expand-"]',
   addForwardButton: '[data-testid="add-forward-button"]',
-  emptyAddForward: '[data-testid="empty-add-forward"]',
   forwardRowByName: (name: string) =>
     `[data-testid^="forward-row-"][data-name="${name}"]`,
   forwardStartButton: (id: string) => `[data-testid="connect-button-${id}"]`,
@@ -214,16 +203,24 @@ export const sel = {
 
   // Git sync
   gitSyncRepoPath: '[data-testid="git-sync-repo-path"]',
-  gitSyncExportButton: '[data-testid="git-sync-export"]',
   gitSyncRunButton: '[data-testid="git-sync-run"]',
-  gitSyncRefreshDiff: '[data-testid="git-sync-refresh-diff"]',
-  gitSyncHandEdits: '[data-testid="git-sync-hand-edits"]',
-  gitSyncUnexported: '[data-testid="git-sync-unexported"]',
-  gitSyncChange: (name: string) => `[data-testid="git-sync-change"][data-name="${name}"]`,
-  gitSyncCommitMessage: '[data-testid="git-sync-commit-message"]',
+  // One row per kind of item: "connections", "settings"…; its header is its first button.
+  gitSyncChange: (list: string) => `[data-testid="git-sync-change"][data-name="${list}"]`,
+  gitSyncDetails: '[data-testid="git-sync-details"]',
+  gitSyncDetailsItem: (name: string) => `[data-testid="git-sync-details-item"][data-name="${name}"]`,
   gitSyncHistoryCommit: '[data-testid="git-sync-commit"]',
-  connectionChangedSinceSync: '[data-testid="connection-changed-since-sync"]',
+  // Within a commit's row; the two below are in its menu.
+  gitSyncCommitMore: '[data-testid="git-sync-commit-more"]',
+  gitSyncCommitUndo: '[data-testid="git-sync-commit-undo"]',
+  gitSyncCommitRestore: '[data-testid="git-sync-commit-restore"]',
+  connectionChangedSinceSync: '[data-testid="changed-since-sync"]',
   gitSyncStatus: '[data-testid="git-sync-status"]',
+  gitSyncConfigure: '[data-testid="git-sync-configure"]',
+  gitSyncReview: '[data-testid="git-sync-review"]',
+  gitSyncIncoming: '[data-testid="git-sync-incoming"]',
+  gitSyncIncomingItem: (name: string) => `[data-testid="git-sync-incoming-item"][data-name="${name}"]`,
+  gitSyncIncomingThere: '[data-testid="git-sync-incoming-there"]',
+  gitSyncIncomingApply: '[data-testid="git-sync-incoming-apply"]',
   gitSyncDiscard: '[data-testid="git-sync-discard"]',
   gitSyncDiscardConfirm: '[data-testid="git-sync-discard-confirm"]',
   gitSyncDiscardCancel: '[data-testid="git-sync-discard-cancel"]',
@@ -262,6 +259,7 @@ export const sel = {
   masterPasswordConfirmError: '[data-testid="master-password-confirm-error"]',
   secretsUnlockDialog: '[data-testid="secrets-unlock-dialog"]',
   settingsGitSyncRepoPath: '[data-testid="settings-git-sync-repo-path"]',
+  settingsGitSyncPullOnStart: '[data-testid="settings-git-sync-pull-on-start"]',
   settingsGitSyncCheck: '[data-testid="settings-git-sync-check"]',
   settingsGitSyncCreateRepo: '[data-testid="settings-git-sync-create-repo"]',
   settingsSavedStatus: '[data-testid="settings-saved-status"]',
@@ -277,6 +275,8 @@ export const sel = {
   settingsUpdateCheck: '[data-testid="settings-update-check"]',
   settingsFilesShowSize: '[data-testid="settings-files-show-size"]',
   /** One of the tabs down the left of Settings. */
+  settingsSearch: '[data-testid="settings-search-input"]',
+  settingsResult: '[data-testid="settings-result"]',
   settingsTab: (id: "appearance" | "terminal" | "sessions" | "files" | "sync" | "security" | "shortcuts" | "about") =>
     `[data-testid="settings-tab-${id}"]`,
   aboutAuthor: '[data-testid="about-author"]',
@@ -303,36 +303,25 @@ export const sel = {
     `[data-testid="restore-preview-item"][data-name="${name}"][data-change="${change}"]`,
   restorePreviewRestore: '[data-testid="restore-preview-restore"]',
 
-  // Scripts view. Script rows, host checkboxes and result cards carry
-  // `data-name` (script or connection name); results also carry
+  // The Run panel. Host checkboxes and result cards carry
+  // `data-name` (the connection's name); results also carry
   // `data-status` (running, success, error, cancelled) and `data-exit-code`.
-  addScriptButton: '[data-testid="add-script-button"]',
-  // The first row, always there: the command to run once. Selected, the run
-  // area shows its field and the two ways to save it.
-  commandRowSelect: '[data-testid="command-row-select"]',
+  // "Run a command…" and "Run a snippet…": the side panel.
+  runPanel: '[data-testid="run-panel"]',
+  runWhat: '[data-testid="run-what"]',
+  runWhereTerminal: '[data-testid="run-where-terminal"]',
+  runWhereResults: '[data-testid="run-where-results"]',
+  runCloseOnSuccess: '[data-testid="run-close-on-success"]',
   commandBody: '[data-testid="command-body"]',
-  commandSaveScript: '[data-testid="command-save-script"]',
   commandSaveSnippet: '[data-testid="command-save-snippet"]',
+  commandSaveName: '[data-testid="command-save-name"]',
+  commandSaveSubmit: '[data-testid="command-save-submit"]',
+  commandSaved: '[data-testid="command-saved"]',
   /** Over the results of a run of the command: the text that run sent. */
   commandRan: '[data-testid="command-ran"]',
-  scriptForm: '[data-testid="script-form"]',
-  scriptFormName: '[data-testid="script-form-name"]',
-  scriptFormPlatformPosix: '[data-testid="script-form-platform-posix"]',
-  scriptFormPlatformWindows: '[data-testid="script-form-platform-windows"]',
-  scriptFormInterpreter: '[data-testid="script-form-interpreter"]',
-  scriptFormBody: '[data-testid="script-form-body"]',
-  scriptFormSubmit: '[data-testid="script-form-submit"]',
-  scriptFormCancel: '[data-testid="script-form-cancel"]',
   // "Discard unsaved changes?" for the connection form.
   connectionDiscard: '[data-testid="connection-discard"]',
   connectionDiscardConfirm: '[data-testid="connection-discard-confirm"]',
-  // "Discard unsaved changes?" for the script editor.
-  scriptDiscard: '[data-testid="script-discard"]',
-  scriptDiscardConfirm: '[data-testid="script-discard-confirm"]',
-  scriptDiscardCancel: '[data-testid="script-discard-cancel"]',
-  scriptRowByName: (name: string) => `[data-testid="script-row"][data-name="${name}"]`,
-  // Scoped under a script row.
-  scriptRowSelect: '[data-testid="script-row-select"]',
   scriptHostByName: (name: string) => `[data-testid="script-host"][data-name="${name}"]`,
   scriptHostsAll: '[data-testid="script-hosts-all"]',
   scriptHostsTag: '[data-testid="script-hosts-tag"]',
@@ -341,9 +330,11 @@ export const sel = {
     `//*[@data-testid="script-hosts-tag-item"][starts-with(normalize-space(), "${tag}")]`,
   scriptHostsFolderItem: (path: string) =>
     `//*[@data-testid="script-hosts-folder-item"][starts-with(normalize-space(), "${path}")]`,
-  // The selected script's platform badge.
+  // The picked snippet's platform badge, when it has an interpreter.
   scriptPlatform: '[data-testid="script-platform"]',
+  scriptRunArea: '[data-testid="script-run-area"]',
   scriptRun: '[data-testid="script-run"]',
+  scriptRunHosts: '[data-testid="script-run-hosts"]',
   scriptCancel: '[data-testid="script-cancel"]',
   scriptResultByName: (name: string) => `[data-testid="script-result"][data-name="${name}"]`,
   // Scoped under a result card.
@@ -355,36 +346,26 @@ export const sel = {
   // Layout toggle (list / tile / tags)
   layoutToggleList: '[data-testid="layout-toggle-list"]',
   layoutToggleTile: '[data-testid="layout-toggle-tile"]',
-  layoutToggleTags: '[data-testid="layout-toggle-tags"]',
+  viewOptions: '[data-testid="view-options"]',
+  showAddresses: '[data-testid="show-addresses"]',
+  connectionDetails: '[data-testid^="connection-details-"]',
+  connectionTooltip: '[data-testid="connection-tooltip"]',
+  itemSizeOption: (size: "compact" | "normal" | "large") => `[data-testid="item-size-${size}"]`,
+  forwardMain: '[data-testid^="forward-main-"]',
 
-  // Tag-group view. Tile testids encode the tag label as a URL-safe
-  // slug (lowercase, non-alphanumeric chars collapsed to "-") so that
-  // CSS-special characters in user-entered tag names never break
-  // attribute selectors. "untagged" is the sentinel for the
-  // no-tag group.
-  tagGroupGrid: '[data-testid="tag-group-grid"]',
-  tagGroup: (label: string) =>
-    `[data-testid="tag-group-${slugifyTagId(label)}"]`,
-  tagConnectAll: (label: string) =>
-    `[data-testid="tag-connect-all-${slugifyTagId(label)}"]`,
-  tagScpAll: (label: string) =>
-    `[data-testid="tag-scp-all-${slugifyTagId(label)}"]`,
-  tagMore: (label: string) => `[data-testid="tag-more-${slugifyTagId(label)}"]`,
+  // The tag filter beside the search box, and what can be done with the tag picked.
+  connectionsTagFilter: '[data-testid="connections-tag-filter"]',
+  tagBar: '[data-testid="tag-bar"]',
+  tagConnectAll: '[data-testid="tag-connect-all"]',
+  tagScpAll: '[data-testid="tag-scp-all"]',
+  tagMore: '[data-testid="tag-more"]',
   tagMenuItem: (action: string) => `[data-testid="tag-menu-${action}"]`,
   tagActionHosts: '[data-testid="tag-action-hosts"]',
   selectionBar: '[data-testid="connection-selection-bar"]',
-  selectionEdit: '[data-testid="selection-edit"]',
-  selectionMore: '[data-testid="selection-more"]',
-  selectionDone: '[data-testid="selection-done"]',
+  selectionActions: '[data-testid="selection-actions"]',
   selectionMenuItem: (action: string) => `[data-testid="selection-menu-${action}"]`,
-  connectionsSelectMode: '[data-testid="connections-select-mode"]',
-  connectionSelectBox: '[data-testid^="connection-select-"]',
   folderMenuItem: (action: string) => `[data-testid="folder-menu-${action}"]`,
-  selectionDelete: '[data-testid="selection-delete"]',
   selectionClear: '[data-testid="selection-clear"]',
-  selectionDisconnect: '[data-testid="selection-disconnect"]',
-  selectionConnect: '[data-testid="selection-connect"]',
-  connectionSelectionBar: '[data-testid="connection-selection-bar"]',
   tagActionHostOpen: '[data-testid="tag-action-host-open"]',
   tagActionTooMany: '[data-testid="tag-action-too-many"]',
   bulkEditDialog: '[data-testid="bulk-edit-dialog"]',
@@ -425,7 +406,7 @@ export const sel = {
   credentialsLoadErrorRetry: '[data-testid="credentials-load-error-retry"]',
   settingsLoadError: '[data-testid="settings-load-error"]',
   settingsLoadErrorRetry: '[data-testid="settings-load-error-retry"]',
-  scriptsLoadError: '[data-testid="scripts-load-error"]',
+  snippetsLoadError: '[data-testid="snippets-load-error"]',
 
   // Each roadmap stream appends its selectors under its own anchor.
   // roadmap:auth
@@ -462,6 +443,9 @@ export const sel = {
   terminalPaneHeader: '[data-testid="terminal-pane-header"]',
   terminalPaneClose: (sessionId: string) =>
     `[data-testid="terminal-pane"][data-session-id="${sessionId}"] [data-testid="terminal-pane-close"]`,
+  /** In a pane's header: shows that pane alone, and every pane again. */
+  terminalPaneMaximize: (sessionId: string) =>
+    `[data-testid="terminal-pane"][data-session-id="${sessionId}"] [data-testid="terminal-pane-maximize"]`,
   /** In a pane's header: moves that pane alone to another window. */
   terminalPaneMove: (sessionId: string) =>
     `[data-testid="terminal-pane"][data-session-id="${sessionId}"] [data-testid="terminal-pane-move"]`,
@@ -471,6 +455,9 @@ export const sel = {
   connectPickerOpenGroup: '[data-testid="connect-picker-open-group"]',
   /** The tab bar's button that moves the tab on screen to another window. */
   terminalMoveTab: '[data-testid="terminal-move-tab"]',
+  connectPickerTicked: '[data-testid="connect-picker-picked"]',
+  connectPickerRecent: '[role="listbox"] [role="group"][aria-label="Recent"] [role="option"]',
+  connectionsTypeFilter: '[data-testid="connections-type-filter"]',
   connectPickerInput: '[data-testid="connect-picker-input"]',
   // roadmap:resilience
   // The status view of a shell that lost its connection (phase: waiting | stopped).
@@ -524,8 +511,9 @@ export const sel = {
   confirmDeleteConnectionCancel: '[data-testid="confirm-delete-connection-cancel"]',
   // roadmap:sftp
   navFiles: '[data-testid="nav-files"]',
+  connectionBrowse: '[data-testid^="connection-browse-"]',
   browseFilesButton: '[data-testid^="browse-files-"]',
-  // The same menu's "Run a command…", "Run a script…" and "Paste a snippet…".
+  // The same menu's "Run a command…", "Run a snippet…" and "Paste a snippet…".
   runCommandButton: '[data-testid^="run-command-"]',
   runScriptButton: '[data-testid^="run-script-"]',
   pasteSnippetButton: '[data-testid^="paste-snippet-"]',
@@ -618,18 +606,19 @@ export const sel = {
   // roadmap:snippets
   navSnippets: '[data-testid="nav-snippets"]',
   addSnippetButton: '[data-testid="add-snippet-button"]',
-  emptyAddSnippet: '[data-testid="empty-add-snippet"]',
-  emptyAddConnection: '[data-testid="empty-add-connection"]',
-  emptyImportSshConfig: '[data-testid="empty-import-ssh-config"]',
-  emptyAddCredential: '[data-testid="empty-add-credential"]',
-  emptyAddScript: '[data-testid="empty-add-script"]',
   snippetForm: '[data-testid="snippet-form"]',
   snippetFormName: '[data-testid="snippet-form-name"]',
+  snippetFormRunsWith: '[data-testid="snippet-form-runs-with"]',
+  snippetFormPlatformWindows: '[data-testid="snippet-form-platform-windows"]',
+  snippetFormInterpreter: '[data-testid="snippet-form-interpreter"]',
+  snippetFormCancel: '[data-testid="snippet-form-cancel"]',
   snippetFormCommand: '[data-testid="snippet-form-command"]',
   snippetFormTags: "#snippet-tags",
   snippetFormVariables: '[data-testid="snippet-form-variables"]',
   snippetFormGitSyncNotice: '[data-testid="snippet-form-git-sync-notice"]',
   snippetFormSubmit: '[data-testid="snippet-form-submit"]',
+  shellLintFinding: '[data-testid="shell-lint-finding"]',
+  shellLintRule: '[data-testid="shell-lint-rule"]',
   snippetFormError: '[data-testid="snippet-form-error"]',
   snippetFormNameError: "#snippet-name-error",
   snippetRowByName: (name: string) => `[data-testid="snippet-row"][data-name="${name}"]`,
@@ -637,10 +626,7 @@ export const sel = {
   snippetRowEdit: '[data-testid="snippet-row-edit"]',
   snippetRowDelete: '[data-testid="snippet-row-delete"]',
   snippetRowMore: '[data-testid="snippet-row-more"]',
-  scriptRowMore: '[data-testid="script-row-more"]',
   snippetDeleteConfirm: '[data-testid="snippet-delete-dialog-confirm"]',
-  // The Snippets view's Paste button; Mod+Shift+S opens the same palette.
-  snippetPaletteButton: '[data-testid="snippet-palette-button"]',
   snippetPalette: '[data-testid="snippet-palette"]',
   snippetPaletteTarget: '[data-testid="snippet-palette-target"]',
   snippetPaletteSearch: '[data-testid="snippet-palette-search"]',
@@ -669,6 +655,7 @@ export const sel = {
   importConnectionsText: '[data-testid="import-connections-text"]',
   importConnectionsRead: '[data-testid="import-connections-read"]',
   importConnectionsConfirm: '[data-testid="import-connections-confirm"]',
+  importConnectionsCount: '[data-testid="import-connections-count"]',
   importConnectionsResult: '[data-testid="import-connections-result"]',
   importConnectionsAction: (index: number) => `[data-testid="import-connections-action-${index}"]`,
   importDialog: '[data-testid="import-dialog"]',
@@ -727,6 +714,9 @@ export const sel = {
   terminalTabBroadcastAll: '[data-testid="terminal-tab-broadcast-all"]',
   terminalTabBroadcastTag: '[data-testid="terminal-tab-broadcast-tag"]',
   terminalTabBroadcastStop: '[data-testid="terminal-tab-broadcast-stop"]',
+  settingsTerminalFontSize: '[data-testid="settings-terminal-font-size"]',
+  settingsTerminalColorScheme: '[data-testid="settings-terminal-color-scheme"]',
+  settingsTerminalPreview: '[data-testid="settings-terminal-preview"]',
   connectionFormFontFamily: '[data-testid="connection-form-font-family"]',
   connectionFormFontSize: '[data-testid="connection-form-font-size"]',
   connectionFormColorScheme: '[data-testid="connection-form-color-scheme"]',

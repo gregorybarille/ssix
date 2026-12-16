@@ -8,7 +8,7 @@ export const pendingDeleteIds = new Set<string>();
 /**
  * The backend commands that read or change what a waiting delete still holds:
  * names a new connection may want, a credential's users, an import's matches,
- * a backup, a Git Sync commit or export. Before any of them, the delete is done for good
+ * a backup, a Git Sync. Before any of them, the delete is done for good
  * (`invoke` in `tauri.ts`), so the backend agrees with the screen.
  */
 export const COMMANDS_AFTER_PENDING_DELETES: ReadonlySet<string> = new Set([
@@ -29,10 +29,9 @@ export const COMMANDS_AFTER_PENDING_DELETES: ReadonlySet<string> = new Set([
   "export_connections_to_file",
   "create_backup",
   "restore_backup",
-  // Not the status and diffs, read again as soon as the list changes: they would end Undo at once.
-  "git_sync_commit",
+  // Not the status and changes, read again as soon as the list changes: they would end Undo at once.
   "git_sync_run",
-  "git_sync_export_snapshot",
+  "git_sync_apply",
 ]);
 
 let flusher: () => Promise<void> = async () => {};

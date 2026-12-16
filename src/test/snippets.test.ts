@@ -413,6 +413,6 @@ describe("snippetMatches", () => {
   });
 
   it("copes with a snippet with no tags", () => {
-    expect(snippetMatches({ id: "2", name: "a", command: "b" }, ["a"])).toBe(true);
+    expect(snippetMatches({ name: "a", command: "b" }, ["a"])).toBe(true);
   });
 });

@@ -245,7 +245,7 @@ describe("TerminalTabs", () => {
       screen.getByText(/TCP connect to bad-host:22 failed/),
     ).toBeInTheDocument();
     expect(screen.getByText("Retry")).toBeInTheDocument();
-    expect(screen.getByText("Edit Connection")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Edit connection" })).toBeInTheDocument();
   });
 
   it("offers Reconnect and Close along the top of a pane whose shell ended, over its terminal", () => {
@@ -268,7 +268,7 @@ describe("TerminalTabs", () => {
     const bar = screen.getByTestId("failed-terminal");
     expect(bar).toHaveAttribute("data-ended", "true");
     expect(bar).toHaveTextContent("Connection to prod-server closed");
-    expect(screen.queryByText("Edit Connection")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edit connection" })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Reconnect" }));
     expect(onRetry).toHaveBeenCalledWith(mockConn, "sess-1");
@@ -298,7 +298,7 @@ describe("TerminalTabs", () => {
     expect(onRetry).toHaveBeenCalledWith(mockConn, "failed-1");
   });
 
-  it("calls onEdit with the connection when Edit Connection is clicked", () => {
+  it("calls onEdit with the connection when Edit is clicked", () => {
     const onEdit = vi.fn();
     const failedTab = tab("ft1", [
       {
@@ -316,7 +316,7 @@ describe("TerminalTabs", () => {
         onEdit={onEdit}
       />,
     );
-    fireEvent.click(screen.getByText("Edit Connection"));
+    fireEvent.click(screen.getByRole("button", { name: "Edit connection" }));
     expect(onEdit).toHaveBeenCalledWith(mockConn, "failed-1");
   });
 
@@ -553,7 +553,7 @@ describe("TerminalTabs", () => {
           />,
         );
         fireEvent.contextMenu(screen.getAllByRole("tab")[1]);
-        expect(screen.getByRole("menuitem", { name: "Move to new window" })).toBeDisabled();
+        expect(screen.queryByRole("menuitem", { name: "Move to new window" })).toBeNull();
         fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
         fireEvent.contextMenu(screen.getAllByRole("tab")[0]);
         await userEvent.click(screen.getByRole("menuitem", { name: "Move to new window" }));
@@ -659,9 +659,10 @@ describe("TerminalTabs", () => {
       it("is not offered, nor its separator, for a pane with no connection", () => {
         openMenu([pane("s1")]);
         expect(screen.queryByRole("menuitem", { name: /^Browse files/ })).toBeNull();
-        // The menu opens on the broadcast items: no separator above them.
-        expect(screen.getAllByRole("menuitem")[0]).toHaveTextContent("Broadcast in this tab");
-        expect(screen.getAllByRole("separator")).toHaveLength(1);
+        // The menu opens on an item: no separator above, nor two in a row.
+        const roles = [...screen.getByRole("menu").children].map((el) => el.getAttribute("role"));
+        expect(roles[0]).toBe("menuitem");
+        expect(roles.join(" ")).not.toContain("separator separator");
       });
     });
 
@@ -697,14 +698,14 @@ describe("TerminalTabs", () => {
       await waitFor(() => expect(onCloseTabs).toHaveBeenCalledWith(["t1", "t3"]));
     });
 
-    it("disables Close to the right on the last tab", () => {
+    it("leaves out Close to the right on the last tab", () => {
       render(
         <TerminalTabs {...defaultProps} tabs={mockTabs} activeTabId="t3" />,
       );
       fireEvent.contextMenu(screen.getByRole("tab", { name: /dev-server/ }));
       expect(
-        screen.getByRole("menuitem", { name: /close tabs to the right/i }),
-      ).toBeDisabled();
+        screen.queryByRole("menuitem", { name: /close tabs to the right/i }),
+      ).toBeNull();
     });
   });
 
@@ -894,7 +895,7 @@ describe("a tab's output", () => {
     expect(onSelectTab).toHaveBeenCalledWith("two");
   });
 
-  it("is not offered for a tab with no terminal", () => {
+  it("is left out for a tab with no terminal", () => {
     const tabs = [tab("one", [{ sessionId: "o9", connectionName: "prod-server", connection: mockConn }])];
     render(<TerminalTabs {...defaultProps} tabs={tabs} activeTabId="one" />);
     fireEvent.contextMenu(screen.getAllByRole("tab")[0]);

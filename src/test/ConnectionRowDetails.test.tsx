@@ -1,0 +1,107 @@
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ConnectionList } from "@/components/connections/ConnectionList";
+import { connectionDetails } from "@/lib/connectionDetails";
+import { useSettingsStore } from "@/store/useSettingsStore";
+import type { Connection, Credential } from "@/types";
+
+const credentials = [
+  { id: "root", name: "Root login", username: "root" },
+  { id: "jump", name: "Bastion", username: "hop" },
+] as Credential[];
+const web = { id: "web", name: "web", type: "direct", host: "10.0.0.1", port: 22, credential_id: "root", tags: ["prod"] } as Connection;
+const db = {
+  ...web, id: "db", name: "db", type: "jump_shell", tags: [],
+  gateway_host: "bastion", gateway_port: 2222, gateway_credential_id: "jump", destination_host: "db.lan", destination_port: 2022,
+} as Connection;
+const socks = {
+  id: "socks", name: "socks", type: "dynamic_forward", host: "", port: 22,
+  gateway_host: "bastion", gateway_port: 22, gateway_credential_id: "jump", local_port: 1080,
+} as Connection;
+
+const showAddresses = (show_addresses: boolean) =>
+  act(() => useSettingsStore.setState((s) => ({ settings: { ...s.settings, show_addresses } })));
+const list = (layout: "list" | "tile" = "list") =>
+  render(<ConnectionList connections={[web, db, socks]} credentials={credentials} layout={layout} onConnect={vi.fn()} onEdit={vi.fn()} onDelete={vi.fn()} onClone={vi.fn()} />);
+const row = (id: string) => screen.getByTestId(`connection-row-${id}`);
+const tooltip = () => screen.queryByTestId("connection-tooltip");
+const wait = (ms = 500) => act(() => void vi.advanceTimersByTime(ms));
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  showAddresses(true);
+});
+afterEach(() => vi.useRealTimers());
+
+describe("a connection's line", () => {
+  it("says the port only when it is not 22, and leaves the credential to the tooltip", () => {
+    list();
+    expect(screen.getByTestId("connection-details-web").textContent).toBe("10.0.0.1");
+    expect(screen.getByTestId("connection-details-db").textContent).toBe("db.lan:2022 via bastion");
+    expect(screen.getByTestId("connection-details-socks")).toHaveTextContent(/1080 \(SOCKS\) via bastion$/);
+  });
+
+  it("goes away with the addresses, a tile keeping its tags", () => {
+    showAddresses(false);
+    const { unmount } = list();
+    expect(screen.queryAllByTestId(/^connection-details-/)).toEqual([]);
+    expect(row("web")).toHaveTextContent("prod");
+    unmount();
+    list("tile");
+    expect(screen.getAllByTestId(/^connection-details-/).map((p) => p.textContent)).toEqual(["prod"]);
+  });
+});
+
+describe("a row's tooltip", () => {
+  it("says everything after a rest on the row, with the addresses off too", () => {
+    showAddresses(false);
+    list();
+    fireEvent.pointerOver(row("db"));
+    wait(499);
+    expect(tooltip()).toBeNull();
+    wait(1);
+    expect(tooltip()).toHaveTextContent(
+      "dbTypeJump hostAddressdb.lan:2022UserrootCredentialRoot loginJump hostbastion:2222Jump host credentialBastion (hop)",
+    );
+    fireEvent.pointerLeave(row("db").closest(".contents")!);
+    expect(tooltip()).toBeNull();
+  });
+
+  it("stays away from the row's buttons, and goes with a press, a scroll or a key", () => {
+    list();
+    fireEvent.pointerOver(screen.getByTestId("connect-button-web"));
+    wait();
+    expect(tooltip()).toBeNull();
+    for (const leave of [
+      () => fireEvent.pointerDown(row("web")),
+      () => fireEvent.scroll(window),
+      () => fireEvent.keyDown(row("web"), { key: "Escape" }),
+    ]) {
+      fireEvent.pointerOver(screen.getByTestId("connect-button-web"));
+      fireEvent.pointerOver(row("web"));
+      wait();
+      expect(tooltip()).not.toBeNull();
+      leave();
+      expect(tooltip()).toBeNull();
+    }
+  });
+
+  it("follows the keyboard, and is said to a screen reader", async () => {
+    list();
+    act(() => row("web").focus());
+    // The list moves the focus just after the key.
+    await act(async () => void fireEvent.keyDown(row("web"), { key: "ArrowDown" }));
+    wait();
+    expect(tooltip()).toHaveTextContent(/^db/);
+    expect(row("web")).toHaveAttribute("aria-description", "Type: Direct, Address: 10.0.0.1:22, User: root, Credential: Root login, Tags: prod");
+  });
+
+  it("names a forward's ends and its SSH server", () => {
+    expect(connectionDetails(socks, credentials)).toEqual([
+      ["Type", "Dynamic forward"],
+      ["Forward", "127.0.0.1:1080 (SOCKS)"],
+      ["SSH server", "bastion:22"],
+      ["SSH server credential", "Bastion (hop)"],
+    ]);
+  });
+});

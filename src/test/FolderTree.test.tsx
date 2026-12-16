@@ -191,10 +191,13 @@ describe("rows keep what rows have elsewhere", () => {
     expect(handlers.onConnect).toHaveBeenCalledTimes(1);
   });
 
-  it("connects on a click on the row", async () => {
+  it("picks on a click on the row, and connects on a double-click", async () => {
     const user = userEvent.setup();
     show();
     await user.click(connectionRow("top")!);
+    expect(connectionRow("top")).toHaveAttribute("data-selected", "true");
+    expect(handlers.onConnect).not.toHaveBeenCalled();
+    await user.dblClick(connectionRow("top")!);
     expect(handlers.onConnect).toHaveBeenCalledTimes(1);
   });
 
@@ -278,10 +281,12 @@ describe("acting on several", () => {
     const menu = screen.getByRole("menu", { name: "Actions for prod" });
     expect(within(menu).getByTestId("folder-menu-connect")).toBeInTheDocument();
     expect(within(menu).queryByTestId("folder-menu-color")).toBeNull();
-    fireEvent.click(within(menu).getByTestId("folder-menu-disconnect"));
+    // Nothing in it is connected.
+    expect(within(menu).queryByTestId("folder-menu-disconnect")).toBeNull();
+    fireEvent.click(within(menu).getByTestId("folder-menu-connect"));
     await act(() => Promise.resolve());
     expect(useDialogsStore.getState().confirmTagAction).toMatchObject({
-      kind: "disconnect",
+      kind: "connect",
       label: "prod",
       folder: true,
     });
@@ -322,7 +327,7 @@ describe("keyboard", () => {
     const buttons = within(row)
       .getAllByRole("button")
       .map((button) => button.getAttribute("aria-label"));
-    expect(buttons).toEqual(["Connect to top", "More actions for top"]);
+    expect(buttons).toEqual(["Connect to top", "Browse files on top", "More actions for top"]);
     fireEvent.contextMenu(row);
     const rowMenu = screen.getByRole("menu", { name: "Actions for top" });
     for (const name of ["Browse files", "Transfer files…", "Clone…", "Edit…", "Delete…"]) {
@@ -384,7 +389,10 @@ describe("keyboard", () => {
     expect(focusedLabel()).toBe("prod, 3 connections");
   });
 
-  it("toggles a folder and connects a row with Enter and Space", async () => {
+  const ticked = () => [...useConnectionSelectionStore.getState().selected];
+  afterEach(() => useConnectionSelectionStore.getState().clear());
+
+  it("toggles a folder with Enter and Space; on a row Enter connects and Space ticks", async () => {
     show();
     focus(folderRow("production")!);
     await act(() => press("Enter"));
@@ -395,8 +403,10 @@ describe("keyboard", () => {
 
     focus(connectionRow("loose")!);
     await act(() => press("Enter"));
+    expect(handlers.onConnect).toHaveBeenCalledTimes(1);
     await act(() => press(" "));
-    expect(handlers.onConnect).toHaveBeenCalledTimes(2);
+    expect(handlers.onConnect).toHaveBeenCalledTimes(1);
+    expect(ticked()).toEqual(["loose"]);
   });
 
   /** Press a key at a moment of the test's choosing, as type-ahead reads it. */
@@ -424,7 +434,7 @@ describe("keyboard", () => {
   describe("a space", () => {
     const NAMED = [direct("web server"), direct("web proxy"), direct("alpha")];
 
-    it("belongs to a word being typed, and does not connect", async () => {
+    it("belongs to a word being typed, and does not tick", async () => {
       show(NAMED);
       focus(noFolderRow()!);
       await pressAt(1000, "w");
@@ -435,7 +445,7 @@ describe("keyboard", () => {
       expect(focusedLabel()).toBe("web server");
       await pressAt(1400, "p");
       expect(focusedLabel()).toBe("web proxy");
-      expect(handlers.onConnect).not.toHaveBeenCalled();
+      expect(ticked()).toEqual([]);
     });
 
     it("keeps its word through the Shift of a capital", async () => {
@@ -448,33 +458,33 @@ describe("keyboard", () => {
       await pressAt(1350, "Shift");
       await pressAt(1400, "P");
       expect(focusedLabel()).toBe("web proxy");
-      expect(handlers.onConnect).not.toHaveBeenCalled();
+      expect(ticked()).toEqual([]);
     });
 
-    it("activates when no word is running", async () => {
+    it("ticks when no word is running", async () => {
       show(NAMED);
       focus(connectionRow("alpha")!);
       await pressAt(1000, " ");
-      expect(handlers.onConnect).toHaveBeenCalledWith(expect.objectContaining({ id: "alpha" }));
+      expect(ticked()).toEqual(["alpha"]);
     });
 
-    it("activates once the word has lapsed", async () => {
+    it("ticks once the word has lapsed", async () => {
       show(NAMED);
       focus(noFolderRow()!);
       await pressAt(1000, "w");
       expect(focusedLabel()).toBe("web server");
       await pressAt(1501, " ");
-      expect(handlers.onConnect).toHaveBeenCalledWith(expect.objectContaining({ id: "web server" }));
+      expect(ticked()).toEqual(["web server"]);
     });
 
-    it("activates after another key has ended the word", async () => {
+    it("ticks after another key has ended the word", async () => {
       show(NAMED);
       focus(noFolderRow()!);
       await pressAt(1000, "w");
       await pressAt(1100, "ArrowDown");
       expect(focusedLabel()).toBe("web proxy");
       await pressAt(1200, " ");
-      expect(handlers.onConnect).toHaveBeenCalledWith(expect.objectContaining({ id: "web proxy" }));
+      expect(ticked()).toEqual(["web proxy"]);
     });
   });
 
@@ -621,6 +631,8 @@ describe("search", () => {
 });
 
 describe("dragging", () => {
+  afterEach(() => useConnectionSelectionStore.getState().clear());
+
   withPointerCoordinates();
 
   const dragOnto = (from: HTMLElement, over: Element | null) => {
@@ -738,7 +750,7 @@ describe("dragging", () => {
     drop();
     await nextTask();
     fireEvent.click(row);
-    expect(handlers.onConnect).toHaveBeenCalledTimes(1);
+    expect(row).toHaveAttribute("data-selected", "true");
   });
 
   it("leaves nothing waiting for a release a pointercancel took away", () => {
@@ -750,7 +762,7 @@ describe("dragging", () => {
 
     fireEvent.pointerUp(window, { clientX: 0, clientY: 0 });
     fireEvent.click(row);
-    expect(handlers.onConnect).toHaveBeenCalledTimes(1);
+    expect(row).toHaveAttribute("data-selected", "true");
   });
 
   it("takes the click of a new press when the release never came", () => {
@@ -762,7 +774,7 @@ describe("dragging", () => {
     fireEvent.pointerDown(row, { button: 0, clientX: 0, clientY: 0 });
     fireEvent.pointerUp(window, { clientX: 0, clientY: 0 });
     fireEvent.click(row);
-    expect(handlers.onConnect).toHaveBeenCalledTimes(1);
+    expect(row).toHaveAttribute("data-selected", "true");
   });
 
   describe("selecting text", () => {
@@ -864,28 +876,29 @@ describe("dragging", () => {
     });
   });
 
-  it("does not connect when the release lands back on the row", () => {
+  it("does not pick when the release lands back on the row", () => {
     show();
     const row = connectionRow("top")!;
     dragOnto(row, row);
     drop();
     fireEvent.click(row);
-    expect(handlers.onConnect).not.toHaveBeenCalled();
+    expect(row).not.toHaveAttribute("data-selected");
   });
 
-  it("still connects on a later click, and on a press that never moved", async () => {
+  it("still picks on a later click, and on a press that never moved", async () => {
     show();
     const row = connectionRow("top")!;
     dragOnto(row, row);
     drop();
     await new Promise((resolve) => setTimeout(resolve, 1));
     fireEvent.click(row);
-    expect(handlers.onConnect).toHaveBeenCalledTimes(1);
+    expect(row).toHaveAttribute("data-selected", "true");
 
+    act(() => useConnectionSelectionStore.getState().clear());
     fireEvent.pointerDown(row, { button: 0, clientX: 0, clientY: 0 });
     fireEvent.pointerUp(window, { clientX: 1, clientY: 1 });
     fireEvent.click(row);
-    expect(handlers.onConnect).toHaveBeenCalledTimes(2);
+    expect(row).toHaveAttribute("data-selected", "true");
   });
 
   it("does not start from a row's own buttons", () => {

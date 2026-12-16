@@ -12,7 +12,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FieldError, invalidAria, PortField } from "./ConnectionFormFields";
 import { isForwardType } from "@/lib/sshTerms";
 import { ChoiceSelect } from "./form/ChoiceSelect";
-import { CONNECTION_KIND_CHOICES, ForwardKinds } from "./form/ForwardKinds";
+import {
+  CONNECTION_TYPE_CHOICES,
+  FORWARD_KIND_CHOICES,
+  FORWARD_KIND_HELP,
+  ForwardKinds,
+} from "./form/ForwardKinds";
 import { AuthOptions } from "./form/AuthOptions";
 import { SessionOptions } from "./form/SessionOptions";
 import { TerminalOptions } from "./form/TerminalOptions";
@@ -77,7 +82,6 @@ export function ConnectionForm(props: ConnectionFormProps) {
     updatePort,
     offersSeveral,
     isSeveral,
-    filledRows,
     guard,
     requestCloseDialog,
     isTwoHop,
@@ -103,19 +107,30 @@ export function ConnectionForm(props: ConnectionFormProps) {
   } = m;
 
   const kindSelect = (
-    <div className="[&_[data-slot=select-trigger]]:w-full">
+    <div className="space-y-4 [&_[data-slot=select-trigger]]:w-full">
       <ChoiceSelect
         id="connection_type"
         label="Type"
         testId="connection-form-type"
-        value={connectionType}
-        choices={CONNECTION_KIND_CHOICES}
+        value={isForwardType(connectionType) ? "port_forward" : connectionType}
+        choices={CONNECTION_TYPE_CHOICES}
         onChange={(v) => {
           setConnectionType(v as ConnectionType);
           // Only a direct connection can ask for its login: another kind picks a credential.
           if (v !== "direct" && authMethod === "ask") switchAuthMethod("credential");
         }}
       />
+      {isForwardType(connectionType) && (
+        <ChoiceSelect
+          id="forward_kind"
+          label="Kind"
+          testId="connection-form-forward-kind"
+          help={FORWARD_KIND_HELP}
+          value={connectionType}
+          choices={FORWARD_KIND_CHOICES}
+          onChange={(v) => setConnectionType(v as ConnectionType)}
+        />
+      )}
     </div>
   );
 
@@ -262,7 +277,7 @@ export function ConnectionForm(props: ConnectionFormProps) {
               : "Authentication"}
           </Label>
           <Tabs value={authMethod} onValueChange={(v) => switchAuthMethod(v as AuthMethod)}>
-            <TabsList className="w-full">
+            <TabsList className="min-h-9 w-full flex-wrap group-data-[orientation=horizontal]/tabs:h-auto">
               <TabsTrigger value="credential" className="flex-1 text-xs">
                 Saved Credential
               </TabsTrigger>
@@ -286,8 +301,8 @@ export function ConnectionForm(props: ConnectionFormProps) {
             <TabsContent value="ask" className="space-y-3 mt-3" hidden={connectionType !== "direct"}>
               <p className="text-xs text-muted-foreground" data-testid="connection-form-ask-note">
                 No credential is saved. Each time a terminal opens this connection, it asks for a user
-                name and password in the terminal. Transferring files, the Files view and scripts need
-                a saved credential.
+                name and password in the terminal. Transferring files, the Files view and commands
+                whose results show in the app need a saved credential.
               </p>
             </TabsContent>
 
@@ -477,7 +492,7 @@ export function ConnectionForm(props: ConnectionFormProps) {
                 {isWindows && (
                   <>
                     {" "}
-                    <strong>Through WSL</strong> connects from inside your WSL
+                    <strong>WSL</strong> connects from inside your WSL
                     distribution (it needs <code>nc</code> there).
                   </>
                 )}
@@ -491,13 +506,15 @@ export function ConnectionForm(props: ConnectionFormProps) {
               type="button"
               variant="outline"
               size="sm"
+              title="Through WSL"
+              aria-label="Through WSL"
               data-testid="connection-form-proxy-wsl"
               onClick={() => {
                 setForm({ ...form, proxy_command: WSL_PROXY_COMMAND });
                 clearFieldError("proxy_command");
               }}
             >
-              Through WSL
+              WSL
             </Button>
           )}
         </div>
@@ -566,7 +583,7 @@ export function ConnectionForm(props: ConnectionFormProps) {
                 {!isForwardType(connectionType) && (
                   <>
                     {" "}
-                    <strong>Keep with tmux</strong> starts the server&apos;s tmux session{" "}
+                    <strong>tmux</strong> starts the server&apos;s tmux session{" "}
                     <code>ssix</code>, or joins it if it runs: programs survive a dropped
                     connection, and a reconnect comes back to them. The server needs tmux, and
                     every connection using it for the same account shares that one session.
@@ -582,10 +599,12 @@ export function ConnectionForm(props: ConnectionFormProps) {
               type="button"
               variant="outline"
               size="sm"
+              title="Keep with tmux"
+              aria-label="Keep with tmux"
               data-testid="connection-form-login-tmux"
               onClick={() => setForm({ ...form, login_command: TMUX_LOGIN_COMMAND })}
             >
-              Keep with tmux
+              tmux
             </Button>
           )}
         </div>
@@ -715,10 +734,6 @@ export function ConnectionForm(props: ConnectionFormProps) {
             ? "Clone"
             : connection
             ? "Save"
-            : isSeveral
-            ? filledRows.length === 0
-              ? "Create connections"
-              : `Create ${filledRows.length} connection${filledRows.length === 1 ? "" : "s"}`
             : "Create"
         }
         describedBy={visibleError ? "connection-form-error" : undefined}
@@ -797,7 +812,6 @@ export function ConnectionForm(props: ConnectionFormProps) {
         title="Discard unsaved changes?"
         description="You have unsaved changes to this connection. Discard them and close the form?"
         confirmLabel="Discard"
-        cancelLabel="Keep editing"
         variant="destructive"
         onConfirm={guard.confirmDiscard}
         testId="connection-discard"

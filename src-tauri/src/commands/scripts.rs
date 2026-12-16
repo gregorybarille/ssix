@@ -72,19 +72,31 @@ fn check_script(
     own_id: Option<&str>,
     input: ScriptInput,
 ) -> Result<ScriptInput, String> {
+    // The app calls a script a snippet with an interpreter: so do the messages.
     let name = check_item_name(
-        "Script",
+        "Snippet",
         &input.name,
         scripts.iter().map(|s| (s.id.as_str(), s.name.as_str())),
         own_id,
     )?;
-    let interpreter = check_runnable("Script", &input.body, input.platform, &input.interpreter)?;
+    let interpreter = check_runnable("Code", &input.body, input.platform, &input.interpreter)?;
     Ok(ScriptInput {
         name,
         body: input.body,
         platform: input.platform,
         interpreter,
     })
+}
+
+/// What a script of `scripts` brought in from elsewhere must pass.
+pub(crate) fn check_import(scripts: &[Script], script: &Script) -> Result<(), String> {
+    let input = ScriptInput {
+        name: script.name.clone(),
+        body: script.body.clone(),
+        platform: script.platform,
+        interpreter: script.interpreter.clone(),
+    };
+    check_script(scripts, Some(&script.id), input).map(|_| ())
 }
 
 /// The rules for what can run, saved or not: return the interpreter, trimmed
@@ -168,7 +180,7 @@ fn update_script_sync(id: String, input: ScriptInput) -> Result<Script, String> 
             .scripts
             .iter_mut()
             .find(|s| s.id == id)
-            .ok_or_else(|| "Script not found".to_string())?;
+            .ok_or_else(|| "Snippet not found".to_string())?;
         script.name = input.name;
         script.body = input.body;
         script.platform = input.platform;
@@ -221,11 +233,11 @@ fn run_script_sync(script_id: &str, connection_id: &str, run: u64) -> Result<Scr
         .iter()
         .find(|s| s.id == script_id)
         .cloned()
-        .ok_or_else(|| "Script not found".to_string())?;
+        .ok_or_else(|| "Snippet not found".to_string())?;
     run_on(
         data,
         conn,
-        "Running a script",
+        "Running a snippet",
         &format!("\"{}\"", script.name),
         script.platform,
         &script.interpreter,
@@ -299,13 +311,13 @@ fn run_on(
             } else {
                 "warn"
             },
-            "script",
+            "snippet",
             format!(
                 "{} on {}: {} in {} ms",
                 label, name, result.end, result.duration_ms
             ),
         ),
-        Err(e) => log_local("error", "script", format!("{} on {}: {}", label, name, e)),
+        Err(e) => log_local("error", "snippet", format!("{} on {}: {}", label, name, e)),
     }
     outcome
 }
@@ -431,7 +443,7 @@ mod tests {
     fn update_and_delete_a_script() {
         with_isolated_data_dir(|| {
             let err = update_script_sync("missing".into(), input("x", "true", "")).unwrap_err();
-            assert_eq!(err, "Script not found");
+            assert_eq!(err, "Snippet not found");
             let s = add_script_sync(input("x", "true", "")).unwrap();
             tauri::async_runtime::block_on(delete_script(s.id)).unwrap();
             assert!(get_scripts_sync().unwrap().is_empty());
@@ -466,7 +478,7 @@ mod tests {
             })
             .unwrap();
             let err = run_script_sync("missing", &conn_id, 0).unwrap_err();
-            assert_eq!(err, "Script not found");
+            assert_eq!(err, "Snippet not found");
 
             let script = add_script_sync(input("x", "true", "")).unwrap();
             let err = run_script_sync(&script.id, &conn_id, 0).unwrap_err();

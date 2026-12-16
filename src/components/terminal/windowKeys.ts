@@ -1,4 +1,5 @@
 import {
+  MAXIMIZE_PANE_COMBO,
   NEXT_TAB_COMBO,
   normalizeEvent,
   PREVIOUS_TAB_COMBO,
@@ -22,6 +23,8 @@ const WINDOW_COMBOS = new Set([
   SPLIT_RIGHT_COMBO,
   SPLIT_DOWN_COMBO,
   BROADCAST_GROUP_COMBO,
+  // xterm would send a Return, and run what is typed.
+  MAXIMIZE_PANE_COMBO,
 ]);
 
 export const windowKeys: TerminalExtension = {

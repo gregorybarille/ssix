@@ -2,11 +2,7 @@ import { create } from "zustand";
 import { BackupInfo, BackupList, RestoreDiff } from "@/types";
 import { invoke } from "@/lib/tauri";
 import { runAsync, runAsyncRethrow } from "@/lib/asyncAction";
-import { useConnectionsStore } from "./useConnectionsStore";
-import { useCredentialsStore } from "./useCredentialsStore";
-import { useScriptsStore } from "./useScriptsStore";
-import { useSecretsStore } from "./useSecretsStore";
-import { useSettingsStore } from "./useSettingsStore";
+import { reloadSavedData } from "./reloadSavedData";
 
 interface BackupsState {
   dir: string;
@@ -61,12 +57,7 @@ export const useBackupsStore = create<BackupsState>((set, get) => ({
       });
       await Promise.all([
         get().fetchBackups(),
-        useConnectionsStore.getState().fetchConnections(),
-        useCredentialsStore.getState().fetchCredentials(),
-        useSettingsStore.getState().fetchSettings(),
-        useScriptsStore.getState().fetchScripts(),
-        // A restore can bring a sealed store into a plain one.
-        useSecretsStore.getState().fetchStatus(),
+        reloadSavedData(),
       ]);
       return previous;
     }, { recordError: false }),

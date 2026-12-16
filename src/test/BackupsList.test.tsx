@@ -125,7 +125,7 @@ describe("BackupsList", () => {
     });
     render(<BackupsList />);
     expect(await screen.findByText("Not a readable ZIP archive")).toBeInTheDocument();
-    expect(screen.queryByTestId("backup-restore")).toBeNull();
+    expect(screen.getByTestId("backup-restore")).toBeDisabled();
     expect(screen.getByTestId("backup-delete")).toBeInTheDocument();
   });
 

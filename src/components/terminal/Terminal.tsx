@@ -1,4 +1,5 @@
 import { errorMessage } from "@/lib/errors";
+import { bundledFontReady, isBundledFontLoaded } from "@/lib/bundledFont";
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { Terminal as XTerm } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
@@ -182,6 +183,20 @@ export function Terminal({ sessionId, isVisible, settings, connection }: Termina
     registerTerminal(sessionId, term);
     fitToPane();
 
+    // Opened before the bundled font came: measure and draw again with it.
+    let disposed = false;
+    if (!isBundledFontLoaded()) {
+      void bundledFontReady.then(() => {
+        if (disposed) return;
+        // The same value again would change nothing, so xterm would not measure.
+        const family = term.options.fontFamily;
+        term.options.fontFamily = "monospace";
+        term.options.fontFamily = family;
+        term.clearTextureAtlas();
+        fitToPane();
+      });
+    }
+
     /**
      * `clipboardKeyAction` decides which keys copy and paste. Those send
      * nothing to the program, with or without a selection to copy.
@@ -306,6 +321,7 @@ export function Terminal({ sessionId, isVisible, settings, connection }: Termina
     }
 
     return () => {
+      disposed = true;
       dataDisposable.dispose();
       binaryDisposable.dispose();
       disposeExtensions();

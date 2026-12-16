@@ -1,14 +1,17 @@
 # Git Sync
 
-Git Sync exports a sanitized snapshot of SSIX configuration into a local git repository chosen in Settings.
+Git Sync keeps a snapshot of SSIX's configuration, without passwords or keys, in a
+local git repository chosen in Settings, and brings in what another computer
+changed in it. With no repository chosen, the Git Sync view has a **Configure**
+button that opens Settings on that field.
 
 ## What Gets Exported
 
 Files are written under:
 
 - `.ssix-sync/data.json`: connections, credentials (without secrets),
-  settings, saved scripts and snippets
-- `.ssix-sync/README.md`, whose first line says it is generated and that edits in this folder are overwritten
+  settings and snippets
+- `.ssix-sync/README.md`, whose first line says it is generated and where to edit instead
 - `.ssix-sync/.gitattributes`, which turns off line ending conversion for the folder. With it on, as Git for Windows has by default, git reports the snapshot as changed after a pull and then has nothing to commit.
 
 ## What Does Not Get Exported
@@ -17,6 +20,8 @@ Files are written under:
 - a password or token inside a URL remote
 - inline private key contents
 - raw secret storage from `~/.ssix/secrets.json`
+- the settings about this computer: the repository folder, its remote and branch,
+  **Pull when SSIX starts** and the session log folder
 
 Passphrases are represented as redacted markers when present, not as the original values.
 A snapshot copied back over `~/.ssix/data.json` leaves those secrets empty: the
@@ -26,88 +31,168 @@ A password or token inside a URL remote is also left out of what the Git Sync vi
 shows: the remote in the status, the steps of a sync, and git's error messages.
 A raw `/` in the password, even after digits (`https://me:2024/pw@host/r.git`),
 counts as part of it, so everything up to the last `@` goes. A remote with a port
-and an `@` later in its path reads the same way, so it is shown and exported
+and an `@` later in its path reads the same way, so it is shown
 shortened to what follows that `@`.
 
-A connection's proxy command, login command and extra SSH arguments, and scripts and snippets, are exported exactly as written, so keep secrets out of them. SSIX cannot tell a token in `sshpass -p …` from any other text, and leaving these fields out would change where a snapshot copied back connects.
+A connection's proxy command, login command and extra SSH arguments, and snippets, are exported exactly as written, so keep secrets out of them. SSIX cannot tell a token in `sshpass -p …` from any other text, and leaving these fields out would change where a snapshot copied back connects.
 
 For a full local copy that includes the secrets, use [Local Backups](features.md#local-backups) instead.
 
-## Status
-
-The Git Sync view counts two kinds of local change:
-
-- **Changed files**: what `git status` reports in `.ssix-sync/`, such as an export
-  not committed yet.
-- **Not exported yet**: your config changed since the last export, so the next
-  Sync or Export rewrites these files. Asking for the status compares the config
-  with the files on disk and writes nothing. A file with a hand edit is not listed
-  here, as the config did not change: it shows under Changed files. While saved
-  secrets are locked behind the master password this list stays empty: the export
-  says why when it runs.
-
-The status is asked again whenever anything it exports changes: a connection,
-credential, script, snippet or setting.
-
 ## The Git Sync View
 
-- **Changes since the last commit**: item by item, grouped by list (connections,
-  credentials, scripts, snippets, settings), each **Added**, **Removed** or
-  **Changed** with its fields as `before → after`. It compares your config now,
-  sanitized as it is exported, with the snapshot the last commit holds
-  (`git cat-file blob HEAD:.ssix-sync/data.json`), and writes nothing. Passwords
-  and keys are never in the snapshot; a passphrase added or removed shows as
-  `has_passphrase`. Before the first commit, every item is added and every
-  setting changed from not set. When the commit cannot be read, the list says why
-  rather than "no changes".
-- The commit message and **Commit** sit under that list, so a commit is read
-  before it is made. **Sync** commits as "sync ssix config snapshot".
-- **History**: the latest 50 commits that touched `.ssix-sync/`, newest first,
-  with their author, date and short hash. Read from the repository: nothing is
-  fetched for it.
-- **Files**: the files git sees changed, those the next export rewrites, and the
-  exact diff, as before.
-- In the connection list, a connection changed since the last commit has an
-  orange dot beside its name ("changed since the last Git Sync commit" to a
-  screen reader), and the sidebar's Git Sync button its dot while anything is
-  to sync.
+One button, **Sync**, receives what your other computers sent and sends what changed
+here. The page follows by itself: it reads the repository again whenever something it
+exports changes, after a Sync, and when you come back to the window. Reading never
+writes to the folder and never asks the remote.
 
-## Manual Actions
+- Beside the title: the repository's folder, the branch and the remote, or **no remote**.
+- **Changes to send**: what changed since the last commit, one line per kind
+  (Connections "5 added, 1 removed", Credentials, Snippets, Settings). A click
+  opens the line on its items, each **Added** (green), **Removed** (red) or
+  **Changed** (amber) with its fields as `before → after`. Passwords and keys are never
+  in it; a passphrase added or removed shows as `has_passphrase`. Before the first
+  commit, every item is added. When the commit cannot be read, the page says why rather
+  than "no changes".
+- **History**: the latest 50 commits that changed the snapshot, newest first. A click
+  opens a commit on what it changed; its ⋯ menu has
+  [**Undo…** and **Restore…**](#undo-and-restore).
+  A merge that only joins two computers' commits is left out.
 
-The Git Sync view supports:
+Several lines can be open at once. The line of an open one stays at the top while you
+scroll through what is under it, so a click on it always closes it.
 
-- Export sanitized snapshot
-- Refresh diff
-- Commit, with a message you type (**Sync** commits as "sync ssix config snapshot")
-- One-click bidirectional **Sync** (see below)
+What waits also shows where you make the changes: a connection, port forward,
+credential or snippet changed since the last commit has an orange dot
+beside its name ("changed since the last Git Sync commit" to a screen reader).
+The sidebar's Git Sync button has its dot while anything is to sync, and its
+tooltip says what ("1 pulled change to review, 2 changes to send").
 
-Fetch, pull and push exist only as steps of `Sync`: there is no separate
-button or backend command for them.
+## Commit Messages
 
-## One-Click Sync
+Sync writes them. The subject says what changed, `sync: add web-01, web-02, remove
+old-db`, cut at 72 characters with "and 9 more"; the body lists everything, one line per
+item, with the names of the fields changed (never their values):
 
-The primary `Sync` action performs these steps:
+```text
+sync: add web-01, change settings, remove old-db
 
-1. Fetch remote updates
-2. If the branch is behind: put `.ssix-sync/` back to its last commit, then fast-forward pull
-3. Export sanitized snapshot
-4. Stage `.ssix-sync/`
-5. Commit if there are local exported changes
-6. Push if the branch is ahead
+- add connection web-01
+- change settings (theme)
+- remove connection old-db
+```
 
-The sync flow stops on the first failing git step and surfaces the git output.
+A connection's own login, which has no name, is called `Login of web-01`.
+
+## Undo And Restore
+
+In a commit's ⋯ menu (or a right-click on it):
+
+- **Undo…** takes back what that one commit changed and keeps what came after it. What
+  was changed again since is a question, item by item: yours stays unless you pick
+  **Undo**. The first commit has nothing before it, so it cannot be undone.
+- **Restore…** brings everything back as it was at that commit: what was added since is
+  removed, changes not sent yet included.
+
+Both first list what would change here, compared with now, in the side panel, and change nothing until
+**Apply**, which makes a backup first ("Before Git changes" in Settings › Sync and
+backups). They change SSIX's data only: the next Sync sends the result as a new commit, so
+the history is never rewritten and the other computers receive it as any change.
+
+Passwords and keys are not in Git. Those saved here for an item that stays are kept; a
+credential that had been deleted comes back without its password, and the list says so.
+The settings about this computer never change.
+
+## Pull When SSIX Starts
+
+A switch in Settings › Git Sync, off by default. When SSIX opens, it fetches and
+fast-forwards the repository: the first steps of [Sync](#what-sync-does), with
+nothing exported, committed or pushed. A message says what came in, or why it
+could not be pulled (no network; commits on both computers, which **Sync** combines;
+a hand edit it would lose, which **Sync** asks about). With nothing to pull it says nothing.
+
+It updates the repository only. When another computer's changes came in with it,
+the message has **Review…**, which opens the list below; nothing comes into SSIX
+by itself. **Pull from Git** in the [command palette](features.md#command-palette)
+does the same at any time, and opens the list at once.
+
+## Bringing In Another Computer's Changes
+
+**Sync** and a pull compare three versions of every connection,
+credential, snippet and setting: the snapshot this computer last had in
+common with the repository, the one just pulled, and what is in SSIX here.
+
+| Changed | What happens |
+|---|---|
+| Only on the other computer | It comes in: added, changed or removed |
+| Only here | It stays, and the next Sync sends it |
+| On both, to the same thing | Nothing |
+| On both, differently (or deleted on one and changed on the other) | You choose. Yours stays unless you pick the other |
+
+The settings are compared one by one; everything else is compared whole.
+
+When something is to come in, a panel lists it before anything changes. **Apply**
+makes a backup ("Before Git changes" in Settings › Sync and backups), brings the
+changes in, and goes on with the Sync that stopped for them. **Cancel**
+changes nothing; the Git Sync view keeps saying that changes wait, with
+**Review…**. Until then Sync stops there, as its export would write this computer's
+data over the other's. With several changed on both, **Keep mine for all** and **Take
+theirs for all** answer for all of them at once.
+
+- **Passwords and keys stay as they are here.** A credential that is new here comes
+  without its password, and the panel says so: type it in Credentials.
+  One that changed kind there, such as a pasted key that became a key file, loses
+  what was saved for the old kind here, which would be used in its place. Apply asks
+  for saved passwords to be unlocked first.
+- **A proxy command** that comes in is shown in full, as it runs on this computer.
+- A credential removed on the other computer stays while a connection here uses it.
+- A name already used here by another item gets a number: `web (2)`.
+- Each item passes the checks of its form. If one is refused, nothing comes in and
+  the message names it: fix it on the computer it came from.
+- A snapshot made by a newer SSIX, or one that cannot be read, is refused whole.
+- If your data or the repository changed while the panel was open, Apply is refused
+  and the list is made again.
+
+**The first time**, nothing is known to have been in common, so nothing is removed and
+every difference is a question. The same goes for a snapshot written by SSIX 2.1
+or older: those versions do not read the snapshot and write their own data over
+it, so what is missing from it was not deleted. Update SSIX on every computer that
+syncs to the same repository.
+
+The commit last brought in or written is recorded in the repository's git directory
+(`ssix-sync-last-import`), never in the snapshot.
+
+## What Sync Does
+
+1. Fetches the remote.
+2. If the branch is behind: puts `.ssix-sync/` back to its last commit, then fast-forwards,
+   or [combines the two histories](#when-both-computers-committed).
+3. Stops for [your answer](#bringing-in-another-computers-changes) if another computer's
+   changes are to come in; once applied, it goes on.
+4. Writes the snapshot, and commits it if it changed.
+5. Pushes if the branch is ahead.
+
+It stops at the first git command that fails and shows git's message. When there was nothing to do it says "Everything is up to date." A
+snapshot another version of SSIX wrote counts as the same when it says the same: a setting
+that version lacks, at its default, makes no commit, and neither does a README worded
+otherwise.
+
+**With no remote** in the repository, steps 1, 2 and 5 are left out: Sync commits there, and says that nothing was sent. A remote named in Settings that the repository does not know, while it has others, is an error.
 
 SSIX has no terminal for git to ask in. Git is run with `GIT_TERMINAL_PROMPT=0` and no input, so a remote that needs a password fails with git's own message instead of waiting; use a credential helper, or an SSH key in the agent. Git and the `ssh` it starts also run without the terminal SSIX may have been started from, so an SSH key passphrase or a host key question fails at once there too. Any git command still running after ten minutes (a remote that stopped answering) is stopped, with the programs it started, and the step fails saying so.
 
-Exporting comes after the pull because a pull is refused when it would overwrite a changed snapshot, and exporting first would hit that on every retry.
+Writing the snapshot comes after the pull because a pull is refused when it would overwrite a changed snapshot, and writing first would hit that on every retry.
 
-Sync and Commit commit `.ssix-sync/` and nothing else. Anything else you have staged stays staged and is not pushed by Sync's commit.
+Sync commits `.ssix-sync/` and nothing else. Anything else you have staged stays staged and is not pushed by Sync's commit.
 
-Sync only fast-forwards. If the branch and the remote have diverged, for example after a Commit that was not pushed while another machine pushed, it stops and changes nothing. Rebase or merge in the repository, then Sync again. A conflict in `.ssix-sync/` can be resolved either way, because Sync exports over it.
+### When Both Computers Committed
+
+A push that failed, or a commit made by hand, can leave commits here that the remote lacks while another computer sent its own. Sync joins the two with a merge commit. Nothing is decided by git for your data: the changes are compared [item by item](#bringing-in-another-computers-changes) from where the two histories parted, so both sides' changes are kept and only what both changed differently is a question. Two repositories begun apart and given the same remote are joined too; nothing is known to have been in common then, so nothing is removed.
+
+Other files in the repository are merged by git. If both sides changed the same lines of one, Sync puts everything back as it was and names the file: merge it yourself in the repository, then Sync again. It also stops, leaving them alone, when a merge of your own is under way or you have staged changes.
 
 ## Hand Edits In The Folder
 
-SSIX never reads `.ssix-sync/` back, so every export writes over the generated files (`data.json`, `README.md`, `.gitattributes`). **Export sanitized snapshot**, **Commit** and **Sync** stop first when that would really lose something: nothing changes, nothing is committed, pulled or pushed, and a dialog lists the files. Confirm runs the same action again with your agreement to those files, and Cancel leaves everything as it was. If the rerun finds a file you were not asked about, it asks again.
+An edit in `.ssix-sync/` counts only once it is committed, as [another computer's change](#bringing-in-another-computers-changes) would. Every export writes over the generated files (`data.json`, `README.md`, `.gitattributes`). **Sync** stops first when that would really lose something: nothing changes, nothing is committed, pulled or pushed, and a dialog lists the files. Confirm runs the Sync again with your agreement to those files, and Cancel leaves everything as it was. If the rerun finds a file you were not asked about, it asks again.
 
 | File | At risk? |
 |---|---|
@@ -116,11 +201,9 @@ SSIX never reads `.ssix-sync/` back, so every export writes over the generated f
 | Identical to what the export would write | No |
 | Generated, with an uncommitted edit | Yes |
 | Any other uncommitted file in the folder, on a Sync that pulls | Yes: pulling puts the folder back to its last commit and deletes untracked files there |
-| Any other uncommitted file in the folder, otherwise | No: exports leave it alone, and Commit and Sync commit it |
+| Any other uncommitted file in the folder, otherwise | No: the export leaves it alone, and Sync commits it |
 
 To tell its own output from an edit, each export records a SHA-256 per generated file in the repository's git directory (`git rev-parse --git-path ssix-sync-last-export`), never in the snapshot. Without a record, as right after updating to this version, an uncommitted file that differs from the new export counts as at risk, so you may get one extra question. Changing a file by hand and back to what SSIX wrote is not an edit.
-
-**Refresh diff** never overwrites an at-risk file and never asks. It exports the other files, shows the diff of what is on disk, and names the files it held back under the diff. They stay at risk until you commit them, restore them, or agree to lose them through one of the other actions.
 
 An edit is only noticed in the working tree: a hand edit that is staged while the file on disk holds SSIX's output is not listed, and an agreement is per file, so a further edit made while the dialog is open is lost with the one you agreed to.
 
@@ -158,13 +241,32 @@ the credentials it may hold.
 - Branch override is optional; otherwise the current branch is used. The status and Sync use the same branch.
 - Empty commits are not created.
 - If `.ssix-sync` is a symbolic link, as a commit pulled from the remote can make it, nothing is exported and the action fails with a message.
-- Your own git settings do not change what SSIX sees: the status lists untracked files even with `status.showUntrackedFiles=no`, and the diff is plain text with `a/` and `b/` prefixes whatever `color.ui`, `diff.external`, `diff.noprefix`, `diff.mnemonicPrefix`, `diff.relative` or a textconv driver say.
+- Your own git settings do not change what SSIX sees: untracked files are seen even with `status.showUntrackedFiles=no`, and the snapshot is read as committed whatever a textconv driver says.
 - On Windows, git runs without opening a console window.
 
 ## First Sync And New Branches
 
-The remote may be empty, and the branch may not exist on it yet. The status then counts every local commit as ahead (none when the repository has no commit yet), and Sync creates the branch with its push.
+The remote may be empty, and the branch may not exist on it yet. The page then counts every local commit as one to send (none when the repository has no commit yet), and Sync creates the branch with its push.
 
 ## URL Remotes
 
 A URL has no `refs/remotes/` tracking ref, so Sync keeps its own, `refs/ssix-sync/<branch>`, updated by each fetch and push. The status reads it without going to the network, so it reflects the last Sync: before the first one, the remote branch counts as not existing yet. Sync does not bring the remote's tags into the repository.
+
+## Trying It
+
+`npm run git-demo` (from the source) makes a remote and a repository in
+`~/.ssix-dev/git-demo`, on this machine only, and prints the folder to type in
+Settings › Git Sync. Running it again starts from nothing.
+
+- Change a connection: the dots and the list of changes have something to show. Sync a few
+  times to have a history to undo and restore.
+- `npm run git-demo -- incoming` pushes a connection added on "another computer", for
+  Sync or the pull at start: the panel lists it, and Apply brings it in.
+- `npm run git-demo -- conflict` changes the host of the first connection there. Change it
+  here too, then Sync: the panel asks which one to keep.
+- `npm run git-demo -- diverge` makes a commit in each of the two repositories, for Sync to
+  combine.
+- `npm run git-demo -- edit` edits the snapshot by hand: the next Sync asks
+  before it loses the edit.
+
+It never touches SSIX's own data.

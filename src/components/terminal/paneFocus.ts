@@ -27,7 +27,8 @@ export const paneFocus: TerminalExtension = {
     const tab = here?.closest('[role="tabpanel"]');
     if (!tab) return;
     const boxes = new Map<string, DOMRect>();
-    for (const pane of tab.querySelectorAll<HTMLElement>('[data-testid="terminal-pane"]')) {
+    // Not the panes behind a maximized one: the keyboard would leave what is on screen.
+    for (const pane of tab.querySelectorAll<HTMLElement>('[data-testid="terminal-pane"]:not([data-covered])')) {
       boxes.set(pane.dataset.sessionId!, pane.getBoundingClientRect());
     }
     const target = paneToward(boxes, sessionId, direction);

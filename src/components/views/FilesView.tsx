@@ -60,9 +60,10 @@ function ConnectFailure({ error }: { error: CommandError }) {
             size="sm"
             className="mt-2"
             onClick={() => void trustHostKey(mismatch.host, mismatch.port, mismatch.fingerprint)}
+            aria-label="Trust new host key"
             data-testid="files-trust-host-key"
           >
-            Trust new host key
+            Trust
           </Button>
         </>
       }
@@ -80,12 +81,7 @@ function DismissibleError({
   onDismiss: () => void;
 }) {
   return (
-    <div className="mx-6 mt-2 space-y-1">
-      <ErrorBanner message={message} testId={testId} />
-      <Button variant="ghost" size="sm" onClick={onDismiss} data-testid={`${testId}-dismiss`}>
-        Dismiss
-      </Button>
-    </div>
+    <ErrorBanner className="mx-6 mt-2" message={message} testId={testId} onDismiss={onDismiss} />
   );
 }
 
@@ -176,11 +172,31 @@ export function FilesView() {
     splitGroup.current?.setLayout({ "files-local": 50, "files-remote": 50 });
     setPaneSplit(50);
   };
+  const connectionPicker = (
+    <Select value={connectionId ?? ""} onValueChange={(id) => void connect(id)}>
+      <SelectTrigger
+        size="sm"
+        className="h-7! w-auto min-w-0 max-w-56 shrink-0 text-xs"
+        aria-label="Connection to browse"
+        data-testid="files-connection-select"
+      >
+        <SelectValue placeholder="Choose a connection" />
+      </SelectTrigger>
+      <SelectContent>
+        {browsable.map((connection) => (
+          <SelectItem key={connection.id} value={connection.id} data-name={connection.name}>
+            {connection.name}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
   const remotePane = (
     <FilePane
       side="remote"
       alone={remoteOnly}
       title="Remote"
+      picker={connectionPicker}
       subtitle={connected ? (label ?? undefined) : undefined}
       placeholder={placeholder}
     />
@@ -191,8 +207,9 @@ export function FilesView() {
       <div className="@container flex items-center gap-3 border-b border-border px-6 py-4">
         <h1 className="text-lg font-semibold">Files</h1>
         <div className="flex-1" />
+        {/* Said, not shown: the Remote pane names the connection and its server. */}
         <span
-          className="truncate text-xs text-muted-foreground"
+          className="sr-only"
           role="status"
           data-testid="files-status"
           data-state={connected ? "connected" : connecting ? "connecting" : "idle"}
@@ -205,22 +222,6 @@ export function FilesView() {
             No shell here: the folder name holds a control character
           </span>
         )}
-        <Select value={connectionId ?? ""} onValueChange={(id) => void connect(id)}>
-          <SelectTrigger
-            className="w-56"
-            aria-label="Connection to browse"
-            data-testid="files-connection-select"
-          >
-            <SelectValue placeholder="Choose a connection" />
-          </SelectTrigger>
-          <SelectContent>
-            {browsable.map((connection) => (
-              <SelectItem key={connection.id} value={connection.id} data-name={connection.name}>
-                {connection.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
         <Button
           variant="outline"
           size="sm"
@@ -232,15 +233,14 @@ export function FilesView() {
             }
           }}
           title={`Opens a new terminal tab on ${connection?.name ?? "the server"}, in this folder. Terminals already open stay as they are.`}
+          aria-label="New terminal here"
           data-testid="files-open-shell"
         >
           <SquareTerminal className="h-4 w-4" aria-hidden="true" />
-          New terminal here
+          Terminal
         </Button>
-        {/* Ending the session is apart from opening a terminal, and quieter. */}
-        <span aria-hidden="true" className="h-5 w-px shrink-0 bg-border" />
         <Button
-          variant="ghost"
+          variant="outline"
           size="sm"
           className={cn("shrink-0", HEADER_BUTTON_WHEN_ROOM)}
           disabled={!connected && !connecting}
@@ -251,7 +251,7 @@ export function FilesView() {
         >
           <Unplug className="h-4 w-4" aria-hidden="true" />
           {/* The word goes when the header runs out of room, as "+ Connection" does. */}
-          <span className="@max-[44rem]:sr-only">Disconnect</span>
+          <span className="@max-[33rem]:sr-only">Disconnect</span>
         </Button>
       </div>
       {connectError && <ConnectFailure error={connectError} />}

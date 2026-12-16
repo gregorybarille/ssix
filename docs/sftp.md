@@ -1,26 +1,27 @@
 # Files (SFTP)
 
 The **Files** view (sidebar) shows this computer on the left (**Local**) and a
-connection's files on the right (**Remote**, with the server's `user@host:port`
-beside it, and the jump host after it when there is one), with what is being copied between them underneath. Open it
-from the sidebar and pick a connection, use **Browse files** in a connection
-row's ⋯ menu, or right-click a terminal tab and choose **Browse files** to see the server
+connection's files on the right (**Remote**, with the list that picks the
+connection and the server's `user@host:port` beside it, and the jump host after it when there is one), with what is being copied between them underneath. Open it
+with **Browse files** on a connection (the folder button on its row, or its ⋯
+menu), or right-click a terminal tab and choose **Browse files** to see the server
 you are logged in to (in a split tab, **Browse files on <name>**, one per server;
 main window only). Port forwards (local, remote and SOCKS) have no shell or
-files of their own, so they are not offered. **Disconnect** in the header ends
-the session; it is a quiet button, set apart from **New terminal here** by a
-rule.
+files of their own, so they are not offered. The **Files** button in the sidebar
+is the way back: it is greyed out until something is open there (a session, a
+failed login, a transfer in the list or a file being edited), and the list
+beside **Remote** then switches to another connection. **Disconnect** in the header ends
+the session.
 
 A pane's toolbar shows **Rename** (a text cursor), **Permissions** (a shield)
-and **Delete** once a row is picked; until then they keep their place, so the
-toolbar never moves. Rename and Permissions are greyed out with more than one
+and **Delete**, greyed out until a row is picked. Rename and Permissions are greyed out with more than one
 row picked, and Permissions also on a symlink or where the system has no
 permission bits.
 
 **Browse files** shows the server's pane alone, full width. Its row menu then
 offers **Download to…**, which asks for a folder on this computer, and on a
 folder **Upload files here…** and **Upload a folder here…**, which ask for what
-to send; the toolbar's **Upload…** and **Upload folder…** send into the folder
+to send; the toolbar's **Upload…** and **Folder…** send into the folder
 shown. **Local** (a laptop) beside the Remote pane's Refresh brings this
 computer's pane back, and the **✕** beside the Local pane's Refresh hides it again,
 as two-pane file managers do on the panes themselves. Leaving the view ends this: opened again from
@@ -69,7 +70,7 @@ From the keyboard, a pane's list works like a file manager's:
 | Action | How | Notes |
 |---|---|---|
 | Select | Click, Ctrl/Cmd-click, Shift-click, the keyboard (below), or drag a rectangle over the rows | The rectangle starts anywhere in the list but on a name or its icon, and picks every row it touches; with Shift, Ctrl or Cmd held it adds them to the selection. Over no row it clears the selection. The list scrolls after a pointer taken past its top or bottom |
-| Upload, download | The pane's button, the row's menu (right-click or Shift+F10), or drag rows by a name or its icon onto the other pane | Drop on a folder row to copy into it. Escape cancels a drag. With the server's pane alone, **Download to…**, **Upload…** and **Upload folder…** ask where on this computer |
+| Upload, download | The pane's button, the row's menu (right-click or Shift+F10), or drag rows by a name or its icon onto the other pane | Drop on a folder row to copy into it. Escape cancels a drag. With the server's pane alone, **Download to…**, **Upload…** and **Folder…** ask where on this computer |
 | Upload from the desktop | Drop files on the server's pane | |
 | New folder, rename | Pane toolbar or row menu | A name is taken as typed, spaces at its ends included; a blank one is refused. A name the folder already shows is refused under the field (a change of case alone is left to the system). On Windows, the local pane also refuses what Windows cannot store (`\ : * ? " < > |`, a name ending in a dot or space, the device names `CON`, `PRN`, `AUX`, `NUL`, `COM0`–`COM9`, `LPT0`–`LPT9` (and `COM¹`–`COM³`, `LPT¹`–`LPT³`), `CONIN$`, `CONOUT$`, also with an extension (`nul.txt`) or a space before it (`CON .txt`)). On both sides a name cannot hold `/` or a control character, be `.` or `..`, or pass 255 bytes; on the server it also cannot have `.` or `..` between backslashes (`..\x`, which a Windows server reads as a path out of the folder). A new folder goes in the folder the dialog names, the one shown when it opened. Rename turns the row's name into a field, its name before the extension picked: Enter renames, Escape puts the name back, and so does leaving the field unchanged; leaving it changed keeps it open. A refusal shows under it. A name left unchanged renames nothing |
 | New file | Pane toolbar | An empty file, in the folder the dialog names, its name checked as a new folder's. A name already there is refused: an existing file is never emptied |
@@ -81,7 +82,7 @@ From the keyboard, a pane's list works like a file manager's:
 | Folder size | **Calculate size** in a folder's menu (several folders picked: all of them) | Adds up the files inside, one folder after another; the Size cell shows "…" meanwhile. Links are not followed. A "+" after the total means some folders inside could not be read, so it holds more (the cell's tooltip says how many). Not done for every folder by itself: on a server it walks the whole tree, and the pane waits for it. Opening another folder stops it and forgets the sizes; a refresh keeps them |
 | Size column | Settings › Files › **Show the Size column** | Off hides the sizes and the Size title (which stays while the rows are sorted by size, so the sort can be changed); **Calculate size** goes with them |
 | Hidden files | The eye button | Shows or hides names that start with a dot (on Windows too: its hidden attribute is not read). Each pane has its own choice, and both are saved (`files_show_hidden` for this computer, `files_show_hidden_remote` for the server's pane, whichever server it shows). Data from before the two were separate gives the server's pane the choice both had |
-| Open a shell | **New terminal here** in the header | A new terminal tab on the server, at the folder on screen; terminals already open stay as they are. See [Shell integration](terminal-ux.md#shell-integration), which also opens this view at a shell's folder |
+| Open a shell | **Terminal** in the header | A new terminal tab on the server, at the folder on screen; terminals already open stay as they are. See [Shell integration](terminal-ux.md#shell-integration), which also opens this view at a shell's folder |
 
 Rows that the filter or the hidden-files button leave out are never part of a
 selection: they are unpicked when they go, so no action reaches a row you cannot
@@ -101,7 +102,7 @@ The view keeps its session and transfers when you switch to another view.
 
 Every session goes through the same connect path as a terminal, on direct and
 jump host connections alike, so host keys are checked the same way. A changed
-key refuses the connection and the view offers **Trust new host key**, which
+key refuses the connection and the view offers **Trust**, which
 accepts only the fingerprint shown.
 
 Only a terminal pane can answer a server's keyboard-interactive questions, so
@@ -267,14 +268,14 @@ changes**, which writes the text box to the copy and uploads it.
 - The text box takes UTF-8 text up to 1 MiB. Lines ending in CRLF are written back
   as CRLF. A file it cannot hold without changing it (not text, larger, a lone CR,
   or CRLF mixed with LF) says why, and offers your own editor.
-- **Open in editor** writes what you typed to the copy and hands it to your text
+- **Editor** writes what you typed to the copy and hands it to your text
   editor: from then on the panel shows the copy's path and its status, and saving in
-  the editor only changes the copy, until **Upload changes**.
+  the editor only changes the copy, until **Upload**.
 - Closing the panel, or the window, asks first when the text box holds what was
   not uploaded. What you typed stays in the panel when you leave the Files view.
 
 - If the server's file changed since the copy was made, or was deleted, the upload
-  stops and asks. **Keep editing** leaves everything as it is; **Overwrite** replaces
+  stops and asks. **Cancel** leaves everything as it is; **Overwrite** replaces
   the server's version. Size and time are compared first, then the content.
 - If you save in your editor while the upload runs, the upload stops before it
   replaces anything and says to upload again: what was sent could be part old,

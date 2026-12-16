@@ -289,7 +289,8 @@ export function BulkRows({ rows, onRowsChange, varying, onVaryingChange, problem
     onRowsChange((before) => placeLeftover(before, varying, next));
     onVaryingChange(next);
   };
-  const shownProblem = problem && rows.some(isFilled) ? problem : null;
+  const filled = rows.filter(isFilled).length;
+  const shownProblem = problem && filled > 0 ? problem : null;
 
   return (
     <section className="space-y-3" aria-labelledby="bulk-create-rows">
@@ -357,6 +358,9 @@ export function BulkRows({ rows, onRowsChange, varying, onVaryingChange, problem
         <Plus className="h-4 w-4" aria-hidden="true" />
         Row
       </Button>
+      <p className="text-xs text-muted-foreground" role="status" data-testid="bulk-create-count">
+        {filled} {filled === 1 ? "connection" : "connections"} to create
+      </p>
       {/* Read with the cell it marks; a refused save also says it in the form's alert. */}
       {shownProblem && (
         <p id="bulk-create-problem" className="text-xs text-destructive" data-testid="bulk-create-problem">
@@ -386,9 +390,10 @@ export function BulkRows({ rows, onRowsChange, varying, onVaryingChange, problem
             if (pasted.length > 0) onRowsChange((before) => [...before.filter(isFilled), ...pasted]);
             setPaste("");
           }}
+          aria-label="Add these rows"
           data-testid="bulk-create-paste-rows"
         >
-          Add these rows
+          Add
         </Button>
       </div>
     </section>

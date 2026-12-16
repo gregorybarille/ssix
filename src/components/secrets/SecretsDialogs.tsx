@@ -91,7 +91,7 @@ function MasterPasswordDialog({ onClose }: { onClose: () => void }) {
           {field("confirm", "Type it again")}
           <DialogFooter className="gap-2">
             <Button type="button" variant="outline" onClick={onClose} disabled={isSubmitting}>
-              {changing ? "Cancel" : "Not now"}
+              {changing ? "Cancel" : "Later"}
             </Button>
             <Button type="submit" disabled={isSubmitting} data-testid="master-password-submit">
               {isSubmitting ? "Encrypting…" : "Encrypt"}

@@ -1,15 +1,13 @@
 /**
- * Spec 09: Tag-group view + bulk Connect-all / SCP-all flows.
+ * Spec 09: the tag filter + bulk Connect-all / SCP-all flows.
  *
  * Coverage:
- *   - Switching the Connections layout to "tags" via LayoutToggle.
- *   - Tag groups render with the tag-group-grid container and one
- *     tile per distinct tag (plus the "Untagged" sentinel when any
- *     untagged hosts exist).
- *   - Connect-all on a tag group goes through the confirm dialog;
+ *   - Picking a tag, or "Untagged", beside the search box shows its
+ *     connections only, with the tag's actions above them.
+ *   - Connect-all on a tag goes through the confirm dialog;
  *     cancelling does NOT spawn sessions; confirming opens one
  *     terminal tab per host at once, without waiting for each login.
- *   - SCP-all on a tag group goes through the confirm dialog and
+ *   - SCP-all on a tag goes through the confirm dialog and
  *     opens the BulkScpDialog with one progress row per host. We
  *     run a real upload against the dockerized servers and verify
  *     each row reaches data-status="success".
@@ -30,6 +28,7 @@ import {
   ensureConnectionRowsLayout,
   navigateTo,
   openFoldFor,
+  pickOption,
 } from "../helpers/flows.js";
 import { sel } from "../helpers/selectors.js";
 
@@ -70,7 +69,23 @@ async function setTextInputValue(selector: string, value: string): Promise<void>
   });
 }
 
-describe("Tag-group view + bulk actions", () => {
+/** The Connections view with `tag` picked: leaving the view goes back to every tag. */
+async function showTag(tag: string): Promise<void> {
+  await navigateTo("connections");
+  await pickOption(sel.connectionsTagFilter, tag);
+  await (await browser.$(sel.tagBar)).waitForExist({ timeout: 10_000 });
+}
+
+async function expectShown(shown: string[], hidden: string[]): Promise<void> {
+  for (const name of shown) {
+    await (await browser.$(sel.connectionRowByName(name))).waitForExist({ timeout: 10_000 });
+  }
+  for (const name of hidden) {
+    await (await browser.$(sel.connectionRowByName(name))).waitForExist({ timeout: 10_000, reverse: true });
+  }
+}
+
+describe("Tag filter + bulk actions", () => {
   before(async () => {
     await waitForServers(["a", "b"]);
     workDir = join(process.cwd(), "e2e", ".tmp", `ssix-tags-${Date.now()}`);
@@ -88,11 +103,11 @@ describe("Tag-group view + bulk actions", () => {
     }
   });
 
-  it("renders the tags layout with one tile per tag and gates bulk actions on confirm", async () => {
+  it("shows one tag's connections and gates bulk actions on confirm", async () => {
     await waitForAppReady();
 
     // Two credentials + two direct connections sharing one tag, plus
-    // an untagged third host so the Untagged tile must also appear.
+    // an untagged third host, which no tag shows.
     await createPasswordCredential({
       name: "cred-09-a",
       username: TARGETS.a.user,
@@ -115,7 +130,7 @@ describe("Tag-group view + bulk actions", () => {
       host: TARGETS.b.host,
       port: TARGETS.b.sshPort,
       credentialName: "cred-09-b",
-      // Spelled differently: tags ignore case, so it still joins the same tile.
+      // Spelled differently: tags ignore case, so it is still the same tag.
       tags: [TAG.toUpperCase()],
     });
     await createDirectConnection({
@@ -127,23 +142,15 @@ describe("Tag-group view + bulk actions", () => {
 
     await navigateTo("connections");
 
-    // Switch to the tags layout. The toggle is always present on the
-    // Connections view (showTags={true}).
-    await (await browser.$(sel.layoutToggleTags)).click();
-
-    const grid = await browser.$(sel.tagGroupGrid);
-    await grid.waitForExist({ timeout: 10_000 });
-
-    const tagTile = await browser.$(sel.tagGroup(TAG));
-    await tagTile.waitForExist({ timeout: 10_000 });
-    expect(await browser.$$(sel.tagGroup(TAG)).length).toBe(1);
-    const untaggedTile = await browser.$(sel.tagGroup("untagged"));
-    await untaggedTile.waitForExist({ timeout: 10_000 });
+    await pickOption(sel.connectionsTagFilter, "Untagged");
+    await expectShown(["conn-09-untagged"], ["conn-09-a", "conn-09-b"]);
+    await pickOption(sel.connectionsTagFilter, TAG);
+    await expectShown(["conn-09-a", "conn-09-b"], ["conn-09-untagged"]);
 
     // --- Cancel path: clicking Connect-all then cancelling must NOT
     //     spawn any terminals. We verify by checking no terminal
     //     container appears within a short window after cancel.
-    await (await browser.$(sel.tagConnectAll(TAG))).click();
+    await (await browser.$(sel.tagConnectAll)).click();
     const confirm = await browser.$(sel.confirmTagAction);
     await confirm.waitForExist({ timeout: 10_000 });
     await clickDialogFooterButton(sel.confirmTagActionCancel);
@@ -154,7 +161,7 @@ describe("Tag-group view + bulk actions", () => {
 
     // --- Confirm path for SCP-all: open dialog, run an upload to
     //     /tmp/, and verify both rows reach data-status="success".
-    await (await browser.$(sel.tagScpAll(TAG))).click();
+    await (await browser.$(sel.tagScpAll)).click();
     const confirm2 = await browser.$(sel.confirmTagAction);
     await confirm2.waitForExist({ timeout: 10_000 });
     await clickDialogFooterButton(sel.confirmTagActionConfirm);
@@ -237,9 +244,9 @@ describe("Tag-group view + bulk actions", () => {
   });
 
   it("connect all opens one tab per host", async () => {
-    await navigateTo("connections");
+    await showTag(TAG);
     const before = await browser.$$(sel.terminalTabCloseAny).length;
-    await (await browser.$(sel.tagConnectAll(TAG))).click();
+    await (await browser.$(sel.tagConnectAll)).click();
     const confirm = await browser.$(sel.confirmTagAction);
     await confirm.waitForExist({ timeout: 10_000 });
     await clickDialogFooterButton(sel.confirmTagActionConfirm);
@@ -251,9 +258,9 @@ describe("Tag-group view + bulk actions", () => {
     await closeAllTabs();
   });
   it("the tag's menu connects only the hosts left ticked", async () => {
-    await navigateTo("connections");
+    await showTag(TAG);
     const before = await browser.$$(sel.terminalTabCloseAny).length;
-    await (await browser.$(sel.tagMore(TAG))).click();
+    await (await browser.$(sel.tagMore)).click();
     await (await browser.$(sel.tagMenuItem("connect"))).click();
     await (await browser.$(sel.tagActionHosts)).waitForExist({ timeout: 10_000 });
     await (await browser.$(sel.tagActionHost("conn-09-b"))).click();
@@ -265,18 +272,17 @@ describe("Tag-group view + bulk actions", () => {
   });
 
   it("Disconnect closes every terminal of the tag's hosts at once", async () => {
-    await navigateTo("connections");
-    await (await browser.$(sel.layoutToggleTags)).click();
+    await showTag(TAG);
     const before = await browser.$$(sel.terminalTabCloseAny).length;
-    await (await browser.$(sel.tagMore(TAG))).click();
+    await (await browser.$(sel.tagMore)).click();
     await (await browser.$(sel.tagMenuItem("connect"))).click();
     await clickDialogFooterButton(sel.confirmTagActionConfirm);
     for (const name of ["conn-09-a", "conn-09-b"]) {
       await (await browser.$(sel.terminalTabByName(name))).waitForExist({ timeout: 10_000 });
     }
 
-    await navigateTo("connections");
-    await (await browser.$(sel.tagMore(TAG))).click();
+    await showTag(TAG);
+    await (await browser.$(sel.tagMore)).click();
     await (await browser.$(sel.tagMenuItem("disconnect"))).click();
     await (await browser.$(sel.tagActionHosts)).waitForExist({ timeout: 10_000 });
     // Each host says what closes.
@@ -293,25 +299,25 @@ describe("Tag-group view + bulk actions", () => {
     }
   });
 
-  it("a tag's colour shows on its tile and on its connections' rows", async () => {
-    await navigateTo("connections");
-    await (await browser.$(sel.layoutToggleTags)).click();
-    await (await browser.$(sel.tagMore(TAG))).click();
+  it("a tag's colour shows beside its name and on its connections' rows", async () => {
+    await showTag(TAG);
+    await (await browser.$(sel.tagMore)).click();
     await (await browser.$(sel.tagMenuItem("color"))).click();
     await (await browser.$(sel.tagColorDialog)).waitForExist({ timeout: 10_000 });
     await (await browser.$(sel.tagColorSwatch("grape"))).click();
     await clickDialogFooterButton(sel.tagColorConfirm);
-    const tile = await browser.$(sel.tagGroup(TAG));
-    await browser.waitUntil(async () => (await tile.getAttribute("data-color")) === "grape", {
+    const bar = await browser.$(sel.tagBar);
+    await browser.waitUntil(async () => (await bar.getAttribute("data-color")) === "grape", {
       timeout: 10_000,
-      timeoutMsg: "the tag tile did not take its colour",
+      timeoutMsg: "the tag did not take its colour",
     });
-    await ensureConnectionRowsLayout();
+    await pickOption(sel.connectionsTagFilter, "All tags");
     const row = await browser.$(sel.connectionRowByName("conn-09-a"));
     expect(await row.getAttribute("data-color")).toBe("grape");
-    // Drawn as a bar inside the row, not as a border that would push its content.
-    expect(await (await row.$(sel.colorStripe)).isExisting()).toBe(true);
-    expect(await row.getCSSProperty("border-left-width").then((p) => p.value)).toBe("0px");
+    // It tints the row's icon, and an uncolored row's stays gray.
+    const iconColor = async (name: string) =>
+      (await (await browser.$(sel.connectionRowByName(name))).$(sel.itemIcon)).getCSSProperty("color").then((p) => p.value);
+    expect(await iconColor("conn-09-a")).not.toBe(await iconColor("conn-09-untagged"));
     // The untagged connection keeps none.
     expect(await (await browser.$(sel.connectionRowByName("conn-09-untagged"))).getAttribute("data-color")).toBeNull();
   });
@@ -342,12 +348,10 @@ describe("Tag-group view + bulk actions", () => {
         }
       },
     });
-    await navigateTo("connections");
-    await (await browser.$(sel.layoutToggleTags)).click();
+    // Two tags, not one holding the space.
     for (const tag of ["alpha09", "beta09"]) {
-      await (await browser.$(sel.tagGroup(tag))).waitForExist({ timeout: 10_000 });
+      await showTag(tag);
+      await expectShown(["conn-09-space"], ["conn-09-a"]);
     }
-    // Not one tag holding the space.
-    expect(await (await browser.$(sel.tagGroup("alpha09-beta09"))).isExisting()).toBe(false);
   });
 });

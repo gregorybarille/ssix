@@ -12,7 +12,7 @@ export interface ThirdPartyPackage {
   /** Absent for a C library, whose version no lock file gives. */
   version?: string;
   license: string;
-  source: "npm" | "rust" | "native";
+  source: "npm" | "rust" | "native" | "font";
 }
 
 /** The version to show: a release build's comes from its tag. */

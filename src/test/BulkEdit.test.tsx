@@ -4,6 +4,7 @@ import { BulkEditDialog, SelectionBar, useBulkEditStore } from "@/components/con
 import { ConnectionList } from "@/components/connections/ConnectionList";
 import { useConnectionSelectionStore } from "@/store/useConnectionSelectionStore";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
+import { useDialogsStore } from "@/store/useDialogsStore";
 import { useCredentialsStore } from "@/store/useCredentialsStore";
 import type { Connection } from "@/types";
 import { chooseSelectValue } from "./radixSelect";
@@ -35,7 +36,20 @@ describe("picking connections in the list", () => {
   };
   const row = (id: string) => screen.getByTestId(`connection-row-${id}`);
 
-  it("Ctrl or Cmd picks a row instead of connecting, and a plain click still connects", () => {
+  it("a click picks one row alone, a double-click connects, and not from a row's button", () => {
+    const onConnect = renderList();
+    fireEvent.click(row("a"));
+    fireEvent.click(row("b"));
+    expect([...useConnectionSelectionStore.getState().selected]).toEqual(["b"]);
+    expect(onConnect).not.toHaveBeenCalled();
+    fireEvent.doubleClick(screen.getByTestId("connection-more-b"));
+    fireEvent.doubleClick(row("b"), { ctrlKey: true });
+    expect(onConnect).not.toHaveBeenCalled();
+    fireEvent.doubleClick(row("b"));
+    expect(onConnect).toHaveBeenCalledExactlyOnceWith(conns[1]);
+  });
+
+  it("Ctrl or Cmd adds a row, or takes it out", () => {
     const onConnect = renderList();
     fireEvent.click(row("a"), { ctrlKey: true, detail: 1 });
     fireEvent.click(row("c"), { metaKey: true, detail: 1 });
@@ -43,8 +57,8 @@ describe("picking connections in the list", () => {
     expect([...useConnectionSelectionStore.getState().selected]).toEqual(["a", "c"]);
     expect(row("a")).toHaveAttribute("data-selected", "true");
     expect(row("a")).toHaveAccessibleName(/selected/);
-    fireEvent.click(row("b"), { detail: 1 });
-    expect(onConnect).toHaveBeenCalledTimes(1);
+    fireEvent.click(row("a"), { ctrlKey: true, detail: 1 });
+    expect([...useConnectionSelectionStore.getState().selected]).toEqual(["c"]);
   });
 
   it("Shift picks the range from the last row picked, and Escape lets go", () => {
@@ -52,32 +66,50 @@ describe("picking connections in the list", () => {
     fireEvent.click(row("a"), { ctrlKey: true, detail: 1 });
     fireEvent.click(row("c"), { shiftKey: true, detail: 1 });
     expect(useConnectionSelectionStore.getState().selected).toEqual(new Set(["a", "b", "c"]));
+    // From the same row again: the range shrinks.
+    fireEvent.click(row("b"), { shiftKey: true, detail: 1 });
+    expect(useConnectionSelectionStore.getState().selected).toEqual(new Set(["a", "b"]));
     fireEvent.keyDown(row("b"), { key: "Escape" });
     expect(useConnectionSelectionStore.getState().selected.size).toBe(0);
   });
 
-  it("the bar offers Connect, Disconnect and Delete for the rows picked", () => {
-    const onAction = vi.fn();
-    render(<SelectionBar onAction={onAction} />);
+  it("one Actions menu offers everything for the rows picked", async () => {
+    render(<SelectionBar />);
     act(() => useConnectionSelectionStore.getState().set(["a"]));
-    for (const action of ["connect", "disconnect", "delete"]) {
-      fireEvent.click(screen.getByTestId(`selection-${action}`));
-    }
-    expect(onAction.mock.calls.map(([action]) => action)).toEqual(["connect", "disconnect", "delete"]);
+    // One alone has its row's buttons.
+    expect(screen.queryByRole("button")).toBeNull();
+    act(() => useConnectionSelectionStore.getState().set(["a", "b"]));
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Actions", "Clear"]);
+    fireEvent.click(screen.getByTestId("selection-actions"));
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "Connect…",
+      "Open as a broadcast group…",
+      "Transfer files…",
+      "Run a command…",
+      "Run a snippet…",
+      "Disconnect…",
+      "Copy SSH commands",
+      "Edit connections…",
+      "Delete connections…",
+    ]);
+    fireEvent.click(screen.getByTestId("selection-menu-delete"));
+    await waitFor(() =>
+      expect(useDialogsStore.getState().confirmTagAction).toMatchObject({ kind: "delete", connections: conns.slice(0, 2) }),
+    );
+    act(() => useDialogsStore.getState().setConfirmTagAction(null));
   });
 
-  it("the bar counts the rows picked and opens the edit panel for them", () => {
+  it("the bar counts the rows picked, and Clear lets go of them", () => {
     render(
       <>
-        <SelectionBar onAction={vi.fn()} />
-        <BulkEditDialog />
+        <SelectionBar />
       </>,
     );
     expect(screen.queryByTestId("connection-selection-bar")).toBeNull();
     act(() => useConnectionSelectionStore.getState().set(["a", "b"]));
     expect(screen.getByTestId("connection-selection-bar")).toHaveTextContent("2 selected");
-    fireEvent.click(screen.getByTestId("selection-edit"));
-    expect(screen.getByTestId("bulk-edit-dialog")).toHaveTextContent("Edit 2 connections");
+    fireEvent.click(screen.getByTestId("selection-clear"));
+    expect(screen.queryByTestId("connection-selection-bar")).toBeNull();
   });
 });
 

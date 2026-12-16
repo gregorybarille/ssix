@@ -1,6 +1,7 @@
 use crate::models::{AppData, AppSettings, CredentialKind};
 use crate::storage;
 use crate::storage::backup::sha256_hex;
+use crate::storage::backup_diff::{ChangeKind, ItemChange};
 use crate::storage::keychain;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -12,12 +13,15 @@ use std::time::{Duration, Instant};
 #[cfg(test)]
 use ts_rs::TS;
 
+pub(crate) mod import;
+
 pub(crate) const EXPORT_DIR: &str = ".ssix-sync";
 pub(crate) const DATA_FILE: &str = "data.json";
 pub(crate) const SUMMARY_FILE: &str = "README.md";
 /// Without it, line ending conversion makes git report changes it won't commit.
 pub(crate) const ATTRIBUTES_FILE: &str = ".gitattributes";
-pub(crate) const DEFAULT_COMMIT_MESSAGE: &str = "sync ssix config snapshot";
+/// Longest subject of a commit: what hosts and `git log --oneline` show whole.
+const SUBJECT_MAX_CHARS: usize = 72;
 /// SHA-256 of what SSIX last wrote, per generated file, kept in the git directory.
 pub(crate) const LAST_EXPORT_RECORD: &str = "ssix-sync-last-export";
 
@@ -30,72 +34,41 @@ pub struct GitSyncStatus {
     pub repo_path: Option<String>,
     #[cfg_attr(test, ts(optional = nullable))]
     pub branch: Option<String>,
+    /// `None` when the repository has no remote: Sync then commits here only.
     #[cfg_attr(test, ts(optional = nullable))]
     pub remote: Option<String>,
     pub has_local_changes: bool,
     pub has_remote_changes: bool,
     pub ahead: u32,
     pub behind: u32,
-    pub changed_files: Vec<String>,
-    /// Generated files the next export would change: the config changed since
-    /// the last export (a connection added, a setting changed), which `git
-    /// status` cannot see until the snapshot is written again.
-    pub unexported_files: Vec<String>,
+    /// Changes pulled from the repository and not brought into SSIX yet.
+    pub incoming: usize,
 }
 
-#[derive(Debug, Serialize)]
-#[cfg_attr(test, derive(TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
-pub struct GitSyncDiff {
-    pub staged: String,
-    pub unstaged: String,
-    /// Generated files holding hand edits. The refresh left them as they are.
-    pub at_risk: Vec<String>,
-}
-
-#[derive(Debug, Serialize)]
-#[cfg_attr(test, derive(TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
-pub struct GitSyncSnapshot {
-    pub repo_path: String,
-    pub exported_files: Vec<String>,
-    /// Set when the export stopped for the user's answer: the files whose edits
-    /// it would lose. Nothing was changed.
-    pub at_risk: Vec<String>,
+/// What a git command printed, once it succeeded.
+#[derive(Debug)]
+pub(crate) struct GitOutput {
+    pub stdout: String,
 }
 
 #[derive(Debug, Default, Serialize)]
 #[cfg_attr(test, derive(TS))]
 #[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
-pub struct GitSyncActionResult {
-    pub stdout: String,
-    pub stderr: String,
-}
-
-#[derive(Debug, Serialize)]
-#[cfg_attr(test, derive(TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
 pub struct GitSyncRunResult {
+    /// What was done, in words: empty when everything was up to date.
     pub steps: Vec<String>,
-    pub output: GitSyncActionResult,
     /// Set when the action stopped for the user's answer: the files under
     /// `.ssix-sync/` whose edits it would lose. Nothing was changed.
     pub at_risk: Vec<String>,
+    /// Pulled changes that wait for the user. An action that exports has
+    /// stopped before it: its export would write over them.
+    pub incoming: usize,
 }
 
 #[derive(Debug, Deserialize)]
 #[cfg_attr(test, derive(TS))]
 #[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
 pub struct GitSyncRunInput {
-    /// The files the user agreed to lose edits in. Anything else at risk asks again.
-    pub agreed: Vec<String>,
-}
-
-#[derive(Debug, Deserialize)]
-#[cfg_attr(test, derive(TS))]
-#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
-pub struct GitSyncCommitInput {
-    pub message: String,
     /// The files the user agreed to lose edits in. Anything else at risk asks again.
     pub agreed: Vec<String>,
 }
@@ -210,8 +183,7 @@ pub(crate) fn git_sync_status_sync() -> Result<GitSyncStatus, String> {
             has_remote_changes: false,
             ahead: 0,
             behind: 0,
-            changed_files: Vec::new(),
-            unexported_files: Vec::new(),
+            incoming: 0,
         });
     };
 
@@ -223,27 +195,26 @@ pub(crate) fn status_in(repo_path: &Path, data: &AppData) -> Result<GitSyncStatu
     let settings = &data.settings;
     let branch = sync_branch(repo_path, settings)?;
     let remote = configured_remote(settings)?;
-    let porcelain = snapshot_status(repo_path)?;
-    let changed_files = porcelain
-        .stdout
-        .lines()
-        .filter_map(parse_status_path)
-        .collect::<Vec<_>>();
-    let unexported_files = unexported_files(repo_path, data);
-    let has_local_changes = !changed_files.is_empty() || !unexported_files.is_empty();
-    let (ahead, behind) = ahead_behind(repo_path, &remote, branch.as_deref())?;
+    let has_local_changes = !snapshot_status(repo_path)?.stdout.trim().is_empty()
+        || !unexported_files(repo_path, data).is_empty();
+    let local_only = has_no_remote(repo_path, &remote)?;
+    let (ahead, behind) = if local_only {
+        (0, 0)
+    } else {
+        ahead_behind(repo_path, &remote, branch.as_deref())?
+    };
 
     Ok(GitSyncStatus {
         configured: true,
         repo_path: Some(repo_path.display().to_string()),
         branch,
-        remote: Some(without_url_credentials(&remote)),
+        remote: (!local_only).then(|| without_url_credentials(&remote)),
         has_local_changes,
         has_remote_changes: behind > 0,
         ahead,
         behind,
-        changed_files,
-        unexported_files,
+        // Why it could not be read is said by the action that needs it.
+        incoming: import::waiting(repo_path, data).unwrap_or_default(),
     })
 }
 
@@ -255,7 +226,7 @@ pub(crate) fn status_in(repo_path: &Path, data: &AppData) -> Result<GitSyncStatu
 /// is empty and the status still answers: the export says why when it runs. Not
 /// logged, as the status is asked after every change.
 pub(crate) fn unexported_files(repo_path: &Path, data: &AppData) -> Vec<String> {
-    let Ok(files) = snapshot_files(data) else {
+    let Ok(files) = export_files(repo_path, data) else {
         return Vec::new();
     };
     let last_export = read_last_export(repo_path);
@@ -400,35 +371,149 @@ pub struct GitSyncCommit {
     pub author: String,
     /// ISO 8601, as git prints `%aI`.
     pub date: String,
+    /// The first snapshot has nothing before it to go back to.
+    pub first: bool,
 }
 
-pub(crate) fn changes_in(
-    repo_path: &Path,
-    data: &AppData,
-) -> Result<Vec<crate::storage::backup_diff::ItemChange>, String> {
-    let path = format!("HEAD:{}/{}", EXPORT_DIR, DATA_FILE);
-    let current = with_secret_markers(
-        serde_json::to_value(sanitize_app_data(data)?).map_err(|e| e.to_string())?,
-    );
-    // Before the first commit, or one without the snapshot: every item is new,
-    // against lists as empty and settings with nothing set.
-    let committed = if ref_exists(repo_path, &path) {
-        // `cat-file blob`: the bytes as committed, whatever a textconv driver says.
-        let blob = git(repo_path, &["cat-file", "blob", &path])?;
-        with_secret_markers(
-            serde_json::from_str(&blob.stdout)
-                .map_err(|e| format!("The committed snapshot cannot be read: {e}"))?,
-        )
-    } else {
-        empty_like(&current)
+pub(crate) fn changes_in(repo_path: &Path, data: &AppData) -> Result<Vec<ItemChange>, String> {
+    // Before the first commit, or one without the snapshot: every item is new.
+    let committed = match import::own_base(repo_path, data) {
+        Some(own) => Some(own),
+        None => import::snapshot_at(repo_path, "HEAD"),
+    };
+    let committed = committed
+        .map(|text| import::parse(&text).map(|(data, _)| data))
+        .transpose()?;
+    item_changes(committed.as_ref(), &sanitize_app_data(data)?)
+}
+
+/// What `commit` changed in the snapshot.
+pub(crate) fn commit_changes_in(repo_path: &Path, commit: &str) -> Result<Vec<ItemChange>, String> {
+    let after = import::snapshot_of(repo_path, commit)?;
+    let before = import::snapshot_at(repo_path, &format!("{commit}^"))
+        .map(|text| import::parse(&text).map(|(data, _)| data))
+        .transpose()?;
+    item_changes(before.as_ref(), &after)
+}
+
+/// Item by item, from one snapshot to the next; with no `before`, everything is new.
+fn item_changes(before: Option<&AppData>, after: &AppData) -> Result<Vec<ItemChange>, String> {
+    let value = |data: &AppData| -> Result<serde_json::Value, String> {
+        let mut data = data.clone();
+        // Snapshots made by older builds hold them.
+        forget_this_computer(&mut data.settings);
+        Ok(with_secret_markers(
+            serde_json::to_value(&data).map_err(|e| e.to_string())?,
+        ))
+    };
+    let now = value(after)?;
+    let before_value = match before {
+        Some(before) => value(before)?,
+        None => empty_like(&now),
     };
     let (no_secrets, no_hosts) = (HashMap::new(), "");
-    let diff = crate::storage::backup_diff::diff(&crate::storage::backup_diff::Sides {
-        data: (&committed, &current),
+    let mut items = crate::storage::backup_diff::diff(&crate::storage::backup_diff::Sides {
+        data: (&before_value, &now),
         secrets: (&no_secrets, &no_secrets),
         known_hosts: (no_hosts, no_hosts),
-    });
-    Ok(diff.items)
+    })
+    .items;
+    for item in items.iter_mut().filter(|item| item.list == "credentials") {
+        let login = [Some(after), before]
+            .into_iter()
+            .flatten()
+            .find_map(|data| {
+                let credential = data.credentials.iter().find(|c| c.name == item.name)?;
+                import::private_login_of(data, &credential.id)
+            });
+        if let Some(user) = login {
+            item.name = format!("Login of {user}");
+        }
+    }
+    Ok(items)
+}
+
+/// The message is an argument of git: Windows takes a command line of 32,767
+/// characters at most, Linux one argument of 128 KiB.
+const BODY_MAX_BYTES: usize = 10_000;
+
+/// `sync: add web-01, web-02, remove old-db`, and the list under it.
+pub(crate) fn commit_message(changes: &[ItemChange]) -> String {
+    const VERBS: [(ChangeKind, &str); 3] = [
+        (ChangeKind::Added, "add"),
+        (ChangeKind::Changed, "change"),
+        (ChangeKind::Removed, "remove"),
+    ];
+    let one_line = |name: &str| name.split_whitespace().collect::<Vec<_>>().join(" ");
+    let named: Vec<(&str, String, &ItemChange)> = VERBS
+        .iter()
+        .flat_map(|(kind, verb)| {
+            changes
+                .iter()
+                .filter(move |item| item.change == *kind)
+                .map(move |item| (*verb, one_line(&item.name), item))
+        })
+        .collect();
+    // Only the order of the items, or a generated file that was missing.
+    if named.is_empty() {
+        return "sync: update the snapshot".to_string();
+    }
+    let mut subject = "sync:".to_string();
+    let mut last_verb = "";
+    for (index, (verb, name, _)) in named.iter().enumerate() {
+        let comma = if index > 0 { "," } else { "" };
+        let part = if *verb == last_verb {
+            format!("{comma} {name}")
+        } else {
+            format!("{comma} {verb} {name}")
+        };
+        let left = named.len() - index - 1;
+        let more = |left: usize| format!(" and {left} more");
+        let room = if left > 0 {
+            more(left).chars().count()
+        } else {
+            0
+        };
+        // The first is always named, cut if it has to be.
+        if index > 0 && subject.chars().count() + part.chars().count() + room > SUBJECT_MAX_CHARS {
+            subject.push_str(&more(left + 1));
+            break;
+        }
+        subject.push_str(&part);
+        last_verb = verb;
+    }
+    if subject.chars().count() > SUBJECT_MAX_CHARS {
+        subject = subject.chars().take(SUBJECT_MAX_CHARS - 1).collect();
+        subject.push('…');
+    }
+    let body: Vec<String> = named
+        .iter()
+        .map(|(verb, name, item)| {
+            let fields: Vec<&str> = item.fields.iter().map(|f| f.field.as_str()).collect();
+            let fields = if fields.is_empty() || *verb != "change" {
+                String::new()
+            } else {
+                format!(" ({})", fields.join(", "))
+            };
+            match item.list.as_str() {
+                "settings" => format!("- {verb} settings{fields}"),
+                list => format!("- {verb} {} {name}{fields}", list.trim_end_matches('s')),
+            }
+        })
+        .collect();
+    let mut size = 0;
+    let shown = body
+        .iter()
+        .take_while(|line| {
+            size += line.len() + 1;
+            size <= BODY_MAX_BYTES
+        })
+        .count();
+    let mut list = body[..shown].join("\n");
+    if shown < body.len() {
+        list.push_str(&format!("\n- and {} more", body.len() - shown));
+    }
+    format!("{subject}\n\n{list}")
 }
 
 /// The snapshot's redacted markers as fields the diff keeps: it drops a
@@ -472,25 +557,33 @@ pub(crate) fn history_in(repo_path: &Path, limit: usize) -> Result<Vec<GitSyncCo
     if !ref_exists(repo_path, "HEAD") {
         return Ok(Vec::new());
     }
-    let count = format!("-n{limit}");
-    let log = git(
-        repo_path,
-        &[
-            "log",
-            "--no-show-signature",
-            &count,
-            "--format=%H%x1f%s%x1f%an%x1f%aI%x1e",
-            "--",
-            EXPORT_DIR,
-        ],
-    )?;
+    let path = format!("{EXPORT_DIR}/{DATA_FILE}");
+    // Both sides of a merge, and not the merge, which only joins them.
+    let log = |extra: &[&str]| {
+        let args = [
+            &[
+                "log",
+                "--no-show-signature",
+                "--full-history",
+                "--no-merges",
+            ],
+            extra,
+            &["--", &path],
+        ]
+        .concat();
+        git(repo_path, &args)
+    };
+    let firsts = log(&["--diff-filter=A", "--no-renames", "--format=%H"])?.stdout;
+    let log = log(&[&format!("-n{limit}"), "--format=%H%x1f%s%x1f%an%x1f%aI%x1e"])?;
     Ok(log
         .stdout
         .split('\u{1e}')
         .filter_map(|record| {
             let mut parts = record.trim().split('\u{1f}');
+            let hash = parts.next().filter(|hash| !hash.is_empty())?.to_string();
             Some(GitSyncCommit {
-                hash: parts.next().filter(|hash| !hash.is_empty())?.to_string(),
+                first: firsts.lines().any(|first| first == hash),
+                hash,
                 subject: parts.next()?.to_string(),
                 author: parts.next()?.to_string(),
                 date: parts.next()?.to_string(),
@@ -499,105 +592,193 @@ pub(crate) fn history_in(repo_path: &Path, limit: usize) -> Result<Vec<GitSyncCo
         .collect())
 }
 
-pub(crate) fn git_sync_export_snapshot_sync(
-    input: GitSyncRunInput,
-) -> Result<GitSyncSnapshot, String> {
-    let (data, repo_path) = require_configured_repo()?;
-    export_in(&repo_path, &data, &input.agreed)
-}
-
-pub(crate) fn export_in(
-    repo_path: &Path,
-    data: &AppData,
-    agreed: &[String],
-) -> Result<GitSyncSnapshot, String> {
-    let files = snapshot_files(data)?;
-    let at_risk = needing_agreement(files_at_risk(repo_path, &files, false)?, agreed);
-    let mut exported_files = Vec::new();
-    if at_risk.is_empty() {
-        export_snapshot(repo_path, &files, &[])?;
-        exported_files = files.into_iter().map(|(path, _)| path).collect();
-    }
-
-    Ok(GitSyncSnapshot {
-        repo_path: repo_path.display().to_string(),
-        exported_files,
-        at_risk,
-    })
-}
-
-pub(crate) fn git_sync_diff_sync() -> Result<GitSyncDiff, String> {
-    let (data, repo_path) = require_configured_repo()?;
-    diff_in(&repo_path, &data)
-}
-
-/// Not always something the user asked to export with, so it never overwrites a
-/// hand edit and never asks: it exports the other files and reports those.
-pub(crate) fn diff_in(repo_path: &Path, data: &AppData) -> Result<GitSyncDiff, String> {
-    let files = snapshot_files(data)?;
-    let at_risk = files_at_risk(repo_path, &files, false)?;
-    export_snapshot(repo_path, &files, &at_risk)?;
-
-    let diff = |extra: &[&str]| {
-        let args = [&["diff"], extra, PLAIN_DIFF, &["--", EXPORT_DIR]].concat();
-        git(repo_path, &args).map(|output| output.stdout)
-    };
-    let unstaged = diff(&[])?;
-    let staged = diff(&["--cached"])?;
-    Ok(GitSyncDiff {
-        staged,
-        unstaged,
-        at_risk,
-    })
-}
-
-pub(crate) fn git_sync_commit_sync(input: GitSyncCommitInput) -> Result<GitSyncRunResult, String> {
-    let (data, repo_path) = require_configured_repo()?;
-    commit_in(&repo_path, &data, &input.message, &input.agreed)
-}
-
-pub(crate) fn commit_in(
-    repo_path: &Path,
-    data: &AppData,
-    message: &str,
-    agreed: &[String],
-) -> Result<GitSyncRunResult, String> {
-    let result = |output, at_risk| GitSyncRunResult {
-        steps: Vec::new(),
-        output,
-        at_risk,
-    };
-    let files = snapshot_files(data)?;
-    let at_risk = needing_agreement(files_at_risk(repo_path, &files, false)?, agreed);
-    if !at_risk.is_empty() {
-        return Ok(result(GitSyncActionResult::default(), at_risk));
-    }
-    export_snapshot(repo_path, &files, &[])?;
-
-    let message = message.trim();
-    if message.is_empty() {
-        return Err("Commit message is required".to_string());
-    }
-
-    git(repo_path, &["add", "--", EXPORT_DIR])?;
-    let status = snapshot_status(repo_path)?;
-    if status.stdout.trim().is_empty() {
-        return Ok(result(
-            GitSyncActionResult {
-                stdout: "No changes to commit.".to_string(),
-                stderr: String::new(),
-            },
-            Vec::new(),
-        ));
-    }
-
-    let commit = commit_snapshot(repo_path, message)?;
-    Ok(result(commit, Vec::new()))
-}
-
 pub(crate) fn git_sync_run_sync(input: GitSyncRunInput) -> Result<GitSyncRunResult, String> {
     let (data, repo_path) = require_configured_repo()?;
     sync_in(&repo_path, &data, &input.agreed)
+}
+
+/// The pull of a Sync, alone: nothing is exported, committed or pushed, and the
+/// app's own data stays as it is: what came in waits for the user (`import`).
+pub(crate) fn git_sync_pull_sync() -> Result<GitSyncRunResult, String> {
+    let (data, repo_path) = require_configured_repo()?;
+    let remote = configured_remote(&data.settings)?;
+    let branch = branch_name(&repo_path, &data.settings)?;
+    pull_only(&repo_path, &data, &remote, &branch)
+}
+
+fn pull_only(
+    repo_path: &Path,
+    data: &AppData,
+    remote: &str,
+    branch: &str,
+) -> Result<GitSyncRunResult, String> {
+    if has_no_remote(repo_path, remote)? {
+        return Ok(GitSyncRunResult::default());
+    }
+    let mut result = pull_in(repo_path, data, (remote, branch), &[], false)?;
+    // A hand edit is in the way of an export too, which a pull does not do.
+    if result.incoming == 0 && ahead_behind(repo_path, remote, Some(branch))?.1 == 0 {
+        result.at_risk.clear();
+        result.incoming = import::settle(repo_path, data)?;
+    }
+    Ok(result)
+}
+
+/// No remote at all, and the setting names one: there is nowhere to send to.
+/// A repository with other remotes has a wrong name in Settings instead.
+fn has_no_remote(repo_path: &Path, remote: &str) -> Result<bool, String> {
+    Ok(!looks_like_url_or_path(remote) && git(repo_path, &["remote"])?.stdout.trim().is_empty())
+}
+
+/// `1 commit`, `3 commits`.
+fn commits(count: u32) -> String {
+    format!("{count} commit{}", if count == 1 { "" } else { "s" })
+}
+
+/// Fetch, then bring the branch up to the remote's. Stops, changing nothing,
+/// when an uncommitted file would be lost (`at_risk`). When both sides have
+/// commits the other lacks, they are combined if `combine` says so.
+pub(crate) fn pull_in(
+    repo_path: &Path,
+    data: &AppData,
+    (remote, branch): (&str, &str),
+    agreed: &[String],
+    combine: bool,
+) -> Result<GitSyncRunResult, String> {
+    let files = export_files(repo_path, data)?;
+    let mut result = GitSyncRunResult::default();
+    fetch_remote(repo_path, remote, branch)?;
+    // What the screen shows of the remote: a URL's token stays out of it.
+    let shown = without_url_credentials(remote);
+
+    let (ahead, behind) = ahead_behind(repo_path, remote, Some(branch))?;
+    let diverged = ahead > 0 && behind > 0;
+    if diverged && !combine {
+        return Err(format!(
+            "both this computer and {shown} have new commits. Sync combines them"
+        ));
+    }
+    // Before anything is put back: the merge may hold another computer's snapshot.
+    if behind > 0 && ref_exists(repo_path, "MERGE_HEAD") {
+        return Err(
+            "A merge is already under way in the sync repository. Finish or abort it there, \
+             then Sync again."
+                .to_string(),
+        );
+    }
+    if diverged {
+        // Combining takes the remote's snapshot and keeps what differs here as
+        // this computer's change, so the one committed here must be in SSIX.
+        result.incoming = import::settle(repo_path, data)?;
+        if result.incoming > 0 {
+            return Ok(result);
+        }
+    }
+    result.at_risk = needing_agreement(files_at_risk(repo_path, &files, behind > 0)?, agreed);
+    if behind == 0 || !result.at_risk.is_empty() {
+        return Ok(result);
+    }
+    discard_snapshot(repo_path)?;
+    if diverged {
+        combine_branches(repo_path, remote, branch)?;
+        result.steps.push(format!(
+            "Combined {} from {shown}/{branch} with yours",
+            commits(behind)
+        ));
+    } else {
+        git(repo_path, &["pull", "--ff-only", remote, branch])?;
+        result
+            .steps
+            .push(format!("Pulled {} from {shown}/{branch}", commits(behind)));
+    }
+    Ok(result)
+}
+
+/// Joins the two histories with a merge commit that holds the remote's snapshot,
+/// from where they parted: what differs here then counts as changed here, item
+/// by item, and the next export writes it. Other files are git's to merge; a
+/// conflict in one leaves everything as it was.
+fn combine_branches(repo_path: &Path, remote: &str, branch: &str) -> Result<(), String> {
+    let theirs = remote_ref(repo_path, remote, branch)?;
+    let fork = git(repo_path, &["merge-base", "HEAD", &theirs])
+        .ok()
+        .map(|found| found.stdout.trim().to_string());
+    let folder = |rev: &str| {
+        let path = format!("{rev}:{EXPORT_DIR}");
+        git(repo_path, &["rev-parse", "--verify", "--quiet", &path])
+            .ok()
+            .map(|found| found.stdout)
+    };
+    // The remote's commits did not touch the snapshot: the one here stays.
+    let only_here = fork
+        .as_deref()
+        .is_some_and(|fork| folder(fork) == folder(&theirs));
+    let from = if only_here { "HEAD" } else { &theirs };
+    if !only_here {
+        // Before the merge: without it, this computer's changes would read as
+        // undone by the other one.
+        import::record_fork(repo_path, fork.as_deref())?;
+    }
+    let combined = merge_taking(repo_path, &theirs, from, fork.is_none());
+    if combined.is_err() {
+        // Only what this merge did: none was under way before it.
+        if ref_exists(repo_path, "MERGE_HEAD") {
+            git(repo_path, &["merge", "--abort"])?;
+        }
+        import::record_head(repo_path);
+    }
+    combined
+}
+
+/// Merges `theirs`, its snapshot folder taken whole from the revision `from`.
+fn merge_taking(repo_path: &Path, theirs: &str, from: &str, unrelated: bool) -> Result<(), String> {
+    let mut merge = vec!["merge", "-q", "--no-ff", "--no-commit"];
+    if unrelated {
+        merge.push("--allow-unrelated-histories");
+    }
+    merge.push(theirs);
+    if let Err(e) = git(repo_path, &merge) {
+        let unmerged = git(
+            repo_path,
+            &[
+                "diff",
+                "--name-only",
+                "--diff-filter=U",
+                "--no-relative",
+                "-z",
+            ],
+        )?
+        .stdout;
+        let mut files = unmerged
+            .split('\0')
+            .filter(|file| !file.is_empty())
+            .peekable();
+        // It did not start, over changes in the repository that are not committed.
+        if files.peek().is_none() {
+            return Err(e);
+        }
+        let folder = format!("{EXPORT_DIR}/");
+        let others: Vec<&str> = files
+            .filter(|file| *file != EXPORT_DIR && !file.starts_with(&folder))
+            .collect();
+        if !others.is_empty() {
+            return Err(format!(
+                "Both computers changed {} in the sync repository, which SSIX does not write. \
+                 Merge the two versions there with git, then Sync again. Nothing was changed.",
+                others.join(", ")
+            ));
+        }
+    }
+    git(
+        repo_path,
+        &["rm", "-rfq", "--ignore-unmatch", "--", EXPORT_DIR],
+    )?;
+    if ref_exists(repo_path, &format!("{from}:{EXPORT_DIR}")) {
+        git(repo_path, &["checkout", "-q", from, "--", EXPORT_DIR])?;
+    }
+    let message = "sync: combine the changes of two computers";
+    git(repo_path, &["commit", "-q", "-m", message])?;
+    Ok(())
 }
 
 pub(crate) fn sync_in(
@@ -607,107 +788,64 @@ pub(crate) fn sync_in(
 ) -> Result<GitSyncRunResult, String> {
     let remote = configured_remote(&data.settings)?;
     let branch = branch_name(repo_path, &data.settings)?;
-    let mut steps = Vec::new();
-    let mut combined_output = String::new();
-
-    let fetch = fetch_remote(repo_path, &remote, &branch)?;
-    append_output(&mut combined_output, &fetch);
-    // What the screen shows of the remote: a URL's token stays out of it.
-    let shown = without_url_credentials(&remote);
-    steps.push(format!("Fetched {}", shown));
-
-    let (ahead_before_pull, behind_before_pull) = ahead_behind(repo_path, &remote, Some(&branch))?;
-    if behind_before_pull > 0 && ahead_before_pull > 0 {
-        return Err(format!(
-            "This repository and branch {} of {} have diverged ({} local and {} remote commit(s)), and Sync only fast-forwards. \
-             In the repository, rebase or merge onto the remote branch, then Sync again. \
-             A conflict in {}/ can be resolved either way: Sync exports it again.",
-            branch, shown, ahead_before_pull, behind_before_pull, EXPORT_DIR
-        ));
-    }
-    let files = snapshot_files(data)?;
-    let at_risk = needing_agreement(
-        files_at_risk(repo_path, &files, behind_before_pull > 0)?,
-        agreed,
-    );
-    if !at_risk.is_empty() {
-        return Ok(GitSyncRunResult {
-            steps,
-            output: GitSyncActionResult {
-                stdout: combined_output.trim().to_string(),
-                stderr: String::new(),
-            },
-            at_risk,
-        });
-    }
-    if behind_before_pull > 0 {
-        discard_snapshot(repo_path)?;
-        let pull = git(repo_path, &["pull", "--ff-only", &remote, &branch])?;
-        append_output(&mut combined_output, &pull);
-        steps.push(format!(
-            "Pulled {} commit(s) from {}/{}",
-            behind_before_pull, shown, branch
-        ));
-    }
-
-    export_snapshot(repo_path, &files, &[])?;
-    steps.push("Exported sanitized snapshot".to_string());
-
-    let status = snapshot_status(repo_path)?;
-    let changed_files = status
-        .stdout
-        .lines()
-        .filter_map(parse_status_path)
-        .collect::<Vec<_>>();
-    if !changed_files.is_empty() {
-        git(repo_path, &["add", "--", EXPORT_DIR])?;
-        let commit = commit_snapshot(repo_path, DEFAULT_COMMIT_MESSAGE)?;
-        append_output(&mut combined_output, &commit);
-        steps.push(format!("Committed {} changed file(s)", changed_files.len()));
+    let local_only = has_no_remote(repo_path, &remote)?;
+    let mut result = if local_only {
+        let files = export_files(repo_path, data)?;
+        GitSyncRunResult {
+            at_risk: needing_agreement(files_at_risk(repo_path, &files, false)?, agreed),
+            ..GitSyncRunResult::default()
+        }
     } else {
-        steps.push("No local snapshot changes to commit".to_string());
+        pull_in(repo_path, data, (&remote, &branch), agreed, true)?
+    };
+    if !result.at_risk.is_empty() || result.incoming > 0 {
+        return Ok(result);
+    }
+    result.incoming = import::settle(repo_path, data)?;
+    if result.incoming > 0 {
+        return Ok(result);
+    }
+    let steps = &mut result.steps;
+
+    // Read before the export, which the commit holds.
+    let message = commit_message(&changes_in(repo_path, data)?);
+    // Read after the pull, which brings in another last commit.
+    export_snapshot(repo_path, &export_files(repo_path, data)?, &[])?;
+    if !snapshot_status(repo_path)?.stdout.trim().is_empty() {
+        git(repo_path, &["add", "--", EXPORT_DIR])?;
+        commit_snapshot(repo_path, &message)?;
+        let subject = message.lines().next().unwrap_or_default();
+        steps.push(format!("Committed \"{subject}\""));
+    }
+    if local_only {
+        if !steps.is_empty() {
+            steps.push("The repository has no remote: nothing was sent".to_string());
+        }
+        return Ok(result);
     }
 
-    let (ahead_after_commit, _) = ahead_behind(repo_path, &remote, Some(&branch))?;
-    if ahead_after_commit > 0 {
+    let (ahead, _) = ahead_behind(repo_path, &remote, Some(&branch))?;
+    if ahead > 0 {
         // A full refname: a detached HEAD cannot create a branch from a short one.
         let target = format!("HEAD:refs/heads/{}", branch);
-        let push = git(repo_path, &["push", &remote, &target])?;
-        append_output(&mut combined_output, &push);
+        git(repo_path, &["push", &remote, &target])?;
         if !is_named_remote(repo_path, &remote)? {
             git(
                 repo_path,
                 &["update-ref", &url_tracking_ref(&branch), "HEAD"],
             )?;
         }
-        steps.push(format!(
-            "Pushed {} commit(s) to {}/{}",
-            ahead_after_commit, shown, branch
-        ));
-    } else {
-        steps.push("Nothing to push".to_string());
+        let shown = without_url_credentials(&remote);
+        steps.push(format!("Pushed {} to {shown}/{branch}", commits(ahead)));
     }
-
-    Ok(GitSyncRunResult {
-        steps,
-        output: GitSyncActionResult {
-            stdout: if combined_output.trim().is_empty() {
-                "Sync complete.".to_string()
-            } else {
-                combined_output.trim().to_string()
-            },
-            stderr: String::new(),
-        },
-        at_risk: Vec::new(),
-    })
+    Ok(result)
 }
 
 /// The pathspec keeps whatever else the user has staged out of the commit.
-pub(crate) fn commit_snapshot(
-    repo_path: &Path,
-    message: &str,
-) -> Result<GitSyncActionResult, String> {
-    git(repo_path, &["commit", "-m", message, "--", EXPORT_DIR])
+pub(crate) fn commit_snapshot(repo_path: &Path, message: &str) -> Result<GitOutput, String> {
+    let commit = git(repo_path, &["commit", "-m", message, "--", EXPORT_DIR])?;
+    import::record_head(repo_path);
+    Ok(commit)
 }
 
 /// The one decision on what would really be lost under `.ssix-sync/`, for every
@@ -786,20 +924,9 @@ pub(crate) fn read_last_export(repo_path: &Path) -> HashMap<String, String> {
         .unwrap_or_default()
 }
 
-/// Keep the user's diff settings (`color.ui`, `diff.external`, `diff.noprefix`,
-/// `diff.mnemonicPrefix`, `diff.relative`, textconv drivers) out of the panel.
-pub(crate) const PLAIN_DIFF: &[&str] = &[
-    "--no-color",
-    "--no-ext-diff",
-    "--no-textconv",
-    "--no-relative",
-    "--src-prefix=a/",
-    "--dst-prefix=b/",
-];
-
 /// `git status` of the snapshot folder. `--untracked-files=all` overrides a
 /// `status.showUntrackedFiles=no`, which would hide a first export.
-pub(crate) fn snapshot_status(repo_path: &Path) -> Result<GitSyncActionResult, String> {
+pub(crate) fn snapshot_status(repo_path: &Path) -> Result<GitOutput, String> {
     git(
         repo_path,
         &[
@@ -915,7 +1042,7 @@ pub(crate) fn fetch_remote(
     repo_path: &Path,
     remote: &str,
     branch: &str,
-) -> Result<GitSyncActionResult, String> {
+) -> Result<GitOutput, String> {
     if is_named_remote(repo_path, remote)? {
         return git(repo_path, &["fetch", remote]);
     }
@@ -940,6 +1067,15 @@ pub(crate) fn commit_count(repo_path: &Path, rev: &str) -> Result<u32, String> {
     Ok(result.stdout.trim().parse().unwrap_or(0))
 }
 
+/// Where the last fetch left the remote branch.
+fn remote_ref(repo_path: &Path, remote: &str, branch: &str) -> Result<String, String> {
+    Ok(if is_named_remote(repo_path, remote)? {
+        format!("refs/remotes/{}/{}", remote, branch)
+    } else {
+        url_tracking_ref(branch)
+    })
+}
+
 /// Commits on HEAD and on the remote branch that the other lacks. A side that
 /// does not exist yet (empty remote, new branch, unborn HEAD) has none.
 pub(crate) fn ahead_behind(
@@ -950,11 +1086,7 @@ pub(crate) fn ahead_behind(
     let Some(branch) = branch else {
         return Ok((0, 0));
     };
-    let remote_ref = if is_named_remote(repo_path, remote)? {
-        format!("refs/remotes/{}/{}", remote, branch)
-    } else {
-        url_tracking_ref(branch)
-    };
+    let remote_ref = remote_ref(repo_path, remote, branch)?;
     match (
         ref_exists(repo_path, "HEAD"),
         ref_exists(repo_path, &remote_ref),
@@ -979,7 +1111,29 @@ pub(crate) fn ahead_behind(
     Ok((ahead, behind))
 }
 
-/// What an export writes: paths as git prints them, with their content.
+/// What an export writes now. While the last commit says the same as `data`, that
+/// is the commit's own text: another build of SSIX words it otherwise (a setting
+/// this one added, at its default), and a commit for that would hold no change of
+/// the user's, with each of two computers undoing the other's.
+fn export_files(repo_path: &Path, data: &AppData) -> Result<Vec<(String, String)>, String> {
+    let mut files = snapshot_files(data)?;
+    let Some((committed, _)) =
+        import::snapshot_at(repo_path, "HEAD").and_then(|text| import::parse(&text).ok())
+    else {
+        return Ok(files);
+    };
+    let value = |data: &AppData| serde_json::to_value(data).map_err(|e| e.to_string());
+    if value(&committed)? == value(&sanitize_app_data(data)?)? {
+        for (path, content) in &mut files {
+            if let Ok(blob) = git(repo_path, &["cat-file", "blob", &format!("HEAD:{path}")]) {
+                *content = blob.stdout;
+            }
+        }
+    }
+    Ok(files)
+}
+
+/// The generated files as this build writes them: paths as git prints them, with their content.
 pub(crate) fn snapshot_files(data: &AppData) -> Result<Vec<(String, String)>, String> {
     let sanitized = sanitize_app_data(data)?;
     let data_json = serde_json::to_string_pretty(&sanitized).map_err(|e| e.to_string())?;
@@ -1061,9 +1215,20 @@ pub(crate) fn without_url_credentials(remote: &str) -> String {
     }
 }
 
+/// About this computer alone, and a remote can hold a token. Left in, two
+/// computers would each commit their own after the other's.
+fn forget_this_computer(settings: &mut AppSettings) {
+    let defaults = AppSettings::default();
+    settings.git_sync_repo_path = defaults.git_sync_repo_path;
+    settings.git_sync_remote = defaults.git_sync_remote;
+    settings.git_sync_branch = defaults.git_sync_branch;
+    settings.git_sync_pull_on_start = defaults.git_sync_pull_on_start;
+    settings.session_log_dir = defaults.session_log_dir;
+}
+
 fn sanitize_app_data(data: &AppData) -> Result<AppData, String> {
     let mut sanitized = data.clone();
-    sanitized.settings.git_sync_remote = without_url_credentials(&data.settings.git_sync_remote);
+    forget_this_computer(&mut sanitized.settings);
     for cred in &mut sanitized.credentials {
         match &cred.kind {
             CredentialKind::Password { .. } => {
@@ -1094,7 +1259,7 @@ fn sanitize_app_data(data: &AppData) -> Result<AppData, String> {
 fn render_summary(data: &AppData) -> String {
     let mut out = String::new();
     out.push_str(
-        "Generated by SSIX. Edits in this folder are overwritten: SSIX never reads it back.\n\n",
+        "Generated by SSIX. Edit the data in SSIX, not here: an edit that is not committed is overwritten.\n\n",
     );
     out.push_str("# SSIX Sync Snapshot\n\n");
     out.push_str("Sanitized export for git sync. Passwords, passphrases and inline private keys are omitted. Proxy commands, login commands, extra SSH arguments, scripts and snippets are exported as written.\n\n");
@@ -1116,15 +1281,11 @@ const GIT_DEADLINE: Duration = Duration::from_secs(600);
 #[cfg(unix)]
 const GIT_STOP_GRACE: Duration = Duration::from_millis(500);
 
-fn git(repo_path: &Path, args: &[&str]) -> Result<GitSyncActionResult, String> {
+fn git(repo_path: &Path, args: &[&str]) -> Result<GitOutput, String> {
     git_within(repo_path, args, GIT_DEADLINE)
 }
 
-fn git_within(
-    repo_path: &Path,
-    args: &[&str],
-    deadline: Duration,
-) -> Result<GitSyncActionResult, String> {
+fn git_within(repo_path: &Path, args: &[&str], deadline: Duration) -> Result<GitOutput, String> {
     // For messages: an argument can be a remote URL holding a token.
     let command = || {
         args.iter()
@@ -1194,11 +1355,12 @@ fn git_within(
     let text = |reader: std::thread::JoinHandle<Vec<u8>>| {
         String::from_utf8_lossy(&reader.join().unwrap_or_default()).to_string()
     };
-    let (stdout, stderr) = (text(stdout), text(stderr));
     if status.success() {
-        Ok(GitSyncActionResult { stdout, stderr })
+        Ok(GitOutput {
+            stdout: text(stdout),
+        })
     } else {
-        Err(format!("git {} failed: {}", command(), stderr.trim()))
+        Err(format!("git {} failed: {}", command(), text(stderr).trim()))
     }
 }
 
@@ -1243,40 +1405,8 @@ fn stop_git(child: &mut Child) {
     let _ = child.wait();
 }
 
-fn parse_status_path(line: &str) -> Option<String> {
-    let trimmed = line.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
-    let path = trimmed
-        .split_once(' ')
-        .map(|(_, path)| path)
-        .unwrap_or(trimmed)
-        .trim();
-    if path.is_empty() {
-        None
-    } else {
-        Some(path.to_string())
-    }
-}
-
-fn append_output(target: &mut String, result: &GitSyncActionResult) {
-    let next = [result.stdout.trim(), result.stderr.trim()]
-        .into_iter()
-        .filter(|part| !part.is_empty())
-        .collect::<Vec<_>>()
-        .join("\n");
-    if next.is_empty() {
-        return;
-    }
-    if !target.is_empty() {
-        target.push('\n');
-    }
-    target.push_str(&next);
-}
-
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::models::{Connection, ConnectionKind, Credential, CredentialKind};
 
@@ -1338,14 +1468,6 @@ mod tests {
     }
 
     #[test]
-    fn test_parse_status_path_extracts_relative_path() {
-        assert_eq!(
-            parse_status_path(" M .ssix-sync/data.json"),
-            Some(".ssix-sync/data.json".into())
-        );
-    }
-
-    #[test]
     fn test_the_export_keeps_a_connections_folder() {
         let mut data = AppData::default();
         let mut connection = Connection::new(
@@ -1391,19 +1513,6 @@ mod tests {
             configured_repo_path(&settings),
             Some(PathBuf::from("/tmp/repo"))
         );
-    }
-
-    #[test]
-    fn test_append_output_combines_stdout_and_stderr() {
-        let mut output = String::new();
-        append_output(
-            &mut output,
-            &GitSyncActionResult {
-                stdout: "ok".into(),
-                stderr: "warn".into(),
-            },
-        );
-        assert_eq!(output, "ok\nwarn");
     }
 
     #[test]
@@ -1471,10 +1580,10 @@ mod tests {
 
     /// A working repo, a bare remote and a second clone that plays the other
     /// machine, all driven with real git.
-    struct Fixture {
-        root: PathBuf,
-        repo: PathBuf,
-        remote: PathBuf,
+    pub(super) struct Fixture {
+        pub(super) root: PathBuf,
+        pub(super) repo: PathBuf,
+        pub(super) remote: PathBuf,
     }
 
     impl Drop for Fixture {
@@ -1487,7 +1596,7 @@ mod tests {
         /// `None` (the test then skips) only when git is not installed. The
         /// repo knows the bare remote as `origin` when `add_origin` is true;
         /// otherwise it can only be reached by URL.
-        fn new(add_origin: bool) -> Option<Self> {
+        pub(super) fn new(add_origin: bool) -> Option<Self> {
             if Command::new("git").arg("--version").output().is_err() {
                 eprintln!("skipping: git is not installed");
                 return None;
@@ -1513,7 +1622,7 @@ mod tests {
         }
 
         /// Push a commit from another clone, which is what a second machine does.
-        fn remote_commit(&self, branch: &str, path: &str, content: &str) {
+        pub(super) fn remote_commit(&self, branch: &str, path: &str, content: &str) {
             let other = self.root.join(format!("other-{}", uuid::Uuid::new_v4()));
             run(
                 &self.root,
@@ -1548,7 +1657,7 @@ mod tests {
         }
     }
 
-    fn run(dir: &Path, args: &[&str]) -> String {
+    pub(super) fn run(dir: &Path, args: &[&str]) -> String {
         git(dir, args).unwrap().stdout
     }
 
@@ -1625,14 +1734,14 @@ mod tests {
         assert_eq!(diff.matches("+line").count(), 100_000);
     }
 
-    fn configure_identity(dir: &Path) {
+    pub(super) fn configure_identity(dir: &Path) {
         run(dir, &["config", "user.email", "test@ssix.test"]);
         run(dir, &["config", "user.name", "test"]);
         run(dir, &["config", "commit.gpgsign", "false"]);
     }
 
     /// App data whose snapshot differs for each `marker`.
-    fn data_with(marker: &str, remote: &str, branch: Option<&str>) -> AppData {
+    pub(super) fn data_with(marker: &str, remote: &str, branch: Option<&str>) -> AppData {
         let mut data = AppData::default();
         data.settings.theme = marker.into();
         data.settings.git_sync_remote = remote.into();
@@ -1641,10 +1750,18 @@ mod tests {
     }
 
     const README: &str = ".ssix-sync/README.md";
-    const DATA: &str = ".ssix-sync/data.json";
+    pub(super) const DATA: &str = ".ssix-sync/data.json";
 
     fn export_all(repo: &Path, data: &AppData) {
         export_snapshot(repo, &snapshot_files(data).unwrap(), &[]).unwrap();
+    }
+
+    /// This computer's snapshot of `data` committed under `message`, not pushed:
+    /// what a Sync leaves when its push fails.
+    pub(super) fn commit_here(repo: &Path, data: &AppData, message: &str) {
+        export_all(repo, data);
+        run(repo, &["add", "--", EXPORT_DIR]);
+        commit_snapshot(repo, message).unwrap();
     }
 
     /// What a commit on the remote can leave behind after a pull.
@@ -1691,7 +1808,7 @@ mod tests {
             .steps
             .iter()
             .any(|s| s.starts_with("Pushed 1 commit")));
-        assert!(fx.remote_subjects("main").contains(DEFAULT_COMMIT_MESSAGE));
+        assert_eq!(fx.remote_subjects("main").trim(), "sync: change settings");
         assert!(fx.remote_has("main", ".ssix-sync/data.json"));
         assert_in_step(&fx, &data);
     }
@@ -1707,33 +1824,8 @@ mod tests {
         sync_in(&fx.repo, &data, &[]).unwrap();
 
         let status = status_in(&fx.repo, &data).unwrap();
-        assert!(status.changed_files.is_empty(), "{status:?}");
-        assert!(!status.has_local_changes);
-        let commit = commit_in(&fx.repo, &data, "again", &[]).unwrap();
-        assert_eq!(commit.output.stdout, "No changes to commit.");
-        let again = sync_in(&fx.repo, &data, &[]).unwrap();
-        assert!(again
-            .steps
-            .contains(&"No local snapshot changes to commit".to_string()));
-    }
-
-    /// Plain `git diff` follows `color.ui` and `diff.external`; the panel
-    /// shows text, so neither may reach it.
-    #[test]
-    fn the_users_diff_settings_do_not_reach_the_diff() {
-        let Some(fx) = Fixture::new(true) else { return };
-        run(&fx.repo, &["config", "color.ui", "always"]);
-        run(&fx.repo, &["config", "diff.external", "false"]);
-        run(&fx.repo, &["config", "diff.noprefix", "true"]);
-        sync_in(&fx.repo, &data_with("one", "origin", None), &[]).unwrap();
-
-        let diff = diff_in(&fx.repo, &data_with("two", "origin", None)).unwrap();
-        assert!(
-            diff.unstaged.starts_with("diff --git a/"),
-            "{:?}",
-            diff.unstaged
-        );
-        assert!(!diff.unstaged.contains('\u{1b}'));
+        assert!(!status.has_local_changes, "{status:?}");
+        assert!(sync_in(&fx.repo, &data, &[]).unwrap().steps.is_empty());
     }
 
     /// A connection added after the last sync is a change before anything is
@@ -1745,7 +1837,6 @@ mod tests {
         sync_in(&fx.repo, &data, &[]).unwrap();
         let synced = status_in(&fx.repo, &data).unwrap();
         assert!(!synced.has_local_changes, "{synced:?}");
-        assert!(synced.unexported_files.is_empty(), "{synced:?}");
 
         let mut changed = data.clone();
         changed.connections.push(Connection::new(
@@ -1758,8 +1849,6 @@ mod tests {
         let before = fs::read(fx.repo.join(DATA)).unwrap();
         let status = status_in(&fx.repo, &changed).unwrap();
         assert!(status.has_local_changes, "{status:?}");
-        assert_eq!(status.unexported_files, agreed(&[DATA, README]));
-        assert!(status.changed_files.is_empty(), "{status:?}");
         assert_eq!(fs::read(fx.repo.join(DATA)).unwrap(), before);
 
         sync_in(&fx.repo, &changed, &[]).unwrap();
@@ -1768,24 +1857,43 @@ mod tests {
         assert!(fx.remote_has("main", DATA));
     }
 
-    /// A kept hand edit is git's change to report, not a config change.
+    /// An update of SSIX writes a setting the last commit has not, at its default:
+    /// nothing of the user's changed. Nor when another computer's build is newer.
     #[test]
-    fn a_hand_edit_is_not_an_unexported_config_change() {
+    fn a_snapshot_of_another_build_that_says_the_same_is_not_a_change() {
         let Some(fx) = Fixture::new(true) else { return };
-        let data = data_with("one", "origin", None);
+        let data = data_with("dark", "origin", None);
         sync_in(&fx.repo, &data, &[]).unwrap();
-        fs::write(fx.repo.join(README), "mine\n").unwrap();
+        let written = fs::read_to_string(fx.repo.join(DATA)).unwrap();
+        let line = "    \"show_addresses\": true,\n";
+        assert!(written.contains(line));
+        for other_build in [
+            written.replace(line, ""),
+            written.replace(line, &format!("{line}    \"from_a_newer_build\": 1,\n")),
+        ] {
+            fx.remote_commit("main", DATA, &other_build);
+            let readme = format!("Worded by a build that wrote {}", other_build.len());
+            fx.remote_commit("main", README, &readme);
+            let steps = sync_in(&fx.repo, &data, &[]).unwrap().steps;
+            assert!(steps.iter().all(|s| s.starts_with("Pulled")), "{steps:?}");
+            let status = status_in(&fx.repo, &data).unwrap();
+            assert!(!status.has_local_changes, "{status:?}");
+            assert_eq!(status.ahead, 0);
+            assert!(sync_in(&fx.repo, &data, &[]).unwrap().steps.is_empty());
+        }
 
-        let status = status_in(&fx.repo, &data).unwrap();
-        assert!(status.unexported_files.is_empty(), "{status:?}");
-        assert_eq!(status.changed_files, agreed(&[README]));
-        assert!(status.has_local_changes);
+        // A real change still goes, in this build's words.
+        sync_in(&fx.repo, &with_hosts(&data, &["web-01"]), &[]).unwrap();
+        let history = history_in(&fx.repo, 1).unwrap();
+        assert_eq!(history[0].subject, "sync: add web-01");
+        let committed = run(&fx.repo, &["show", &format!("HEAD:{DATA}")]);
+        assert!(committed.contains(line) && !committed.contains("from_a_newer_build"));
     }
 
     #[test]
     fn changes_are_said_item_by_item_since_the_last_commit() {
         let Some(fx) = Fixture::new(true) else { return };
-        let data = data_with("one", "origin", None);
+        let data = data_with("dark", "origin", None);
         // Nothing committed yet: the settings are new.
         assert!(!changes_in(&fx.repo, &data).unwrap().is_empty());
         sync_in(&fx.repo, &data, &[]).unwrap();
@@ -1799,15 +1907,15 @@ mod tests {
             None,
             ConnectionKind::Direct,
         ));
-        changed.settings.theme = "two".into();
+        changed.settings.theme = "light".into();
         let changes = changes_in(&fx.repo, &changed).unwrap();
         let web = changes.iter().find(|c| c.list == "connections").unwrap();
         assert_eq!(web.name, "web-01");
         assert_eq!(web.change, crate::storage::backup_diff::ChangeKind::Added);
         let settings = changes.iter().find(|c| c.list == "settings").unwrap();
         assert!(settings.fields.iter().any(|f| f.field == "theme"
-            && f.now.as_deref() == Some("one")
-            && f.restored.as_deref() == Some("two")));
+            && f.now.as_deref() == Some("dark")
+            && f.restored.as_deref() == Some("light")));
     }
 
     #[test]
@@ -1844,17 +1952,16 @@ mod tests {
             ],
         );
         sync_in(&fx.repo, &data_with("one", "origin", None), &[]).unwrap();
-        commit_in(
+        commit_here(
             &fx.repo,
             &data_with("two", "origin", None),
             "second | with a bar",
-            &[],
-        )
-        .unwrap();
+        );
         let history = history_in(&fx.repo, 10).unwrap();
         assert_eq!(history.len(), 2, "{history:?}");
         assert_eq!(history[0].subject, "second | with a bar");
-        assert_eq!(history[1].subject, DEFAULT_COMMIT_MESSAGE);
+        assert_eq!(history[1].subject, "sync: change settings");
+        assert_eq!([history[0].first, history[1].first], [false, true]);
         assert_eq!(history[0].author, "test");
         assert_eq!(history[0].hash.len(), 40);
         assert!(history[0].date.contains('T'));
@@ -1862,17 +1969,13 @@ mod tests {
 
     /// Before the first export every generated file is still to be written.
     #[test]
-    fn a_repository_never_exported_to_has_every_file_unexported() {
+    fn a_repository_never_exported_to_has_something_to_send() {
         let Some(fx) = Fixture::new(false) else {
             return;
         };
         let data = data_with("one", "origin", None);
         let status = status_in(&fx.repo, &data).unwrap();
         assert!(status.has_local_changes, "{status:?}");
-        assert_eq!(
-            status.unexported_files,
-            agreed(&[".ssix-sync/.gitattributes", DATA, README])
-        );
     }
 
     #[test]
@@ -2028,7 +2131,7 @@ mod tests {
         let data = data_with("one", secret_url, None);
         let synced = sync_in(&fx.repo, &data, &[]).unwrap();
         let status = status_in(&fx.repo, &data).unwrap();
-        for shown in synced.steps.iter().chain([&synced.output.stdout]) {
+        for shown in &synced.steps {
             assert!(!shown.contains("secret"), "{shown}");
         }
         assert_eq!(
@@ -2123,6 +2226,7 @@ mod tests {
         let Some(fx) = Fixture::new(false) else {
             return;
         };
+        run(&fx.repo, &["remote", "add", "github", &fx.url()]);
         let data = data_with("one", "origin", None);
         assert!(status_in(&fx.repo, &data).is_ok());
         let err = sync_in(&fx.repo, &data, &[]).err().unwrap();
@@ -2180,7 +2284,10 @@ mod tests {
         sync_in(&fx.repo, &data_with("one", "origin", None), &[]).unwrap();
         // The other machine changes the very file this one has pending, the
         // case where a pull over an exported snapshot is refused.
-        fx.remote_commit("main", ".ssix-sync/data.json", "from the other machine");
+        let same_data = snapshot_files(&data_with("one", "origin", None)).unwrap()[1]
+            .1
+            .clone();
+        fx.remote_commit("main", DATA, &(same_data + "\n"));
         let data = data_with("two", "origin", None);
         export_all(&fx.repo, &data);
 
@@ -2222,6 +2329,34 @@ mod tests {
         let readme = fs::read_to_string(fx.repo.join(".ssix-sync/README.md")).unwrap();
         assert_ne!(readme, "edited by hand\n");
         assert_in_step(&fx, &data);
+    }
+
+    #[test]
+    fn a_pull_alone_brings_the_commits_and_exports_commits_and_pushes_nothing() {
+        let Some(fx) = Fixture::new(true) else { return };
+        sync_in(&fx.repo, &data_with("one", "origin", None), &[]).unwrap();
+        let changed = data_with("two", "origin", None);
+
+        // Nothing to pull: a hand edit is no reason to say anything.
+        write(&fx.repo, README, "edited by hand\n");
+        let idle = pull_only(&fx.repo, &changed, "origin", "main").unwrap();
+        assert_eq!((idle.steps.len(), idle.at_risk.len()), (0, 0));
+
+        // Something to pull, over that edit: it stays, and is named.
+        fx.remote_commit("main", "from-other.txt", "x");
+        let stopped = pull_only(&fx.repo, &changed, "origin", "main").unwrap();
+        assert_eq!(stopped.at_risk, [README]);
+        assert!(!fx.repo.join("from-other.txt").exists());
+
+        run(&fx.repo, &["checkout", "-q", "--", README]);
+        let pulled = pull_only(&fx.repo, &changed, "origin", "main").unwrap();
+        assert!(pulled.at_risk.is_empty());
+        assert!(pulled.steps[0].starts_with("Pulled 1 commit from"));
+        assert!(fx.repo.join("from-other.txt").exists());
+        assert_eq!(run(&fx.repo, &["status", "--short"]), "");
+        let head = run(&fx.repo, &["rev-parse", "HEAD"]);
+        assert_eq!(run(&fx.remote, &["rev-parse", "main"]), head);
+        assert!(run(&fx.repo, &["show", "HEAD:.ssix-sync/data.json"]).contains("one"));
     }
 
     /// Git for Windows converts line endings by default: a checkout writes CRLF,
@@ -2404,58 +2539,6 @@ mod tests {
     }
 
     #[test]
-    fn export_stops_for_a_hand_edit_until_the_user_agrees() {
-        let Some(fx) = Fixture::new(true) else { return };
-        sync_in(&fx.repo, &data_with("one", "origin", None), &[]).unwrap();
-        let exported = fs::read_to_string(fx.repo.join(DATA)).unwrap();
-        write(&fx.repo, README, "edited by hand\n");
-        let newer = data_with("two", "origin", None);
-
-        let stopped = export_in(&fx.repo, &newer, &[]).unwrap();
-
-        assert_eq!(stopped.at_risk, [README]);
-        assert!(stopped.exported_files.is_empty());
-        let readme = fs::read_to_string(fx.repo.join(README)).unwrap();
-        assert_eq!(readme, "edited by hand\n");
-        assert_eq!(fs::read_to_string(fx.repo.join(DATA)).unwrap(), exported);
-
-        let done = export_in(&fx.repo, &newer, &stopped.at_risk).unwrap();
-
-        assert!(done.at_risk.is_empty());
-        assert_eq!(done.exported_files.len(), 3);
-        let readme = fs::read_to_string(fx.repo.join(README)).unwrap();
-        assert!(readme.starts_with("Generated by SSIX"), "{readme}");
-        // What it just wrote is SSIX's own from here on.
-        assert!(at_risk(&fx, &data_with("three", "origin", None), false).is_empty());
-    }
-
-    #[test]
-    fn commit_stops_for_a_hand_edit_until_the_user_agrees() {
-        let Some(fx) = Fixture::new(true) else { return };
-        sync_in(&fx.repo, &data_with("one", "origin", None), &[]).unwrap();
-        let head = run(&fx.repo, &["rev-parse", "HEAD"]);
-        write(&fx.repo, README, "edited by hand\n");
-        let newer = data_with("two", "origin", None);
-
-        let stopped = commit_in(&fx.repo, &newer, "my commit", &[]).unwrap();
-
-        assert_eq!(stopped.at_risk, [README]);
-        assert_eq!(run(&fx.repo, &["rev-parse", "HEAD"]), head);
-        let readme = fs::read_to_string(fx.repo.join(README)).unwrap();
-        assert_eq!(readme, "edited by hand\n");
-        assert_eq!(run(&fx.repo, &["diff", "--cached", "--name-only"]), "");
-
-        let done = commit_in(&fx.repo, &newer, "my commit", &stopped.at_risk).unwrap();
-
-        assert!(done.at_risk.is_empty());
-        assert_eq!(
-            run(&fx.repo, &["log", "-1", "--format=%s"]).trim(),
-            "my commit"
-        );
-        assert!(run(&fx.repo, &["show", "HEAD:.ssix-sync/data.json"]).contains("two"));
-    }
-
-    #[test]
     fn a_sync_that_does_not_pull_stops_for_a_hand_edit_until_the_user_agrees() {
         let Some(fx) = Fixture::new(true) else { return };
         sync_in(&fx.repo, &data_with("one", "origin", None), &[]).unwrap();
@@ -2487,13 +2570,9 @@ mod tests {
         write(&fx.repo, DATA, "also edited by hand\n");
         let only_readme = agreed(&[README]);
 
-        let export = export_in(&fx.repo, &data, &only_readme).unwrap();
-        let commit = commit_in(&fx.repo, &data, "my commit", &only_readme).unwrap();
         let sync = sync_in(&fx.repo, &data, &only_readme).unwrap();
 
-        for asked in [export.at_risk, commit.at_risk, sync.at_risk] {
-            assert_eq!(asked, [README, DATA]);
-        }
+        assert_eq!(sync.at_risk, [README, DATA]);
         let readme = fs::read_to_string(fx.repo.join(README)).unwrap();
         assert_eq!(readme, "edited by hand\n");
 
@@ -2503,43 +2582,6 @@ mod tests {
         let asked = sync_in(&fx.repo, &data, &agreed(&[README, DATA])).unwrap();
         assert_eq!(asked.at_risk, [README, DATA, ".ssix-sync/mine.txt"]);
         assert!(!fx.repo.join("from-other.txt").exists());
-    }
-
-    #[test]
-    fn refreshing_the_diff_keeps_a_hand_edit_and_exports_the_rest() {
-        let Some(fx) = Fixture::new(true) else { return };
-        sync_in(&fx.repo, &data_with("one", "origin", None), &[]).unwrap();
-        write(&fx.repo, README, "edited by hand\n");
-
-        // Twice: the first refresh must not make the edit look like SSIX's output.
-        for marker in ["two", "three"] {
-            let diff = diff_in(&fx.repo, &data_with(marker, "origin", None)).unwrap();
-            assert_eq!(diff.at_risk, [README]);
-            assert!(
-                diff.unstaged.contains("edited by hand"),
-                "{}",
-                diff.unstaged
-            );
-            let readme = fs::read_to_string(fx.repo.join(README)).unwrap();
-            assert_eq!(readme, "edited by hand\n");
-            let exported = fs::read_to_string(fx.repo.join(DATA)).unwrap();
-            assert!(exported.contains(marker), "{exported}");
-        }
-        // Nor may it clear the question for the next real export.
-        let stopped = export_in(&fx.repo, &data_with("three", "origin", None), &[]).unwrap();
-        assert_eq!(stopped.at_risk, [README]);
-    }
-
-    #[test]
-    fn refreshing_the_diff_without_a_record_keeps_a_hand_edit_at_risk() {
-        let Some(fx) = Fixture::new(true) else { return };
-        let data = data_with("one", "origin", None);
-        export_all(&fx.repo, &data);
-        fs::remove_file(last_export_path(&fx.repo).unwrap()).unwrap();
-        write(&fx.repo, README, "edited by hand\n");
-
-        assert_eq!(diff_in(&fx.repo, &data).unwrap().at_risk, [README]);
-        assert_eq!(diff_in(&fx.repo, &data).unwrap().at_risk, [README]);
     }
 
     #[test]
@@ -2580,9 +2622,8 @@ mod tests {
         fs::create_dir_all(record.join("in-the-way")).unwrap();
         let data = data_with("one", "origin", None);
 
-        let done = export_in(&fx.repo, &data, &[]).unwrap();
+        export_all(&fx.repo, &data);
 
-        assert_eq!(done.exported_files.len(), 3);
         assert!(fs::read_to_string(fx.repo.join(DATA))
             .unwrap()
             .contains("one"));
@@ -2594,8 +2635,9 @@ mod tests {
     #[test]
     fn a_new_machine_with_a_pending_snapshot_takes_the_remote_history() {
         let Some(fx) = Fixture::new(true) else { return };
-        fx.remote_commit("main", ".ssix-sync/data.json", "from the other machine");
         let data = data_with("two", "origin", None);
+        let same_data = snapshot_files(&data).unwrap()[1].1.clone();
+        fx.remote_commit("main", DATA, &(same_data + "\n"));
         export_all(&fx.repo, &data);
         run(&fx.repo, &["add", "--", EXPORT_DIR]);
 
@@ -2658,31 +2700,213 @@ mod tests {
         assert!(run(&fx.remote, &["show", "main:.ssix-sync/data.json"]).contains("two"));
     }
 
+    fn with_hosts(data: &AppData, hosts: &[&str]) -> AppData {
+        let mut data = data.clone();
+        for name in hosts {
+            let mut host = Connection::new(
+                name.to_string(),
+                "h".into(),
+                22,
+                None,
+                ConnectionKind::Direct,
+            );
+            host.id = name.to_string();
+            data.connections.push(host);
+        }
+        data
+    }
+
+    /// The remote's commits are about another file: nothing to ask, and the
+    /// commit made here is not made a second time.
     #[test]
-    fn a_diverged_commit_is_refused_with_what_to_do_and_kept() {
+    fn diverged_over_another_file_is_combined_without_a_question() {
         let Some(fx) = Fixture::new(true) else { return };
-        sync_in(&fx.repo, &data_with("one", "origin", None), &[]).unwrap();
-        commit_in(
-            &fx.repo,
-            &data_with("two", "origin", None),
-            "my commit",
-            &[],
-        )
-        .unwrap();
+        let base = data_with("dark", "origin", None);
+        sync_in(&fx.repo, &base, &[]).unwrap();
+        let mine = with_hosts(&base, &["mine"]);
+        commit_here(&fx.repo, &mine, "my commit");
         fx.remote_commit("main", "from-other.txt", "x");
-        let data = data_with("three", "origin", None);
-        export_all(&fx.repo, &data);
 
-        let err = sync_in(&fx.repo, &data, &[]).err().unwrap();
+        let synced = sync_in(&fx.repo, &mine, &[]).unwrap();
 
-        assert!(err.contains("rebase or merge"), "{err}");
-        assert!(run(&fx.repo, &["log", "--format=%s"]).contains("my commit"));
-        assert!(!fx.remote_subjects("main").contains("my commit"));
-        // Follow the advice: the snapshot syncs after that.
-        run(&fx.repo, &["checkout", "-q", "--", ".ssix-sync"]);
-        run(&fx.repo, &["pull", "-q", "--rebase", "origin", "main"]);
+        assert_eq!((synced.incoming, synced.at_risk.len()), (0, 0));
+        assert!(
+            synced.steps[0].starts_with("Combined 1 commit"),
+            "{synced:?}"
+        );
+        assert_in_step(&fx, &mine);
+        let subjects = fx.remote_subjects("main");
+        assert!(subjects.contains("my commit"), "{subjects}");
+        assert!(subjects.contains("from the other machine"), "{subjects}");
+        assert!(!subjects.contains("sync: add mine"), "{subjects}");
+        assert!(fx.remote_has("main", "from-other.txt"));
+        assert!(run(&fx.remote, &["show", &format!("main:{DATA}")]).contains("\"mine\""));
+        // The merge itself is not a row of the history; both sides are.
+        let history = history_in(&fx.repo, 10).unwrap();
+        assert_eq!(history.len(), 2, "{history:?}");
+        // And a pull alone never makes a commit.
+        commit_here(&fx.repo, &with_hosts(&mine, &["more"]), "more");
+        fx.remote_commit("main", "again.txt", "x");
+        let err = pull_only(&fx.repo, &mine, "origin", "main").unwrap_err();
+        assert!(err.contains("Sync combines them"), "{err}");
+    }
+
+    /// Both changed a file that is not SSIX's: git's question, not SSIX's.
+    #[test]
+    fn a_conflict_outside_the_snapshot_leaves_everything_as_it_was() {
+        let Some(fx) = Fixture::new(true) else { return };
+        let data = data_with("dark", "origin", None);
+        write(&fx.repo, "notes.txt", "first\n");
+        run(&fx.repo, &["add", "--", "notes.txt"]);
+        run(&fx.repo, &["commit", "-q", "-m", "notes"]);
         sync_in(&fx.repo, &data, &[]).unwrap();
-        assert!(fx.remote_subjects("main").contains("my commit"));
+        write(&fx.repo, "notes.txt", "mine\n");
+        run(&fx.repo, &["commit", "-q", "-am", "my notes"]);
+        fx.remote_commit("main", "notes.txt", "theirs\n");
+        let head = run(&fx.repo, &["rev-parse", "HEAD"]);
+
+        let err = sync_in(&fx.repo, &data, &[]).unwrap_err();
+
+        assert!(err.contains("notes.txt"), "{err}");
+        assert_eq!(run(&fx.repo, &["rev-parse", "HEAD"]), head);
+        assert!(!ref_exists(&fx.repo, "MERGE_HEAD"));
+        assert_eq!(run(&fx.repo, &["status", "--short"]), "");
+        let notes = fs::read_to_string(fx.repo.join("notes.txt")).unwrap();
+        assert_eq!(notes, "mine\n");
+
+        // A merge of the user's own is never aborted.
+        git(&fx.repo, &["merge", "-q", "origin/main"])
+            .err()
+            .unwrap();
+        let err = sync_in(&fx.repo, &data, &[]).unwrap_err();
+        assert!(err.contains("already under way"), "{err}");
+        assert!(ref_exists(&fx.repo, "MERGE_HEAD"));
+    }
+
+    /// Staged work of the user's own: git refuses to merge over it, and it stays.
+    #[test]
+    fn combining_never_takes_staged_work_along() {
+        let Some(fx) = Fixture::new(true) else { return };
+        let data = data_with("dark", "origin", None);
+        sync_in(&fx.repo, &data, &[]).unwrap();
+        commit_here(&fx.repo, &with_hosts(&data, &["mine"]), "my commit");
+        fx.remote_commit("main", "from-other.txt", "x");
+        write(&fx.repo, ".env", "TOKEN=secret\n");
+        run(&fx.repo, &["add", "--", ".env"]);
+
+        sync_in(&fx.repo, &with_hosts(&data, &["mine"]), &[])
+            .err()
+            .unwrap();
+
+        assert_only_env_stays_staged(&fx);
+        assert!(!fx.remote_has("main", ".env"));
+    }
+
+    #[test]
+    fn without_a_remote_sync_commits_here_and_says_so() {
+        let Some(fx) = Fixture::new(false) else {
+            return;
+        };
+        let data = data_with("dark", "origin", None);
+        let synced = sync_in(&fx.repo, &data, &[]).unwrap();
+        assert!(synced.steps[1].contains("no remote"), "{synced:?}");
+        assert!(run(&fx.repo, &["log", "--format=%s"]).starts_with("sync: "));
+        let status = status_in(&fx.repo, &data).unwrap();
+        assert_eq!(status.remote, None);
+        assert_eq!((status.ahead, status.has_local_changes), (0, false));
+        assert!(sync_in(&fx.repo, &data, &[]).unwrap().steps.is_empty());
+        let pulled = pull_only(&fx.repo, &data, "origin", "main").unwrap();
+        assert!(pulled.steps.is_empty());
+    }
+
+    #[test]
+    fn the_message_of_a_commit_says_what_changed() {
+        let item = |list: &str, name: &str, change, fields: &[&str]| ItemChange {
+            list: list.into(),
+            name: name.into(),
+            change,
+            fields: fields
+                .iter()
+                .map(|field| crate::storage::backup_diff::FieldChange {
+                    field: field.to_string(),
+                    now: None,
+                    restored: None,
+                    secret: false,
+                })
+                .collect(),
+        };
+        let message = commit_message(&[
+            item("connections", "old-db", ChangeKind::Removed, &[]),
+            item("connections", "web\n-01", ChangeKind::Added, &[]),
+            item("snippets", "disk", ChangeKind::Added, &[]),
+            item("settings", "settings", ChangeKind::Changed, &["theme"]),
+        ]);
+        assert_eq!(
+            message,
+            "sync: add web -01, disk, change settings, remove old-db\n\n\
+             - add connection web -01\n- add snippet disk\n- change settings (theme)\n\
+             - remove connection old-db"
+        );
+        let many: Vec<_> = (0..40)
+            .map(|n| {
+                item(
+                    "connections",
+                    &format!("server-{n}"),
+                    ChangeKind::Added,
+                    &[],
+                )
+            })
+            .collect();
+        let message = commit_message(&many);
+        let subject = message.lines().next().unwrap();
+        assert!(subject.chars().count() <= SUBJECT_MAX_CHARS, "{subject}");
+        let named = subject.matches("server-").count();
+        assert!(subject.ends_with(&format!(" and {} more", 40 - named)));
+        assert_eq!(message.lines().count(), 42);
+        let long = commit_message(&[item(
+            "connections",
+            &"é".repeat(200),
+            ChangeKind::Added,
+            &[],
+        )]);
+        assert_eq!(
+            long.lines().next().unwrap().chars().count(),
+            SUBJECT_MAX_CHARS
+        );
+        assert_eq!(commit_message(&[]), "sync: update the snapshot");
+        // Windows takes a command line of 32,767 characters, and refuses a longer one.
+        let thousand: Vec<ItemChange> = (0..1000)
+            .map(|n| {
+                item(
+                    "connections",
+                    &format!("prod-eu-west-web-{n:05}"),
+                    ChangeKind::Added,
+                    &[],
+                )
+            })
+            .collect();
+        let message = commit_message(&thousand);
+        assert!(message.len() < 12_000, "{}", message.len());
+        assert!(message.lines().last().unwrap().ends_with(" more"));
+    }
+
+    #[test]
+    fn a_commit_says_what_it_changed_and_only_a_commit_is_asked() {
+        let Some(fx) = Fixture::new(true) else { return };
+        let data = data_with("dark", "origin", None);
+        sync_in(&fx.repo, &data, &[]).unwrap();
+        sync_in(&fx.repo, &with_hosts(&data, &["web-01"]), &[]).unwrap();
+        let history = history_in(&fx.repo, 10).unwrap();
+        assert_eq!(history[0].subject, "sync: add web-01");
+        let changes = commit_changes_in(&fx.repo, &history[0].hash).unwrap();
+        assert_eq!(changes.len(), 1, "{changes:?}");
+        assert_eq!(changes[0].name, "web-01");
+        assert!(!commit_changes_in(&fx.repo, &history[1].hash)
+            .unwrap()
+            .is_empty());
+        for not_a_commit in ["HEAD", "--output=x", ""] {
+            assert!(commit_changes_in(&fx.repo, not_a_commit).is_err());
+        }
     }
 
     fn assert_only_env_stays_staged(fx: &Fixture) {
@@ -2709,52 +2933,17 @@ mod tests {
         assert!(!fx.remote_has("main", ".env"));
     }
 
+    /// The remote of one can also hold a token, and the snapshot gets pushed.
     #[test]
-    fn the_commit_button_leaves_another_staged_file_staged() {
-        let Some(fx) = Fixture::new(true) else { return };
-        write(&fx.repo, ".env", "TOKEN=secret\n");
-        run(&fx.repo, &["add", "--", ".env"]);
-
-        let data = data_with("one", "origin", None);
-        commit_in(&fx.repo, &data, "-m looks like an option", &[]).unwrap();
-
-        assert_only_env_stays_staged(&fx);
-        let tree = run(&fx.repo, &["ls-tree", "-r", "--name-only", "HEAD"]);
-        assert!(tree.contains(".ssix-sync/data.json"), "{tree}");
-        assert_eq!(
-            run(&fx.repo, &["log", "-1", "--format=%s"]).trim(),
-            "-m looks like an option"
-        );
-    }
-
-    #[test]
-    fn a_token_in_a_url_remote_never_reaches_the_snapshot() {
-        for (remote, kept) in [
-            (
-                "https://me:s3cret@github.com/me/cfg.git",
-                "https://github.com/me/cfg.git",
-            ),
-            (
-                "https://s3cret@github.com/me/cfg.git",
-                "https://github.com/me/cfg.git",
-            ),
-            (
-                "ssh://me:s3cret@host:2222/cfg@v1.git",
-                "ssh://host:2222/cfg@v1.git",
-            ),
-            (
-                "https://github.com/me/cfg.git",
-                "https://github.com/me/cfg.git",
-            ),
-            ("git@github.com:me/cfg.git", "git@github.com:me/cfg.git"),
-            ("origin", "origin"),
-        ] {
-            let mut data = AppData::default();
-            data.settings.git_sync_remote = remote.to_string();
-            let sanitized = sanitize_app_data(&data).unwrap();
-            assert_eq!(sanitized.settings.git_sync_remote, kept);
-            let exported = serde_json::to_string(&sanitized).unwrap();
-            assert!(!exported.contains("s3cret"), "{remote} leaked: {exported}");
-        }
+    fn what_is_about_this_computer_alone_stays_out_of_the_snapshot() {
+        let mut data = AppData::default();
+        data.settings.git_sync_repo_path = Some("/Users/me/s3cret-repo".into());
+        data.settings.git_sync_remote = "https://me:s3cret@github.com/me/cfg.git".into();
+        data.settings.git_sync_branch = Some("s3cret-branch".into());
+        data.settings.session_log_dir = Some("/Users/me/s3cret-logs".into());
+        data.settings.git_sync_pull_on_start = true;
+        let exported = serde_json::to_string(&sanitize_app_data(&data).unwrap()).unwrap();
+        assert!(!exported.contains("s3cret"), "leaked: {exported}");
+        assert!(exported.contains("\"git_sync_pull_on_start\":false"));
     }
 }

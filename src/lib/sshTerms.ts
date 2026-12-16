@@ -114,13 +114,16 @@ export function titleCase(term: string): string {
   return term.replace(/\b[a-z]/g, (c) => c.toUpperCase());
 }
 
-/** Where a connection goes, in one line: `host:port`, `target via jump host`, or a forward's ends. */
+/** The port only when it is not SSH's own. */
+const address = (host: string, port: number) => (port === 22 ? host : `${host}:${port}`);
+
+/** Where a connection goes, in one line: its address, `target via jump host`, or a forward's ends. */
 export function endpointSubtitle(conn: Connection): string {
   if (isForwardConnection(conn)) {
     return forwardEndpoint(conn);
   }
   if (conn.type === "jump_shell") {
-    return `${conn.destination_host}:${conn.destination_port} via ${conn.gateway_host}`;
+    return `${address(conn.destination_host, conn.destination_port)} via ${conn.gateway_host}`;
   }
-  return `${conn.host}:${conn.port}`;
+  return address(conn.host, conn.port);
 }

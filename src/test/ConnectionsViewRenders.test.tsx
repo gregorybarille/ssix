@@ -20,7 +20,7 @@ vi.mock("@/components/connections/ConnectionList", async (importOriginal) => {
 
 const CONNECTIONS: Connection[] = [{ id: "a", name: "one", host: "h", port: 22, type: "direct" }];
 const NO_CREDENTIALS: never[] = [];
-const settings = { connection_layout: "list", credential_layout: "list", tunnel_layout: "list" } as AppSettings;
+const settings = { connection_layout: "list", credential_layout: "list" } as AppSettings;
 
 describe("ConnectionsView renders", () => {
   it("leaves the list alone when its parent passes new handlers", () => {
@@ -32,14 +32,14 @@ describe("ConnectionsView renders", () => {
         credentials={NO_CREDENTIALS}
         settings={settings}
         onLayoutChange={() => n}
+        onItemSizeChange={vi.fn()}
+        onShowAddressesChange={vi.fn()}
         onSubmit={vi.fn()}
         onCloneSubmit={vi.fn()}
         onCreateCredential={vi.fn()}
         onDiscardCredential={vi.fn()}
         onDelete={() => n}
         onConnect={() => n}
-        onConnectAllInTag={vi.fn()}
-        onScpAllInTag={vi.fn()}
       />
     );
     const { rerender } = render(view(1));

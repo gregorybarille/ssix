@@ -21,6 +21,7 @@ describe("windowKeys", () => {
     expect(windowKeys.onKey!(ctx, key(mod({ key: "E", shiftKey: true })))).toBe(false);
     expect(windowKeys.onKey!(ctx, key(mod({ key: "O", shiftKey: true })))).toBe(false);
     expect(windowKeys.onKey!(ctx, key(mod({ key: "B", shiftKey: true })))).toBe(false);
+    expect(windowKeys.onKey!(ctx, key(mod({ key: "Enter", shiftKey: true })))).toBe(false);
   });
 
   it("leaves every other key to the terminal", () => {

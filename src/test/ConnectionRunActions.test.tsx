@@ -1,12 +1,10 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { StrictMode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ConnectionList } from "@/components/connections/ConnectionList";
 import { FolderTree } from "@/components/connections/FolderTree";
 import { ConnectionsView } from "@/components/views/ConnectionsView";
-import { ScriptsView } from "@/components/views/ScriptsView";
 import { invoke } from "@/lib/tauri";
-import { COMMAND_ID, runCommandOn, runScriptOn, useScriptsStore } from "@/store/useScriptsStore";
+import { runCommandOn, runScriptOn, useScriptsStore } from "@/store/useScriptsStore";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { useSnippetsStore } from "@/store/useSnippetsStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
@@ -56,8 +54,7 @@ beforeEach(() => {
     scripts,
     run: null,
     running: false,
-    hostAsked: null,
-    selectedId: null,
+    panel: null,
     command: { body: "", platform: "posix" },
   });
   useSnippetsStore.setState({ paletteOpen: false });
@@ -82,13 +79,13 @@ describe("a connection's menu", () => {
     const labels = within(menuOf("web"))
       .getAllByRole("menuitem")
       .map((entry) => entry.textContent);
-    expect(labels.indexOf("Run a command…")).toBe(labels.indexOf("Run a script…") - 1);
+    expect(labels.indexOf("Run a command…")).toBe(labels.indexOf("Run a snippet…") - 1);
     expect(item("Run a command…")).toHaveAttribute("data-testid", "run-command-a");
     await choose("Run a command…");
     expect(onRunCommand).toHaveBeenCalledExactlyOnceWith(web);
     expect(onRunScript).not.toHaveBeenCalled();
     menuOf("web");
-    await choose("Run a script…");
+    await choose("Run a snippet…");
     expect(onRunScript).toHaveBeenCalledExactlyOnceWith(web);
     menuOf("web");
     await choose("Paste a snippet…");
@@ -97,7 +94,7 @@ describe("a connection's menu", () => {
     menuOf("tunnel");
     expect(item("Edit…")).not.toBeNull();
     expect(item("Run a command…")).toBeNull();
-    expect(item("Run a script…")).toBeNull();
+    expect(item("Run a snippet…")).toBeNull();
     expect(item("Paste a snippet…")).toBeNull();
   });
 
@@ -115,117 +112,28 @@ describe("a connection's menu", () => {
       />,
     );
     fireEvent.contextMenu(screen.getByRole("treeitem", { name: /web/ }));
-    expect(item("Run a script…")).not.toBeNull();
+    expect(item("Run a snippet…")).not.toBeNull();
     expect(item("Paste a snippet…")).not.toBeNull();
     await choose("Run a command…");
     expect(onRunCommand).toHaveBeenCalledExactlyOnceWith(web);
   });
 });
 
-describe("Run a script… on a connection", () => {
-  it("shows the Scripts view with that connection picked, whichever script is then chosen", async () => {
-    act(() => runScriptOn(db));
-    expect(useViewStore.getState().view).toBe("scripts");
-    // StrictMode, as the app in development: its extra unmount must not forget the host.
-    const view = render(
-      <StrictMode>
-        <ScriptsView />
-      </StrictMode>,
-    );
-    const picked = () =>
-      screen
-        .getAllByTestId("script-host")
-        .filter((host) => host.querySelector('[role="checkbox"]')?.getAttribute("aria-checked") === "true")
-        .map((host) => host.dataset.name);
-    expect(picked()).toEqual(["db"]);
-    expect(screen.getByTestId("script-run")).toHaveTextContent("Run on 1 host");
-
-    // Looking through the scripts keeps the host.
-    fireEvent.click(screen.getAllByTestId("script-row-select")[1]);
-    expect(screen.getByRole("heading", { name: "disk" })).toBeInTheDocument();
-    expect(picked()).toEqual(["db"]);
-
-    // Another view forgets it: the next visit starts from the last run again.
-    view.unmount();
-    act(() => useViewStore.getState().setView("connections"));
-    expect(useScriptsStore.getState().hostAsked).toBeNull();
-    act(() => useViewStore.getState().setView("scripts"));
-    render(<ScriptsView />);
-    expect(picked()).toEqual([]);
-  });
-
-  it("shows a script, not the command, though the last run was of the command", () => {
-    useScriptsStore.setState({ run: { scriptId: COMMAND_ID, runNumber: 1, steps: [] } });
-    act(() => runScriptOn(db));
-    render(<ScriptsView />);
-    expect(screen.getByRole("heading", { name: "uptime" })).toBeInTheDocument();
-    expect(screen.queryByTestId("command-body")).not.toBeInTheDocument();
-    expect(screen.getByTestId("script-run")).toHaveTextContent("Run on 1 host");
-  });
-
-  it("waits for a form with unsaved changes before it changes the view", () => {
-    const guard = vi.fn();
-    useViewStore.setState({ leaveGuard: guard });
-    act(() => runScriptOn(db));
-    expect(useViewStore.getState().view).toBe("connections");
-    expect(useScriptsStore.getState().hostAsked).toBeNull();
-    act(() => guard.mock.calls[0][0]());
-    expect(useViewStore.getState().view).toBe("scripts");
-    expect(useScriptsStore.getState().hostAsked).toBe("b");
-  });
-});
-
-describe("Run a command… on a connection", () => {
-  const picked = () =>
-    screen
-      .getAllByTestId("script-host")
-      .filter((host) => host.querySelector('[role="checkbox"]')?.getAttribute("aria-checked") === "true")
-      .map((host) => host.dataset.name);
-
-  it("shows the Scripts view on the command, with that connection picked, though scripts exist", () => {
-    act(() => runCommandOn(db));
-    expect(useViewStore.getState().view).toBe("scripts");
-    const view = render(
-      <StrictMode>
-        <ScriptsView />
-      </StrictMode>,
-    );
-    expect(screen.getByTestId("command-row-select")).toHaveAttribute("aria-current", "true");
-    expect(screen.getByTestId("command-body")).toHaveValue("");
-    expect(picked()).toEqual(["db"]);
-    // The host is there; the command is not yet.
-    expect(screen.getByTestId("script-run")).toHaveTextContent("Run on 1 host");
-    expect(screen.getByTestId("script-run")).toBeDisabled();
-    fireEvent.change(screen.getByTestId("command-body"), { target: { value: "uptime" } });
-    expect(screen.getByTestId("script-run")).toBeEnabled();
-
-    // Another view forgets the row and the host: the next visit starts as any other.
-    view.unmount();
-    act(() => useViewStore.getState().setView("connections"));
-    expect(useScriptsStore.getState().selectedId).toBeNull();
-    act(() => useViewStore.getState().setView("scripts"));
-    render(<ScriptsView />);
-    expect(screen.getByRole("heading", { name: "uptime" })).toBeInTheDocument();
-    expect(picked()).toEqual([]);
-  });
-
-  it("a tag's Run a command picks every host of the tag", () => {
-    act(() => runCommandOn([web, db]));
-    expect(useScriptsStore.getState()).toMatchObject({ hostAsked: ["a", "b"], selectedId: COMMAND_ID });
-    render(<ScriptsView />);
-    expect(picked()).toEqual(["web", "db"]);
-    expect(screen.getByTestId("script-run")).toHaveTextContent("Run on 2 hosts");
-  });
-
-  it("waits for a form with unsaved changes before it changes the view", () => {
+describe("the Run panel", () => {
+  it("opens on the hosts asked for, without leaving the view", () => {
     const guard = vi.fn();
     useViewStore.setState({ leaveGuard: guard });
     act(() => runCommandOn(db));
+    expect(useScriptsStore.getState().panel).toMatchObject({ hosts: ["b"] });
+    // Asked again on the same host: a new opening, so the last one's choices are not kept.
+    const first = useScriptsStore.getState().panel!.opening;
+    act(() => runCommandOn(db));
+    expect(useScriptsStore.getState().panel!.opening).not.toBe(first);
+    act(() => runScriptOn([web, db]));
+    expect(useScriptsStore.getState().panel).toMatchObject({ hosts: ["a", "b"], saved: true });
     expect(useViewStore.getState().view).toBe("connections");
-    expect(useScriptsStore.getState().selectedId).toBeNull();
-    act(() => guard.mock.calls[0][0]());
-    expect(useViewStore.getState().view).toBe("scripts");
-    expect(useScriptsStore.getState()).toMatchObject({ hostAsked: "b", selectedId: COMMAND_ID });
+    // A form with unsaved changes is beside it, not replaced by another view.
+    expect(guard).not.toHaveBeenCalled();
   });
 });
 
@@ -239,14 +147,14 @@ describe("the Connections view", () => {
         credentials={[]}
         settings={{ connection_layout: "list" } as AppSettings}
         onLayoutChange={noop}
+        onItemSizeChange={vi.fn()}
+        onShowAddressesChange={vi.fn()}
         onSubmit={noop}
         onCloneSubmit={noop}
         onCreateCredential={noop}
         onDiscardCredential={noop}
         onDelete={noop}
         onConnect={onConnect}
-        onConnectAllInTag={noop}
-        onScpAllInTag={noop}
       />,
     );
     // A tab of its own, whatever the default way to open: in a split the list
@@ -262,15 +170,12 @@ describe("the Connections view", () => {
     expect(useSnippetsStore.getState().paletteOpen).toBe(true);
 
     menuOf("web");
-    await choose("Run a script…");
-    await waitFor(() => expect(useViewStore.getState().view).toBe("scripts"));
-    expect(useViewStore.getState().view).toBe("scripts");
-    expect(useScriptsStore.getState()).toMatchObject({ hostAsked: "a", selectedId: null });
+    await choose("Run a snippet…");
+    await waitFor(() => expect(useScriptsStore.getState().panel).toMatchObject({ hosts: ["a"], saved: true }));
 
-    act(() => useViewStore.getState().setView("connections"));
     menuOf("db");
     await choose("Run a command…");
-    await waitFor(() => expect(useViewStore.getState().view).toBe("scripts"));
-    expect(useScriptsStore.getState()).toMatchObject({ hostAsked: "b", selectedId: COMMAND_ID });
+    await waitFor(() => expect(useScriptsStore.getState().panel).toMatchObject({ hosts: ["b"] }));
+    expect(useViewStore.getState().view).toBe("connections");
   });
 });

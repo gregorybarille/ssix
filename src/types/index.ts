@@ -35,15 +35,15 @@ import type { FileEntry } from "./generated/FileEntry";
 import type { FileKind } from "./generated/FileKind";
 import type { FileListing } from "./generated/FileListing";
 import type { FolderSize } from "./generated/FolderSize";
-import type { GitSyncActionResult } from "./generated/GitSyncActionResult";
+import type { GitSyncApplyInput } from "./generated/GitSyncApplyInput";
 import type { GitSyncCommit } from "./generated/GitSyncCommit";
-import type { GitSyncCommitInput } from "./generated/GitSyncCommitInput";
-import type { GitSyncDiff } from "./generated/GitSyncDiff";
+import type { GitSyncIncoming } from "./generated/GitSyncIncoming";
+import type { GitSyncPast } from "./generated/GitSyncPast";
+import type { GitSyncPastAction } from "./generated/GitSyncPastAction";
 import type { GitSyncRepoCheck } from "./generated/GitSyncRepoCheck";
 import type { GitSyncRepoInput } from "./generated/GitSyncRepoInput";
 import type { GitSyncRunInput } from "./generated/GitSyncRunInput";
 import type { GitSyncRunResult } from "./generated/GitSyncRunResult";
-import type { GitSyncSnapshot } from "./generated/GitSyncSnapshot";
 import type { GitSyncStatus } from "./generated/GitSyncStatus";
 import type { HighlightRule } from "./generated/HighlightRule";
 import type { HostKeyMismatch } from "./generated/HostKeyMismatch";
@@ -56,9 +56,11 @@ import type { ImportSkip } from "./generated/ImportSkip";
 import type { ImportSkipCategory } from "./generated/ImportSkipCategory";
 import type { ImportedConnection } from "./generated/ImportedConnection";
 import type { ItemChange } from "./generated/ItemChange";
+import type { IncomingChange } from "./generated/IncomingChange";
 import type { LogEntry } from "./generated/LogEntry";
 import type { OnConflict } from "./generated/OnConflict";
 import type { PaneTarget } from "./generated/PaneTarget";
+import type { LintFinding } from "./generated/LintFinding";
 import type { RestoreDiff } from "./generated/RestoreDiff";
 import type { ScpResult } from "./generated/ScpResult";
 import type { Script } from "./generated/Script";
@@ -112,15 +114,15 @@ export type {
   FileKind,
   FileListing,
   FolderSize,
-  GitSyncActionResult,
+  GitSyncApplyInput,
   GitSyncCommit,
-  GitSyncCommitInput,
-  GitSyncDiff,
+  GitSyncIncoming,
+  GitSyncPast,
+  GitSyncPastAction,
   GitSyncRepoCheck,
   GitSyncRepoInput,
   GitSyncRunInput,
   GitSyncRunResult,
-  GitSyncSnapshot,
   GitSyncStatus,
   HighlightRule,
   HostKeyMismatch,
@@ -133,9 +135,11 @@ export type {
   ImportSkipCategory,
   ImportedConnection,
   ItemChange,
+  IncomingChange,
   LogEntry,
   OnConflict,
   PaneTarget,
+  LintFinding,
   RestoreDiff,
   ScpResult,
   Script,
@@ -253,15 +257,17 @@ export type ConnectionDraft = {
 /**
  * Display mode for the connection / credential / port forward lists.
  *
- * - `"list"`: a vertical stack of full-width rows.
- * - `"tile"`: a CSS grid of fixed-width cards, one per item.
- * - `"tags"`: a connections-focused grouped view with one tile per
- *   distinct tag, plus bulk Connect-all and SCP-all actions for every
- *   member of the group. Untagged connections fall under a synthetic
- *   "Untagged" group. The LayoutToggle hides the tags button outside
- *   the connections view.
+ * - `"list"`: one row per item, in a box.
+ * - `"tile"`: a grid of cards, one per item.
  */
 export type LayoutMode = AppSettings["credential_layout"];
+/** How big rows and tiles are; the sizes themselves are in `globals.css` (`--item-*`). */
+export type ItemSize = AppSettings["item_size"];
+export const ITEM_SIZES: { value: ItemSize; label: string }[] = [
+  { value: "compact", label: "Compact" },
+  { value: "normal", label: "Normal" },
+  { value: "large", label: "Large" },
+];
 /**
  * What the connection list can show: every {@link LayoutMode}, plus
  * `"folders"`, a tree grouped by each connection's `folder` path. Credentials
@@ -284,7 +290,7 @@ export const HIGHLIGHT_COLORS = [
   "cyan",
 ] as const satisfies readonly HighlightColor[];
 
-export type SnippetInput = Omit<Snippet, "id">;
+export type SnippetInput = Omit<Snippet, "id" | "tags"> & Partial<Pick<Snippet, "tags">>;
 
 export const OPEN_COLORS = [
   "blue",
@@ -304,6 +310,8 @@ export const OPEN_COLORS = [
 export type OpenColor = (typeof OPEN_COLORS)[number];
 
 export const FONT_FAMILIES = [
+  // Ships with SSIX (`src/lib/bundledFont.ts`); the others are used when installed.
+  "MesloLGS Nerd Font Mono",
   "JetBrains Mono",
   "Fira Code",
   "Cascadia Code",

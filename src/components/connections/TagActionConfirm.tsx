@@ -15,8 +15,8 @@ interface KindText {
   title: string;
   /** "Open SSH sessions" in "Open SSH sessions for 3 connections tagged prod?" */
   verb: string;
-  /** The button, where it does not count the connections (`confirmLabelFor`). */
-  confirmLabel?: string;
+  /** The button: the verb alone, the question above it counts the connections. */
+  confirmLabel: string;
   /** A line under the question, if the action needs one. */
   note?: string;
   /** In place of `note` for connections picked in the list, which share no tag. */
@@ -26,45 +26,32 @@ interface KindText {
 }
 
 const TEXT: Record<TagActionKind, KindText> = {
-  connect: { title: "Connect to all?", verb: "Open SSH sessions" },
+  connect: { title: "Connect to all?", verb: "Open SSH sessions", confirmLabel: "Connect" },
   broadcast: {
     title: "Open as a broadcast group?",
     verb: "Open side by side in one tab, typing into all of them at once,",
-    confirmLabel: "Open and broadcast",
+    confirmLabel: "Broadcast",
   },
   scp: {
     title: "Transfer files to all?",
     verb: "Open a bulk file transfer dialog",
-    confirmLabel: "Open transfer dialog",
+    confirmLabel: "Transfer",
   },
   disconnect: {
     title: "Disconnect all?",
     verb: "Close the terminals, port forwards and Files session",
+    confirmLabel: "Disconnect",
     note: "Their terminals in other windows close too. Transfers and files open for editing are left alone.",
     rowNote: "Its terminals in other windows close too. Transfers and files open for editing are left alone.",
   },
   delete: {
     title: "Delete these connections?",
     verb: "Delete",
+    confirmLabel: "Delete",
     note: "You can undo it for a few seconds after. A connection that also carries other tags is deleted too, not only untagged.",
     selectionNote: "You can undo it for a few seconds after.",
   },
 };
-
-/** The button names what it acts on, in the words of the question: "Delete 3 connections", not "Delete". */
-function confirmLabelFor(kind: TagActionKind, count: number): string {
-  const connections = `${count} connection${count === 1 ? "" : "s"}`;
-  switch (kind) {
-    case "connect":
-      return `Connect ${connections}`;
-    case "disconnect":
-      return `Disconnect ${connections}`;
-    case "delete":
-      return `Delete ${connections}`;
-    default:
-      return TEXT[kind].confirmLabel ?? "";
-  }
-}
 
 /** The actions that open sessions or transfers: port forwards take no part in them. */
 function actsOn(kind: TagActionKind, conn: Connection): boolean {
@@ -195,8 +182,7 @@ export function TagActionConfirm() {
           </>
         ) : null
       }
-      // One connection from its row: nothing to count.
-      confirmLabel={payload?.row && kind === "disconnect" ? "Disconnect" : confirmLabelFor(kind, picked.length)}
+      confirmLabel={text.confirmLabel}
       confirmDisabled={picked.length === 0 || !!tooMany}
       testId="confirm-tag-action"
       onConfirm={run}

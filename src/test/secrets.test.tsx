@@ -75,7 +75,7 @@ describe("Settings › Security", () => {
     });
     renderAll();
     expect(await screen.findByTestId("secrets-store")).toHaveTextContent(/locked until you type it/);
-    expect(screen.queryByTestId("secrets-master-password")).toBeNull();
+    expect(screen.getByTestId("secrets-master-password")).toBeDisabled();
 
     fireEvent.click(screen.getByTestId("secrets-unlock"));
     fireEvent.click(await screen.findByTestId("secrets-unlock-submit"));
@@ -137,20 +137,20 @@ describe("Settings › Security", () => {
     fireEvent.click(await screen.findByTestId("secrets-use-keychain"));
     await waitFor(() => expect(screen.getByTestId("secrets-store")).toHaveAttribute("data-store", "keychain"));
     expect(mockInvoke).toHaveBeenCalledWith("secrets_change_store", { store: "keychain", password: null });
-    expect(screen.queryByTestId("secrets-use-keychain")).toBeNull();
+    expect(screen.getByTestId("secrets-use-keychain")).toBeDisabled();
 
     fireEvent.click(screen.getByTestId("secrets-forget"));
     expect(mockInvoke).not.toHaveBeenCalledWith("secrets_forget_all", undefined);
     fireEvent.click(await screen.findByTestId("secrets-forget-dialog-confirm"));
     await waitFor(() => expect(screen.getByTestId("secrets-store")).toHaveTextContent("No password or key is saved yet."));
-    expect(screen.queryByTestId("secrets-forget")).toBeNull();
+    expect(screen.getByTestId("secrets-forget")).toBeDisabled();
   });
 
-  it("offers no keychain where there is none", async () => {
+  it("greys the keychain out where there is none", async () => {
     respond({ secrets_status: () => status({ store: "plain", keychain_available: false }) });
     renderAll();
     await screen.findByTestId("secrets-store");
-    expect(screen.queryByTestId("secrets-use-keychain")).toBeNull();
+    expect(screen.getByTestId("secrets-use-keychain")).toBeDisabled();
     expect(screen.getByTestId("secrets-master-password")).toBeInTheDocument();
   });
 
@@ -160,8 +160,8 @@ describe("Settings › Security", () => {
     const where = await screen.findByTestId("secrets-store");
     expect(where).toHaveTextContent(/cannot be read here.*missing from the system keychain/);
     expect(where).not.toHaveTextContent(/^Encrypted, with the key in the system keychain\.$/);
-    expect(screen.queryByTestId("secrets-master-password")).toBeNull();
-    expect(screen.queryByTestId("secrets-use-keychain")).toBeNull();
+    expect(screen.getByTestId("secrets-master-password")).toBeDisabled();
+    expect(screen.getByTestId("secrets-use-keychain")).toBeDisabled();
     expect(screen.getByTestId("secrets-forget")).toBeInTheDocument();
   });
 

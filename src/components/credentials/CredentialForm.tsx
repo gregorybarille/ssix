@@ -439,7 +439,7 @@ export function CredentialForm({
             value={credType}
             onValueChange={(v) => setCredType(v as CredentialType)}
           >
-            <TabsList className="w-full">
+            <TabsList className="min-h-9 w-full flex-wrap group-data-[orientation=horizontal]/tabs:h-auto">
               {CREDENTIAL_KIND_TABS.map(({ type, label, testId }) => (
                 <TabsTrigger key={type} value={type} className="flex-1" data-testid={testId}>
                   {label}
@@ -491,9 +491,10 @@ export function CredentialForm({
                   size="sm"
                   onClick={() => setGenerateOpen(true)}
                   disabled={secretsLocked}
+                  aria-label="Generate key…"
                   data-testid="generate-key-open"
                 >
-                  Generate key…
+                  Generate…
                 </Button>
               </div>
               {keySource === "path" ? (
@@ -697,7 +698,6 @@ export function CredentialForm({
         title="Discard unsaved changes?"
         description="You have unsaved changes to this credential. Discard them and close the form?"
         confirmLabel="Discard"
-        cancelLabel="Keep editing"
         variant="destructive"
         onConfirm={guard.confirmDiscard}
       />

@@ -29,9 +29,14 @@ const defaults: AppSettings = {
   connection_layout: "list",
   credential_layout: "list",
   tunnel_layout: "list",
+  snippet_layout: "list",
+  item_size: "normal",
+  show_addresses: true,
   default_open_mode: "tab",
   auto_copy_selection: false,
   git_sync_remote: "origin",
+  git_sync_pull_on_start: false,
+  lint_shell_code: true,
   backup_enabled: true,
   backup_interval_hours: 24,
   backup_keep: 10,
@@ -55,6 +60,48 @@ const defaults: AppSettings = {
 };
 
 describe("SettingsPanel", () => {
+  describe("search", () => {
+    const search = (query: string) => {
+      const input = screen.getByRole("searchbox", { name: "Search settings…" });
+      fireEvent.change(input, { target: { value: query } });
+      return input;
+    };
+    const found = () => screen.queryAllByTestId("settings-result").map((row) => row.textContent);
+
+    it("finds a setting of another tab, and goes to it", () => {
+      render(<SettingsPanel settings={defaults} onSave={vi.fn()} />);
+      search("keepalive");
+      expect(found()).toContain("Keepalive interval (seconds)Sessions");
+      fireEvent.click(screen.getByText("Keepalive interval (seconds)", { selector: "span" }));
+      expect(screen.getByTestId("settings-tab-sessions")).toHaveAttribute("data-state", "active");
+      expect(screen.getByRole("spinbutton", { name: /keepalive interval/i })).toHaveFocus();
+      expect(found()).toEqual([]);
+    });
+
+    it("ends with a press on any tab, the one it started from included", () => {
+      render(<SettingsPanel settings={defaults} onSave={vi.fn()} />);
+      fireEvent.mouseDown(screen.getByTestId("settings-tab-appearance"), { button: 0 });
+      search("keepalive");
+      // Tab passes over the tabs on its way to the results.
+      fireEvent.focus(screen.getByTestId("settings-tab-appearance"));
+      expect(found()).not.toEqual([]);
+      fireEvent.mouseDown(screen.getByTestId("settings-tab-appearance"), { button: 0 });
+      expect(found()).toEqual([]);
+      expect(screen.getByTestId("settings-tab-appearance")).toHaveAttribute("data-state", "active");
+    });
+
+    it("finds one by its help, goes to the first on Enter, and says when there is none", () => {
+      render(<SettingsPanel settings={defaults} onSave={vi.fn()} />);
+      search("three intervals without an answer");
+      expect(found()).toContain("Keepalive interval (seconds)Sessions");
+      expect(search("zzz")).toBeInTheDocument();
+      expect(screen.getByText("No setting matches “zzz”.")).toBeInTheDocument();
+      fireEvent.keyDown(search("font size"), { key: "Enter" });
+      expect(screen.getByTestId("settings-tab-appearance")).toHaveAttribute("data-state", "active");
+      expect(screen.getByRole("combobox", { name: "Font Size" })).toHaveFocus();
+    });
+  });
+
   /*
    * P2-A6: the three Git Sync text fields previously used hand-rolled
    * <input className="..."> markup that diverged from the shared
@@ -695,13 +742,14 @@ describe("SettingsPanel", () => {
       />,
     );
     // One labelled group per heading; the headings ('Font',
-    // 'Theme', 'Layout', 'Terminal', 'Git Sync', plus the color
+    // 'Theme', 'Layout', 'Look', 'Behavior', 'Git Sync', plus the color
     // scheme) all expose accessible names.
     expect(screen.getByRole("group", { name: /^font$/i })).toBeInTheDocument();
     expect(screen.getByRole("group", { name: /^layout$/i })).toBeInTheDocument();
     expect(
-      screen.getByRole("group", { name: /^terminal$/i }),
+      screen.getByRole("group", { name: /^look$/i }),
     ).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: /^behavior$/i })).toBeInTheDocument();
     expect(
       screen.getByRole("group", { name: /^git sync$/i }),
     ).toBeInTheDocument();

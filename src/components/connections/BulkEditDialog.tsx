@@ -1,4 +1,5 @@
 import React from "react";
+import { ChevronDown } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ColorSwatches } from "@/components/ui/color-swatches";
 import {
@@ -24,7 +25,7 @@ import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { useCredentialsStore } from "@/store/useCredentialsStore";
 import { useConnectionSelectionStore } from "@/store/useConnectionSelectionStore";
 import { useBulkEditStore } from "@/store/useBulkEditStore";
-import { groupActionLabel, groupMenuItems, type GroupAction } from "@/services/groupActions";
+import { groupMenuItems, runSelectionAction } from "@/services/groupActions";
 import { ContextMenu, useContextMenu } from "@/components/common/ContextMenu";
 import type { ConnectionsPatch } from "@/types";
 
@@ -240,7 +241,7 @@ export function BulkEditDialog() {
             aria-busy={busy}
             data-testid="bulk-edit-save"
           >
-            Save {count}
+            Save
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -248,83 +249,52 @@ export function BulkEditDialog() {
   );
 }
 
-/** In the bar's ⋯ menu: the rest of the actions every group of connections has. */
-const MORE_SELECTION_ACTIONS: readonly GroupAction[] = ["broadcast", "scp", "command", "script", "copy-ssh"];
-
 /**
- * Above the list while rows are picked (Ctrl/Cmd-click, Shift-click, or a click
- * in Select mode): how many, and what can be done with all of them. The same
- * actions as a tag's or a folder's menu (`GROUP_ACTIONS`): the usual four as
- * buttons, the rest under ⋯.
+ * Beside the search box while connections are ticked: how many, and one menu
+ * of what can be done with all of them, the same as a tag's or a folder's
+ * (`GROUP_ACTIONS`). In that row it moves nothing: a bar of its own would push
+ * the list down under the pointer at the first tick.
  */
-export function SelectionBar({
-  onAction,
-  tags = false,
-}: {
-  onAction: (action: GroupAction) => void;
-  /** The Tag groups layout, where a click picks a tag's connections. */
-  tags?: boolean;
-}) {
+export function SelectionBar() {
   const selected = useConnectionSelectionStore((s) => s.selected);
   const clear = useConnectionSelectionStore((s) => s.clear);
-  const selecting = useConnectionSelectionStore((s) => s.selecting);
-  const setSelecting = useConnectionSelectionStore((s) => s.setSelecting);
   const connections = useConnectionsStore((s) => s.connections);
-  const more = useContextMenu();
+  const menu = useContextMenu();
   // Only what is still saved: a deleted row lets go of its pick.
   const picked = connections.filter((c) => selected.has(c.id));
-  if (picked.length === 0 && !selecting) return null;
-  const none = picked.length === 0;
-  const button = (action: GroupAction, testId: string, run = () => onAction(action)) => (
-    <Button size="sm" variant="outline" onClick={run} disabled={none} data-testid={testId}>
-      {action === "edit" ? "Edit…" : action === "delete" ? "Delete…" : groupActionLabel(action)}
-    </Button>
-  );
+  // One alone has its row's own buttons and menu.
+  if (picked.length < 2) return null;
   return (
     <div
-      className="flex flex-wrap items-center gap-2 border-b border-border bg-accent/40 px-6 py-2"
+      className="flex items-center gap-2 [&>button]:min-w-28"
       role="toolbar"
       aria-label="Selected connections"
       data-testid="connection-selection-bar"
     >
-      <span className="mr-auto text-sm" aria-live="polite">
-        {none
-          ? tags
-            ? "Click tags to select their connections"
-            : "Click connections to select them"
-          : `${picked.length} selected`}
+      <span className="text-sm whitespace-nowrap" aria-live="polite">
+        {picked.length} selected
       </span>
-      {button("connect", "selection-connect")}
-      {button("disconnect", "selection-disconnect")}
-      {button("edit", "selection-edit", () => useBulkEditStore.getState().open(picked.map((c) => c.id)))}
-      {button("delete", "selection-delete")}
       <Button
         size="sm"
         variant="outline"
-        disabled={none}
-        onClick={(e) => more.openAt(e.currentTarget)}
+        onClick={(e) => menu.openAt(e.currentTarget)}
         aria-haspopup="menu"
-        aria-expanded={!!more.state}
-        data-testid="selection-more"
+        aria-expanded={!!menu.state}
+        data-testid="selection-actions"
       >
-        More…
+        Actions
+        <ChevronDown className="h-4 w-4" aria-hidden="true" />
       </Button>
-      {!none && (
-        <Button size="sm" variant="ghost" onClick={clear} data-testid="selection-clear">
-          Clear
-        </Button>
-      )}
-      {selecting && (
-        <Button size="sm" variant="ghost" onClick={() => setSelecting(false)} data-testid="selection-done">
-          Done
-        </Button>
-      )}
-      {more.state && (
+      <Button size="sm" variant="outline" onClick={clear} data-testid="selection-clear">
+        Clear
+      </Button>
+      {menu.state && (
         <ContextMenu
-          position={more.state}
-          onClose={more.close}
-          ariaLabel="More actions for the selected connections"
-          items={groupMenuItems(picked, onAction, { testPrefix: "selection-menu", only: MORE_SELECTION_ACTIONS })}
+          position={menu.state}
+          onClose={menu.close}
+          ariaLabel="Actions for the selected connections"
+          items={groupMenuItems(picked, runSelectionAction, { testPrefix: "selection-menu" })}
+          grayUnavailable
         />
       )}
     </div>

@@ -10,7 +10,9 @@ import {
   panesIn,
   tabLabel,
 } from "@/lib/paneLayout";
+import { isBulkActionable } from "@/services/bulk-actions";
 import { isLiveShell } from "@/services/terminalRegistry";
+import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { Button } from "../ui/button";
 import {
@@ -31,7 +33,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../ui/
  * where the second pane is plain (`broadcastStart`), else opens the list, this
  * tab ticked. It opens the list too, this tab to tick, rather than put the tab
  * in a group other than the one it was last in (`broadcastAsks`); from there the
- * tab can start a group beside it instead, its own again. Off by default, and shown while there is another pane to reach.
+ * tab can start a group beside it instead, its own again. Off by default, and greyed out until there is another pane to reach.
  * While on it says so in words, and how many
  * panes of the group are actually receiving: a pane that lost its connection
  * gets nothing. A paste that would have run in another pane is not sent there,
@@ -44,8 +46,15 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../ui/
  * group to every tab or to the tabs of a tag.
  */
 export function BroadcastToggle(props: BroadcastToggleProps) {
-  // Nothing to reach with one pane, and no group either. Gone, it forgets which group its list was about.
-  if (panesIn(props.tabs) < 2) return null;
+  // Nothing to reach with one pane, and no group either: greyed out, and it forgets which group its list was about.
+  if (panesIn(props.tabs) < 2) {
+    return (
+      <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs" disabled data-testid="broadcast-toggle">
+        <Radio aria-hidden="true" className="mr-1.5 h-3.5 w-3.5" />
+        Broadcast
+      </Button>
+    );
+  }
   return <BroadcastControl {...props} />;
 }
 
@@ -59,6 +68,7 @@ interface BroadcastToggleProps {
 function BroadcastControl({ tab, tabs, onPickSaved }: BroadcastToggleProps) {
   const toggleBroadcast = useTerminalsStore((s) => s.toggleBroadcast);
   const setBroadcast = useTerminalsStore((s) => s.setBroadcast);
+  const savedShells = useConnectionsStore((s) => s.connections.filter(isBulkActionable).length);
   const on = !!tab.broadcast;
   const several = broadcastGroups(tabs).length > 1;
   const target = broadcastTarget(tabs, tab);
@@ -223,7 +233,11 @@ function BroadcastControl({ tab, tabs, onPickSaved }: BroadcastToggleProps) {
                   Add saved connections to this group…
                 </DropdownMenuItem>
               )}
-              <DropdownMenuItem onClick={() => onPickSaved()} data-testid="broadcast-pick-saved">
+              <DropdownMenuItem
+                onClick={() => onPickSaved()}
+                disabled={savedShells < 2}
+                data-testid="broadcast-pick-saved"
+              >
                 New group from saved connections…
               </DropdownMenuItem>
             </>

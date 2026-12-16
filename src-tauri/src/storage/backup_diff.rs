@@ -120,7 +120,10 @@ fn holds_secret(value: &Value) -> bool {
 }
 
 /// Field by field, one level deep; nested values are compared whole.
-fn field_changes(now: &Map<String, Value>, restored: &Map<String, Value>) -> Vec<FieldChange> {
+pub(crate) fn field_changes(
+    now: &Map<String, Value>,
+    restored: &Map<String, Value>,
+) -> Vec<FieldChange> {
     let keys: BTreeSet<&String> = now.keys().chain(restored.keys()).collect();
     keys.into_iter()
         .filter(|key| now.get(*key) != restored.get(*key))
@@ -154,7 +157,7 @@ fn name_of(item: &Map<String, Value>, id: &str) -> String {
 }
 
 /// A list of objects with an `id`, item by item.
-fn list_changes(list: &str, now: &[Value], restored: &[Value]) -> Vec<ItemChange> {
+pub(crate) fn list_changes(list: &str, now: &[Value], restored: &[Value]) -> Vec<ItemChange> {
     let by_id = |items: &[Value]| -> BTreeMap<String, Map<String, Value>> {
         let mut rows = BTreeMap::new();
         for (index, item) in items.iter().enumerate() {

@@ -3,6 +3,7 @@ import { act, render, screen, fireEvent, within } from "@testing-library/react";
 import { Sidebar } from "@/components/app/Sidebar";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { useAuthPromptStore } from "@/store/useAuthPromptStore";
+import { useSftpStore } from "@/store/useSftpStore";
 import { useUpdateStore } from "@/store/useUpdateStore";
 import { useSettingsStore } from "@/store/useSettingsStore";
 
@@ -86,6 +87,32 @@ describe("Sidebar", () => {
     rerender(<Sidebar active="connections" onNavigate={onNavigate} terminalCount={1} />);
     expect(ids()).toEqual(before);
     expect(screen.getByTestId("nav-terminals")).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("greys out Files until something is open in it, but never while it is on screen", () => {
+    const onNavigate = vi.fn();
+    const files = () => screen.getByTestId("nav-files");
+    const { rerender } = render(<Sidebar active="connections" onNavigate={onNavigate} />);
+    expect(files()).toHaveAccessibleName("Files, none open");
+    fireEvent.click(files());
+    expect(onNavigate).not.toHaveBeenCalled();
+    // Each of these outlasts leaving the view, so the button has to lead back.
+    const idle = useSftpStore.getState();
+    for (const open of [
+      { sessionId: "s" },
+      { connecting: true },
+      { connectError: { code: "other", message: "refused" } },
+      { transfers: [{ id: "t" }] },
+      { edit: { path: "/a" } },
+      { editOpening: true },
+    ]) {
+      act(() => useSftpStore.setState(open as never));
+      expect(files()).not.toHaveAttribute("aria-disabled");
+      act(() => useSftpStore.setState(idle, true));
+      expect(files()).toHaveAttribute("aria-disabled", "true");
+    }
+    rerender(<Sidebar active="files" onNavigate={onNavigate} />);
+    expect(files()).not.toHaveAttribute("aria-disabled");
   });
 
   it("puts Settings last, under the movable groups, with a dot while an update is out", () => {
@@ -232,7 +259,7 @@ describe("Sidebar", () => {
       ["nav-connections", /saved hosts/],
       ["nav-forwards", /ssh -L/],
       ["nav-credentials", /SSH keys/],
-      ["nav-scripts", /several hosts/],
+      ["nav-snippets", /Saved commands/],
       ["nav-logs", /app and your connections/],
       ["nav-terminals", /terminals you have open/],
       ["nav-git-sync", /git repository/],

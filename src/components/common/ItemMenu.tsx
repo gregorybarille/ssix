@@ -5,7 +5,7 @@ import { useAnchoredMenu } from "./AnchoredMenu";
 import { Button } from "@/components/ui/button";
 
 /**
- * The menu of a saved item's row (a credential, a forward, a script, a
+ * The menu of a saved item's row (a credential, a forward, a
  * snippet), as a connection row has one (both are `useAnchoredMenu`):
  * right-click or Shift+F10 on the row, or its ⋯ button, open the same list.
  * `itemsFor` builds it when it opens.

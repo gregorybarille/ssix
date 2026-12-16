@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   TerminalTabs,
   type TerminalSession,
@@ -59,9 +59,9 @@ describe("the broadcast toggle", () => {
     expect(screen.getByRole("tab").getAttribute("aria-label")).not.toContain("broadcasting");
   });
 
-  it("is not shown with a single pane open, where it would do nothing", () => {
+  it("is greyed out with a single pane open, where it would do nothing", () => {
     renderTabs([{ id: "t1", panes: [live("a")] }]);
-    expect(screen.queryByTestId("broadcast-toggle")).toBeNull();
+    expect(screen.getByTestId("broadcast-toggle")).toBeDisabled();
   });
 
   it("starts between the two tabs there are, at one press", () => {
@@ -187,7 +187,7 @@ describe("the broadcast toggle", () => {
       "Lists the tabs with broadcast on, to tick this one in or start another group with it: it was last in another group. The arrow",
     );
     fireEvent.contextMenu(screen.getAllByRole("tab")[0]);
-    expect(screen.getByRole("menuitem", { name: "Broadcast in this tab" })).toBeDisabled();
+    expect(screen.queryByRole("menuitem", { name: "Broadcast in this tab" })).toBeNull();
     fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
     fireEvent.click(toggle());
     expect(groups()).toEqual([0, 0, 2, 2, 2]);
@@ -295,11 +295,11 @@ describe("the broadcast toggle", () => {
     const view = renderTabs(tabs);
     const item = (name: string) => {
       fireEvent.contextMenu(screen.getAllByRole("tab")[0]);
-      return screen.getByRole("menuitem", { name });
+      return screen.queryByRole("menuitem", { name });
     };
     // No group to join, and three tabs: which ones is not for the menu to guess. One tab carries the tag.
-    expect(item("Broadcast in this tab")).toBeDisabled();
-    expect(item("Broadcast to tag web")).toBeDisabled();
+    expect(item("Broadcast in this tab")).toBeNull();
+    expect(item("Broadcast to tag web")).toBeNull();
     expect(item("Broadcast in all tabs")).toBeEnabled();
     fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
 
@@ -308,7 +308,7 @@ describe("the broadcast toggle", () => {
     expect(item("Broadcast in this tab")).toBeEnabled();
     fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
     view.rerender(<TerminalTabs {...callbacks} tabs={tabs.slice(0, 1)} activeTabId="t1" />);
-    expect(item("Broadcast in all tabs")).toBeDisabled();
+    expect(item("Broadcast in all tabs")).toBeNull();
   });
 
   it("shows on a tab of one pane beside another tab, and counts the panes of every tab in the group", () => {
@@ -329,7 +329,7 @@ describe("the broadcast toggle", () => {
       { id: "t2", panes: [live("c"), live("d")], broadcast: 1 },
     ]);
     fireEvent.contextMenu(screen.getAllByRole("tab")[0]);
-    expect(screen.getByRole("menuitem", { name: "Broadcast to tag prod" })).toBeDisabled();
+    expect(screen.queryByRole("menuitem", { name: "Broadcast to tag prod" })).toBeNull();
   });
 
   it("sets the group from a tab's menu: all tabs, the tabs of a tag, or none", async () => {
@@ -412,6 +412,9 @@ describe("the broadcast toggle", () => {
     const tabs = [split([live("a"), live("b")])];
     useTerminalsStore.setState({ tabs, activeTabId: "t1" });
     const onNewTab = vi.fn();
+    const saved = (id: string) => ({ id, name: id, host: id, port: 22, type: "direct" }) as Connection;
+    useConnectionsStore.setState({ connections: [saved("c1"), saved("c2")] });
+    onTestFinished(() => useConnectionsStore.setState({ connections: [] }));
     const view = render(<TerminalTabs {...callbacks} tabs={tabs} activeTabId="t1" onNewTab={onNewTab} />);
     const openList = () => {
       const arrow = screen.getByRole("button", { name: "Choose the tabs to broadcast in" });
@@ -493,7 +496,7 @@ describe("the broadcast toggle", () => {
     expect(screen.getByRole("menu")).toBeInTheDocument();
     // A pane gone while the list is open: one is left, nothing to reach, so the control is gone.
     act(() => useTerminalsStore.setState({ tabs: [{ id: "t1", panes: [live("a")] }] }));
-    await waitFor(() => expect(screen.queryByTestId("broadcast-toggle")).toBeNull());
+    await waitFor(() => expect(screen.getByTestId("broadcast-toggle")).toBeDisabled());
     act(() =>
       useTerminalsStore.setState({
         tabs: [

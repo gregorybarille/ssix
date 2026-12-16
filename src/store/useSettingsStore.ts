@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { AppSettings } from "@/types";
+import { BUNDLED_FONT } from "@/lib/bundledFont";
 import { invoke } from "@/lib/tauri";
 import { DEFAULT_HIGHLIGHT_RULES } from "@/lib/settingsValidation";
 import { runAsync, runAsyncRethrow } from "@/lib/asyncAction";
@@ -25,17 +26,22 @@ interface SettingsState {
 
 const DEFAULT_SETTINGS: AppSettings = {
   font_size: 14,
-  font_family: "JetBrains Mono",
+  font_family: BUNDLED_FONT,
   color_scheme: "blue",
   theme: "dark",
   connection_layout: "list",
   credential_layout: "list",
   tunnel_layout: "list",
+  snippet_layout: "list",
+  item_size: "normal",
+  show_addresses: true,
   default_open_mode: "tab",
   auto_copy_selection: false,
   git_sync_repo_path: undefined,
   git_sync_remote: "origin",
   git_sync_branch: undefined,
+  git_sync_pull_on_start: false,
+  lint_shell_code: true,
   backup_enabled: true,
   backup_interval_hours: 24,
   backup_keep: 10,

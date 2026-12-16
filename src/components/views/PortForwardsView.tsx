@@ -1,12 +1,18 @@
+import { ChangedMark } from "@/components/common/ChangedDot";
 import { useMemo, useState } from "react";
-import { Connection, Credential, ForwardConnection } from "@/types";
-import { DEFAULT_BIND_ADDRESS } from "@/lib/bindAddress";
+import { Connection, Credential, ForwardConnection, ItemSize, LayoutMode } from "@/types";
 import { formatSize } from "@/lib/sftp";
-import { forwardEndpoint, hopTerms, isForwardConnection } from "@/lib/sshTerms";
+import { KIND_LABELS, forwardEndpoint, isForwardConnection } from "@/lib/sshTerms";
+import { CONNECTION_ICONS } from "@/lib/connectionIcons";
 import { OpenForwardBadge } from "@/components/connections/OpenForwardBadge";
 import { usePortForwardsStore } from "@/store/usePortForwardsStore";
-import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { Button, HEADER_BUTTON } from "@/components/ui/button";
+import { ITEM, ITEM_BUTTON, ITEM_NAME, ITEM_TEXT, ItemIcon, LIST_BOX, TILE, TILE_GRID } from "@/components/ui/item-list";
+import { ViewOptionsMenu } from "@/components/common/ViewOptionsMenu";
+import { LayoutToggle } from "@/components/ui/layout-toggle";
+import { Hint } from "@/components/ui/tooltip";
+import { useTagColors } from "@/hooks/useTagColors";
+import { colorCss, connectionColorName } from "@/lib/colors";
 import { useItemMenu } from "@/components/common/ItemMenu";
 import { ConnectionFormPanel, type ConnectionFormHandlers } from "@/components/connections/ConnectionFormPanel";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -14,13 +20,10 @@ import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { ConnectError } from "@/components/terminal/HostKeyChanged";
 import {
   Cable,
-  ChevronDown,
-  ChevronRight,
   Copy,
   Pencil,
   Play,
   Plus,
-  Loader2,
   Square,
   X,
   Trash2,
@@ -46,19 +49,10 @@ function stopConsequence(conn: ForwardConnection): string {
   }
 }
 
-/** The label of the port a forward listens on. */
-function listenPortLabel(conn: ForwardConnection): string {
-  switch (conn.type) {
-    case "port_forward":
-      return "Local port";
-    case "remote_forward":
-      return "Remote port";
-    case "dynamic_forward":
-      return "SOCKS port";
-  }
-}
-
 interface PortForwardsViewProps {
+  layout?: LayoutMode;
+  onLayoutChange?: (layout: LayoutMode) => void;
+  onItemSizeChange?: (size: ItemSize) => void;
   connections: Connection[];
   credentials: Credential[];
   onCloseSession: (sessionId: string) => void;
@@ -73,6 +67,9 @@ interface PortForwardsViewProps {
 }
 
 export function PortForwardsView({
+  layout = "list",
+  onLayoutChange,
+  onItemSizeChange,
   connections,
   credentials,
   onCloseSession,
@@ -83,11 +80,9 @@ export function PortForwardsView({
   onNew,
   form,
 }: PortForwardsViewProps) {
-  const listUnknown = useConnectionsStore((s) => s.isLoading || s.error !== null);
   // Here, not in App: a forward with clients updates this every second.
   const sessions = usePortForwardsStore((s) => s.sessions);
   const forwardDefs = connections.filter(isForwardConnection);
-  const [expanded, setExpanded] = useState<Set<string>>(new Set());
   /*
    * Stopping a live forward is destructive — every TCP
    * connection going through the forwarded port is dropped. AGENTS.md
@@ -122,8 +117,7 @@ export function PortForwardsView({
     {
       keyOf: (conn) => conn.id,
       moreTestId: (conn) => `forward-more-${conn.id}`,
-      // As Connect and Disconnect beside it.
-      buttonClassName: "size-9",
+      buttonClassName: ITEM_BUTTON,
     },
   );
 
@@ -151,15 +145,8 @@ export function PortForwardsView({
     return "connected";
   };
 
-  const toggleExpanded = (id: string) => {
-    setExpanded((current) => {
-      const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  };
-
+  const isTile = layout === "tile";
+  const tagColors = useTagColors();
   return (
     <div className="flex flex-col h-full min-h-0">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-6 py-4 border-b border-border">
@@ -172,6 +159,8 @@ export function PortForwardsView({
           <span className="text-xs text-muted-foreground">
             {forwardDefs.length} configured
           </span>
+          {onLayoutChange && <LayoutToggle value={layout} onChange={onLayoutChange} />}
+          {onItemSizeChange && <ViewOptionsMenu onSizeChange={onItemSizeChange} />}
           {onNew && (
             <Button
               size="sm"
@@ -193,28 +182,12 @@ export function PortForwardsView({
             icon={Cable}
             title="No port forwards yet"
             hint="A local, remote or dynamic forward, started and stopped from here."
-            actions={
-              // Not while the list is loading or failed to load: it may not be empty.
-              onNew && !listUnknown && (
-                <Button
-                  size="sm"
-                  className="min-w-28"
-                  onClick={onNew}
-                  aria-label="New port forward"
-                  data-testid="empty-add-forward"
-                >
-                  <Plus className="h-4 w-4" aria-hidden="true" />
-                  Forward
-                </Button>
-              )
-            }
           />
         ) : (
-          <div className="space-y-3">
+          <div className={isTile ? TILE_GRID : LIST_BOX} role="list" aria-label="Port forwards">
             {forwardDefs.map((conn) => {
               const session = getLatestSession(conn);
               const status = getStatus(session);
-              const isExpanded = expanded.has(conn.id);
               const statusLabel =
                 status === "connected"
                   ? "Connected"
@@ -225,184 +198,166 @@ export function PortForwardsView({
                     : status === "connecting"
                       ? "Connecting"
                       : "Not connected";
+              const clients = session?.activeClients ?? 0;
+              const totals = `Since it started: ${formatSize(session?.bytesSent ?? 0)} up, ${formatSize(session?.bytesReceived ?? 0)} down`;
+              const through = `via ${conn.gateway_host}:${conn.gateway_port} · ${getCredentialName(conn.gateway_credential_id)}`;
+              const state =
+                status === "connecting" ? (
+                  <span className={cn(ITEM_TEXT, "shrink-0 text-warning")} data-testid={`forward-connecting-${conn.id}`}>
+                    Connecting…
+                  </span>
+                ) : status === "connected" ? (
+                  <>
+                    <Hint label={totals}>
+                      <span
+                        className={cn(ITEM_TEXT, "min-w-0 truncate text-muted-foreground-soft")}
+                        data-testid={`forward-speed-${conn.id}`}
+                      >
+                        Up {formatSpeed(session?.sentPerSecond)}, down{" "}
+                        {formatSpeed(session?.receivedPerSecond)} · {clients}{" "}
+                        {clients === 1 ? "client" : "clients"}
+                      </span>
+                    </Hint>
+                    {/* What the hover shows, for who cannot hover. */}
+                    <span className="sr-only" data-testid={`forward-totals-${conn.id}`}>
+                      {totals}
+                    </span>
+                  </>
+                ) : null;
               return (
-                <section
+                <div
                   key={conn.id}
+                  role="listitem"
+                  className={cn(ITEM, isTile && TILE)}
+                  aria-label={`${conn.name}, ${statusLabel}`}
                   data-testid={`forward-row-${conn.id}`}
                   data-name={conn.name}
                   data-status={status}
                   data-session-id={session?.sessionId}
-                  data-clients={session?.activeClients ?? 0}
+                  data-clients={clients}
                   data-bytes-sent={session?.bytesSent ?? 0}
                   data-bytes-received={session?.bytesReceived ?? 0}
-                  className="rounded-lg border bg-card overflow-hidden"
                 >
-                  {/* The menu is the row's, not its details': text there keeps the system's Copy. */}
-                  <div className="flex items-center gap-3 px-3 py-2" {...rowMenu.rowProps(conn)}>
-                    <button
-                      type="button"
-                      className="flex min-w-0 flex-1 items-center gap-3 text-left"
-                      onClick={() => toggleExpanded(conn.id)}
-                      aria-expanded={isExpanded}
-                      aria-controls={`forward-details-${conn.id}`}
-                      data-testid={`forward-expand-${conn.id}`}
-                    >
-                      {isExpanded ? (
-                        <ChevronDown className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-                      ) : (
-                        <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-                      )}
-                      {status === "connecting" ? (
-                        <Loader2
-                          data-testid={`forward-status-${conn.id}`}
-                          className="h-3.5 w-3.5 -mx-0.5 shrink-0 animate-spin text-warning"
-                          aria-label={`${conn.name}: ${statusLabel}`}
-                          role="img"
-                        />
-                      ) : (
-                        <span
-                          data-testid={`forward-status-${conn.id}`}
-                          className={cn(
-                            "h-2.5 w-2.5 shrink-0 rounded-full border",
-                            status === "connected" && "bg-success border-success",
-                            status === "error" && "bg-destructive border-destructive",
-                            status === "disconnected" &&
-                              "bg-muted-foreground/60 border-muted-foreground/50",
-                          )}
-                          aria-label={`${conn.name}: ${statusLabel}`}
-                          role="img"
-                        />
-                      )}
-                      <span className="min-w-0">
-                        {/* The warning and the status sit beside the name: a row is two
-                            lines high whatever its state, so the rows under it never move. */}
-                        <span className="flex items-center gap-2" data-testid={`forward-title-${conn.id}`}>
-                          <span className="truncate text-sm font-medium">{conn.name}</span>
-                          <OpenForwardBadge conn={conn} compact />
-                          {status === "connecting" && (
-                            <span
-                              className="shrink-0 text-xs text-warning"
-                              data-testid={`forward-connecting-${conn.id}`}
-                            >
-                              Connecting…
-                            </span>
-                          )}
-                          {status === "connected" && (
-                            <span
-                              className="shrink-0 text-xs text-muted-foreground-soft"
-                              data-testid={`forward-speed-${conn.id}`}
-                            >
-                              Up {formatSpeed(session?.sentPerSecond)}, down{" "}
-                              {formatSpeed(session?.receivedPerSecond)}
-                            </span>
-                          )}
-                        </span>
-                        <span className="block truncate text-xs text-muted-foreground">
-                          {forwardEndpoint(conn)}
-                        </span>
-                      </span>
-                    </button>
-                    {status === "connected" || status === "connecting" ? (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => {
-                          // Nothing uses a forward that is still connecting: no need to ask.
-                          if (status === "connecting" && session) onCloseSession(session.sessionId);
-                          else setPendingClose(conn);
-                        }}
-                        data-testid={`forward-stop-${conn.id}`}
-                        aria-label={
-                          status === "connecting"
-                            ? `Cancel connecting ${conn.name}`
-                            : `Disconnect ${conn.name}`
-                        }
-                        title={status === "connecting" ? "Cancel" : "Disconnect"}
-                      >
-                        {status === "connecting" ? (
-                          <X className="h-4 w-4" aria-hidden="true" />
-                        ) : (
-                          <Square className="h-4 w-4" aria-hidden="true" />
-                        )}
-                      </Button>
-                    ) : (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => onConnect(conn)}
-                        data-testid={`connect-button-${conn.id}`}
-                        aria-label={`Connect ${conn.name}`}
-                        title="Connect"
-                      >
-                        <Play className="h-4 w-4" aria-hidden="true" />
-                      </Button>
-                    )}
-                    {rowMenu.moreButton(conn)}
-                  </div>
-                  {isExpanded && (
+                  {/* The menu is the row's, not its error's: text there keeps the system's Copy. */}
+                  <div
+                    className="flex items-center gap-3 cursor-default select-none"
+                    data-testid={`forward-main-${conn.id}`}
+                    // As in Connections. One that runs already stays as it is.
+                    onDoubleClick={(e) => {
+                      if (!(e.target as HTMLElement).closest("button")) onConnect(conn);
+                    }}
+                    {...rowMenu.rowProps(conn)}
+                  >
+                    <ItemIcon
+                      icon={CONNECTION_ICONS[conn.type]}
+                      color={colorCss(connectionColorName(conn, tagColors))}
+                      busy={status === "connecting"}
+                      dot={status === "connected" ? "success" : status === "error" ? "destructive" : undefined}
+                      role="img"
+                      aria-label={`${conn.name}: ${statusLabel}`}
+                      data-testid={`forward-status-${conn.id}`}
+                    />
                     <div
-                      id={`forward-details-${conn.id}`}
-                      className="border-t bg-background/40 px-4 py-3 text-sm"
+                      className={cn(
+                        "min-w-0 flex-1",
+                        // A compact row is one line.
+                        !isTile && "compact-items:flex compact-items:items-center compact-items:gap-x-3",
+                      )}
                     >
-                      <dl className="grid gap-x-4 gap-y-2 sm:grid-cols-[max-content_1fr]">
-                        <dt className="text-muted-foreground">Status</dt>
-                        <dd>{statusLabel}</dd>
-                        <dt className="text-muted-foreground">SSH server</dt>
-                        <dd>{conn.gateway_host}:{conn.gateway_port}</dd>
-                        <dt className="text-muted-foreground">Credential</dt>
-                        <dd>{getCredentialName(conn.gateway_credential_id)}</dd>
-                        {conn.type !== "dynamic_forward" && (
-                          <>
-                            <dt className="text-muted-foreground">{hopTerms(conn.type).target}</dt>
-                            <dd>{conn.destination_host}:{conn.destination_port}</dd>
-                          </>
+                      {/* Nothing here makes an item higher as its state changes: those under it stay put. */}
+                      <div className="flex min-w-0 items-center gap-2" data-testid={`forward-title-${conn.id}`}>
+                        <span className={cn(ITEM_NAME, "truncate")} title={isTile ? conn.name : undefined}>
+                          {conn.name}
+                        </span>
+                        <ChangedMark list="connections" name={conn.name} />
+                        <OpenForwardBadge conn={conn} compact />
+                        {/* In words, unlike in Connections: here it is what tells the rows apart. */}
+                        {!isTile && (
+                          <span
+                            className="shrink-0 text-(length:--item-badge) font-semibold uppercase tracking-wide text-muted-foreground"
+                            data-testid="forward-kind"
+                          >
+                            {KIND_LABELS[conn.type]}
+                          </span>
                         )}
-                        {conn.type !== "remote_forward" && (
-                          <>
-                            <dt className="text-muted-foreground">Listens on</dt>
-                            <dd data-testid={`forward-listen-address-${conn.id}`}>
-                              {conn.bind_address || DEFAULT_BIND_ADDRESS}
-                            </dd>
-                          </>
-                        )}
-                        <dt className="text-muted-foreground">{listenPortLabel(conn)}</dt>
-                        <dd>{conn.type === "remote_forward" ? conn.remote_port : conn.local_port}</dd>
-                        {status === "connected" && (
-                          <>
-                            <dt className="text-muted-foreground">Clients</dt>
-                            <dd>{session?.activeClients ?? 0}</dd>
-                            <dt className="text-muted-foreground">Uploaded</dt>
-                            <dd data-testid={`forward-uploaded-${conn.id}`}>
-                              {formatSize(session?.bytesSent ?? 0)}
-                            </dd>
-                            <dt className="text-muted-foreground">Downloaded</dt>
-                            <dd data-testid={`forward-downloaded-${conn.id}`}>
-                              {formatSize(session?.bytesReceived ?? 0)}
-                            </dd>
-                          </>
-                        )}
-                        {session?.clientError && (
-                          <>
-                            <dt className="text-muted-foreground">Last client error</dt>
-                            <dd className="text-destructive">{session.clientError}</dd>
-                          </>
-                        )}
-                        {session?.error && (
-                          <>
-                            <dt className="text-muted-foreground">Error</dt>
-                            <dd className="text-destructive">
-                              <ConnectError
-                                error={session.error}
-                                testId={`forward-trust-host-key-${conn.id}`}
-                                onTrusted={() => onConnect(conn)}
-                              />
-                            </dd>
-                          </>
-                        )}
-                      </dl>
+                        {!isTile && state}
+                      </div>
+                      <p
+                        // In a compact row the name and the speed come first: this gives way to them.
+                        className={cn(ITEM_TEXT, "truncate text-muted-foreground", !isTile && "compact-items:min-w-32 compact-items:flex-1")}
+                        title={isTile ? `${forwardEndpoint(conn)} ${through}` : undefined}
+                        data-testid={`forward-address-${conn.id}`}
+                      >
+                        {forwardEndpoint(conn)}
+                        {!isTile && <span className="text-muted-foreground-soft"> {through}</span>}
+                      </p>
+                      {/* A tile's third line: what it is doing, else the way it goes. */}
+                      {isTile && (
+                        <p className={cn(ITEM_TEXT, "flex h-(--item-text-line) items-center text-muted-foreground-soft")}>
+                          {state || <span className="truncate">{through}</span>}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1">
+                      {status === "connected" || status === "connecting" ? (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className={ITEM_BUTTON}
+                          onClick={(e) => {
+                            // The second click of a double-click on the play button this one replaced.
+                            if (e.detail > 1) return;
+                            // Nothing uses a forward that is still connecting: no need to ask.
+                            if (status === "connecting" && session) onCloseSession(session.sessionId);
+                            else setPendingClose(conn);
+                          }}
+                          data-testid={`forward-stop-${conn.id}`}
+                          aria-label={
+                            status === "connecting"
+                              ? `Cancel connecting ${conn.name}`
+                              : `Disconnect ${conn.name}`
+                          }
+                          title={status === "connecting" ? "Cancel" : "Disconnect"}
+                        >
+                          {status === "connecting" ? (
+                            <X className="h-3.5 w-3.5" aria-hidden="true" />
+                          ) : (
+                            <Square className="h-3.5 w-3.5" aria-hidden="true" />
+                          )}
+                        </Button>
+                      ) : (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className={cn(ITEM_BUTTON, "hover:text-primary focus-visible:text-primary")}
+                          onClick={() => onConnect(conn)}
+                          data-testid={`connect-button-${conn.id}`}
+                          aria-label={`Connect ${conn.name}`}
+                          title="Connect"
+                        >
+                          <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                        </Button>
+                      )}
+                      {rowMenu.moreButton(conn)}
+                    </div>
+                  </div>
+                  {(session?.error || session?.clientError) && (
+                    <div
+                      className={cn(ITEM_TEXT, "break-words pl-[calc(var(--item-icon)+0.75rem)] pt-1.5 compact-items:pt-0 compact-items:pb-1 text-destructive")}
+                      data-testid={`forward-error-${conn.id}`}
+                    >
+                      {session.error ? (
+                        <ConnectError
+                          error={session.error}
+                          testId={`forward-trust-host-key-${conn.id}`}
+                          onTrusted={() => onConnect(conn)}
+                        />
+                      ) : (
+                        <>Last client error: {session.clientError}</>
+                      )}
                     </div>
                   )}
-                </section>
+                </div>
               );
             })}
           </div>
@@ -422,7 +377,7 @@ export function PortForwardsView({
             ? `Disconnecting "${pendingClose.name}" ${stopConsequence(pendingClose)} and drops every connection using it.`
             : ""
         }
-        confirmLabel="Disconnect forward"
+        confirmLabel="Disconnect"
         variant="destructive"
         testId="confirm-stop-forward"
         onConfirm={() => {

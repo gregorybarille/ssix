@@ -3,7 +3,8 @@ import { detectPlatform } from "@/lib/platform";
 import { useAuthPromptStore } from "@/store/useAuthPromptStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { useViewStore } from "@/store/useViewStore";
-import { acceptsBracketedPaste, inputSessionId } from "./terminalRegistry";
+import { showToast } from "./appToast";
+import { acceptsBracketedPaste, handKeyboardTo, inputSessionId, writeToSession } from "./terminalRegistry";
 
 /**
  * A `{{variable}}`: a name that starts with a letter or `_` and goes on with
@@ -51,6 +52,17 @@ export function fillVariables(command: string, values: ReadonlyMap<string, strin
     const text = backslashes.length % 2 === 0 ? values.get(name) || braces : braces;
     return "\\".repeat(Math.floor(backslashes.length / 2)) + text;
   });
+}
+
+/**
+ * The command with a plain word in place of each variable, of the same length so
+ * that a place in one is the same place in the other: for a check of the shell
+ * code, which would take the braces for its own.
+ */
+export function maskVariables(command: string): string {
+  return command.replace(PLACEHOLDER, (whole: string, backslashes: string, name?: string) =>
+    name && backslashes.length % 2 === 0 ? backslashes + "v".repeat(whole.length - backslashes.length) : whole,
+  );
 }
 
 export const NO_TERMINAL_MESSAGE =
@@ -129,8 +141,19 @@ export function planPaste(command: string): PastePlan {
   return "error" in prepared ? prepared : { sessionId, text: prepared.text };
 }
 
+/** Paste a command into the terminal last used, going to it first; a toast says why it cannot be. */
+export function pasteInTerminal(command: string): void {
+  useViewStore.getState().setView("terminals", () => {
+    const plan = planPaste(command);
+    if ("error" in plan) return showToast("error", plan.error);
+    if (!writeToSession(plan.sessionId, plan.text)) return showToast("error", noTargetMessage());
+    // Once it is on screen: a hidden terminal takes no focus.
+    requestAnimationFrame(() => handKeyboardTo(plan.sessionId));
+  });
+}
+
 /** AND-matched tokens (from `tokenize` in `search.ts`) over name, command and tags. */
-export function snippetMatches(snippet: Snippet, tokens: string[]): boolean {
+export function snippetMatches(snippet: Pick<Snippet, "name" | "command"> & { tags?: string[] }, tokens: string[]): boolean {
   const haystack = [snippet.name, snippet.command, ...(snippet.tags ?? [])]
     .join(" ")
     .toLowerCase();

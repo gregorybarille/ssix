@@ -71,7 +71,7 @@ const LogRow = memo(function LogRow({ entry: e }: { entry: LogEntry }) {
       <span className="text-muted-foreground-soft">{fmtTs(e.ts)}</span>
       <span
         className={cn(
-          "inline-flex items-center justify-center gap-1 rounded border px-1.5 py-0 text-[10px] font-semibold uppercase leading-4",
+          "inline-flex items-center justify-center gap-1 rounded border px-1.5 py-0 text-[0.625rem] font-semibold uppercase leading-4",
           levelBadgeClass(e.level),
         )}
       >
@@ -177,6 +177,7 @@ export function LogsView() {
           size="sm"
           variant="outline"
           className={HEADER_BUTTON}
+          disabled={(tab === "frontend" ? frontend : backend).length === 0}
           onClick={tab === "frontend" ? clearFrontend : clearBackend}
         >
           <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />

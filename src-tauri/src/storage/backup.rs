@@ -54,6 +54,8 @@ pub enum BackupReason {
     BeforeRestore,
     /// Taken by Forget saved passwords, which cannot be undone otherwise.
     BeforeForget,
+    /// Taken before changes pulled by Git Sync are brought in.
+    BeforeImport,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

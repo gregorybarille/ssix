@@ -84,7 +84,20 @@ function seedDemoData(): void {
 async function shoot(name: string): Promise<void> {
   // Let fonts, layout and the terminal's canvas settle.
   await browser.pause(800);
+  // The driver waits for a frame, and can wait for ever on a page with nothing moving:
+  // a pixel that turns, in the page's own color, keeps them coming.
+  await browser.execute(() => {
+    const pixel = document.body.appendChild(document.createElement("div"));
+    pixel.id = "keep-painting";
+    pixel.style.cssText = "position:fixed;left:0;bottom:0;width:1px;height:1px;background:var(--background)";
+    const turn = (angle: number) => {
+      pixel.style.transform = `rotate(${angle}deg)`;
+      if (pixel.isConnected) requestAnimationFrame(() => turn(angle + 90));
+    };
+    turn(0);
+  });
   await browser.saveScreenshot(join(OUT, `${name}.png`));
+  await browser.execute(() => document.getElementById("keep-painting")?.remove());
 }
 
 async function press(text: string): Promise<void> {
@@ -146,10 +159,10 @@ describe("Screenshots", () => {
   });
 
   it("files", async () => {
-    await click(sel.navFiles);
-    await click(sel.filesConnectionSelect);
-    await click(`[role="option"][data-name="${LIVE}"]`);
+    await navigateTo("connections");
+    await click(`${sel.connectionRowByName(LIVE)} ${sel.connectionBrowse}`);
     await (await browser.$(sel.filesPane("remote"))).waitForExist({ timeout: 15_000 });
+    await click(sel.filesShowLocal);
     await fill(sel.filesPath("local"), LOCAL_DEMO);
     await browser.keys(["Enter"]);
     await fill(sel.filesPath("remote"), "/home/usera/app");

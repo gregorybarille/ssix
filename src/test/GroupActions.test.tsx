@@ -1,14 +1,13 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { SelectionBar } from "@/components/connections/BulkEditDialog";
 import { ConnectionList } from "@/components/connections/ConnectionList";
-import { TagGroupGrid } from "@/components/connections/TagGroupGrid";
 import { GROUP_ACTIONS, groupMenuItems, runGroupAction } from "@/services/groupActions";
 import { connectionsInFolder } from "@/lib/folders";
 import { useBulkEditStore } from "@/store/useBulkEditStore";
-import { escapeSelection, selectionClick, useConnectionSelectionStore } from "@/store/useConnectionSelectionStore";
+import { useConnectionSelectionStore } from "@/store/useConnectionSelectionStore";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { useDialogsStore } from "@/store/useDialogsStore";
+import { usePortForwardsStore } from "@/store/usePortForwardsStore";
 import type { Connection } from "@/types";
 
 vi.mock("@/lib/tauri", () => ({ invoke: vi.fn() }));
@@ -33,7 +32,7 @@ beforeEach(() => {
   useConnectionsStore.setState({ connections: conns, error: null, isLoading: false });
 });
 afterEach(() => {
-  useConnectionSelectionStore.getState().setSelecting(false);
+  useConnectionSelectionStore.getState().clear();
   useDialogsStore.getState().setConfirmTagAction(null);
   useBulkEditStore.getState().close();
 });
@@ -54,8 +53,22 @@ describe("the one list of group actions", () => {
       items.flatMap((item) => ("label" in item ? [[item.label, !!item.disabled]] : [])),
     );
     expect(state["Connect…"]).toBe(true);
-    expect(state["Disconnect…"]).toBe(false);
+    expect(state["Disconnect…"]).toBe(true);
     expect(state["Delete connections…"]).toBe(false);
+  });
+
+  it("offers Disconnect only while one of them is open, and a broadcast only to two hosts", () => {
+    const disabled = (label: string, group = conns) => {
+      const item = groupMenuItems(group, vi.fn(), { testPrefix: "x" }).find((i) => "label" in i && i.label === label);
+      return !!(item && "disabled" in item && item.disabled);
+    };
+    expect(disabled("Disconnect…")).toBe(true);
+    usePortForwardsStore.setState({ sessions: [{ sessionId: "s", connectionName: "fwd", connection: forward }] as never });
+    expect(disabled("Disconnect…")).toBe(true);
+    expect(disabled("Disconnect…", [...conns, forward])).toBe(false);
+    usePortForwardsStore.setState({ sessions: [] });
+    expect(disabled("Open as a broadcast group…")).toBe(false);
+    expect(disabled("Open as a broadcast group…", [conns[0], forward])).toBe(true);
   });
 
   it("asks before acting on hosts, saying which group, and edits without asking", () => {
@@ -71,111 +84,61 @@ describe("the one list of group actions", () => {
   });
 });
 
-describe("Select mode", () => {
-  it("makes a plain click pick, shows tick boxes, and Escape leaves it", () => {
-    const onConnect = vi.fn();
-    render(
-      <ConnectionList connections={conns} credentials={[]} onEdit={vi.fn()} onDelete={vi.fn()} onClone={vi.fn()} onConnect={onConnect} />,
-    );
-    expect(screen.queryByTestId("connection-select-a")).toBeNull();
-    act(() => useConnectionSelectionStore.getState().setSelecting(true));
-    expect(screen.getByTestId("connection-select-a")).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId("connection-row-a"), { detail: 1 });
-    expect(onConnect).not.toHaveBeenCalled();
-    expect([...useConnectionSelectionStore.getState().selected]).toEqual(["a"]);
-    // The first Escape lets go of the picks, the second ends the mode.
-    act(() => void escapeSelection());
-    expect(useConnectionSelectionStore.getState()).toMatchObject({ selecting: true });
-    expect(useConnectionSelectionStore.getState().selected.size).toBe(0);
-    act(() => void escapeSelection());
-    expect(useConnectionSelectionStore.getState().selecting).toBe(false);
-    expect(selectionClick({ ctrlKey: false, metaKey: false, shiftKey: false }, "a", ["a"])).toBe(false);
-  });
+describe("the rows picked", () => {
+  const picked = () => [...useConnectionSelectionStore.getState().selected];
+  const row = (id: string) => screen.getByTestId(`connection-row-${id}`);
+  const show = () =>
+    render(<ConnectionList connections={conns} credentials={[]} onEdit={vi.fn()} onDelete={vi.fn()} onClone={vi.fn()} />);
 
-  it("shows the bar with nothing picked yet, its actions greyed out, and Done", () => {
-    render(<SelectionBar onAction={vi.fn()} />);
-    expect(screen.queryByTestId("connection-selection-bar")).toBeNull();
-    act(() => useConnectionSelectionStore.getState().setSelecting(true));
-    expect(screen.getByTestId("connection-selection-bar")).toHaveTextContent("Click connections to select them");
-    expect(screen.getByTestId("selection-connect")).toBeDisabled();
-    fireEvent.click(screen.getByTestId("selection-done"));
-    expect(screen.queryByTestId("connection-selection-bar")).toBeNull();
-  });
-
-  it("picks with Enter in Select mode, rather than connecting", () => {
-    const onConnect = vi.fn();
-    render(
-      <ConnectionList connections={conns} credentials={[]} onEdit={vi.fn()} onDelete={vi.fn()} onClone={vi.fn()} onConnect={onConnect} />,
-    );
-    act(() => useConnectionSelectionStore.getState().setSelecting(true));
-    const row = screen.getByTestId("connection-row-b");
-    row.focus();
-    fireEvent.keyDown(row, { key: "Enter" });
-    expect(onConnect).not.toHaveBeenCalled();
-    expect([...useConnectionSelectionStore.getState().selected]).toEqual(["b"]);
-  });
-
-  it("offers the rest of the actions under the bar's More…", async () => {
-    const onAction = vi.fn();
-    render(<SelectionBar onAction={onAction} />);
+  it("have one menu when a right-click lands on one of them", async () => {
+    show();
     act(() => useConnectionSelectionStore.getState().set(["a", "b"]));
-    fireEvent.click(screen.getByTestId("selection-more"));
-    const menu = screen.getByRole("menu");
-    expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
-      "Open as a broadcast group…",
-      "Transfer files…",
-      "Run a command…",
-      "Run a script…",
-      "Copy SSH commands",
-    ]);
-    fireEvent.click(within(menu).getByRole("menuitem", { name: "Run a command…" }));
-    await act(() => Promise.resolve());
-    expect(onAction).toHaveBeenCalledWith("command");
-  });
-});
-
-describe("picking tags", () => {
-  it("picks a tag's connections with Ctrl-click on its tile, and lets go of them again", () => {
-    render(<TagGroupGrid connections={conns} onConnectAll={vi.fn()} onScpAll={vi.fn()} />);
-    const tile = screen.getByTestId("tag-group-prod");
-    fireEvent.click(tile);
-    expect(useConnectionSelectionStore.getState().selected.size).toBe(0);
-    fireEvent.click(tile, { ctrlKey: true });
-    expect([...useConnectionSelectionStore.getState().selected].sort()).toEqual(["a", "b"]);
-    expect(tile).toHaveAttribute("data-selected", "true");
-    expect(tile).toHaveAccessibleName(/selected/);
-    fireEvent.click(tile, { ctrlKey: true });
-    expect(useConnectionSelectionStore.getState().selected.size).toBe(0);
+    fireEvent.contextMenu(row("b"));
+    expect(screen.getByRole("menu", { name: "Actions for the selected connections" })).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("selection-menu-delete"));
+    await waitFor(() =>
+      expect(useDialogsStore.getState().confirmTagAction).toMatchObject({ kind: "delete", connections: conns.slice(0, 2) }),
+    );
   });
 
-  it("lets go of a tag without letting go of another picked tag that shares its hosts", () => {
-    const both = [shell("a", ["prod", "db"]), shell("b", ["prod"]), shell("c", ["db"])];
-    render(<TagGroupGrid connections={both} onConnectAll={vi.fn()} onScpAll={vi.fn()} />);
-    fireEvent.click(screen.getByTestId("tag-group-prod"), { ctrlKey: true });
-    fireEvent.click(screen.getByTestId("tag-group-db"), { ctrlKey: true });
-    expect([...useConnectionSelectionStore.getState().selected].sort()).toEqual(["a", "b", "c"]);
-    fireEvent.click(screen.getByTestId("tag-group-db"), { ctrlKey: true });
-    // a stays with prod, which is still picked whole.
-    expect([...useConnectionSelectionStore.getState().selected].sort()).toEqual(["a", "b"]);
-    expect(screen.getByTestId("tag-group-prod")).toHaveAttribute("data-selected", "true");
-    useConnectionSelectionStore.getState().clear();
+  it("become the row right-clicked when it is not one of them, with that row's menu", () => {
+    show();
+    act(() => useConnectionSelectionStore.getState().set(["a", "b"]));
+    fireEvent.contextMenu(row("c"));
+    expect(picked()).toEqual(["c"]);
+    expect(screen.getByRole("menu", { name: "Actions for host-c" })).toBeInTheDocument();
   });
 
-  it("lets go of a tag whose hosts lie in other tags it picked, or in a tag just like it", () => {
-    const hosts = [shell("a", ["all", "db", "same"]), shell("b", ["all", "web", "same"])];
-    render(<TagGroupGrid connections={hosts} onConnectAll={vi.fn()} onScpAll={vi.fn()} />);
-    const picked = () => [...useConnectionSelectionStore.getState().selected].sort();
-    // all{a,b} picks db{a}, web{b} and same{a,b} with it; its tile still un-picks.
-    fireEvent.click(screen.getByTestId("tag-group-all"), { ctrlKey: true });
-    expect(picked()).toEqual(["a", "b"]);
-    fireEvent.click(screen.getByTestId("tag-group-all"), { ctrlKey: true });
-    expect(picked()).toEqual([]);
-    // Tags picked that would keep all of db{a} do not stop its tile un-picking it.
-    fireEvent.click(screen.getByTestId("tag-group-web"), { ctrlKey: true });
-    fireEvent.click(screen.getByTestId("tag-group-db"), { ctrlKey: true });
-    expect(picked()).toEqual(["a", "b"]);
-    fireEvent.click(screen.getByTestId("tag-group-db"), { ctrlKey: true });
-    expect(picked()).toEqual(["b"]);
-    useConnectionSelectionStore.getState().clear();
+  it("are all connected, after asking, by play or Enter on one of them, and not by another row's", () => {
+    const onConnect = vi.fn();
+    useConnectionsStore.setState({ connections: [...conns, forward] });
+    render(
+      <ConnectionList connections={[...conns, forward]} credentials={[]} onEdit={vi.fn()} onDelete={vi.fn()} onClone={vi.fn()} onConnect={onConnect} />,
+    );
+    const asked = () => useDialogsStore.getState().confirmTagAction;
+    act(() => useConnectionSelectionStore.getState().set(["a", "b", "f"]));
+    const all = { kind: "connect", selection: true, connections: [conns[0], conns[1], forward] };
+
+    const play = screen.getByTestId("connect-button-a");
+    expect(play).toHaveAccessibleName("Connect to the selected connections…");
+    fireEvent.click(play);
+    expect(asked()).toMatchObject(all);
+    act(() => useDialogsStore.getState().setConfirmTagAction(null));
+    fireEvent.keyDown(row("b"), { key: "Enter" });
+    expect(asked()).toMatchObject(all);
+    act(() => useDialogsStore.getState().setConfirmTagAction(null));
+    expect(onConnect).not.toHaveBeenCalled();
+
+    // A row outside the selection, and a forward, which a group leaves out, open alone.
+    fireEvent.click(screen.getByTestId("connect-button-c"));
+    fireEvent.click(screen.getByTestId("connect-button-f"));
+    expect(onConnect.mock.calls.map(([c]) => c.id)).toEqual(["c", "f"]);
+    expect(asked()).toBeNull();
+  });
+
+  it("are all of them with Ctrl or Cmd+A on a row", () => {
+    show();
+    fireEvent.keyDown(row("b"), { key: "a", metaKey: true });
+    expect(picked()).toEqual(["a", "b", "c"]);
   });
 });

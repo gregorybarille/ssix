@@ -67,7 +67,7 @@ pub struct ConnectionAdvanced {
     pub ask_login: bool,
 }
 
-/// The terminal palettes a connection can pick, as the ids of
+/// The terminal palettes a connection, or the settings, can pick, as the ids of
 /// `TERMINAL_PALETTES` in `src/lib/terminalTheme.ts`. A test of those
 /// (`src/test/terminalTheme.test.ts`) fails when the two lists differ.
 const TERMINAL_COLOR_SCHEMES: &[&str] = &[
@@ -83,7 +83,7 @@ const TERMINAL_COLOR_SCHEMES: &[&str] = &[
 
 /// A save is refused; a connection already stored with an unknown scheme still
 /// loads and connects, and its terminal uses the app's colours.
-fn validate_color_scheme(scheme: Option<&str>) -> Result<(), String> {
+pub(crate) fn validate_color_scheme(scheme: Option<&str>) -> Result<(), String> {
     validate_option_text("Color scheme", scheme, 64)?;
     match scheme.map(str::trim).filter(|s| !s.is_empty()) {
         Some(scheme) if !TERMINAL_COLOR_SCHEMES.contains(&scheme) => Err(format!(
@@ -91,6 +91,19 @@ fn validate_color_scheme(scheme: Option<&str>) -> Result<(), String> {
         )),
         _ => Ok(()),
     }
+}
+
+pub(crate) fn validate_font_size(size: Option<u8>) -> Result<(), String> {
+    match size {
+        Some(size) if !crate::models::FONT_SIZES.contains(&size) => {
+            Err("Font size must be between 8 and 32".to_string())
+        }
+        _ => Ok(()),
+    }
+}
+
+pub(crate) fn validate_font_family(family: Option<&str>) -> Result<(), String> {
+    validate_option_text("Font family", family, 128)
 }
 
 impl ConnectionAdvanced {
@@ -101,12 +114,8 @@ impl ConnectionAdvanced {
         if let Some(seconds) = self.keepalive_interval {
             validate_keepalive_interval(seconds)?;
         }
-        if let Some(size) = self.font_size {
-            if !crate::models::FONT_SIZES.contains(&size) {
-                return Err("Font size must be between 8 and 32".to_string());
-            }
-        }
-        validate_option_text("Font family", self.font_family.as_deref(), 128)?;
+        validate_font_size(self.font_size)?;
+        validate_font_family(self.font_family.as_deref())?;
         validate_color_scheme(self.color_scheme.as_deref())?;
         // A name in known_hosts, so what a host may be; blank is no alias.
         if let Some(alias) = self.host_key_alias.as_deref().map(str::trim) {
@@ -411,6 +420,22 @@ pub(crate) fn check_connection(
     f: &mut ConnectionFields,
     editing: Option<&str>,
 ) -> Result<(), String> {
+    check_own_fields(data, f, editing)?;
+    // Asked for when it opens: nothing to check, and no credential kept.
+    let blank = f.credential_id.as_deref().is_none_or(str::is_empty);
+    if f.advanced.ask_login && matches!(f.kind, ConnectionKind::Direct) && blank {
+        f.credential_id = None;
+        return Ok(());
+    }
+    validate_connection_credentials(&data.credentials, f.credential_id.as_deref(), &f.kind)
+}
+
+/// `check_connection` without the credentials it names.
+fn check_own_fields(
+    data: &AppData,
+    f: &mut ConnectionFields,
+    editing: Option<&str>,
+) -> Result<(), String> {
     f.name = f.name.trim().to_string();
     // A stray space in a host saves fine and then never resolves.
     f.host = f.host.trim().to_string();
@@ -458,13 +483,22 @@ pub(crate) fn check_connection(
     {
         return Err(format!("A connection named '{}' already exists", f.name));
     }
-    // Asked for when it opens: nothing to check, and no credential kept.
-    let blank = f.credential_id.as_deref().is_none_or(str::is_empty);
-    if f.advanced.ask_login && matches!(f.kind, ConnectionKind::Direct) && blank {
-        f.credential_id = None;
-        return Ok(());
-    }
-    validate_connection_credentials(&data.credentials, f.credential_id.as_deref(), &f.kind)
+    Ok(())
+}
+
+/// `connection`, already in `data`, as its form would save it. One that has lost
+/// its credential passes, as it does when `data.json` is loaded: it asks for
+/// another when it is used.
+pub(crate) fn checked_import(
+    data: &AppData,
+    connection: &Connection,
+) -> Result<Connection, String> {
+    let fields = serde_json::to_value(connection).and_then(serde_json::from_value);
+    let mut fields: ConnectionFields = fields.map_err(|e| e.to_string())?;
+    check_own_fields(data, &mut fields, Some(&connection.id))?;
+    let mut checked = connection.clone();
+    apply_fields(fields, &mut checked);
+    Ok(checked)
 }
 
 /// Store `f`, already checked, as a new connection: shared by add and

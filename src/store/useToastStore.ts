@@ -4,6 +4,8 @@ import { create } from "zustand";
 export interface Toast {
   kind: "success" | "error";
   message: string;
+  /** A button beside the message; it takes the toast away. */
+  action?: { label: string; description: string; run: () => void };
 }
 
 /** The one toast on screen; `showToast` in `src/services/appToast.ts` shows it and takes it away. */

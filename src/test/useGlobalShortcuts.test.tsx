@@ -344,6 +344,19 @@ describe("shortcut table", () => {
     useViewStore.setState({ view: "connections" });
   });
 
+  it("mod+shift+enter maximizes the pane the keyboard was last in, and back", () => {
+    const p = (sessionId: string) => ({ sessionId, connectionName: sessionId });
+    useViewStore.setState({ view: "terminals" });
+    useTerminalsStore.setState({ tabs: [{ id: "t", panes: [p("a"), p("b")], focusedPaneId: "a" }], activeTabId: "t" });
+    renderHook(() => useGlobalShortcuts(TABLE_SHORTCUTS));
+    dispatch({ key: "Enter", shiftKey: true, [MOD]: true });
+    expect(useTerminalsStore.getState().tabs[0].maximizedPaneId).toBe("a");
+    dispatch({ key: "Enter", shiftKey: true, [MOD]: true });
+    expect(useTerminalsStore.getState().tabs[0].maximizedPaneId).toBeUndefined();
+    useViewStore.setState({ view: "connections" });
+    useTerminalsStore.setState({ tabs: [], activeTabId: null });
+  });
+
   it("mod+1 to mod+9 select the matching terminal tab", () => {
     const selectTabByIndex = vi.fn();
     const original = useTerminalsStore.getState().selectTabByIndex;

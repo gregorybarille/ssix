@@ -14,9 +14,9 @@ describe("the backend's rules, checked in the forms", () => {
   afterEach(() => vi.restoreAllMocks());
 
   it("limits a name's length and refuses one already taken", () => {
-    expect(nameError("Script", "n".repeat(128), [])).toBeUndefined();
-    expect(nameError("Script", "é".repeat(128), [])).toBeUndefined();
-    expect(nameError("Script", "n".repeat(129), [])).toBe("Script name must be 128 characters or fewer");
+    expect(nameError("Snippet", "n".repeat(128), [])).toBeUndefined();
+    expect(nameError("Snippet", "é".repeat(128), [])).toBeUndefined();
+    expect(nameError("Snippet", "n".repeat(129), [])).toBe("Snippet name must be 128 characters or fewer");
     expect(nameError("Snippet", " logs ", ["logs"])).toBe('A snippet named "logs" already exists');
     expect(nameError("Connection", "web", ["db", " web "])).toBe("A connection named 'web' already exists");
     expect(nameError("Connection", "Web", ["web"])).toBeUndefined();
@@ -37,7 +37,7 @@ describe("the backend's rules, checked in the forms", () => {
   it("counts a size in bytes", () => {
     expect(sizeError("Command", "x".repeat(64 * 1024), 64)).toBeUndefined();
     expect(sizeError("Command", "x".repeat(64 * 1024 + 1), 64)).toBe("Command must be 64 KiB or smaller");
-    expect(sizeError("Script", "é".repeat(128 * 1024 + 1), 256)).toBe("Script must be 256 KiB or smaller");
+    expect(sizeError("Code", "é".repeat(128 * 1024 + 1), 256)).toBe("Code must be 256 KiB or smaller");
   });
 
   it("knows a proxy command's tokens", () => {

@@ -2,7 +2,7 @@
  * Spec 30: exporting connections as JSON and importing an export.
  *
  * Saving to a file goes through the native save dialog, which WebDriver cannot
- * drive, so the export is checked through Copy JSON's confirmation, and the
+ * drive, so the export is checked through Copy's confirmation, and the
  * import through JSON pasted in its box: the same text a file would hold.
  *
  * Names end in `-30` so the shared data folder of the suite stays apart.
@@ -37,7 +37,7 @@ describe("Export and import of connections", () => {
 
   it("exports the ticked connections as JSON, with no credential in it", async () => {
     await ensureConnectionRowsLayout();
-    // What Copy JSON puts on the clipboard, kept where the test can read it.
+    // What Copy puts on the clipboard, kept where the test can read it.
     await browser.execute(() => {
       const kept = window as unknown as { __copied?: string };
       Object.defineProperty(navigator, "clipboard", {
@@ -78,8 +78,7 @@ describe("Export and import of connections", () => {
       ]),
     );
     await click(sel.importConnectionsRead);
-    const confirm = await browser.$(sel.importConnectionsConfirm);
-    await browser.waitUntil(async () => (await confirm.getText()).includes("Import 1"), {
+    await browser.waitUntil(async () => (await (await browser.$(sel.importConnectionsCount)).getText()).startsWith("1 of"), {
       timeout: 10_000,
       timeoutMsg: "the match was not left out by default",
     });

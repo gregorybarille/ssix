@@ -33,6 +33,7 @@ import { waitForAppReady } from "../helpers/app.js";
 import { currentTestDataDir } from "../helpers/data-dir.js";
 import { TARGETS, waitForServers } from "../helpers/docker.js";
 import {
+  buttonInRow,
   click,
   closeAllTabs,
   connectToConnection,
@@ -41,11 +42,14 @@ import {
   ensureConnectionRowsLayout,
   fill,
   navigateTo,
+  openRunPanel,
+  pickConnectionKind,
   pickOption,
   rightClick,
   rowAction,
   saveConnectionForm,
   textContentOf,
+  waitForGone,
   waitForTerminalContains,
 } from "../helpers/flows.js";
 import { sel } from "../helpers/selectors.js";
@@ -154,7 +158,7 @@ async function fillThroughServerA(name: string, kind: string): Promise<void> {
   await navigateTo("connections");
   await click(sel.addConnectionButton);
   await fill(sel.connectionFormName, name);
-  await pickOption(sel.connectionFormType, kind);
+  await pickConnectionKind(kind);
   await fill(sel.connectionFormHopHost, TARGETS.a.host);
   await fill(sel.connectionFormHopPort, String(TARGETS.a.sshPort));
   await pickOption(sel.connectionFormHopCredential, "cred-17-a");
@@ -168,26 +172,19 @@ async function backToFiles(): Promise<void> {
 }
 
 /**
- * Run a line of shell on server-a, as a saved script: the Files view cannot
- * make a symlink, and a script takes the line whole where a terminal takes it
+ * Run a line of shell on server-a, in the Run panel: the Files view cannot
+ * make a symlink, and the panel takes the line whole where a terminal takes it
  * one key at a time.
  */
-async function onServer(name: string, line: string): Promise<void> {
-  await navigateTo("scripts");
-  await click(sel.addScriptButton);
-  const form = await browser.$(sel.scriptForm);
-  await form.waitForExist({ timeout: 10_000 });
-  await fill(sel.scriptFormName, name);
-  await fill(sel.scriptFormBody, line);
-  await click(sel.scriptFormSubmit);
-  await form.waitForExist({ reverse: true, timeout: 10_000 });
-  const row = await browser.$(sel.scriptRowByName(name));
-  await row.waitForExist({ timeout: 10_000 });
-  await (await row.$(sel.scriptRowSelect)).click();
-  await click(sel.scriptHostByName("conn-17-a"));
+async function onServer(line: string): Promise<void> {
+  await openRunPanel("conn-17-a", sel.runCommandButton);
+  await fill(sel.commandBody, line);
+  await click(sel.runWhereResults);
   await click(sel.scriptRun);
   const done = await browser.$(`${sel.scriptResultByName("conn-17-a")}[data-status="success"]`);
   await done.waitForExist({ timeout: 30_000, timeoutMsg: `The server never ran: ${line}` });
+  await browser.keys(["Escape"]);
+  await waitForGone(sel.runPanel);
   await backToFiles();
 }
 
@@ -243,12 +240,14 @@ describe("Files view (SFTP)", () => {
     rmSync(workDir, { recursive: true, force: true });
   });
 
-  it("opens a connection from its Browse files row action", async () => {
+  it("opens a connection from its row's Browse files button", async () => {
     await navigateTo("connections");
     await ensureConnectionRowsLayout();
     const row = await browser.$(sel.connectionRowByName("conn-17-a"));
     await row.waitForExist({ timeout: 10_000 });
-    await (await rowAction(row, sel.browseFilesButton)).click();
+    // Nothing open in Files yet: its sidebar button leads nowhere.
+    expect(await (await browser.$(sel.navFiles)).getAttribute("aria-disabled")).toBe("true");
+    await (await buttonInRow(row, sel.connectionBrowse)).click();
 
     const status = await browser.$(sel.filesStatus);
     await browser.waitUntil(async () => (await status.getAttribute("data-state")) === "connected", {
@@ -283,6 +282,7 @@ describe("Files view (SFTP)", () => {
     await navigateTo("connections");
     await ensureConnectionRowsLayout();
     const forwardInList = await browser.$(sel.connectionRowByName("forward-17"));
+    expect(await (await forwardInList.$(sel.connectionBrowse)).isExisting()).toBe(false);
     await rowAction(forwardInList, sel.connectionRowEditButton);
     expect(await (await browser.$(`[role="menu"] ${sel.browseFilesButton}`)).isExisting()).toBe(false);
     await browser.keys("Escape");
@@ -822,7 +822,6 @@ describe("Files view (SFTP)", () => {
   it("deletes a folder on the server without following a symlink in it", async () => {
     const remoteDir = await panePath("remote");
     await onServer(
-      "script-17-links",
       `mkdir -p ${remoteDir}/doomed/sub && echo keep > ${remoteDir}/keep.txt && ln -s ${remoteDir}/keep.txt ${remoteDir}/doomed/sub/link.txt && ln -s ${remoteDir} ${remoteDir}/doomed/up`,
     );
     await refreshPane("remote");
@@ -836,7 +835,6 @@ describe("Files view (SFTP)", () => {
   it("asks about a folder when a folder upload meets a link to one", async () => {
     const remoteDir = await panePath("remote");
     await onServer(
-      "script-17-linked",
       `mkdir -p ${remoteDir}/linked-real && ln -s linked-real ${remoteDir}/linked`,
     );
     mkdirSync(join(uploads, "linked"));

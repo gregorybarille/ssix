@@ -3,6 +3,7 @@ mod error;
 mod folder_path;
 mod forwards;
 mod git_sync;
+pub mod lint;
 mod logs;
 mod models;
 mod ssh;
@@ -153,10 +154,11 @@ pub fn run() {
             commands::settings::get_settings,
             commands::settings::save_settings,
             commands::git_sync::git_sync_status,
-            commands::git_sync::git_sync_export_snapshot,
-            commands::git_sync::git_sync_diff,
-            commands::git_sync::git_sync_commit,
+            commands::git_sync::git_sync_commit_changes,
             commands::git_sync::git_sync_run,
+            commands::git_sync::git_sync_pull,
+            commands::git_sync::git_sync_incoming,
+            commands::git_sync::git_sync_apply,
             commands::git_sync::git_sync_changes,
             commands::git_sync::git_sync_history,
             commands::git_sync::git_sync_check_repo,
@@ -224,6 +226,7 @@ pub fn run() {
             commands::snippets::add_snippet,
             commands::snippets::update_snippet,
             commands::snippets::delete_snippet,
+            commands::lint::lint_shell,
             // roadmap:import
             commands::import_config::import_ssh_config_preview,
             commands::import_config::import_ssh_config_apply,

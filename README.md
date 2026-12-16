@@ -21,7 +21,7 @@ SSIX is a desktop SSH client built with Tauri, React, and Rust. It combines save
 - Saved credentials: password, key file, inline key, or the SSH agent (optionally one key from it); saved passwords encrypted with the system keychain or a master password
 - Terminal tabs and split panes, tabs in windows of their own, broadcast input, find, keepalive, auto-reconnect and session logs
 - Files view (SFTP) with transfers and edit in place, plus SCP upload/download
-- Snippets, scripts run on several hosts, and connection folders
+- Snippets to paste or run on several hosts, and connection folders
 - SSH key generation and install, logs, screenshots, search, tags, and connection colors
 - Sanitized Git sync with diff, commit, and one-click sync, plus local backups
 

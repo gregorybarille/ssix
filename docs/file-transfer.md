@@ -31,13 +31,13 @@ The [Files view](sftp.md) is the alternative for browsing a server, with progres
 
 ## Bulk Transfer
 
-A tag group's **Transfer files to all** button opens the same dialog for every
+A tag's **Transfer…** button opens the same dialog for every
 connection in the group, after a confirmation. It copies to one host at a time,
 with the same remote path on each. A download saves `<name>-<connection name>`
 in the chosen folder, with `-2`, `-3` when two names collide. Port forwards in
 the group are listed as skipped.
 
-When a host key has changed, both dialogs offer **Trust new host key**; run the
+When a host key has changed, both dialogs offer **Trust**; run the
 transfer again after trusting it.
 
 ## How Files Are Copied

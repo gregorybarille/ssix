@@ -128,7 +128,7 @@ describe("Create several connections in the connection form", () => {
     renderForm();
     expect(screen.getByTestId("connection-form-several")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("connection-form-several"));
-    expect(screen.getByTestId("connection-form-submit")).toHaveTextContent(/^Create connections$/);
+    expect(screen.getByTestId("connection-form-submit")).toHaveTextContent(/^Create$/);
     chooseSelectValue(screen.getByTestId("connection-form-type"), "jump_shell");
     expect(screen.queryByTestId("connection-form-several")).toBeNull();
   });
@@ -147,7 +147,7 @@ describe("Create several connections in the connection form", () => {
     fireEvent.change(screen.getByTestId("connection-form-port"), { target: { value: "2200" } });
     pasteRows("web-01,10.0.0.1\nweb-02,10.0.0.2");
     expect(screen.getAllByTestId("bulk-create-row")).toHaveLength(2);
-    expect(screen.getByTestId("connection-form-submit")).toHaveTextContent("Create 2 connections");
+    expect(screen.getByTestId("bulk-create-count")).toHaveTextContent("2 connections to create");
     // A header alone pasted adds no row and removes none.
     pasteRows("Name\tHost");
     expect(screen.getAllByTestId("bulk-create-row")).toHaveLength(2);

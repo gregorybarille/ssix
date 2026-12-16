@@ -9,6 +9,10 @@ server with the connection's SSH server credential, and open no shell.
 | Remote forward (`remote_forward`) | `ssh -R` | the SSH server's loopback, `<remote port>` | the local target, dialled by this machine |
 | Dynamic forward (`dynamic_forward`) | `ssh -D` | `<bind address>:<SOCKS port>` here | whatever the SOCKS client asks for, dialled by the SSH server |
 
+In the connection form, pick **Port forward** as the type, then its **Kind**: Local
+unless you change it. The **?** beside Kind says what each one is for. **+ Forward**
+opens the form there.
+
 Forwards are started and stopped from the Port forwards view, or with Connect
 on the connection. Starting one that is already running or starting only
 brings it into view. Starting one that was just stopped shows Connecting until
@@ -71,22 +75,25 @@ refused port, an unknown name and an unreachable host all reply `0x05`.
 | Not connected (grey) | Not running; a forward that was stopped comes back to this |
 | Connecting (amber, spinning) | Authenticating, or waiting for the server to accept the port. The button is **Cancel** (✕), which stops it without asking |
 | Connected (green) | Listening |
-| Error connecting (red) | It never started; the details say why. When the SSH server's host key has changed, they show the new fingerprint and **Trust new host key**, which trusts it and starts the forward again (see [Host Key Has Changed](troubleshooting.md#host-key-has-changed)) |
-| Connection lost (red) | It ran and then ended on its own; the details say why |
+| Error connecting (red) | It never started; a line under the row says why. When the SSH server's host key has changed, it shows the new fingerprint and **Trust**, which trusts it and starts the forward again (see [Host Key Has Changed](troubleshooting.md#host-key-has-changed)) |
+| Connection lost (red) | It ran and then ended on its own; a line under the row says why |
 
-A forward that is not running shows the play button (**Connect**). A running one shows the stop button (**Disconnect**), which asks first because it drops every client. A connecting one shows a spinner and a ✕ button (**Cancel**), so it never looks like either.
+A forward that is not running shows the play button (**Connect**); a double-click on its row starts it too, and leaves a running one as it is. A running one shows the stop button (**Disconnect**), which asks first because it drops every client. A connecting one shows a spinner and a ✕ button (**Cancel**), so it never looks like either.
 
-A row is two lines in every state, the name and the address: **Connecting…**, a
-running forward's speed and the open to the network triangle show beside the name,
-so the rows under it never move.
+A row is the name with the kind of forward, and under it where it listens, where it
+goes, the SSH server and the credential. **Connecting…**, a running forward's speed and
+the open to the network triangle show beside the name, so starting or stopping one never
+moves the rows under it; only an error adds a line. There is nothing to expand. As tiles,
+the SSH server and the credential have a line of their own, which says **Connecting…** or
+the speed instead while there is one to say.
 
 A running forward's row also shows its speed each way, measured over about a
 second. Up is what goes to the SSH server and down is what comes from it, for
 every kind: on a remote forward, what your local target answers counts as up.
 
-The details also show how much has gone up and down since the forward started,
-how many clients are connected and why the last client could not be served. One
-client failing, for example a destination that refuses, does not end the forward.
+Beside the speed is how many clients are connected; resting the pointer there shows how
+much has gone up and down since the forward started. Why the last client could not be
+served shows under the row. One client failing, for example a destination that refuses, does not end the forward.
 
 These count the bytes a tunnel carries, not SSH's own overhead, and not a SOCKS
 client's handshake with SSIX. There is no view of individual packets.
@@ -147,14 +154,14 @@ it does not read the connection's keepalive setting.
 - **1024 clients per forward at once.** The count starts when a client is accepted,
   so it includes clients still in their SOCKS handshake (10 s for the whole of it)
   or waiting for a channel, which the row's client count does not. A client above it is closed straight away
-  with no SOCKS reply, the forward stays up, and the row's details show "Closed a new
+  with no SOCKS reply, the forward stays up, and a line under the row says "Closed a new
   client: this forward already serves 1024, its limit" as the last client error. A
   client the system will not give a thread to is treated the same way.
 - **Open files.** Each client uses two file descriptors. At startup on macOS and
   Linux SSIX raises its soft limit to 10240, or the hard limit if that is lower, and
   programs it starts inherit that. If the raise is refused, the Logs view says so.
   If descriptors (or the system's socket buffers) still run out, the forward keeps
-  running and its current clients are not touched: the row's details show "Could not
+  running and its current clients are not touched: a line under the row says "Could not
   accept a new client", and new clients are served again once a descriptor is free.
   A client arriving meanwhile waits on Linux and is closed by the system on macOS.
   A client that fails on its own while it is accepted (it reset while queued, or a

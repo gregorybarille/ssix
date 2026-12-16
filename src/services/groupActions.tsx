@@ -12,9 +12,12 @@ import {
 } from "lucide-react";
 import type { ContextMenuItem } from "@/components/common/ContextMenu";
 import { isBulkActionable } from "@/services/bulk-actions";
+import { isOpen } from "@/services/disconnect";
 import { buildSshCommand } from "@/lib/ssh-command";
 import type { TagMenuAction } from "@/lib/tags";
 import { useBulkEditStore } from "@/store/useBulkEditStore";
+import { useConnectionSelectionStore } from "@/store/useConnectionSelectionStore";
+import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { useCredentialsStore } from "@/store/useCredentialsStore";
 import { useDialogsStore } from "@/store/useDialogsStore";
 import { runCommandOn, runScriptOn } from "@/store/useScriptsStore";
@@ -44,8 +47,8 @@ export const GROUP_ACTIONS: readonly GroupActionDef[] = [
   { action: "broadcast", label: "Open as a broadcast group…", Icon: Radio, needsShell: true },
   { action: "scp", label: "Transfer files…", Icon: ArrowUpDown, needsShell: true },
   { action: "command", label: "Run a command…", Icon: SquareTerminal, needsShell: true },
-  { action: "script", label: "Run a script…", Icon: FileCode, needsShell: true },
-  // Forwards too: everything the hosts have open closes.
+  { action: "script", label: "Run a snippet…", Icon: FileCode, needsShell: true },
+  // Only while one is open. Forwards too: everything the hosts have open closes.
   { action: "disconnect", label: "Disconnect…", Icon: Unplug },
   { action: "copy-ssh", label: "Copy SSH commands", Icon: Clipboard, needsShell: true, section: true },
   { action: "edit", label: "Edit connections…", Icon: Pencil },
@@ -53,13 +56,9 @@ export const GROUP_ACTIONS: readonly GroupActionDef[] = [
   { action: "delete", label: "Delete connections…", Icon: Trash2, destructive: true, section: true },
 ];
 
-/** The label of `action` in the list above. */
-export const groupActionLabel = (action: GroupAction): string =>
-  GROUP_ACTIONS.find((def) => def.action === action)?.label ?? action;
-
 /**
  * The menu of `connections` as a group. `testPrefix` names each item's test id
- * (`${testPrefix}-${action}`); `only` keeps those actions alone, `color` says
+ * (`${testPrefix}-${action}`); `color` says
  * whether Color… is offered and enabled (a tag's menu only).
  */
 export function groupMenuItems(
@@ -67,19 +66,20 @@ export function groupMenuItems(
   onAction: (action: GroupAction) => void,
   {
     testPrefix,
-    only,
     color,
-  }: { testPrefix: string; only?: readonly GroupAction[]; color?: { enabled: boolean } },
+  }: { testPrefix: string; color?: { enabled: boolean } },
 ): ContextMenuItem[] {
-  const shells = connections.some(isBulkActionable);
+  const shells = connections.filter(isBulkActionable).length;
   const items: ContextMenuItem[] = [];
   for (const def of GROUP_ACTIONS) {
-    if (only && !only.includes(def.action)) continue;
     if (def.action === "color" && !color) continue;
     if (def.section && items.length > 0) items.push({ separator: true });
     const disabled =
       connections.length === 0 ||
-      (def.needsShell && !shells) ||
+      (def.needsShell && shells === 0) ||
+      // One host is no group to type into.
+      (def.action === "broadcast" && shells < 2) ||
+      (def.action === "disconnect" && !connections.some((c) => isOpen(c.id))) ||
       (def.action === "color" && !color?.enabled);
     items.push({
       label: def.label,
@@ -135,4 +135,12 @@ export function runGroupAction(
         folder: group.folder,
       });
   }
+}
+
+/** `action` on the connections picked in the list. */
+export function runSelectionAction(action: GroupAction): void {
+  const { selected } = useConnectionSelectionStore.getState();
+  const picked = useConnectionsStore.getState().connections.filter((c) => selected.has(c.id));
+  // A name for what has none: the transfer panel's title shows it.
+  runGroupAction(action, { label: `${picked.length} selected`, connections: picked, selection: true });
 }

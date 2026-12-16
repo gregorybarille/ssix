@@ -159,13 +159,39 @@ describe("ContextMenu (generic primitive)", () => {
     );
   });
 
-  it("disabled items don't fire onClick when clicked", () => {
+  it("leaves out what cannot be done as it opens, with the separators around it", () => {
+    const at = { x: 10, y: 10 };
+    const items = (edit: boolean, remove: boolean) => [
+      { label: "Connect", onClick: vi.fn(), disabled: true },
+      { separator: true } as const,
+      { label: "Edit", onClick: vi.fn(), disabled: edit },
+      { separator: true } as const,
+      { label: "Delete", onClick: vi.fn(), disabled: remove },
+    ];
+    const { rerender } = render(<ContextMenu position={at} onClose={vi.fn()} items={items(false, true)} />);
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Edit"]);
+    expect(screen.queryByRole("separator")).toBeNull();
+    // While it is open nothing moves: what stops being possible turns gray.
+    rerender(<ContextMenu position={at} onClose={vi.fn()} items={items(true, false)} />);
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Edit"]);
+    expect(screen.getByRole("menuitem", { name: "Edit" })).toBeDisabled();
+  });
+
+  it("closes rather than show an empty box", () => {
+    const onClose = vi.fn();
+    render(<ContextMenu position={{ x: 1, y: 1 }} onClose={onClose} items={[{ label: "Edit", onClick: vi.fn(), disabled: true }]} />);
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("grays it instead in a button's menu, where a click does nothing", () => {
     const onClick = vi.fn();
     render(
       <ContextMenu
         position={{ x: 10, y: 10 }}
         onClose={vi.fn()}
         items={[{ label: "Edit", onClick, disabled: true }]}
+        grayUnavailable
       />,
     );
     fireEvent.click(screen.getByRole("menuitem", { name: "Edit" }));

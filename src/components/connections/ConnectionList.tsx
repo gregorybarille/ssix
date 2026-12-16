@@ -1,16 +1,19 @@
+import { EmptyState } from "@/components/ui/EmptyState";
 import { memo, type MouseEvent as ReactMouseEvent } from "react";
 import { Connection, Credential, LayoutMode } from "@/types";
 import { Server } from "lucide-react";
+import { LIST_BOX, TILE_GRID } from "@/components/ui/item-list";
 import { useLatestCallback } from "@/hooks/useLatestCallback";
+import { useSettingsStore } from "@/store/useSettingsStore";
 import { useRovingFocus } from "@/hooks/useRovingFocus";
 import { ConnectionRow } from "./ConnectionRow";
+import { RowDetailsTooltip } from "./RowDetailsTooltip";
 import {
   useConnectionRowMenu,
   useStableRowActions,
   type ConnectionRowActions,
 } from "@/hooks/useConnectionRowMenu";
-import { NoConnectionsYet } from "./NoConnectionsYet";
-import { escapeSelection, selectionClick, useConnectionSelectionStore } from "@/store/useConnectionSelectionStore";
+import { selectionClick, selectionKey, useConnectionSelectionStore } from "@/store/useConnectionSelectionStore";
 
 interface ConnectionListProps extends ConnectionRowActions {
   connections: Connection[];
@@ -26,24 +29,23 @@ export const ConnectionList = memo(function ConnectionList({
   ...rowActions
 }: ConnectionListProps) {
   const isTile = layout === "tile";
+  const itemSize = useSettingsStore((s) => s.settings.item_size);
 
-  // Roving tabindex + activation for the list / grid. Click, Enter and
-  // Space on a row connect. Action buttons inside the row stop propagation
+  // Roving tabindex + activation for the list / grid. A click on a row picks it, Space
+  // adds it or takes it out; a double-click and Enter connect. Action buttons inside the row stop propagation
   // and keep their own behaviour.
-  // Enter or Space: connects, or in Select mode picks, as a click does.
-  const activateRow = useLatestCallback((conn: Connection) => {
-    if (useConnectionSelectionStore.getState().selecting) useConnectionSelectionStore.getState().toggle(conn.id);
-    else rowActions.onConnect?.(conn);
-  });
+  const actions = useStableRowActions(rowActions);
+  const activateRow = useLatestCallback((conn: Connection) => actions.onConnect?.(conn));
   const roving = useRovingFocus({
     itemCount: connections.length,
-    onActivate: (index) => {
-      if (connections[index]) activateRow(connections[index]);
+    onActivate: (index, key) => {
+      if (!connections[index]) return;
+      if (key === " ") useConnectionSelectionStore.getState().toggle(connections[index].id);
+      else activateRow(connections[index]);
     },
     orientation: isTile ? "grid" : "vertical",
   });
 
-  const actions = useStableRowActions(rowActions);
   const { onRowContextMenu, onRowKeyDown, onRowMenuButton, menuButtonOpenFor, menu } = useConnectionRowMenu(credentials, actions);
   const selected = useConnectionSelectionStore((s) => s.selected);
   // In the order shown, for a Shift-click range.
@@ -53,49 +55,49 @@ export const ConnectionList = memo(function ConnectionList({
 
   if (connections.length === 0) {
     return (
-      <NoConnectionsYet icon={Server} hint="Create your first SSH connection, or import those you already have" />
+      <EmptyState icon={Server} title="No connections yet" hint="Create your first SSH connection, or import those you already have" />
     );
   }
 
   return (
     <>
-      <div
-        // New rows for the other layout: `contain-intrinsic-size: auto` remembers a row's last
-        // size, and a tile off screen would stay as high as the list row it was.
-        key={isTile ? "grid" : "rows"}
-        // A row's buttons stay near its name on a wide window.
-        className={isTile ? "grid gap-3" : "max-w-5xl space-y-1"}
-        data-testid={isTile ? "connection-grid" : "connection-list-rows"}
-        role="list"
-        aria-label="Connections"
-        onKeyDown={(e) => {
-          // Escape lets go of the rows picked, before anything else hears it.
-          if (e.key === "Escape" && escapeSelection()) {
-            e.stopPropagation();
-            return;
-          }
-          roving.onKeyDown(e);
-        }}
-        style={isTile ? { gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))" } : undefined}
-      >
-        {connections.map((conn, index) => (
-          <ConnectionRow
-            key={conn.id}
-            {...roving.getItemProps(index)}
-            onRowContextMenu={onRowContextMenu}
-            onRowKeyDown={onRowKeyDown}
-            onRowMenuButton={onRowMenuButton}
-            menuOpen={menuButtonOpenFor === conn.id}
-            conn={conn}
-            credentials={credentials}
-            tile={isTile}
-            actions={actions}
-            onActivate={activateRow}
-            selected={selected.has(conn.id)}
-            onSelectClick={selectClick}
-          />
-        ))}
-      </div>
+      <RowDetailsTooltip connections={connections} credentials={credentials}>
+        <div
+          // New rows for another layout or size: `contain-intrinsic-size: auto` remembers a row's last
+          // size, and one off screen would stay as high as it was.
+          key={`${isTile ? "grid" : "rows"} ${itemSize}`}
+          className={isTile ? TILE_GRID : LIST_BOX}
+          data-testid={isTile ? "connection-grid" : "connection-list-rows"}
+          role="list"
+          aria-label="Connections"
+          onKeyDown={(e) => {
+            if (selectionKey(e, connections.map((c) => c.id))) {
+              e.preventDefault();
+              e.stopPropagation();
+              return;
+            }
+            roving.onKeyDown(e);
+          }}
+        >
+          {connections.map((conn, index) => (
+            <ConnectionRow
+              key={conn.id}
+              {...roving.getItemProps(index)}
+              onRowContextMenu={onRowContextMenu}
+              onRowKeyDown={onRowKeyDown}
+              onRowMenuButton={onRowMenuButton}
+              menuOpen={menuButtonOpenFor === conn.id}
+              conn={conn}
+              credentials={credentials}
+              tile={isTile}
+              actions={actions}
+              onActivate={activateRow}
+              selected={selected.has(conn.id)}
+              onSelectClick={selectClick}
+            />
+          ))}
+        </div>
+      </RowDetailsTooltip>
       {menu}
     </>
   );

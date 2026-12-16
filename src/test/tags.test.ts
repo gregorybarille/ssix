@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   groupConnectionsByTag,
-  filterTagGroups,
+  hasTag,
   sanitizeFilenameSegment,
   splitBasename,
   joinPath,
@@ -69,21 +69,13 @@ describe("groupConnectionsByTag", () => {
   });
 });
 
-describe("filterTagGroups", () => {
-  const groups = groupConnectionsByTag([
-    conn("1", "a", ["prod"]),
-    conn("2", "b", ["staging"]),
-  ]);
-
-  it("returns all groups when query is empty/whitespace", () => {
-    expect(filterTagGroups(groups, "")).toEqual(groups);
-    expect(filterTagGroups(groups, "   ")).toEqual(groups);
-  });
-
-  it("matches case-insensitively on the tag label", () => {
-    const matched = filterTagGroups(groups, "PROD");
-    expect(matched).toHaveLength(1);
-    expect(matched[0].label).toBe("prod");
+describe("hasTag", () => {
+  it("finds a group's connections whatever the case, and those with no tag", () => {
+    const all = [conn("1", "a", ["Prod", "db"]), conn("2", "b", ["production"]), conn("3", "c", [])];
+    for (const group of groupConnectionsByTag(all)) {
+      expect(all.filter((c) => hasTag(c, group.key))).toEqual(group.connections);
+    }
+    expect(all.filter((c) => hasTag(c, "prod")).map((c) => c.id)).toEqual(["1"]);
   });
 });
 

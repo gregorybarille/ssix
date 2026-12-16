@@ -1,9 +1,10 @@
 import type { ITheme } from "@xterm/xterm";
+import { fontStack } from "@/lib/bundledFont";
 import type { AppSettings, Connection } from "@/types";
 
 /**
- * xterm colour schemes. A connection can pick one (`color_scheme`); without
- * one, a terminal follows the app theme: Tokyo Night's colours when dark, Tokyo
+ * xterm colour schemes. A connection can pick one (`color_scheme`), and
+ * Settings one for the others (`terminal_color_scheme`); without one, a terminal follows the app theme: Tokyo Night's colours when dark, Tokyo
  * Night Day's when light, on the app's own background (`APP_BACKGROUND`), so a
  * pane never clashes with the surrounding chrome after a theme switch.
  */
@@ -219,17 +220,18 @@ export function isKnownColorScheme(id: string): boolean {
 }
 
 /**
- * The colours of a terminal: its connection's scheme, otherwise the app's. A
- * stored scheme this build does not know falls back the same way, so it can
- * never stop a terminal from opening.
+ * The colours of a terminal: the first of `schemes` (its connection's, then
+ * Settings') that is set, otherwise the app's. A stored scheme this build does
+ * not know is passed over, so it can never stop a terminal from opening.
  */
-export function terminalTheme(appTheme: string | undefined, colorScheme?: string | null): ITheme {
-  const palette = TERMINAL_PALETTES.find((candidate) => candidate.id === colorScheme);
-  if (palette) return palette.theme;
+export function terminalTheme(appTheme: string | undefined, ...schemes: (string | null | undefined)[]): ITheme {
+  for (const scheme of schemes) {
+    const palette = TERMINAL_PALETTES.find((candidate) => candidate.id === scheme);
+    if (palette) return palette.theme;
+  }
   return appTheme === "light" ? FOLLOW_APP_LIGHT : FOLLOW_APP_DARK;
 }
 
-const DEFAULT_FONT_FAMILY = "'JetBrains Mono', 'Fira Code', monospace";
 const DEFAULT_FONT_SIZE = 14;
 /** What `ConnectionAdvanced::validate` accepts in `commands/connections.rs`. */
 const MIN_FONT_SIZE = 8;
@@ -241,11 +243,6 @@ function usableFontSize(size: number | null | undefined): number | undefined {
     : undefined;
 }
 
-function xtermFontFamily(family: string | null | undefined): string | undefined {
-  const safe = family?.replace(/['"\\]/g, "").trim();
-  return safe ? `'${safe}', monospace` : undefined;
-}
-
 interface TerminalAppearance {
   fontFamily: string;
   fontSize: number;
@@ -253,23 +250,23 @@ interface TerminalAppearance {
 }
 
 /**
- * How a terminal looks: what its connection overrides, then the app's
- * settings. A stored value a terminal could not use is passed over.
+ * How a terminal looks: what its connection overrides, then the terminal's
+ * settings, then the app's. A stored value a terminal could not use is passed over.
  */
 export function terminalAppearance(
   connection: Connection | undefined,
   settings: AppSettings | undefined,
 ): TerminalAppearance {
   return {
-    fontFamily:
-      xtermFontFamily(connection?.font_family) ??
-      xtermFontFamily(settings?.font_family) ??
-      DEFAULT_FONT_FAMILY,
+    fontFamily: fontStack(
+      connection?.font_family?.trim() || settings?.terminal_font_family?.trim() || settings?.font_family,
+    ),
     fontSize:
       usableFontSize(connection?.font_size) ??
+      usableFontSize(settings?.terminal_font_size) ??
       usableFontSize(settings?.font_size) ??
       DEFAULT_FONT_SIZE,
-    theme: terminalTheme(settings?.theme, connection?.color_scheme),
+    theme: terminalTheme(settings?.theme, connection?.color_scheme, settings?.terminal_color_scheme),
   };
 }
 

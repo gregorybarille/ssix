@@ -429,18 +429,41 @@ pub struct AppSettings {
     pub color_scheme: String,
     #[serde(default = "default_theme")]
     pub theme: String,
+    /// How terminals look where it is not as the app: unset, the app's font, its
+    /// size and the colours of its theme. A connection's own choice comes first.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terminal_font_family: Option<String>,
+    #[cfg_attr(test, ts(optional))]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terminal_font_size: Option<u8>,
+    /// One of `TERMINAL_COLOR_SCHEMES` (`commands/connections.rs`).
+    #[cfg_attr(test, ts(optional))]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terminal_color_scheme: Option<String>,
     /// Layout for the Connections list ("list" or "tile"). Defaults to "list".
-    #[cfg_attr(test, ts(type = "\"list\" | \"tile\" | \"tags\" | \"folders\""))]
+    #[cfg_attr(test, ts(type = "\"list\" | \"tile\" | \"folders\""))]
     #[serde(default = "default_layout")]
     pub connection_layout: String,
     /// Layout for the Credentials list ("list" or "tile"). Defaults to "list".
-    #[cfg_attr(test, ts(type = "\"list\" | \"tile\" | \"tags\""))]
+    #[cfg_attr(test, ts(type = "\"list\" | \"tile\""))]
     #[serde(default = "default_layout")]
     pub credential_layout: String,
-    /// Layout for the Tunnels list ("list" or "tile"). Defaults to "list".
-    #[cfg_attr(test, ts(type = "\"list\" | \"tile\" | \"tags\""))]
+    /// Layout for the Port forwards list ("list" or "tile"). Defaults to "list".
+    #[cfg_attr(test, ts(type = "\"list\" | \"tile\""))]
     #[serde(default = "default_layout")]
     pub tunnel_layout: String,
+    /// Layout for the Snippets list ("list" or "tile"). Defaults to "list".
+    #[cfg_attr(test, ts(type = "\"list\" | \"tile\""))]
+    #[serde(default = "default_layout")]
+    pub snippet_layout: String,
+    /// How big the rows and tiles of those four lists are. Defaults to "normal".
+    #[cfg_attr(test, ts(type = "\"compact\" | \"normal\" | \"large\""))]
+    #[serde(default = "default_item_size")]
+    pub item_size: String,
+    /// Whether the Connections list shows each address; off, only its tooltip does.
+    #[serde(default = "default_true")]
+    pub show_addresses: bool,
     /// Default behavior when launching a new terminal: "tab", "split_right", or "split_down".
     #[cfg_attr(test, ts(type = "\"tab\" | \"split_right\" | \"split_down\""))]
     #[serde(default = "default_open_mode")]
@@ -462,6 +485,12 @@ pub struct AppSettings {
     #[cfg_attr(test, ts(optional = nullable))]
     #[serde(default)]
     pub git_sync_branch: Option<String>,
+    /// Pull the Git Sync repository once when the app starts.
+    #[serde(default)]
+    pub git_sync_pull_on_start: bool,
+    /// Check snippets and scripts for mistakes while they are written.
+    #[serde(default = "default_true")]
+    pub lint_shell_code: bool,
     /// Take automatic local backups of the data directory (see `backup.rs`).
     #[serde(default = "default_true")]
     pub backup_enabled: bool,
@@ -605,7 +634,7 @@ fn default_reconnect_max_attempts() -> u8 {
     5
 }
 fn default_font_family() -> String {
-    "JetBrains Mono".to_string()
+    "MesloLGS Nerd Font Mono".to_string()
 }
 fn default_color_scheme() -> String {
     "blue".to_string()
@@ -633,9 +662,13 @@ fn default_layout() -> String {
 }
 
 /// What the credential and port forward lists can show.
-pub const LIST_LAYOUTS: [&str; 3] = ["list", "tile", "tags"];
+pub const LIST_LAYOUTS: [&str; 2] = ["list", "tile"];
 /// What the connection list can show: the folder tree exists only there.
-pub const CONNECTION_LAYOUTS: [&str; 4] = ["list", "tile", "tags", "folders"];
+pub const CONNECTION_LAYOUTS: [&str; 3] = ["list", "tile", "folders"];
+pub const ITEM_SIZES: [&str; 3] = ["compact", "normal", "large"];
+fn default_item_size() -> String {
+    "normal".to_string()
+}
 fn default_open_mode() -> String {
     "tab".to_string()
 }
@@ -687,9 +720,14 @@ impl AppSettings {
         );
         reset(&mut self.credential_layout, &LIST_LAYOUTS, default_layout);
         reset(&mut self.tunnel_layout, &LIST_LAYOUTS, default_layout);
+        reset(&mut self.snippet_layout, &LIST_LAYOUTS, default_layout);
+        reset(&mut self.item_size, &ITEM_SIZES, default_item_size);
         reset(&mut self.theme, &THEMES, default_theme);
         reset(&mut self.default_open_mode, &OPEN_MODES, default_open_mode);
         reset(&mut self.files_sort, &FILES_SORTS, default_files_sort);
+        use crate::commands::connections::{
+            validate_color_scheme, validate_font_family, validate_font_size,
+        };
         use crate::commands::settings::{validate_keepalive_interval, validate_session_log_dir};
         use crate::git_sync::{validate_git_branch, validate_git_remote};
         let defaults = Self::default();
@@ -699,6 +737,15 @@ impl AppSettings {
         };
         if refused(!FONT_SIZES.contains(&self.font_size)) {
             self.font_size = defaults.font_size;
+        }
+        if refused(validate_font_size(self.terminal_font_size).is_err()) {
+            self.terminal_font_size = None;
+        }
+        if refused(validate_font_family(self.terminal_font_family.as_deref()).is_err()) {
+            self.terminal_font_family = None;
+        }
+        if refused(validate_color_scheme(self.terminal_color_scheme.as_deref()).is_err()) {
+            self.terminal_color_scheme = None;
         }
         if refused(validate_keepalive_interval(self.keepalive_interval).is_err()) {
             self.keepalive_interval = defaults.keepalive_interval;
@@ -843,7 +890,7 @@ impl AppSettings {
         self.highlight_rules.len() != before
     }
 
-    /// Refuse a layout its list cannot show, so it can never be stored.
+    /// Refuse a layout its list cannot show, or a size there is not, so it can never be stored.
     pub fn check_layouts(&self) -> Result<(), String> {
         for (label, layout, known) in [
             (
@@ -853,10 +900,14 @@ impl AppSettings {
             ),
             ("credential", &self.credential_layout, &LIST_LAYOUTS[..]),
             ("port forward", &self.tunnel_layout, &LIST_LAYOUTS[..]),
+            ("snippet", &self.snippet_layout, &LIST_LAYOUTS[..]),
         ] {
             if !known.contains(&layout.as_str()) {
                 return Err(format!("The {label} list has no {layout:?} layout"));
             }
+        }
+        if !ITEM_SIZES.contains(&self.item_size.as_str()) {
+            return Err(format!("There is no {:?} item size", self.item_size));
         }
         Ok(())
     }
@@ -869,14 +920,22 @@ impl Default for AppSettings {
             font_family: default_font_family(),
             color_scheme: default_color_scheme(),
             theme: default_theme(),
+            terminal_font_family: None,
+            terminal_font_size: None,
+            terminal_color_scheme: None,
             connection_layout: default_layout(),
             credential_layout: default_layout(),
             tunnel_layout: default_layout(),
+            snippet_layout: default_layout(),
+            item_size: default_item_size(),
+            show_addresses: true,
             default_open_mode: default_open_mode(),
             auto_copy_selection: false,
             git_sync_repo_path: None,
             git_sync_remote: default_git_remote(),
             git_sync_branch: None,
+            git_sync_pull_on_start: false,
+            lint_shell_code: true,
             backup_enabled: true,
             backup_interval_hours: default_backup_interval_hours(),
             backup_keep: default_backup_keep(),
@@ -950,7 +1009,11 @@ pub struct AppData {
 ///   Raised so 2.0.0 does not save the settings without them.
 /// - 5 — settings gained `sidebar_labels`. A sidebar order saved while Snippets
 ///   started the bottom group, and never moved from there, moves it to the end
-///   of the top group, beside Scripts, where it now starts.
+///   of the top group, beside Scripts, where it now starts. Then the two became
+///   one view, Snippets: it shows when only Snippets was hidden. Settings gained
+///   `git_sync_pull_on_start`, `lint_shell_code`, `item_size`, `show_addresses`,
+///   `snippet_layout` and the terminal's look (`terminal_font_family`, `terminal_font_size`,
+///   `terminal_color_scheme`), with no migration.
 pub const CURRENT_SCHEMA_VERSION: u32 = 5;
 
 impl Default for AppData {
@@ -1073,6 +1136,11 @@ impl AppData {
         }
         if loaded_version < 5 {
             self.settings.move_snippets_beside_scripts();
+            // Scripts are in the Snippets view now: hidden with only Snippets, they would be lost.
+            let hidden = &mut self.settings.sidebar_hidden;
+            if !hidden.iter().any(|id| id == "scripts") {
+                hidden.retain(|id| id != "snippets");
+            }
         }
 
         self.schema_version = CURRENT_SCHEMA_VERSION;
@@ -1623,6 +1691,21 @@ mod tests {
     }
 
     #[test]
+    fn a_file_from_before_schema_5_shows_snippets_unless_scripts_was_hidden_too() {
+        let hidden = |ids: &str| {
+            let mut data: AppData = serde_json::from_str(&format!(
+                r#"{{"schema_version": 4, "credentials": [], "connections": [],
+                    "settings": {{"sidebar_hidden": {ids}}}}}"#
+            ))
+            .unwrap();
+            data.migrate_to_current();
+            data.settings.sidebar_hidden
+        };
+        assert_eq!(hidden(r#"["snippets","logs"]"#), ["logs"]);
+        assert_eq!(hidden(r#"["snippets","scripts"]"#), ["snippets", "scripts"]);
+    }
+
+    #[test]
     fn a_file_from_before_schema_4_keeps_its_hidden_files_choice_for_the_server_pane() {
         let mut old: AppData = serde_json::from_str(
             r#"{"schema_version": 3, "credentials": [], "connections": [],
@@ -1648,6 +1731,9 @@ mod tests {
     fn a_new_stored_settings_key_comes_with_a_schema_version() {
         let all = AppSettings {
             session_log_dir: Some("/logs".into()),
+            terminal_font_family: Some("Hack".into()),
+            terminal_font_size: Some(16),
+            terminal_color_scheme: Some("nord".into()),
             ..AppSettings::default()
         };
         let stored = serde_json::to_value(all).unwrap();
@@ -1666,9 +1752,10 @@ mod tests {
                  backup_keep close_on_exit color_scheme connection_layout credential_layout \
                  default_open_mode files_show_hidden files_show_hidden_remote files_show_size files_sort \
                  files_sort_descending font_family font_size git_sync_branch \
-                 git_sync_remote git_sync_repo_path highlight_rules highlight_timestamps \
-                 keepalive_interval reconnect_max_attempts session_log_dir \
-                 session_log_enabled sidebar_bottom sidebar_hidden sidebar_labels sidebar_top theme \
+                 git_sync_pull_on_start git_sync_remote git_sync_repo_path highlight_rules highlight_timestamps \
+                 item_size keepalive_interval lint_shell_code reconnect_max_attempts session_log_dir \
+                 session_log_enabled show_addresses sidebar_bottom sidebar_hidden sidebar_labels sidebar_top \
+                 snippet_layout terminal_color_scheme terminal_font_family terminal_font_size theme \
                  tunnel_layout update_check"
                     .to_string()
             )
@@ -1776,7 +1863,8 @@ mod tests {
         ],
         "settings": {
             "font_size": 14, "font_family": "JetBrains Mono", "color_scheme": "blue", "theme": "dark",
-            "connection_layout": "matrix", "credential_layout": "folders", "tunnel_layout": "folders"
+            "connection_layout": "matrix", "credential_layout": "folders", "tunnel_layout": "folders",
+            "snippet_layout": "folders"
         },
         "scripts": []
     }"#;
@@ -1804,6 +1892,9 @@ mod tests {
         assert_eq!(data.settings.connection_layout, "list");
         assert_eq!(data.settings.credential_layout, "list");
         assert_eq!(data.settings.tunnel_layout, "list");
+        assert_eq!(data.settings.snippet_layout, "list");
+        assert_eq!(data.settings.item_size, "normal");
+        assert!(data.settings.show_addresses);
         // Now inside the rules, so a second pass has nothing to repair.
         assert!(!data.migrate_to_current());
     }
@@ -1907,10 +1998,75 @@ mod tests {
         };
         assert!(!settings.reset_unknown_choices());
         assert_eq!(settings.connection_layout, "folders");
-        settings.tunnel_layout = "folders".to_string();
+        settings.credential_layout = "folders".to_string();
         assert!(settings.reset_unknown_choices());
         assert_eq!(settings.connection_layout, "folders");
+        assert_eq!(settings.credential_layout, "list");
+    }
+
+    #[test]
+    fn a_terminal_look_there_is_not_is_refused_and_goes_back_to_the_apps_on_load() {
+        use crate::commands::settings::check_settings;
+        let good = AppSettings {
+            terminal_font_family: Some("Hack".into()),
+            terminal_font_size: Some(18),
+            terminal_color_scheme: Some("dracula".into()),
+            ..AppSettings::default()
+        };
+        assert!(check_settings(&good).is_ok());
+        assert!(!good.clone().reset_unknown_choices());
+        for bad in [
+            AppSettings {
+                terminal_font_family: Some("x".repeat(129)),
+                ..AppSettings::default()
+            },
+            AppSettings {
+                terminal_font_size: Some(7),
+                ..AppSettings::default()
+            },
+            AppSettings {
+                terminal_color_scheme: Some("teal".into()),
+                ..AppSettings::default()
+            },
+        ] {
+            assert!(check_settings(&bad).is_err());
+            let mut loaded = bad;
+            assert!(loaded.reset_unknown_choices());
+            assert!(check_settings(&loaded).is_ok());
+            assert_eq!(loaded.terminal_font_family, None);
+            assert_eq!(loaded.terminal_font_size, None);
+            assert_eq!(loaded.terminal_color_scheme, None);
+        }
+    }
+
+    #[test]
+    fn an_item_size_there_is_not_is_refused_and_goes_back_to_normal_on_load() {
+        let mut settings = AppSettings {
+            item_size: "huge".to_string(),
+            ..AppSettings::default()
+        };
+        assert!(settings.check_layouts().is_err());
+        assert!(settings.reset_unknown_choices());
+        assert_eq!(settings.item_size, "normal");
+        for size in ITEM_SIZES {
+            settings.item_size = size.to_string();
+            assert!(settings.check_layouts().is_ok());
+            assert!(!settings.reset_unknown_choices());
+        }
+    }
+
+    #[test]
+    fn the_tag_groups_layout_that_became_a_filter_loads_as_the_list() {
+        let mut settings: AppSettings = serde_json::from_str(
+            r#"{"font_size":14,"font_family":"JetBrains Mono","color_scheme":"blue","theme":"dark",
+                "connection_layout":"tags","credential_layout":"tile","tunnel_layout":"tags"}"#,
+        )
+        .unwrap();
+        assert!(settings.reset_unknown_choices());
+        assert_eq!(settings.connection_layout, "list");
+        assert_eq!(settings.credential_layout, "tile");
         assert_eq!(settings.tunnel_layout, "list");
+        assert!(settings.check_layouts().is_ok());
     }
 
     #[test]

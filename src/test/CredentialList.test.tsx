@@ -21,6 +21,15 @@ describe("CredentialList", () => {
     expect(screen.getByText("No credentials yet")).toBeInTheDocument();
   });
 
+  it("edits a credential on a double-click, but not on one of its ⋯", () => {
+    const onEdit = vi.fn();
+    render(<CredentialList credentials={mockCredentials} onEdit={onEdit} onDelete={vi.fn()} />);
+    fireEvent.doubleClick(screen.getByTestId("credential-more-1"));
+    expect(onEdit).not.toHaveBeenCalled();
+    fireEvent.doubleClick(screen.getByText("prod-key"));
+    expect(onEdit).toHaveBeenCalledExactlyOnceWith(mockCredentials[0]);
+  });
+
   it("renders credentials", () => {
     render(
       <CredentialList
@@ -173,14 +182,14 @@ describe("CredentialList", () => {
     // key-two's menu offers no install while key-one's is under way.
     const otherInstall = async () => {
       fireEvent.click(screen.getByRole("button", { name: "More actions for key-two" }));
-      const item = await screen.findByTestId("install-key-k2");
-      const disabled = item.hasAttribute("disabled") || item.getAttribute("aria-disabled") === "true";
+      await screen.findByRole("menu");
+      const offered = screen.queryByTestId("install-key-k2") !== null;
       fireEvent.keyDown(document, { key: "Escape" });
-      await waitFor(() => expect(screen.queryByTestId("install-key-k2")).toBeNull());
-      return disabled;
+      await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+      return offered;
     };
-    await waitFor(async () => expect(await otherInstall()).toBe(true));
-    finish(undefined);
     await waitFor(async () => expect(await otherInstall()).toBe(false));
+    finish(undefined);
+    await waitFor(async () => expect(await otherInstall()).toBe(true));
   });
 });

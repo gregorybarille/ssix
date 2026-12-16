@@ -152,6 +152,7 @@ describe("FilesView", () => {
     expect(screen.getByText("No connection open")).toBeInTheDocument();
     expect(screen.getByTestId("files-disconnect")).toBeDisabled();
     expect(screen.getByTestId("files-disconnect")).toHaveTextContent("Disconnect");
+    expect(screen.getByTestId("files-disconnect")).toHaveAttribute("data-variant", "outline");
   });
 
   it("offers every connection except forwards", async () => {
@@ -247,7 +248,7 @@ describe("FilesView", () => {
     await waitFor(() => expect(screen.getByTestId("files-open-shell")).toBeEnabled());
     // It says what it does, and that open terminals are left alone.
     const button = screen.getByTestId("files-open-shell");
-    expect(button).toHaveTextContent("New terminal here");
+    expect(button).toHaveAccessibleName("New terminal here");
     fireEvent.pointerMove(button);
     expect(await screen.findByRole("tooltip")).toHaveTextContent(
       /Opens a new terminal tab on .+, in this folder\. Terminals already open stay as they are\./,
@@ -610,6 +611,9 @@ describe("rows", () => {
     expect(screen.queryByTestId("files-subtitle-remote")).toBeNull();
     await act(() => useSftpStore.getState().connect("c1"));
     expect(await screen.findByTestId("files-subtitle-remote")).toHaveTextContent("me@web");
+    // The list that switches connection is in that pane, and the address is drawn once.
+    expect(within(screen.getByTestId("files-pane-remote")).getByTestId("files-connection-select")).toBeInTheDocument();
+    expect(screen.getByTestId("files-status")).toHaveClass("sr-only");
   });
 
   it("puts the folder shown back in the path field when a typed one fails", async () => {
@@ -761,7 +765,7 @@ describe("rows", () => {
     expect(screen.getByTestId("files-chmod-local")).toBeDisabled();
     fireEvent.contextMenu(row("local", "link"));
     const menu = await screen.findByRole("menu");
-    expect(within(menu).getByRole("menuitem", { name: "Permissions" })).toBeDisabled();
+    expect(within(menu).queryByRole("menuitem", { name: "Permissions" })).toBeNull();
   });
 });
 
@@ -807,7 +811,7 @@ describe("sorting, filtering and hidden files", () => {
     await waitFor(() => expect(names()).toEqual(["docs", "big.iso", "small.txt"]));
     expect(useSftpStore.getState().local.selected).toEqual([]);
     expect(screen.getByTestId("files-footer-local")).toHaveTextContent("3 of 4 items");
-    expect(screen.getByTestId("files-delete-local").closest("[data-selection-tools]")).toHaveClass("invisible");
+    expect(screen.getByTestId("files-delete-local")).toBeDisabled();
   });
 
   it("shows or hides hidden files on each pane by itself, and saves each pane's choice", async () => {
@@ -1578,9 +1582,8 @@ describe("changing files", () => {
 
   it("disables what the selection does not allow", async () => {
     await show();
-    // Rename, Permissions and Delete show once something is picked; until then they keep their place.
     for (const id of ["rename", "chmod", "delete"]) {
-      expect(screen.getByTestId(`files-${id}-local`).closest("[data-selection-tools]")).toHaveClass("invisible");
+      expect(screen.getByTestId(`files-${id}-local`)).toBeDisabled();
     }
     expect(screen.getByTestId("files-transfer-local")).toBeDisabled();
     expect(screen.getByTestId("files-edit")).toBeDisabled();
@@ -1588,7 +1591,7 @@ describe("changing files", () => {
     expect(screen.getByTestId("files-edit")).toBeDisabled();
     fireEvent.click(row("remote", "conf.txt"));
     expect(screen.getByTestId("files-edit")).toBeEnabled();
-    expect(screen.getByTestId("files-rename-remote").closest("[data-selection-tools]")).not.toHaveClass("invisible");
+    expect(screen.getByTestId("files-rename-remote")).toBeEnabled();
     fireEvent.click(row("remote", "site"), { ctrlKey: true });
     expect(screen.getByTestId("files-edit")).toBeDisabled();
     expect(screen.getByTestId("files-rename-remote")).toBeDisabled();

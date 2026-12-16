@@ -25,6 +25,7 @@ import {
   ensureConnectionRowsLayout,
   fill,
   navigateTo,
+  pickConnectionKind,
   pickOption,
   rightClick,
   saveConnectionForm,
@@ -241,7 +242,7 @@ describe("Folders", () => {
       await pickOption(sel.connectionFormType, sel.connectionFormKindDirect);
       await fillFolderField(EU);
 
-      await pickOption(sel.connectionFormType, sel.connectionFormKindLocalForward);
+      await pickConnectionKind(sel.connectionFormKindLocalForward);
       await waitForGone(sel.connectionFormFolder);
       await fill(sel.connectionFormHopHost, TARGETS.a.host);
       await fill(sel.connectionFormHopPort, String(TARGETS.a.sshPort));

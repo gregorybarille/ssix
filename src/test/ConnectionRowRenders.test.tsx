@@ -3,6 +3,7 @@ import { useState } from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 
 import { ConnectionList } from "@/components/connections/ConnectionList";
+import { useConnectionSelectionStore } from "@/store/useConnectionSelectionStore";
 import type { Connection, Credential } from "@/types";
 
 // Each row draws exactly one ⋯ (its More actions button), so this counts row renders.
@@ -60,10 +61,16 @@ describe("connection rows re-render only when they change", () => {
     rowRenders.count = 0;
   });
 
-  it("a right click draws no row again", () => {
+  it("a click and a right click draw only the rows whose pick changes", () => {
+    act(() => useConnectionSelectionStore.getState().clear());
+    rowRenders.count = 0;
     fireEvent.contextMenu(row(10), { clientX: 5, clientY: 5 });
     expect(screen.getByRole("menu")).toBeTruthy();
-    expect(rowRenders.count).toBe(0);
+    expect(rowRenders.count).toBe(1);
+    fireEvent.contextMenu(row(10), { clientX: 5, clientY: 5 });
+    expect(rowRenders.count).toBe(1);
+    fireEvent.click(row(11));
+    expect(rowRenders.count).toBe(3);
   });
 
   it("a focus move draws only the two rows whose tab stop changes", async () => {
@@ -79,7 +86,7 @@ describe("connection rows re-render only when they change", () => {
   it("a parent's new handlers draw no row, and the row runs the newest one", () => {
     fireEvent.click(screen.getByText("rerender parent"));
     expect(rowRenders.count).toBe(0);
-    fireEvent.click(row(3));
+    fireEvent.doubleClick(row(3));
     expect(onConnect).toHaveBeenCalledWith(connections[3]);
   });
 });

@@ -24,6 +24,8 @@ import {
   createPasswordCredential,
   ensureConnectionRowsLayout,
   fill,
+  openRunPanel,
+  pickOption,
   pressPaletteShortcut,
   readTerminalText,
   rowAction,
@@ -174,6 +176,34 @@ describe("Snippets", () => {
     await waitForPaletteClosed();
   });
 
+  it("opens the snippet editor from the command palette, and checks the code typed", async () => {
+    await click(sel.navSnippets);
+    await browser.execute(() => (document.activeElement as HTMLElement | null)?.blur());
+    await browser.keys(["Control", "k"]);
+    await fill(sel.connectPickerInput, ">new snippet");
+    await (await browser.$(sel.connectPickerOption("New snippet"))).waitForExist({ timeout: 10_000 });
+    await browser.keys(["Enter"]);
+    await (await browser.$(sel.snippetForm)).waitForExist({ timeout: 10_000 });
+
+    await fill(sel.snippetFormCommand, "cp $file /tmp/{{name}}");
+    const finding = await browser.$(sel.shellLintFinding);
+    await finding.waitForExist({ timeout: 15_000 });
+    expect(await textContentOf(finding)).toContain("Line 1");
+    expect(await textContentOf(await browser.$(sel.shellLintRule))).toBe("S001");
+    await click(sel.shellLintFinding);
+    const picked = await browser.execute((selector: string) => {
+      const field = document.querySelector<HTMLTextAreaElement>(selector)!;
+      return field.value.slice(field.selectionStart, field.selectionEnd);
+    }, sel.snippetFormCommand);
+    expect(picked).toBe("$file");
+
+    await fill(sel.snippetFormCommand, "uptime");
+    await finding.waitForExist({ timeout: 15_000, reverse: true });
+    await fill(sel.snippetFormName, "snip-18-palette");
+    await clickDialogFooterButton(sel.snippetFormSubmit);
+    await waitForGone(sel.snippetForm);
+  });
+
   it("saves, refuses a duplicate, edits and deletes", async () => {
     await openSnippetsView();
     await click(sel.addSnippetButton);
@@ -241,8 +271,12 @@ describe("Snippets", () => {
     });
     expect(savedSnippets().find((s) => s.name === "snip-18-crud-2")?.command).toBe("uptime");
 
-    await (await snippetRowButton("snip-18-crud", sel.snippetRowEdit)).click();
+    // A double-click edits, as in Credentials.
+    await waitForGone(sel.snippetForm);
+    await row.scrollIntoView({ block: "center" });
+    await row.doubleClick();
     await form.waitForExist({ timeout: 10_000 });
+    expect(await (await browser.$(sel.snippetFormName)).getValue()).toBe("snip-18-crud");
     await fill(sel.snippetFormCommand, "tail -n 5 {{file}}");
     await clickDialogFooterButton(sel.snippetFormSubmit);
     await waitForGone(sel.snippetForm);
@@ -290,19 +324,17 @@ describe("Snippets", () => {
     await waitForTerminalContains("calc-42", 10_000);
   });
 
-  it("goes to the terminal when opened from another view", async () => {
+  it("pastes from the command palette into the terminal, going to it", async () => {
     await saveSnippet("snip-18-away", ["echo away-$((3*3))"]);
-    await click(sel.snippetPaletteButton);
-    await (await browser.$(sel.snippetPalette)).waitForExist({ timeout: 10_000 });
+    await browser.execute(() => (document.activeElement as HTMLElement | null)?.blur());
+    await browser.keys(["Control", "k"]);
+    await fill(sel.connectPickerInput, "snip-18-away");
+    await (await browser.$(sel.connectPickerOption("snip-18-away"))).waitForExist({ timeout: 10_000 });
+    await browser.keys(["Enter"]);
     await browser.waitUntil(async () => (await panesOnScreen()) === 1, {
       timeout: 10_000,
       timeoutMsg: "the terminal never came on screen",
     });
-    expect(await textContentOf(await browser.$(sel.snippetPaletteTarget))).toContain("conn-18-a");
-    expect(await (await browser.$(sel.snippetPaletteError)).isExisting()).toBe(false);
-
-    await choose("snip-18-away");
-    await waitForPaletteClosed();
     await waitForTerminalContains("echo away-$((3*3))", 10_000);
     await expectNotInTerminal("away-9");
     await browser.keys(["Enter"]);
@@ -592,5 +624,16 @@ describe("Snippets", () => {
     await waitForPane(before, "echo menu-$((5*5))");
     await browser.pause(QUIET_MS);
     expect((await paneTexts())[before]).not.toContain("menu-25");
+  });
+
+  it("runs from a connection's menu in a terminal, asking for its variables", async () => {
+    await saveSnippet("snip-18-hosts", ["echo {{word}}-$((6*6))"]);
+    const before = (await paneTexts()).length;
+    await openRunPanel("conn-18-a", sel.runScriptButton);
+    await pickOption(sel.runWhat, "snip-18-hosts");
+    await fill(sel.snippetVariableByName("word"), "asked");
+    await click(sel.scriptRun);
+    // One host: a terminal of its own, where it ran.
+    await waitForPane(before, "asked-36");
   });
 });
