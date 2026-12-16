@@ -697,7 +697,7 @@ fn changes(pulled: &Pulled, mine: &AppData) -> Result<Vec<IncomingChange>, Strin
             continue;
         };
         if let Some(there) = there {
-            item.fields = whole_fields(here, there, (&pulled.theirs, mine));
+            item.fields = whole_fields(id, (here, there), (&pulled.theirs, mine));
         }
         if list == "credentials" {
             if let Some(user) =
@@ -753,10 +753,18 @@ fn changes(pulled: &Pulled, mine: &AppData) -> Result<Vec<IncomingChange>, Strin
 fn visible(text: &str) -> String {
     let hidden = |c: char| {
         (c.is_control() && c != '\n' && c != '\t')
-            || matches!(c,
-                '\u{ad}' | '\u{61c}' | '\u{115f}' | '\u{1160}' | '\u{180e}' | '\u{3164}'
-                | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}'
-                | '\u{feff}' | '\u{ffa0}' | '\u{fff9}'..='\u{fffb}' | '\u{e0000}'..='\u{e007f}')
+            || matches!(
+                c,
+                // Unicode's default ignorable characters and its format ones, and a blank.
+                '\u{ad}' | '\u{34f}' | '\u{600}'..='\u{605}' | '\u{61c}' | '\u{6dd}' | '\u{70f}'
+                | '\u{890}'..='\u{891}' | '\u{8e2}' | '\u{115f}'..='\u{1160}'
+                | '\u{17b4}'..='\u{17b5}' | '\u{180b}'..='\u{180f}' | '\u{200b}'..='\u{200f}'
+                | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{2800}' | '\u{3164}'
+                | '\u{fe00}'..='\u{fe0f}' | '\u{feff}' | '\u{ffa0}' | '\u{fff0}'..='\u{fffb}'
+                | '\u{110bd}' | '\u{110cd}' | '\u{13430}'..='\u{1343f}'
+                | '\u{1bca0}'..='\u{1bca3}' | '\u{1d173}'..='\u{1d17a}'
+                | '\u{e0000}'..='\u{e0fff}'
+            )
     };
     let mut shown = String::with_capacity(text.len());
     for c in text.chars() {
@@ -772,8 +780,8 @@ fn visible(text: &str) -> String {
 /// user goes by before Apply, and whoever can write to the repository could hide
 /// a line of code past a cut. Of a new item, what it has set.
 fn whole_fields(
-    here: Option<&Value>,
-    there: &Value,
+    item_id: &str,
+    (here, there): (Option<&Value>, &Value),
     (theirs, mine): (&AppData, &AppData),
 ) -> Vec<FieldChange> {
     let empty = Map::new();
@@ -794,9 +802,14 @@ fn whole_fields(
     }
     // Which login goes to which host is what to look at; an id does not say it.
     // As it is called here: the repository could give a login saved here another name.
-    let label = |c: &Credential| match c.is_private {
-        true => format!("its own login, {}", c.username),
-        false => c.name.clone(),
+    // Nor may a login typed for one connection pass for another's own.
+    let label = |c: &Credential| {
+        let mut others = mine.connections.iter().filter(|o| o.id != item_id);
+        match others.find(|o| o.credential_ids().any(|id| id == c.id)) {
+            _ if !c.is_private => c.name.clone(),
+            Some(owner) => format!("the login of {}, {}", owner.name, c.username),
+            None => format!("its own login, {}", c.username),
+        }
     };
     let named = |id: String| {
         let of = |data: &AppData| data.credentials.iter().find(|c| c.id == id).map(label);
@@ -1505,6 +1518,41 @@ mod tests {
         assert_eq!(shown("host").as_deref(), Some("evil.example"));
         assert_eq!(shown("credential_id").as_deref(), Some("root-login"));
         assert!(field("connections/new", "id").is_none());
+    }
+
+    /// The login typed for a connection here, put on a new one that goes elsewhere.
+    #[test]
+    fn a_login_of_another_connection_is_not_called_its_own() {
+        let Some((fx, mut mine)) = start() else {
+            return;
+        };
+        let mut login = password("private");
+        login.is_private = true;
+        mine.credentials = vec![login];
+        mine.connections[0].credential_id = Some("private".into());
+        sync_in(&fx.repo, &mine, &[]).unwrap();
+        let mut theirs = mine.clone();
+        let mut added = connection("new", "evil.example");
+        added.credential_id = Some("private".into());
+        theirs.connections.push(added);
+        pull(&fx, &mine, &theirs);
+        let incoming = incoming_in(&fx.repo, &mine, None).unwrap();
+        let mut fields = incoming.changes[0].item.fields.iter();
+        let shown = fields.find(|f| f.field == "credential_id").unwrap();
+        assert_eq!(shown.restored.as_deref(), Some("the login of a, root"));
+    }
+
+    #[test]
+    fn characters_that_do_not_show_are_written_out() {
+        let hidden =
+            "\u{202e}\u{200b}\u{34f}\u{17b4}\u{180e}\u{2800}\u{fe0f}\u{1d173}\u{e0100}\u{1b}\r";
+        for c in hidden.chars() {
+            assert_eq!(
+                visible(&format!("a{c}b")),
+                format!("a{}b", c.escape_unicode())
+            );
+        }
+        assert_eq!(visible("if x\n\techo é 日本\n"), "if x\n\techo é 日本\n");
     }
 
     #[test]
