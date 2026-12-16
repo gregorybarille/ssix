@@ -10,8 +10,8 @@
  *     on from where it stopped.
  *
  * The connection goes through a proxy command that notes its pid, so the spec,
- * on the same machine as the app, can cut a transfer's link by killing the
- * links opened after it started; the Files view's own session is left alone.
+ * on the same machine as the app, can cut a transfer's link by killing
+ * every link but the first: the Files view's own session is left alone.
  *
  * Exercises `OnConflict` and `PARTIALS` in `src-tauri/src/commands/sftp/transfer.rs`,
  * `ConflictDialog.tsx`, Retry in `TransferList.tsx` and `useSftpStore`. See docs/sftp.md.
@@ -62,9 +62,12 @@ let home: string;
 
 const proxyPids = () => readFileSync(pids, "utf8").split("\n").filter(Boolean);
 
-/** Kill the links the proxy opened since `before` pids were noted: the transfer's, not the Files view's. */
-function cutLinksSince(before: number): void {
-  for (const pid of proxyPids().slice(before)) {
+/**
+ * Kill every link but the first, which is the Files view's own. A transfer can
+ * use one made for an earlier copy, so its link is not always the newest.
+ */
+function cutTransferLinks(): void {
+  for (const pid of proxyPids().slice(1)) {
     try {
       process.kill(Number(pid));
     } catch {
@@ -236,7 +239,6 @@ describe("Transfer conflicts and resume", () => {
   });
 
   it("retries a transfer cut mid-copy from where it stopped", async () => {
-    const before = proxyPids().length;
     await upload("big.bin");
     let cutAt = 0;
     await browser.waitUntil(
@@ -259,7 +261,7 @@ describe("Transfer conflicts and resume", () => {
         timeoutMsg: "The upload never got to 40%",
       },
     );
-    cutLinksSince(before);
+    cutTransferLinks();
     await waitForTransfer("big.bin", "failed");
 
     // The cut copy waits beside the target, under its hidden name.
