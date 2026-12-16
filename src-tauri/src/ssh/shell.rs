@@ -1,12 +1,15 @@
 //! A shell session: opening it, its worker loop, keepalive, resize and close.
 
 use super::*;
+use crate::models::EnvVar;
 
 /// A shell ready for [`run_io_loop`].
 pub struct OpenShell {
     pub(super) session: Session,
     pub(super) channel: ssh2::Channel,
     pub(super) keepalive_interval: u16,
+    /// Shown in the terminal before the shell's own output; empty for none.
+    pub(super) notice: String,
 }
 
 impl crate::ssh::reconnect::Discard for OpenShell {
@@ -61,6 +64,7 @@ pub(super) fn start_shell(
     if opts.agent_forwarding {
         crate::ssh::agent::request_forwarding(&session, &mut channel, &debug);
     }
+    let refused = send_env(&mut channel, &opts.env)?;
     debug.at(1, || "Requesting a shell.".to_string());
     channel
         .shell()
@@ -69,6 +73,22 @@ pub(super) fn start_shell(
     stop_if_cancelled(opts.cancelled.as_deref())?;
     if let Some(command) = opts.startup_command.as_deref() {
         debug.at(2, || format!("Sending startup command: {}", command));
+    }
+    let mut notice = String::new();
+    if !refused.is_empty() {
+        let names: Vec<_> = refused.iter().map(|var| var.name.as_str()).collect();
+        let names = names.join(", ");
+        // cmd and PowerShell each want their own words, and nothing says which it is.
+        if session.banner().is_some_and(|b| b.contains("Windows")) {
+            notice = format!(
+                "\x1b[2m[SSIX] The server did not accept these variables: {names}\x1b[0m\r\n"
+            );
+        } else {
+            debug.at(2, || {
+                format!("Typing the variables the server refused: {names}")
+            });
+            let _ = channel.write_all(env::typed_exports(&refused).as_bytes());
+        }
     }
     write_startup_command(&mut channel, opts.startup_command.as_deref());
 
@@ -83,7 +103,23 @@ pub(super) fn start_shell(
         session,
         channel,
         keepalive_interval: opts.keepalive_interval,
+        notice,
     })
+}
+
+/// Ask the server to set `vars`, and return those it refused: most accept
+/// only the names in their `AcceptEnv`.
+fn send_env(channel: &mut ssh2::Channel, vars: &[EnvVar]) -> Result<Vec<EnvVar>, String> {
+    let denied = ssh2::ErrorCode::Session(libssh2_sys::LIBSSH2_ERROR_CHANNEL_REQUEST_DENIED);
+    let mut refused = Vec::new();
+    for var in vars {
+        match channel.setenv(&var.name, &var.value) {
+            Ok(()) => {}
+            Err(e) if e.code() == denied => refused.push(var.clone()),
+            Err(e) => return Err(format!("Setting the variable {} failed: {}", var.name, e)),
+        }
+    }
+    Ok(refused)
 }
 
 pub(crate) fn open_shell(endpoint: &Endpoint, opts: &ShellOptions) -> Result<OpenShell, String> {
@@ -197,6 +233,7 @@ pub(super) fn spawn_shell_worker(
         let mut attempts = AttemptCount::default();
         let exit_status = loop {
             let opened = Instant::now();
+            io.out.ctx.send_output(shell.notice.as_bytes());
             let reason = match run_io_loop(shell, &mut io) {
                 ShellEnd::Closed(exit_status) => break exit_status,
                 ShellEnd::Dropped(reason) => reason,
@@ -582,6 +619,7 @@ pub(super) fn run_io_loop<O: ShellOutput>(shell: OpenShell, io: &mut ShellIo<O>)
         session,
         mut channel,
         keepalive_interval,
+        ..
     } = shell;
     // Serves a forwarded agent for as long as this shell's connection lives.
     let agent_pump = crate::ssh::agent::ForwardPump::start(&session);

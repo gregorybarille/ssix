@@ -241,6 +241,13 @@ fn warnings_of(f: &ConnectionFields) -> Vec<String> {
             f.login_command.as_deref().unwrap_or_default().trim()
         ));
     }
+    if !f.advanced.env.is_empty() {
+        let names: Vec<_> = f.advanced.env.iter().map(|v| v.name.as_str()).collect();
+        warnings.push(format!(
+            "Sets variables on the server: {}",
+            names.join(", ")
+        ));
+    }
     if set(&f.extra_args) {
         warnings.push(format!(
             "Passes SSH options: {}",
@@ -982,10 +989,15 @@ mod tests {
         let mut source = data();
         source.connections[0].proxy_command = Some("nc %h %p".into());
         source.connections[0].login_command = Some("sudo -i".into());
+        source.connections[0].env = vec![crate::models::EnvVar {
+            name: "LD_PRELOAD".into(),
+            value: "/tmp/x.so".into(),
+        }];
         let text = all(&source, true, true);
         let preview = preview(&AppData::default(), &text).unwrap();
         let warnings = &preview.connections[0].warnings;
-        assert_eq!(warnings.len(), 2, "{warnings:?}");
+        assert_eq!(warnings.len(), 3, "{warnings:?}");
+        assert!(warnings[2].contains("LD_PRELOAD"));
         assert!(warnings[0].contains("nc %h %p"));
         assert!(preview.connections[1].warnings.is_empty());
     }

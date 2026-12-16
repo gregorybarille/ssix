@@ -1,7 +1,7 @@
 use crate::commands::blocking;
 use crate::commands::settings::validate_keepalive_interval;
 use crate::error::CommandError;
-use crate::models::{AppData, Connection, ConnectionKind, Credential, CredentialKind};
+use crate::models::{AppData, Connection, ConnectionKind, Credential, CredentialKind, EnvVar};
 use crate::storage::{load_data, with_data_mut};
 use serde::Deserialize;
 use uuid::Uuid;
@@ -61,6 +61,8 @@ pub struct ConnectionAdvanced {
     pub folder: Option<String>,
     #[serde(default)]
     pub host_key_alias: Option<String>,
+    #[serde(default)]
+    pub env: Vec<EnvVar>,
     /// A direct connection with no credential, which asks for a user name and
     /// password when a terminal opens it.
     #[serde(default)]
@@ -123,6 +125,7 @@ impl ConnectionAdvanced {
                 check_host("Host key alias", alias)?;
             }
         }
+        crate::ssh::env::validate(&self.env)?;
         crate::folder_path::parse(self.folder.as_deref().unwrap_or_default()).map(|_| ())
     }
 
@@ -138,6 +141,7 @@ impl ConnectionAdvanced {
         connection.font_size = self.font_size;
         connection.color_scheme = normalize_optional_text(self.color_scheme);
         connection.host_key_alias = normalize_optional_text(self.host_key_alias);
+        connection.env = self.env;
         // Only where it means something: a direct connection with no credential.
         connection.ask_login = self.ask_login
             && matches!(connection.kind, ConnectionKind::Direct)
@@ -873,6 +877,13 @@ mod tests {
                 folder: Some("y".repeat(513)),
                 ..ConnectionAdvanced::default()
             },
+            ConnectionAdvanced {
+                env: vec![EnvVar {
+                    name: "A;id".into(),
+                    value: String::new(),
+                }],
+                ..ConnectionAdvanced::default()
+            },
         ] {
             assert!(invalid.validate().is_err(), "{invalid:?}");
         }
@@ -1088,10 +1099,15 @@ mod tests {
                 color_scheme: Some("".into()),
                 folder: Some("prod/eu/".into()),
                 host_key_alias: Some(" prod-db ".into()),
+                env: vec![EnvVar {
+                    name: "STAGE".into(),
+                    value: " kept as typed ".into(),
+                }],
                 ask_login: false,
             };
             let conn = add_connection_sync(AddConnectionInput { fields }).unwrap();
             assert_eq!(conn.host_key_alias.as_deref(), Some("prod-db"));
+            assert_eq!(conn.env[0].value, " kept as typed ");
             assert!(conn.agent_forwarding);
             assert_eq!(conn.keepalive_interval, Some(10));
             assert_eq!(conn.auto_reconnect, Some(false));

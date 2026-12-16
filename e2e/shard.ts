@@ -18,7 +18,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 export const SPEC_SECONDS: Readonly<Record<string, number>> = {
   "01-credentials-crud.spec.ts": 9,
   "02-connections-crud.spec.ts": 59,
-  "03-direct-session.spec.ts": 80,
+  "03-direct-session.spec.ts": 88,
   "04-jump-host.spec.ts": 8,
   "05-port-forward.spec.ts": 6,
   "06-scp.spec.ts": 23,

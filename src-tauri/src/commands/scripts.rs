@@ -303,6 +303,7 @@ fn run_on(
     run: u64,
 ) -> Result<ScriptResult, String> {
     let name = conn.name.clone();
+    let env = conn.env.clone();
     let outcome =
         connect_unless_cancelled(data, conn, feature, &|| is_cancelled(run)).and_then(|ssh| {
             match ssh {
@@ -311,6 +312,7 @@ fn run_on(
                     &ssh.session,
                     platform,
                     interpreter,
+                    &env,
                     body,
                     RUN_TIMEOUT,
                     &|| is_cancelled(run),

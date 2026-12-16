@@ -44,6 +44,7 @@ mod auth;
 pub(crate) mod auth_prompt;
 mod control;
 pub(crate) mod debug;
+pub(crate) mod env;
 pub(crate) mod known_hosts;
 pub(crate) mod libssh2_ext;
 pub(crate) mod login_wait;
@@ -176,6 +177,8 @@ pub struct ShellOptions {
     pub verbosity: u8,
     pub extra_args: Option<String>,
     pub startup_command: Option<String>,
+    /// Set in the shell before `startup_command` runs.
+    pub env: Vec<crate::models::EnvVar>,
     /// Seconds between SSH keepalives, 0 for none.
     pub keepalive_interval: u16,
     /// Set by a reconnect attempt's owner once nobody wants the result.

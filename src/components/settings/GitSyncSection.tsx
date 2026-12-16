@@ -162,7 +162,7 @@ export function GitSyncSection({
       />
       {/* A warning, so in sight: these go to the remote unchanged. */}
       <p id="settings-git-sync-warning" className="text-xs text-muted-foreground">
-        Proxy commands, login commands, extra arguments and snippets are exported as written.
+        Proxy commands, login commands, environment variables, extra arguments and snippets are exported as written.
       </p>
 
       <div className="space-y-2">

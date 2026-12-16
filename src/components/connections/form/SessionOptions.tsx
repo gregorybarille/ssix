@@ -3,6 +3,7 @@ import { FieldLabel, FormSection } from "@/components/ui/field-help";
 import { OptionalNumberInput } from "@/components/ui/number-input";
 import type { ConnectionFormSectionProps } from "./advanced";
 import { ChoiceSelect } from "./ChoiceSelect";
+import { EnvFields } from "./EnvFields";
 
 /** The choices of an on/off option that can defer to the app's settings. */
 const OVERRIDE_CHOICES = [
@@ -46,10 +47,14 @@ function OverrideSelect({
 }
 
 /**
- * Keepalive, auto-reconnect and session log of one connection. Anything left
+ * Keepalive, auto-reconnect, session log and environment variables of one connection. Anything left
  * unset follows Settings; see `docs/session-resilience.md`.
  */
-export function SessionOptions({ advanced, onChange }: ConnectionFormSectionProps) {
+export function SessionOptions({
+  advanced,
+  onChange,
+  envErrors = {},
+}: ConnectionFormSectionProps & { envErrors?: Record<number, string> }) {
   return (
     <FormSection
       id="session-options-heading"
@@ -95,6 +100,7 @@ export function SessionOptions({ advanced, onChange }: ConnectionFormSectionProp
           onChange={(log_session) => onChange({ log_session })}
         />
       </div>
+      <EnvFields vars={advanced.env ?? []} errors={envErrors} onChange={(env) => onChange({ env })} />
     </FormSection>
   );
 }

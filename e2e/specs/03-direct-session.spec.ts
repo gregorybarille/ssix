@@ -5,7 +5,8 @@
  * wait for shell prompt, run `whoami`, assert output is `usera`. A second
  * connection at verbosity -vv must write `ssh -vv` style lines to the
  * Logs view, a third reaches server-a only through its proxy command, and a
- * fourth starts in `~` and still runs its login command.
+ * fourth starts in `~` and still runs its login command. A fifth sets an
+ * environment variable, which the form checks, and its login command reads it.
  * Closing the window with that shell open must ask first, and Cancel keep it.
  * Then the same session under load: a paste bigger than the server holds, and
  * output faster than the terminal can take.
@@ -168,6 +169,29 @@ describe("Direct SSH session", () => {
     await connectToConnection("conn-03-tilde");
     // Only the shell's arithmetic writes 42: the echoed command line says 40+2.
     await waitForTerminalContains("TILDE-42", 30_000);
+  });
+
+  it("sets the connection's environment variables before the login command", async () => {
+    await createDirectConnection({
+      name: "conn-03-env",
+      host: TARGETS.a.host,
+      port: TARGETS.a.sshPort,
+      credentialName: "cred-03-a",
+      beforeSave: async () => {
+        await reveal(sel.connectionFormLoginCommand);
+        await fill(sel.connectionFormLoginCommand, 'echo "ENV-${#STAGE}-$STAGE"');
+        await reveal(sel.connectionFormEnvAdd);
+        await click(sel.connectionFormEnvAdd);
+        await fill(sel.connectionFormEnvName, "MY STAGE");
+        await fill(sel.connectionFormEnvValue, "it's $HOME");
+        await click(sel.connectionFormSubmit);
+        await (await browser.$(sel.connectionFormEnvError)).waitForExist({ timeout: 5_000 });
+        await fill(sel.connectionFormEnvName, "STAGE");
+        await (await browser.$(sel.connectionFormEnvError)).waitForExist({ reverse: true, timeout: 5_000 });
+      },
+    });
+    await connectToConnection("conn-03-env");
+    await waitForTerminalContains("ENV-10-it's $HOME", 30_000);
   });
 
   it("keeps the shell in the tmux session the preset names", async () => {

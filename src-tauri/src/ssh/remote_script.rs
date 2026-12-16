@@ -39,8 +39,8 @@
 //! not close has none.
 
 use crate::commands::ssh_keygen::shell_single_quote;
-use crate::models::ScriptPlatform;
-use crate::ssh::{close_channel, is_eagain, wake};
+use crate::models::{EnvVar, ScriptPlatform};
+use crate::ssh::{close_channel, env, is_eagain, wake};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use serde::{Deserialize, Serialize};
@@ -202,15 +202,13 @@ $null = $watch.BeginInvoke()
 
 /// What is written to the script's stdin: on Windows the prelude goes
 /// first, as `POWERSHELL_BOOTSTRAP` reads it.
-fn script_input(platform: ScriptPlatform, body: &str) -> String {
+fn script_input(platform: ScriptPlatform, env: &[EnvVar], body: &str) -> String {
     match platform {
         ScriptPlatform::Posix => body.to_string(),
-        ScriptPlatform::Windows => format!(
-            "{}\n{}{}",
-            POWERSHELL_PRELUDE.encode_utf16().count(),
-            POWERSHELL_PRELUDE,
-            body
-        ),
+        ScriptPlatform::Windows => {
+            let prelude = format!("{POWERSHELL_PRELUDE}{}", env::powershell_lines(env));
+            format!("{}\n{prelude}{body}", prelude.encode_utf16().count())
+        }
     }
 }
 
@@ -240,12 +238,22 @@ fn pid_marker(run_id: &str) -> String {
 /// The command that starts the script. On POSIX `sh` prints its PID after
 /// the run's marker (the PID leads the session's process group and is what
 /// a stop signals), then runs the interpreter. `run_id` names the Windows
-/// stop file.
-fn wrapped_command(platform: ScriptPlatform, interpreter: &str, run_id: &str) -> String {
+/// stop file. `env` is set here on POSIX, and by the prelude on Windows.
+fn wrapped_command(
+    platform: ScriptPlatform,
+    interpreter: &str,
+    env: &[EnvVar],
+    run_id: &str,
+) -> String {
     match platform {
         ScriptPlatform::Posix => format!(
             "exec sh -c {}",
-            shell_single_quote(&format!("echo {}$$; {}", pid_marker(run_id), interpreter))
+            shell_single_quote(&format!(
+                "echo {}$$; {}{}",
+                pid_marker(run_id),
+                env::sh_prefix(env),
+                interpreter
+            ))
         ),
         ScriptPlatform::Windows => encoded_powershell(
             interpreter,
@@ -396,12 +404,13 @@ fn drain(stream: &mut impl Read, capture: &mut Capture, buf: &mut [u8]) -> Resul
     Ok(got)
 }
 
-/// Run `body` through `interpreter` on `session`. The script is stopped at
+/// Run `body` through `interpreter` on `session`, with `env` set. The script is stopped at
 /// `timeout`, or as soon as `cancelled` returns true.
 pub fn run(
     session: &Session,
     platform: ScriptPlatform,
     interpreter: &str,
+    env: &[EnvVar],
     body: &str,
     timeout: Duration,
     cancelled: &dyn Fn() -> bool,
@@ -415,7 +424,7 @@ pub fn run(
         .channel_session()
         .map_err(|e| format!("Failed to open a channel: {}", e))?;
     let run_id = uuid::Uuid::new_v4().simple().to_string();
-    let mut command = wrapped_command(platform, interpreter, &run_id);
+    let mut command = wrapped_command(platform, interpreter, env, &run_id);
     if platform == ScriptPlatform::Windows && default_shell_is_powershell(session) {
         // `powershell -c` turns a program's non-zero exit status into 1.
         command.push_str("; exit $LASTEXITCODE");
@@ -425,7 +434,7 @@ pub fn run(
         .map_err(|e| format!("Failed to start {}: {}", interpreter, e))?;
 
     session.set_blocking(false);
-    let input = script_input(platform, body);
+    let input = script_input(platform, env, body);
     let stdout = match platform {
         ScriptPlatform::Posix => Capture::with_pid_marker(pid_marker(&run_id)),
         ScriptPlatform::Windows => Capture::default(),
@@ -655,7 +664,7 @@ mod tests {
 
     #[test]
     fn wrapped_command_quotes_the_interpreter() {
-        let posix = |i| wrapped_command(ScriptPlatform::Posix, i, "r1");
+        let posix = |i| wrapped_command(ScriptPlatform::Posix, i, &[], "r1");
         assert_eq!(posix("sh -s"), "exec sh -c 'echo ssix-pid-r1 $$; sh -s'");
         assert_eq!(
             posix("sudo -u 'app user' sh -s"),
@@ -668,7 +677,7 @@ mod tests {
     #[test]
     fn windows_command_encodes_the_bootstrap() {
         let run_id = "0123abcd";
-        let command = wrapped_command(ScriptPlatform::Windows, "pwsh", run_id);
+        let command = wrapped_command(ScriptPlatform::Windows, "pwsh", &[], run_id);
         let (head, encoded) = command.rsplit_once(' ').unwrap();
         assert_eq!(
             head,
@@ -696,8 +705,8 @@ mod tests {
     /// the BMP counts twice.
     #[test]
     fn windows_input_leads_with_the_prelude() {
-        assert_eq!(script_input(ScriptPlatform::Posix, "ls\n"), "ls\n");
-        let input = script_input(ScriptPlatform::Windows, "Get-Date\n");
+        assert_eq!(script_input(ScriptPlatform::Posix, &[], "ls\n"), "ls\n");
+        let input = script_input(ScriptPlatform::Windows, &[], "Get-Date\n");
         let (size, rest) = input.split_once('\n').unwrap();
         let size: usize = size.parse().unwrap();
         let units: Vec<u16> = rest.encode_utf16().collect();
@@ -888,6 +897,16 @@ pub(crate) mod live {
 
         /// Run `body` with the platform's default interpreter on a new session.
         fn run(&self, body: &str, timeout: Duration, cancelled: &dyn Fn() -> bool) -> ScriptResult {
+            self.run_with(&[], body, timeout, cancelled)
+        }
+
+        fn run_with(
+            &self,
+            env: &[EnvVar],
+            body: &str,
+            timeout: Duration,
+            cancelled: &dyn Fn() -> bool,
+        ) -> ScriptResult {
             let mut result = None;
             with_isolated_data_dir(|| {
                 let session = open_authenticated_session(&self.endpoint, 0, None)
@@ -898,6 +917,7 @@ pub(crate) mod live {
                         &session,
                         self.platform,
                         interpreter,
+                        env,
                         body,
                         timeout,
                         cancelled,
@@ -931,6 +951,24 @@ pub(crate) mod live {
         assert_eq!(lines(&r.stderr), "to-stderr\n", "{:?}", r);
         assert_eq!(r.exit_code, Some(3), "{:?}", r);
         assert!(!r.cancelled && !r.timed_out && !r.truncated, "{:?}", r);
+    }
+
+    #[test]
+    #[ignore]
+    fn live_environment_variables_reach_the_script() {
+        let t = Target::from_env();
+        let value = "it's \"$HOME\" `id` %TEMP% \\ \u{2019}é";
+        let env = [EnvVar {
+            name: "SSIX_A".into(),
+            value: value.into(),
+        }];
+        let r = t.run_with(
+            &env,
+            t.pick("printenv SSIX_A\n", "param()\nWrite-Output $env:SSIX_A\n"),
+            Duration::from_secs(60),
+            &|| false,
+        );
+        assert_eq!(lines(&r.stdout), format!("{value}\n"), "{r:?}");
     }
 
     #[test]

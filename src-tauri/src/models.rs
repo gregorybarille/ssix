@@ -203,6 +203,15 @@ pub enum ConnectionKind {
     },
 }
 
+/// One environment variable of a connection.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+pub struct EnvVar {
+    pub name: String,
+    pub value: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(test, derive(TS))]
 #[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
@@ -252,6 +261,11 @@ pub struct Connection {
     #[cfg_attr(test, ts(optional))]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub login_command: Option<String>,
+    /// Variables set in the shell before `login_command`, and for what Run
+    /// shows the results of. Plain text, so not for secrets.
+    #[cfg_attr(test, ts(as = "Option<Vec<EnvVar>>", optional))]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub env: Vec<EnvVar>,
     /// Preferred starting directory on the remote host.
     #[cfg_attr(test, ts(optional))]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -325,6 +339,7 @@ impl Connection {
             proxy_command: None,
             host_key_alias: None,
             login_command: None,
+            env: Vec::new(),
             remote_path: None,
             tags: Vec::new(),
             color: None,
@@ -1018,7 +1033,7 @@ pub struct AppData {
 ///   (`files_show_hidden_remote`): the server's pane starts with the choice
 ///   both panes had. Settings also gained `close_on_exit`, with no migration.
 ///   Raised so 2.0.0 does not save the settings without them.
-/// - 5 — scripts gained `tags`, and settings `sidebar_labels`. Scripts and
+/// - 5 — scripts gained `tags`, connections `env`, and settings `sidebar_labels`. Scripts and
 ///   Snippets became one view, Snippets: it shows when only Snippets was hidden.
 ///   Settings gained `git_sync_pull_on_start`, `lint_shell_code`, `command_done_color`,
 ///   `command_done_sound`, `item_size`, `show_addresses`,

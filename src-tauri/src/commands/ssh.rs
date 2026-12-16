@@ -273,6 +273,7 @@ fn shell_options(conn: &Connection, settings: &AppSettings) -> ShellOptions {
             conn.remote_path.as_deref(),
             conn.login_command.as_deref(),
         ),
+        env: conn.env.clone(),
         keepalive_interval: conn
             .keepalive_interval
             .unwrap_or(settings.keepalive_interval),
