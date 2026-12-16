@@ -556,7 +556,7 @@ function App() {
           />
         </Suspense>
 
-        {/* Run a command… and Run a snippet…, from a connection or a group of them. */}
+        {/* Run…, from a connection or a group of them. */}
         {runPanel && (
           <Suspense fallback={null}>
             <RunPanel key={runPanel.opening} request={runPanel} />

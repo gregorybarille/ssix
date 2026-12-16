@@ -15,9 +15,7 @@ import { useShallow } from "zustand/react/shallow";
 import { useDialogsStore } from "@/store/useDialogsStore";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { browseFiles } from "@/store/useSftpStore";
-import { runCommandOn, runScriptOn } from "@/store/useScriptsStore";
-import { useSnippetsStore } from "@/store/useSnippetsStore";
-import { useTerminalsStore } from "@/store/useTerminalsStore";
+import { runOn } from "@/store/useScriptsStore";
 import { ErrorBanner } from "../ui/error-banner";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
 import { EmptyState } from "../ui/EmptyState";
@@ -126,14 +124,7 @@ export function ConnectionsView({
       onConnect: connectRow,
       onScp: (conn: Connection) => openScp(conn),
       onBrowse: browseFiles,
-      onRunCommand: runCommandOn,
-      onRunScript: runScriptOn,
-      // A terminal on it and the list of snippets to paste there. In a tab of its
-      // own, whatever the default: beside another pane the list would paste there.
-      onPasteSnippet: (conn: Connection) => {
-        void useTerminalsStore.getState().connect(conn, { mode: "tab" }).catch(() => {});
-        useSnippetsStore.getState().openPalette();
-      },
+      onRun: runOn,
     }),
     [openEditConnection, openCloneConnection, openScp, deleteRow, connectRow],
   );

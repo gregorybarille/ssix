@@ -22,7 +22,6 @@ export type TagMenuAction =
   | "broadcast"
   | "scp"
   | "command"
-  | "script"
   | "disconnect"
   | "copy-ssh"
   | "edit"

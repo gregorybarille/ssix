@@ -12,8 +12,8 @@ You use them from elsewhere:
 
 | To | Do |
 |---|---|
-| Run one | **Run a snippet…** in the menu of a connection, a tag, a folder or a selection |
-| Paste one | `Mod+Shift+S`, or **Paste a snippet…** in a connection's menu |
+| Run one | **Run…** in the menu of a connection, a tag, a folder or a selection, then pick it |
+| Paste one | `Mod+Shift+S` in the terminal you are in, or **Run…** and **Terminal, I press Enter** for a new one |
 | Either | `Mod+K`, then type its name: pasted in the terminal last used, or the Run panel with none open |
 
 ## What it runs with
@@ -33,8 +33,8 @@ how each interpreter starts is under
 
 ## Running
 
-**Run a snippet…** opens the **Run panel** beside the list you are on, with the
-hosts you asked for ticked. Its first list picks the snippet, or a command to type.
+**Run…** opens the **Run panel** beside the list you are on, with the hosts you asked
+for ticked, on a command to type. Its first list picks a snippet instead.
 
 - Port forwards have no shell, so they are not listed. **All**,
   **Tag…** and **Folder…** tick many hosts at once, beside those ticked.
@@ -49,6 +49,11 @@ hosts you asked for ticked. Its first list picks the snippet, or a command to ty
 | Chosen for you with | One host | Several hosts, or an interpreter |
 | Afterwards | The terminal stays open, to read and go on | The results stay until the next run, then in the [history](#run-history) |
 
+- **Terminal, I press Enter** opens a terminal and types the command there without
+  running it, to check or finish first. It is for one host and one line: a new shell runs
+  each line as it comes. For several lines, connect, then paste with `Mod+Shift+S`. With a
+  Login Command that asks something (`sudo su -` and its password), the text can land in that
+  question: use `Mod+Shift+S` there too. It is not kept in the history, since SSIX did not run it.
 - **Close the terminal if it succeeds** (off by default, kept until SSIX closes)
   types `command && exit`, so the tab closes when the command ends well. One that
   fails always stays open. It is greyed out for several lines, for Windows, and
@@ -63,9 +68,8 @@ How results work (32 hosts at once, the 10 minutes, Cancel) is under
 
 ### A command you do not want to keep
 
-**Run a command…**, in the menu of a connection, a tag, a folder or a selection,
-opens the same panel on a command to type; from `Mod+K` it opens with no host
-ticked.
+The panel opens on a command to type, so nothing has to be saved first. **Run…** in
+`Mod+K` opens it with no host ticked.
 
 **Save…** under the command keeps it as a snippet: only a name is asked, and the
 panel stays. After a run in a terminal, which closes the panel, the message at
@@ -105,11 +109,6 @@ host's shell. Type to filter by name, command or tag (terms are
 AND-matched), move with `↑`/`↓`/`Home`/`End`, press `↵` or click to paste, and
 `Esc` to close. The palette names the connection it will paste into. In a
 split that is the pane that last had focus, and clicking another pane changes it.
-
-**Paste a snippet…** in a connection's menu (`⋯` or a right click in the
-Connections view) opens a new terminal on that connection, in a tab of its own
-whatever the default way to open is, and the palette with it. While the shell is coming up the palette says the
-terminal is still connecting; it names the connection once the shell is there.
 
 After a paste the keyboard goes to that terminal, so your next Enter runs the
 command. An Enter still held down from choosing the snippet does not count: the

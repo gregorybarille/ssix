@@ -27,10 +27,14 @@ let lastFocusedSessionId: string | null = null;
 
 /** The session `handKeyboardTo` gave the keyboard, until an Enter there ends `isHeldEnter`. */
 let heldEnterSessionId: string | null = null;
+/** The next terminal to open takes its place: see `holdEnterInNextTerminal`. */
+let holdInNext = false;
 
 /** Call after `term.open()`: xterm has no input element to watch before that. */
 export function registerTerminal(sessionId: string, term: XTerm): void {
   terminals.set(sessionId, term);
+  if (holdInNext) heldEnterSessionId = sessionId;
+  holdInNext = false;
   term.textarea?.addEventListener("focus", () => {
     lastFocusedSessionId = sessionId;
   });
@@ -119,6 +123,11 @@ export function acceptsBracketedPaste(sessionId: string): boolean {
 export function handKeyboardTo(sessionId: string): void {
   heldEnterSessionId = sessionId;
   terminals.get(sessionId)?.focus();
+}
+
+/** A command is to wait for Enter in a terminal about to open: the Enter that asked for it may still be down. */
+export function holdEnterInNextTerminal(): void {
+  holdInNext = true;
 }
 
 /**

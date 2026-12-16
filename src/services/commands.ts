@@ -55,7 +55,7 @@ function actions(): PaletteCommand[] {
     action("new-snippet", "New snippet", "A command to paste or run", () =>
       setView("snippets", () => useSnippetsStore.setState({ newAsked: true })),
     ),
-    action("run-command", "Run a command…", "On one host or several", () => openRunPanel([], {})),
+    action("run-command", "Run…", "A command or a snippet, on one host or several", () => openRunPanel([], {})),
     action("run-history", "Run history", "What ran before, and its results", () => useRunHistoryStore.setState({ open: true })),
     ...SHORTCUTS.flatMap(({ combo, description, available, handler }) => {
       if (!available?.()) return [];

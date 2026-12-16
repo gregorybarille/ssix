@@ -14,7 +14,11 @@ import { groupConnectionsByTag } from "@/lib/tags";
 import { cn } from "@/lib/utils";
 import type { RunWhere } from "@/services/run";
 
-const WHERE_LABELS: Record<RunWhere, string> = { terminal: "Terminal", results: "Results" };
+const WHERE_LABELS: Record<RunWhere, string> = {
+  terminal: "Terminal",
+  typed: "Terminal, I press Enter",
+  results: "Results",
+};
 
 interface RunAreaProps {
   /** What runs: a saved item, or the command's editor. */
@@ -24,10 +28,15 @@ interface RunAreaProps {
   initialHosts: readonly string[];
   /** Where it runs on so many hosts, unless chosen here. */
   defaultWhere: (hosts: number) => RunWhere;
+  /** Where it was chosen to run, or null. */
+  chosenWhere: RunWhere | null;
+  onChooseWhere: (where: RunWhere) => void;
   /** It can run in a terminal at all: not a script. */
   terminal: boolean;
   /** Why this command cannot run in a terminal, or null. */
   terminalProblem: string | null;
+  /** Why it cannot be typed there without running, or null. */
+  typingProblem: string | null;
   canClose: boolean;
   closeOnSuccess: boolean;
   onCloseOnSuccess: (on: boolean) => void;
@@ -92,8 +101,11 @@ export function RunArea({
   hosts,
   initialHosts,
   defaultWhere,
+  chosenWhere,
+  onChooseWhere,
   terminal,
   terminalProblem,
+  typingProblem,
   canClose,
   closeOnSuccess,
   onCloseOnSuccess,
@@ -109,7 +121,6 @@ export function RunArea({
   const whereId = useId();
   const countId = useId();
   const [picked, setPicked] = useState<Set<string>>(() => new Set(initialHosts));
-  const [chosenWhere, setChosenWhere] = useState<RunWhere | null>(null);
   const allPicked = hosts.length > 0 && hosts.every((h) => picked.has(h.id));
   const toggle = (id: string, on: boolean) =>
     setPicked((prev) => {
@@ -120,8 +131,11 @@ export function RunArea({
     });
   // In list order.
   const targets = hosts.filter((h) => picked.has(h.id));
+  // "typed" stays chosen when it cannot be: falling back would run what was not to run.
   const where: RunWhere =
-    !terminal || terminalProblem ? "results" : (chosenWhere ?? defaultWhere(targets.length));
+    !terminal || (terminalProblem && chosenWhere !== "typed") ? "results" : (chosenWhere ?? defaultWhere(targets.length));
+  const cannotType =
+    where === "typed" ? (typingProblem ?? (targets.length > 1 ? "It can be typed on one host only." : null)) : null;
   // Groups to tick at once, as a tag's or a folder's menu acts on them elsewhere.
   const tagGroups = useMemo(() => groupConnectionsByTag(hosts, false), [hosts]);
   const folderGroups = useMemo(
@@ -200,7 +214,7 @@ export function RunArea({
           <RadioGroup
             aria-labelledby={whereId}
             value={where}
-            onValueChange={(v) => setChosenWhere(v as RunWhere)}
+            onValueChange={(v) => onChooseWhere(v as RunWhere)}
             className="flex flex-wrap gap-2"
           >
             {(Object.keys(WHERE_LABELS) as RunWhere[]).map((value) => (
@@ -219,7 +233,11 @@ export function RunArea({
               </RadioGroupItem>
             ))}
           </RadioGroup>
-          {terminalProblem && <p className="text-xs text-muted-foreground">{terminalProblem}</p>}
+          {(cannotType ?? terminalProblem) && (
+            <p role="status" className="text-xs text-muted-foreground" data-testid="run-where-problem">
+              {cannotType ?? terminalProblem}
+            </p>
+          )}
           {where === "terminal" && (
             <label className={cn("flex items-center gap-2 text-sm", canClose ? "cursor-pointer" : "opacity-50")}>
               <Checkbox
@@ -238,13 +256,13 @@ export function RunArea({
         <Button
           className="min-w-28"
           onClick={() => onRun(targets, where)}
-          disabled={!ready || targets.length === 0 || (where === "results" && (running || otherRunning))}
+          disabled={!ready || targets.length === 0 || !!cannotType || (where === "results" && (running || otherRunning))}
           aria-busy={running}
           aria-describedby={countId}
           data-testid="script-run"
         >
           <Play className="h-4 w-4" aria-hidden="true" />
-          {running && where === "results" ? "Running…" : "Run"}
+          {running && where === "results" ? "Running…" : where === "typed" ? "Type" : "Run"}
         </Button>
         {running && (
           <Button

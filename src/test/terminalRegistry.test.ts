@@ -4,6 +4,7 @@ import type { TerminalSession, TerminalTab } from "@/components/terminal/Termina
 import {
   activeSessionId,
   handKeyboardTo,
+  holdEnterInNextTerminal,
   inputSessionId,
   isHeldEnter,
   registerTerminal,
@@ -283,6 +284,16 @@ describe("terminalRegistry", () => {
       expect(isHeldEnter("s1", repeat())).toBe(true);
       expect(isHeldEnter("s1", repeat("keypress"))).toBe(true);
       expect(isHeldEnter("s1", repeat())).toBe(true);
+    });
+
+    it("catches them in the one terminal that opens next", () => {
+      liveTerminal("s1");
+      holdEnterInNextTerminal();
+      liveTerminal("s2");
+      expect(isHeldEnter("s1", repeat())).toBe(false);
+      expect(isHeldEnter("s2", repeat())).toBe(true);
+      liveTerminal("s3");
+      expect(isHeldEnter("s3", repeat())).toBe(false);
     });
 
     it("lets Enter through once it has been released", () => {

@@ -119,7 +119,7 @@ export class CommandWatch {
   private finished: Finished | "unsure" | "gone" | null = null;
   private settling: (PromptFound & { timer: ReturnType<typeof setTimeout>; at: number }) | null = null;
   /** A command SSIX typed before any prompt showed, and the row to look for it from. */
-  private expected: { text: string; several: boolean; at: number; from: number } | null = null;
+  private expected: { text: string; several: boolean; at: number; from: number; notEntered?: string } | null = null;
   private parsed: { dispose: () => void };
 
   constructor(
@@ -134,6 +134,15 @@ export class CommandWatch {
   input(data: string): void {
     if (!this.onShellScreen()) return;
     if (this.settling) this.end();
+    // Entered before the prompt showed: as if SSIX had sent the Enter too.
+    if (this.expected?.notEntered !== undefined) {
+      if (data === "\r" && this.typed === "") {
+        this.expected = { ...this.expected, notEntered: undefined, at: Date.now() };
+        return;
+      }
+      // It went elsewhere, to a password question say: a later line that ends like it is not it.
+      this.expected = null;
+    }
     // Ctrl+C leaves the line: the next one starts at a new prompt.
     if (data === "\x03") {
       this.typingAt = null;
@@ -163,7 +172,8 @@ export class CommandWatch {
   /** SSIX typed `text` in a shell that may not have shown its prompt yet. */
   expect(text: string): void {
     const [first, ...more] = text.split(/[\r\n]+/).filter((line) => line.trim());
-    if (first) this.expected = { text: first.trim(), several: more.length > 0, at: Date.now(), from: 0 };
+    const notEntered = /[\r\n]$/.test(text) ? undefined : text;
+    if (first) this.expected = { text: first.trim(), several: more.length > 0, at: Date.now(), from: 0, notEntered };
   }
 
   /** The shell is gone: what ran in it never ends here. */
@@ -304,6 +314,16 @@ export class CommandWatch {
   private findExpected(): void {
     const expected = this.expected;
     if (!expected) return;
+    if (expected.notEntered !== undefined) {
+      // As if typed there: the user's Enter comes later. A suggestion can show behind the cursor.
+      const left = this.leftOfCursor(Infinity);
+      const prompt = left.slice(0, -expected.notEntered.length);
+      if (!prompt.trim() || !left.endsWith(expected.notEntered)) return;
+      this.typingAt = { prompt, before: 0 };
+      this.typed = expected.notEntered;
+      this.expected = null;
+      return;
+    }
     for (let y = expected.from; y <= this.cursorRow; y++) {
       if (this.row(y)?.isWrapped) continue;
       const line = this.lineAt(y);

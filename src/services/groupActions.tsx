@@ -1,7 +1,6 @@
 import {
   ArrowUpDown,
   Clipboard,
-  FileCode,
   Palette,
   Pencil,
   Play,
@@ -20,7 +19,7 @@ import { useConnectionSelectionStore } from "@/store/useConnectionSelectionStore
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { useCredentialsStore } from "@/store/useCredentialsStore";
 import { useDialogsStore } from "@/store/useDialogsStore";
-import { runCommandOn, runScriptOn } from "@/store/useScriptsStore";
+import { runOn } from "@/store/useScriptsStore";
 import type { Connection } from "@/types";
 
 /** What can be done with several connections at once, wherever they come from. */
@@ -46,8 +45,7 @@ export const GROUP_ACTIONS: readonly GroupActionDef[] = [
   { action: "connect", label: "Connect…", Icon: Play, needsShell: true },
   { action: "broadcast", label: "Open as a broadcast group…", Icon: Radio, needsShell: true },
   { action: "scp", label: "Transfer files…", Icon: ArrowUpDown, needsShell: true },
-  { action: "command", label: "Run a command…", Icon: SquareTerminal, needsShell: true },
-  { action: "script", label: "Run a snippet…", Icon: FileCode, needsShell: true },
+  { action: "command", label: "Run…", Icon: SquareTerminal, needsShell: true },
   // Only while one is open. Forwards too: everything the hosts have open closes.
   { action: "disconnect", label: "Disconnect…", Icon: Unplug },
   { action: "copy-ssh", label: "Copy SSH commands", Icon: Clipboard, needsShell: true, section: true },
@@ -109,10 +107,7 @@ export function runGroupAction(
       useBulkEditStore.getState().open(group.connections.map((c) => c.id));
       return;
     case "command":
-      runCommandOn(group.connections);
-      return;
-    case "script":
-      runScriptOn(group.connections);
+      runOn(group.connections);
       return;
     case "copy-ssh": {
       const { credentials } = useCredentialsStore.getState();

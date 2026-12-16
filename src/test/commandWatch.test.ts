@@ -547,6 +547,60 @@ describe("the last command", () => {
     expect(last()).toEqual({ command: "uptime", output: ["up 3 days"] });
   });
 
+  it("finds a command SSIX typed for the user to press Enter", async () => {
+    expectCommand("s1", "uptime");
+    open();
+    await write("uptime\r\n");
+    await write(`${PROMPT}uptime`);
+    await settle();
+    expect(last()).toBe("none");
+    expect(onEnd).not.toHaveBeenCalled();
+    watch().input("\r");
+    await write(`\r\nup 3 days\r\n${PROMPT}`);
+    await settle();
+    expect(last()).toEqual({ command: "uptime", output: ["up 3 days"] });
+    // Enter pressed before the prompt shows.
+    expectCommand("s1", "id");
+    await write("\x1b[2J\x1b[Hid");
+    watch().input("\r");
+    await write(`\r\n${PROMPT}id\r\nme\r\n${PROMPT}`);
+    await settle();
+    expect(last()).toEqual({ command: "id", output: ["me"] });
+    // A shell that suggests the rest in grey behind the cursor.
+    expectCommand("s1", "df");
+    await write("df\x1b[90m -h /\x1b[39m\x1b[5D");
+    watch().input("\r");
+    await write(`\x1b[K\r\n/dev\r\n${PROMPT}`);
+    await settle();
+    expect(last()).toEqual({ command: "df", output: ["/dev"] });
+    // Gone on with before Enter.
+    expectCommand("s1", "echo ");
+    await write("echo ");
+    await type("hi");
+    watch().input("\r");
+    await write(`\r\nhi\r\n${PROMPT}`);
+    await settle();
+    expect(last()).toEqual({ command: "echo hi", output: ["hi"] });
+  });
+
+  it("gives up on what SSIX typed once something else is typed first", async () => {
+    expectCommand("s1", "uptime");
+    open();
+    await write("[sudo] password: ");
+    watch().input("secret");
+    watch().input("\r");
+    await write(`\r\n${PROMPT}`);
+    await type("ls");
+    watch().input("\r");
+    await write(`\r\na\r\n${PROMPT}`);
+    await settle();
+    await type("man uptime");
+    watch().input("\r");
+    await write(`\r\npage\r\n${PROMPT}`);
+    await settle();
+    expect(last()).toEqual({ command: "man uptime", output: ["page"] });
+  });
+
   it("is unsure of several lines SSIX typed", async () => {
     expectCommand("s1", "cd /x\rls\r");
     open();
