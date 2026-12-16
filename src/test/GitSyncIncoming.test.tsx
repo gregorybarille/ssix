@@ -42,6 +42,16 @@ const rowOf = (name: string) =>
   screen.getAllByTestId("git-sync-incoming-item").find((row) => row.dataset.name === name)!;
 
 describe("changes pulled from Git", () => {
+  it("shows what a new item holds", async () => {
+    const added = { ...item("new", "added"), fields: [{ field: "host", restored: "10.0.0.9", secret: false }] };
+    useGitSyncStore.setState({
+      incoming: { token: "t", changes: [{ key: "connections/new", item: added, both_changed: false, notes: [] }] } as never,
+    });
+    render(<GitSyncIncomingPanel />);
+    expect(rowOf("new")).toHaveTextContent("host10.0.0.9");
+    expect(rowOf("new")).not.toHaveTextContent("not set");
+  });
+
   it("stops a Sync to show them, and goes on with it once they are applied", async () => {
     render(<GitSyncIncomingPanel />);
     await useGitSyncStore.getState().runSync();

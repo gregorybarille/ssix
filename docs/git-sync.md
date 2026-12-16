@@ -138,6 +138,9 @@ changes nothing; the Git Sync view keeps saying that changes wait, with
 data over the other's. With several changed on both, **Keep mine for all** and **Take
 theirs for all** answer for all of them at once.
 
+- **Read it before Apply**: whoever can write to the repository can change what comes in.
+  Code and commands are shown whole, and a new item with everything it has set, such as
+  its host and the credential it logs in with.
 - **Passwords and keys stay as they are here.** A credential that is new here comes
   without its password, and the panel says so: type it in Credentials.
   One that changed kind there, such as a pasted key that became a key file, loses

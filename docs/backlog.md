@@ -82,7 +82,6 @@ Notes left by the review of 2026-12-16 (traced, not reproduced):
 
 - A command run in a terminal whose session drops between the connect and the write is not sent, and only the Logs say so. `store/useTerminalsStore.ts`, the `ssh_write` after `ssh_connect`.
 - **Close the terminal if it succeeds** still counts after its command failed: typing `exit` later, with a last status of 0, closes the pane. Leaving it out once the user typed would break a command that asks for a `sudo` password. `terminal/endedShell.ts` `shellEnded`.
-- Two tests of file locks failed once each in about seven full local runs, and pass alone: `startup_removes_only_stale_leftovers` and `after_one_wait_runs_out_the_next_ones_do_not_wait_again`. Perhaps a process another test starts holds the lock for a moment, between its fork and its exec; not proven.
 
 ## Storage, import, sync and backups
 

@@ -1113,7 +1113,14 @@ mod tests {
 
             // That instance crashed: nothing holds the lock any more.
             EDITS.remove(&id);
-            purge_older_than(Duration::from_millis(1));
+            // A process another test starts can hold a copy of the lock for a moment.
+            for _ in 0..100 {
+                purge_older_than(Duration::from_millis(1));
+                if !folder.exists() {
+                    break;
+                }
+                thread::sleep(Duration::from_millis(50));
+            }
             assert!(!folder.exists());
 
             // Left by a version without locks.

@@ -51,9 +51,12 @@ export function ChangedItem({
           {item.fields.map((f) => (
             <div key={f.field} className="flex flex-wrap gap-x-1.5">
               <dt className="font-mono text-muted-foreground">{f.field}</dt>
-              <dd className="break-all">
+              {/* Code is shown whole, in its own lines. */}
+              <dd className="max-h-64 min-w-0 overflow-y-auto whitespace-pre-wrap break-all">
                 {f.secret ? (
                   <span className="text-muted-foreground">changed</span>
+                ) : item.change === "added" ? (
+                  f.restored
                 ) : (
                   <>
                     <span className="text-muted-foreground-soft line-through">{f.now ?? "not set"}</span>

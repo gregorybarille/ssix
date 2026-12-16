@@ -704,7 +704,13 @@ mod tests {
         );
         // Once it is free, it is waited for again.
         drop(frozen);
-        let lock = crate::storage::lock_across_instances(&path).expect("a lock");
+        // A process another test starts can hold a copy of the lock for a moment.
+        let lock = (0..100)
+            .find_map(|_| {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+                crate::storage::lock_across_instances(&path)
+            })
+            .expect("a lock");
         let (done, waited) = std::sync::mpsc::channel();
         let other = path.clone();
         std::thread::spawn(move || {
