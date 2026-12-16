@@ -823,19 +823,6 @@ impl AppSettings {
         true
     }
 
-    /// Snippets started the bottom group until schema 5; it now starts beside
-    /// Scripts. A stored order that still has it where it started (first of the
-    /// bottom group, Scripts last of the top one) was never moved by the user:
-    /// it goes to the end of the top group. Any other order is the user's, kept.
-    pub fn move_snippets_beside_scripts(&mut self) {
-        if self.sidebar_bottom.first().map(String::as_str) == Some("snippets")
-            && self.sidebar_top.last().map(String::as_str) == Some("scripts")
-        {
-            let snippets = self.sidebar_bottom.remove(0);
-            self.sidebar_top.push(snippets);
-        }
-    }
-
     /// Refuse tag colours the settings could not have made: blank, a colour
     /// not in `OPEN_COLORS`, twice the same tag (ignoring case), or more than
     /// `TAG_COLORS_MAX`.
@@ -1007,11 +994,9 @@ pub struct AppData {
 ///   (`files_show_hidden_remote`): the server's pane starts with the choice
 ///   both panes had. Settings also gained `close_on_exit`, with no migration.
 ///   Raised so 2.0.0 does not save the settings without them.
-/// - 5 — settings gained `sidebar_labels`. A sidebar order saved while Snippets
-///   started the bottom group, and never moved from there, moves it to the end
-///   of the top group, beside Scripts, where it now starts. Then the two became
-///   one view, Snippets: it shows when only Snippets was hidden. Settings gained
-///   `git_sync_pull_on_start`, `lint_shell_code`, `item_size`, `show_addresses`,
+/// - 5 — scripts gained `tags`, and settings `sidebar_labels`. Scripts and
+///   Snippets became one view, Snippets: it shows when only Snippets was hidden.
+///   Settings gained `git_sync_pull_on_start`, `lint_shell_code`, `item_size`, `show_addresses`,
 ///   `snippet_layout` and the terminal's look (`terminal_font_family`, `terminal_font_size`,
 ///   `terminal_color_scheme`), with no migration.
 pub const CURRENT_SCHEMA_VERSION: u32 = 5;
@@ -1087,16 +1072,25 @@ pub struct Script {
     pub platform: ScriptPlatform,
     #[serde(default = "default_script_interpreter")]
     pub interpreter: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
 }
 
 impl Script {
-    pub fn new(name: String, body: String, platform: ScriptPlatform, interpreter: String) -> Self {
+    pub fn new(
+        name: String,
+        body: String,
+        platform: ScriptPlatform,
+        interpreter: String,
+        tags: Vec<String>,
+    ) -> Self {
         Self {
             id: Uuid::new_v4().to_string(),
             name,
             body,
             platform,
             interpreter,
+            tags,
         }
     }
 }
@@ -1135,7 +1129,6 @@ impl AppData {
             self.settings.files_show_hidden_remote = self.settings.files_show_hidden;
         }
         if loaded_version < 5 {
-            self.settings.move_snippets_beside_scripts();
             // Scripts are in the Snippets view now: hidden with only Snippets, they would be lost.
             let hidden = &mut self.settings.sidebar_hidden;
             if !hidden.iter().any(|id| id == "scripts") {
@@ -1653,41 +1646,22 @@ mod tests {
     }
 
     #[test]
-    fn a_file_from_before_schema_5_moves_snippets_beside_scripts_only_where_it_started() {
-        let load = |top: &str, bottom: &str| -> AppData {
-            let mut data: AppData = serde_json::from_str(&format!(
-                r#"{{"schema_version": 4, "credentials": [], "connections": [],
-                    "settings": {{"sidebar_top": {top}, "sidebar_bottom": {bottom}}}}}"#
-            ))
-            .unwrap();
-            assert!(data.migrate_to_current());
-            data
-        };
-        let moved = load(
-            r#"["files","connections","forwards","scripts"]"#,
-            r#"["snippets","credentials","logs"]"#,
+    fn a_sidebar_order_from_before_schema_5_is_kept() {
+        let mut data: AppData = serde_json::from_str(
+            r#"{"schema_version": 4, "credentials": [], "connections": [],
+                "settings": {"sidebar_top": ["files","connections","forwards","scripts"],
+                             "sidebar_bottom": ["snippets","credentials","logs"]}}"#,
+        )
+        .unwrap();
+        assert!(data.migrate_to_current());
+        assert_eq!(
+            data.settings.sidebar_top,
+            ["files", "connections", "forwards", "scripts"]
         );
         assert_eq!(
-            moved.settings.sidebar_top,
-            ["files", "connections", "forwards", "scripts", "snippets"]
+            data.settings.sidebar_bottom,
+            ["snippets", "credentials", "logs"]
         );
-        assert_eq!(moved.settings.sidebar_bottom, ["credentials", "logs"]);
-        assert!(!moved.settings.sidebar_labels);
-
-        // Put elsewhere by the user: kept.
-        let kept = load(
-            r#"["scripts","connections"]"#,
-            r#"["credentials","snippets"]"#,
-        );
-        assert_eq!(kept.settings.sidebar_top, ["scripts", "connections"]);
-        assert_eq!(kept.settings.sidebar_bottom, ["credentials", "snippets"]);
-
-        // Once at schema 5, a later load leaves the order alone, as the user set it.
-        let mut again = moved;
-        again.settings.sidebar_top.pop();
-        again.settings.sidebar_bottom.insert(0, "snippets".into());
-        assert!(!again.migrate_to_current());
-        assert_eq!(again.settings.sidebar_bottom[0], "snippets");
     }
 
     #[test]

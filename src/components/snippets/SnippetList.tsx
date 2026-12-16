@@ -26,7 +26,6 @@ import { useChangedSinceSync } from "@/store/useGitSyncStore";
  */
 export type SavedSnippet = ({ kind: "snippet"; item: Snippet } | { kind: "script"; item: Script }) & {
   name: string;
-  /** Never set with an interpreter: a stored script has none. */
   tags?: string[];
 };
 

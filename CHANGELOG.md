@@ -149,6 +149,7 @@ every commit since the release before it.
   with an interpreter (sh, bash, python3, PowerShell), which is what a script was; yours are
   all there. The page has the list or tiles, search and tag filter of Connections, and only
   manages them: run or paste one from a connection's menu, Cmd/Ctrl+K or Cmd/Ctrl+Shift+S.
+  One with an interpreter can have tags too, which scripts could not.
 - **A button that cannot be used now is greyed out**, where it was hidden or did
   nothing: pasting a snippet with no terminal, Clear in empty logs, a commit with no
   change, and more. Right-click and ⋯ menus list only what can be done: no
@@ -223,10 +224,8 @@ every commit since the release before it.
 - **A steadier sidebar.** Terminals keeps its place at the top, greyed out
   while no terminal is open, so opening the first one no longer pushes every
   button down. Settings moved from the title bar to the foot of the sidebar,
-  with the update dot. Snippets is now in the top group, in a
-  saved order too where it was still first in the bottom group and
-  Scripts last in the top one (the data file's schema is 5: older builds open
-  it read-only); any other order you saved is kept.
+  with the update dot. The data file's schema is 5: older builds open it
+  read-only.
 - **One list of actions on several connections.** A tag's menu, a folder's
   menu and the bar of selected connections offer the same actions, in the same
   order.

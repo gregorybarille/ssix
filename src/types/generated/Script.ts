@@ -7,4 +7,4 @@ import type { ScriptPlatform } from "./ScriptPlatform";
  * input (`sh -s`, `bash -s`, `python3 -`); on Windows it is the PowerShell
  * that runs it (`powershell`, `pwsh`).
  */
-export type Script = { id: string, name: string, body: string, platform: ScriptPlatform, interpreter: string, };
+export type Script = { id: string, name: string, body: string, platform: ScriptPlatform, interpreter: string, tags?: Array<string>, };

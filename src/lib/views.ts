@@ -78,7 +78,7 @@ const VIEW_TABLE = [
     label: "Snippets",
     description: "Saved commands, to run or paste from a connection's menu",
     icon: Braces,
-    placement: "main",
+    placement: "footer",
   },
   {
     id: "credentials",

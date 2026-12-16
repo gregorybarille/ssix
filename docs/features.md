@@ -640,16 +640,14 @@ identifiers, not the full license texts. The list is the generated file
 ## Sidebar
 
 The left sidebar holds one icon button per view, in two groups. The top group
-is for what you use every day: Connections, Files, Port forwards and
-Snippets. The bottom group is for what you use now and then: Credentials, Logs
+is for what you use every day: Connections, Files and Port forwards. The bottom
+group is for what you keep or look up now and then: Snippets, Credentials, Logs
 and Git Sync. Terminals is first, above both, and always in its place: greyed
 out (its name ends "none open") while no terminal is open, so opening the first
 one moves no other button. Files is greyed out the same way, in its place in the
 top group, until something is open there (see [Files](sftp.md)). Settings is last, under both groups, and carries the
-update dot. Snippets also holds what were scripts, which had a button of their own: an
-order saved with Snippets first in the bottom group and Scripts last in the top
-one moves Snippets to the top once, and Snippets shows again if it was hidden
-while Scripts was not (schema 5). Any other order is kept.
+update dot. Snippets also holds what were scripts, which had a button of their own: it shows
+again if it was hidden while Scripts was not (schema 5). A saved order is kept.
 
 To reorder the groups, press and hold a button until it is outlined, then drag
 it: within a group, or to the other one. A line shows where it will land, Escape
