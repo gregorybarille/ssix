@@ -85,6 +85,22 @@ export function samePrompt(a: string, b: string): boolean {
 }
 
 /**
+ * Whether `left` can be output with no line break and then `known`, with the
+ * clock moved or in another folder: `1.2.3$ `. A prompt that names its user, or
+ * its shell, where the known one does not is one of its own.
+ */
+export function canEndWith(left: string, known: string): boolean {
+  const bare = (p: string) => p.replace(/^\([\w./ -]+\) /, "").replace(/\d{1,2}/g, "0");
+  const a = bare(left);
+  const b = bare(known);
+  if (a === b || (!b.includes("@") && /^(\W?[\w.-]+@[\w.-]+|\w*sh-0)/.test(a))) return false;
+  if (a.endsWith(b)) return true;
+  const name = /[a-z][\w.@-]{2,}/i.exec(b)?.[0] ?? /[~/]/.exec(b)?.[0];
+  if (!name || !a.includes(name) || SIGN.exec(a)?.[0] !== SIGN.exec(b)?.[0]) return false;
+  return a.slice(0, a.indexOf(name)) !== b.slice(0, b.indexOf(name));
+}
+
+/**
  * Whether text first typed at while a command ran can be a new shell's prompt
  * (`sudo -i`): not a question, a percentage, nor the `> ` and `for> ` of a command that goes on.
  */
@@ -246,9 +262,19 @@ export class CommandWatch {
     // While a command runs, only what looks like a shell's prompt is one.
     // Nor is a pager's `:`, or what may be output and the prompt.
     const atShell = this.entered.length === 0 && (this.prompts.length === 0 || !/^\W*[:：]\s*$/u.test(entry.prompt));
-    if (!this.promptIn(entry.prompt)?.unsure && (atShell || shellLike(entry.prompt))) this.remember(entry.prompt);
+    if (!this.maybeOutput(entry.prompt, line) && (atShell || shellLike(entry.prompt))) this.remember(entry.prompt);
     this.entered.push({ ...entry, line });
     while (this.entered.length > ENTERED_KEPT) this.entered.shift()!.line.dispose();
+  }
+
+  /** Output with no line break and the prompt behind it, for all that shows. */
+  private maybeOutput(prompt: string, line: IMarker): boolean {
+    const found = this.promptIn(prompt);
+    if (found) return found.unsure === true;
+    if (!this.prompts.some((known) => canEndWith(prompt, known))) return false;
+    // Enter on an empty line prints nothing: what shows again is the prompt.
+    const previous = this.entered[this.entered.length - 1];
+    return !(previous?.text === "" && previous.prompt === prompt && previous.line.line !== line.line);
   }
 
   /** A password: typed at a question of its own, and nothing of it shows. */

@@ -243,6 +243,53 @@ describe("the last command", () => {
     expect(last()).toEqual({ command: "echo hi", output: ["hi"] });
   });
 
+  it.each([
+    ["$ ", "$ "],
+    ["/ # ", "/ # "],
+    ["12:30:05 me@web:~$ ", "12:31:17 me@web:~$ "],
+    ["me@web:~$ ", "me@web:~/lib$ "],
+    ["~ $ ", "~/lib $ "],
+  ])("never learns output and the prompt as one: %j, then %j", async (before, after) => {
+    open();
+    await write(before);
+    await run("printf 1.2.3", "1.2.3", after);
+    for (const command of ["printf 1.2.3", "printf 1.2.3"]) {
+      await run(command, "1.2.3", after);
+      await settle();
+      expect(last()).not.toHaveProperty("command");
+    }
+    await run("id", "uid=1\r\n", after);
+    await run("id", "uid=1\r\n", after);
+    expect(last()).toEqual({ command: "id", output: ["uid=1"] });
+  });
+
+  it.each([
+    ["$ ", "root@web:~# "],
+    ["$ ", "me@web:~$ "],
+    ["$ ", "bash-5.1$ "],
+    ["/ # ", "root@web:/etc # "],
+    ["web:~$ ", "me@web01:~$ "],
+    ["me@web:~$ ", "me@db-web:~$ "],
+    ["~ $ ", "~/lib $ "],
+    ["9:59 me@web:~$ ", "10:00 me@web:~$ "],
+  ])("learns the prompt of another shell: %j, then %j", async (before, after) => {
+    open();
+    await write(before);
+    await run("ssh there", "", after);
+    await run("id", "uid=1\r\n", after);
+    await settle();
+    expect(last()).toEqual({ command: "id", output: ["uid=1"] });
+  });
+
+  it("learns any prompt that Enter on an empty line shows again", async () => {
+    open();
+    await write("$ ");
+    await run("sh", "", "box$ ");
+    await run("", "", "box$ ");
+    await run("id", "uid=1\r\n", "box$ ");
+    expect(last()).toEqual({ command: "id", output: ["uid=1"] });
+  });
+
   it("never takes the same answer of two commands for a prompt", async () => {
     open();
     await write(PROMPT);
