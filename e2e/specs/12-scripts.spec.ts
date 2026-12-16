@@ -82,8 +82,10 @@ async function createScript(name: string, lines: string[], { windows = false, ta
     expect(await interpreter.getValue()).toBe("powershell");
   }
   await typeLines(sel.snippetFormCommand, lines);
-  // Typed and left there: the save takes it.
-  if (tag) await fill(sel.snippetFormTags, tag);
+  if (tag) {
+    await fill(sel.snippetFormTags, tag);
+    await browser.keys(["Enter"]);
+  }
   await clickDialogFooterButton(sel.snippetFormSubmit);
   await waitForGone(sel.snippetForm);
   await (await browser.$(sel.snippetRowByName(name))).waitForExist({ timeout: 10_000 });

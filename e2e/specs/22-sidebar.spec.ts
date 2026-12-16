@@ -227,7 +227,7 @@ describe("Sidebar order", () => {
 
   it("hides a button from its menu and shows it again from Settings", async () => {
     await chooseFromMenu("nav-logs", "Hide");
-    await waitForShown(DEFAULT_TOP, ["nav-credentials", "nav-git-sync"]);
+    await waitForShown(DEFAULT_TOP, ["nav-snippets", "nav-credentials", "nav-git-sync"]);
     await browser.waitUntil(() => JSON.stringify(storedHidden()) === '["logs"]', {
       timeout: 10_000,
       timeoutMsg: `data.json never hid Logs; it holds ${JSON.stringify(storedHidden())}`,
