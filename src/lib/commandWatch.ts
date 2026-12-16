@@ -22,6 +22,8 @@ const ENTERED_KEPT = 50;
 const PROMPT_ROWS = 10;
 /** Nor than this: the patterns below slow down with the square of the text, which the server chooses. */
 const PROMPT_CHARS = 500;
+/** Rows looked through for zsh's and fish's sign, over a prompt of several lines. */
+const SIGN_ROWS = 5;
 /** A prompt shorter than this is not looked for at the end of other text: "$ " ends too much. */
 const PROMPT_AFTER_TEXT = 6;
 
@@ -87,7 +89,7 @@ export function samePrompt(a: string, b: string): boolean {
  * (`sudo -i`): not a question, a percentage, nor the `> ` and `for> ` of a command that goes on.
  */
 function shellLike(prompt: string): boolean {
-  if (!/\s$/.test(prompt) || /\d%\s*$/.test(prompt) || /^[\w\s.>]*>\s*$/.test(prompt) || /[?:]\s*\S?\s*$/.test(prompt)) return false;
+  if (!/\s$/.test(prompt) || /(^|[^\p{L}\d-])[\d.]+%\s*$/u.test(prompt) || /^[\w\s.>]*>\s*$/.test(prompt) || /[?:]\s*\S?\s*$/.test(prompt)) return false;
   return shapeOf(prompt) !== null || SIGN.test(prompt);
 }
 
@@ -98,6 +100,8 @@ export class CommandWatch {
   /** What was typed on that line; see `Entered.text`. */
   private typed: string | null = "";
   private entered: Entered[] = [];
+  /** What may be a new prompt, or output and the old one; and the command it followed. */
+  private guess: { prompt: string; command: string | null } | null = null;
   private finished: Finished | "unsure" | "gone" | null = null;
   private settling: (PromptFound & { timer: ReturnType<typeof setTimeout>; at: number }) | null = null;
   /** A command SSIX typed before any prompt showed, and the row to look for it from. */
@@ -225,11 +229,15 @@ export class CommandWatch {
   private promptIn(left: string): PromptFound | null {
     if (!left.trim()) return null;
     if (left.length <= PROMPT_CHARS && this.prompts.some((known) => samePrompt(known, left))) return { prompt: left, before: 0 };
-    const known = this.prompts.find((p) => p.length >= PROMPT_AFTER_TEXT && left.endsWith(p) && shellLike(p));
+    if (left === this.guess?.prompt) return { prompt: left, before: 0, unsure: true };
+    const [known] = this.prompts
+      .filter((p) => p.length >= PROMPT_AFTER_TEXT && left.endsWith(p) && shellLike(p))
+      .sort((a, b) => b.length - a.length);
     if (!known) return null;
     const before = left.length - known.length;
-    // What ends in a sign (`}` of JSON) is output. A word or a space can belong to the prompt.
-    const output = /[^\s\p{L}\p{N}_.@-]$/u.test(left.slice(0, before)) && !/^[[(]/.test(left);
+    // What ends in a sign (`}` of JSON) is output. A word, a space or `[this]` can belong to the prompt.
+    const text = left.slice(0, before);
+    const output = /[^\s\p{L}\p{N}_.@-]$/u.test(text) && !/^[[(][^,"{]*$/.test(text);
     return output ? { prompt: known, before } : { prompt: left, before: 0, unsure: true };
   }
 
@@ -237,7 +245,9 @@ export class CommandWatch {
     const line = this.term.registerMarker(offset);
     if (!line) return;
     // While a command runs, only what looks like a shell's prompt is one.
-    if (this.entered.length === 0 || shellLike(entry.prompt)) this.remember(entry.prompt);
+    // Nor is a pager's `:`, or a guess.
+    const atShell = this.entered.length === 0 && (this.prompts.length === 0 || !/^\W*[:：]\s*$/u.test(entry.prompt));
+    if (entry.prompt !== this.guess?.prompt && (atShell || shellLike(entry.prompt))) this.remember(entry.prompt);
     this.entered.push({ ...entry, line });
     while (this.entered.length > ENTERED_KEPT) this.entered.shift()!.line.dispose();
   }
@@ -291,18 +301,23 @@ export class CommandWatch {
     this.stopSettling();
     const entered = this.entered;
     this.entered = [];
-    this.remember(prompt);
+    // Keys a program took (`q` in a pager) are no part of the next command.
+    this.typingAt = null;
+    if (this.typed) this.typed = null;
     const latest = entered[entered.length - 1];
     // The last line entered at this prompt: one before it was in another shell (`sudo -i`).
     const first = entered.filter((e) => samePrompt(e.prompt, prompt)).pop() ?? entered[0];
     const after = entered.slice(entered.indexOf(first) + 1);
-    const alone = !unsure && !first.several && after.every((e, i) => this.isHidden(e, after[i - 1] ?? first));
+    const alone = !first.several && after.every((e, i) => this.isHidden(e, after[i - 1] ?? first));
     entered.forEach((e) => e !== first && e.line.dispose());
     const line = first.line.line < 0 ? null : this.lineAt(first.line.line).slice(first.before);
     const typedAt = first.prompt.trimEnd();
-    const shown = alone && line !== null && typedAt && line.startsWith(typedAt) ? line.slice(first.prompt.length).trim() : null;
+    const shown = line !== null && typedAt && line.startsWith(typedAt) ? line.slice(first.prompt.length).trim() : null;
+    const sure = this.isPrompt(prompt, unsure === true, first, shown);
     // What was typed plainly must be what is read there.
-    const command = first.text === null || first.text.trim() === shown ? shown : null;
+    const asTyped = first.text === null ? shown !== "" : first.text.trim() === shown;
+    // `!!` stays on the line, and the shell prints what it stands for.
+    const command = sure && alone && asTyped && !/![^\s=("']/.test(shown ?? "") ? shown : null;
     if (command === "" && entered.length === 1) {
       // Enter on an empty line: the last command is still the one before.
       first.line.dispose();
@@ -321,21 +336,41 @@ export class CommandWatch {
     this.onEnd(at - latest.at);
   }
 
+  /**
+   * Takes in the prompt a command ended at. One that can be output and the old
+   * prompt is only believed once another command, run from it, ends at it too.
+   */
+  private isPrompt(prompt: string, unsure: boolean, first: Entered, command: string | null): boolean {
+    const before = this.guess;
+    if (unsure) {
+      const again = before?.prompt === prompt && first.prompt === prompt;
+      if (!again || !before.command || !command || command === before.command) {
+        if (!again) this.guess = { prompt, command };
+        return false;
+      }
+      this.guess = null;
+    }
+    this.remember(prompt);
+    return true;
+  }
+
   /** The row the prompt after a command is on, or that of the output's last line when no line break ends it. */
   private endOfOutput(promptAfterText: string | null, start: number): { row: number; tail?: string } {
     const row = this.firstRowOf(this.cursorRow);
     if (promptAfterText !== null) return { row, tail: this.leftOfCursor(Infinity).slice(0, -promptAfterText.length) };
     // zsh then writes a `%` in reverse (`#` for root), fish a `⏎`, and spaces up to the
     // edge, so that the prompt gets a line of its own.
-    const above = this.row(row - 1);
-    const at = above?.translateToString(true).search(/[%#⏎]\s*$/u) ?? -1;
-    if (at < 0) return { row };
-    const cell = above!.getCell(at)!;
-    if (cell.getChars() === "⏎" ? above!.translateToString(true).length < this.term.cols - 1 : !cell.isInverse()) return { row };
-    const top = this.firstRowOf(row - 1);
-    let tail = above!.translateToString(false, 0, at);
-    for (let y = row - 2; y >= top; y--) tail = this.row(y)!.translateToString(false) + tail;
-    return top > start && tail ? { row: top, tail } : { row };
+    for (let y = row - 1; y > start && y >= row - SIGN_ROWS; y--) {
+      const text = this.row(y)?.translateToString(true) ?? "";
+      const at = text.length < this.term.cols - 1 ? -1 : text.search(/[%#⏎]\s*$/u);
+      const cell = at < 0 ? undefined : this.row(y)!.getCell(at);
+      if (!cell || (cell.getChars() !== "⏎" && !cell.isInverse())) continue;
+      const top = this.firstRowOf(y);
+      let tail = this.row(y)!.translateToString(false, 0, at);
+      for (let up = y - 1; up >= top; up--) tail = this.row(up)!.translateToString(false) + tail;
+      return top > start && tail ? { row: top, tail } : { row };
+    }
+    return { row };
   }
 
   private forgetFinished(): void {

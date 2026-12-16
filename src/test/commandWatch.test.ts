@@ -279,6 +279,70 @@ describe("the last command", () => {
     expect(last()).toBe("running");
   });
 
+  it("follows a pager that stays on the screen, and what comes after it", async () => {
+    open();
+    await write(PROMPT);
+    for (const command of ["git log", "ls", "git log"]) {
+      await type(command);
+      watch().input("\r");
+      await write("\r\npage 1\r\n");
+      if (command === "git log") {
+        await write(":");
+        await settle();
+        expect(last()).toBe("running");
+        watch().input(" ");
+        await write("\r\x1b[Kpage 2\r\n:");
+        await settle();
+        watch().input("q");
+        await write("\r\x1b[K");
+      }
+      await write(PROMPT);
+      await settle();
+      expect(last()).toEqual({ command, output: command === "ls" ? ["page 1"] : ["page 1", "page 2"] });
+    }
+  });
+
+  it("never loses the last line of a command run again", async () => {
+    open();
+    await write(PROMPT);
+    for (let i = 0; i < 3; i++) {
+      // From where the last one left the prompt, then from a clean one.
+      await run("cat version", "a\r\n1.2.3");
+      await settle();
+      expect(last()).toBe("unsure");
+    }
+    await run("id", "uid=1\r\n");
+    expect(last()).toEqual({ command: "id", output: ["uid=1"] });
+    await run("cat version", "1.2.3");
+    expect(last()).toBe("unsure");
+  });
+
+  it("has an array with no line break, behind a prompt with a prefix too", async () => {
+    open();
+    await write(PROMPT);
+    await run("curl web", "[1,2]");
+    expect(last()).toEqual({ command: "curl web", output: ["[1,2]"] });
+    await run("activate", "", `(venv) ${PROMPT}`);
+    await run("id", "uid=1\r\n", `(venv) ${PROMPT}`);
+    await run("curl web", "{}", `(venv) ${PROMPT}`);
+    expect(last()).toEqual({ command: "curl web", output: ["{}"] });
+  });
+
+  it("is unsure of a command the shell filled in", async () => {
+    open();
+    await write(PROMPT);
+    await run("!!", "echo old\r\nold\r\n");
+    expect(last()).toBe("unsure");
+  });
+
+  it("learns the prompt of a host whose name ends in a digit", async () => {
+    open();
+    await write(PROMPT);
+    await run("ssh db1", "", "db1% ");
+    await run("id", "uid=1\r\n", "db1% ");
+    expect(last()).toEqual({ command: "id", output: ["uid=1"] });
+  });
+
   it("leaves out the sign zsh puts after output with no line break", async () => {
     open(20);
     await write("web% ");
@@ -288,6 +352,9 @@ describe("the last command", () => {
     expect(last()).toEqual({ command: "printf foo", output: ["foo"] });
     await run("echo 50%", `50%\r\n${mark}`, "web% ");
     expect(last()).toEqual({ command: "echo 50%", output: ["50%"] });
+    // Under it, a prompt of two lines.
+    await run("printf {}", `{}${mark}~/code\r\n`, "web% ");
+    expect(last()).toEqual({ command: "printf {}", output: ["{}"] });
     // fish 4.
     await run("printf bar", `bar\x1b[2m⏎\x1b[m${" ".repeat(19)}\r⏎ \r\x1b[K`, "web% ");
     expect(last()).toEqual({ command: "printf bar", output: ["bar"] });
