@@ -21,6 +21,9 @@
  * a success when asked to, and never on a failure. It is then saved as a
  * snippet.
  *
+ * The run history then lists those runs: one shows its output again, one in a
+ * terminal has none, one is asked for again, one is deleted, then all are.
+ *
  * The last test leaves the view with unsaved changes in the editor: the
  * app must ask first, stay on "keep editing", and only switch on discard.
  * It starts from the sidebar's Snippets button, whose tooltip must say
@@ -283,6 +286,36 @@ describe("Snippets run on hosts", () => {
       timeout: 30_000,
       timeoutMsg: "the terminal stayed after its command succeeded",
     });
+  });
+
+  it("keeps the runs with their output, to read, run again and clear", async () => {
+    await openRunPanel("conn-12-a", sel.runCommandButton);
+    await click(inPanel(sel.runHistoryButton));
+    const rows = async () => browser.$$(sel.runHistoryRow).length;
+    await browser.waitUntil(async () => (await rows()) > 2, { timeout: 10_000, timeoutMsg: "no runs listed" });
+
+    // The newest with this command ran in a terminal; an older one showed its results.
+    await click(sel.runHistoryRowByName(COMMAND));
+    await (await browser.$(sel.runHistoryTerminal)).waitForExist({ timeout: 10_000 });
+    await click(sel.runHistoryBack);
+    await click(sel.runHistoryRowByName("script-12"));
+    const card = await browser.$(`${sel.runHistory} ${sel.scriptResultByName("conn-12-a")}`);
+    await card.waitForExist({ timeout: 10_000 });
+    expect(await textContentOf(card)).toContain(TARGETS.a.user);
+    await click(sel.runHistoryAgain);
+    await (await browser.$(sel.runPanel)).waitForExist({ timeout: 10_000 });
+    await waitForGone(sel.runHistory);
+
+    await click(inPanel(sel.runHistoryButton));
+    await browser.waitUntil(async () => (await rows()) > 2, { timeout: 10_000 });
+    const before = await rows();
+    await click(sel.runHistoryRow);
+    await click(sel.runHistoryDelete);
+    await click(sel.runHistoryDeleteConfirm);
+    await browser.waitUntil(async () => (await rows()) === before - 1, { timeout: 10_000, timeoutMsg: "the run was not deleted" });
+    await click(sel.runHistoryClear);
+    await click(sel.runHistoryClearConfirm);
+    await waitForGone(sel.runHistoryRow);
   });
 
   it("asks before leaving the view with unsaved changes", async () => {

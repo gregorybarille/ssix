@@ -31,6 +31,7 @@ import { SecretsDialogs } from "./components/secrets/SecretsDialogs";
 import { useGitSyncStore } from "./store/useGitSyncStore";
 import { useViewStore } from "./store/useViewStore";
 import { useDialogsStore } from "./store/useDialogsStore";
+import { useRunHistoryStore } from "./store/useRunHistoryStore";
 import { useScriptsStore } from "./store/useScriptsStore";
 import { useSnippetsStore } from "./store/useSnippetsStore";
 import { useTerminalsStore } from "./store/useTerminalsStore";
@@ -63,6 +64,9 @@ const ScpDialog = lazy(() =>
 );
 const BulkScpDialog = lazy(() =>
   import("./components/scp/BulkScpDialog").then((m) => ({ default: m.BulkScpDialog })),
+);
+const RunHistoryPanel = lazy(() =>
+  import("./components/scripts/RunHistoryPanel").then((m) => ({ default: m.RunHistoryPanel })),
 );
 const RunPanel = lazy(() =>
   import("./components/scripts/RunPanel").then((m) => ({ default: m.RunPanel })),
@@ -169,6 +173,7 @@ function App() {
 
   // Terminal & port forward session state
   const runPanel = useScriptsStore((s) => s.panel);
+  const runHistoryOpen = useRunHistoryStore((s) => s.open);
   const snippetPaletteOpen = useSnippetsStore((s) => s.paletteOpen);
   const tabs = useTerminalsStore((s) => s.tabs);
   const activeTabId = useTerminalsStore((s) => s.activeTabId);
@@ -555,6 +560,12 @@ function App() {
         {runPanel && (
           <Suspense fallback={null}>
             <RunPanel key={runPanel.opening} request={runPanel} />
+          </Suspense>
+        )}
+
+        {runHistoryOpen && (
+          <Suspense fallback={null}>
+            <RunHistoryPanel />
           </Suspense>
         )}
 

@@ -62,6 +62,9 @@ import type { OnConflict } from "./generated/OnConflict";
 import type { PaneTarget } from "./generated/PaneTarget";
 import type { LintFinding } from "./generated/LintFinding";
 import type { RestoreDiff } from "./generated/RestoreDiff";
+import type { RunHost } from "./generated/RunHost";
+import type { RunInput } from "./generated/RunInput";
+import type { RunRecord } from "./generated/RunRecord";
 import type { ScpResult } from "./generated/ScpResult";
 import type { Script } from "./generated/Script";
 import type { ScriptInput } from "./generated/ScriptInput";
@@ -141,6 +144,9 @@ export type {
   PaneTarget,
   LintFinding,
   RestoreDiff,
+  RunHost,
+  RunInput,
+  RunRecord,
   ScpResult,
   Script,
   ScriptInput,

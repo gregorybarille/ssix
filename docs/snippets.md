@@ -47,7 +47,7 @@ hosts you asked for ticked. Its first list picks the snippet, or a command to ty
 | What it does | Opens a tab per host and types the command there | Runs it without a terminal and shows each host's output and exit code |
 | Good for | Commands that ask something, or go on (`top`, `sudo`, `tail -f`) | Comparing several hosts |
 | Chosen for you with | One host | Several hosts, or an interpreter |
-| Afterwards | The terminal stays open, to read and go on | The results stay until the next run |
+| Afterwards | The terminal stays open, to read and go on | The results stay until the next run, then in the [history](#run-history) |
 
 - **Close the terminal if it succeeds** (off by default, kept until SSIX closes)
   types `command && exit`, so the tab closes when the command ends well. One that
@@ -71,6 +71,30 @@ ticked.
 panel stays. After a run in a terminal, which closes the panel, the message at
 the bottom offers **Save…** again. The text typed stays in the field until SSIX
 closes.
+
+## Run history
+
+**History** in the Run panel, or **Run history** in `Mod+K`, lists the last runs of commands
+and snippets, newest first, with when, where and how each went. A click shows what ran and
+what each host printed.
+
+- **Run…** opens the Run panel on the same command and hosts; nothing runs until you press
+  **Run** there. A snippet runs as it is saved now, not as it was then, and one that was
+  deleted cannot run from here.
+- **Save…** keeps a command as a snippet, a deleted one included. Not one with an interpreter.
+- **Delete…** removes one run, **Clear…** all of them. Deleting a snippet keeps its runs.
+
+| | |
+|---|---|
+| Kept | The last 100 runs, 50 MB in all: the oldest go first |
+| Output | The first 256 KB per host: 128 KB of what it printed and 128 KB of its errors. Less each on more than about 50 hosts |
+| A run in a terminal | Listed without its output. To copy that, see [the last command](terminal-ux.md#the-last-command) |
+| Commands you type in a terminal yourself | Not listed |
+| Still going when SSIX closes | Not kept |
+| Where | `run-history/` in SSIX's data folder, a file per run that only your user can read. Not in backups, not in Git Sync |
+
+Values given to `{{variables}}` are not saved, but a command typed with a password in it is, and
+so is a password that a command prints. The files are not encrypted: clear them when they hold one.
 
 ## Pasting
 

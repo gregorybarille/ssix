@@ -1,0 +1,67 @@
+import type { Connection, RunRecord, ScriptPlatform } from "@/types";
+import { errorMessage } from "@/lib/errors";
+import { log } from "@/lib/log";
+import type { ScriptRunStep } from "@/lib/scripts";
+import type { Runnable } from "@/services/run";
+import { useConnectionsStore } from "@/store/useConnectionsStore";
+import { useRunHistoryStore } from "@/store/useRunHistoryStore";
+import { openRunPanel, useScriptsStore } from "@/store/useScriptsStore";
+import { useSnippetsStore } from "@/store/useSnippetsStore";
+
+interface Ran {
+  runnable: Runnable;
+  /** The command typed, for one that is not saved. */
+  command: string;
+  platform: ScriptPlatform;
+  /** Its hosts, when it ran in a terminal on each. */
+  terminals?: Connection[];
+  /** Its hosts and their results, when it did not. */
+  steps?: ScriptRunStep[];
+}
+
+/** Keep a run in the history. A failure is logged: the run itself went well or not on its own. */
+export async function keepRun({ runnable, command, platform, terminals, steps = [] }: Ran): Promise<void> {
+  const saved = runnable.kind === "command" ? undefined : runnable.item;
+  try {
+    await useRunHistoryStore.getState().recordRun({
+      snippet_id: saved?.id,
+      name: saved?.name,
+      // As saved, not as sent: a variable's value can be a password.
+      command: runnable.kind === "snippet" ? runnable.item.command : runnable.kind === "script" ? runnable.item.body : command,
+      platform: runnable.kind === "script" ? runnable.item.platform : platform,
+      interpreter: runnable.kind === "script" ? runnable.item.interpreter : undefined,
+      terminal: !!terminals,
+      hosts: terminals
+        ? terminals.map((c) => ({ connection_id: c.id, connection_name: c.name }))
+        : steps.map((s) => ({
+            connection_id: s.connectionId,
+            connection_name: s.connectionName,
+            result: s.result,
+            error: s.error?.message,
+          })),
+    });
+  } catch (err) {
+    log.warn("runs", `Could not keep the run in the history: ${errorMessage(err)}`);
+  }
+}
+
+/** The snippet a run was of, if it is still saved. */
+const savedItem = (run: RunRecord) =>
+  [...useSnippetsStore.getState().snippets, ...useScriptsStore.getState().scripts].find((s) => s.id === run.snippet_id);
+
+/** Why a run cannot be asked for again, or null. */
+export const runAgainProblem = (run: RunRecord): string | null =>
+  run.snippet_id && !savedItem(run) ? "Its snippet was deleted" : null;
+
+/** A command with no snippet, of its own or any more. One for an interpreter cannot be typed in the Run panel. */
+export const canSaveRun = (run: RunRecord): boolean => !run.interpreter && !savedItem(run);
+
+/** Open the Run panel on a run from the history (read whole), on its hosts that are still saved. Nothing runs yet. */
+export function openRunAgain(run: RunRecord, save = false): void {
+  const ids = new Set(run.hosts.map((h) => h.connection_id));
+  const hosts = useConnectionsStore.getState().connections.filter((c) => ids.has(c.id));
+  const pick = savedItem(run)?.id;
+  if (!pick) useScriptsStore.getState().setCommand({ body: run.command, platform: run.platform });
+  useRunHistoryStore.setState({ open: false });
+  openRunPanel(hosts, pick ? { pick } : { save });
+}

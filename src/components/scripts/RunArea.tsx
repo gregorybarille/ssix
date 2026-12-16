@@ -289,7 +289,14 @@ export function RunArea({
   );
 }
 
-function ScriptResultCard({ step }: { step: ScriptRunStep }) {
+/** What one host gave: how it ended and what it printed. */
+export function ScriptResultCard({
+  step,
+  cutNote = "Output was cut at 1 MiB per stream.",
+}: {
+  step: ScriptRunStep;
+  cutNote?: string;
+}) {
   const { result } = step;
   const summary = result
     ? `${result.end} · ${formatDuration(result.duration_ms)}`
@@ -344,7 +351,7 @@ function ScriptResultCard({ step }: { step: ScriptRunStep }) {
               <p className="text-muted-foreground-soft">No output.</p>
             )}
             {result.truncated && (
-              <p className="text-muted-foreground-soft">Output was cut at 1 MiB per stream.</p>
+              <p className="text-muted-foreground-soft">{cutNote}</p>
             )}
           </>
         )}

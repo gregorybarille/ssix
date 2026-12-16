@@ -1,10 +1,13 @@
 import { useEffect, useState } from "react";
+import { History } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { RunPane } from "./RunPane";
 import { runnableId, type Runnable } from "@/services/run";
+import { useRunHistoryStore } from "@/store/useRunHistoryStore";
 import { COMMAND_ID, useScriptsStore, type RunPanelRequest } from "@/store/useScriptsStore";
 import { useSnippetsStore } from "@/store/useSnippetsStore";
 
@@ -45,7 +48,24 @@ export function RunPanel({ request }: { request: RunPanelRequest }) {
     <Dialog open onOpenChange={(open) => !open && close()}>
       <DialogContent className="p-0 gap-0 overflow-hidden" data-testid="run-panel">
         <DialogHeader className="px-6 pt-6 pb-3 shrink-0 border-b">
-          <DialogTitle>{runnable?.kind === "command" ? "Run a command" : "Run a snippet"}</DialogTitle>
+          <div className="flex items-center justify-between gap-4 pr-8">
+            <DialogTitle>{runnable?.kind === "command" ? "Run a command" : "Run a snippet"}</DialogTitle>
+            <Button
+              variant="outline"
+              size="sm"
+              // In place of this panel; a run that is going goes on.
+              onClick={() => {
+                useRunHistoryStore.setState({ open: true });
+                close();
+              }}
+              aria-label="Run history"
+              title="What ran before, and its results"
+              data-testid="run-history-button"
+            >
+              <History className="h-4 w-4" aria-hidden="true" />
+              History
+            </Button>
+          </div>
           <DialogDescription className="sr-only">
             Choose what to run, on which hosts, and where its output shows.
           </DialogDescription>

@@ -308,6 +308,18 @@ export const sel = {
   // `data-status` (running, success, error, cancelled) and `data-exit-code`.
   // "Run a command…" and "Run a snippet…": the side panel.
   runPanel: '[data-testid="run-panel"]',
+  runHistoryButton: '[data-testid="run-history-button"]',
+  runHistory: '[data-testid="run-history"]',
+  runHistoryRowByName: (name: string) => `[data-testid="run-history-row"][data-name="${name}"]`,
+  runHistoryRow: '[data-testid="run-history-row"]',
+  runHistoryCommand: '[data-testid="run-history-command"]',
+  runHistoryTerminal: '[data-testid="run-history-terminal"]',
+  runHistoryBack: '[data-testid="run-history-back"]',
+  runHistoryAgain: '[data-testid="run-history-again"]',
+  runHistoryDelete: '[data-testid="run-history-delete"]',
+  runHistoryDeleteConfirm: '[data-testid="run-history-delete-dialog-confirm"]',
+  runHistoryClear: '[data-testid="run-history-clear"]',
+  runHistoryClearConfirm: '[data-testid="run-history-clear-dialog-confirm"]',
   runWhat: '[data-testid="run-what"]',
   runWhereTerminal: '[data-testid="run-where-terminal"]',
   runWhereResults: '[data-testid="run-where-results"]',

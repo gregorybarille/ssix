@@ -9,6 +9,7 @@ import { fillVariables, pasteInTerminal, snippetVariables } from "@/services/sni
 import { isLiveShell } from "@/services/terminalRegistry";
 import { useDialogsStore } from "@/store/useDialogsStore";
 import { useGitSyncStore } from "@/store/useGitSyncStore";
+import { useRunHistoryStore } from "@/store/useRunHistoryStore";
 import { openRunPanel, useScriptsStore } from "@/store/useScriptsStore";
 import { useSettingsStore } from "@/store/useSettingsStore";
 import { useSnippetsStore } from "@/store/useSnippetsStore";
@@ -55,6 +56,7 @@ function actions(): PaletteCommand[] {
       setView("snippets", () => useSnippetsStore.setState({ newAsked: true })),
     ),
     action("run-command", "Run a command…", "On one host or several", () => openRunPanel([], {})),
+    action("run-history", "Run history", "What ran before, and its results", () => useRunHistoryStore.setState({ open: true })),
     ...SHORTCUTS.flatMap(({ combo, description, available, handler }) => {
       if (!available?.()) return [];
       const [label, detail = "Terminal"] = description.split(": ");

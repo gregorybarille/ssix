@@ -10,6 +10,7 @@ pub mod folders;
 pub mod git_sync;
 pub mod import_config;
 pub mod lint;
+pub mod run_history;
 pub mod scp;
 pub mod screenshot;
 pub mod scripts;
