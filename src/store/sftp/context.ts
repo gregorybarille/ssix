@@ -305,7 +305,11 @@ export function createHelpers(set: SftpSet, get: SftpGet) {
     };
     try {
       const channel = await createTransferChannel((event) => applyEvent(base, event));
-      const id = await invoke<string>("sftp_start_transfer", { input, onEvent: channel });
+      const id = await invoke<string>("sftp_start_transfer", {
+        input,
+        sessionId: get().sessionId,
+        onEvent: channel,
+      });
       // Events may have added the row already; this only adds what they did not.
       patchTransfer(id, base, {});
     } catch (err) {

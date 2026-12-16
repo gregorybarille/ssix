@@ -4,7 +4,8 @@
  *   • a file whose name is taken offers Skip, Keep both and Replace; Keep both
  *     saves it as `name (1).ext`;
  *   • Do the same for the others answers every other conflict at once;
- *   • a folder also offers Add missing, which keeps the files already there;
+ *   • a folder also offers Add missing, which keeps the files already there, and
+ *     Replace changed, which copies those of another size or date too;
  *   • a transfer cut mid-copy fails, keeps its temporary file, and Retry goes
  *     on from where it stopped.
  *
@@ -210,6 +211,21 @@ describe("Transfer conflicts and resume", () => {
       "Add missing copies only what is not there yet",
     );
     await click(sel.filesConflictAddMissing);
+    await waitForTransfer("tree", "done");
+    const status = await textContentOf(
+      await browser.$(sel.filesTransferRow("tree", "done")),
+    );
+    expect(status).toContain("1 file");
+    expect(status).toContain("2 already there");
+    await clearTransfers();
+  });
+
+  it("replaces only what changed in a folder", async () => {
+    writeFileSync(join(files, "tree", "z"), "another size\n");
+
+    await upload("tree");
+    await conflictAsked();
+    await click(sel.filesConflictReplaceChanged);
     await waitForTransfer("tree", "done");
     const status = await textContentOf(
       await browser.$(sel.filesTransferRow("tree", "done")),

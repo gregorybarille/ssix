@@ -591,6 +591,7 @@ export const sel = {
   filesConflictSkip: '[data-testid="files-conflict-skip"]',
   filesConflictKeepBoth: '[data-testid="files-conflict-keep-both"]',
   filesConflictAddMissing: '[data-testid="files-conflict-add-missing"]',
+  filesConflictReplaceChanged: '[data-testid="files-conflict-replace-changed"]',
   filesConflictReplace: '[data-testid="files-conflict-replace"]',
   filesConflictForOthers: '[data-testid="files-conflict-for-others"]',
   filesTransferRetry: '[data-testid="files-transfer-retry"]',

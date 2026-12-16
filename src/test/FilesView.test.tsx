@@ -1833,21 +1833,29 @@ describe("transfers", () => {
     );
     const dialog = await screen.findByTestId("files-conflict");
     expect(dialog).toHaveTextContent("Add missing copies only what is not there yet");
+    expect(dialog).toHaveTextContent("Replace changed also writes over files whose size or date differs");
     expect(screen.getByTestId("files-conflict-add-missing")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("files-conflict-skip"));
     await waitFor(() => expect(screen.queryByTestId("files-transfer")).not.toBeInTheDocument());
     expect(calls("sftp_start_transfer")).toHaveLength(1);
   });
 
-  it("adds what a folder lacks when asked", async () => {
+  it.each([
+    ["adds what a folder lacks", "add-missing", "add_missing"],
+    ["replaces what changed in a folder", "replace-changed", "replace_changed"],
+  ])("%s when asked", async (_, button, answer) => {
     await uploading();
     act(() =>
       onEvent()({ type: "conflict", id: "t1", target: "/home/me/a", target_is_dir: true }),
     );
-    fireEvent.click(await screen.findByTestId("files-conflict-add-missing"));
+    fireEvent.click(await screen.findByTestId(`files-conflict-${button}`));
     await waitFor(() => expect(calls("sftp_start_transfer")).toHaveLength(2));
-    const [, second] = calls("sftp_start_transfer") as { input: { on_conflict: string } }[];
-    expect(second.input.on_conflict).toBe("add_missing");
+    const [, second] = calls("sftp_start_transfer") as {
+      input: { on_conflict: string };
+      sessionId: string;
+    }[];
+    expect(second.input.on_conflict).toBe(answer);
+    expect(second.sessionId).toBe("s1");
   });
 
   it("retries a failed transfer from its row", async () => {
@@ -2408,7 +2416,7 @@ describe("editing in place", () => {
       expect(screen.getByTestId("files-edit-status")).toHaveTextContent("Uploaded"),
     );
     expect(calls("sftp_edit_write")).toEqual([{ editId: "e1", text: "one\r\nthree\r\n" }]);
-    expect(calls("sftp_edit_save")).toEqual([{ editId: "e1", force: false }]);
+    expect(calls("sftp_edit_save")).toEqual([{ editId: "e1", force: false, sessionId: "s1" }]);
     const order = invokeMock.mock.calls.map(([command]) => command);
     expect(order.indexOf("sftp_edit_write")).toBeLessThan(order.indexOf("sftp_edit_save"));
     expect(screen.getByTestId("files-edit-save")).toBeDisabled();
@@ -2554,12 +2562,12 @@ describe("editing in place", () => {
     await waitFor(() =>
       expect(screen.queryByTestId("files-edit-conflict")).not.toBeInTheDocument(),
     );
-    expect(calls("sftp_edit_save")).toEqual([{ editId: "e1", force: false }]);
+    expect(calls("sftp_edit_save")).toEqual([{ editId: "e1", force: false, sessionId: "s1" }]);
 
     fireEvent.click(screen.getByTestId("files-edit-save"));
     fireEvent.click(await screen.findByTestId("files-edit-conflict-confirm"));
     await waitFor(() =>
-      expect(calls("sftp_edit_save")).toContainEqual({ editId: "e1", force: true }),
+      expect(calls("sftp_edit_save")).toContainEqual({ editId: "e1", force: true, sessionId: "s1" }),
     );
   });
 

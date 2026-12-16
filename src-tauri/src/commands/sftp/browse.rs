@@ -5,7 +5,7 @@
 //! thread keeps the session alive while it idles. Every command names its
 //! side with a `PaneTarget`.
 
-use super::transfer::CALL_TIMEOUT_MS;
+use super::transfer::{drop_kept, SyncAnswers, CALL_TIMEOUT_MS};
 use super::{
     call_error, check_remote_path, is_local_root, is_not_found, join_remote, open_channel,
     path_string, permission_bits, refuse_forward, remote_name, remote_parent, transport_failed,
@@ -18,10 +18,10 @@ use crate::logs::log_local;
 use dashmap::DashMap;
 use serde::{Deserialize, Serialize};
 use ssh2::{ErrorCode, FileStat, OpenFlags, OpenType, Session, Sftp};
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, LazyLock};
 use std::thread;
@@ -37,6 +37,8 @@ const LINK_LOOKUP_LIMIT: usize = 100;
 /// Longest the lookups of one listing take together. A link into a mount that
 /// does not answer would otherwise cost a whole call timeout each.
 const LINK_LOOKUP_BUDGET: Duration = Duration::from_secs(5);
+/// How long a session left alone gets to show that it still works.
+const STILL_THERE_MS: u32 = 5_000;
 // ssh2's "no more entries" from `File::readdir`.
 use libssh2_sys::LIBSSH2_ERROR_FILE;
 
@@ -66,7 +68,7 @@ pub enum PaneTarget {
 }
 
 pub(super) struct Browser {
-    session: Session,
+    pub(super) session: Session,
     pub(super) sftp: Sftp,
     /// The saved connection this session is to.
     pub(super) connection_id: String,
@@ -76,12 +78,31 @@ pub(super) struct Browser {
     /// call's late reply to the next `stat`, so `sftp` must not be used
     /// again: the worker opens a new SFTP channel after the job that set it.
     pub(super) stale_reply: Cell<bool>,
+    /// What its server said about syncing files, for the small copies it carries.
+    pub(super) answers: RefCell<SyncAnswers>,
+}
+
+/// A pane's worker, as the commands reach it.
+struct Pane {
+    sender: Sender<Job>,
+    connection_id: String,
+    /// Jobs sent and not ended yet.
+    jobs: Arc<AtomicUsize>,
+}
+
+/// Counts a job for as long as it is held.
+struct JobCount(Arc<AtomicUsize>);
+
+impl Drop for JobCount {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
 }
 
 /// Returns whether the session is gone, which ends the worker.
 type Job = Box<dyn FnOnce(&Browser) -> bool + Send>;
 
-static SESSIONS: LazyLock<DashMap<String, Sender<Job>>> = LazyLock::new(DashMap::new);
+static SESSIONS: LazyLock<DashMap<String, Pane>> = LazyLock::new(DashMap::new);
 
 fn lost() -> String {
     format!("{}\nThe connection to the server was lost.", SESSION_LOST)
@@ -93,14 +114,73 @@ where
     T: Send + 'static,
     F: FnOnce(&Browser) -> Result<T, String> + Send + 'static,
 {
-    let sender = SESSIONS
+    let (sender, count) = SESSIONS
         .get(session_id)
-        .map(|entry| entry.value().clone())
+        .map(|pane| {
+            pane.jobs.fetch_add(1, Ordering::SeqCst);
+            (pane.sender.clone(), JobCount(pane.jobs.clone()))
+        })
         .ok_or_else(lost)?;
+    run_job(&sender, count, f)
+}
+
+/// [`with_browser`] for work that can be done elsewhere: `None`, at once, when
+/// the pane is gone, busy or not on `connection_id`, and when its server no
+/// longer answers. The pane waits for `f`, so it must be short.
+pub(super) fn with_idle_browser<T, F>(
+    session_id: &str,
+    connection_id: &str,
+    f: F,
+) -> Option<Result<T, String>>
+where
+    T: Send + 'static,
+    F: FnOnce(&Browser) -> Result<T, String> + Send + 'static,
+{
+    let (sender, count) = {
+        let pane = SESSIONS.get(session_id)?;
+        if pane.connection_id != connection_id {
+            return None;
+        }
+        pane.jobs
+            .compare_exchange(0, 1, Ordering::SeqCst, Ordering::SeqCst)
+            .ok()?;
+        (pane.sender.clone(), JobCount(pane.jobs.clone()))
+    };
+    let done = run_job(&sender, count, move |browser| {
+        if !still_answers(&browser.session, &browser.sftp) {
+            browser.stale_reply.set(true);
+            return Ok(None);
+        }
+        f(browser).map(Some)
+    });
+    done.transpose()
+}
+
+/// Whether a session left alone for a while still works, for the price of one
+/// round trip. `sftp` must not be used again when it does not: see `stale_reply`.
+pub(super) fn still_answers(session: &Session, sftp: &Sftp) -> bool {
+    let usual = session.timeout();
+    session.set_timeout(STILL_THERE_MS);
+    let answered = sftp.realpath(Path::new(".")).is_ok();
+    session.set_timeout(usual);
+    answered
+}
+
+pub(super) fn is_open(session_id: &str) -> bool {
+    SESSIONS.contains_key(session_id)
+}
+
+fn run_job<T, F>(sender: &Sender<Job>, count: JobCount, f: F) -> Result<T, String>
+where
+    T: Send + 'static,
+    F: FnOnce(&Browser) -> Result<T, String> + Send + 'static,
+{
     let (reply, answer) = mpsc::channel();
     let job: Job = Box::new(move |browser| {
         let result = f(browser);
         let gone = matches!(&result, Err(e) if e.starts_with(SESSION_LOST));
+        // Before the reply: who gets it may ask for the pane at once.
+        drop(count);
         let _ = reply.send(result);
         gone
     });
@@ -146,13 +226,19 @@ fn run_worker(mut browser: Browser, jobs: Receiver<Job>, session_id: String, kee
             // The session is sound, and ending it would only bring the user
             // back to the folder whose link timed out.
             match browser.session.sftp() {
-                Ok(fresh) => browser.sftp = fresh,
+                Ok(fresh) => {
+                    browser.session.set_timeout(CALL_TIMEOUT_MS);
+                    browser.sftp = fresh;
+                    // What they say of a reply is about the old channel.
+                    browser.answers = RefCell::default();
+                }
                 Err(_) => break,
             }
         }
     }
     SESSIONS.remove(&session_id);
     SIZE_WALKS.remove(&session_id);
+    drop_kept(&session_id);
     let Browser { session, sftp, .. } = browser;
     drop(sftp);
     let _ = session.disconnect(None, "Files view closed", None);
@@ -183,7 +269,14 @@ pub(super) fn sftp_connect_sync(connection_id: &str) -> Result<SftpSessionInfo, 
 
     let session_id = uuid::Uuid::new_v4().to_string();
     let (sender, jobs) = mpsc::channel();
-    SESSIONS.insert(session_id.clone(), sender);
+    SESSIONS.insert(
+        session_id.clone(),
+        Pane {
+            sender,
+            connection_id: connection_id.to_string(),
+            jobs: Arc::default(),
+        },
+    );
     let keepalive = conn
         .keepalive_interval
         .unwrap_or(data.settings.keepalive_interval);
@@ -193,6 +286,7 @@ pub(super) fn sftp_connect_sync(connection_id: &str) -> Result<SftpSessionInfo, 
         connection_id: connection_id.to_string(),
         home,
         stale_reply: Cell::new(false),
+        answers: RefCell::default(),
     };
     {
         let session_id = session_id.clone();
@@ -229,7 +323,7 @@ fn start_folder(sftp: &Sftp, home: &str, remote_path: Option<&str>) -> Result<St
     }
 }
 
-/// End a remote pane's session. Transfers have their own and carry on.
+/// End a remote pane's session. A copy under way, on it or not, carries on.
 #[tauri::command]
 pub fn sftp_disconnect(session_id: String) {
     // The worker ends when the last sender goes, once its job is done: a size

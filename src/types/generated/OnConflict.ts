@@ -3,4 +3,4 @@
 /**
  * What to do when something already has the target's name.
  */
-export type OnConflict = "ask" | "replace" | "keep_both" | "add_missing";
+export type OnConflict = "ask" | "replace" | "keep_both" | "add_missing" | "replace_changed";
