@@ -4,8 +4,10 @@
 //! `sftp_start_transfer` returns the transfer's id at once and adds it to a
 //! queue, which costs it no thread. At most `MAX_ACTIVE` workers take from the
 //! queue, each on a thread and a session of its own, so browsing stays free and
-//! a session never crosses threads. A worker keeps its session for the next
-//! transfer on the same connection, as long as the last one ended cleanly.
+//! two threads never use one session at once. A worker keeps its session for the
+//! next transfer from the same pane, as long as the last one ended cleanly, and
+//! leaves it for a later one (`keep`). A small file goes over the pane's own
+//! session instead (`copy_over_pane`).
 //! Everything after the start arrives as `TransferEvent`s on a `Channel`.
 //!
 //! Files stream through a fixed buffer, and a transfer only ever writes to a
@@ -15,8 +17,8 @@
 //! in memory; `write_partial` is its streaming counterpart.)
 
 use super::browse::{
-    check_local_path, local_entry_name, local_path_string, missing_or, read_remote_dir,
-    remote_entry_name,
+    check_local_path, is_open, local_entry_name, local_path_string, missing_or, read_remote_dir,
+    remote_entry_name, still_answers, with_idle_browser,
 };
 use super::{
     call_error, check_remote_path, join_remote, open_channel, path_string, refuse_forward,
@@ -32,7 +34,7 @@ use dashmap::{DashMap, DashSet};
 use serde::{Deserialize, Serialize};
 use ssh2::{FileStat, OpenFlags, OpenType, Session, Sftp};
 use std::cell::RefCell;
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs;
 use std::io::{ErrorKind, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -59,6 +61,16 @@ const MAX_CHUNK_BYTES: usize = 256 * 1024;
 const GROW_UNDER: Duration = Duration::from_millis(500);
 /// A chunk this slow means the link got worse, so go back towards `CHUNK_BYTES`.
 const SHRINK_OVER: Duration = Duration::from_secs(2);
+/// The most an upload has on its way at once, sent and not confirmed. Over a
+/// link with delay this is what limits its speed: 512 KiB at 50 ms is 10 MB/s.
+/// Not more: when the link falls to 100 kbit/s, one call then waits 16 s of its
+/// 30, and with 768 KiB it ran out.
+const MAX_WINDOW_BYTES: usize = 512 * 1024;
+/// The biggest file that goes over the pane's own login, which saves a new one.
+/// The pane waits meanwhile.
+pub(super) const PANE_COPY_BYTES: u64 = 512 * 1024;
+/// How long a login is kept for the next copy, while a pane is on its server.
+const KEEP_LOGIN: Duration = Duration::from_secs(5 * 60);
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(100);
 /// How long one SFTP call may take during a transfer, and while browsing. A
 /// link that cannot move a chunk in this time (about 35 kbit/s) counts as dead.
@@ -75,6 +87,10 @@ const MAX_NOTES: usize = 20;
 static TRANSFERS: LazyLock<DashMap<String, Arc<AtomicBool>>> = LazyLock::new(DashMap::new);
 /// Temporary files of downloads being written, for the exit hook to remove.
 static STAGED: LazyLock<DashSet<PathBuf>> = LazyLock::new(DashSet::new);
+static KEPT: Mutex<Kept> = Mutex::new(Kept {
+    logins: Vec::new(),
+    watched: false,
+});
 static QUEUE: LazyLock<Mutex<WorkQueue<Queued>>> = LazyLock::new(|| Mutex::new(WorkQueue::new()));
 /// Files a failure cut short, by what they are a copy of, so that the next copy
 /// of the same file to the same place goes on from where it stopped. For the
@@ -152,6 +168,9 @@ pub enum OnConflict {
     /// Copy only what is not there yet: a folder merges and keeps its files,
     /// a file that exists is skipped. A retry finishes a cut copy this way.
     AddMissing,
+    /// Into a folder, copy what is not there or differs in size or
+    /// modification time, and leave the rest.
+    ReplaceChanged,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -201,7 +220,7 @@ pub enum TransferEvent {
         #[cfg_attr(test, ts(type = "number"))]
         notes_dropped: u64,
         /// Files left as they were because they were already there
-        /// (`OnConflict::AddMissing`); not counted in `skipped`.
+        /// (`AddMissing`, `ReplaceChanged`); not counted in `skipped`.
         #[cfg_attr(test, ts(type = "number"))]
         kept: u64,
         target: String,
@@ -260,16 +279,18 @@ impl Stop {
 }
 
 /// Start a transfer. A refused request fails here; once it is running, its
-/// outcome arrives on `on_event`.
+/// outcome arrives on `on_event`. A small file goes over the pane's session
+/// `session_id` when that one is free.
 #[tauri::command]
 pub async fn sftp_start_transfer(
     input: TransferInput,
+    session_id: Option<String>,
     on_event: Channel<TransferEvent>,
 ) -> Result<String, CommandError> {
     let emit: Emit = Arc::new(move |event| {
         let _ = on_event.send(event);
     });
-    blocking(move || start_transfer(input, emit)).await
+    blocking(move || start_transfer(input, session_id, emit)).await
 }
 
 /// The two paths are full paths on their own sides, so a mistake cannot
@@ -283,7 +304,11 @@ fn validate_input(input: &TransferInput) -> Result<(), String> {
     check_remote_path(remote)
 }
 
-pub(super) fn start_transfer(input: TransferInput, emit: Emit) -> Result<String, String> {
+pub(super) fn start_transfer(
+    input: TransferInput,
+    pane: Option<String>,
+    emit: Emit,
+) -> Result<String, String> {
     validate_input(&input)?;
     let (_, conn) = find_connection(&input.connection_id)?;
     refuse_forward(&conn, "Browsing files")?;
@@ -293,6 +318,7 @@ pub(super) fn start_transfer(input: TransferInput, emit: Emit) -> Result<String,
     let needs_worker = lock_queue().push(Queued {
         id: id.clone(),
         input,
+        pane,
         cancel,
         emit,
     });
@@ -373,6 +399,8 @@ impl<T> WorkQueue<T> {
 struct Queued {
     id: String,
     input: TransferInput,
+    /// The browsing session it was asked from.
+    pane: Option<String>,
     cancel: Arc<AtomicBool>,
     emit: Emit,
 }
@@ -408,6 +436,9 @@ fn run_worker() {
     loop {
         let Some(item) = lock_queue().next() else {
             place.ended = true;
+            if let Some(session) = session {
+                keep(session);
+            }
             return;
         };
         session = run_transfer(item, session);
@@ -418,6 +449,9 @@ fn run_worker() {
 /// touches it: libssh2 sessions are not safe to share.
 struct TransferSession {
     connection_id: String,
+    /// The pane it was made for, and serves: the connection may be edited to
+    /// another server, and only a pane opened since is on that one.
+    pane: Option<String>,
     sftp: Sftp,
     /// Kept with the channel they describe, for the transfers it serves next.
     answers: SyncAnswers,
@@ -425,7 +459,102 @@ struct TransferSession {
     ssh: ConnectedSession,
 }
 
-fn open_session(input: &TransferInput, cancel: &AtomicBool) -> Result<TransferSession, Stop> {
+/// Logins of workers that ended, with when they did: one per pane.
+struct Kept {
+    logins: Vec<(TransferSession, Instant)>,
+    /// `end_kept_logins` is running.
+    watched: bool,
+}
+
+fn lock_kept() -> MutexGuard<'static, Kept> {
+    KEPT.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Closing a session talks to its server, which may be gone: never on the
+/// caller's time.
+fn close_aside(sessions: Vec<(TransferSession, Instant)>) {
+    if sessions.is_empty() {
+        return;
+    }
+    thread::spawn(move || {
+        for (session, _) in &sessions {
+            session.ssh.session.set_timeout(TIDY_TIMEOUT_MS);
+        }
+        drop(sessions);
+    });
+}
+
+/// Keep a worker's login for the next copy while its pane is open.
+fn keep(session: TransferSession) {
+    let now = Instant::now();
+    let mut kept = lock_kept();
+    // Looked at under the lock: a pane that closes takes its login out after.
+    let wanted = session.pane.as_deref().is_some_and(is_open)
+        && kept
+            .logins
+            .iter()
+            .all(|(other, _)| other.pane != session.pane);
+    if !wanted {
+        drop(kept);
+        close_aside(vec![(session, now)]);
+        return;
+    }
+    kept.logins.push((session, now));
+    if !std::mem::replace(&mut kept.watched, true) {
+        thread::spawn(end_kept_logins);
+    }
+}
+
+/// Closes each kept login when its time is up, and ends with the last.
+fn end_kept_logins() {
+    loop {
+        let old = take_logins(|_, since| since.elapsed() >= KEEP_LOGIN);
+        close_aside(old);
+        let next = {
+            let mut kept = lock_kept();
+            let next = kept.logins.iter().map(|(_, since)| *since).min();
+            kept.watched = next.is_some();
+            next
+        };
+        let Some(since) = next else { return };
+        thread::sleep(KEEP_LOGIN.saturating_sub(since.elapsed()));
+    }
+}
+
+fn take_logins(
+    wanted: impl Fn(&TransferSession, &Instant) -> bool,
+) -> Vec<(TransferSession, Instant)> {
+    let mut kept = lock_kept();
+    let (taken, left) = std::mem::take(&mut kept.logins)
+        .into_iter()
+        .partition(|(session, since)| wanted(session, since));
+    kept.logins = left;
+    taken
+}
+
+/// Close the login kept for the pane `pane`, which is gone.
+pub(super) fn drop_kept(pane: &str) {
+    close_aside(take_logins(|session, _| {
+        session.pane.as_deref() == Some(pane)
+    }));
+}
+
+/// The login kept for this transfer's pane, if its server still answers.
+fn take_kept(item: &Queued) -> Option<TransferSession> {
+    let (session, since) = take_logins(|session, _| serves(session, item)).pop()?;
+    if still_answers(&session.ssh.session, &session.sftp) {
+        return Some(session);
+    }
+    close_aside(vec![(session, since)]);
+    None
+}
+
+fn serves(session: &TransferSession, item: &Queued) -> bool {
+    session.pane == item.pane && session.connection_id == item.input.connection_id
+}
+
+fn open_session(item: &Queued) -> Result<TransferSession, Stop> {
+    let Queued { input, cancel, .. } = item;
     let (data, conn) = find_connection(&input.connection_id)?;
     let ssh = connect_unless_cancelled(data, conn, "Transferring files", &|| {
         cancel.load(Ordering::SeqCst)
@@ -436,6 +565,7 @@ fn open_session(input: &TransferInput, cancel: &AtomicBool) -> Result<TransferSe
     let sftp = open_channel(&ssh.session, CALL_TIMEOUT_MS)?;
     Ok(TransferSession {
         connection_id: input.connection_id.clone(),
+        pane: item.pane.clone(),
         sftp,
         answers: SyncAnswers::new(),
         ssh,
@@ -469,16 +599,18 @@ pub(crate) fn with_finish_limit<T, E>(
 /// Run one transfer to its end and report how it went. Returns the session
 /// if the next transfer may use it.
 fn run_transfer(item: Queued, session: Option<TransferSession>) -> Option<TransferSession> {
+    let (ended, session) = copy_item(&item, session);
     let Queued {
-        id,
-        input,
-        cancel,
-        emit,
+        id, input, emit, ..
     } = item;
-    let mut run = Run::new(&id, &cancel, emit.clone());
-    let (outcome, session) = copy_on_a_session(&input, &mut run, session);
-    let (bytes, files, skipped, kept) = (run.bytes_done, run.files_done, run.skipped, run.kept);
-    let mut notes = std::mem::take(&mut run.notes);
+    let Ended {
+        outcome,
+        bytes,
+        files,
+        skipped,
+        kept,
+        mut notes,
+    } = ended;
     let notes_dropped = cap_notes(&mut notes);
     TRANSFERS.remove(&id);
     let event = match outcome {
@@ -531,42 +663,108 @@ fn cap_notes(notes: &mut Vec<String>) -> u64 {
     dropped as u64
 }
 
-/// Copy on the session given, if it is for this connection, or on a new one.
-/// A copy that stopped partway may have left its session in any state, so only
-/// one that ended cleanly hands its session on.
-fn copy_on_a_session(
+/// How a transfer went, with its last counts.
+struct Ended {
+    outcome: Result<String, Stop>,
+    bytes: u64,
+    files: u64,
+    skipped: u64,
+    kept: u64,
+    notes: Vec<String>,
+}
+
+/// Copy on the session given, if it is for this pane, else on the one kept for it, else a small file on the pane's, else on a new one. A copy that
+/// stopped partway may have left its session in any state, so only one that
+/// ended cleanly hands its session on.
+fn copy_item(item: &Queued, previous: Option<TransferSession>) -> (Ended, Option<TransferSession>) {
+    let mut run = Run::new(&item.id, &item.cancel, item.emit.clone());
+    if let Err(stop) = run.check() {
+        return (run.end(Err(stop)), previous);
+    }
+    let input = &item.input;
+    let mut ready = None;
+    if let Some(session) = previous {
+        if serves(&session, item) {
+            ready = Some(session);
+        } else {
+            keep(session);
+        }
+    }
+    ready = ready.or_else(|| take_kept(item));
+    if ready.is_none() {
+        if let Some(ended) = copy_over_pane(item) {
+            return (ended, None);
+        }
+    }
+    let mut session = match ready.map_or_else(|| open_session(item), Ok) {
+        Ok(session) => session,
+        Err(stop) => return (run.end(Err(stop)), None),
+    };
+    let outcome = copy_on(
+        &session.ssh.session,
+        &session.sftp,
+        &mut session.answers,
+        input,
+        &mut run,
+    );
+    let clean = ended_cleanly(&outcome);
+    (run.end(outcome), clean.then_some(session))
+}
+
+/// Copy one small file on the session of the pane it was asked from. `None`
+/// when that cannot be, with nothing done: see `with_idle_browser`.
+fn copy_over_pane(item: &Queued) -> Option<Ended> {
+    let pane = item.pane.as_deref()?;
+    let small = |is_file: bool, size: u64| is_file && size <= PANE_COPY_BYTES;
+    let upload = item.input.direction == TransferDirection::Upload;
+    if upload
+        && !fs::metadata(&item.input.source).is_ok_and(|meta| small(meta.is_file(), meta.len()))
+    {
+        return None;
+    }
+    let (id, input) = (item.id.clone(), item.input.clone());
+    let (cancel, emit) = (item.cancel.clone(), item.emit.clone());
+    with_idle_browser(pane, &item.input.connection_id, move |browser| {
+        if !upload {
+            match browser.sftp.stat(Path::new(&input.source)) {
+                Ok(stat) if small(stat.is_file(), stat.size.unwrap_or(u64::MAX)) => {}
+                Err(e) if super::transport_failed(&e) => {
+                    browser.stale_reply.set(true);
+                    return Ok(None);
+                }
+                _ => return Ok(None),
+            }
+        }
+        let mut run = Run::new(&id, &cancel, emit);
+        let answers = &mut browser.answers.borrow_mut();
+        let outcome = copy_on(&browser.session, &browser.sftp, answers, &input, &mut run);
+        if !ended_cleanly(&outcome) {
+            browser.stale_reply.set(true);
+        }
+        Ok(Some(run.end(outcome)))
+    })?
+    .ok()?
+}
+
+fn ended_cleanly(outcome: &Result<String, Stop>) -> bool {
+    matches!(outcome, Ok(_) | Err(Stop::Conflict { .. }))
+}
+
+fn copy_on(
+    session: &Session,
+    sftp: &Sftp,
+    answers: &mut SyncAnswers,
     input: &TransferInput,
     run: &mut Run<'_>,
-    previous: Option<TransferSession>,
-) -> (Result<String, Stop>, Option<TransferSession>) {
-    if let Err(stop) = run.check() {
-        return (Err(stop), previous);
-    }
-    let reusable = previous.filter(|session| session.connection_id == input.connection_id);
-    let mut session = match reusable {
-        Some(session) => session,
-        None => match open_session(input, run.cancel) {
-            Ok(session) => session,
-            Err(stop) => return (Err(stop), None),
-        },
-    };
+) -> Result<String, Stop> {
     let outcome = match input.direction {
-        TransferDirection::Upload => run_upload(
-            &session.ssh.session,
-            &session.sftp,
-            &mut session.answers,
-            input,
-            run,
-        ),
-        TransferDirection::Download => {
-            run_download(&session.ssh.session, &session.sftp, input, run)
-        }
+        TransferDirection::Upload => run_upload(session, sftp, answers, input, run),
+        TransferDirection::Download => run_download(session, sftp, input, run),
     };
-    let clean = matches!(outcome, Ok(_) | Err(Stop::Conflict { .. }));
-    if !clean {
-        limit_tidying(&session.ssh.session);
+    if !ended_cleanly(&outcome) {
+        limit_tidying(session);
     }
-    (outcome, clean.then_some(session))
+    outcome
 }
 
 /// A transfer's counters and the way to report them.
@@ -599,6 +797,17 @@ impl<'a> Run<'a> {
             kept: 0,
             notes: Vec::new(),
             last_report: None,
+        }
+    }
+
+    fn end(self, outcome: Result<String, Stop>) -> Ended {
+        Ended {
+            outcome,
+            bytes: self.bytes_done,
+            files: self.files_done,
+            skipped: self.skipped,
+            kept: self.kept,
+            notes: self.notes,
         }
     }
 
@@ -705,6 +914,82 @@ fn copy_chunks(
         on_chunk(read)?;
         let size = next_chunk(buffer.len(), read, started.elapsed(), max_chunk);
         buffer.resize(size, 0);
+    }
+}
+
+/// Upload `source` with up to `max` bytes sent and not confirmed. libssh2's write
+/// sends what is new in the buffer it is given, waits for the oldest piece
+/// (30 KB) to be confirmed and returns its size; the rest must be offered again,
+/// so what is confirmed goes from the front and new bytes join at the end. The
+/// window starts small and follows the link, as a chunk does. `on_chunk` hears of
+/// confirmed bytes only.
+fn copy_windowed(
+    source: &mut dyn Read,
+    target: &mut dyn Write,
+    on_chunk: &mut dyn FnMut(usize) -> Result<(), Stop>,
+    max: usize,
+) -> Result<(), Stop> {
+    let mut window: Vec<u8> = Vec::new();
+    // The bytes before this one are confirmed. Taken out now and then, not each time.
+    let mut first = 0;
+    let mut size = CHUNK_BYTES;
+    let mut at_end = false;
+    let (mut confirmed, mut started) = (0, Instant::now());
+    loop {
+        if first >= size {
+            window.drain(..first);
+            first = 0;
+        }
+        // No more than a chunk: one call must get what is new out within its limit.
+        let room = size.saturating_sub(window.len() - first).min(CHUNK_BYTES);
+        if !at_end && room > 0 {
+            let held = window.len();
+            window.resize(held + room, 0);
+            let read = match source.read(&mut window[held..]) {
+                Ok(read) => read,
+                Err(e) if e.kind() == ErrorKind::Interrupted => {
+                    window.truncate(held);
+                    continue;
+                }
+                Err(e) => {
+                    send_rest(target, &window[first..held]);
+                    return Err(Stop::Failed(format!("Reading failed: {}", e)));
+                }
+            };
+            window.truncate(held + read);
+            at_end = read == 0;
+        }
+        if first == window.len() {
+            return Ok(());
+        }
+        let sent = match target.write(&window[first..]) {
+            // 0 when the oldest piece went out in part: there is more to send.
+            Ok(sent) => sent,
+            Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+            Err(e) => return Err(Stop::Failed(format!("Writing failed: {}", e))),
+        };
+        first += sent;
+        if let Err(stop) = on_chunk(sent) {
+            send_rest(target, &window[first..]);
+            return Err(stop);
+        }
+        confirmed += sent;
+        if confirmed >= size {
+            size = next_chunk(size, size, started.elapsed(), max);
+            (confirmed, started) = (0, Instant::now());
+        }
+    }
+}
+
+/// Get out what a write was offered and has not confirmed. It may be partly
+/// sent, and the server would take the next call for the rest of it.
+fn send_rest(target: &mut dyn Write, mut rest: &[u8]) {
+    while !rest.is_empty() {
+        match target.write(rest) {
+            Ok(sent) => rest = &rest[sent..],
+            Err(e) if e.kind() == ErrorKind::Interrupted => {}
+            Err(_) => return,
+        }
     }
 }
 
@@ -1080,9 +1365,10 @@ fn run_upload(
     let is_dir = readable_local(source)?;
 
     // Before the plan: asking costs one call, a folder's plan may cost minutes.
-    if let Some(existing) = missing_or(sftp.lstat(Path::new(&target)))
-        .map_err(|e| call_error("Could not read", &target, &e))?
-    {
+    let found = missing_or(sftp.lstat(Path::new(&target)))
+        .map_err(|e| call_error("Could not read", &target, &e))?;
+    let free = found.is_none() || input.on_conflict == OnConflict::KeepBoth;
+    if let Some(existing) = found {
         if input.on_conflict == OnConflict::KeepBoth {
             target = free_name(name, is_dir, |candidate| {
                 let path = join_remote(&input.target_dir, candidate);
@@ -1115,6 +1401,7 @@ fn run_upload(
         &target,
         run,
         input.on_conflict,
+        free,
         Some(input.connection_id.as_str()),
     )?;
     Ok(target)
@@ -1122,6 +1409,7 @@ fn run_upload(
 
 /// With `Ask` or `KeepBoth`, `target` was free when looked at: what takes the
 /// name meanwhile, another upload to it say, is asked about rather than replaced.
+/// `free` says it was just looked at and free, which saves asking again.
 #[allow(clippy::too_many_arguments)]
 fn upload_plan(
     session: &Session,
@@ -1132,9 +1420,12 @@ fn upload_plan(
     target: &str,
     run: &mut Run<'_>,
     on_conflict: OnConflict,
+    free: bool,
     resume_for: Option<&str>,
 ) -> Result<(), Stop> {
-    let replace = matches!(on_conflict, OnConflict::Replace | OnConflict::AddMissing);
+    let replace = !matches!(on_conflict, OnConflict::Ask | OnConflict::KeepBoth);
+    // Folders this upload created, where nothing can have a file's name yet.
+    let new_folders = RefCell::new(HashSet::new());
     let keep_existing = on_conflict == OnConflict::AddMissing;
     let clashes = RefCell::new(CaseClashes::new(plan));
     let taken = |target_is_dir| Stop::Conflict {
@@ -1172,6 +1463,9 @@ fn upload_plan(
                 return Err(taken(true));
             }
             clashes.borrow_mut().record(rel);
+            if created {
+                new_folders.borrow_mut().insert(rel.to_string());
+            }
             Ok(Some((path, created)))
         },
         |run, rel, mode, _, size| {
@@ -1187,7 +1481,33 @@ fn upload_plan(
                 ));
                 return Ok(false);
             }
-            let destination = RemoteTarget::resolve(sftp, &path)?;
+            let folder = rel.rsplit_once('/').map_or("", |(folder, _)| folder);
+            let nothing_there = if rel.is_empty() {
+                free
+            } else {
+                new_folders.borrow().contains(folder)
+            };
+            let destination = if nothing_there {
+                RemoteTarget {
+                    path: path.clone(),
+                    existing: None,
+                }
+            } else {
+                RemoteTarget::resolve(sftp, &path)?
+            };
+            let unchanged = on_conflict == OnConflict::ReplaceChanged
+                && destination.existing.as_ref().is_some_and(|there| {
+                    same_file(
+                        (size, times.map(|(_, mtime)| mtime)),
+                        (there.size, there.mtime),
+                    )
+                });
+            if unchanged {
+                // Its twin by case must not replace it.
+                clashes.borrow_mut().record(rel);
+                run.kept += 1;
+                return Ok(false);
+            }
             if keep_existing && destination.existing.is_some() {
                 run.kept += 1;
                 return Ok(false);
@@ -1382,6 +1702,7 @@ pub(crate) fn upload_unattended(
             target,
             run,
             OnConflict::Replace,
+            false,
             None,
         )
     })
@@ -1397,7 +1718,8 @@ pub(crate) fn download_unattended(
 ) -> (Copied, Result<(), Stop>) {
     unattended(cancel, |run| {
         let plan = plan_remote(sftp, source, run.cancel)?;
-        download_plan(session, sftp, source, &plan, target, run, false, None)
+        let on_conflict = OnConflict::Replace;
+        download_plan(session, sftp, source, &plan, target, run, on_conflict, None)
     })
 }
 
@@ -1593,7 +1915,7 @@ pub(super) fn stage_upload(
     let written = sync_answer(answers, &dir, || remote.fsync())
         .map_err(|e| unfinished(&e))
         .and_then(|syncs| {
-            copy_stream_growing(source, &mut remote, on_chunk)?;
+            copy_windowed(source, &mut remote, on_chunk, MAX_WINDOW_BYTES)?;
             with_finish_limit(session, || {
                 // Durable before it can replace anything.
                 if syncs {
@@ -1937,13 +2259,12 @@ fn run_download(
                     Ok(fs::symlink_metadata(dir.join(candidate)).is_ok())
                 })?);
             }
-            OnConflict::Replace | OnConflict::AddMissing => {}
+            OnConflict::Replace | OnConflict::AddMissing | OnConflict::ReplaceChanged => {}
         }
     }
     let target_text = local_path_string(&target)?;
     let plan = plan_remote(sftp, &input.source, run.cancel)?;
 
-    let keep_existing = input.on_conflict == OnConflict::AddMissing;
     download_plan(
         session,
         sftp,
@@ -1951,7 +2272,7 @@ fn run_download(
         &plan,
         &target,
         run,
-        keep_existing,
+        input.on_conflict,
         Some(input.connection_id.as_str()),
     )?;
     Ok(target_text)
@@ -2078,6 +2399,12 @@ fn resume_or_start(
     Ok(staging(fresh, 0))
 }
 
+/// Whether a copy is as its source, by size and modification time: each copy
+/// takes its source's. Without both, it may have changed.
+fn same_file(source: (u64, Option<u64>), copy: (Option<u64>, Option<u64>)) -> bool {
+    copy.0 == Some(source.0) && source.1.is_some() && copy.1 == source.1
+}
+
 /// What identifies a source file for `PARTIALS`; `None` without a time to compare.
 fn fingerprint(meta: &fs::Metadata) -> Option<Fingerprint> {
     let (_, mtime) = source_times(meta)?;
@@ -2127,7 +2454,7 @@ fn download_plan(
     plan: &Plan,
     target: &Path,
     run: &mut Run<'_>,
-    keep_existing: bool,
+    on_conflict: OnConflict,
     resume_for: Option<&str>,
 ) -> Result<(), Stop> {
     let written = RefCell::new(Written::default());
@@ -2155,7 +2482,22 @@ fn download_plan(
                 return Ok(false);
             }
             // A folder in the way is not "already there": the copy says so.
-            if keep_existing && fs::symlink_metadata(&local).is_ok_and(|meta| !meta.is_dir()) {
+            let keep_it = match on_conflict {
+                OnConflict::AddMissing => {
+                    fs::symlink_metadata(&local).is_ok_and(|meta| !meta.is_dir())
+                }
+                // Through a link, as the copy would write.
+                OnConflict::ReplaceChanged => fs::metadata(&local).is_ok_and(|meta| {
+                    let there = source_times(&meta).map(|(_, mtime)| mtime);
+                    meta.is_file() && same_file((size, mtime), (Some(meta.len()), there))
+                }),
+                _ => false,
+            };
+            if keep_it {
+                if on_conflict == OnConflict::ReplaceChanged {
+                    // Its twin by case must not replace it.
+                    written.borrow_mut().record(rel, &local);
+                }
                 run.kept += 1;
                 return Ok(false);
             }
@@ -2572,6 +2914,7 @@ mod tests {
                 target_dir: "/srv".into(),
                 on_conflict: OnConflict::default(),
             },
+            pane: None,
             cancel: waiting.clone(),
             emit: Arc::new(move |event| heard.lock().unwrap().push(event)),
         });
@@ -2934,6 +3277,144 @@ mod tests {
             CHUNK_BYTES,
             "never below the first"
         );
+    }
+
+    /// A server behind libssh2's write: it is offered everything not confirmed
+    /// yet and confirms the oldest piece.
+    struct Confirms {
+        got: Vec<u8>,
+        most: usize,
+        fails_after: usize,
+        /// Where the last byte offered ends.
+        offered_to: usize,
+        calls: usize,
+    }
+
+    impl Write for Confirms {
+        fn write(&mut self, offered: &[u8]) -> std::io::Result<usize> {
+            if self.got.len() >= self.fails_after {
+                return Err(std::io::Error::other("cut"));
+            }
+            self.most = self.most.max(offered.len());
+            self.offered_to = self.got.len() + offered.len();
+            self.calls += 1;
+            if self.calls.is_multiple_of(3) {
+                return Ok(0);
+            }
+            let piece = offered.len().min(30_000);
+            self.got.extend_from_slice(&offered[..piece]);
+            Ok(piece)
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn an_upload_keeps_more_on_its_way_than_it_waits_for() {
+        let data: Vec<u8> = (0..5 * MAX_WINDOW_BYTES + 7)
+            .map(|i| (i % 251) as u8)
+            .collect();
+        let mut server = Confirms {
+            got: Vec::new(),
+            most: 0,
+            fails_after: usize::MAX,
+            offered_to: 0,
+            calls: 0,
+        };
+        let mut told = 0;
+        copy_windowed(
+            &mut Cursor::new(data.clone()),
+            &mut server,
+            &mut |n| {
+                told += n;
+                Ok(())
+            },
+            MAX_WINDOW_BYTES,
+        )
+        .unwrap();
+        assert!(server.got == data, "every byte, in order");
+        assert_eq!(told, data.len());
+        assert!(server.most > MAX_WINDOW_BYTES / 2, "{}", server.most);
+        assert!(server.most <= MAX_WINDOW_BYTES, "{}", server.most);
+
+        // Cut on the way, only what was confirmed was told.
+        let mut server = Confirms {
+            got: Vec::new(),
+            most: 0,
+            fails_after: 300_000,
+            offered_to: 0,
+            calls: 0,
+        };
+        let mut told = 0;
+        let cut = copy_windowed(
+            &mut Cursor::new(data),
+            &mut server,
+            &mut |n| {
+                told += n;
+                Ok(())
+            },
+            MAX_WINDOW_BYTES,
+        );
+        assert!(matches!(cut, Err(Stop::Failed(_))), "{:?}", cut);
+        assert_eq!(told, server.got.len());
+
+        // Cancelled, nothing offered is left half sent.
+        let mut server = Confirms {
+            got: Vec::new(),
+            most: 0,
+            fails_after: usize::MAX,
+            offered_to: 0,
+            calls: 0,
+        };
+        let mut told = 0;
+        let cancelled = copy_windowed(
+            &mut Cursor::new(vec![1; 5 * MAX_WINDOW_BYTES]),
+            &mut server,
+            &mut |n| {
+                told += n;
+                if told > MAX_WINDOW_BYTES {
+                    return Err(Stop::Cancelled);
+                }
+                Ok(())
+            },
+            MAX_WINDOW_BYTES,
+        );
+        assert!(matches!(cancelled, Err(Stop::Cancelled)), "{:?}", cancelled);
+        assert_eq!(server.got.len(), server.offered_to);
+        assert!(server.got.len() < 3 * MAX_WINDOW_BYTES, "and no more read");
+
+        // Nor when the source cannot be read any further.
+        struct Broken;
+        impl Read for Broken {
+            fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+                Err(std::io::Error::other("unplugged"))
+            }
+        }
+        let mut server = Confirms {
+            got: Vec::new(),
+            most: 0,
+            fails_after: usize::MAX,
+            offered_to: 0,
+            calls: 0,
+        };
+        let broken = copy_windowed(
+            &mut Cursor::new(vec![1; MAX_WINDOW_BYTES]).chain(Broken),
+            &mut server,
+            &mut |_| Ok(()),
+            MAX_WINDOW_BYTES,
+        );
+        assert!(matches!(broken, Err(Stop::Failed(_))), "{:?}", broken);
+        assert_eq!(server.got.len(), MAX_WINDOW_BYTES);
+    }
+
+    #[test]
+    fn a_copy_is_the_same_only_with_both_its_size_and_its_time() {
+        assert!(same_file((5, Some(9)), (Some(5), Some(9))));
+        assert!(!same_file((5, Some(9)), (Some(6), Some(9))));
+        assert!(!same_file((5, Some(9)), (Some(5), Some(8))));
+        assert!(!same_file((5, None), (Some(5), None)), "no time to compare");
+        assert!(!same_file((5, Some(9)), (None, Some(9))));
     }
 
     #[test]
@@ -3753,6 +4234,7 @@ mod tests {
                             target_dir: tmp.0.to_str().unwrap().into(),
                             on_conflict: OnConflict::Ask,
                         },
+                        None,
                         emit.clone(),
                     )
                     .unwrap()
@@ -3807,6 +4289,7 @@ mod tests {
                     target_dir: tmp.0.to_str().unwrap().into(),
                     on_conflict: OnConflict::Ask,
                 },
+                None,
                 emit,
             )
             .unwrap();
@@ -3848,6 +4331,7 @@ mod tests {
                     target_dir: "/b".into(),
                     on_conflict: OnConflict::Ask,
                 },
+                None,
                 emit,
             )
             .unwrap_err();

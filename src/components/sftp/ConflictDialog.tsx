@@ -21,8 +21,8 @@ interface ConflictDialogProps {
 }
 
 /**
- * A transfer's target name is taken: skip it, keep both, add what is missing
- * (a folder) or replace. Skip has the focus and is what Escape does, so a
+ * A transfer's target name is taken: skip it, keep both, replace, or for a
+ * folder add what is missing or replace what changed. Skip has the focus and is what Escape does, so a
  * careless key never replaces anything.
  */
 export function ConflictDialog({
@@ -46,7 +46,7 @@ export function ConflictDialog({
           <DialogTitle>{transfer.name} already exists</DialogTitle>
           <DialogDescription>
             {targetIsDir
-              ? `The folder ${target} is already on ${place}. Keep both copies this one under a new name. Add missing copies only what is not there yet; Replace also writes over files of the same name.`
+              ? `The folder ${target} is already on ${place}. Keep both copies this one under a new name. Add missing copies only what is not there yet; Replace changed also writes over files whose size or date differs, and Replace over every file of the same name.`
               : `${target} is already on ${place}. Keep both saves this copy under a new name.`}
           </DialogDescription>
         </DialogHeader>
@@ -83,6 +83,15 @@ export function ConflictDialog({
               data-testid="files-conflict-add-missing"
             >
               Add missing
+            </Button>
+          )}
+          {targetIsDir && (
+            <Button
+              variant="destructive"
+              onClick={answer("replace_changed")}
+              data-testid="files-conflict-replace-changed"
+            >
+              Replace changed
             </Button>
           )}
           <Button

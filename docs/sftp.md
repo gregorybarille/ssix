@@ -115,14 +115,22 @@ session be lost too, it stops and shows the error with a **Retry** button.
 
 Opening a file for editing uses the browsing session, so it does not log in again;
 the pane waits while the copy comes down (32 MiB at most). If that session is gone,
-the edit logs in by itself. Transfers, and the upload of an edited file, use sessions
-of their own, so copying does not hold up browsing.
+the edit logs in by itself. A single file of up to 512 KiB, and the upload of an edited one
+of that size, go over the browsing session too when it is free. Everything else uses
+sessions of its own, so a long copy does not hold up browsing.
 At most three transfers run at once. The others wait in a queue, which takes no
 thread or connection however many files you select, and can be cancelled while
-waiting. Transfers queued for one connection share its logins; a transfer that fails
+waiting. Transfers started in one session of the view share their logins. Once the queue is empty,
+one login is kept for the session's next copy for 5 minutes, or until the Files view leaves that
+server; if it no longer answers by then, the copy logs in again. A transfer that fails
 or is cancelled gives up its session, and the next one logs in again.
 
 ## Transfers
+
+An upload keeps up to 512 KiB on its way without waiting for the server to confirm each
+part, which about halves the time of a big one over a link with delay.
+A folder of many small files stays slow over a link with delay: each file takes about
+seven round trips on an upload and three or four on a download, one after the other.
 
 Files stream in chunks with progress shown as they go, as a bar and a percentage,
 and any transfer can be cancelled. A row keeps its bar once it has ended: full and
@@ -175,6 +183,11 @@ new ones finish; failed and cancelled ones stay until you dismiss or clear them.
     replaces what was there when it looked. An upload also keeps a file that
     appears while it copies (on OpenSSH, whose rename refuses an existing
     name); a download does not check again before writing.
+  - **Replace changed**, for a folder, is **Add missing** that also writes over the files
+    whose size or modification time differs, whichever side is newer. Files that are
+    only at the target stay: nothing is deleted there. Every copy takes its source's
+    time, which is what makes a second run quick; on a server that refuses to set it,
+    every file counts as changed.
   - **Replace** writes over it. For a folder, files with the same name are
     replaced and the others stay.
 
@@ -235,11 +248,12 @@ new ones finish; failed and cancelled ones stay until you dismiss or clear them.
   write access. The target's umask still applies, and a setgid parent still passes its
   bit on to a new folder. A folder that already exists keeps
   its own mode, as a replaced file does.
-- **A dead link fails the transfer in about 35 seconds.** One chunk (128 to 256 KiB) that
-  gets nowhere for 30 seconds ends it, about 35 kbit/s being the slowest link that
+- **A dead link fails the transfer in about 35 seconds.** One chunk (128 to 256 KiB, or the
+  oldest part of an upload not confirmed yet) that gets nowhere for 30 seconds ends it, about 35 kbit/s being the slowest link that
   counts as alive, and each tidying step then gets 2 seconds. Measured over a link
   that stops moving: 38 seconds on an upload, 36 on a download. A cancel waits for
-  the call in progress, so a stalled link can hold it up for the same 30 seconds.
+  the call in progress, so a stalled link can hold it up for the same 30 seconds, and an
+  upload on a link that just fell to 100 kbit/s for about 40.
   Closing a file and the final rename get 60 seconds each, since a server can be slow
   to flush a big file, so a link that dies at that very moment takes up to about two
   minutes to report, and one that dies during a folder listing about a minute. Any
@@ -331,7 +345,7 @@ off, which the Files view cannot browse. Folders need SFTP.
 ## Known gaps
 
 - **Hosts that ask for a one-time code** cannot prompt from this view: the prompt
-  belongs to terminals, and transfers open sessions of their own.
+  belongs to terminals, and a transfer may open a session of its own.
 - **Windows** is covered by unit tests only: CI builds and runs them on Windows,
   but the live SFTP tests run only against POSIX servers, so a Windows server's
   files are untested.

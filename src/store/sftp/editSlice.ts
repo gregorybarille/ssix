@@ -124,7 +124,11 @@ export function createEditSlice(
         return;
       }
       try {
-        const result = await invoke<EditSaveOutcome>("sftp_edit_save", { editId, force });
+        const result = await invoke<EditSaveOutcome>("sftp_edit_save", {
+          editId,
+          force,
+          sessionId: get().sessionId,
+        });
         if (result.outcome === "saved") {
           patchEdit(editId, { saving: false, modified: false, savedAt: Date.now() });
           const { connectionId, remote } = get();

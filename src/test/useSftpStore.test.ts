@@ -873,7 +873,7 @@ describe("transfers", () => {
     expect(row()?.status).toBe("cancelled");
   });
 
-  it.each(["replace", "keep_both", "add_missing"] as const)(
+  it.each(["replace", "keep_both", "add_missing", "replace_changed"] as const)(
     "starts again with the answer %s",
     async (answer) => {
       await ready();
@@ -1207,7 +1207,7 @@ describe("editing in place", () => {
     useSftpStore.setState((s) => ({ edit: s.edit && { ...s.edit, modified: true } }));
     invokeMock.mockClear();
     await useSftpStore.getState().saveEdit(false);
-    expect(calls("sftp_edit_save")).toEqual([{ editId: "e1", force: false }]);
+    expect(calls("sftp_edit_save")).toEqual([{ editId: "e1", force: false, sessionId: "s1" }]);
     expect(edit()).toMatchObject({ saving: false, modified: false });
     expect(edit()?.savedAt).not.toBeNull();
     expect(calls("sftp_list")).toHaveLength(1);
@@ -1233,7 +1233,7 @@ describe("editing in place", () => {
     await editing();
     backend({ sftp_edit_save: () => ({ outcome: "saved", size: 9 }) });
     await useSftpStore.getState().saveEdit(true);
-    expect(calls("sftp_edit_save")).toEqual([{ editId: "e1", force: true }]);
+    expect(calls("sftp_edit_save")).toEqual([{ editId: "e1", force: true, sessionId: "s1" }]);
   });
 
   it("shows a failed save and keeps the edit", async () => {

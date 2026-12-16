@@ -125,6 +125,15 @@ fn transfer_with(
     input: TransferInput,
     on_progress: impl Fn(&str, u64) + Send + Sync + 'static,
 ) -> TransferEvent {
+    transfer_from(None, input, on_progress)
+}
+
+/// As `transfer_with`, asked from the pane `pane`.
+fn transfer_from(
+    pane: Option<&str>,
+    input: TransferInput,
+    on_progress: impl Fn(&str, u64) + Send + Sync + 'static,
+) -> TransferEvent {
     let (sender, events) = mpsc::channel();
     let emit: Emit = Arc::new(move |event| {
         if let TransferEvent::Progress { id, bytes_done, .. } = &event {
@@ -133,7 +142,7 @@ fn transfer_with(
             let _ = sender.send(event);
         }
     });
-    start_transfer(input, emit).expect("the transfer should start");
+    start_transfer(input, pane.map(str::to_string), emit).expect("the transfer should start");
     events
         .recv_timeout(Duration::from_secs(120))
         .expect("the transfer should end")
@@ -599,6 +608,31 @@ fn live_sftp_a_download_skips_a_file_and_a_folder_that_differ_only_by_case() {
     });
 }
 
+/// A file kept as unchanged is not replaced by its twin by case.
+#[test]
+#[ignore]
+fn live_sftp_replace_changed_keeps_a_file_from_its_case_twin() {
+    with_connection(|id| {
+        let dir = RemoteDir::new(id);
+        let tree = dir.child("tree");
+        sh(
+            id,
+            &format!("mkdir {tree} && echo longer > {tree}/README && echo x > {tree}/readme"),
+        );
+        let down = TempDir::new("live-changed-twin");
+        fs::write(down.0.join("probe"), "").unwrap();
+        if !down.0.join("PROBE").exists() {
+            return;
+        }
+        assert_done(download(id, &tree, &down.0, OnConflict::Ask));
+        let first = fs::read_to_string(down.0.join("tree/readme")).unwrap();
+        let again = assert_kept(download(id, &tree, &down.0, OnConflict::ReplaceChanged));
+        assert_eq!(again, (0, 1, 1));
+        let after = fs::read_to_string(down.0.join("tree/readme")).unwrap();
+        assert_eq!(after, first);
+    });
+}
+
 #[test]
 #[ignore]
 fn live_sftp_round_trips_a_folder_without_following_links() {
@@ -729,7 +763,7 @@ fn live_sftp_queued_transfers_share_their_logins() {
                     target_dir: dir.path.clone(),
                     on_conflict: OnConflict::Ask,
                 };
-                start_transfer(input, emit.clone()).unwrap();
+                start_transfer(input, None, emit.clone()).unwrap();
             }
             for _ in 0..count {
                 let end = ends.recv_timeout(Duration::from_secs(60)).unwrap();
@@ -909,7 +943,7 @@ fn live_sftp_edit_detects_a_change_on_the_server_and_asks() {
         fs::write(&copy, "two!").unwrap();
         assert!(edit_status(&edit.edit_id).unwrap().modified);
         assert_eq!(
-            edit_save(&edit.edit_id, false).unwrap(),
+            edit_save(&edit.edit_id, false, None).unwrap(),
             EditSaveOutcome::Saved { size: 4 }
         );
         assert_eq!(sh(id, &format!("cat {}", path)), "two!");
@@ -920,7 +954,7 @@ fn live_sftp_edit_detects_a_change_on_the_server_and_asks() {
         // Someone else changes it: the save stops, whatever the copy says.
         sh(id, &format!("printf server-side > {}", path));
         fs::write(&copy, "three").unwrap();
-        match edit_save(&edit.edit_id, false).unwrap() {
+        match edit_save(&edit.edit_id, false, None).unwrap() {
             EditSaveOutcome::RemoteChanged { deleted, size, .. } => {
                 assert!(!deleted);
                 assert_eq!(size, Some(11));
@@ -932,13 +966,13 @@ fn live_sftp_edit_detects_a_change_on_the_server_and_asks() {
 
         // The user said overwrite.
         assert_eq!(
-            edit_save(&edit.edit_id, true).unwrap(),
+            edit_save(&edit.edit_id, true, None).unwrap(),
             EditSaveOutcome::Saved { size: 5 }
         );
         assert_eq!(sh(id, &format!("cat {}", path)), "three");
         // And what was just saved is what the next save compares with.
         assert!(matches!(
-            edit_save(&edit.edit_id, false).unwrap(),
+            edit_save(&edit.edit_id, false, None).unwrap(),
             EditSaveOutcome::Saved { .. }
         ));
 
@@ -953,14 +987,14 @@ fn live_sftp_edit_detects_a_change_on_the_server_and_asks() {
             ),
         );
         assert!(matches!(
-            edit_save(&edit.edit_id, false).unwrap(),
+            edit_save(&edit.edit_id, false, None).unwrap(),
             EditSaveOutcome::RemoteChanged { deleted: false, .. }
         ));
 
         // Deleted on the server: also asks, and saving brings it back.
         sh(id, &format!("rm {}", path));
         assert_eq!(
-            edit_save(&edit.edit_id, false).unwrap(),
+            edit_save(&edit.edit_id, false, None).unwrap(),
             EditSaveOutcome::RemoteChanged {
                 deleted: true,
                 size: None,
@@ -968,7 +1002,7 @@ fn live_sftp_edit_detects_a_change_on_the_server_and_asks() {
             }
         );
         assert!(matches!(
-            edit_save(&edit.edit_id, true).unwrap(),
+            edit_save(&edit.edit_id, true, None).unwrap(),
             EditSaveOutcome::Saved { .. }
         ));
         assert_eq!(sh(id, &format!("cat {}", path)), "three");
@@ -1020,6 +1054,191 @@ fn live_sftp_an_edit_opens_over_the_pane_session_without_a_login() {
         sftp_disconnect(session.session_id.clone());
         assert!(edit_open_over(&session.session_id, id, &path).is_none());
         set_port(port);
+    });
+}
+
+fn copy_input(id: &str, up: bool, source: &str, target_dir: &str) -> TransferInput {
+    TransferInput {
+        connection_id: id.to_string(),
+        direction: if up {
+            TransferDirection::Upload
+        } else {
+            TransferDirection::Download
+        },
+        source: source.to_string(),
+        target_dir: target_dir.to_string(),
+        on_conflict: OnConflict::Replace,
+    }
+}
+
+/// Small copies and the save of an edit use the pane's login; a big copy makes
+/// one, which the next uses, until the pane closes.
+#[test]
+#[ignore]
+fn live_sftp_copies_share_the_panes_login_and_keep_their_own() {
+    with_connection(|id| {
+        let dir = RemoteDir::new(id);
+        let local = TempDir::new("live-logins");
+        let path = |name: &str| local.0.join(name).to_str().unwrap().to_string();
+        let home = local.0.to_str().unwrap().to_string();
+        fs::write(path("small"), vec![7u8; 300 * 1024]).unwrap();
+        fs::write(path("big"), vec![8u8; 3 * 1024 * 1024]).unwrap();
+        let session = sftp_connect_sync(id).unwrap();
+        let pane = Some(session.session_id.as_str());
+        let logins = |input: TransferInput, pane: Option<&str>| {
+            let before = LOGINS.load(Ordering::SeqCst);
+            assert_done(transfer_from(pane, input, |_, _| {}));
+            // The worker keeps its login just after it reports.
+            thread::sleep(Duration::from_millis(200));
+            LOGINS.load(Ordering::SeqCst) - before
+        };
+        let up = |name: &str| copy_input(id, true, &path(name), &dir.path);
+
+        assert_eq!(logins(up("small"), pane), 0);
+        assert_eq!(
+            sh(id, &format!("wc -c < {}", dir.child("small"))).trim(),
+            "307200"
+        );
+        let down = copy_input(id, false, &dir.child("small"), &home);
+        fs::remove_file(path("small")).unwrap();
+        assert_eq!(logins(down, pane), 0);
+        assert_eq!(fs::read(path("small")).unwrap(), vec![7u8; 300 * 1024]);
+
+        assert_eq!(logins(up("big"), pane), 1);
+        assert_eq!(logins(up("big"), pane), 0, "the login was kept");
+        assert_eq!(logins(up("small"), pane), 0);
+        // The connection may have been edited between the two.
+        let later = sftp_connect_sync(id).unwrap();
+        let other = Some(later.session_id.as_str());
+        assert_eq!(logins(up("big"), other), 1, "each pane has its own");
+        assert_eq!(logins(up("big"), pane), 0);
+        sftp_disconnect(later.session_id.clone());
+
+        // The pane still works, and an edit is saved without a login.
+        let listing = block_on(sftp_list(remote(&session.session_id), dir.path.clone())).unwrap();
+        assert_eq!(listing.entries.len(), 2);
+        sh(id, &format!("printf one > {}", dir.child("conf")));
+        let edit = edit_open(id, &dir.child("conf")).unwrap();
+        fs::write(&edit.temp_path, "two").unwrap();
+        let port = find_connection(id).unwrap().1.port;
+        let set_port = |port: u16| {
+            with_data_mut(|data| {
+                data.connections[0].port = port;
+                Ok(())
+            })
+            .unwrap()
+        };
+        // No login can succeed now.
+        set_port(1);
+        assert!(edit_save(&edit.edit_id, false, None).is_err());
+        edit_save(&edit.edit_id, false, pane).unwrap();
+        set_port(port);
+        assert_eq!(sh(id, &format!("cat {}", dir.child("conf"))), "two");
+        edit_close(&edit.edit_id).unwrap();
+
+        sftp_disconnect(session.session_id.clone());
+        thread::sleep(Duration::from_millis(500));
+        assert_eq!(logins(up("small"), pane), 1, "closing the pane ends both");
+        assert_eq!(logins(up("small"), pane), 1, "and keeps none");
+    });
+}
+
+/// A copy stopped on the pane's session leaves the pane working, with nothing
+/// of the copy left behind.
+#[test]
+#[ignore]
+fn live_sftp_a_copy_stopped_on_the_panes_session_leaves_the_pane_working() {
+    with_connection(|id| {
+        let dir = RemoteDir::new(id);
+        let local = TempDir::new("live-pane-stop");
+        let source = local.0.join("f");
+        fs::write(&source, vec![1u8; 512 * 1024]).unwrap();
+        let session = sftp_connect_sync(id).unwrap();
+        let input = || copy_input(id, true, source.to_str().unwrap(), &dir.path);
+        let logins = LOGINS.load(Ordering::SeqCst);
+        // Too quick for a progress report here, so stopped at one moment after another.
+        let mut stopped = 0;
+        for wait in 0..30 {
+            let asked = AtomicBool::new(false);
+            let end = transfer_from(Some(&session.session_id), input(), move |transfer, _| {
+                if !asked.swap(true, Ordering::SeqCst) {
+                    let transfer = transfer.to_string();
+                    thread::spawn(move || {
+                        thread::sleep(Duration::from_millis(wait));
+                        sftp_cancel_transfer(transfer);
+                    });
+                }
+            });
+            stopped += usize::from(matches!(end, TransferEvent::Cancelled { .. }));
+            let listing =
+                block_on(sftp_list(remote(&session.session_id), dir.path.clone())).unwrap();
+            assert!(
+                listing.entries.iter().all(|entry| entry.name == "f"),
+                "{:?}",
+                listing.entries
+            );
+        }
+        assert!(stopped > 0);
+        assert_eq!(LOGINS.load(Ordering::SeqCst), logins);
+        sftp_disconnect(session.session_id);
+    });
+}
+
+/// `ReplaceChanged`, both ways: a file of another size or time is copied, one
+/// that is the same or only on the other side stays.
+#[test]
+#[ignore]
+fn live_sftp_replace_changed_copies_what_differs() {
+    with_connection(|id| {
+        let dir = RemoteDir::new(id);
+        let here = TempDir::new("live-changed");
+        let tree = here.0.join("tree");
+        fs::create_dir_all(tree.join("sub")).unwrap();
+        for name in ["same", "size", "time", "sub/same"] {
+            fs::write(tree.join(name), "one").unwrap();
+        }
+        let source = tree.to_str().unwrap();
+        let run = |input: TransferInput| {
+            assert_kept(transfer(TransferInput {
+                on_conflict: OnConflict::ReplaceChanged,
+                ..input
+            }))
+        };
+        assert_eq!(run(copy_input(id, true, source, &dir.path)), (4, 0, 0));
+        assert_eq!(run(copy_input(id, true, source, &dir.path)), (0, 0, 4));
+
+        let later = std::time::SystemTime::now() + Duration::from_secs(60);
+        let touch = |name: &str, text: &str| {
+            fs::write(tree.join(name), text).unwrap();
+            let file = fs::File::options()
+                .write(true)
+                .open(tree.join(name))
+                .unwrap();
+            file.set_modified(later).unwrap();
+        };
+        touch("time", "two");
+        touch("size", "longer");
+        fs::write(tree.join("new"), "new").unwrap();
+        sh(
+            id,
+            &format!("printf there > {}", dir.child("tree/only-there")),
+        );
+        assert_eq!(run(copy_input(id, true, source, &dir.path)), (3, 0, 2));
+        assert_eq!(
+            sh(
+                id,
+                &format!("cd {}; cat time size new only-there", dir.child("tree"))
+            ),
+            "twolongernewthere"
+        );
+
+        // Back down: all the same but the file that is only there.
+        let home = here.0.to_str().unwrap();
+        let down = || copy_input(id, false, &dir.child("tree"), home);
+        assert_eq!(run(down()), (1, 0, 5));
+        fs::write(tree.join("size"), "x").unwrap();
+        assert_eq!(run(down()), (1, 0, 5));
+        assert_eq!(fs::read_to_string(tree.join("size")).unwrap(), "longer");
     });
 }
 
@@ -1075,7 +1294,7 @@ fn live_sftp_edit_refuses_folders_and_a_missing_file_and_saves_through_a_link() 
             .unwrap();
         file.write_all(b"y").unwrap();
         drop(file);
-        edit_save(&edit.edit_id, false).unwrap();
+        edit_save(&edit.edit_id, false, None).unwrap();
         assert_eq!(sh(id, &format!("cat {}", dir.child("real"))), "xy");
         let kind = sh(id, &format!("stat -c %F {}", dir.child("link")));
         assert!(kind.contains("symbolic link"), "{}", kind);
@@ -1389,7 +1608,7 @@ fn live_sftp_an_edit_closed_before_its_upload_is_placed_uploads_nothing() {
         fs::write(&edit.temp_path, "new").unwrap();
         let edit_id = edit.edit_id.clone();
         *BEFORE_COMMIT.lock().unwrap() = Some(Box::new(move || edit_close(&edit_id).unwrap()));
-        let saved = edit_save(&edit.edit_id, false);
+        let saved = edit_save(&edit.edit_id, false, None);
         assert!(saved.is_err(), "{:?}", saved);
         assert_eq!(sh(id, &format!("cat {}", dir.child("f"))), "old");
         assert_eq!(remote_names(id, &dir.path), ["f"], "no temporary left");

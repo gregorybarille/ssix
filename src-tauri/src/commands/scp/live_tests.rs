@@ -149,6 +149,8 @@ fn local_names(dir: &Path) -> Vec<String> {
 enum Link {
     /// At most this many bytes a second.
     Slow(usize),
+    /// Full speed for this many bytes, then at most this many a second.
+    SlowAfter(usize, usize),
     /// After this many bytes, close the connection.
     CutAfter(usize),
     /// After this many bytes nothing moves, yet the connection stays open.
@@ -165,6 +167,9 @@ fn pump(mut from: TcpStream, mut to: TcpStream, link: Link) {
         total += read;
         match link {
             Link::Slow(rate) => {
+                thread::sleep(Duration::from_secs_f64(read as f64 / rate as f64));
+            }
+            Link::SlowAfter(limit, rate) if total > limit => {
                 thread::sleep(Duration::from_secs_f64(read as f64 / rate as f64));
             }
             Link::CutAfter(limit) if total > limit => break,
@@ -707,6 +712,58 @@ fn live_scp_slow_upload_outlasts_the_session_timeout() {
         result.unwrap();
         assert!(took > Duration::from_secs(16), "too quick: {:?}", took);
         assert_eq!(read_remote(id, &target), bytes);
+    });
+}
+
+/// An upload has up to 512 KiB on its way when the link falls to 100 kbit/s: no
+/// write may then wait longer than its limit.
+#[test]
+#[ignore]
+fn live_scp_an_upload_survives_a_link_that_slows_to_a_crawl() {
+    with_connection(|id| {
+        let local = TempDir::new("scp-crawl");
+        let remote = RemoteDir::new(id);
+        let crawl = connection_over(id, Link::SlowAfter(16 * MIB, 12_500));
+        let source = local.0.join("f.bin");
+        let bytes = payload(17 * MIB);
+        write_local(&source, &bytes, 0o644);
+        upload(&crawl, &source, &remote.path).unwrap();
+        assert_eq!(read_remote(id, &remote.child("f.bin")), bytes);
+    });
+}
+
+/// Stopped with much on its way, an upload still leaves nothing behind.
+#[test]
+#[ignore]
+fn live_scp_a_stopped_upload_leaves_nothing_on_a_slow_link() {
+    with_connection(|id| {
+        let local = TempDir::new("scp-slow-stop");
+        let source = local.0.join("f.bin");
+        write_local(&source, &payload(64 * MIB), 0o644);
+        for link in [
+            Link::Slow(128 * 1024),
+            Link::Slow(MIB),
+            Link::Slow(4 * MIB),
+            Link::SlowAfter(16 * MIB, 12_500),
+        ] {
+            let remote = RemoteDir::new(id);
+            let slow = connection_over(id, link);
+            let (_, took) = stop_when(
+                &slow,
+                || has_temp_file(&remote_names(id, &remote.path)),
+                || upload(&slow, &source, &remote.path),
+            );
+            // What was on its way can still be arriving.
+            let asked = Instant::now();
+            while has_temp_file(&remote_names(id, &remote.path))
+                && asked.elapsed() < Duration::from_secs(40)
+            {
+                thread::sleep(Duration::from_millis(500));
+            }
+            eprintln!("stopped in {:?}, gone after {:?}", took, asked.elapsed());
+            let names = remote_names(id, &remote.path);
+            assert!(names.is_empty(), "{:?}", names);
+        }
     });
 }
 

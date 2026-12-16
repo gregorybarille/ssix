@@ -18,6 +18,6 @@ notes: Array<string>,
 notes_dropped: number, 
 /**
  * Files left as they were because they were already there
- * (`OnConflict::AddMissing`); not counted in `skipped`.
+ * (`AddMissing`, `ReplaceChanged`); not counted in `skipped`.
  */
 kept: number, target: string, } | { "type": "cancelled", id: string, } | { "type": "conflict", id: string, target: string, target_is_dir: boolean, } | { "type": "failed", id: string, error: CommandError, };

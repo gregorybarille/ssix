@@ -27,6 +27,8 @@ every commit since the release before it.
 - **Run history.** The last 100 runs of commands and snippets, with what each host printed, to
   read again, run again, save as a snippet or delete: **History** in the Run panel, or Cmd/Ctrl+K.
   It stays on this computer, out of backups and Git Sync.
+- **Replace changed**, when a folder copied in the Files view already exists: copies what is
+  not there and what has another size or date, and leaves the rest. Nothing is deleted.
 - **Copy last output** (Cmd/Ctrl+Shift+L, a tab's menu or Cmd/Ctrl+K) copies what the last
   command printed, and **Copy last command** the command. Nothing is needed on the server.
 - **See when a long command ends.** One of 10 seconds or more that ends while you are on
@@ -149,6 +151,10 @@ every commit since the release before it.
 
 ### Changed
 
+- **Copies in the Files view start sooner and big uploads go faster.** A small file, and the
+  save of an edited one, use the login the view already has, and the login made for a big
+  copy is kept for the next. With 50 ms of delay to the server, a 300 KB upload took 0.8 s
+  instead of 1.4 s, and a 50 MB one 7 s instead of 13 s.
 - **Port forward is one connection type**: pick it, then Local, Remote or Dynamic, with a
   **?** that says what each is for.
 - **Git Sync no longer exports settings about one computer**: the repository folder, remote

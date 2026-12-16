@@ -13,9 +13,10 @@
 //! a later launch. Each open edit holds a lock on a file in its folder, so a
 //! second instance of the app never takes a copy still in use for a leftover.
 
-use super::browse::{missing_or, with_browser};
+use super::browse::{missing_or, with_browser, with_idle_browser};
 use super::transfer::{
-    commit_upload, copy_stream, discard_upload, stage_upload, RemoteTarget, Stop,
+    commit_upload, copy_stream, discard_upload, stage_upload, RemoteTarget, Stop, SyncAnswers,
+    PANE_COPY_BYTES,
 };
 use super::{
     call_error, check_remote_path, open_channel, path_string, refuse_forward, remote_name,
@@ -578,8 +579,12 @@ fn launch_one(mut command: Command) -> Result<(), String> {
 /// Upload the copy. Without `force`, a server file that is no longer the
 /// one downloaded comes back as `RemoteChanged` and stays as it is.
 #[tauri::command]
-pub async fn sftp_edit_save(edit_id: String, force: bool) -> Result<EditSaveOutcome, CommandError> {
-    blocking(move || edit_save(&edit_id, force)).await
+pub async fn sftp_edit_save(
+    edit_id: String,
+    force: bool,
+    session_id: Option<String>,
+) -> Result<EditSaveOutcome, CommandError> {
+    blocking(move || edit_save(&edit_id, force, session_id.as_deref())).await
 }
 
 fn changed_outcome(current: Option<&FileStat>) -> EditSaveOutcome {
@@ -605,18 +610,66 @@ fn remote_differs(sftp: &Sftp, rec: &EditRecord, current: &FileStat) -> Result<b
 
 const COPY_CHANGED: &str = "The copy changed while it was uploading. Upload again.";
 
-pub(super) fn edit_save(edit_id: &str, force: bool) -> Result<EditSaveOutcome, String> {
+/// Over the session of the pane `pane` when it is free and the copy is small,
+/// which saves a login, otherwise over a new one.
+pub(super) fn edit_save(
+    edit_id: &str,
+    force: bool,
+    pane: Option<&str>,
+) -> Result<EditSaveOutcome, String> {
     let rec = record(edit_id)?;
+    let small = fs::metadata(&rec.copy).is_ok_and(|meta| meta.len() <= PANE_COPY_BYTES);
+    if let Some(pane) = pane.filter(|_| small) {
+        let (edit_id, rec) = (edit_id.to_string(), rec.clone());
+        let connection_id = rec.connection_id.clone();
+        let saved = with_idle_browser(pane, &connection_id, move |browser| {
+            let answers = &mut browser.answers.borrow_mut();
+            let saved = save_over(
+                &browser.session,
+                &browser.sftp,
+                answers,
+                &edit_id,
+                &rec,
+                force,
+            );
+            // What was cut short can leave its reply for the pane's next call.
+            if saved.is_err() {
+                browser.stale_reply.set(true);
+            }
+            saved
+        });
+        if let Some(saved) = saved {
+            return saved;
+        }
+    }
     let (session, sftp) = open_sftp(&rec.connection_id)?;
+    save_over(
+        &session,
+        &sftp,
+        &mut SyncAnswers::new(),
+        edit_id,
+        &rec,
+        force,
+    )
+}
+
+fn save_over(
+    session: &Session,
+    sftp: &Sftp,
+    answers: &mut SyncAnswers,
+    edit_id: &str,
+    rec: &EditRecord,
+    force: bool,
+) -> Result<EditSaveOutcome, String> {
     let read_stat = |sftp: &Sftp| {
         missing_or(sftp.stat(Path::new(&rec.remote_path)))
             .map_err(|e| call_error("Could not read", &rec.remote_path, &e))
     };
 
-    let current = read_stat(&sftp)?;
+    let current = read_stat(sftp)?;
     if !force {
         let changed = match &current {
-            Some(stat) => remote_differs(&sftp, &rec, stat)?,
+            Some(stat) => remote_differs(sftp, rec, stat)?,
             None => true,
         };
         if changed {
@@ -637,11 +690,11 @@ pub(super) fn edit_save(edit_id: &str, force: bool) -> Result<EditSaveOutcome, S
         hasher: Sha256::new(),
     };
     let staged = stage_upload(
-        &session,
-        &sftp,
+        session,
+        sftp,
         &mut hashing,
         &target,
-        &mut super::transfer::SyncAnswers::new(),
+        answers,
         None,
         &mut |_| Ok(()),
         None,
@@ -650,20 +703,20 @@ pub(super) fn edit_save(edit_id: &str, force: bool) -> Result<EditSaveOutcome, S
     let digest: Digest256 = hashing.hasher.finalize().into();
     // An editor saving meanwhile would have sent part old, part new.
     if copy_stamp(&rec.copy) != before {
-        discard_upload(&sftp, &staged);
+        discard_upload(sftp, &staged);
         return Err(COPY_CHANGED.to_string());
     }
 
     // The upload took a while; look once more just before replacing. A
     // change after this instant is the one window SFTP leaves open.
     if !force {
-        let latest = read_stat(&sftp)?;
+        let latest = read_stat(sftp)?;
         let unchanged = match (&latest, &current) {
             (Some(latest), Some(current)) => same_stamp(latest, current),
             _ => false,
         };
         if !unchanged {
-            discard_upload(&sftp, &staged);
+            discard_upload(sftp, &staged);
             return Ok(changed_outcome(latest.as_ref()));
         }
     }
@@ -674,10 +727,10 @@ pub(super) fn edit_save(edit_id: &str, force: bool) -> Result<EditSaveOutcome, S
     // Discard may have closed the edit while it uploaded.
     let _placing = rec.placing.lock().unwrap_or_else(|e| e.into_inner());
     if !EDITS.contains_key(edit_id) {
-        discard_upload(&sftp, &staged);
+        discard_upload(sftp, &staged);
         return Err("The edit was closed, so nothing was uploaded".to_string());
     }
-    commit_upload(&session, &sftp, &staged, &target).map_err(Stop::into_message)?;
+    commit_upload(session, sftp, &staged, &target).map_err(Stop::into_message)?;
 
     let saved = sftp
         .stat(Path::new(&rec.remote_path))
