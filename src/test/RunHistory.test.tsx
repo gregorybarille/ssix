@@ -195,11 +195,24 @@ describe("RunHistoryPanel", () => {
     expect(screen.getByTestId("script-run-hosts")).toHaveTextContent("on 1 host");
   });
 
+  it("goes to results, as usual, once more hosts are ticked than it ran on", () => {
+    openRunAgain({ ...typed, terminal: true, hosts: [typed.hosts[0]] });
+    renderInPanel(<RunPanel request={useScriptsStore.getState().panel!} />);
+    expect(screen.getByTestId("run-where-terminal")).toBeChecked();
+    fireEvent.click(within(screen.getAllByTestId("script-host")[1]).getByRole("checkbox"));
+    expect(screen.getByTestId("run-where-results")).toBeChecked();
+  });
+
   it("asks before it replaces a command typed and not run", async () => {
     useScriptsStore.setState({ command: { body: "half a thought", platform: "posix" } });
     await openRun("uptime");
-    fireEvent.click(screen.getByTestId("run-history-again"));
+    for (const opener of ["run-history-save", "run-history-again"]) {
+      fireEvent.click(screen.getByTestId(opener));
+      fireEvent.click(await screen.findByTestId("run-history-replace-dialog-cancel"));
+      await waitFor(() => expect(screen.getByTestId(opener)).toHaveFocus());
+    }
     expect(useScriptsStore.getState().command.body).toBe("half a thought");
+    fireEvent.click(screen.getByTestId("run-history-again"));
     fireEvent.click(await screen.findByTestId("run-history-replace-dialog-confirm"));
     await waitFor(() => expect(useScriptsStore.getState().command.body).toBe("uptime"));
   });

@@ -83,7 +83,8 @@ export function RunPane({ runnable, hostsAsked, again, askSave = false, onTermin
     <RunArea
       hosts={hosts}
       initialHosts={hostsAsked ?? mine?.steps.map((s) => s.connectionId) ?? []}
-      defaultWhere={(count) => again?.where ?? defaultWhere(runnable, count)}
+      // As it ran, unless more hosts are ticked since.
+      defaultWhere={(count) => (again && count <= (hostsAsked?.length ?? 0) ? again.where : defaultWhere(runnable, count))}
       terminal={runnable.kind !== "script"}
       terminalProblem={terminalProblem(filled)}
       canClose={canCloseOnSuccess(filled, platform)}

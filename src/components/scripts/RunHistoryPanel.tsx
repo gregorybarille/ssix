@@ -204,10 +204,15 @@ function RunDetail({ id, snippetsRead, onBack, keepFocus }: RunDetailProps) {
   const deleteButton = useRef<HTMLButtonElement>(null);
   /** Opening it would replace what is typed in the Run panel: asked first. */
   const [replacing, setReplacing] = useState<{ save: boolean } | null>(null);
+  const againButton = useRef<HTMLButtonElement>(null);
+  const saveButton = useRef<HTMLButtonElement>(null);
+  /** The one of the two that asked, for the focus. */
+  const asked = useRef(againButton);
   const open = (save: boolean) => {
     if (!run) return;
-    if (typedCommandAtRisk(run)) setReplacing({ save });
-    else openRunAgain(run, save);
+    if (!typedCommandAtRisk(run)) return openRunAgain(run, save);
+    asked.current = save ? saveButton : againButton;
+    setReplacing({ save });
   };
   const deleteRun = useRunHistoryStore((s) => s.deleteRun);
   // Redrawn when they load: the buttons depend on what is still saved.
@@ -236,6 +241,7 @@ function RunDetail({ id, snippetsRead, onBack, keepFocus }: RunDetailProps) {
           Back
         </Button>
         <Button
+          ref={againButton}
           variant="outline"
           size="sm"
           className="min-w-24"
@@ -250,6 +256,7 @@ function RunDetail({ id, snippetsRead, onBack, keepFocus }: RunDetailProps) {
         </Button>
         {canSave && (
           <Button
+            ref={saveButton}
             variant="outline"
             size="sm"
             className="min-w-24"
@@ -344,14 +351,14 @@ function RunDetail({ id, snippetsRead, onBack, keepFocus }: RunDetailProps) {
       <ConfirmDialog
         open={!!replacing}
         onOpenChange={(open) => !open && setReplacing(null)}
-        title="Replace the command you typed?"
-        description="The Run panel holds a command that has not run. This one takes its place."
+        title="Replace the command in the Run panel?"
+        description="The Run panel still holds another command. This one takes its place."
         confirmLabel="Replace"
         testId="run-history-replace-dialog"
         onConfirm={() => {
           if (run) openRunAgain(run, replacing?.save);
         }}
-        onCloseAutoFocus={(event) => keepFocus(deleteButton.current)(event)}
+        onCloseAutoFocus={(event) => keepFocus(asked.current.current)(event)}
       />
     </div>
   );

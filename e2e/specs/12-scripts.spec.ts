@@ -290,12 +290,13 @@ describe("Snippets run on hosts", () => {
 
   it("keeps the runs with their output, to read, run again and clear", async () => {
     await openRunPanel("conn-12-a", sel.runCommandButton);
+    await fill(inPanel(sel.commandBody), "not run yet");
     await click(inPanel(sel.runHistoryButton));
     const rows = async () => browser.$$(sel.runHistoryRow).length;
     // The newest of those it finds: a command can have run several times.
     const openNewest = async (selector: string) => {
-      const found = await browser.$$(selector);
-      await found[0].click();
+      await browser.waitUntil(async () => (await browser.$$(selector).length) > 0, { timeout: 10_000, timeoutMsg: `no run listed: ${selector}` });
+      await (await browser.$$(selector))[0].click();
       await (await browser.$(sel.runHistoryCommand)).waitForExist({ timeout: 10_000 });
     };
     await browser.waitUntil(async () => (await rows()) > 2, { timeout: 10_000, timeoutMsg: "no runs listed" });
@@ -303,7 +304,14 @@ describe("Snippets run on hosts", () => {
     // The newest with this command ran in a terminal; an older one showed its results.
     await openNewest(sel.runHistoryRowByName(COMMAND));
     await (await browser.$(sel.runHistoryTerminal)).waitForExist({ timeout: 10_000 });
-    await click(sel.runHistoryBack);
+
+    // A command typed and not run is replaced only after asking.
+    await click(sel.runHistoryAgain);
+    await click(sel.runHistoryReplaceConfirm);
+    const body = await browser.$(inPanel(sel.commandBody));
+    await body.waitForExist({ timeout: 10_000 });
+    expect(await body.getValue()).toBe(COMMAND);
+    await click(inPanel(sel.runHistoryButton));
     await openNewest(sel.runHistoryRowByName("script-12"));
     // Its last run was on this host alone.
     const card = await browser.$(`${sel.runHistory} ${sel.scriptResultByName("conn-12-b")}`);

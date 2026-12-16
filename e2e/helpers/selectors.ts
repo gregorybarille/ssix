@@ -316,6 +316,7 @@ export const sel = {
   runHistoryTerminal: '[data-testid="run-history-terminal"]',
   runHistoryBack: '[data-testid="run-history-back"]',
   runHistoryAgain: '[data-testid="run-history-again"]',
+  runHistoryReplaceConfirm: '[data-testid="run-history-replace-dialog-confirm"]',
   runHistoryDelete: '[data-testid="run-history-delete"]',
   runHistoryDeleteConfirm: '[data-testid="run-history-delete-dialog-confirm"]',
   runHistoryClear: '[data-testid="run-history-clear"]',
