@@ -14,6 +14,7 @@ const REASON_LABELS: Record<BackupReason, string> = {
   automatic: "Automatic",
   before_restore: "Before restore",
   before_forget: "Before forget",
+  before_import: "Before Git changes",
 };
 
 function formatDate(ms: number): string {
@@ -21,7 +22,7 @@ function formatDate(ms: number): string {
 }
 
 /**
- * The archives in `~/.ssix/backups`, newest first, with "Back up now",
+ * The archives in `~/.ssix/backups`, newest first, with "Backup",
  * restore and delete. Restore shows what it would change first; restore and
  * delete always go through a confirm.
  */
@@ -110,7 +111,7 @@ export function BackupsList() {
           data-testid="backup-create"
         >
           <History aria-hidden="true" className="h-3.5 w-3.5" />
-          {busy ? "Backing up…" : "Back up now"}
+          {busy ? "Backing up…" : "Backup"}
         </Button>
         {notice && (
           <p role="status" className="text-xs text-muted-foreground" data-testid="backup-notice">
@@ -154,18 +155,17 @@ export function BackupsList() {
                 )}
               </div>
               <div className="flex shrink-0 items-center gap-1">
-                {!backup.error && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="xs"
-                    onClick={() => setPreviewing(backup)}
-                    data-testid="backup-restore"
-                    aria-label={`Restore the backup from ${formatDate(backup.created_at)}`}
-                  >
-                    Restore
-                  </Button>
-                )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  disabled={!!backup.error}
+                  onClick={() => setPreviewing(backup)}
+                  data-testid="backup-restore"
+                  aria-label={`Restore the backup from ${formatDate(backup.created_at)}`}
+                >
+                  Restore
+                </Button>
                 <Button
                   type="button"
                   variant="ghost"
@@ -222,7 +222,7 @@ export function BackupsList() {
             </>
           )
         }
-        confirmLabel="Restore backup"
+        confirmLabel="Restore"
         // It replaces everything you have now (backed up first, but still all of it).
         variant="destructive"
         onConfirm={confirmRestore}
@@ -233,7 +233,7 @@ export function BackupsList() {
         onOpenChange={(open) => !open && setDeleting(null)}
         title="Delete this backup?"
         description={deleting && <>The backup from {formatDate(deleting.created_at)} is deleted for good.</>}
-        confirmLabel="Delete backup"
+        confirmLabel="Delete"
         variant="destructive"
         onConfirm={confirmDelete}
         testId="backup-delete-dialog"

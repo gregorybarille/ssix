@@ -33,7 +33,7 @@ export function TerminalLinkConfirm() {
           </>
         )
       }
-      confirmLabel="Open link"
+      confirmLabel="Open"
       testId="terminal-link-confirm"
       onConfirm={async () => {
         if (url) await openExternalUrl(url.href);

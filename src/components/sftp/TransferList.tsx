@@ -160,17 +160,17 @@ export function TransferList() {
     >
       <div className="flex items-center justify-between pb-1">
         <h2 className="text-xs font-semibold text-muted-foreground">Transfers</h2>
-        {anyFinished && (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-6 text-xs"
-            onClick={clearFinished}
-            data-testid="files-transfers-clear"
-          >
-            Clear finished
-          </Button>
-        )}
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-6 text-xs"
+          disabled={!anyFinished}
+          onClick={clearFinished}
+          aria-label="Clear finished"
+          data-testid="files-transfers-clear"
+        >
+          Clear
+        </Button>
       </div>
       <ul className="space-y-1.5">
         {transfers.map((transfer) => (

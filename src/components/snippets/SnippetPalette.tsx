@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { missingVariables, VariableFields } from "./VariableFields";
 import { useFieldErrors } from "@/hooks/useFieldErrors";
 import { useListboxNavigation } from "@/hooks/useListboxNavigation";
 import { submitWithoutReset } from "@/lib/formSubmit";
@@ -72,7 +72,9 @@ export function SnippetPalette() {
     ?.connectionName;
 
   const [query, setQuery] = useState("");
-  const [picked, setPicked] = useState<Snippet | null>(null);
+  const [picked, setPicked] = useState<Snippet | null>(
+    () => snippets.find((s) => s.id === useSnippetsStore.getState().palettePick) ?? null,
+  );
   const [error, setError] = useState<string | null>(null);
   const pastedTo = useRef<string | null>(null);
 
@@ -265,11 +267,9 @@ function VariablesForm({ snippet, onBack, onPaste }: VariablesFormProps) {
   const filled = fillVariables(snippet.command, values);
 
   const submit = () => {
-    const missing = variables.flatMap((name, index) => (values.get(name) ? [] : [index]));
-    if (missing.length > 0) {
-      setFieldErrors(
-        Object.fromEntries(missing.map((index) => [`variable-${index}`, "Enter a value"])),
-      );
+    const missing = missingVariables(variables, values);
+    if (missing) {
+      setFieldErrors(missing);
       return;
     }
     onPaste(filled);
@@ -283,37 +283,16 @@ function VariablesForm({ snippet, onBack, onPaste }: VariablesFormProps) {
       data-testid="snippet-variables-form"
     >
       <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4 space-y-4">
-        {variables.map((name, index) => {
-          const key = `variable-${index}`;
-          const fieldError = fieldErrors[key];
-          return (
-            <div key={name} className="space-y-2">
-              <Label htmlFor={`snippet-${key}`}>{name} *</Label>
-              <Input
-                id={`snippet-${key}`}
-                autoFocus={index === 0}
-                value={values.get(name) ?? ""}
-                onChange={(e) => {
-                  setValues(new Map(values).set(name, e.target.value));
-                  clearFieldError(key);
-                }}
-                aria-required="true"
-                aria-invalid={fieldError ? true : undefined}
-                aria-describedby={fieldError ? `snippet-${key}-error` : undefined}
-                autoCapitalize="off"
-                autoCorrect="off"
-                spellCheck={false}
-                data-testid="snippet-variable"
-                data-name={name}
-              />
-              {fieldError && (
-                <p id={`snippet-${key}-error`} role="alert" className="text-xs text-destructive">
-                  {fieldError}
-                </p>
-              )}
-            </div>
-          );
-        })}
+        <VariableFields
+          variables={variables}
+          values={values}
+          errors={fieldErrors}
+          autoFocus
+          onChange={(name, value, key) => {
+            setValues(new Map(values).set(name, value));
+            clearFieldError(key);
+          }}
+        />
         <div className="space-y-2">
           <p className="text-sm font-medium">Will paste</p>
           <pre

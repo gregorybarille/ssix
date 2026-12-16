@@ -75,7 +75,7 @@ describe("Import connections", () => {
     expect(screen.getByTestId("import-connections-action-1")).toHaveTextContent("Import");
     expect(screen.getByText("Needs a credential picked above.")).toBeInTheDocument();
     expect(screen.getByTestId("import-connections-confirm")).toBeDisabled();
-    expect(screen.getByTestId("import-connections-confirm")).toHaveTextContent("Import 2");
+    expect(screen.getByTestId("import-connections-count")).toHaveTextContent(/^2 of \d+ to import$/);
   });
 
   it("imports with the credential picked and the choices made", async () => {

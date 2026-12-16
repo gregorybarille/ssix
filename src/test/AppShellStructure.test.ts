@@ -8,13 +8,16 @@ describe("App shell structure", () => {
   const app = read("App.tsx");
   const toast = read("components/app/AppToast.tsx");
 
-  it("contains settings scrolling inside the settings view wrapper", () => {
+  it("leaves settings scrolling to the open tab, so the tabs stay in place", () => {
     const start = app.indexOf('view === "settings"');
     const end = app.indexOf("<AppToast />", start);
     expect(start).toBeGreaterThan(-1);
     expect(end).toBeGreaterThan(start);
     const slice = app.slice(start, end);
-    expect(slice).toMatch(/overflow-y-auto overscroll-contain/);
+    expect(slice).not.toMatch(/overflow-y-auto/);
+    const panel = readFileSync(resolve(__dirname, "../components/settings/SettingsPanel.tsx"), "utf8");
+    expect(panel).toMatch(/flex h-full flex-col/);
+    expect(panel).toMatch(/overflow-y-auto overscroll-contain/);
   });
 
   it("keeps the terminals mounted across views, hidden rather than removed", () => {

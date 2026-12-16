@@ -1,4 +1,4 @@
-import { chooseSelectValue } from "./radixSelect";
+import { chooseForwardKind, chooseSelectValue } from "./radixSelect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -130,7 +130,7 @@ describe("ConnectionForm's folder", () => {
     await user.type(folderField(), "x");
     await user.click(screen.getByTestId("connection-form-cancel"));
     expect(await screen.findByText("Discard unsaved changes?")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Keep editing" }));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
 
     await user.type(folderField(), "{Backspace}");
     await user.click(screen.getByTestId("connection-form-cancel"));
@@ -153,7 +153,7 @@ describe("ConnectionForm's folder", () => {
     await user.clear(folderField());
     await user.type(folderField(), "a/..");
     expect(await screen.findByTestId("connection-form-folder-error")).toBeInTheDocument();
-    chooseSelectValue(screen.getByTestId("connection-form-type"), "dynamic_forward");
+    chooseForwardKind("dynamic_forward");
     expect(screen.queryByTestId("connection-form-folder")).not.toBeInTheDocument();
   };
 

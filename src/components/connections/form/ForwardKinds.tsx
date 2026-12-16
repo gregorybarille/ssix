@@ -1,17 +1,47 @@
-import type { ConnectionType } from "@/types";
+import { FORWARD_TYPES, type ConnectionType } from "@/types";
+import { Cable } from "lucide-react";
+import { CONNECTION_ICONS } from "@/lib/connectionIcons";
 import { KIND_FLAGS, KIND_LABELS } from "@/lib/sshTerms";
 import { DEFAULT_BIND_ADDRESS, bindAddressError, isLoopbackAddress } from "@/lib/bindAddress";
 import { FieldError, PortField } from "@/components/connections/ConnectionFormFields";
 import { Input } from "@/components/ui/input";
 import { FieldLabel } from "@/components/ui/field-help";
 
-/** The Type dropdown's options, terminals first, with each kind's `ssh` flag. */
-export const CONNECTION_KIND_CHOICES = (
-  ["direct", "jump_shell", "port_forward", "remote_forward", "dynamic_forward"] as const
-).map((type) => ({
+/** A choice with its kind's `ssh` flag, and the icon its rows have. */
+const choiceOf = (type: ConnectionType) => ({
   value: type,
+  icon: CONNECTION_ICONS[type],
   label: KIND_FLAGS[type] ? `${KIND_LABELS[type]} (${KIND_FLAGS[type]})` : KIND_LABELS[type],
-}));
+});
+
+/** The Type dropdown's options: a port forward is one of them, its kind is asked next. */
+export const CONNECTION_TYPE_CHOICES = [
+  choiceOf("direct"),
+  choiceOf("jump_shell"),
+  // The local forward, the kind a new forward starts with; the icon is all forwards'.
+  { value: "port_forward", label: "Port forward", icon: Cable },
+];
+
+/** The Kind dropdown's options, under a port forward. */
+export const FORWARD_KIND_CHOICES = FORWARD_TYPES.map(choiceOf);
+
+/** What each kind is for, behind the "?" of Kind. */
+export const FORWARD_KIND_HELP = (
+  <>
+    <span className="block">
+      <strong>Local</strong> (<code>-L</code>): reach a service that only the server can reach, through
+      a port on this computer.
+    </span>{" "}
+    <span className="mt-1.5 block">
+      <strong>Remote</strong> (<code>-R</code>): let the server reach a service of this computer or its
+      network, through a port on the server.
+    </span>{" "}
+    <span className="mt-1.5 block">
+      <strong>Dynamic</strong> (<code>-D</code>): a SOCKS proxy on this computer, which reaches any
+      address through the server.
+    </span>
+  </>
+);
 
 /** The port inputs a kind may add, as the form holds them: raw text plus any error. */
 interface ForwardPortProps {

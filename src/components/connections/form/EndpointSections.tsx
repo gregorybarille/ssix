@@ -64,6 +64,8 @@ export function CredentialPicker({ m }: { m: ConnectionFormModel }) {
           type="button"
           variant="outline"
           size="sm"
+          title="Install the public key on the server"
+          aria-label="Install key on remote"
           onClick={() => {
             // The route's fields are checked here, under each field, as a
             // save would: the panel's own errors are for the install itself.
@@ -78,7 +80,7 @@ export function CredentialPicker({ m }: { m: ConnectionFormModel }) {
           }}
         >
           <UploadCloud className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
-          Install on remote
+          Install
         </Button>
       )}
       {installFor && (canInstallKey || installKept) && (

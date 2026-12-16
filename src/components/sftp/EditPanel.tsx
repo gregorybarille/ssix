@@ -182,15 +182,17 @@ export function EditPanel() {
               onClick={() => void saveEdit(false)}
               data-testid="files-edit-save"
             >
-              Upload changes
+              Upload
             </Button>
             <Button
               variant="outline"
               disabled={edit.saving || !!tooLong || (edit.missing && !panel)}
               onClick={() => void openInEditor()}
+              title="Open in your text editor"
+              aria-label="Open in editor"
               data-testid="files-edit-open-editor"
             >
-              Open in editor
+              Editor
             </Button>
             <Button variant="outline" onClick={requestClose} data-testid="files-edit-close">
               Close
@@ -204,7 +206,6 @@ export function EditPanel() {
         title="Discard your changes?"
         description={`Your changes to ${session.name} have not been uploaded, and closing removes them with the temporary copy.`}
         confirmLabel="Discard"
-        cancelLabel="Keep editing"
         variant="destructive"
         onConfirm={closeEdit}
         testId="files-edit-discard"
@@ -215,7 +216,6 @@ export function EditPanel() {
         title={`${session.name} changed on the server`}
         description={edit.remoteChange ? remoteChangeText(edit.remoteChange) : ""}
         confirmLabel="Overwrite"
-        cancelLabel="Keep editing"
         variant="destructive"
         onConfirm={() => saveEdit(true)}
         testId="files-edit-conflict"

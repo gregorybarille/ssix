@@ -35,6 +35,7 @@ import {
   fill,
   navigateTo,
   openConnectionEditor,
+  openSettingsTab,
   pickOption,
   pressPaletteShortcut,
   reveal,
@@ -428,9 +429,10 @@ describe("Terminal UX", () => {
       await browser.waitUntil(() => selected(names[0]), { timeout: 10_000, timeoutMsg: "Ctrl+Tab did not go round to the first tab" });
       await browser.keys(["Control", "Shift", "Tab"]);
       await browser.waitUntil(() => selected(names[2]), { timeout: 10_000, timeoutMsg: "Ctrl+Shift+Tab did not go back" });
-      // One press on + is the picker, no menu first.
+      // One press on + is the picker, no menu first: the host opened last comes first.
       await click(sel.terminalNewTab);
       await (await browser.$(sel.connectPickerInput)).waitForDisplayed({ timeout: 10_000 });
+      expect(await (await browser.$$(sel.connectPickerRecent))[0].getAttribute("data-name")).toBe(names[2]);
       await browser.keys(["Escape"]);
       await (await browser.$(sel.connectPickerInput)).waitForExist({ reverse: true, timeout: 10_000 });
     });
@@ -1255,8 +1257,8 @@ describe("Terminal UX", () => {
         { timeout: 10_000, timeoutMsg: "The pane did not close" },
       );
 
-      // One pane left: the toggle goes, and broadcast is off.
-      await expectGone(sel.broadcastToggle);
+      // One pane left: the toggle is greyed out, and broadcast is off.
+      await (await browser.$(sel.broadcastToggle)).waitForEnabled({ reverse: true, timeout: 10_000 });
       await expectGone(sel.broadcastIndicator);
     });
   });
@@ -1342,6 +1344,38 @@ describe("Terminal UX", () => {
       await waitForText(id, `SIZE=${rows}x${cols}`);
     });
 
+    it("follows the terminal's look in Settings where the connection has none", async () => {
+      await createConnectionA("conn-20-settings-look", async () => {
+        await reveal(sel.connectionFormFontSize);
+        await pickOption(sel.connectionFormFontSize, "12px");
+      });
+      const id = await openShell("conn-20-settings-look");
+      const look = async (scheme: string, size: string) => {
+        await navigateTo("settings");
+        await openSettingsTab("terminal");
+        await pickOption(sel.settingsTerminalColorScheme, scheme);
+        await pickOption(sel.settingsTerminalFontSize, size);
+      };
+      try {
+        await look("Dracula", "18px");
+        const preview = await browser.$(sel.settingsTerminalPreview);
+        expect((await preview.getCSSProperty("background-color")).parsed.hex).toBe("#282a36");
+        // The open terminal takes the colours at once, and keeps its connection's own size.
+        await browser.waitUntil(async () => (await stateOf(id)).background === "#282a36", {
+          timeout: 10_000,
+          timeoutMsg: "The scheme of Settings did not reach the open terminal",
+        });
+        await click(sel.navTerminals);
+        expect((await stateOf(id)).fontSize).toBe(12);
+      } finally {
+        await look("Follow the app theme", "Same as the app");
+      }
+      await browser.waitUntil(async () => APP_BACKGROUNDS.includes((await stateOf(id)).background ?? ""), {
+        timeout: 10_000,
+        timeoutMsg: "The terminal kept the cleared scheme of Settings",
+      });
+    });
+
     it("goes back to the app's colours when the scheme is cleared", async () => {
       await createConnectionA("conn-20-clear", async () => {
         await reveal(sel.connectionFormColorScheme);
@@ -1352,7 +1386,7 @@ describe("Terminal UX", () => {
 
       await openConnectionEditor("conn-20-clear");
       await reveal(sel.connectionFormColorScheme);
-      await pickOption(sel.connectionFormColorScheme, "Follow the app theme");
+      await pickOption(sel.connectionFormColorScheme, "Use app setting");
       await saveConnectionForm();
 
       await browser.waitUntil(

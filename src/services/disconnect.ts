@@ -1,5 +1,6 @@
 import { errorMessage } from "@/lib/errors";
 import { log as appLog } from "@/lib/log";
+import { invoke } from "@/lib/tauri";
 import { usePortForwardsStore } from "@/store/usePortForwardsStore";
 import { useSftpStore } from "@/store/useSftpStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
@@ -34,6 +35,26 @@ export function openHere(connectionId: string): OpenHere {
     .sessions.filter((s) => s.connection.id === connectionId && !s.error).length;
   const sftp = useSftpStore.getState();
   return { terminals, forwards, files: sftp.connectionId === connectionId };
+}
+
+/** The connections with a terminal in another window, as of the last `refreshOpenElsewhere`. */
+let elsewhere: ReadonlySet<string> = new Set();
+
+/**
+ * Asks which connections other windows hold a terminal of. Run as this window takes
+ * the focus back, the only time one can have changed there, and when a tab moves away.
+ */
+export async function refreshOpenElsewhere(): Promise<void> {
+  try {
+    elsewhere = new Set(await invoke<string[]>("ssh_sessions_elsewhere"));
+  } catch {
+    // Not known: as it was, so a Disconnect that has something to close is not taken away.
+  }
+}
+
+/** Whether Disconnect has anything to close for this connection, in any window. */
+export function isOpen(connectionId: string): boolean {
+  return describeOpen(openHere(connectionId)) !== null || elsewhere.has(connectionId);
 }
 
 /** "2 terminals, 1 port forward, Files", or null when nothing is open here. */
@@ -72,6 +93,7 @@ export async function disconnectConnections(connectionIds: readonly string[]): P
   } catch (err) {
     appLog.warn("window", `Could not ask the other windows to disconnect: ${errorMessage(err)}`);
   }
+  elsewhere = new Set([...elsewhere].filter((id) => !connectionIds.includes(id)));
   await closeTerminalsOf(connectionIds);
   const forwards = usePortForwardsStore.getState();
   await Promise.all(connectionIds.map((id) => forwards.stopForwardsOf(id)));

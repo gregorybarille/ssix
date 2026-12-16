@@ -18,17 +18,17 @@ import {
 import { useLatestCallback } from "@/hooks/useLatestCallback";
 import { isForwardConnection } from "@/lib/sshTerms";
 import { buildSshCommand } from "@/lib/ssh-command";
-import { describeOpen, openHere } from "@/services/disconnect";
+import { isOpen } from "@/services/disconnect";
 import { focusSession } from "@/services/terminalRegistry";
 import { openInNewWindow } from "@/services/windowMove";
 import { MAX_PANES } from "@/lib/paneLayout";
-import { runGroupAction } from "@/services/groupActions";
+import { groupMenuItems, runSelectionAction } from "@/services/groupActions";
 import { useConnectionSelectionStore } from "@/store/useConnectionSelectionStore";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { useDialogsStore } from "@/store/useDialogsStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import type { Connection, Credential } from "@/types";
-import { isContextMenuKey, type ContextMenuItem } from "@/components/common/ContextMenu";
+import { ContextMenu, isContextMenuKey, useContextMenu, type ContextMenuItem } from "@/components/common/ContextMenu";
 import { useAnchoredMenu } from "@/components/common/AnchoredMenu";
 
 /*
@@ -46,9 +46,9 @@ export interface ConnectionRowActions {
   onConnect?: (connection: Connection) => void;
   onScp?: (connection: Connection) => void;
   onBrowse?: (connection: Connection) => void;
-  /** Show the Scripts view with the command to run once, and this connection picked as the host. */
+  /** Open the Run panel on a command to type, with this connection picked as the host. */
   onRunCommand?: (connection: Connection) => void;
-  /** Show the Scripts view with this connection picked as the host to run on. */
+  /** The same panel, on the saved snippets and scripts. */
   onRunScript?: (connection: Connection) => void;
   /** Open a terminal on it and the snippet palette, to paste a saved command there. */
   onPasteSnippet?: (connection: Connection) => void;
@@ -73,7 +73,7 @@ function rowMenuItems(
   credentials: Credential[],
   { onEdit, onDelete, onClone, onConnect, onScp, onBrowse, onRunCommand, onRunScript, onPasteSnippet, onMove }: ConnectionRowActions,
 ): ContextMenuItem[] {
-  // No Connect: the row itself (click, Enter) and its play button connect.
+  // No Connect: the row itself (double-click, Enter) and its play button connect.
   const items: ContextMenuItem[] = [];
   const onHost = !isForwardConnection(conn);
   // Where to open it this once, when the default open mode is not wanted.
@@ -81,14 +81,13 @@ function rowMenuItems(
     // As the + menu: beside the tab on screen, while it has room for one more.
     const { tabs, activeTabId } = useTerminalsStore.getState();
     const active = tabs.find((t) => t.id === activeTabId);
-    if (active && active.panes.length < MAX_PANES) {
-      items.push({
-        label: "Open in split",
-        icon: <SplitSquareHorizontal className="h-3.5 w-3.5" />,
-        onClick: () => void useTerminalsStore.getState().connect(conn, { mode: "split_right" }).catch(() => {}),
-        testId: `open-in-split-${conn.id}`,
-      });
-    }
+    items.push({
+      label: "Open in split",
+      icon: <SplitSquareHorizontal className="h-3.5 w-3.5" />,
+      disabled: !active || active.panes.length >= MAX_PANES,
+      onClick: () => void useTerminalsStore.getState().connect(conn, { mode: "split_right" }).catch(() => {}),
+      testId: `open-in-split-${conn.id}`,
+    });
     items.push({
       label: "Open in new window",
       icon: <AppWindow className="h-3.5 w-3.5" />,
@@ -122,7 +121,7 @@ function rowMenuItems(
   }
   if (onRunScript && onHost) {
     items.push({
-      label: "Run a script…",
+      label: "Run a snippet…",
       icon: <FileCode className="h-3.5 w-3.5" />,
       onClick: () => onRunScript(conn),
       testId: `run-script-${conn.id}`,
@@ -136,12 +135,12 @@ function rowMenuItems(
       testId: `paste-snippet-${conn.id}`,
     });
   }
-  // What it has open here: a way to it, and a way to close it all.
-  const tab = tabOf(conn.id);
-  if (tab >= 0) {
+  // What it has open: a way to it, and a way to close it all. Left out while nothing is.
+  if (onHost) {
     items.push({
       label: "Go to its terminal",
       icon: <ArrowRight className="h-3.5 w-3.5" />,
+      disabled: tabOf(conn.id) < 0,
       onClick: () => {
         // Read again: it may have closed while the menu was open.
         const { tabs, selectTabByIndex } = useTerminalsStore.getState();
@@ -150,23 +149,28 @@ function rowMenuItems(
         selectTabByIndex(at);
         // Its pane, in a tab split between hosts.
         const pane = tabs[at].panes.find((p) => p.connection?.id === conn.id && !p.error && !p.ended);
-        if (pane) requestAnimationFrame(() => focusSession(pane.sessionId));
+        if (!pane) return;
+        const { maximizedPaneId } = tabs[at];
+        // Behind a maximized pane it could not take the keyboard.
+        if (maximizedPaneId && maximizedPaneId !== pane.sessionId) {
+          useTerminalsStore.getState().toggleMaximized(maximizedPaneId);
+        }
+        requestAnimationFrame(() => focusSession(pane.sessionId));
       },
       testId: `go-to-terminal-${conn.id}`,
     });
   }
-  if (describeOpen(openHere(conn.id))) {
-    items.push({
-      label: "Disconnect…",
-      icon: <Unplug className="h-3.5 w-3.5" />,
-      onClick: () =>
-        useDialogsStore
-          .getState()
-          .setConfirmTagAction({ kind: "disconnect", label: conn.name, connections: [conn], row: true }),
-      testId: `disconnect-connection-${conn.id}`,
-    });
-  }
-  if (items.length > 0) items.push({ separator: true });
+  items.push({
+    label: "Disconnect…",
+    icon: <Unplug className="h-3.5 w-3.5" />,
+    disabled: !isOpen(conn.id),
+    onClick: () =>
+      useDialogsStore
+        .getState()
+        .setConfirmTagAction({ kind: "disconnect", label: conn.name, connections: [conn], row: true }),
+    testId: `disconnect-connection-${conn.id}`,
+  });
+  items.push({ separator: true });
   items.push({
     label: "Copy SSH command",
     icon: <Clipboard className="h-3.5 w-3.5" />,
@@ -228,8 +232,18 @@ export function useConnectionRowMenu(credentials: Credential[], actions: Connect
       button && button.tabIndex < 0 ? button.closest<HTMLElement>("[data-roving-index]") : button,
   });
 
+  // On one of several rows picked, the menu is theirs. On another row, that row is picked
+  // first, so what the menu acts on is what is tinted.
+  const several = useContextMenu();
+  const picked = useConnectionSelectionStore((s) => s.selected);
+  const connections = useConnectionsStore((s) => s.connections);
+  const isForSeveral = (conn: Connection) => {
+    const { selected, set } = useConnectionSelectionStore.getState();
+    if (!selected.has(conn.id)) set([conn.id]);
+    return selected.size > 1 && selected.has(conn.id);
+  };
   const onRowContextMenu = useLatestCallback((conn: Connection, e: React.MouseEvent) =>
-    anchored.openAtPointer(conn, e),
+    isForSeveral(conn) ? several.open(e) : anchored.openAtPointer(conn, e),
   );
   const onRowKeyDown = useLatestCallback(
     (conn: Connection, e: React.KeyboardEvent<HTMLElement>) => {
@@ -239,7 +253,8 @@ export function useConnectionRowMenu(credentials: Credential[], actions: Connect
       if (isContextMenuKey(e)) {
         e.preventDefault();
         e.stopPropagation();
-        anchored.openUnder(conn, e.currentTarget, false);
+        if (isForSeveral(conn)) several.openAt(e.currentTarget);
+        else anchored.openUnder(conn, e.currentTarget, false);
         return;
       }
       // Delete (or Cmd+Backspace on macOS) on the row itself, not on one of its buttons:
@@ -250,8 +265,7 @@ export function useConnectionRowMenu(credentials: Credential[], actions: Connect
       e.stopPropagation();
       const { selected } = useConnectionSelectionStore.getState();
       if (selected.size > 1 && selected.has(conn.id)) {
-        const picked = useConnectionsStore.getState().connections.filter((c) => selected.has(c.id));
-        runGroupAction("delete", { label: `${picked.length} selected`, connections: picked, selection: true });
+        runSelectionAction("delete");
       } else {
         actions.onDelete(conn.id);
       }
@@ -270,7 +284,20 @@ export function useConnectionRowMenu(credentials: Credential[], actions: Connect
     onRowKeyDown,
     onRowMenuButton,
     menuButtonOpenFor: anchored.openFor,
-    menu: anchored.menu,
+    menu: several.state ? (
+      <ContextMenu
+        position={several.state}
+        onClose={several.close}
+        ariaLabel="Actions for the selected connections"
+        items={groupMenuItems(
+          connections.filter((c) => picked.has(c.id)),
+          runSelectionAction,
+          { testPrefix: "selection-menu" },
+        )}
+      />
+    ) : (
+      anchored.menu
+    ),
   };
 }
 
@@ -296,7 +323,15 @@ export function useStableRowActions(actions: ConnectionRowActions): ConnectionRo
       onEdit: (conn) => latest.current.onEdit(conn),
       onDelete: (id) => latest.current.onDelete(id),
       onClone: (conn) => latest.current.onClone(conn),
-      onConnect: hasConnect ? (conn) => latest.current.onConnect?.(conn) : undefined,
+      // On one of several rows picked, for all of them, as the menu and Delete are. Not on a
+      // port forward: connecting several leaves the forwards out.
+      onConnect: hasConnect
+        ? (conn) => {
+            const { selected } = useConnectionSelectionStore.getState();
+            if (selected.size > 1 && selected.has(conn.id) && !isForwardConnection(conn)) runSelectionAction("connect");
+            else latest.current.onConnect?.(conn);
+          }
+        : undefined,
       onScp: hasScp ? (conn) => latest.current.onScp?.(conn) : undefined,
       onBrowse: hasBrowse ? (conn) => latest.current.onBrowse?.(conn) : undefined,
       onRunCommand: hasRunCommand ? (conn) => latest.current.onRunCommand?.(conn) : undefined,

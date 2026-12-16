@@ -9,6 +9,8 @@ interface SearchBarProps {
   onChange: (value: string) => void;
   placeholder?: string;
   className?: string;
+  /** Its test ids start with it: `<testId>-input`, `<testId>-clear`. */
+  testId?: string;
 }
 
 export function SearchBar({
@@ -16,6 +18,7 @@ export function SearchBar({
   onChange,
   placeholder = "Search connections…",
   className,
+  testId = "connection-search",
 }: SearchBarProps) {
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => onChange(e.target.value);
   const handleClear = () => onChange("");
@@ -27,13 +30,14 @@ export function SearchBar({
         aria-hidden="true"
       />
       <Input
-        className="pl-9 pr-9"
+        // The browser's own cross would sit beside the button below.
+        className="pl-9 pr-9 [&::-webkit-search-cancel-button]:hidden"
         type="search"
         placeholder={placeholder}
         value={value}
         onChange={handleChange}
         aria-label={placeholder}
-        data-testid="connection-search-input"
+        data-testid={`${testId}-input`}
       />
       {value && (
         <Button
@@ -43,7 +47,7 @@ export function SearchBar({
           onClick={handleClear}
           title="Clear search"
           aria-label="Clear search"
-          data-testid="connection-search-clear"
+          data-testid={`${testId}-clear`}
         >
           <X className="h-3.5 w-3.5" aria-hidden="true" />
         </Button>

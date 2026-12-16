@@ -18,7 +18,7 @@ Small notes left by the fixes of 2026-12-02:
 - When a hung log write later fails, the terminal can show two warnings; a failed log open is reported from the log thread, so its warning can land inside shell output; log entries still queued when the app quits are lost.
 - A `known_hosts` line another process added between load and save, and that libssh2 refuses, is kept on save and then blocks connections with "unreadable at line N" (only when the cross-instance lock could not be had). Reproduced on 2026-12-03 and left by judgement: such a line can only be a hand edit (another SSIX writes what libssh2 wrote), it blocks the next load whether or not this save runs, and dropping it would throw that edit away. The error names the line.
 - A session's log stops once it falls 8 MB behind its output (a slow but working network share under very fast output), where before the terminal slowed down instead.
-- On Linux, Edit's **Open in editor** tries `$VISUAL` then `$EDITOR` before the desktop's text editor. A terminal editor that, with no terminal, neither exits nor opens a window within 3 s counts as opened, so nothing shows; vim gives up after about 2 s (each try adds that wait). `commands/sftp/edit.rs` `LAUNCH_WAIT`.
+- On Linux, Edit's **Editor** tries `$VISUAL` then `$EDITOR` before the desktop's text editor. A terminal editor that, with no terminal, neither exits nor opens a window within 3 s counts as opened, so nothing shows; vim gives up after about 2 s (each try adds that wait). `commands/sftp/edit.rs` `LAUNCH_WAIT`.
 - Listing the agent's keys gives up after 5 s, but an agent that never answers keeps that thread blocked until it does or the app quits (`ssh/agent.rs` `list_keys_within`).
 
 Notes left by the review of 2026-12-02 (second round):
@@ -77,6 +77,11 @@ Notes left by the audit of 2026-12-07:
 Notes left by the review of 2026-12-13 (not reproduced):
 
 - A proxy command whose server stops reading (frozen, not closed) can outlive its session: the thread that ends it is blocked writing to the command's stdin, so it never sees the socket close. The command and its three threads stay until the command exits or the app quits (`stop_all`). Killing the command from the stdout thread, or from a watcher, when the session's side closes would end it; on Windows the blocked write has no portable way out. `ssh/proxy.rs` `pump`.
+
+Notes left by the review of 2026-12-16 (traced, not reproduced):
+
+- A command run in a terminal whose session drops between the connect and the write is not sent, and only the Logs say so. `store/useTerminalsStore.ts`, the `ssh_write` after `ssh_connect`.
+- **Close the terminal if it succeeds** still counts after its command failed: typing `exit` later, with a last status of 0, closes the pane. Leaving it out once the user typed would break a command that asks for a `sudo` password. `terminal/endedShell.ts` `shellEnded`.
 
 ## Storage, import, sync and backups
 

@@ -32,6 +32,7 @@ import {
   createPasswordCredential,
   fill,
   navigateTo,
+  pickConnectionKind,
   pickOption,
   saveConnectionForm,
   textContentOf,
@@ -218,7 +219,7 @@ async function fillForwardForm(input: ForwardInput): Promise<void> {
   await navigateTo("connections");
   await click(sel.addConnectionButton);
   await fill(sel.connectionFormName, input.name);
-  await pickOption(sel.connectionFormType, input.kind);
+  await pickConnectionKind(input.kind);
   await fill(sel.connectionFormHopHost, server.host);
   await fill(sel.connectionFormHopPort, String(server.port));
   await pickOption(sel.connectionFormHopCredential, CREDENTIAL);
@@ -380,7 +381,6 @@ describe("Remote and dynamic forwards", () => {
     expect(await statusLabel("forward-16-remote-taken")).toContain("Error connecting");
 
     const row = await rowOf("forward-16-remote-taken");
-    await (await row.$(sel.forwardExpand)).click();
     expect(await textContentOf(row)).toContain("refused to listen on port");
 
     await waitForStatus("forward-16-remote", "connected");
@@ -616,8 +616,12 @@ describe("Remote and dynamic forwards", () => {
     // row is no higher than the one of a forward on loopback.
     expect(await inForwards.getAttribute("aria-label")).toBe("Open to the network");
     expect(await textContentOf(inForwards)).toBe("");
+    // Without the line between two rows, which the last one has not.
     const heightOf = async (name: string) =>
-      browser.execute((el: HTMLElement) => el.getBoundingClientRect().height, (await rowOf(name)) as unknown as HTMLElement);
+      browser.execute(
+        (el: HTMLElement) => el.getBoundingClientRect().height,
+        (await (await rowOf(name)).$(sel.forwardMain)) as unknown as HTMLElement,
+      );
     expect(await heightOf("forward-16-open")).toBe(await heightOf("forward-16-bind"));
     // The forward on loopback has none.
     expect(await (await (await rowOf("forward-16-bind")).$(sel.openForwardBadge)).isExisting()).toBe(false);
@@ -776,7 +780,6 @@ describe("Remote and dynamic forwards", () => {
       await waitForStatus("forward-16-rekeyed", "error");
 
       const row = await rowOf("forward-16-rekeyed");
-      await (await row.$(sel.forwardExpand)).click();
       const trust = await row.$(sel.forwardTrustHostKey);
       await trust.waitForClickable({ timeout: 10_000 });
       expect(await textContentOf(row)).toContain("SHA256:");
@@ -824,5 +827,37 @@ describe("Remote and dynamic forwards", () => {
       timeoutMsg: "The deleted forward's row stayed in the list",
     });
     await waitUntilRefused("127.0.0.1", DELETED_SOCKS_PORT, "The deleted forward's port");
+  });
+
+  it("shows the same forwards as tiles, and as a list again", async () => {
+    await navigateTo("forwards");
+    const shown = () => browser.execute(() =>
+      [...document.querySelectorAll<HTMLElement>('[data-testid^="forward-row-"]')].map((row) => row.dataset.name));
+    const listed = await shown();
+    expect(listed.length).toBeGreaterThan(0);
+    await click(sel.layoutToggleTile);
+    const tile = await browser.$(`${sel.layoutToggleTile}[aria-pressed="true"]`);
+    await tile.waitForExist({ timeout: 10_000 });
+    expect(await shown()).toEqual(listed);
+    await click(sel.layoutToggleList);
+    await tile.waitForExist({ timeout: 10_000, reverse: true });
+  });
+
+  it("makes the rows bigger and smaller, and keeps the size", async () => {
+    await navigateTo("forwards");
+    const height = async () => (await (await (await rowOf("forward-16-bind")).$(sel.forwardMain)).getSize()).height;
+    const pick = async (size: "compact" | "normal" | "large") => {
+      await click(sel.viewOptions);
+      await click(sel.itemSizeOption(size));
+      await (await browser.$(sel.itemSizeOption(size))).waitForExist({ timeout: 10_000, reverse: true });
+      return height();
+    };
+    const normal = await height();
+    expect(await pick("large")).toBeGreaterThan(normal);
+    await navigateTo("connections");
+    await navigateTo("forwards");
+    expect(await height()).toBeGreaterThan(normal);
+    expect(await pick("compact")).toBeLessThan(normal);
+    expect(await pick("normal")).toBe(normal);
   });
 });

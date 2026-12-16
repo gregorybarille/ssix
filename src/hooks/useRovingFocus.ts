@@ -20,7 +20,7 @@ import type { KeyboardEvent as ReactKeyboardEvent } from "react";
  *
  * Only one item is in the focus order at a time (`tabIndex=0` on the
  * "current" item, `tabIndex=-1` on the rest). Arrow keys move focus
- * between items; Home/End jump to the ends; Enter/Space activate.
+ * between items; Home/End jump to the ends; Enter/Space activate (the list is told which).
  *
  * The hook is presentation-agnostic: it doesn't impose a role or grid
  * vs list layout — callers pick the appropriate ARIA role for their
@@ -32,7 +32,8 @@ import type { KeyboardEvent as ReactKeyboardEvent } from "react";
  */
 interface UseRovingFocusOptions {
   itemCount: number;
-  onActivate?: (index: number) => void;
+  /** Enter or Space on an item; `key` says which, for a list where they differ. */
+  onActivate?: (index: number, key: string) => void;
   orientation?: "vertical" | "grid";
   /** Initial focused index (defaults to 0). */
   initialIndex?: number;
@@ -120,7 +121,7 @@ export function useRovingFocus({
         queueMicrotask(() => focusItem(last));
       } else if ((e.key === "Enter" || e.key === " ") && onActivate) {
         e.preventDefault();
-        onActivate(originIndex);
+        onActivate(originIndex, e.key);
       }
     },
     [itemCount, moveFrom, onActivate, orientation, focusItem],

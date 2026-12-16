@@ -135,7 +135,7 @@ function UpdateCheckRow({
           aria-busy={checking}
           data-testid="about-check-updates"
         >
-          {checking ? "Checking…" : "Check now"}
+          {checking ? "Checking…" : "Check"}
         </Button>
         <p aria-live="polite" className="text-sm" data-testid="about-update-status">
           {error ? (
@@ -247,10 +247,11 @@ export function AboutSection({ form, applySettings }: Pick<SettingsSectionProps,
         variant="outline"
         size="sm"
         aria-expanded={open}
+        aria-label="Third-party licenses"
         data-testid="about-licenses-toggle"
         onClick={toggle}
       >
-        {open ? "Hide third-party licenses" : "Show third-party licenses"}
+        Licenses
       </Button>
       {open && loadError && (
         <p role="alert" className="text-sm text-destructive">

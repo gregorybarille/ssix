@@ -156,10 +156,10 @@ describe("deleting a credential", () => {
     // As the form's leave guard does: close, then let the view change.
     await act(async () => {
       dialogs().setConnFormOpen(false);
-      useViewStore.setState({ view: "scripts" });
+      useViewStore.setState({ view: "snippets" });
     });
     expect(dialogs().confirmDeleteCred).toBeNull();
-    expect(useViewStore.getState().view).toBe("scripts");
+    expect(useViewStore.getState().view).toBe("snippets");
     expect(screen.queryByTestId("confirm-delete-credential")).toBeNull();
   });
 

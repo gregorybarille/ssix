@@ -51,6 +51,20 @@ describe("a shell that ended", () => {
     expect(pane().ended).toBeUndefined();
   });
 
+  it("closes a run's pane when its command succeeded, and only then", () => {
+    const run = () =>
+      useTerminalsStore.setState({
+        tabs: [{ id: "t1", panes: [{ sessionId: "s1", connectionName: "prod", connection, closeOnSuccess: true }] }],
+      });
+    run();
+    shellEnded(ctx(false), 1);
+    shellEnded(ctx(false), undefined);
+    expect(closePane).not.toHaveBeenCalled();
+    run();
+    shellEnded(ctx(false), 0);
+    expect(closePane).toHaveBeenCalledExactlyOnceWith("s1");
+  });
+
   it("keeps the pane of a shell that was killed, or whose server never said how it ended", () => {
     key({ key: "x" });
     shellEnded(ctx(true), undefined);

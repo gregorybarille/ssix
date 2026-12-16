@@ -1,28 +1,29 @@
 /**
- * Spec 12: run a saved script on two hosts at once.
+ * Spec 12: run a snippet that has an interpreter, and commands typed once.
  *
- * Saves a script in the side panel editor, picks server-a and server-b and
- * runs it. The script prints the user on stdout and a line on stderr, then
- * exits 0 only on server-a, so one card must show success and the other
- * the failure with its exit code; both show their own output.
+ * Snippets are saved in the side panel editor of their view, which only
+ * manages them; each run starts from a connection's menu, in the Run panel.
+ * The first prints the user on stdout and a line on stderr, then exits 0 only
+ * on server-a, so one card must show success and the other the failure with
+ * its exit code; both show their own output.
  *
- * A second test cancels a script mid-run: the card must come back
- * cancelled with the output printed so far, and the script's `sleep` must
- * be gone from the server (the cancel sends SIGTERM, not just a hang-up).
- * While it runs, another script's area must offer no Cancel and no Run.
+ * Another test cancels one mid-run: the card must come back cancelled with the
+ * output printed so far, and its `sleep` must be gone from the server (the
+ * cancel sends SIGTERM, not just a hang-up). While it runs, another snippet
+ * picked in the panel must offer no Cancel and no Run.
  *
- * A third test saves a Windows script. The servers are Linux, so it can
- * only check that the editor swaps in PowerShell and that the run starts
- * PowerShell rather than `sh`: the host answers "not found", exit 127.
+ * A Windows one is saved too. The servers are Linux, so it can only check that
+ * the editor swaps in PowerShell and that the run starts PowerShell rather
+ * than `sh`: the host answers "not found", exit 127.
  *
- * A fourth test starts from a connection's menu, and two more run a command
- * that is not saved: typed for one connection from its menu ("Run a
- * command…"), with the shell working out part of what it prints, then saved
- * as a script from there.
+ * Then a command typed in the panel, with the shell working out part of what
+ * it prints. On one host it runs in a terminal, which stays open, or closes on
+ * a success when asked to, and never on a failure. It is then saved as a
+ * snippet.
  *
  * The last test leaves the view with unsaved changes in the editor: the
  * app must ask first, stay on "keep editing", and only switch on discard.
- * It starts from the sidebar's Scripts button, whose tooltip must say
+ * It starts from the sidebar's Snippets button, whose tooltip must say
  * what the view is for.
  *
  * Exercises `run_script` and `run_command` (exec of `sh -s` with the body on
@@ -34,13 +35,16 @@ import { TARGETS, waitForServers } from "../helpers/docker.js";
 import { sel } from "../helpers/selectors.js";
 import {
   click,
+  clickDialogFooterButton,
   createDirectConnection,
   createPasswordCredential,
-  ensureConnectionRowsLayout,
   fill,
   navigateTo,
-  rowAction,
+  openRunPanel,
+  pickOption,
   textContentOf,
+  waitForGone,
+  waitForTerminalContains,
 } from "../helpers/flows.js";
 
 /** The shell must run it for the output to read `hello-42`. */
@@ -64,36 +68,37 @@ async function typeLines(selector: string, lines: string[]): Promise<void> {
   expect(typed).toBe(lines.join("\n"));
 }
 
-/** Save a script from the side panel editor and select it. */
+/** Save a snippet that an interpreter reads, from the side panel editor. */
 async function createScript(name: string, lines: string[], windows = false): Promise<void> {
-  await navigateTo("scripts");
-  await click(sel.addScriptButton);
-  const form = await browser.$(sel.scriptForm);
+  await navigateTo("snippets");
+  await click(sel.addSnippetButton);
+  const form = await browser.$(sel.snippetForm);
   await form.waitForExist({ timeout: 10_000 });
-  await fill(sel.scriptFormName, name);
+  await fill(sel.snippetFormName, name);
+  await pickOption(sel.snippetFormRunsWith, "An interpreter");
   if (windows) {
-    await click(sel.scriptFormPlatformWindows);
-    const interpreter = await browser.$(sel.scriptFormInterpreter);
+    await click(sel.snippetFormPlatformWindows);
+    const interpreter = await browser.$(sel.snippetFormInterpreter);
     expect(await interpreter.getValue()).toBe("powershell");
   }
-  await typeLines(sel.scriptFormBody, lines);
-  await click(sel.scriptFormSubmit);
-  await form.waitForExist({ reverse: true, timeout: 10_000 });
-  const row = await browser.$(sel.scriptRowByName(name));
-  await row.waitForExist({ timeout: 10_000 });
-  await (await row.$(sel.scriptRowSelect)).click();
+  await typeLines(sel.snippetFormCommand, lines);
+  await clickDialogFooterButton(sel.snippetFormSubmit);
+  await waitForGone(sel.snippetForm);
+  await (await browser.$(sel.snippetRowByName(name))).waitForExist({ timeout: 10_000 });
 }
 
-/** Run the selected script on `hosts` and wait for the button to count them. */
-async function runOn(hosts: string[]): Promise<void> {
-  for (const host of hosts) await click(sel.scriptHostByName(host));
-  const run = await browser.$(sel.scriptRun);
-  const label = `Run on ${hosts.length} host${hosts.length === 1 ? "" : "s"}`;
-  await browser.waitUntil(async () => (await textContentOf(run)).includes(label), {
+/** Run a saved snippet from the first host's menu, with the others ticked too. */
+async function runOn(snippet: string, [first, ...others]: string[]): Promise<void> {
+  await openRunPanel(first, sel.runScriptButton);
+  await pickOption(sel.runWhat, snippet);
+  for (const host of others) await click(sel.scriptHostByName(host));
+  const count = others.length + 1;
+  const label = `on ${count} host${count === 1 ? "" : "s"}`;
+  await browser.waitUntil(async () => (await textContentOf(await browser.$(sel.scriptRunHosts))).includes(label), {
     timeout: 5_000,
-    timeoutMsg: `Run button never read "${label}"`,
+    timeoutMsg: `Run never said "${label}"`,
   });
-  await run.click();
+  await click(sel.scriptRun);
 }
 
 async function resultCard(name: string, status: string): Promise<WebdriverIO.Element> {
@@ -102,7 +107,7 @@ async function resultCard(name: string, status: string): Promise<WebdriverIO.Ele
   return card;
 }
 
-describe("Scripts", () => {
+describe("Snippets run on hosts", () => {
   before(async () => {
     await waitForServers(["a", "b"]);
   });
@@ -125,14 +130,14 @@ describe("Scripts", () => {
     }
 
     // The editor opens in the side panel, beside the list.
-    await navigateTo("scripts");
-    // No earlier spec saves a script: the empty list offers + Script.
-    await (await browser.$(sel.emptyAddScript)).waitForExist({ timeout: 10_000 });
-    await click(sel.addScriptButton);
-    await (await browser.$(`${sel.appPanelSlot} ${sel.scriptForm}`)).waitForExist({ timeout: 10_000 });
-    await click(sel.scriptFormCancel);
+    await navigateTo("snippets");
+    await click(sel.addSnippetButton);
+    await (await browser.$(`${sel.appPanelSlot} ${sel.snippetForm}`)).waitForExist({ timeout: 10_000 });
+    await click(sel.snippetFormCancel);
     await createScript("script-12", SCRIPT_LINES);
-    await runOn(["conn-12-a", "conn-12-b"]);
+    // The view only manages them: no host to pick there.
+    expect(await (await browser.$(sel.scriptRunArea)).isExisting()).toBe(false);
+    await runOn("script-12", ["conn-12-a", "conn-12-b"]);
 
     const a = await resultCard("conn-12-a", "success");
     expect(await a.getAttribute("data-exit-code")).toBe("0");
@@ -146,8 +151,7 @@ describe("Scripts", () => {
   });
 
   it("ticks the hosts of a tag at once", async () => {
-    await navigateTo("scripts");
-    await click(sel.commandRowSelect);
+    await openRunPanel("conn-12-a", sel.runScriptButton);
     const checked = async (name: string) =>
       (await (await browser.$(`${sel.scriptHostByName(name)} [role="checkbox"]`)).getAttribute("data-state")) ===
       "checked";
@@ -166,17 +170,15 @@ describe("Scripts", () => {
 
   it("cancels a running script and stops it on the server", async () => {
     await createScript("script-12-slow", ["echo started", "sleep 30", "echo finished"]);
-    await runOn(["conn-12-a"]);
+    await runOn("script-12-slow", ["conn-12-a"]);
     await resultCard("conn-12-a", "running");
     // Let the script start: a run cancelled before it starts never runs.
     await browser.pause(1_500);
-    // Another script's area waits: its Run is off and it has no Cancel.
-    const select = async (name: string) =>
-      (await (await browser.$(sel.scriptRowByName(name))).$(sel.scriptRowSelect)).click();
-    await select("script-12");
+    // Another snippet waits: its Run is off and it has no Cancel.
+    await pickOption(sel.runWhat, "script-12");
     await (await browser.$(sel.scriptCancel)).waitForExist({ reverse: true, timeout: 5_000 });
     expect(await (await browser.$(sel.scriptRun)).isEnabled()).toBe(false);
-    await select("script-12-slow");
+    await pickOption(sel.runWhat, "script-12-slow");
     await click(sel.scriptCancel);
 
     const card = await resultCard("conn-12-a", "cancelled");
@@ -188,155 +190,120 @@ describe("Scripts", () => {
 
     // SIGTERM went to the whole process group, so the sleep is gone too.
     await createScript("script-12-check", ['ps | grep -q "[s]leep 30" && exit 1', "exit 0"]);
-    await runOn(["conn-12-a"]);
+    await runOn("script-12-check", ["conn-12-a"]);
     await resultCard("conn-12-a", "success");
   });
 
   it("runs a Windows script through PowerShell", async () => {
     await createScript("script-12-windows", ["Get-Date"], true);
+    expect(await textContentOf(await browser.$(sel.snippetRowByName("script-12-windows")))).toContain("powershell");
+    await runOn("script-12-windows", ["conn-12-a"]);
     expect(await textContentOf(await browser.$(sel.scriptPlatform))).toContain("Windows");
-    expect(await textContentOf(await browser.$(sel.scriptRowByName("script-12-windows")))).toContain(
-      "Windows · powershell",
-    );
-    await runOn(["conn-12-a"]);
 
     const card = await resultCard("conn-12-a", "error");
     expect(await card.getAttribute("data-exit-code")).toBe("127");
     expect(await textContentOf(await card.$(sel.scriptResultStderr))).toContain("powershell");
   });
 
-  it("starts from a connection's menu, with that connection picked as the host", async () => {
-    await ensureConnectionRowsLayout();
-    const row = await browser.$(sel.connectionRowByName("conn-12-b"));
-    await row.waitForExist({ timeout: 10_000 });
-    await (await rowAction(row, sel.runScriptButton)).click();
+  /** A selector inside the Run panel. */
+  const inPanel = (selector: string) => `${sel.runPanel} ${selector}`;
 
-    // The Scripts view, and the host stays picked while a script is chosen.
-    const script = await browser.$(sel.scriptRowByName("script-12"));
-    await script.waitForExist({ timeout: 10_000 });
-    await (await script.$(sel.scriptRowSelect)).click();
-    const run = await browser.$(sel.scriptRun);
-    await browser.waitUntil(async () => (await textContentOf(run)).includes("Run on 1 host"), {
-      timeout: 5_000,
-      timeoutMsg: "the connection asked for was not the one host picked",
-    });
+  /** Run what was typed in the panel, in a terminal: the panel closes and the terminals show. */
+  async function runInTerminal(command: string): Promise<void> {
+    await fill(inPanel(sel.commandBody), command);
+    expect(await (await browser.$(inPanel(sel.runWhereTerminal))).getAttribute("aria-checked")).toBe("true");
+    await click(inPanel(sel.scriptRun));
+    await waitForGone(sel.runPanel);
+  }
+
+  const tabs = async () => (await browser.$$(sel.terminalTabCloseAny)).length;
+
+  it("starts from a connection's menu, with that connection picked as the host", async () => {
+    await openRunPanel("conn-12-b", sel.runScriptButton);
+    await pickOption(sel.runWhat, "script-12");
     const picked = async (name: string) =>
-      (await browser.$(`${sel.scriptHostByName(name)} [role="checkbox"]`)).getAttribute("aria-checked");
+      (await browser.$(inPanel(`${sel.scriptHostByName(name)} [role="checkbox"]`))).getAttribute("aria-checked");
     expect(await picked("conn-12-b")).toBe("true");
     expect(await picked("conn-12-a")).toBe("false");
 
-    await run.click();
+    await click(inPanel(sel.scriptRun));
     const b = await resultCard("conn-12-b", "error");
     expect(await b.getAttribute("data-exit-code")).toBe("4");
   });
 
-  it("runs a command typed for a connection, from its menu, without saving it", async () => {
-    await ensureConnectionRowsLayout();
-    const row = await browser.$(sel.connectionRowByName("conn-12-a"));
-    await row.waitForExist({ timeout: 10_000 });
-    await (await rowAction(row, sel.runCommandButton)).click();
-
-    // The Scripts view on the command, though scripts exist, with that host picked.
-    const select = await browser.$(sel.commandRowSelect);
-    await select.waitForExist({ timeout: 10_000 });
-    expect(await select.getAttribute("aria-current")).toBe("true");
-    const run = await browser.$(sel.scriptRun);
-    await browser.waitUntil(async () => (await textContentOf(run)).includes("Run on 1 host"), {
-      timeout: 5_000,
-      timeoutMsg: "the connection asked for was not the one host picked",
-    });
+  it("runs a command typed for a connection in the panel, results beside the list", async () => {
+    await openRunPanel("conn-12-a", sel.runCommandButton);
     // Nothing to run yet.
-    expect(await run.isEnabled()).toBe(false);
-
-    await fill(sel.commandBody, COMMAND);
-    await run.waitForEnabled({ timeout: 5_000 });
-    await run.click();
+    expect(await (await browser.$(inPanel(sel.scriptRun))).isEnabled()).toBe(false);
+    await fill(inPanel(sel.commandBody), COMMAND);
+    await click(inPanel(sel.runWhereResults));
+    await click(inPanel(sel.scriptRun));
     const card = await resultCard("conn-12-a", "success");
     expect(await textContentOf(await card.$(sel.scriptResultStdout))).toContain("hello-42");
   });
 
-  it("saves the command as a script, with the command kept", async () => {
-    // From another view: the host asked for in the test before is forgotten.
-    await navigateTo("connections");
-    await navigateTo("scripts");
-    await click(sel.commandRowSelect);
-    await fill(sel.commandBody, COMMAND);
-    await click(sel.commandSaveScript);
+  it("runs it in a terminal that stays open, then saves it as a snippet", async () => {
+    const before = await tabs();
+    await openRunPanel("conn-12-a", sel.runCommandButton);
+    await runInTerminal(COMMAND);
+    await waitForTerminalContains("hello-42", 30_000);
+    await browser.pause(1_500);
+    expect(await tabs()).toBe(before + 1);
 
-    const form = await browser.$(sel.scriptForm);
-    await form.waitForExist({ timeout: 10_000 });
-    expect(await (await browser.$(sel.scriptFormBody)).getValue()).toBe(COMMAND);
-    expect(await (await browser.$(sel.scriptFormInterpreter)).getValue()).toBe("sh -s");
-    await fill(sel.scriptFormName, "script-12-from-command");
-    await click(sel.scriptFormSubmit);
-    await form.waitForExist({ reverse: true, timeout: 10_000 });
-
-    // The new script is the one selected, and it runs as the command did.
-    const saved = await browser.$(sel.scriptRowByName("script-12-from-command"));
-    await saved.waitForExist({ timeout: 10_000 });
-    expect(await (await saved.$(sel.scriptRowSelect)).getAttribute("aria-current")).toBe("true");
-    await runOn(["conn-12-b"]);
-    const card = await resultCard("conn-12-b", "success");
-    expect(await textContentOf(await card.$(sel.scriptResultStdout))).toContain("hello-42");
-
-    await click(sel.commandRowSelect);
-    expect(await (await browser.$(sel.commandBody)).getValue()).toBe(COMMAND);
+    await click(sel.appToastAction);
+    await fill(inPanel(sel.commandSaveName), "snippet-12-from-command");
+    await click(inPanel(sel.commandSaveSubmit));
+    await (await browser.$(inPanel(sel.commandSaved))).waitForExist({ timeout: 10_000 });
+    await navigateTo("snippets");
+    const row = await browser.$(sel.snippetRowByName("snippet-12-from-command"));
+    await row.waitForExist({ timeout: 10_000 });
+    expect(await textContentOf(row)).toContain(COMMAND);
   });
 
-  // Before the test below saves the first snippet of the suite: no earlier spec makes one.
-  it("offers + Snippet while there are no snippets", async () => {
-    await click(sel.navSnippets);
-    await click(sel.emptyAddSnippet);
-    const form = await browser.$(sel.snippetForm);
-    await form.waitForExist({ timeout: 10_000 });
-    await browser.keys(["Escape"]);
-    await form.waitForExist({ reverse: true, timeout: 10_000 });
-  });
+  it("closes the terminal on a success when asked to, and keeps it on a failure", async () => {
+    const before = await tabs();
+    await openRunPanel("conn-12-a", sel.runCommandButton);
+    await fill(inPanel(sel.commandBody), "echo closing; false");
+    await click(inPanel(sel.runCloseOnSuccess));
+    await runInTerminal("echo closing; false");
+    await waitForTerminalContains("closing", 30_000);
+    await browser.pause(2_000);
+    expect(await tabs()).toBe(before + 1);
 
-  it("saves the command as a snippet, in the Snippets view's form", async () => {
-    await navigateTo("scripts");
-    await click(sel.commandRowSelect);
-    await fill(sel.commandBody, COMMAND);
-    await click(sel.commandSaveSnippet);
-
-    const form = await browser.$(sel.snippetForm);
-    await form.waitForExist({ timeout: 10_000 });
-    expect(await (await browser.$(sel.snippetFormCommand)).getValue()).toBe(COMMAND);
-    await fill(sel.snippetFormName, "snippet-12-from-command");
-    await click(sel.snippetFormSubmit);
-    await form.waitForExist({ reverse: true, timeout: 10_000 });
-    await (await browser.$(sel.snippetRowByName("snippet-12-from-command"))).waitForExist({ timeout: 10_000 });
-
-    // Back in Scripts the command is still in its field.
-    await navigateTo("scripts");
-    await click(sel.commandRowSelect);
-    expect(await (await browser.$(sel.commandBody)).getValue()).toBe(COMMAND);
+    await openRunPanel("conn-12-a", sel.runCommandButton);
+    expect(await (await browser.$(inPanel(sel.runCloseOnSuccess))).getAttribute("aria-checked")).toBe("true");
+    await runInTerminal("sleep 2");
+    await browser.waitUntil(async () => (await tabs()) === before + 2, { timeout: 10_000, timeoutMsg: "no terminal opened" });
+    await browser.waitUntil(async () => (await tabs()) === before + 1, {
+      timeout: 30_000,
+      timeoutMsg: "the terminal stayed after its command succeeded",
+    });
   });
 
   it("asks before leaving the view with unsaved changes", async () => {
-    const nav = await browser.$(sel.navScripts);
+    const nav = await browser.$(sel.navSnippets);
     await browser.execute((node: HTMLElement) => node.focus(), nav as unknown as HTMLElement);
-    const tooltip = await browser.$(sel.navTooltip("nav-scripts"));
+    const tooltip = await browser.$(sel.navTooltip("nav-snippets"));
     await tooltip.waitForExist({ timeout: 5_000 });
-    expect(await textContentOf(tooltip)).toContain("saved scripts to run on several hosts");
-    await navigateTo("scripts");
-    await click(sel.addScriptButton);
-    await (await browser.$(sel.scriptForm)).waitForExist({ timeout: 10_000 });
-    await fill(sel.scriptFormName, "script-12-unsaved");
+    expect(await textContentOf(tooltip)).toContain("Saved commands");
+    await navigateTo("snippets");
+    await click(sel.addSnippetButton);
+    await (await browser.$(sel.snippetForm)).waitForExist({ timeout: 10_000 });
+    await fill(sel.snippetFormName, "script-12-unsaved");
 
     await navigateTo("connections");
-    const discard = await browser.$(sel.scriptDiscard);
+    const discard = await browser.$(sel.snippetDiscardConfirm);
     await discard.waitForExist({ timeout: 5_000 });
-    await click(sel.scriptDiscardCancel);
+    await click(sel.snippetDiscardCancel);
     await discard.waitForExist({ reverse: true, timeout: 5_000 });
-    expect(await (await browser.$(sel.scriptFormName)).getValue()).toBe("script-12-unsaved");
+    expect(await (await browser.$(sel.snippetFormName)).getValue()).toBe("script-12-unsaved");
     expect(await (await browser.$(sel.addConnectionButton)).isExisting()).toBe(false);
 
     await navigateTo("connections");
-    await click(sel.scriptDiscardConfirm);
+    await click(sel.snippetDiscardConfirm);
     await (await browser.$(sel.addConnectionButton)).waitForExist({ timeout: 5_000 });
-    await navigateTo("scripts");
-    expect(await (await browser.$(sel.scriptForm)).isExisting()).toBe(false);
-    expect(await (await browser.$(sel.scriptRowByName("script-12-unsaved"))).isExisting()).toBe(false);
+    await navigateTo("snippets");
+    expect(await (await browser.$(sel.snippetForm)).isExisting()).toBe(false);
+    expect(await (await browser.$(sel.snippetRowByName("script-12-unsaved"))).isExisting()).toBe(false);
   });
 });

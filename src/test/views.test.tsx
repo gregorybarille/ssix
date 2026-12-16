@@ -52,7 +52,7 @@ describe("Sidebar from the view table", () => {
 
   it("adds a new view to the end of its group for someone with their own order", () => {
     useSettingsStore.setState((state) => ({
-      settings: { ...state.settings, sidebar_top: ["scripts", "connections"], sidebar_bottom: ["logs"] },
+      settings: { ...state.settings, sidebar_top: ["snippets", "connections"], sidebar_bottom: ["logs"] },
     }));
     render(<Sidebar active="connections" onNavigate={vi.fn()} />);
     const ids = buttonIds();
@@ -61,7 +61,7 @@ describe("Sidebar from the view table", () => {
       within(screen.getByTestId("sidebar-top")).getAllByRole("button").length,
     );
     // Terminals is first, above the groups.
-    expect(ids.slice(1, 3)).toEqual(["nav-scripts", "nav-connections"]);
+    expect(ids.slice(1, 3)).toEqual(["nav-snippets", "nav-connections"]);
     useSettingsStore.setState((state) => ({
       settings: { ...state.settings, sidebar_top: [], sidebar_bottom: [] },
     }));
@@ -75,7 +75,6 @@ describe("Sidebar from the view table", () => {
       "nav-connections",
       "nav-files",
       "nav-forwards",
-      "nav-scripts",
       "nav-snippets",
       "nav-credentials",
       "nav-logs",

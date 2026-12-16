@@ -96,7 +96,8 @@ describe("Keyword highlighting", () => {
     for (const word of ["error", "denied", "warn"]) {
       await browser.$(`${sel.settingsHighlightRule}[data-name="${word}"]`).waitForExist({ timeout: 5_000 });
     }
-    expect(await browser.$(sel.settingsHighlightDefaults).isExisting()).toBe(false);
+    // Nothing to go back to: greyed out.
+    expect(await browser.$(sel.settingsHighlightDefaults).isEnabled()).toBe(false);
     expect(await (await browser.$(sel.settingsHighlightTimestamps)).getAttribute("aria-checked")).toBe("true");
 
     // The rest of the spec counts its own highlights only.
@@ -155,7 +156,7 @@ describe("Keyword highlighting", () => {
     await reveal(sel.settingsHighlightDefaults);
     await click(sel.settingsHighlightDefaults);
     await browser.$(`${sel.settingsHighlightRule}[data-name="error"]`).waitForExist({ timeout: 5_000 });
-    await waitForGone(sel.settingsHighlightDefaults);
+    await (await browser.$(sel.settingsHighlightDefaults)).waitForEnabled({ reverse: true, timeout: 5_000 });
     await setTimestamps(true);
     await waitForSaved();
 

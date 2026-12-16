@@ -1,13 +1,14 @@
-import React, { Suspense, lazy } from "react";
-import { ListChecks, Plus, Server } from "lucide-react";
+import React from "react";
+import { Plus, Server } from "lucide-react";
 import { ConnectionList } from "@/components/connections/ConnectionList";
 import { ConnectionFormPanel } from "@/components/connections/ConnectionFormPanel";
 import { FolderTree } from "@/components/connections/FolderTree";
 import { ImportExportMenu } from "@/components/connections/ConnectionTransfer";
 import { SearchBar } from "@/components/common/SearchBar";
+import { ViewOptionsMenu } from "@/components/common/ViewOptionsMenu";
 import { LayoutToggle } from "../ui/layout-toggle";
 import { Button, HEADER_BUTTON_WHEN_ROOM } from "../ui/button";
-import { ViewFallback } from "@/components/app/ViewFallback";
+import { TagBar, TagFilter } from "@/components/connections/TagFilter";
 import { BulkEditDialog, SelectionBar } from "@/components/connections/BulkEditDialog";
 import { useConnectionSelectionStore } from "@/store/useConnectionSelectionStore";
 import { useShallow } from "zustand/react/shallow";
@@ -18,37 +19,41 @@ import { runCommandOn, runScriptOn } from "@/store/useScriptsStore";
 import { useSnippetsStore } from "@/store/useSnippetsStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { ErrorBanner } from "../ui/error-banner";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
 import { EmptyState } from "../ui/EmptyState";
-import { filterConnections } from "@/lib/search";
+import { filterConnections, type TypeFilter } from "@/lib/search";
 import { useLatestCallback } from "@/hooks/useLatestCallback";
-import { runGroupAction } from "@/services/groupActions";
-import type { TagGroup, TagMenuAction } from "@/lib/tags";
-import type { AppSettings, Connection, ConnectionInput, ConnectionLayout, Credential } from "@/types";
+import { isForwardConnection } from "@/lib/sshTerms";
+import { groupConnectionsByTag, type TagGroup, type TagMenuAction } from "@/lib/tags";
+import type { AppSettings, Connection, ConnectionInput, ItemSize, ConnectionLayout, Credential } from "@/types";
 
-const TagGroupGrid = lazy(() =>
-  import("@/components/connections/TagGroupGrid").then((m) => ({ default: m.TagGroupGrid })),
-);
+const TYPE_FILTERS: readonly { value: TypeFilter; label: string }[] = [
+  { value: "all", label: "All types" },
+  { value: "direct", label: "Direct" },
+  { value: "jump_shell", label: "Jump host" },
+  { value: "forward", label: "Port forward" },
+];
 
 interface ConnectionsViewProps {
   connections: Connection[];
   credentials: Credential[];
   settings: AppSettings;
   onLayoutChange: (layout: ConnectionLayout) => void;
+  onItemSizeChange: (size: ItemSize) => void;
+  onShowAddressesChange: (show: boolean) => void;
   onSubmit: (data: ConnectionInput | Connection) => Promise<void>;
   onCloneSubmit: (data: ConnectionInput | Connection) => Promise<void>;
   onCreateCredential: (data: Omit<Credential, "id">) => Promise<Credential>;
   onDiscardCredential: (id: string) => Promise<void>;
   onDelete: (id: string) => void;
   onConnect: (conn: Connection) => void;
-  onConnectAllInTag: (group: TagGroup) => void;
-  onScpAllInTag: (group: TagGroup) => void;
-  /** An item of a tag tile's menu. */
+  /** An action on the connections of the tag picked. */
   onTagAction?: (action: TagMenuAction, group: TagGroup) => void;
 }
 
 /**
  * The Connections tab: header with layout toggle, the search bar and
- * either the list/grid, the tag-group view or the folder tree. The connection
+ * the filters, and either the list, the tiles or the folder tree. The connection
  * form opens as the right-hand panel beside them.
  */
 export function ConnectionsView({
@@ -56,14 +61,14 @@ export function ConnectionsView({
   credentials,
   settings,
   onLayoutChange,
+  onItemSizeChange,
+  onShowAddressesChange,
   onSubmit,
   onCloneSubmit,
   onCreateCredential,
   onDiscardCredential,
   onDelete,
   onConnect,
-  onConnectAllInTag,
-  onScpAllInTag,
   onTagAction,
 }: ConnectionsViewProps) {
   const dialogs = useDialogsStore(
@@ -79,24 +84,34 @@ export function ConnectionsView({
     useShallow((s) => ({ loadError: s.error, retryLoad: s.fetchConnections })),
   );
   const [searchQuery, setSearchQuery] = React.useState("");
-  const selecting = useConnectionSelectionStore((s) => s.selecting);
-  const setSelecting = useConnectionSelectionStore((s) => s.setSelecting);
-  // Select mode is this view's: leaving it ends it.
-  React.useEffect(() => () => useConnectionSelectionStore.getState().setSelecting(false), []);
+  // What is picked is this view's: leaving it lets go.
+  React.useEffect(() => () => useConnectionSelectionStore.getState().clear(), []);
   const layout = settings.connection_layout;
+  const [pickedType, setPickedType] = React.useState<TypeFilter>("all");
+  // Folders hold no port forwards.
+  const typeFilter = layout === "folders" && pickedType === "forward" ? "all" : pickedType;
+  const tagGroups = React.useMemo(() => groupConnectionsByTag(connections), [connections]);
+  const [pickedTag, setPickedTag] = React.useState<string | null>(null);
+  // A tag no connection has any more filters nothing.
+  const pickedGroup = tagGroups.find((group) => group.key === pickedTag);
+  const tag = pickedGroup?.key ?? null;
 
-  // Search is a pure filter over the loaded list; the tag-groups view
-  // filters tag labels itself and always receives every connection.
+  // Search is a pure filter over the loaded list.
   // The list follows the box without holding up the typing.
   const listQuery = React.useDeferredValue(searchQuery);
   // Rows picked stay picked only while they are the ones on screen.
   React.useEffect(() => {
     useConnectionSelectionStore.getState().clear();
-  }, [listQuery, layout]);
+  }, [listQuery, layout, typeFilter, tag]);
   const visibleConnections = React.useMemo(
-    () => filterConnections(connections, listQuery),
-    [connections, listQuery],
+    () => filterConnections(connections, listQuery, typeFilter, tag),
+    [connections, listQuery, typeFilter, tag],
   );
+  // Its actions are for what is on screen: the folders leave the forwards out.
+  const tagGroup = pickedGroup && {
+    ...pickedGroup,
+    connections: layout === "folders" ? visibleConnections.filter((c) => !isForwardConnection(c)) : visibleConnections,
+  };
 
   const { openEditConnection, openCloneConnection, openScp } = dialogs;
   // App passes new handlers on each of its renders.
@@ -132,22 +147,9 @@ export function ConnectionsView({
           <LayoutToggle
             value={settings.connection_layout}
             onChange={onLayoutChange}
-            showTags
             showFolders
           />
-          <Button
-            size="sm"
-            variant={selecting ? "secondary" : "outline"}
-            className={HEADER_BUTTON_WHEN_ROOM}
-            onClick={() => setSelecting(!selecting)}
-            aria-pressed={selecting}
-            title={selecting ? "Stop selecting" : "Select connections to act on several at once"}
-            aria-label="Select"
-            data-testid="connections-select-mode"
-          >
-            <ListChecks className="h-4 w-4" aria-hidden="true" />
-            <span className="@max-[33rem]:sr-only">Select</span>
-          </Button>
+          <ViewOptionsMenu onSizeChange={onItemSizeChange} onShowAddressesChange={onShowAddressesChange} />
           <ImportExportMenu />
           <Button
             size="sm"
@@ -171,44 +173,64 @@ export function ConnectionsView({
           />
         </div>
       )}
-      {/* Every layout picks: rows in the list, tiles and the tree; whole tags in Tags. */}
-      <SelectionBar
-        tags={layout === "tags"}
-        onAction={(action) => {
-          const picked = useConnectionSelectionStore.getState().selected;
-          const chosen = connections.filter((c) => picked.has(c.id));
-          // A name for what has none: the transfer panel's title shows it.
-          runGroupAction(action, { label: `${chosen.length} selected`, connections: chosen, selection: true });
-        }}
-      />
-      <div className="px-6 py-3 border-b border-border">
-        <SearchBar
-          value={searchQuery}
-          onChange={setSearchQuery}
-          placeholder={layout === "tags" ? "Search tags…" : undefined}
-        />
+      <div className="flex flex-wrap items-center gap-2 px-6 py-3 border-b border-border">
+        <div className="min-w-48 max-w-96 flex-1">
+          <SearchBar
+            value={searchQuery}
+            onChange={setSearchQuery}
+          />
+        </div>
+        <Select value={typeFilter} onValueChange={(v) => setPickedType(v as TypeFilter)}>
+          <SelectTrigger
+            // Side by side under the search box where there is no room beside it.
+            className="min-w-32 max-w-36 flex-1"
+            aria-label="Filter by type"
+            data-testid="connections-type-filter"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {TYPE_FILTERS.map(({ value, label }) => (
+              <SelectItem
+                key={value}
+                value={value}
+                disabled={value === "forward" && layout === "folders"}
+                data-name={label}
+              >
+                {label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <TagFilter groups={tagGroups} value={tag} onChange={setPickedTag} />
+        <SelectionBar />
       </div>
-      <div className="flex-1 overflow-y-auto px-4 py-2">
-        {layout === "tags" ? (
-          <Suspense fallback={<ViewFallback label="Loading tags…" />}>
-            <TagGroupGrid
-              connections={connections}
-              query={listQuery}
-              onConnectAll={onConnectAllInTag}
-              onScpAll={onScpAllInTag}
-              onAction={onTagAction}
-            />
-          </Suspense>
-        ) : layout === "folders" ? (
+      <div
+        className="flex-1 overflow-y-auto px-6 py-4"
+        // A click on no row lets go of those picked. A menu or a dialog opened from here is
+        // not in this element, though React sends its clicks this way.
+        onClick={(e) => {
+          const target = e.target as HTMLElement;
+          if (e.currentTarget.contains(target) && !target.closest("[data-roving-index]")) {
+            useConnectionSelectionStore.getState().clear();
+          }
+        }}
+      >
+        {tagGroup && tagGroup.connections.length > 0 && onTagAction && (
+          <TagBar group={tagGroup} onAction={onTagAction} className={layout === "tile" ? undefined : "max-w-5xl"} />
+        )}
+        {layout === "folders" ? (
           <FolderTree
             connections={connections}
             credentials={credentials}
             query={listQuery}
+            type={typeFilter}
+            tag={tag}
             {...rowActions}
           />
         ) : connections.length > 0 && visibleConnections.length === 0 ? (
           <div data-testid="connections-no-match">
-            <EmptyState icon={Server} title="No matching connections" hint="Try another search" />
+            <EmptyState icon={Server} title="No matching connections" hint={typeFilter === "all" && tag === null ? "Try another search" : "Try another search or filter"} />
           </div>
         ) : (
           <ConnectionList

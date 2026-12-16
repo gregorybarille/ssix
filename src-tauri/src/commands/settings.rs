@@ -1,9 +1,12 @@
 use crate::commands::blocking;
+use crate::commands::connections::{
+    validate_color_scheme, validate_font_family, validate_font_size,
+};
 use crate::error::CommandError;
 use crate::git_sync::{validate_git_branch, validate_git_remote};
 use crate::models::{
-    AppSettings, BACKUP_INTERVAL_HOURS, BACKUP_KEEP, FILES_SORTS, FONT_SIZES, OPEN_MODES,
-    RECONNECT_ATTEMPTS, THEMES,
+    AppSettings, BACKUP_INTERVAL_HOURS, BACKUP_KEEP, FILES_SORTS, OPEN_MODES, RECONNECT_ATTEMPTS,
+    THEMES,
 };
 use crate::storage::{load_data, with_data_mut};
 
@@ -103,10 +106,11 @@ fn save_settings_sync(
     })
 }
 
-fn check_settings(settings: &AppSettings) -> Result<(), String> {
-    if !FONT_SIZES.contains(&settings.font_size) {
-        return Err("Font size must be between 8 and 32".to_string());
-    }
+pub(crate) fn check_settings(settings: &AppSettings) -> Result<(), String> {
+    validate_font_size(Some(settings.font_size))?;
+    validate_font_size(settings.terminal_font_size)?;
+    validate_font_family(settings.terminal_font_family.as_deref())?;
+    validate_color_scheme(settings.terminal_color_scheme.as_deref())?;
     if !THEMES.contains(&settings.theme.as_str()) {
         return Err("Theme must be dark or light".to_string());
     }
@@ -410,7 +414,7 @@ mod tests {
     #[test]
     fn only_the_connection_list_can_store_the_folders_layout() {
         with_isolated_data_dir(|| {
-            for layout in ["list", "tile", "tags", "folders"] {
+            for layout in ["list", "tile", "folders"] {
                 let s = AppSettings {
                     connection_layout: layout.to_string(),
                     ..AppSettings::default()
@@ -420,10 +424,11 @@ mod tests {
                     layout
                 );
             }
-            for layout in ["list", "tile", "tags"] {
+            for layout in ["list", "tile"] {
                 let s = AppSettings {
                     credential_layout: layout.to_string(),
                     tunnel_layout: layout.to_string(),
+                    snippet_layout: layout.to_string(),
                     ..AppSettings::default()
                 };
                 assert!(save_settings_sync(s, None).is_ok(), "{layout}");
@@ -438,14 +443,19 @@ mod tests {
                     ..AppSettings::default()
                 },
                 AppSettings {
+                    snippet_layout: "folders".to_string(),
+                    ..AppSettings::default()
+                },
+                AppSettings {
                     connection_layout: "matrix".to_string(),
                     ..AppSettings::default()
                 },
             ] {
                 assert!(save_settings_sync(s, None).is_err());
             }
-            assert_eq!(load_data().unwrap().settings.credential_layout, "tags");
-            assert_eq!(load_data().unwrap().settings.tunnel_layout, "tags");
+            assert_eq!(load_data().unwrap().settings.credential_layout, "tile");
+            assert_eq!(load_data().unwrap().settings.tunnel_layout, "tile");
+            assert_eq!(load_data().unwrap().settings.snippet_layout, "tile");
         });
     }
 

@@ -25,7 +25,7 @@ function DialogPortal({
  * - `panel` (default): fills the right-hand panel column beside the view.
  * - `confirm`: centred over a dimmed app, which waits for the answer. Its
  *   `<Dialog>` takes `modal`, which is what keeps the app out of reach.
- * - `palette`: centred over the app, for the quick-connect picker.
+ * - `palette`: centred over the app, for the command palette and the connect picker.
  */
 type DialogKind = "panel" | "confirm" | "palette";
 

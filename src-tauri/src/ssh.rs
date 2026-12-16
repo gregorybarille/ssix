@@ -243,12 +243,13 @@ impl SshState {
         }
     }
 
-    /// How many sessions belong to windows other than `window`.
-    pub fn sessions_elsewhere(&self, window: &str) -> usize {
+    /// The connection of each session that belongs to a window other than `window`.
+    pub fn sessions_elsewhere(&self, window: &str) -> Vec<String> {
         self.sessions
             .iter()
             .filter(|e| e.value().window() != window)
-            .count()
+            .map(|e| e.value().connection_id.clone())
+            .collect()
     }
 }
 
@@ -361,11 +362,12 @@ mod tests {
         let (output, _) = recorded_output("detached-1");
         state.sessions.insert("a".to_string(), a);
         state.sessions.insert("b".to_string(), b);
-        state
-            .sessions
-            .insert("d".to_string(), detached.with_output(output.clone()));
-        assert_eq!(state.sessions_elsewhere(MAIN_WINDOW), 1);
-        assert_eq!(state.sessions_elsewhere("detached-1"), 2);
+        state.sessions.insert(
+            "d".to_string(),
+            detached.with_output(output.clone(), "conn-d"),
+        );
+        assert_eq!(state.sessions_elsewhere(MAIN_WINDOW), ["conn-d"]);
+        assert_eq!(state.sessions_elsewhere("detached-1").len(), 2);
 
         state.disconnect_window(MAIN_WINDOW);
 

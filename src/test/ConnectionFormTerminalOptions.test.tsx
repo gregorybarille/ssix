@@ -26,12 +26,12 @@ async function pick(testId: string, name: string) {
 }
 
 describe("TerminalOptions", () => {
-  it("defaults to the app's settings and theme", () => {
+  it("defaults to the app's settings", () => {
     renderOptions();
     expect(screen.getByTestId("connection-form-font-family")).toHaveTextContent("Use app setting");
     expect(screen.getByTestId("connection-form-font-size")).toHaveTextContent("Use app setting");
     expect(screen.getByTestId("connection-form-color-scheme")).toHaveTextContent(
-      "Follow the app theme",
+      "Use app setting",
     );
     expect(screen.queryByTestId("connection-form-color-scheme-error")).toBeNull();
   });
@@ -40,7 +40,7 @@ describe("TerminalOptions", () => {
     renderOptions({ font_family: blank, color_scheme: blank });
     expect(screen.getByTestId("connection-form-font-family")).toHaveTextContent("Use app setting");
     expect(screen.getByTestId("connection-form-color-scheme")).toHaveTextContent(
-      "Follow the app theme",
+      "Use app setting",
     );
     expect(screen.queryByTestId("connection-form-color-scheme-error")).toBeNull();
   });
@@ -68,7 +68,7 @@ describe("TerminalOptions", () => {
 
   it("clears a scheme back to the app's", async () => {
     const onChange = renderOptions({ color_scheme: "nord" });
-    await pick("connection-form-color-scheme", "Follow the app theme");
+    await pick("connection-form-color-scheme", "Use app setting");
     expect(onChange).toHaveBeenLastCalledWith({ color_scheme: undefined });
   });
 

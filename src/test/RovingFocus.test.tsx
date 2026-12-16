@@ -89,7 +89,7 @@ describe("ConnectionList keyboard navigation", () => {
     expect(document.activeElement).toBe(items[0]);
   });
 
-  it("Enter and Space on a row connect", () => {
+  it("Enter on a row connects, Space picks it and lets go", () => {
     const onConnect = vi.fn();
     render(
       <ConnectionList
@@ -107,7 +107,10 @@ describe("ConnectionList keyboard navigation", () => {
     expect(onConnect).toHaveBeenCalledWith(conns[1]);
     items[2].focus();
     fireEvent.keyDown(items[2], { key: " " });
-    expect(onConnect).toHaveBeenCalledWith(conns[2]);
+    expect(onConnect).toHaveBeenCalledTimes(1);
+    expect(items[2]).toHaveAttribute("data-selected", "true");
+    fireEvent.keyDown(items[2], { key: " " });
+    expect(items[2]).not.toHaveAttribute("data-selected");
   });
 
   it("does not intercept keys typed inside nested controls (action buttons)", () => {

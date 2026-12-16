@@ -318,8 +318,8 @@ export function BulkScpDialog({
             {running
               ? "Transferring…"
               : steps.length > 0
-                ? "Run again"
-                : `Start ${mode}`}
+                ? "Rerun"
+                : "Start"}
           </Button>
         </DialogFooter>
       </DialogContent>

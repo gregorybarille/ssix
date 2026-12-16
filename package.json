@@ -12,6 +12,7 @@
     "docker:up": "docker compose -f docker/docker-compose.yml up -d --build",
     "docker:down": "docker compose -f docker/docker-compose.yml down",
     "dev:full": "concurrently -n docker,tauri -c blue,green \"npm run docker:up\" \"npm run tauri dev\"",
+    "git-demo": "node scripts/git-sync-demo.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "docker compose --profile e2e -f docker/docker-compose.yml run --rm --build e2e-runner",

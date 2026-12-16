@@ -39,7 +39,7 @@ function windowCloseRisks(elsewhere: number): string[] {
   if (forwards > 0) {
     risks.push(forwards === 1 ? "a running port forward" : `${forwards} running port forwards`);
   }
-  if (useScriptsStore.getState().running) risks.push("a running script");
+  if (useScriptsStore.getState().running) risks.push("a running command");
   if (unsavedFormCount() > 0) risks.push("unsaved changes in a form");
   return risks;
 }
@@ -75,7 +75,7 @@ export function CloseWindowGuard() {
             // Not known, it is not asked about: the window must still close.
             const elsewhere = detached
               ? 0
-              : Number(await invoke<number>("ssh_sessions_elsewhere").catch(() => 0)) || 0;
+              : ((await invoke<string[]>("ssh_sessions_elsewhere").catch(() => null)) ?? []).length;
             const found = windowCloseRisks(elsewhere);
             if (found.length === 0) {
               // Closing: connections deleted with Undo still offered go now, or they would come back.
@@ -110,7 +110,7 @@ export function CloseWindowGuard() {
           ? `${detached ? "This window" : "SSIX"} still has ${sentence(risks)}, lost if the window closes now.`
           : null
       }
-      confirmLabel={detached ? "Close window" : "Close SSIX"}
+      confirmLabel="Close"
       variant="destructive"
       testId="confirm-close-window"
       onConfirm={async () => {

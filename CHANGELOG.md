@@ -8,6 +8,49 @@ every commit since the release before it.
 
 ### Added
 
+- **Git Sync brings in what another computer changed.** It used to write this
+  computer's data over it. Sync now stops to list what came in: what changed only
+  there comes in, what changed only here stays, and you choose for what changed on
+  both. A backup is made first, passwords stay as they are here, and Cancel changes
+  nothing. Update SSIX on every computer that shares the repository: an older
+  one still writes over the others' changes.
+- **Git Sync is one button.** Sync receives, commits and sends; Export, Refresh, Commit and
+  the message to type are gone. Each commit says what it changed (`sync: add web-01, remove
+  old-db`), and the page lists your changes by kind instead of files and diffs. Without a
+  remote, Sync commits in the repository and says so. An update of SSIX that adds a setting
+  no longer makes a commit of its own.
+- **Git Sync combines two computers that both committed.** It used to stop and send you to
+  git; now it asks only about what both changed, one by one or all at once.
+- **Undo and Restore in Git Sync's history.** Click a commit to see what it changed. **Undo…**
+  takes back that one and keeps what came after; **Restore…** brings everything back as it was
+  then. Both show what would change first, and make a backup.
+- **Command palette.** Cmd/Ctrl+K now finds actions and snippets beside your
+  connections; start with `>` for actions only.
+- **A font with icons comes with SSIX**: MesloLGS Nerd Font, the new default, for prompts
+  such as oh-my-zsh's. It also fills in for a chosen font that is not installed.
+- **Terminals have a look of their own**: font, font size and color scheme, with a preview, in
+  Settings › Terminal. They follow the app until you change them, and a connection's own look
+  still comes first.
+- **System, a choice of font for the app**: the font your system's own apps use. Terminals
+  keep a fixed-width one.
+- **Snippets are checked as you write them**: a quote never closed, a path
+  that breaks on a space. A click on a rule's code opens the page that explains it. It only
+  advises, runs on this computer, and can be turned off in Settings › Terminal.
+- **Show one type of connection** (direct, jump host, port forward) with the list beside
+  the search box.
+- **Added is green, Removed red and Changed amber** in the lists of changes: Git Sync, and
+  the preview before a backup is restored.
+- **Configure** in the Git Sync page opens its settings when no repository is chosen.
+- **Run a command without leaving the list.** Run a command… opens a panel beside
+  your connections. On one host it runs in a terminal, which stays open (or
+  closes when the command succeeds, if you tick that); on several the results
+  show in the panel, host by host. **Save…** keeps the command as a snippet.
+- **Any snippet can run on your hosts**, from a connection's menu: **Run a snippet…**
+  asks for its variables, then runs it in a terminal or shows each host's results.
+- **Git Sync: pull when SSIX starts**, a switch in Settings, off by default. When
+  another computer's changes came in, the message offers to review them.
+- **Git Sync's orange dot** marks credentials, snippets and port forwards
+  changed since the last commit too, and the sidebar's tooltip says what waits.
 - **Unlock from where it failed.** A connection, copy or test refused because
   the saved passwords are locked now shows **Unlock…** beside the message,
   which opens the master password panel (in the main window).
@@ -20,8 +63,8 @@ every commit since the release before it.
 - **Delete key on a connection row** asks to delete it, or the rows picked.
 - **Names under the sidebar icons**, as an option in Settings › Appearance ›
   Sidebar.
-- **Tick tag… and Tick folder…** in Scripts add a tag's or a folder's hosts to
-  those a script or command runs on.
+- **Tag… and Folder…** in a run's hosts tick a tag's or a folder's hosts beside
+  those a snippet or command runs on.
 - **Duplicate tab** in a terminal tab's menu opens its hosts again in a new
   tab (leaving out a host deleted since). **Mod+Shift+B** opens a new
   broadcast group.
@@ -31,23 +74,24 @@ every commit since the release before it.
   Closing SSIX, or saving a connection meanwhile, deletes them first.
 - **+ Forward** in the Port forwards view opens the connection form on a new
   local forward.
-- **Select mode, and picking in every layout.** **Select** in the Connections
-  header puts a tick box on each row, and a plain click picks it. Rows of the
-  folder tree can be picked too, and in Tag groups a Ctrl-click on a tile picks
-  all its connections. A folder's menu offers what a tag's menu does, for the
-  folder's connections.
-- **Empty lists show how to fill them.** With no connections, the list offers
-  **+ Connection** and **Import from SSH config**; empty Credentials, Snippets
-  and Scripts offer their **+** button.
+- **Select several connections as in a file manager**, in the list, the tiles and
+  the folder tree: click one, Ctrl-click (Cmd on macOS) to add another,
+  Shift-click for a range, Ctrl/Cmd+A for all. A right-click on the selection, or
+  the **Actions** menu beside the search box, acts on all of them; so do Enter and
+  the play button on a selected row, which ask first. A folder's menu
+  offers what a tag's menu does, for the folder's connections.
+- **Recent connections first in the Connect picker** (Mod+K and the tab bar's
+  **+**): the five opened last on this computer, until you type.
+- **Maximize a pane of a split** with the button in its header or
+  Mod+Shift+Enter; the same brings the other panes back.
+- **Search in Settings**, across every tab.
 - **Settings › Shortcuts** lists every keyboard shortcut, with the keys of
   your platform.
 - **Next and previous tab**: Ctrl+Tab and Ctrl+Shift+Tab (Cmd+Shift+] and
   Cmd+Shift+[ on macOS). **Split right** and **split down**: Mod+Shift+E and
   Mod+Shift+O. All four work from inside a terminal.
-- **Disconnect one connection from its row.** While a connection has a
-  terminal, a port forward or the Files view open, its row menu has
-  **Disconnect…**; with a terminal open, a green dot follows its name and the
-  menu has **Go to its terminal**.
+- **Disconnect one connection from its row.** Its row menu has **Disconnect…**
+  and **Go to its terminal**; with a terminal open, a green dot follows its name.
 - **Disconnect several hosts at once.** A tag's menu and the bar of selected
   connections have **Disconnect…**, the counterpart of Connect…: it closes the
   hosts' terminals in every window, their port forwards and the Files view's
@@ -69,21 +113,20 @@ every commit since the release before it.
 - **A connection without a credential.** In a direct connection's form,
   **Ask when connecting** saves no credential: each time a terminal opens it,
   the pane asks for a user name and password, used for that login and its
-  reconnects and never stored. Transfers, the Files view and scripts still need
+  reconnects and never stored. Transfers, the Files view and commands whose results show in the app still need
   a saved credential.
-- **Edit or delete several connections at once.** Ctrl/Cmd-click and
-  Shift-click pick connections in the list; a bar above it connects, edits or
-  deletes them. Edit changes only the fields ticked (credential, port, tags to
+- **Edit or delete several connections at once**, those selected in the list.
+  Edit changes only the fields ticked (credential, port, tags to
   add or remove, folder, color, login command, remote folder), on all of them in
   one save. A tag's menu offers Edit connections… for its hosts.
-- **Tag colors.** Give a tag a color from its menu in the Tag groups layout. A
+- **Tag colors.** Give a tag a color from its menu, with the tag picked in the tag filter. A
   connection with no color of its own takes the color of its first tag that
   has one, on its row, in the connect picker and on its terminal tabs.
-- **Tag groups: a menu on each tag**, by right-click, Shift+F10 or its ⋯
+- **A menu on each tag**, its ⋯
   button, with a connection's actions done for all the tag's hosts:
   connect, open as a broadcast group, transfer files, run a command or a
-  script, copy the SSH commands, and delete.
-- **Tag groups: pick the hosts.** Connecting to a tag, or any other action on
+  snippet, copy the SSH commands, and delete.
+- **Actions on a tag: pick the hosts.** Connecting to a tag, or any other action on
   its hosts, now lists them with a tick each in the confirmation, so some can
   be left out.
 - **Git Sync settings check the repository.** Once a repository path, remote
@@ -91,15 +134,36 @@ every commit since the release before it.
   exist or is not a git repository, a remote name the repository does not
   have, a branch the remote does not have yet. Where it can, it offers to
   create it: the folder and `git init`, or the branch on the remote.
-- **Settings: Revert changes.** A button beside the title puts back every
+- **Settings: Revert.** A button beside the title puts back every
   setting you changed since Settings opened, and leaves alone what changed
   elsewhere meanwhile.
 
 ### Changed
 
-- **Colors reviewed.** Every accent color now has a readable label: in the
-  dark theme the buttons take a bright shade with a dark label (the default
-  blue button included), in the light theme a deeper shade with a white label.
+- **Port forward is one connection type**: pick it, then Local, Remote or Dynamic, with a
+  **?** that says what each is for.
+- **Git Sync no longer exports settings about one computer**: the repository folder, remote
+  and branch, the pull at start, and the session log folder.
+- **Example text in empty fields is in italics**, so it does not pass for a value.
+- **Scripts are snippets now, in one page.** A snippet **runs with** the host's shell, or
+  with an interpreter (sh, bash, python3, PowerShell), which is what a script was; yours are
+  all there. The page has the list or tiles, search and tag filter of Connections, and only
+  manages them: run or paste one from a connection's menu, Cmd/Ctrl+K or Cmd/Ctrl+Shift+S.
+- **A button that cannot be used now is greyed out**, where it was hidden or did
+  nothing: pasting a snippet with no terminal, Clear in empty logs, a commit with no
+  change, and more. Right-click and ⋯ menus list only what can be done: no
+  Disconnect with nothing connected.
+- **A click on a connection selects it; a double-click connects.** A single click
+  used to connect. Enter and the row's play button still do; Space now selects.
+- **Files opens from a connection**, with the new **Browse files** button on its
+  row. The sidebar's Files button is greyed out until something is open there,
+  then leads back to it, as Terminals does.
+- **A simpler Files header**: the list of connections is beside **Remote**, the
+  pane it changes, and the server's address shows there only.
+- **Connection tiles are more compact**: the kind, the tags and the buttons share
+  one line, and the kind no longer cuts the name short.
+- **Colors reviewed.** Every accent button has a white label, as the red ones
+  have, on a shade deep enough to read it, in both themes.
   A connection's or tag's color is a short straight bar inside the row that
   no longer pushes the row to the right. The Connect buttons and the Files
   view's trash icon stay neutral until hover; green, yellow and orange keep to
@@ -112,34 +176,60 @@ every commit since the release before it.
   near its name; a row's spoken name includes its kind; the open-terminal and
   Git Sync dots are darker, for contrast; a row's Disconnect… confirms with
   "Disconnect".
+- **One word per button.** Buttons say Edit, Trust, Run, Import or Delete, and
+  the question, the title or a hint says the rest; a count stands beside its
+  button. The buttons of a terminal that failed to connect have one width, and
+  Dismiss is drawn as a button.
+- **Settings tabs stay in place** with the title while the open tab scrolls.
+- **The count on the sidebar's Terminals button** uses the system's font,
+  where a 1 does not look like an l.
 - **Small things.** The Files header's two buttons take the width of the other
-  headers' buttons; empty Credentials and Snippets offer their + button only
-  once their list has loaded; after the first item is made from an empty list,
-  the keyboard goes to its row.
+  headers' buttons.
 - **Picks follow what is on screen.** Closing a folder lets go of the rows it
-  hides, and letting go of a tag keeps the hosts another picked tag shares
-  (one inside it, or just like it, keeps nothing).
+  hides.
 - **Shorter broadcast items.** "Broadcast in tabs tagged web" is now
   "Broadcast to tag web".
 - **Port forwards keeps its own form.** Edit…, Clone… and + Forward open the
   connection form beside the Port forwards list instead of switching to
-  Connections, and the empty list offers + Forward.
-- **One menu per row everywhere.** Credentials, port forwards, scripts and
+  Connections.
+- **One menu per row everywhere.** Credentials, port forwards and
   snippets have the row menu connections have: right-click, Shift+F10 or the
   row's **⋯**. It replaces the Edit and Delete icons (and a key credential's
   Install public key icon, all shown only on hover for credentials) and the
   Edit, Clone and Delete buttons in a forward's details.
+- **Port forwards have nothing to expand.** The row shows the SSH server, the credential and,
+  while it runs, its clients; the totals show on hover, and an error shows under the row
+  with **Trust** for a changed host key. Before, you had to expand the row to see it.
+- **One look for every list.** Connections, credentials and port forwards sit in one box
+  with a line between the rows, and each starts with its icon in a square of its color.
+  Tiles are lower and wider, so more fit, and Port forwards can be shown as tiles too. The
+  search box above Connections is narrower, with the filters beside it.
+- **A double-click works in every list**: it starts a port forward in Port forwards, as in
+  Connections, and edits a credential. A double-click on a forward's play button no longer
+  cancels what it started.
+- **An icon for each type of connection**, in the lists, the form and Cmd/Ctrl+K, in place
+  of the words JUMP HOST or LOCAL FORWARD in Connections. Local, remote and dynamic
+  forwards used to share one icon.
+- **Item size.** The View options button, beside the layout buttons, makes the rows and
+  tiles of Connections, Credentials and Port forwards Compact, Normal or Large. It is in
+  Settings › Appearance too.
+- **Show or hide addresses in Connections and Cmd/Ctrl+K**, in the same menu. Rest the pointer on a
+  connection for all its details, shown or not; the row itself now leaves out port 22 and
+  the credential.
+- **Tags are a filter, not a layout.** Pick a tag, or Untagged, beside the search box: its
+  connections show in the list, the tiles or the folders, with **Connect…**, **Transfer…**
+  and the tag's other actions above them, which act on the connections shown. If Tag
+  groups was your layout, Connections opens as the list.
 - **A steadier sidebar.** Terminals keeps its place at the top, greyed out
   while no terminal is open, so opening the first one no longer pushes every
   button down. Settings moved from the title bar to the foot of the sidebar,
-  with the update dot. Snippets is now in the top group, next to Scripts, in a
-  saved order too where Snippets was still first in the bottom group and
+  with the update dot. Snippets is now in the top group, in a
+  saved order too where it was still first in the bottom group and
   Scripts last in the top one (the data file's schema is 5: older builds open
   it read-only); any other order you saved is kept.
 - **One list of actions on several connections.** A tag's menu, a folder's
   menu and the bar of selected connections offer the same actions, in the same
-  order; the bar gains **More…** with broadcast, transfer, command, script and
-  Copy SSH commands.
+  order.
 - **Terminal tab bar**: **+** opens a new tab at once; the arrow beside it
   holds Split right, Split down and New broadcast group. The tab on screen
   always shows its close cross. In a split, a pane's move and close buttons
@@ -165,7 +255,7 @@ every commit since the release before it.
   Groups made from tabs already open, and saved connections added to a group,
   work as before.
 - **Git Sync view: changes item by item, and the history.** It lists what
-  changed since the last commit by connection, credential, script, snippet and
+  changed since the last commit by connection, credential, snippet and
   setting, with each field before and after, beside the latest commits of the
   snapshot. The commit message box sits under the changes. Connections changed
   since the last commit get a dot in the list. The files and the exact diff
@@ -181,6 +271,9 @@ every commit since the release before it.
 
 ### Fixed
 
+- **The font size in Settings changes the whole app.** It changed almost nothing
+  before. At large sizes the tabs of a form go to a second line rather than past
+  the panel's edge.
 - A file on a server named after SSIX's "host key changed" marker could make a
   failed download show that prompt, with **Trust new host key**, for a host it
   chose. The marker now carries a random value of the run, which no server
@@ -189,6 +282,7 @@ every commit since the release before it.
   key is gone from the system keychain, or the file was changed), and then
   offers only what still works: restoring a backup or forgetting them. It used
   to say "Encrypted, with the key in the system keychain".
+- **The Port forwards layout in Settings › Appearance works.** It did nothing.
 - **Browse files** in a tab's menu opens at the folder of the pane the keyboard
   is in, when that pane is on the server, not always the first pane's.
 - **Files:** a drop on the **..** row goes to the parent folder, and Tab reaches
@@ -199,7 +293,7 @@ every commit since the release before it.
   written as IPv6) is no longer marked as open to the network, and the totals
   of a forward carrying under a byte a second keep up.
 - **Git Sync: a change made since the last export shows at once.** Adding or
-  editing a connection, credential, script or snippet used to show "no changes"
+  editing a connection, credential or snippet used to show "no changes"
   until **Export** or **Refresh diff** wrote the snapshot again. The status now
   compares your config with the snapshot on disk, without writing it, and lists
   the files the next Sync or Export will change.

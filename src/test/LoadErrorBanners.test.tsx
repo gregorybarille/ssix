@@ -27,9 +27,14 @@ const settings: AppSettings = {
   connection_layout: "list",
   credential_layout: "list",
   tunnel_layout: "list",
+  snippet_layout: "list",
+  item_size: "normal",
+  show_addresses: true,
   default_open_mode: "tab",
   auto_copy_selection: false,
   git_sync_remote: "origin",
+  git_sync_pull_on_start: false,
+  lint_shell_code: true,
   backup_enabled: true,
   backup_interval_hours: 24,
   backup_keep: 10,
@@ -61,14 +66,14 @@ function renderConnectionsView() {
       credentials={[]}
       settings={settings}
       onLayoutChange={vi.fn()}
+      onItemSizeChange={vi.fn()}
+      onShowAddressesChange={vi.fn()}
       onSubmit={vi.fn()}
       onCloneSubmit={vi.fn()}
       onDiscardCredential={vi.fn()}
       onCreateCredential={vi.fn()}
       onDelete={vi.fn()}
       onConnect={vi.fn()}
-      onConnectAllInTag={vi.fn()}
-      onScpAllInTag={vi.fn()}
     />,
   );
 }
@@ -110,6 +115,7 @@ describe("load-error banners", () => {
         credentials={[]}
         settings={settings}
         onLayoutChange={vi.fn()}
+        onItemSizeChange={vi.fn()}
         onSubmit={vi.fn()}
       />,
     );

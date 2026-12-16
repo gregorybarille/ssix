@@ -9,6 +9,7 @@
 import { waitForAppReady } from "../helpers/app.js";
 import { TARGETS } from "../helpers/docker.js";
 import {
+  buttonInRow,
   click,
   clickDialogFooterButton,
   createDirectConnection,
@@ -20,14 +21,26 @@ import {
 } from "../helpers/flows.js";
 import { sel } from "../helpers/selectors.js";
 
-const NAMES = ["conn-31-a", "conn-31-b", "conn-31-c"];
+const NAMES = ["conn-31-a", "conn-31-b", "conn-31-c", "conn-31-d"];
 
-async function ctrlClick(name: string): Promise<void> {
+async function ctrlClick(name: string, ctrlKey = true): Promise<void> {
   const row = await browser.$(sel.connectionRowByName(name));
   await row.waitForExist({ timeout: 10_000 });
-  await browser.execute((el: HTMLElement) => {
-    el.dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true, detail: 1 }));
-  }, row);
+  await browser.execute((el: HTMLElement, ctrl: boolean) => {
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: ctrl, detail: 1 }));
+  }, row, ctrlKey);
+}
+
+/** A click on the first, Ctrl-click on the second: these two alone, whatever was picked. */
+async function pickTwo(first: string, second: string): Promise<void> {
+  await ctrlClick(first, false);
+  await ctrlClick(second);
+}
+
+/** An action of the Actions menu, on the connections picked. */
+async function selectionAction(action: string): Promise<void> {
+  await click(sel.selectionActions);
+  await click(sel.selectionMenuItem(action));
 }
 
 const labelOf = async (name: string) =>
@@ -43,35 +56,35 @@ describe("Editing and deleting several connections", () => {
     await ensureConnectionRowsLayout();
   });
 
-  it("picks with plain clicks in Select mode, with the rest of the actions under ⋯", async () => {
-    await click(sel.connectionsSelectMode);
-    const bar = await browser.$(sel.selectionBar);
-    await bar.waitForExist({ timeout: 10_000 });
-    expect(await bar.getText()).toContain("Click connections to select them");
-    expect(await (await browser.$$(sel.connectionSelectBox)).length).toBeGreaterThanOrEqual(3);
+  it("picks with a click and a Ctrl-click, without connecting, and offers one Actions menu", async () => {
+    const top = async () => (await browser.$(sel.connectionRowByName("conn-31-a"))).getLocation("y");
+    // On screen first: a click on a row further down would scroll the list to it.
+    await (await browser.$(sel.connectionRowByName("conn-31-b"))).scrollIntoView({ block: "center" });
+    const before = await top();
     await click(sel.connectionRowByName("conn-31-a"));
-    await click(sel.connectionRowByName("conn-31-b"));
+    const bar = await browser.$(sel.selectionBar);
+    expect(await bar.isExisting()).toBe(false);
+    await ctrlClick("conn-31-b");
     await browser.waitUntil(async () => (await bar.getText()).includes("2 selected"), {
       timeout: 10_000,
-      timeoutMsg: "plain clicks in Select mode did not pick the rows",
+      timeoutMsg: "the clicks did not pick the rows",
     });
-    // Picking opened no terminal.
+    // The list did not move under the pointer.
+    expect(await top()).toBe(before);
     expect(await (await browser.$(sel.terminalTabByName("conn-31-a"))).isExisting()).toBe(false);
-    await click(sel.selectionMore);
+    await click(sel.selectionActions);
     await (await browser.$(sel.selectionMenuItem("command"))).waitForExist({ timeout: 10_000 });
     await browser.keys(["Escape"]);
-    await click(sel.selectionDone);
+    await click(sel.selectionClear);
     await bar.waitForExist({ reverse: true, timeout: 10_000 });
-    expect(await (await browser.$$(sel.connectionSelectBox)).length).toBe(0);
   });
 
   it("adds a tag to the connections picked, and only to them", async () => {
-    await ctrlClick("conn-31-a");
-    await ctrlClick("conn-31-b");
+    await pickTwo("conn-31-a", "conn-31-b");
     const bar = await browser.$(sel.selectionBar);
     await bar.waitForExist({ timeout: 10_000 });
     expect(await bar.getText()).toContain("2 selected");
-    await click(sel.selectionEdit);
+    await selectionAction("edit");
     await (await browser.$(sel.bulkEditDialog)).waitForExist({ timeout: 10_000 });
     await click(sel.bulkChange("addTags"));
     const tags = await browser.$(`${sel.bulkEditDialog} [data-testid="bulk-field-addTags"] input:not([type])`);
@@ -90,11 +103,11 @@ describe("Editing and deleting several connections", () => {
 
   it("deletes the connections picked after a warning", async () => {
     // Still picked from the test before.
-    await click(sel.selectionDelete);
+    await selectionAction("delete");
     await (await browser.$(sel.confirmTagAction)).waitForExist({ timeout: 10_000 });
     expect(await (await browser.$(sel.confirmTagAction)).getText()).toMatch(/undo it for a few seconds/i);
     // The button says what it deletes.
-    expect(await (await browser.$(sel.confirmTagActionConfirm)).getText()).toBe("Delete 2 connections");
+    expect(await (await browser.$(sel.confirmTagActionConfirm)).getText()).toBe("Delete");
     await clickDialogFooterButton(sel.confirmTagActionConfirm);
     await (await browser.$(sel.connectionRowByName("conn-31-a"))).waitForExist({ reverse: true, timeout: 10_000 });
     expect(await (await browser.$(sel.connectionRowByName("conn-31-b"))).isExisting()).toBe(false);
@@ -102,21 +115,20 @@ describe("Editing and deleting several connections", () => {
   });
 
   it("brings a deleted connection back with Undo", async () => {
-    if (await (await browser.$(sel.selectionClear)).isExisting()) await click(sel.selectionClear);
-    await ctrlClick("conn-31-c");
-    await click(sel.selectionDelete);
+    await pickTwo("conn-31-c", "conn-31-d");
+    await selectionAction("delete");
     await clickDialogFooterButton(sel.confirmTagActionConfirm);
     await (await browser.$(sel.connectionRowByName("conn-31-c"))).waitForExist({ reverse: true, timeout: 10_000 });
     const toast = await browser.$(sel.undoDeleteToast);
     await toast.waitForExist({ timeout: 10_000 });
-    expect(await toast.getText()).toContain("Deleted conn-31-c.");
+    expect(await toast.getText()).toContain("Deleted 2 connections.");
     await click(sel.undoDelete);
     await (await browser.$(sel.connectionRowByName("conn-31-c"))).waitForExist({ timeout: 10_000 });
     await toast.waitForExist({ reverse: true, timeout: 10_000 });
 
     // Ctrl+Z does the same, outside a text field.
-    await ctrlClick("conn-31-c");
-    await click(sel.selectionDelete);
+    await pickTwo("conn-31-c", "conn-31-d");
+    await selectionAction("delete");
     await clickDialogFooterButton(sel.confirmTagActionConfirm);
     await (await browser.$(sel.connectionRowByName("conn-31-c"))).waitForExist({ reverse: true, timeout: 10_000 });
     await toast.waitForExist({ timeout: 10_000 });
@@ -131,20 +143,26 @@ describe("Editing and deleting several connections", () => {
 
   it("disconnects the connections picked, closing their terminals", async () => {
     await ensureConnectionRowsLayout();
+    // Nothing of it is open yet: its menu leaves Disconnect out.
+    await (await buttonInRow(await browser.$(sel.connectionRowByName("conn-31-c")), sel.connectionRowMoreButton)).click();
+    await (await browser.$(sel.runCommandButton)).waitForExist({ timeout: 10_000 });
+    expect(await (await browser.$(sel.connectionRowDisconnect)).isExisting()).toBe(false);
+    await browser.keys(["Escape"]);
     const before = await browser.$$(sel.terminalTabCloseAny).length;
-    // The deleted rows let go of their picks: pick the one left.
-    await ctrlClick("conn-31-c");
-    await click(sel.selectionConnect);
+    await pickTwo("conn-31-c", "conn-31-d");
+    await selectionAction("connect");
     await clickDialogFooterButton(sel.confirmTagActionConfirm);
-    await (await browser.$(sel.terminalTabByName("conn-31-c"))).waitForExist({ timeout: 10_000 });
+    for (const name of ["conn-31-c", "conn-31-d"]) {
+      await (await browser.$(sel.terminalTabByName(name))).waitForExist({ timeout: 10_000 });
+    }
 
     await navigateTo("connections");
     await ensureConnectionRowsLayout();
-    if (!(await (await browser.$(sel.connectionSelectionBar)).isExisting())) await ctrlClick("conn-31-c");
-    await click(sel.selectionDisconnect);
+    await pickTwo("conn-31-c", "conn-31-d");
+    await selectionAction("disconnect");
     await (await browser.$(sel.confirmTagAction)).waitForExist({ timeout: 10_000 });
     expect(await (await browser.$(sel.confirmTagAction)).getText()).toMatch(/1 terminal/);
-    expect(await (await browser.$(sel.confirmTagActionConfirm)).getText()).toBe("Disconnect 1 connection");
+    expect(await (await browser.$(sel.confirmTagActionConfirm)).getText()).toBe("Disconnect");
     await clickDialogFooterButton(sel.confirmTagActionConfirm);
     await (await browser.$(sel.terminalTabByName("conn-31-c"))).waitForExist({ reverse: true, timeout: 10_000 });
     expect(await browser.$$(sel.terminalTabCloseAny).length).toBe(before);
@@ -154,7 +172,9 @@ describe("Editing and deleting several connections", () => {
     await navigateTo("connections");
     await ensureConnectionRowsLayout();
     const row = () => browser.$(sel.connectionRowByName("conn-31-c"));
-    await (await row()).click();
+    // WebDriver does not scroll for a double-click.
+    await (await row()).scrollIntoView({ block: "center" });
+    await (await row()).doubleClick();
     await (await browser.$(sel.terminalTabByName("conn-31-c"))).waitForExist({ timeout: 10_000 });
 
     await navigateTo("connections");
@@ -183,7 +203,9 @@ describe("Editing and deleting several connections", () => {
     await navigateTo("connections");
     await ensureConnectionRowsLayout();
     const row = () => browser.$(sel.connectionRowByName("conn-31-c"));
-    await (await row()).click();
+    // WebDriver does not scroll for a double-click.
+    await (await row()).scrollIntoView({ block: "center" });
+    await (await row()).doubleClick();
     await (await browser.$(sel.terminalTabByName("conn-31-c"))).waitForExist({ timeout: 10_000 });
     const panes = await browser.$$(sel.terminalPane).length;
 

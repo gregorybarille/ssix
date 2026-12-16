@@ -56,8 +56,7 @@ describe("Creating several connections at once", () => {
       `conn-32-a\t${TARGETS.a.host}\nconn-32-b\t${TARGETS.a.host}`,
     );
     await click(sel.bulkCreatePasteRows);
-    const submit = await browser.$(sel.connectionFormSubmit);
-    await browser.waitUntil(async () => (await submit.getText()).includes("Create 2 connections"), {
+    await browser.waitUntil(async () => (await (await browser.$(sel.bulkCreateCount)).getText()).includes("2 connections to create"), {
       timeout: 10_000,
       timeoutMsg: "the pasted rows did not fill the table",
     });

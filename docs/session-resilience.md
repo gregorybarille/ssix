@@ -124,12 +124,12 @@ It never retries:
   by itself, such as `exit`, or a program killed on the server;
 - **after Cancel, or when attempts run out.**
 
-Once it stops, the bar shows why, with **Retry** (one more attempt), **Edit
-Connection** and **Close terminal**, plus **Trust new host key** for a changed
+Once it stops, the bar shows why, with **Retry** (one more attempt), **Edit**
+(the connection) and **Close**, plus **Trust** for a changed
 key. The pane stays until you close it. With auto-reconnect off, a dropped
 session goes straight to this state.
 
-**Edit Connection** keeps the session and its scrollback: save, go back to
+**Edit** keeps the session and its scrollback: save, go back to
 Terminals and press **Retry** to use the new values.
 
 ### A shell that ended by itself

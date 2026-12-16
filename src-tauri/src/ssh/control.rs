@@ -24,12 +24,15 @@ pub struct SessionHandle {
     pub(super) unacked_output: Arc<AtomicU64>,
     /// Where the output goes, once registered through a [`SessionContext`].
     pub(super) output: Option<SessionOutput>,
+    /// The saved connection it was opened from, set with the output.
+    pub(super) connection_id: String,
 }
 
 impl SessionHandle {
-    pub(crate) fn with_output(self, output: SessionOutput) -> Self {
+    pub(crate) fn with_output(self, output: SessionOutput, connection_id: &str) -> Self {
         Self {
             output: Some(output),
+            connection_id: connection_id.to_string(),
             ..self
         }
     }
@@ -83,6 +86,7 @@ pub(crate) fn control_channel() -> Result<(SessionHandle, ControlRx), String> {
             waker: Arc::new(waker),
             unacked_output: Arc::clone(&unacked_output),
             output: None,
+            connection_id: String::new(),
         },
         ControlRx {
             rx,

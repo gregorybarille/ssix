@@ -29,7 +29,7 @@ import {
 } from "../helpers/flows.js";
 import { sel } from "../helpers/selectors.js";
 
-const DEFAULT_TOP = ["nav-connections", "nav-files", "nav-forwards", "nav-scripts", "nav-snippets"];
+const DEFAULT_TOP = ["nav-connections", "nav-files", "nav-forwards", "nav-snippets"];
 const DEFAULT_BOTTOM = ["nav-credentials", "nav-logs", "nav-git-sync"];
 /** Comfortably past the sidebar's hold before a press can drag. */
 const HOLD_PAUSE_MS = 700;
@@ -135,15 +135,14 @@ describe("Sidebar order", () => {
 
   it("moves a button inside a group from its menu, and saves it", async () => {
     await chooseFromMenu("nav-files", "Move up");
-    const top = ["nav-files", "nav-connections", "nav-forwards", "nav-scripts", "nav-snippets"];
+    const top = ["nav-files", "nav-connections", "nav-forwards", "nav-snippets"];
     await waitForShown(top, DEFAULT_BOTTOM);
     await waitForStored(idsOf(top), idsOf(DEFAULT_BOTTOM));
 
     // The first button has nowhere higher to go.
     await rightClick('[data-testid="nav-files"]');
-    const moveUp = await browser.$(sel.sidebarMenuItem("Move up"));
-    await moveUp.waitForExist({ timeout: 10_000 });
-    expect(await moveUp.isEnabled()).toBe(false);
+    await (await browser.$(sel.sidebarMenuItem("Move down"))).waitForExist({ timeout: 10_000 });
+    expect(await (await browser.$(sel.sidebarMenuItem("Move up"))).isExisting()).toBe(false);
     await browser.keys(["Escape"]);
     await waitForGone(sel.contextMenu);
 
@@ -189,7 +188,7 @@ describe("Sidebar order", () => {
       .move({ x: over.x, y: over.y - 4, duration: 200 })
       .up({ button: 0 })
       .perform();
-    const top = ["nav-connections", "nav-logs", "nav-files", "nav-forwards", "nav-scripts", "nav-snippets"];
+    const top = ["nav-connections", "nav-logs", "nav-files", "nav-forwards", "nav-snippets"];
     const bottom = ["nav-credentials", "nav-git-sync"];
     await waitForShown(top, bottom);
     await waitForStored(idsOf(top), idsOf(bottom));

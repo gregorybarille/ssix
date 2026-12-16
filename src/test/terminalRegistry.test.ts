@@ -174,6 +174,14 @@ describe("terminalRegistry", () => {
       expect(activeSessionId()).toBeNull();
     });
 
+    it("is the maximized pane, never one behind it", () => {
+      liveTerminal("s1");
+      liveTerminal("s2");
+      const split = { ...tab("t1", "s1", "s2"), maximizedPaneId: "s2" };
+      useTerminalsStore.setState({ tabs: [split], activeTabId: "t1" });
+      expect(activeSessionId()).toBe("s2");
+    });
+
     it("is null with no tab open", () => {
       expect(activeSessionId()).toBeNull();
     });

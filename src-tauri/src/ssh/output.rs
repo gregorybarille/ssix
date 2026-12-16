@@ -50,6 +50,7 @@ impl SessionOutput {
 #[derive(Clone)]
 pub struct SessionContext {
     pub app: AppHandle,
+    pub connection_id: String,
     pub session_id: String,
     /// Raw terminal output. Created by the frontend before `ssh_connect`.
     pub output: SessionOutput,
@@ -120,7 +121,7 @@ impl SessionContext {
         let window = self.output.window();
         state.register(
             self.session_id.clone(),
-            handle.with_output(self.output.clone()),
+            handle.with_output(self.output.clone(), &self.connection_id),
             &window,
             self.page,
         )

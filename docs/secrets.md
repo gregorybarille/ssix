@@ -9,7 +9,7 @@ the secrets away.
 On Linux and Windows the keychain encrypts it from the start. On macOS, and
 on Linux without a keyring, it stays unencrypted until you choose a master
 password: SSIX offers one when the first password is saved and at each start,
-and **Not now** holds until the next start.
+and **Later** holds until the next start.
 
 ## Where the key is kept
 
@@ -53,7 +53,7 @@ master password, seals the file again under the new key.
 ## Locked
 
 With a master password, SSIX starts locked. It asks for the password at start,
-and **Not now** leaves it locked. While it is locked:
+and **Later** leaves it locked. While it is locked:
 
 - connecting with a password credential, a key saved inside the credential or
   a passphrase-protected key file fails with "Saved passwords and keys are
@@ -72,7 +72,7 @@ and **Not now** leaves it locked. While it is locked:
   have a saved passphrase.
 
 A wrong password changes nothing. A lost one cannot be recovered:
-**Forget saved passwords…** deletes the secrets file. The credentials and
+**Forget…** deletes the secrets file. The credentials and
 connections stay, without their passwords: type them again. A backup is
 taken first ("Before forget" in Settings › Sync and backups), so a Forget can be undone
 if the key or password turns up. The keychain key stays, so backups sealed

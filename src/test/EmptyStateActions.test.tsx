@@ -6,50 +6,27 @@ import { ImportExportMenu } from "@/components/connections/ConnectionTransfer";
 import type { Connection } from "@/types";
 import { CredentialList } from "@/components/credentials/CredentialList";
 import { useTransferPanelStore } from "@/store/useTransferPanelStore";
-import { useConnectionsStore } from "@/store/useConnectionsStore";
-import { useDialogsStore } from "@/store/useDialogsStore";
 
 vi.mock("@/lib/tauri", () => ({ invoke: vi.fn() }));
 
 afterEach(() => {
   useTransferPanelStore.getState().setOpen(null);
-  useDialogsStore.getState().setConnFormOpen(false);
-  useDialogsStore.getState().setCredFormOpen(false);
 });
 
-describe("an empty list offers its way to fill it", () => {
-  it("Connections: a new connection, or an import of the SSH config", () => {
-    render(<ConnectionList connections={[]} credentials={[]} onEdit={vi.fn()} onDelete={vi.fn()} onClone={vi.fn()} />);
+describe("an empty list leaves adding to the header", () => {
+  it("Connections and Credentials: says they are empty, with no second + button", () => {
+    const { unmount } = render(
+      <ConnectionList connections={[]} credentials={[]} onEdit={vi.fn()} onDelete={vi.fn()} onClone={vi.fn()} />,
+    );
     expect(screen.getByRole("status")).toHaveTextContent("No connections yet");
-    fireEvent.click(screen.getByTestId("empty-import-ssh-config"));
-    expect(useTransferPanelStore.getState().open).toBe("config");
-    expect(screen.getByTestId("empty-add-connection")).toHaveAccessibleName("New connection");
-    fireEvent.click(screen.getByTestId("empty-add-connection"));
-    expect(useDialogsStore.getState()).toMatchObject({ connFormOpen: true, editingConn: null, cloningConn: null });
-  });
-
-  it("Connections: no actions while the list is loading or failed to load", () => {
-    useConnectionsStore.setState({ error: "disk full" });
-    render(<ConnectionList connections={[]} credentials={[]} onEdit={vi.fn()} onDelete={vi.fn()} onClone={vi.fn()} />);
-    expect(screen.queryByTestId("empty-add-connection")).toBeNull();
-    useConnectionsStore.setState({ error: null });
-  });
-
-  it("Credentials: no button while the list is loading", async () => {
-    const { useCredentialsStore } = await import("@/store/useCredentialsStore");
-    useCredentialsStore.setState({ isLoading: true });
+    expect(screen.queryByRole("button")).toBeNull();
+    unmount();
     render(<CredentialList credentials={[]} onEdit={vi.fn()} onDelete={vi.fn()} />);
-    expect(screen.queryByTestId("empty-add-credential")).toBeNull();
-    useCredentialsStore.setState({ isLoading: false });
+    expect(screen.getByRole("status")).toHaveTextContent("No credentials yet");
+    expect(screen.queryByRole("button")).toBeNull();
   });
 
-  it("Credentials: a new credential", () => {
-    render(<CredentialList credentials={[]} onEdit={vi.fn()} onDelete={vi.fn()} />);
-    fireEvent.click(screen.getByTestId("empty-add-credential"));
-    expect(useDialogsStore.getState()).toMatchObject({ credFormOpen: true, editingCred: null });
-  });
-
-  it("Folders with port forwards alone: says where they are, offering nothing", () => {
+  it("Folders with port forwards alone: says where they are", () => {
     const forward = {
       id: "f",
       name: "fwd",
@@ -66,7 +43,6 @@ describe("an empty list offers its way to fill it", () => {
       <FolderTree connections={[forward]} credentials={[]} query="" onEdit={vi.fn()} onDelete={vi.fn()} onClone={vi.fn()} />,
     );
     expect(screen.getByRole("status")).toHaveTextContent("No shell connections");
-    expect(screen.queryByTestId("empty-add-connection")).toBeNull();
   });
 
   it("closes the import panel with the view, so it does not open again by itself", () => {

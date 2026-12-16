@@ -1,19 +1,82 @@
 # Snippets
 
-A snippet is a saved command to paste into a terminal: a name, the command
-and optional tags. The **Snippets** view lists them, and the side panel edits
-them. Pasting never runs anything: the command lands at the prompt and waits
-for you to press Enter.
+A snippet is a saved command. Paste it into a terminal, where it waits for your
+Enter, or run it on one host or many.
 
-**Save as snippet…**, under the command of the Scripts view (see
-[Scripts](features.md#scripts)), opens the form of a new snippet with that
-command filled in.
+The **Snippets** view is where you keep them, as Credentials is for logins: a
+list or tiles, with a search of names, commands and tags, and a tag filter.
+**+ Snippet** adds one; a double-click, Enter or **Edit…** in its menu (`⋯` or a
+right-click) opens it in the side panel, and **Delete…** removes it.
+
+You use them from elsewhere:
+
+| To | Do |
+|---|---|
+| Run one | **Run a snippet…** in the menu of a connection, a tag, a folder or a selection |
+| Paste one | `Mod+Shift+S`, or **Paste a snippet…** in a connection's menu |
+| Either | `Mod+K`, then type its name: pasted in the terminal last used, or the Run panel with none open |
+
+## What it runs with
+
+**Runs with** says what reads the snippet. It is chosen when you create it.
+
+| | The host's shell | An interpreter |
+|---|---|---|
+| For | A command you could type | Longer code: `sh`, `bash`, `python3`, PowerShell |
+| Paste, or run in a terminal | Yes | No: it shows its results |
+| [Variables](#variables) and tags | Yes | No |
+| Size | 64 KiB | 256 KiB |
+
+One with an interpreter shows it beside its name. Until 2.1 these were Scripts;
+how each interpreter starts is under
+[Snippets with an interpreter](features.md#snippets-with-an-interpreter).
+
+## Running
+
+**Run a snippet…** opens the **Run panel** beside the list you are on, with the
+hosts you asked for ticked. Its first list picks the snippet, or a command to type.
+
+- Port forwards have no shell, so they are not listed. **All**,
+  **Tag…** and **Folder…** tick many hosts at once, beside those ticked.
+- **Runs on** says how the host reads the command: `sh`, or PowerShell for
+  Windows.
+- **Run in** says where the output goes:
+
+| | Terminal | Results |
+|---|---|---|
+| What it does | Opens a tab per host and types the command there | Runs it without a terminal and shows each host's output and exit code |
+| Good for | Commands that ask something, or go on (`top`, `sudo`, `tail -f`) | Comparing several hosts |
+| Chosen for you with | One host | Several hosts, or an interpreter |
+| Afterwards | The terminal stays open, to read and go on | The results stay until the next run |
+
+- **Close the terminal if it succeeds** (off by default, kept until SSIX closes)
+  types `command && exit`, so the tab closes when the command ends well. One that
+  fails always stays open. It is greyed out for several lines, for Windows, and
+  for a command that ends in `&`, `|`, `;` or `\`.
+- A terminal's command is typed once, when its shell is there: after a failed
+  login, **Retry** still runs it; after a reconnect it does not run again.
+- A command with a tab shows its results only: a shell reads a typed tab as a
+  request to complete.
+
+How results work (32 hosts at once, the 10 minutes, Cancel) is under
+[Snippets with an interpreter](features.md#snippets-with-an-interpreter).
+
+### A command you do not want to keep
+
+**Run a command…**, in the menu of a connection, a tag, a folder or a selection,
+opens the same panel on a command to type; from `Mod+K` it opens with no host
+ticked.
+
+**Save…** under the command keeps it as a snippet: only a name is asked, and the
+panel stays. After a run in a terminal, which closes the panel, the message at
+the bottom offers **Save…** again. The text typed stays in the field until SSIX
+closes.
 
 ## Pasting
 
 `Mod+Shift+S` (`Cmd` on macOS, `Ctrl` elsewhere) opens the palette in the side
-panel, from any view and from inside a terminal. So does the **Paste** button
-in the Snippets view. Type to filter by name, command or tag (terms are
+panel, from any view and from inside a terminal. It lists the snippets for the
+host's shell. Type to filter by name, command or tag (terms are
 AND-matched), move with `↑`/`↓`/`Home`/`End`, press `↵` or click to paste, and
 `Esc` to close. The palette names the connection it will paste into. In a
 split that is the pane that last had focus, and clicking another pane changes it.
@@ -94,9 +157,27 @@ again, so a value containing `{{x}}` stays as it is.
 
 ## Git Sync
 
-Git Sync exports snippets exactly as written, like scripts (see
+Git Sync exports snippets exactly as written (see
 [Git Sync](git-sync.md)). The form says so: keep passwords and tokens out of a
 snippet, and use a variable for them instead, whose value is never saved.
+
+## Checking the code
+
+While you write a snippet, SSIX checks its shell code and lists what looks
+wrong under the field, with the line: a quote never closed, an `if` without its `fi`,
+a `$path` that breaks on a space, a `cd` whose failure is ignored. A click on one goes to
+that place. It only advises: you can always save.
+
+- One for the host's shell is checked as bash, one with an interpreter as the shell that names
+  (`sh`, `dash`, `bash`, `ksh`, `mksh`, `zsh`); Python, PowerShell and others are not.
+- `{{variables}}` count as a plain word.
+- It runs on this computer and sends nothing. Code over 256 KB, or that takes over
+  3 seconds to check, says "This code could not be checked."
+- Turn it off with **Check snippets** in Settings › Terminal.
+
+The checker is [Shuck](https://crates.io/crates/shuck-linter), whose codes (`S001`) show at
+the end of each line. A click on a code opens Shuck's page about that rule in your browser:
+what it catches, why, and an example. A syntax error has no code.
 
 ## For developers
 
@@ -105,3 +186,8 @@ decides what is sent. The paste goes through `writeToSession`, so terminal
 extensions' `onData` hooks do not see it. The backend (`commands/snippets.rs`)
 stores the command as written: names are trimmed and unique, commands limited
 to 64 KiB, IDs generated server-side.
+
+Snippets with an interpreter are stored apart, as the `scripts` of `data.json`
+(`commands/scripts.rs`), so files, backups and repositories from before they were
+one thing still read the same. `SavedSnippet` (`SnippetList.tsx`) puts the two
+lists together, which is why **Runs with** cannot change afterwards.

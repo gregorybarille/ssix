@@ -1,7 +1,6 @@
 import { lazy, type ComponentType, type LazyExoticComponent } from "react";
 import {
   Cable,
-  FileCode,
   GitBranch,
   Key,
   ScrollText,
@@ -73,27 +72,13 @@ const VIEW_TABLE = [
     icon: Cable,
     placement: "main",
   },
-  {
-    id: "scripts",
-    label: "Scripts",
-    description: "Commands and saved scripts to run on several hosts at once",
-    icon: FileCode,
-    placement: "main",
-    component: lazy(() =>
-      import("@/components/views/ScriptsView").then((m) => ({ default: m.ScriptsView })),
-    ),
-  },
   // roadmap:snippets
   {
     id: "snippets",
     label: "Snippets",
-    description: "Saved commands to paste into a terminal",
+    description: "Saved commands, to run or paste from a connection's menu",
     icon: Braces,
-    // Beside Scripts: both run commands on your hosts.
     placement: "main",
-    component: lazy(() =>
-      import("@/components/views/SnippetsView").then((m) => ({ default: m.SnippetsView })),
-    ),
   },
   {
     id: "credentials",

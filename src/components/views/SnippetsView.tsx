@@ -1,158 +1,168 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { Braces, ClipboardPaste, Plus } from "lucide-react";
-import type { Snippet, SnippetInput } from "@/types";
-import { Badge } from "../ui/badge";
+import { Braces, Plus } from "lucide-react";
+import type { AppSettings, ItemSize, LayoutMode } from "@/types";
 import { Button, HEADER_BUTTON } from "../ui/button";
 import { EmptyState } from "../ui/EmptyState";
 import { ErrorBanner } from "../ui/error-banner";
-import { DeleteItemDialog, editDeleteItems } from "@/components/common/ItemActions";
-import { useItemMenu } from "@/components/common/ItemMenu";
-import { SnippetForm } from "@/components/snippets/SnippetForm";
+import { LayoutToggle } from "../ui/layout-toggle";
+import { DeleteItemDialog } from "@/components/common/ItemActions";
+import { SearchBar } from "@/components/common/SearchBar";
+import { ViewOptionsMenu } from "@/components/common/ViewOptionsMenu";
+import { TagFilter } from "@/components/connections/TagFilter";
+import { SnippetForm, type SnippetDraft } from "@/components/snippets/SnippetForm";
+import { codeOf, SnippetList, type SavedSnippet } from "@/components/snippets/SnippetList";
 import { useEditorPanel } from "@/hooks/useEditorPanel";
-import { paletteShortcutLabel } from "@/services/snippets";
+import { tokenize } from "@/lib/search";
+import { groupConnectionsByTag, hasTag, UNTAGGED_KEY } from "@/lib/tags";
+import { paletteShortcutLabel, snippetMatches } from "@/services/snippets";
+import { useScriptsStore } from "@/store/useScriptsStore";
 import { useSnippetsStore } from "@/store/useSnippetsStore";
 
+interface SnippetsViewProps {
+  settings: AppSettings;
+  onLayoutChange: (layout: LayoutMode) => void;
+  onItemSizeChange: (size: ItemSize) => void;
+}
+
 /**
- * The Snippets tab: saved commands, with the editor in the side panel. Pasting
- * happens in `SnippetPalette`, which `App` mounts because the shortcut works
- * from every view.
+ * The Snippets tab: the saved commands, to add, edit and delete. They are used
+ * from a connection's menu or the palettes, as a credential is from a connection.
  */
-export function SnippetsView() {
-  const { snippets, loadError, listUnknown, fetchSnippets, addSnippet, updateSnippet, deleteSnippet, openPalette } =
-    useSnippetsStore(
-      useShallow((s) => ({
-        snippets: s.snippets,
-        loadError: s.error,
-        listUnknown: s.isLoading || s.error !== null,
-        fetchSnippets: s.fetchSnippets,
-        addSnippet: s.addSnippet,
-        updateSnippet: s.updateSnippet,
-        deleteSnippet: s.deleteSnippet,
-        openPalette: s.openPalette,
-      })),
-    );
-
-  useEffect(() => {
-    void fetchSnippets();
-  }, [fetchSnippets]);
-
-  const { editing, openEditor, closeEditor, setFormGuard } = useEditorPanel<Snippet, Pick<Snippet, "command">>();
-  const commandAsked = useSnippetsStore((s) => s.commandAsked);
-  useEffect(() => {
-    // Read from the store, and taken before the form opens: in development React runs this twice.
-    const command = useSnippetsStore.getState().commandAsked;
-    if (command === null) return;
-    useSnippetsStore.setState({ commandAsked: null });
-    openEditor(null, { command });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- openEditor is new on every render
-  }, [commandAsked]);
-  const [confirmDelete, setConfirmDelete] = useState<Snippet | null>(null);
-  const rowMenu = useItemMenu<Snippet>(
-    (snippet) => editDeleteItems("snippet", () => openEditor(snippet), () => setConfirmDelete(snippet)),
-    { keyOf: (snippet) => snippet.id, moreTestId: () => "snippet-row-more" },
+export function SnippetsView({ settings, onLayoutChange, onItemSizeChange }: SnippetsViewProps) {
+  const { snippets, snippetsError, fetchSnippets, addSnippet, updateSnippet, deleteSnippet } = useSnippetsStore(
+    useShallow((s) => ({
+      snippets: s.snippets,
+      snippetsError: s.error,
+      fetchSnippets: s.fetchSnippets,
+      addSnippet: s.addSnippet,
+      updateSnippet: s.updateSnippet,
+      deleteSnippet: s.deleteSnippet,
+    })),
   );
+  const { scripts, scriptsError, fetchScripts, addScript, updateScript, deleteScript, forgetRun } = useScriptsStore(
+    useShallow((s) => ({
+      scripts: s.scripts,
+      scriptsError: s.error,
+      fetchScripts: s.fetchScripts,
+      addScript: s.addScript,
+      updateScript: s.updateScript,
+      deleteScript: s.deleteScript,
+      forgetRun: s.forgetRun,
+    })),
+  );
+  const load = () => {
+    void fetchSnippets();
+    void fetchScripts();
+  };
+  // Once, when it shows.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(load, []);
 
-  const submit = (input: SnippetInput) =>
-    editing?.item ? updateSnippet(editing.item.id, input) : addSnippet(input);
+  const saved = useMemo<SavedSnippet[]>(
+    () => [
+      ...snippets.map((item) => ({ kind: "snippet" as const, item, name: item.name, tags: item.tags })),
+      ...scripts.map((item) => ({ kind: "script" as const, item, name: item.name })),
+    ],
+    [snippets, scripts],
+  );
+  const [query, setQuery] = useState("");
+  const [pickedTag, setPickedTag] = useState<string | null>(null);
+  const tagGroups = useMemo(() => groupConnectionsByTag(saved), [saved]);
+  // A tag no snippet has any more filters nothing; nor does "Untagged" once no tag is left.
+  const tag =
+    tagGroups.some((group) => group.key !== UNTAGGED_KEY) && tagGroups.some((group) => group.key === pickedTag)
+      ? pickedTag
+      : null;
+  const shown = useMemo(() => {
+    const tokens = tokenize(query);
+    return saved.filter(
+      (s) => (tag === null || hasTag(s, tag)) && snippetMatches({ name: s.name, command: codeOf(s), tags: s.tags }, tokens),
+    );
+  }, [saved, tag, query]);
+
+  const { editing, openEditor, closeEditor, setFormGuard } = useEditorPanel<SavedSnippet>();
+  const newAsked = useSnippetsStore((s) => s.newAsked);
+  useEffect(() => {
+    if (!newAsked) return;
+    useSnippetsStore.setState({ newAsked: false });
+    openEditor(null);
+    // Asked once: `openEditor` is a new function on each render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [newAsked]);
+  const [confirmDelete, setConfirmDelete] = useState<SavedSnippet | null>(null);
+
+  const submit = (draft: SnippetDraft) => {
+    const id = editing?.item?.item.id;
+    if (draft.kind === "snippet") return id ? updateSnippet(id, draft.input) : addSnippet(draft.input);
+    return id ? updateScript(id, draft.input) : addScript(draft.input);
+  };
+
+  const loadError = snippetsError ?? scriptsError;
 
   return (
     <div className="flex flex-col h-full min-h-0">
-      <div className="space-y-2 px-6 py-4 border-b border-border">
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <h1 className="text-lg font-semibold">Snippets</h1>
-          {/* Under the title first, side by side; one over the other only in a column narrower than the two. */}
-          <div className="flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              className={HEADER_BUTTON}
-              onClick={openPalette}
-              data-testid="snippet-palette-button"
-            >
-              <ClipboardPaste className="h-4 w-4" aria-hidden="true" />
-              Paste
-            </Button>
-            <Button
-              size="sm"
-              className={HEADER_BUTTON}
-              onClick={() => openEditor(null)}
-              aria-label="New snippet"
-              data-testid="add-snippet-button"
-            >
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              Snippet
-            </Button>
-          </div>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-6 py-4 border-b border-border">
+        <h1 className="text-lg font-semibold">Snippets</h1>
+        <div className="flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2">
+          <LayoutToggle value={settings.snippet_layout} onChange={onLayoutChange} />
+          <ViewOptionsMenu onSizeChange={onItemSizeChange} />
+          <Button
+            size="sm"
+            className={HEADER_BUTTON}
+            onClick={() => openEditor(null)}
+            aria-label="New snippet"
+            data-testid="add-snippet-button"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Snippet
+          </Button>
         </div>
-        <p className="text-xs text-muted-foreground">
-          {paletteShortcutLabel()} pastes one into the active terminal. Nothing runs until you press
-          Enter there.
-        </p>
       </div>
       {loadError && (
-        <ErrorBanner
-          className="mx-6 mt-2"
-          message={`Could not load snippets: ${loadError}`}
-          onRetry={() => void fetchSnippets()}
-          testId="snippets-load-error"
-        />
+        <div className="px-6 pt-3">
+          <ErrorBanner
+            message={`Could not load snippets: ${loadError}`}
+            onRetry={load}
+            testId="snippets-load-error"
+          />
+        </div>
       )}
-      {snippets.length === 0 ? (
-        <EmptyState
-          icon={Braces}
-          title="No snippets yet"
-          hint="Save a command once, with {{variables}} for what changes, and paste it into any terminal."
-          actions={
-            // Not while the list is loading or failed to load: it may not be empty.
-            !listUnknown && (
-              <Button size="sm" className="min-w-28" onClick={() => openEditor(null)} aria-label="New snippet" data-testid="empty-add-snippet">
-                <Plus className="h-4 w-4" aria-hidden="true" />
-                Snippet
-              </Button>
-            )
-          }
-        />
-      ) : (
-        <ul
-          className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1"
-          aria-label="Snippets"
-          data-testid="snippet-list"
-        >
-          {snippets.map((snippet) => (
-            <li
-              key={snippet.id}
-              className="flex items-center gap-2 rounded-md px-3 py-1.5 hover:bg-accent/50"
-              data-testid="snippet-row"
-              data-name={snippet.name}
-              {...rowMenu.rowProps(snippet)}
-            >
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="text-sm font-medium truncate">{snippet.name}</span>
-                  {snippet.tags?.map((tag) => (
-                    <Badge key={tag} variant="secondary" className="shrink-0">
-                      {tag}
-                    </Badge>
-                  ))}
-                </div>
-                <code className="block text-xs text-muted-foreground-soft truncate">
-                  {snippet.command}
-                </code>
-              </div>
-              {rowMenu.moreButton(snippet)}
-            </li>
-          ))}
-        </ul>
-      )}
-      {rowMenu.menu}
+      <div className="flex flex-wrap items-center gap-2 px-6 py-3 border-b border-border">
+        <div className="min-w-48 max-w-96 flex-1">
+          <SearchBar value={query} onChange={setQuery} placeholder="Search snippets…" testId="snippet-search" />
+        </div>
+        <TagFilter groups={tagGroups} value={tag} onChange={setPickedTag} testId="snippets-tag-filter" />
+      </div>
+      <div className="flex-1 overflow-y-auto px-6 py-4">
+        {saved.length === 0 ? (
+          <EmptyState
+            icon={Braces}
+            title="No snippets yet"
+            hint={`Save a command once, then run it from a connection's menu, or paste it with ${paletteShortcutLabel()}.`}
+          />
+        ) : shown.length === 0 ? (
+          <EmptyState
+            icon={Braces}
+            title="No matching snippets"
+            hint={tag === null ? "Try another search" : "Try another search or filter"}
+          />
+        ) : (
+          <SnippetList
+            snippets={shown}
+            layout={settings.snippet_layout}
+            onEdit={(s) => openEditor(s)}
+            onDelete={setConfirmDelete}
+          />
+        )}
+      </div>
 
       {editing && (
         <SnippetForm
           key={editing.key}
-          snippet={editing.item}
-          prefill={editing.prefill}
-          takenNames={snippets.filter((s) => s.id !== editing.item?.id).map((s) => s.name)}
+          saved={editing.item}
+          // Its own name stays allowed, even when a snippet of the other list has it already.
+          takenNames={saved.map((s) => s.name).filter((name) => name !== editing.item?.name)}
           onSubmit={submit}
           onClose={closeEditor}
           onGuardChange={setFormGuard}
@@ -162,9 +172,13 @@ export function SnippetsView() {
         item={confirmDelete}
         kind="snippet"
         onClose={() => setConfirmDelete(null)}
-        onDelete={async (snippet) => {
-          await deleteSnippet(snippet.id);
-          if (editing?.item?.id === snippet.id) closeEditor();
+        onDelete={async ({ kind, item }) => {
+          if (kind === "script") await deleteScript(item.id);
+          else {
+            await deleteSnippet(item.id);
+            await forgetRun(item.id);
+          }
+          if (editing?.item?.item.id === item.id) closeEditor();
         }}
       />
     </div>

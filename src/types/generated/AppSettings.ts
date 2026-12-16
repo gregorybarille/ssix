@@ -4,17 +4,38 @@ import type { TagColor } from "./TagColor";
 
 export type AppSettings = { font_size: number, font_family: string, color_scheme: string, theme: string, 
 /**
+ * How terminals look where it is not as the app: unset, the app's font, its
+ * size and the colours of its theme. A connection's own choice comes first.
+ */
+terminal_font_family?: string, terminal_font_size?: number, 
+/**
+ * One of `TERMINAL_COLOR_SCHEMES` (`commands/connections.rs`).
+ */
+terminal_color_scheme?: string, 
+/**
  * Layout for the Connections list ("list" or "tile"). Defaults to "list".
  */
-connection_layout: "list" | "tile" | "tags" | "folders", 
+connection_layout: "list" | "tile" | "folders", 
 /**
  * Layout for the Credentials list ("list" or "tile"). Defaults to "list".
  */
-credential_layout: "list" | "tile" | "tags", 
+credential_layout: "list" | "tile", 
 /**
- * Layout for the Tunnels list ("list" or "tile"). Defaults to "list".
+ * Layout for the Port forwards list ("list" or "tile"). Defaults to "list".
  */
-tunnel_layout: "list" | "tile" | "tags", 
+tunnel_layout: "list" | "tile", 
+/**
+ * Layout for the Snippets list ("list" or "tile"). Defaults to "list".
+ */
+snippet_layout: "list" | "tile", 
+/**
+ * How big the rows and tiles of those four lists are. Defaults to "normal".
+ */
+item_size: "compact" | "normal" | "large", 
+/**
+ * Whether the Connections list shows each address; off, only its tooltip does.
+ */
+show_addresses: boolean, 
 /**
  * Default behavior when launching a new terminal: "tab", "split_right", or "split_down".
  */
@@ -38,6 +59,14 @@ git_sync_remote: string,
  * Optional branch override. When omitted, SSIX uses the current branch.
  */
 git_sync_branch?: string | null, 
+/**
+ * Pull the Git Sync repository once when the app starts.
+ */
+git_sync_pull_on_start: boolean, 
+/**
+ * Check snippets and scripts for mistakes while they are written.
+ */
+lint_shell_code: boolean, 
 /**
  * Take automatic local backups of the data directory (see `backup.rs`).
  */

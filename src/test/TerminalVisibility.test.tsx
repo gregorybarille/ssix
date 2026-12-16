@@ -11,6 +11,12 @@ import type { AppSettings, Connection } from "@/types";
  * set the pane's size, which is zero under `display: none`.
  */
 const mocks = vi.hoisted(() => ({
+  ...(() => {
+    let fontCame = () => {};
+    const fontReady = new Promise<void>((resolve) => (fontCame = resolve));
+    return { fontReady, fontCame };
+  })(),
+  fontLate: false,
   invoke: vi.fn(),
   fit: vi.fn(),
   output: null as null | {
@@ -25,6 +31,7 @@ const mocks = vi.hoisted(() => ({
     focus: ReturnType<typeof vi.fn>;
     textarea: HTMLTextAreaElement;
     written: unknown[];
+    clearTextureAtlas: ReturnType<typeof vi.fn>;
   }[],
   resize: null as null | (() => void),
 }));
@@ -66,6 +73,10 @@ vi.mock("@xterm/addon-search", () => ({
   },
 }));
 vi.mock("@xterm/addon-web-links", () => ({ WebLinksAddon: class {} }));
+vi.mock("@/lib/bundledFont", async (original) => {
+  const real = await original<typeof import("@/lib/bundledFont")>();
+  return { ...real, isBundledFontLoaded: () => !mocks.fontLate, bundledFontReady: mocks.fontReady };
+});
 vi.mock("@xterm/xterm", () => ({
   Terminal: class {
     cols = 100;
@@ -83,6 +94,7 @@ vi.mock("@xterm/xterm", () => ({
     open() {}
     paste() {}
     clearSelection() {}
+    clearTextureAtlas = vi.fn();
     getSelection() {
       return "";
     }
@@ -519,8 +531,21 @@ describe("a terminal off screen", () => {
         }),
       );
       expect(term().options.fontSize).toBe(18);
-      expect(term().options.fontFamily).toBe("'Hack', monospace");
+      expect(term().options.fontFamily).toBe("'Hack', 'MesloLGS Nerd Font Mono', monospace");
       expect((term().options.theme as { background: string }).background).toBe("#282a36");
+    });
+
+    it("draws again once the bundled font came, when it opened before", async () => {
+      mocks.fontLate = true;
+      render(element());
+      const opened = term().options.fontFamily;
+      expect(term().clearTextureAtlas).not.toHaveBeenCalled();
+      mocks.fit.mockClear();
+      await act(async () => mocks.fontCame());
+      mocks.fontLate = false;
+      expect(term().options.fontFamily).toBe(opened);
+      expect(term().clearTextureAtlas).toHaveBeenCalledOnce();
+      expect(mocks.fit).toHaveBeenCalled();
     });
 
     it("opens with the app's colours when the stored scheme is unknown", () => {

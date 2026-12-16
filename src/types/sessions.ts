@@ -6,6 +6,13 @@ import type { PaneLayout } from "@/lib/paneLayout";
 import type { ReconnectState } from "@/lib/reconnect";
 import type { CommandError, Connection, ForwardConnection } from "@/types";
 
+/** A command to run in a new terminal. */
+export interface TerminalRun {
+  /** What is typed in the shell, its Enter included. */
+  text: string;
+  closeOnSuccess?: boolean;
+}
+
 export interface TerminalSession {
   /** Unique ID returned by ssh_connect, or a synthetic ID for failed sessions. */
   sessionId: string;
@@ -22,6 +29,10 @@ export interface TerminalSession {
   connection?: Connection;
   /** The folder it was opened at from the Files view, instead of the connection's own; a retry keeps it. */
   remotePath?: string;
+  /** Sent once, when the shell first answers: kept through a failed attempt's Retry, never sent again after. */
+  run?: TerminalRun;
+  /** Its command closes the shell when it succeeds, and the pane goes with it. */
+  closeOnSuccess?: boolean;
   /** A long command ended while the pane was not on screen; cleared when it is. */
   commandFinished?: boolean;
 }
@@ -32,6 +43,8 @@ export interface TerminalTab {
   layout?: PaneLayout;
   /** The pane the keyboard was last in: the next split splits it. Not saved. */
   focusedPaneId?: string;
+  /** The pane shown alone over the others of its split. Not saved. */
+  maximizedPaneId?: string;
   panes: TerminalSession[];
   /**
    * The broadcast group the tab is in, numbered from 1; in none when absent. What is

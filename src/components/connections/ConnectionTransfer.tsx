@@ -148,13 +148,14 @@ export function ExportConnectionsDialog({
             type="button"
             variant="ghost"
             size="xs"
+            aria-label={ids.length === connections.length ? "Untick all" : "Tick all"}
             onClick={() =>
               setTicked(
                 ids.length === connections.length ? new Set() : new Set(connections.map((c) => c.id)),
               )
             }
           >
-            {ids.length === connections.length ? "Untick all" : "Tick all"}
+            {ids.length === connections.length ? "None" : "All"}
           </Button>
         </div>
         <ul
@@ -193,7 +194,7 @@ export function ExportConnectionsDialog({
             data-testid="export-copy"
           >
             <Clipboard className="h-4 w-4" aria-hidden="true" />
-            Copy JSON
+            Copy
           </Button>
           <Button
             type="button"
@@ -213,7 +214,7 @@ export function ExportConnectionsDialog({
             data-testid="export-save"
           >
             <Save className="h-4 w-4" aria-hidden="true" />
-            Save to file…
+            Save…
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -386,7 +387,7 @@ export function ImportConnectionsDialog({
               }}
             >
               <FolderOpen className="h-4 w-4" aria-hidden="true" />
-              Open file…
+              Open…
             </Button>
             <Button
               type="button"
@@ -447,6 +448,9 @@ export function ImportConnectionsDialog({
                   </p>
                 )}
               </div>
+              <p className="text-sm font-medium" id="import-connections-count" data-testid="import-connections-count">
+                {chosen.length} of {preview.connections.length} to import
+              </p>
               <ul className="space-y-2" aria-label="Connections in the export" data-testid="import-connections-list">
                 {preview.connections.map((item) => (
                   <li
@@ -509,9 +513,10 @@ export function ImportConnectionsDialog({
             form="import-connections-form"
             disabled={busy || !preview || stale || chosen.length === 0 || blocked.length > 0}
             aria-busy={busy}
+            aria-describedby={preview ? "import-connections-count" : undefined}
             data-testid="import-connections-confirm"
           >
-            {busy ? "Importing…" : `Import ${chosen.length}`}
+            {busy ? "Importing…" : "Import"}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -529,6 +534,7 @@ export function ImportExportMenu() {
   // The panels close with the view: back in Connections none opens by itself.
   React.useEffect(() => () => useTransferPanelStore.getState().setOpen(null), []);
   const close = (next: boolean) => !next && setOpen(null);
+  const none = useConnectionsStore((s) => s.connections.length === 0);
   return (
     <>
       <DropdownMenu>
@@ -555,7 +561,7 @@ export function ImportExportMenu() {
             From an SSIX export…
           </DropdownMenuItem>
           <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={() => setOpen("export")} data-testid="import-menu-export">
+          <DropdownMenuItem disabled={none} onSelect={() => setOpen("export")} data-testid="import-menu-export">
             <FileOutput className="h-3.5 w-3.5" aria-hidden="true" />
             Export connections…
           </DropdownMenuItem>

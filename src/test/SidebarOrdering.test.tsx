@@ -5,7 +5,7 @@ import { Sidebar } from "@/components/app/Sidebar";
 import { useSettingsStore } from "@/store/useSettingsStore";
 import { withPointerCoordinates } from "./pointerEvents";
 
-const TOP = ["nav-connections", "nav-files", "nav-forwards", "nav-scripts", "nav-snippets"];
+const TOP = ["nav-connections", "nav-files", "nav-forwards", "nav-snippets"];
 const BOTTOM = ["nav-credentials", "nav-logs", "nav-git-sync"];
 const HOLD = 350;
 
@@ -30,6 +30,7 @@ const stored = () => {
   return [sidebar_top, sidebar_bottom];
 };
 
+const noItem = (name: string) => screen.queryByRole("menuitem", { name });
 const item = (name: string) => screen.getByRole("menuitem", { name }) as HTMLButtonElement;
 
 beforeEach(() => {
@@ -60,9 +61,9 @@ describe("Sidebar groups", () => {
 
   it("shows a stored order, and Terminals first, above both groups", () => {
     render(<Sidebar active="connections" onNavigate={vi.fn()} terminalCount={1} />);
-    storeOrder(["logs", "connections"], ["scripts"]);
-    expect(shown("top")).toEqual(["nav-logs", "nav-connections", "nav-files", "nav-forwards", "nav-snippets"]);
-    expect(shown("bottom")).toEqual(["nav-scripts", "nav-credentials", "nav-git-sync"]);
+    storeOrder(["logs", "connections"], ["snippets"]);
+    expect(shown("top")).toEqual(["nav-logs", "nav-connections", "nav-files", "nav-forwards"]);
+    expect(shown("bottom")).toEqual(["nav-snippets", "nav-credentials", "nav-git-sync"]);
     const top = screen.getByTestId("sidebar-top");
     const terminals = screen.getByTestId("nav-terminals");
     const bottom = screen.getByTestId("sidebar-bottom");
@@ -83,11 +84,11 @@ describe("Sidebar order menu", () => {
     );
     expect(save).toHaveBeenCalledOnce();
     expect(stored()).toEqual([
-      ["files", "connections", "forwards", "scripts", "snippets"],
+      ["files", "connections", "forwards", "snippets"],
       ["credentials", "logs", "git_sync"],
     ]);
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Files moved to place 1 of 5 in the top group",
+      "Files moved to place 1 of 4 in the top group",
     );
   });
 
@@ -102,16 +103,16 @@ describe("Sidebar order menu", () => {
     );
   });
 
-  it("disables what cannot happen", () => {
+  it("leaves out what cannot happen", () => {
     render(<Sidebar active="connections" onNavigate={vi.fn()} />);
     openMenu("nav-connections");
-    expect(item("Move up")).toBeDisabled();
+    expect(noItem("Move up")).toBeNull();
     expect(item("Move down")).toBeEnabled();
-    expect(item("Reset order")).toBeDisabled();
+    expect(noItem("Reset order")).toBeNull();
     fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
     openMenu("nav-git-sync");
     expect(item("Move up")).toBeEnabled();
-    expect(item("Move down")).toBeDisabled();
+    expect(noItem("Move down")).toBeNull();
   });
 
   it("resets to the default, storing nothing", async () => {
@@ -204,12 +205,12 @@ describe("Sidebar order menu", () => {
     render(<Sidebar active="connections" onNavigate={vi.fn()} onSettingsSaved={saved} />);
     openMenu("nav-files");
     await userEvent.click(item("Move up"));
-    openMenu("nav-scripts");
+    openMenu("nav-snippets");
     await userEvent.click(item("Move up"));
     await waitFor(() => expect(answers).toHaveLength(2));
     await act(async () => answers[0].reject(new Error("disk full")));
     await act(async () => answers[1].resolve());
-    expect(screen.getByRole("status")).toHaveTextContent(/^Scripts moved to place 3/);
+    expect(screen.getByRole("status")).toHaveTextContent(/^Snippets moved to place 3/);
     expect(saved).toHaveBeenCalledExactlyOnceWith(null);
   });
 
@@ -234,10 +235,10 @@ describe("Sidebar order menu", () => {
     await userEvent.click(item("Move up"));
     await waitFor(() => expect(saved).toHaveBeenCalledOnce());
     // Meanwhile Scripts went first (a restore, another window).
-    storeOrder(["scripts", "connections", "files", "forwards"], []);
+    storeOrder(["snippets", "connections", "files", "forwards"], []);
     act(() => saved.mock.calls[0][0].retry());
     await waitFor(() =>
-      expect(shown("top")).toEqual(["nav-files", "nav-scripts", "nav-connections", "nav-forwards", "nav-snippets"]),
+      expect(shown("top")).toEqual(["nav-files", "nav-snippets", "nav-connections", "nav-forwards"]),
     );
   });
 });
@@ -260,13 +261,13 @@ describe("Sidebar hidden views", () => {
 
   it("resets to the true default with a view hidden, which keeps its place", async () => {
     hideInStore(["credentials"]);
-    storeOrder(["files", "connections", "forwards", "scripts"], ["snippets", "credentials", "logs", "git_sync"]);
+    storeOrder(["files", "connections", "forwards"], ["snippets", "credentials", "logs", "git_sync"]);
     render(<Sidebar active="connections" onNavigate={vi.fn()} />);
     openMenu("nav-files");
     await userEvent.click(item("Reset order"));
     await waitFor(() => expect(stored()).toEqual([[], []]));
     openMenu("nav-files");
-    expect(item("Reset order")).toBeDisabled();
+    expect(noItem("Reset order")).toBeNull();
   });
 
   it("gives the keyboard to the next button after hiding the focused one", async () => {
@@ -288,13 +289,13 @@ describe("Sidebar hidden views", () => {
   it("moves past a hidden button in one step, keeping it for when it shows again", async () => {
     hideInStore(["forwards"]);
     render(<Sidebar active="connections" onNavigate={vi.fn()} />);
-    expect(shown("top")).toEqual(["nav-connections", "nav-files", "nav-scripts", "nav-snippets"]);
-    openMenu("nav-scripts");
+    expect(shown("top")).toEqual(["nav-connections", "nav-files", "nav-snippets"]);
+    openMenu("nav-snippets");
     await userEvent.click(item("Move up"));
     await waitFor(() =>
-      expect(shown("top")).toEqual(["nav-connections", "nav-scripts", "nav-files", "nav-snippets"]),
+      expect(shown("top")).toEqual(["nav-connections", "nav-snippets", "nav-files"]),
     );
-    expect(stored()[0]).toEqual(["connections", "scripts", "files", "forwards", "snippets"]);
+    expect(stored()[0]).toEqual(["connections", "snippets", "files", "forwards"]);
   });
 });
 
@@ -347,16 +348,16 @@ describe("Sidebar long press and drag", () => {
   it("moves inside a group, and the click of the release opens nothing", () => {
     const onNavigate = vi.fn();
     render(<Sidebar active="connections" onNavigate={onNavigate} />);
-    press("nav-scripts", 212);
+    press("nav-snippets", 212);
     hold();
-    expect(screen.getByTestId("nav-scripts")).toHaveAttribute("data-lifted", "true");
+    expect(screen.getByTestId("nav-snippets")).toHaveAttribute("data-lifted", "true");
     moveTo(100);
-    expect(chip()).toHaveTextContent("Scripts");
+    expect(chip()).toHaveTextContent("Snippets");
     expect(screen.getByTestId("nav-forwards")).toHaveAttribute("data-drop-line", "before");
     release(70);
-    // Scripts in front of Port forwards: the centres of the rest are 20, 68, 116, 212.
-    expect(shown("top")).toEqual(["nav-connections", "nav-files", "nav-scripts", "nav-forwards", "nav-snippets"]);
-    fireEvent.click(screen.getByTestId("nav-scripts"));
+    // Snippets in front of Port forwards: the centres of the rest are 20, 68, 116, 212.
+    expect(shown("top")).toEqual(["nav-connections", "nav-files", "nav-snippets", "nav-forwards"]);
+    fireEvent.click(screen.getByTestId("nav-snippets"));
     expect(onNavigate).not.toHaveBeenCalled();
     expect(chip()).toBeNull();
     expect(save).toHaveBeenCalledOnce();
@@ -376,7 +377,7 @@ describe("Sidebar long press and drag", () => {
   it("gives an emptied group somewhere to drop", () => {
     storeOrder(
       ["connections"],
-      ["files", "snippets", "forwards", "scripts", "credentials", "logs", "git_sync"],
+      ["files", "snippets", "forwards", "credentials", "logs", "git_sync"],
     );
     render(<Sidebar active="connections" onNavigate={vi.fn()} />);
     press("nav-connections");
@@ -398,31 +399,31 @@ describe("Sidebar long press and drag", () => {
   it("gives up on a press that moves before the hold, leaving the click alone", () => {
     const onNavigate = vi.fn();
     render(<Sidebar active="connections" onNavigate={onNavigate} />);
-    press("nav-scripts", 212);
+    press("nav-snippets", 212);
     act(() => vi.advanceTimersByTime(HOLD - 1));
     moveTo(100);
     hold();
     moveTo(50);
     expect(chip()).toBeNull();
-    expect(screen.getByTestId("nav-scripts")).not.toHaveAttribute("data-lifted");
+    expect(screen.getByTestId("nav-snippets")).not.toHaveAttribute("data-lifted");
     release(50);
     expect(save).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByTestId("nav-scripts"));
-    expect(onNavigate).toHaveBeenCalledWith("scripts");
+    fireEvent.click(screen.getByTestId("nav-snippets"));
+    expect(onNavigate).toHaveBeenCalledWith("snippets");
   });
 
   it("treats a hold released without moving as a click", () => {
     const onNavigate = vi.fn();
     render(<Sidebar active="connections" onNavigate={onNavigate} />);
-    press("nav-scripts", 212);
+    press("nav-snippets", 212);
     hold();
     moveTo(214);
     release(214);
     expect(chip()).toBeNull();
-    expect(screen.getByTestId("nav-scripts")).not.toHaveAttribute("data-lifted");
+    expect(screen.getByTestId("nav-snippets")).not.toHaveAttribute("data-lifted");
     expect(save).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByTestId("nav-scripts"));
-    expect(onNavigate).toHaveBeenCalledWith("scripts");
+    fireEvent.click(screen.getByTestId("nav-snippets"));
+    expect(onNavigate).toHaveBeenCalledWith("snippets");
   });
 
   it("changes nothing when let go where it was, or outside the sidebar", () => {
@@ -449,21 +450,21 @@ describe("Sidebar long press and drag", () => {
     render(<Sidebar active="connections" onNavigate={onNavigate} />);
     const escape = () => fireEvent.keyDown(window, { key: "Escape" });
 
-    press("nav-scripts", 212);
+    press("nav-snippets", 212);
     hold();
     moveTo(100);
     escape();
     expect(chip()).toBeNull();
     release(70);
-    fireEvent.click(screen.getByTestId("nav-scripts"));
+    fireEvent.click(screen.getByTestId("nav-snippets"));
     act(() => vi.runOnlyPendingTimers());
 
-    press("nav-scripts", 212);
+    press("nav-snippets", 212);
     hold();
     escape();
-    expect(screen.getByTestId("nav-scripts")).not.toHaveAttribute("data-lifted");
+    expect(screen.getByTestId("nav-snippets")).not.toHaveAttribute("data-lifted");
     release(212);
-    fireEvent.click(screen.getByTestId("nav-scripts"));
+    fireEvent.click(screen.getByTestId("nav-snippets"));
     act(() => vi.runOnlyPendingTimers());
 
     expect(onNavigate).not.toHaveBeenCalled();
@@ -473,11 +474,11 @@ describe("Sidebar long press and drag", () => {
 
   it("does not start on a right press or a modified one", () => {
     render(<Sidebar active="connections" onNavigate={vi.fn()} />);
-    fireEvent.pointerDown(screen.getByTestId("nav-scripts"), { button: 2, clientY: 212 });
+    fireEvent.pointerDown(screen.getByTestId("nav-snippets"), { button: 2, clientY: 212 });
     hold();
     moveTo(100);
     expect(chip()).toBeNull();
-    fireEvent.pointerDown(screen.getByTestId("nav-scripts"), {
+    fireEvent.pointerDown(screen.getByTestId("nav-snippets"), {
       button: 0,
       ctrlKey: true,
       clientY: 212,

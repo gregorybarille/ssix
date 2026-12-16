@@ -110,7 +110,7 @@ Notes the foundation review left for the streams:
 Chosen from the feature research of 2026-12-06 (the private report "SSH
 client feature gaps"). Its quick wins shipped first: the encrypted secret
 store (`docs/secrets.md`), Files sort / filter / hidden files and commander
-keys, kept modification times, and the **Keep with tmux** login command. M2,
+keys, kept modification times, and the **tmux** login command. M2,
 M3, M4 and M5 below have shipped; the other items are planned, not started; each is one branch and one PR, under
 the rules below. Not picked, so not to be built unasked: choosing the SSH agent
 socket, proxy presets, a password-manager command, certificate host keys and

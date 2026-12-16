@@ -1,4 +1,5 @@
-import { ConnectionLayout, FONT_FAMILIES, FONT_SIZES, OPEN_COLORS, OpenMode } from "@/types";
+import { ConnectionLayout, ITEM_SIZES, type ItemSize, FONT_FAMILIES, FONT_SIZES, OPEN_COLORS, OpenMode } from "@/types";
+import { appFontStack, SYSTEM_FONT } from "@/lib/bundledFont";
 import { colorCss } from "@/lib/colors";
 import { cn } from "@/lib/utils";
 import { Label } from "../ui/label";
@@ -43,6 +44,9 @@ export function AppearanceSection({ form, applySettings }: SettingsSectionProps)
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
+              <SelectItem value={SYSTEM_FONT} style={{ fontFamily: appFontStack(SYSTEM_FONT) }}>
+                {SYSTEM_FONT}
+              </SelectItem>
               {FONT_FAMILIES.map((f) => (
                 <SelectItem key={f} value={f} style={{ fontFamily: f }}>
                   {f}
@@ -169,6 +173,7 @@ export function AppearanceSection({ form, applySettings }: SettingsSectionProps)
           ["connection_layout", "Connections"],
           ["credential_layout", "Credentials"],
           ["tunnel_layout", "Port forwards"],
+          ["snippet_layout", "Snippets"],
         ] as const).map(([key, label]) => (
           <div className="space-y-2" key={key}>
             <Label htmlFor={key}>{label}</Label>
@@ -182,16 +187,7 @@ export function AppearanceSection({ form, applySettings }: SettingsSectionProps)
               <SelectContent>
                 <SelectItem value="list">List</SelectItem>
                 <SelectItem value="tile">Tiles</SelectItem>
-                {/*
-                 * "Tag groups" and "Folders" are connections-only modes —
-                 * neither makes sense for credentials or port forwards.
-                 * Hiding them elsewhere keeps the user from picking a
-                 * setting that would silently fall back to "tile" at render
-                 * time, or that `save_settings` would refuse.
-                 */}
-                {key === "connection_layout" && (
-                  <SelectItem value="tags">Tag groups</SelectItem>
-                )}
+                {/* Only connections have folders; `save_settings` would refuse it. */}
                 {key === "connection_layout" && (
                   <SelectItem value="folders">Folders</SelectItem>
                 )}
@@ -199,6 +195,22 @@ export function AppearanceSection({ form, applySettings }: SettingsSectionProps)
             </Select>
           </div>
         ))}
+
+        <div className="space-y-2">
+          <Label htmlFor="item-size">Item size</Label>
+          <Select value={form.item_size} onValueChange={(v) => applySettings({ item_size: v as ItemSize })}>
+            <SelectTrigger id="item-size">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {ITEM_SIZES.map(({ value, label }) => (
+                <SelectItem key={value} value={value}>
+                  {label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
 
         <div className="space-y-2">
           <Label htmlFor="default-open-mode">Default open mode</Label>

@@ -159,7 +159,7 @@ it is out of date.
 - `docs/` product and engineering documentation, published as the [documentation site](https://gregorybarille.github.io/ssix/) (see "Documentation site" below)
 - `docker/` local SSH test environment
 - `e2e/` WebdriverIO end-to-end suite, and `e2e/screenshots/` the script that takes the screenshots
-- `scripts/` icons, licenses and release scripts
+- `scripts/` icons, licenses, release scripts and the Git Sync demo (`npm run git-demo`, see [Git Sync](git-sync.md#trying-it))
 - `packaging/arch/` the PKGBUILD template
 - `src-tauri/vendor/ssh2` the patched ssh2 crate
 
@@ -276,8 +276,8 @@ End-to-end:
 - Remote forward and dynamic forward (SOCKS5) client access
 - SCP file transfer
 - Recursive SCP directory transfer
-- Git Sync export, diff, one-click sync
-- Back up now, change something, restore the backup, then restore the "before restore" one
+- Git Sync: sync, combine, undo and restore (`npm run git-demo`)
+- Press Backup, change something, restore the backup, then restore the "before restore" one
 - Files view: browse, transfer both ways, edit in place
 - Move a tab to a new window and back
 - Master password: set it, lock, unlock

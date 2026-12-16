@@ -57,6 +57,13 @@ describe("Mod+Alt+Arrow", () => {
     expect(event.defaultPrevented).toBe(true);
   });
 
+  it("leaves the key to the program behind a maximized pane", () => {
+    document.querySelector<HTMLElement>('[data-session-id="b"]')!.dataset.covered = "true";
+    document.querySelector<HTMLElement>('[data-session-id="c"]')!.dataset.covered = "true";
+    expect(press("a", "ArrowRight").kept).toBeUndefined();
+    expect(focus.b).not.toHaveBeenCalled();
+  });
+
   it("leaves the key to the program with no pane that way, even in another tab", () => {
     const { kept } = press("a", "ArrowLeft");
     expect(kept).toBeUndefined();

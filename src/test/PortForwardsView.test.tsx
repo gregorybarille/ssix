@@ -173,7 +173,7 @@ describe("PortForwardsView", () => {
     ).toBeInTheDocument();
 
     // Confirm the action.
-    await user.click(screen.getByRole("button", { name: "Disconnect forward" }));
+    await user.click(screen.getByTestId("confirm-stop-forward-confirm"));
     expect(onCloseSession).toHaveBeenCalledWith("s-42");
   });
 
@@ -192,7 +192,7 @@ describe("PortForwardsView", () => {
     });
     render(<PortForwardsView {...defaultProps} onCloseSession={onCloseSession} />);
 
-    expect(screen.getByRole("img", { name: "api-tunnel: Connecting" })).toHaveClass("animate-spin");
+    expect(screen.getByRole("img", { name: "api-tunnel: Connecting" }).querySelector(".animate-spin")).not.toBeNull();
     expect(screen.getByText("Connecting…")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Disconnect api-tunnel" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Cancel connecting api-tunnel" }));
@@ -249,12 +249,6 @@ describe("PortForwardsView", () => {
       error:
         hostKeyMismatch("gateway.dev", 22, "SHA256:new", "The key gateway.dev:22 sent is not the one on record."),
     };
-    const expand = async (user: ReturnType<typeof userEvent.setup>) => {
-      const row = screen.getByTestId("forward-row-pf-1");
-      await user.click(within(row).getAllByRole("button")[0]);
-      return row;
-    };
-
     beforeEach(() => {
       invokeMock.mockReset();
       usePortForwardsStore.setState({ sessions: [refused] });
@@ -265,7 +259,7 @@ describe("PortForwardsView", () => {
       const onConnect = vi.fn();
       invokeMock.mockResolvedValue(undefined);
       render(<PortForwardsView {...defaultProps} onConnect={onConnect} />);
-      const row = await expand(user);
+      const row = screen.getByTestId("forward-row-pf-1");
       expect(row).not.toHaveTextContent("HOST_KEY_MISMATCH");
       expect(row).toHaveTextContent("The key gateway.dev:22 sent is not the one on record.");
       expect(within(row).getByText("SHA256:new")).toBeInTheDocument();
@@ -284,42 +278,67 @@ describe("PortForwardsView", () => {
       const onConnect = vi.fn();
       invokeMock.mockRejectedValue("known_hosts is read-only");
       render(<PortForwardsView {...defaultProps} onConnect={onConnect} />);
-      const row = await expand(user);
+      const row = screen.getByTestId("forward-row-pf-1");
       await user.click(within(row).getByRole("button", { name: "Trust new host key" }));
       expect(await within(row).findByText("known_hosts is read-only")).toBeInTheDocument();
       expect(onConnect).not.toHaveBeenCalled();
     });
 
-    it("offers no such thing for any other error", async () => {
-      const user = userEvent.setup();
+    it("offers no such thing for any other error", () => {
       usePortForwardsStore.setState({ sessions: [{ ...refused, error: otherError("Connection refused") }] });
       render(<PortForwardsView {...defaultProps} />);
-      const row = await expand(user);
+      const row = screen.getByTestId("forward-row-pf-1");
       expect(row).toHaveTextContent("Connection refused");
       expect(within(row).queryByRole("button", { name: "Trust new host key" })).toBeNull();
     });
   });
 
-  it("expands details beneath the row and allows multiple rows to stay expanded", async () => {
-    const user = userEvent.setup();
-    const secondTunnel: Connection = {
-      ...portForwardConn,
-      id: "pf-2",
-      name: "db-tunnel",
-      local_port: 15432,
-      destination_host: "db.internal",
-      destination_port: 5432,
-    };
-    render(
+  it("says everything on the row, with nothing to expand", () => {
+    const { container } = render(
       <PortForwardsView
         {...defaultProps}
-        connections={[portForwardConn, secondTunnel]}
+        connections={[portForwardConn, remoteForwardConn, dynamicForwardConn]}
+        credentials={[{ id: "gw-cred", name: "ops key", username: "ops", type: "password", password: "" }]}
       />,
     );
-    await user.click(within(screen.getByTestId("forward-row-pf-1")).getAllByRole("button")[0]);
-    await user.click(within(screen.getByTestId("forward-row-pf-2")).getAllByRole("button")[0]);
-    expect(screen.getAllByText("gateway.dev:22")).toHaveLength(2);
-    expect(screen.getByText("db.internal:5432")).toBeInTheDocument();
+    expect(container.querySelector("[aria-expanded][aria-controls]")).toBeNull();
+    expect(screen.getByTestId("forward-address-pf-1")).toHaveTextContent(
+      "127.0.0.1:9000 → api.internal:80 via gateway.dev:22 · ops key",
+    );
+    expect(screen.getByTestId("forward-address-rf-1")).toHaveTextContent(
+      "remote port 8080 → 127.0.0.1:3000 via gateway.dev:22 · ops key",
+    );
+    expect(screen.getByTestId("forward-address-df-1")).toHaveTextContent(
+      "127.0.0.1:1080 (SOCKS) via gateway.dev:22 · ops key",
+    );
+    expect(screen.getAllByTestId("forward-kind").map((kind) => kind.textContent)).toEqual([
+      "Local forward",
+      "Remote forward",
+      "Dynamic forward",
+    ]);
+    // An icon each: all three had one.
+    const icons = [...container.querySelectorAll("[data-item-icon] > svg")].map((svg) => svg.innerHTML);
+    expect(new Set(icons).size).toBe(3);
+    expect(screen.queryByTestId("forward-error-pf-1")).toBeNull();
+  });
+
+  it("shows the same as tiles, three lines in every state", () => {
+    const onLayoutChange = vi.fn();
+    const props = { ...defaultProps, onLayoutChange };
+    const { rerender } = render(<PortForwardsView {...props} />);
+    fireEvent.click(screen.getByRole("button", { name: "Tile view" }));
+    expect(onLayoutChange).toHaveBeenCalledWith("tile");
+
+    rerender(<PortForwardsView {...props} layout="tile" />);
+    const lines = () => screen.getByTestId("forward-title-pf-1").parentElement!.children.length;
+    expect(lines()).toBe(3);
+    expect(screen.getByTestId("forward-row-pf-1")).toHaveTextContent("via gateway.dev:22 · Unknown credential");
+    const session = { sessionId: "s", connectionName: "api-tunnel", connection: portForwardConn };
+    for (const [more, shown] of [[{ retrying: true }, "forward-connecting-pf-1"], [{}, "forward-speed-pf-1"]] as const) {
+      act(() => usePortForwardsStore.setState({ sessions: [{ ...session, ...more }] }));
+      expect(screen.getByTestId(shown)).toBeInTheDocument();
+      expect(lines()).toBe(3);
+    }
   });
 
   it("lists only port_forward connections", () => {
@@ -335,11 +354,11 @@ describe("PortForwardsView", () => {
     expect(screen.getByText("ssh -L -R -D")).toBeInTheDocument();
   });
 
-  it("does not call the empty list local forwards, and offers + Forward in it", () => {
+  it("does not call the empty list local forwards, and leaves adding to the header's button", () => {
     const onNew = vi.fn();
     render(<PortForwardsView {...defaultProps} connections={[]} onNew={onNew} />);
     expect(screen.getByRole("status")).toHaveTextContent("No port forwards yet");
-    fireEvent.click(screen.getByTestId("empty-add-forward"));
+    fireEvent.click(screen.getByRole("button", { name: "New port forward" }));
     expect(onNew).toHaveBeenCalledOnce();
   });
 
@@ -392,31 +411,29 @@ describe("PortForwardsView", () => {
     expect(screen.queryByTestId("forward-stop-pf-1")).not.toBeInTheDocument();
   });
 
-  it("shows the speed on a running forward's row, and the totals in its details", async () => {
-    const user = userEvent.setup();
-    const sessions: ForwardSession[] = [
-      {
-        sessionId: "s-busy",
-        connectionName: "api-tunnel",
-        connection: portForwardConn,
-        activeClients: 1,
-        bytesSent: 2048,
-        bytesReceived: 3 * 1024 * 1024,
-        sentPerSecond: 512,
-        receivedPerSecond: 1536,
-      },
-    ];
-    usePortForwardsStore.setState({ sessions });
+  it("shows the speed, the clients and the totals on a running forward's row", () => {
+    const busy: ForwardSession = {
+      sessionId: "s-busy",
+      connectionName: "api-tunnel",
+      connection: portForwardConn,
+      activeClients: 1,
+      bytesSent: 2048,
+      bytesReceived: 3 * 1024 * 1024,
+      sentPerSecond: 512,
+      receivedPerSecond: 1536,
+    };
+    usePortForwardsStore.setState({ sessions: [busy] });
     render(<PortForwardsView {...defaultProps} />);
     const row = screen.getByTestId("forward-row-pf-1");
     expect(row).toHaveAttribute("data-bytes-sent", "2048");
     expect(row).toHaveAttribute("data-bytes-received", String(3 * 1024 * 1024));
-    expect(screen.getByTestId("forward-speed-pf-1")).toHaveTextContent(
-      "Up 512 B/s, down 1.5 KB/s",
+    const speed = screen.getByTestId("forward-speed-pf-1");
+    expect(speed).toHaveTextContent("Up 512 B/s, down 1.5 KB/s · 1 client");
+    expect(screen.getByTestId("forward-totals-pf-1")).toHaveTextContent(
+      "Since it started: 2.0 KB up, 3.0 MB down",
     );
-    await user.click(within(row).getAllByRole("button")[0]);
-    expect(screen.getByTestId("forward-uploaded-pf-1")).toHaveTextContent("2.0 KB");
-    expect(screen.getByTestId("forward-downloaded-pf-1")).toHaveTextContent("3.0 MB");
+    act(() => usePortForwardsStore.setState({ sessions: [{ ...busy, activeClients: 3 }] }));
+    expect(speed).toHaveTextContent("3 clients");
   });
 
   it("shows no speed on a forward that is not running, and zero before any traffic", () => {
@@ -427,29 +444,16 @@ describe("PortForwardsView", () => {
         sessions: [{ sessionId: "s", connectionName: "api-tunnel", connection: portForwardConn }],
       }),
     );
-    expect(screen.getByTestId("forward-speed-pf-1")).toHaveTextContent("Up 0 B/s, down 0 B/s");
+    expect(screen.getByTestId("forward-speed-pf-1")).toHaveTextContent("Up 0 B/s, down 0 B/s · 0 clients");
   });
 
-  it("shows where a forward listens, on the row and in its details", async () => {
-    const user = userEvent.setup();
+  it("shows where a forward listens", () => {
     const onLan = { ...dynamicForwardConn, bind_address: "10.0.0.5" } as ForwardSession["connection"];
-    render(
-      <PortForwardsView
-        {...defaultProps}
-        connections={[onLan, portForwardConn, remoteForwardConn]}
-      />,
-    );
+    render(<PortForwardsView {...defaultProps} connections={[onLan]} />);
     expect(screen.getByTestId("forward-row-df-1")).toHaveTextContent("10.0.0.5:1080 (SOCKS)");
-    await user.click(within(screen.getByTestId("forward-row-df-1")).getAllByRole("button")[0]);
-    expect(screen.getByTestId("forward-listen-address-df-1")).toHaveTextContent("10.0.0.5");
-    await user.click(within(screen.getByTestId("forward-row-pf-1")).getAllByRole("button")[0]);
-    expect(screen.getByTestId("forward-listen-address-pf-1")).toHaveTextContent("127.0.0.1");
-    await user.click(within(screen.getByTestId("forward-row-rf-1")).getAllByRole("button")[0]);
-    expect(screen.queryByTestId("forward-listen-address-rf-1")).not.toBeInTheDocument();
   });
 
-  it("shows the client count and the last client error of a running forward", async () => {
-    const user = userEvent.setup();
+  it("says why a running forward's last client failed, and keeps it running", () => {
     const sessions: ForwardSession[] = [
       {
         sessionId: "s-busy",
@@ -466,35 +470,9 @@ describe("PortForwardsView", () => {
     const row = screen.getByTestId("forward-row-df-1");
     expect(row).toHaveAttribute("data-clients", "3");
     expect(row).toHaveAttribute("data-status", "connected");
-
-    await user.click(within(row).getAllByRole("button")[0]);
-    expect(screen.getByText("Clients")).toBeInTheDocument();
-    expect(screen.getByText("3")).toBeInTheDocument();
-    expect(screen.getByText("Last client error")).toBeInTheDocument();
-    expect(screen.getByText("to db:5432: connect failed")).toBeInTheDocument();
-  });
-
-  it("counts no clients on a forward that is not running", async () => {
-    const user = userEvent.setup();
-    render(<PortForwardsView {...defaultProps} />);
-    const row = screen.getByTestId("forward-row-pf-1");
-    expect(row).toHaveAttribute("data-clients", "0");
-    await user.click(within(row).getAllByRole("button")[0]);
-    expect(screen.queryByText("Clients")).not.toBeInTheDocument();
-  });
-
-  it.each([
-    { conn: portForwardConn as ForwardSession["connection"], label: "Local port", port: "9000" },
-    { conn: remoteForwardConn, label: "Remote port", port: "8080" },
-    { conn: dynamicForwardConn, label: "SOCKS port", port: "1080" },
-  ])("labels the port it listens on as $label", async ({ conn, label, port }) => {
-    const user = userEvent.setup();
-    render(<PortForwardsView {...defaultProps} connections={[conn]} />);
-    await user.click(
-      within(screen.getByTestId(`forward-row-${conn.id}`)).getAllByRole("button")[0],
+    expect(screen.getByTestId("forward-error-df-1")).toHaveTextContent(
+      "Last client error: to db:5432: connect failed",
     );
-    expect(screen.getByText(label)).toBeInTheDocument();
-    expect(screen.getByText(port)).toBeInTheDocument();
   });
 
   it.each([
@@ -533,7 +511,7 @@ describe("PortForwardsView", () => {
         onCloseSession,
         becomes: (sessions: ForwardSession[]) =>
           act(() => usePortForwardsStore.setState({ sessions })),
-        confirm: () => user.click(screen.getByRole("button", { name: "Disconnect forward" })),
+        confirm: () => user.click(screen.getByTestId("confirm-stop-forward-confirm")),
       };
     };
 
@@ -571,8 +549,7 @@ describe("PortForwardsView", () => {
     render(<PortForwardsView {...defaultProps} onEdit={onEdit} onClone={onClone} />);
     await chooseFromItemMenu(screen.getByTestId("forward-more-pf-1"), "forward-edit-pf-1");
     expect(onEdit).toHaveBeenCalledWith(portForwardConn);
-    // The menu is the row header's: a right-click on its toggle opens it.
-    fireEvent.contextMenu(screen.getByTestId("forward-expand-pf-1"));
+    fireEvent.contextMenu(screen.getByTestId("forward-main-pf-1"));
     expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Edit…", "Clone…", "Delete…"]);
     fireEvent.click(screen.getByTestId("forward-clone-pf-1"));
     await act(() => Promise.resolve());
@@ -588,5 +565,33 @@ describe("PortForwardsView", () => {
     expect(screen.getByTestId("add-forward-button")).toHaveTextContent("Forward");
     fireEvent.click(screen.getByTestId("add-forward-button"));
     expect(onNew).toHaveBeenCalledOnce();
+  });
+
+  it("starts a forward on a double-click, in the list and the tiles, as Connections does", () => {
+    for (const layout of ["list", "tile"] as const) {
+      const onConnect = vi.fn();
+      const { unmount } = render(<PortForwardsView {...defaultProps} layout={layout} onConnect={onConnect} />);
+      fireEvent.doubleClick(screen.getByText("api-tunnel"));
+      expect(onConnect).toHaveBeenCalledExactlyOnceWith(portForwardConn);
+      // The buttons keep their own clicks.
+      fireEvent.doubleClick(screen.getByTestId("connect-button-pf-1"));
+      expect(onConnect).toHaveBeenCalledTimes(1);
+      unmount();
+    }
+  });
+
+  it("does not cancel with the second click of a double-click on the play button", () => {
+    const onCloseSession = vi.fn();
+    act(() =>
+      usePortForwardsStore.setState({
+        sessions: [{ sessionId: "s", connectionName: "api-tunnel", connection: portForwardConn, retrying: true } as ForwardSession],
+      }),
+    );
+    render(<PortForwardsView {...defaultProps} onCloseSession={onCloseSession} />);
+    // The ✕ took the play button's place under the pointer.
+    fireEvent.click(screen.getByTestId("forward-stop-pf-1"), { detail: 2 });
+    expect(onCloseSession).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("forward-stop-pf-1"), { detail: 1 });
+    expect(onCloseSession).toHaveBeenCalledWith("s");
   });
 });

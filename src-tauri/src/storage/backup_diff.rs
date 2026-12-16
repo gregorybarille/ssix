@@ -96,15 +96,15 @@ pub struct Sides<'a> {
     pub known_hosts: (&'a str, &'a str),
 }
 
-fn shown(value: &Value) -> String {
+fn shown(value: &Value, max_chars: usize) -> String {
     let text = match value {
         Value::String(s) => s.clone(),
         other => other.to_string(),
     };
-    if text.chars().count() <= VALUE_MAX_CHARS {
+    if text.chars().count() <= max_chars {
         return text;
     }
-    let cut: String = text.chars().take(VALUE_MAX_CHARS).collect();
+    let cut: String = text.chars().take(max_chars).collect();
     format!("{}…", cut)
 }
 
@@ -120,7 +120,19 @@ fn holds_secret(value: &Value) -> bool {
 }
 
 /// Field by field, one level deep; nested values are compared whole.
-fn field_changes(now: &Map<String, Value>, restored: &Map<String, Value>) -> Vec<FieldChange> {
+pub(crate) fn field_changes(
+    now: &Map<String, Value>,
+    restored: &Map<String, Value>,
+) -> Vec<FieldChange> {
+    field_changes_within(now, restored, VALUE_MAX_CHARS)
+}
+
+/// [`field_changes`], each value cut at `max_chars`.
+pub(crate) fn field_changes_within(
+    now: &Map<String, Value>,
+    restored: &Map<String, Value>,
+    max_chars: usize,
+) -> Vec<FieldChange> {
     let keys: BTreeSet<&String> = now.keys().chain(restored.keys()).collect();
     keys.into_iter()
         .filter(|key| now.get(*key) != restored.get(*key))
@@ -133,12 +145,12 @@ fn field_changes(now: &Map<String, Value>, restored: &Map<String, Value>) -> Vec
                 now: if secret {
                     None
                 } else {
-                    now.get(key).map(shown)
+                    now.get(key).map(|value| shown(value, max_chars))
                 },
                 restored: if secret {
                     None
                 } else {
-                    restored.get(key).map(shown)
+                    restored.get(key).map(|value| shown(value, max_chars))
                 },
                 secret,
             }
@@ -154,7 +166,7 @@ fn name_of(item: &Map<String, Value>, id: &str) -> String {
 }
 
 /// A list of objects with an `id`, item by item.
-fn list_changes(list: &str, now: &[Value], restored: &[Value]) -> Vec<ItemChange> {
+pub(crate) fn list_changes(list: &str, now: &[Value], restored: &[Value]) -> Vec<ItemChange> {
     let by_id = |items: &[Value]| -> BTreeMap<String, Map<String, Value>> {
         let mut rows = BTreeMap::new();
         for (index, item) in items.iter().enumerate() {

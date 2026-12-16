@@ -1,27 +1,17 @@
 /**
- * Spec 08: Git-sync export.
+ * Spec 08: Git Sync, against real repositories.
  *
- * Initialises a local non-bare git repo (export needs a worktree to
- * stage files into), configures the SSIX app's `git_sync_repo_path`
- * setting via the Settings UI (so the in-memory store is updated and
- * the GitSyncView fetches a fresh status), then runs the export and
- * asserts the action produced visible status. An export over SSIX's own
- * output asks nothing, a hand edit asks on Export and holds back Refresh diff.
- * Then a remote commit meets a hand edit under `.ssix-sync/`: Sync asks
- * before discarding it.
- *
- * Earlier revisions of this spec wrote the path directly into
- * `data.json`, but that bypasses the Zustand settings store — the
- * GitSyncView keeps showing `status.configured === false` until the
- * store re-reads from disk, and the `git-sync-repo-path` testid never
- * mounts. An even earlier revision used `git init --bare` which the
- * Rust `ensure_repo_exists` check rejects (no `.git` subdir on a bare
- * repo); export also requires a worktree.
+ * The repository is chosen in Settings, as writing it into `data.json` would
+ * leave the running app's settings store behind. Then: the first Sync into an
+ * empty remote, what the page lists as changed, hand edits under `.ssix-sync/`
+ * (Sync asks before it loses one), another computer's changes reviewed and
+ * brought in, two computers that both committed, and Undo and Restore from the
+ * history.
  */
 import { execSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { waitForAppReady } from "../helpers/app.js";
 import {
   click,
@@ -30,18 +20,16 @@ import {
   ensureConnectionRowsLayout,
   navigateTo,
   openSettingsTab,
+  textContentOf,
 } from "../helpers/flows.js";
 import { sel } from "../helpers/selectors.js";
 
 let repo: string;
 let remote: string;
 
-/**
- * Every Git Sync action ends with a diff refresh that writes the export again.
- * Wait for it before touching the files, or a hand edit races that write.
- */
+/** A hand edit made while a Sync still runs would race its export. */
 async function waitForGitSyncIdle() {
-  const button = await browser.$(sel.gitSyncExportButton);
+  const button = await browser.$(sel.gitSyncRunButton);
   if (!(await button.isExisting())) return;
   await browser.waitUntil(async () => (await button.getAttribute("aria-busy")) !== "true", {
     timeout: 30_000,
@@ -49,7 +37,48 @@ async function waitForGitSyncIdle() {
   });
 }
 
-describe("Git sync export", () => {
+async function syncUntil(says: RegExp) {
+  await waitForGitSyncIdle();
+  await click(sel.gitSyncRunButton);
+  await browser.waitUntil(async () => says.test(await (await browser.$(sel.gitSyncStatus)).getText()), {
+    timeout: 30_000,
+    timeoutMsg: `the sync did not say ${says}`,
+  });
+  await waitForGitSyncIdle();
+}
+
+const snapshotAt = (cwd: string, rev: string) =>
+  execSync(`git show ${rev}:.ssix-sync/data.json`, { cwd, encoding: "utf8" });
+const names = (snapshot: string): string[] =>
+  JSON.parse(snapshot).connections.map((c: { name: string }) => c.name);
+
+/** The other computer commits what `change` does to the snapshot, and pushes it. */
+function otherComputer(message: string, change: (data: { connections: Record<string, unknown>[] }) => void) {
+  const other = mkdtempSync(join(tmpdir(), "ssix-gitsync-laptop-"));
+  execSync(`git clone ${remote} ${other}`);
+  const file = join(other, ".ssix-sync", "data.json");
+  const data = JSON.parse(readFileSync(file, "utf8"));
+  change(data);
+  writeFileSync(file, JSON.stringify(data, null, 2));
+  execSync(`git -c user.email=e2e@ssix.test -c user.name=e2e commit -am "${message}"`, { cwd: other });
+  execSync("git push origin main", { cwd: other });
+  rmSync(other, { recursive: true, force: true });
+}
+
+const newestCommit = async () => (await browser.$$(sel.gitSyncHistoryCommit))[0];
+
+/** Opens a row of the page, or closes it. */
+async function toggle(row: WebdriverIO.Element) {
+  // Not `aria-expanded`: a commit's ⋯ has that too.
+  await (await row.$("button[data-roving-index]")).click();
+}
+
+async function addConnection(name: string) {
+  await createDirectConnection({ name, host: "server-a", port: 22, credentialName: "cred-gitsync" });
+  await navigateTo("git-sync");
+}
+
+describe("Git Sync", () => {
   before(() => {
     // A repo with no commits and an empty remote: the very first sync.
     repo = mkdtempSync(join(tmpdir(), "ssix-gitsync-repo-"));
@@ -60,7 +89,6 @@ describe("Git sync export", () => {
     execSync("git init --bare --initial-branch=main", { cwd: remote });
     execSync(`git remote add origin ${remote}`, { cwd: repo });
   });
-  // Each test starts after the last one's export has finished writing.
   beforeEach(waitForGitSyncIdle);
   after(async () => {
     await waitForGitSyncIdle();
@@ -68,9 +96,8 @@ describe("Git sync export", () => {
     rmSync(remote, { recursive: true, force: true, maxRetries: 5 });
   });
 
-  it("exports the catalogue to a local repo", async () => {
+  it("is set up from its own page", async () => {
     await waitForAppReady();
-    // Need at least one connection so the export has content.
     await createPasswordCredential({
       name: "cred-gitsync",
       username: "usera",
@@ -89,7 +116,9 @@ describe("Git sync export", () => {
     // for the "Settings saved" confirmation before leaving the panel:
     // GitSyncView fetches status on mount and would otherwise race the
     // flush that leaving the panel triggers.
-    await openSettingsTab("sync");
+    // The page's own shortcut leads to the field.
+    await navigateTo("git-sync");
+    await click(sel.gitSyncConfigure);
     const repoInput = await browser.$(sel.settingsGitSyncRepoPath);
     await repoInput.waitForExist({ timeout: 10_000 });
     await repoInput.setValue(repo);
@@ -105,66 +134,33 @@ describe("Git sync export", () => {
     const repoPath = await browser.$(sel.gitSyncRepoPath);
     await repoPath.waitForExist({ timeout: 10_000 });
     await browser.waitUntil(
-      async () => (await repoPath.getText()).includes(repo),
+      async () => (await textContentOf(repoPath)).includes(basename(repo)),
       { timeout: 10_000, timeoutMsg: "git-sync did not pick up repo path" },
     );
 
-    await (await browser.$(sel.gitSyncExportButton)).click();
-    await browser.waitUntil(
-      async () =>
-        /done|success|exported|snapshot/i.test(
-          await (await browser.$(sel.gitSyncStatus)).getText(),
-        ),
-      { timeout: 30_000, timeoutMsg: "git-sync export did not complete" },
-    );
-
-    // Export only writes locally; the next test covers the push.
-    const statusText = await (await browser.$(sel.gitSyncStatus)).getText();
-    expect(statusText.length).toBeGreaterThan(0);
   });
 
   it("first sync commits and pushes into an empty remote", async () => {
-    await (await browser.$(sel.gitSyncRunButton)).click();
-    await browser.waitUntil(
-      async () =>
-        /pushed 1 commit/i.test(
-          await (await browser.$(sel.gitSyncStatus)).getText(),
-        ),
-      { timeout: 30_000, timeoutMsg: "first sync did not push" },
-    );
-
-    const pushed = execSync("git show main:.ssix-sync/data.json", {
-      cwd: remote,
-      encoding: "utf8",
-    });
+    await syncUntil(/pushed 1 commit/i);
+    const pushed = snapshotAt(remote, "main");
     expect(pushed).toContain("conn-gitsync");
     expect(pushed).not.toContain("passa");
   });
 
-  it("shows a connection added after the sync as a change, before any export", async () => {
-    const dataFile = join(repo, ".ssix-sync", "data.json");
-    await createDirectConnection({
-      name: "conn-gitsync-unexported",
-      host: "server-a",
-      port: 22,
-      credentialName: "cred-gitsync",
-    });
-    await navigateTo("git-sync");
-    const unexported = await browser.$(sel.gitSyncUnexported);
-    await unexported.waitForExist({ timeout: 10_000 });
-    expect(await unexported.getText()).toContain(".ssix-sync/data.json");
-    // The status only compares: the snapshot on disk is unchanged.
-    expect(readFileSync(dataFile, "utf8")).not.toContain("conn-gitsync-unexported");
-  });
+  it("lists what was added since, marks its row, and writes nothing for it", async () => {
+    await addConnection("conn-gitsync-2");
+    const changes = await browser.$(sel.gitSyncChange("connections"));
+    await changes.waitForExist({ timeout: 10_000 });
+    await toggle(changes);
+    const item = await browser.$(sel.gitSyncDetailsItem("conn-gitsync-2"));
+    await item.waitForExist({ timeout: 10_000 });
+    expect(await item.getAttribute("data-change")).toBe("added");
+    await toggle(changes);
+    await item.waitForExist({ timeout: 10_000, reverse: true });
+    expect(readFileSync(join(repo, ".ssix-sync", "data.json"), "utf8")).not.toContain("conn-gitsync-2");
 
-  it("names the added connection among the changes since the last commit, and marks its row", async () => {
-    const change = await browser.$(sel.gitSyncChange("conn-gitsync-unexported"));
-    await change.waitForExist({ timeout: 10_000 });
-    expect(await change.getAttribute("data-change")).toBe("added");
-    // The first sync's commit is in the history.
-    expect(await (await browser.$(sel.gitSyncHistoryCommit)).getText()).toContain("sync ssix config snapshot");
     await ensureConnectionRowsLayout();
-    const row = await browser.$(sel.connectionRowByName("conn-gitsync-unexported"));
+    const row = await browser.$(sel.connectionRowByName("conn-gitsync-2"));
     await browser.waitUntil(async () => /changed since the last git sync commit/i.test((await row.getAttribute("aria-label")) ?? ""), {
       timeout: 10_000,
       timeoutMsg: "the row was not marked as changed",
@@ -172,56 +168,40 @@ describe("Git sync export", () => {
     await navigateTo("git-sync");
   });
 
-  it("exports over SSIX's own uncommitted output without asking", async () => {
-    const dataFile = join(repo, ".ssix-sync", "data.json");
-    for (const name of ["conn-gitsync-2", "conn-gitsync-3"]) {
-      await createDirectConnection({
-        name,
-        host: "server-a",
-        port: 22,
-        credentialName: "cred-gitsync",
-      });
-      await navigateTo("git-sync");
-      await click(sel.gitSyncExportButton);
-      await browser.waitUntil(async () => readFileSync(dataFile, "utf8").includes(name), {
-        timeout: 30_000,
-        timeoutMsg: "the export did not write the new connection",
-      });
-      await waitForGitSyncIdle();
-      expect(await (await browser.$(sel.gitSyncDiscard)).isExisting()).toBe(false);
-    }
+  it("writes the message of the commit, and shows it in the history", async () => {
+    await syncUntil(/pushed 1 commit/i);
+    expect(execSync("git log -1 --format=%s main", { cwd: remote, encoding: "utf8" }).trim()).toBe("sync: add conn-gitsync-2");
+    await browser.waitUntil(
+      async () => (await (await newestCommit()).getAttribute("data-name")) === "sync: add conn-gitsync-2",
+      { timeout: 10_000, timeoutMsg: "the history does not show the new commit" },
+    );
+    expect(await (await browser.$(sel.gitSyncChange("connections"))).isExisting()).toBe(false);
+    await syncUntil(/up to date/i);
   });
 
-  it("asks before an export overwrites a hand edit, and cancelling keeps it", async () => {
+  it("asks before it overwrites a hand edit, and cancelling keeps it", async () => {
     const readme = join(repo, ".ssix-sync", "README.md");
     const exported = readFileSync(readme, "utf8");
     expect(exported.split("\n")[0]).toContain("Generated by SSIX");
     appendFileSync(readme, "edited by hand\n");
 
-    await click(sel.gitSyncExportButton);
+    await click(sel.gitSyncRunButton);
     const dialog = await browser.$(sel.gitSyncDiscard);
     await dialog.waitForExist({ timeout: 30_000 });
     const text = await dialog.getText();
     expect(text).toContain(".ssix-sync/README.md");
     expect(text).not.toContain(".ssix-sync/data.json");
-    expect(text).toContain("SSIX never reads this folder back");
+    expect(text).toContain("as they are not committed");
 
     await click(sel.gitSyncDiscardCancel);
     await dialog.waitForExist({ timeout: 10_000, reverse: true });
     expect(readFileSync(readme, "utf8")).toContain("edited by hand");
     expect(await (await browser.$('[role="alert"]')).isExisting()).toBe(false);
 
-    // Refresh diff keeps it too: a notice, no dialog.
-    await click(sel.gitSyncRefreshDiff);
-    await (await browser.$(sel.gitSyncHandEdits)).waitForExist({ timeout: 30_000 });
-    expect(await (await browser.$(sel.gitSyncDiscard)).isExisting()).toBe(false);
-    expect(readFileSync(readme, "utf8")).toContain("edited by hand");
-
     // Back to SSIX's output, nothing is at risk any more.
     await waitForGitSyncIdle();
     writeFileSync(readme, exported);
-    await click(sel.gitSyncRefreshDiff);
-    await (await browser.$(sel.gitSyncHandEdits)).waitForExist({ timeout: 30_000, reverse: true });
+    await syncUntil(/up to date/i);
   });
 
   it("asks before discarding a hand edit to pull, and cancelling changes nothing", async () => {
@@ -266,6 +246,103 @@ describe("Git sync export", () => {
 
     expect(readFileSync(readme, "utf8")).not.toContain("edited by hand");
     expect(execSync("git log --format=%s main", { cwd: remote, encoding: "utf8" })).toContain("other");
+  });
+
+  it("shows another computer's changes before it brings them in, then sends the rest", async () => {
+    await waitForGitSyncIdle();
+    otherComputer("laptop", (data) => {
+      const copied = data.connections.find((c) => c.name === "conn-gitsync");
+      data.connections.push({ ...copied, id: "from-the-laptop", name: "conn-gitsync-laptop" });
+      data.connections = data.connections.filter((c) => c.name !== "conn-gitsync-2");
+    });
+
+    await click(sel.gitSyncRunButton);
+    const panel = await browser.$(sel.gitSyncIncoming);
+    await panel.waitForExist({ timeout: 30_000 });
+    const change = async (name: string) =>
+      (await browser.$(sel.gitSyncIncomingItem(name))).getAttribute("data-change");
+    expect(await change("conn-gitsync-laptop")).toBe("added");
+    expect(await change("conn-gitsync-2")).toBe("removed");
+
+    // Cancel changes nothing, and the page still says they wait.
+    await browser.keys("Escape");
+    await panel.waitForExist({ timeout: 10_000, reverse: true });
+    await click(sel.gitSyncReview);
+    await (await browser.$(sel.gitSyncIncoming)).waitForExist({ timeout: 10_000 });
+    await click(sel.gitSyncIncomingApply);
+    await (await browser.$(sel.gitSyncIncoming)).waitForExist({ timeout: 30_000, reverse: true });
+
+    await ensureConnectionRowsLayout();
+    await (await browser.$(sel.connectionRowByName("conn-gitsync-laptop"))).waitForExist({ timeout: 10_000 });
+    expect(await (await browser.$(sel.connectionRowByName("conn-gitsync-2"))).isExisting()).toBe(false);
+    await navigateTo("git-sync");
+    await syncUntil(/up to date|pushed/i);
+    expect(snapshotAt(remote, "main")).toContain("conn-gitsync-laptop");
+  });
+
+  it("combines two computers that both committed, and asks nothing it need not", async () => {
+    // A commit of this computer that never left it.
+    writeFileSync(join(repo, "notes.txt"), "mine");
+    execSync("git add notes.txt && git commit -m 'not pushed'", { cwd: repo });
+    otherComputer("laptop again", (data) => {
+      const copied = data.connections.find((c) => c.name === "conn-gitsync");
+      data.connections.push({ ...copied, id: "from-the-laptop-2", name: "conn-gitsync-laptop-2" });
+    });
+    await addConnection("conn-gitsync-mine");
+
+    await waitForGitSyncIdle();
+    await click(sel.gitSyncRunButton);
+    await (await browser.$(sel.gitSyncIncomingItem("conn-gitsync-laptop-2"))).waitForExist({ timeout: 30_000 });
+    expect(await (await browser.$(sel.gitSyncIncomingThere)).isExisting()).toBe(false);
+    await click(sel.gitSyncIncomingApply);
+    await browser.waitUntil(async () => /pushed \d+ commits/i.test(await (await browser.$(sel.gitSyncStatus)).getText()), {
+      timeout: 30_000,
+      timeoutMsg: "the sync did not go on after the review",
+    });
+    expect(names(snapshotAt(remote, "main"))).toEqual(
+      expect.arrayContaining(["conn-gitsync-laptop-2", "conn-gitsync-mine"]),
+    );
+    expect(execSync("git log --format=%s main", { cwd: remote, encoding: "utf8" })).toContain("not pushed");
+  });
+
+  it("undoes the last commit, then restores it, each as a new commit", async () => {
+    const openNewest = async (subject: string) => {
+      await waitForGitSyncIdle();
+      await browser.waitUntil(async () => (await (await newestCommit()).getAttribute("data-name")) === subject, {
+        timeout: 10_000,
+        timeoutMsg: `the newest commit is not "${subject}"`,
+      });
+      const newest = await newestCommit();
+      const hash = execSync("git rev-parse HEAD", { cwd: repo, encoding: "utf8" }).trim();
+      await toggle(newest);
+      await (await newest.$(sel.gitSyncDetailsItem("conn-gitsync-mine"))).waitForExist({ timeout: 10_000 });
+      return { hash, newest };
+    };
+    const apply = async (change: string) => {
+      const item = await browser.$(sel.gitSyncIncomingItem("conn-gitsync-mine"));
+      await item.waitForExist({ timeout: 10_000 });
+      expect(await item.getAttribute("data-change")).toBe(change);
+      await click(sel.gitSyncIncomingApply);
+      await (await browser.$(sel.gitSyncIncoming)).waitForExist({ timeout: 30_000, reverse: true });
+    };
+
+    const { hash: before, newest } = await openNewest("sync: add conn-gitsync-mine");
+    await (await newest.$(sel.gitSyncCommitMore)).click();
+    await click(sel.gitSyncCommitUndo);
+    await apply("removed");
+    await syncUntil(/pushed 1 commit/i);
+    expect(names(snapshotAt(remote, "main"))).not.toContain("conn-gitsync-mine");
+    // What came before it stays, and so does the undone commit.
+    expect(names(snapshotAt(remote, "main"))).toContain("conn-gitsync-laptop-2");
+    expect(names(snapshotAt(remote, before))).toContain("conn-gitsync-mine");
+
+    await openNewest("sync: remove conn-gitsync-mine");
+    const older = (await browser.$$(sel.gitSyncHistoryCommit))[1];
+    await (await older.$(sel.gitSyncCommitMore)).click();
+    await click(sel.gitSyncCommitRestore);
+    await apply("added");
+    await syncUntil(/pushed 1 commit/i);
+    expect(names(snapshotAt(remote, "main")).sort()).toEqual(names(snapshotAt(remote, before)).sort());
   });
 
   it("Settings says a typed folder does not exist, and creates the repository", async () => {

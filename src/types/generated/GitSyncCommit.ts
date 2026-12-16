@@ -7,4 +7,8 @@ export type GitSyncCommit = { hash: string, subject: string, author: string,
 /**
  * ISO 8601, as git prints `%aI`.
  */
-date: string, };
+date: string, 
+/**
+ * The first snapshot has nothing before it to go back to.
+ */
+first: boolean, };

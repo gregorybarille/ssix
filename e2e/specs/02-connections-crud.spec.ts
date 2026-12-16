@@ -523,6 +523,43 @@ describe("Connections CRUD", () => {
     );
   });
 
+  it("hides the addresses, which the tooltip still says", async () => {
+    await ensureConnectionRowsLayout();
+    const row = await browser.$(sel.connectionRowByName("conn-a"));
+    // The port shows unless it is 22, which it is in Docker and not in CI.
+    const { host, sshPort } = TARGETS.a;
+    const address = sshPort === 22 ? host : `${host}:${sshPort}`;
+    expect(await textContentOf(await row.$(sel.connectionDetails))).toBe(address);
+    const toggle = async () => {
+      await click(sel.viewOptions);
+      await click(sel.showAddresses);
+      await (await browser.$(sel.showAddresses)).waitForExist({ timeout: 10_000, reverse: true });
+    };
+    await toggle();
+    await (await row.$(sel.connectionDetails)).waitForExist({ timeout: 10_000, reverse: true });
+
+    await row.moveTo();
+    const tooltip = await browser.$(sel.connectionTooltip);
+    await tooltip.waitForExist({ timeout: 10_000 });
+    expect(await tooltip.getText()).toContain(`${TARGETS.a.host}:${TARGETS.a.sshPort}`);
+
+    // Cmd/Ctrl+K follows the same switch.
+    const inPalette = async () => {
+      await browser.keys(["Control", "k"]);
+      const option = await browser.$(sel.connectPickerOption("conn-a"));
+      await option.waitForExist({ timeout: 10_000 });
+      const text = await textContentOf(option);
+      await browser.keys(["Escape"]);
+      await (await browser.$(sel.connectPickerInput)).waitForExist({ timeout: 10_000, reverse: true });
+      return text;
+    };
+    expect(await inPalette()).toBe("conn-a");
+
+    await toggle();
+    await (await row.$(sel.connectionDetails)).waitForExist({ timeout: 10_000 });
+    expect(await inPalette()).toContain(TARGETS.a.host);
+  });
+
   it("lists the connections that use a credential instead of deleting it, and comes back from editing one", async () => {
     await navigateTo("credentials");
     const row = await browser.$(sel.credentialRowByName("cred-a"));

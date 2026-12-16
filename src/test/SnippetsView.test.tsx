@@ -1,11 +1,14 @@
-import { StrictMode } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { SnippetsView } from "@/components/views/SnippetsView";
 import { invoke } from "@/lib/tauri";
-import { saveAsSnippet, useSnippetsStore } from "@/store/useSnippetsStore";
+import { useScriptsStore } from "@/store/useScriptsStore";
+import { useGitSyncStore } from "@/store/useGitSyncStore";
+import { useSnippetsStore } from "@/store/useSnippetsStore";
+import { useSettingsStore } from "@/store/useSettingsStore";
 import { useViewStore } from "@/store/useViewStore";
-import type { Snippet, SnippetInput } from "@/types";
+import type { AppSettings, Script, Snippet, SnippetInput } from "@/types";
+import { chooseSelectValue } from "./radixSelect";
 import { renderInPanel } from "./panel";
 import { chooseFromItemMenu } from "./itemMenu";
 
@@ -15,6 +18,7 @@ const mockInvoke = vi.mocked(invoke);
 
 const tail: Snippet = { id: "s1", name: "tail", command: "tail -f {{file}}", tags: ["logs"] };
 const disk: Snippet = { id: "s2", name: "disk", command: "df -h" };
+const clean: Script = { id: "p1", name: "clean", body: "import os\n", platform: "posix", interpreter: "python3 -" };
 
 function respond(handlers: Record<string, (args: Record<string, unknown>) => unknown>) {
   mockInvoke.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
@@ -23,10 +27,16 @@ function respond(handlers: Record<string, (args: Record<string, unknown>) => unk
   });
 }
 
-async function renderView(snippets: Snippet[]) {
-  respond({ get_snippets: () => snippets });
-  renderInPanel(<SnippetsView />);
-  if (snippets.length > 0) await screen.findByTestId("snippet-list");
+const onLayoutChange = vi.fn();
+function Page({ layout = "list" }: { layout?: AppSettings["snippet_layout"] }) {
+  const settings = { ...useSettingsStore.getState().settings, snippet_layout: layout };
+  return <SnippetsView settings={settings} onLayoutChange={onLayoutChange} onItemSizeChange={vi.fn()} />;
+}
+
+async function renderView(snippets: Snippet[], scripts: Script[] = []) {
+  respond({ get_snippets: () => snippets, get_scripts: () => scripts });
+  renderInPanel(<Page />);
+  if (snippets.length + scripts.length > 0) await screen.findByTestId("snippet-list");
   else await screen.findByText("No snippets yet");
 }
 
@@ -43,82 +53,105 @@ describe("SnippetsView", () => {
       error: null,
       isLoading: false,
       paletteOpen: false,
-      commandAsked: null,
     });
+    useScriptsStore.setState({ scripts: [], error: null, run: null, running: false, panel: null });
     useViewStore.setState({ view: "snippets", leaveGuard: null });
   });
 
-  it("lists name, command and tags", async () => {
+  it("lists each snippet with its command, its tags and the interpreter that reads it", async () => {
+    await renderView([tail, disk], [clean]);
+    expect(within(row("tail")!).getByText("tail -f {{file}}")).toBeInTheDocument();
+    expect(within(row("tail")!).getByText("logs")).toBeInTheDocument();
+    expect(within(row("clean")!).getByText("import os")).toBeInTheDocument();
+    expect(within(row("clean")!).getByText("python3 -")).toBeInTheDocument();
+    expect(row("clean")).toHaveAccessibleName("clean, runs with python3 -");
+  });
+
+  it("only manages them: nothing here runs or pastes one, or lists hosts", async () => {
+    await renderView([tail], [clean]);
+    for (const name of [/run/i, /paste/i, /command…/i, /script/i]) {
+      expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    }
+    expect(screen.queryByTestId("script-host")).not.toBeInTheDocument();
+  });
+
+  it("finds a snippet by its name, its command or its tags", async () => {
+    await renderView([tail, disk], [clean]);
+    for (const [query, found] of [["disk", "disk"], ["df -h", "disk"], ["logs", "tail"], ["import os", "clean"]]) {
+      fill("snippet-search-input", query);
+      expect(screen.getAllByTestId("snippet-row").map((r) => r.dataset.name)).toEqual([found]);
+    }
+    fill("snippet-search-input", "nothing");
+    expect(screen.getByRole("status")).toHaveTextContent("No matching snippets");
+  });
+
+  it("shows the snippets of one tag, or those with none", async () => {
+    respond({ get_snippets: () => [tail, disk], get_scripts: () => [clean] });
+    // In a form for chooseSelectValue.
+    renderInPanel(<form><Page /></form>);
+    await screen.findByTestId("snippet-list");
+    const pick = (value: string) => {
+      chooseSelectValue(screen.getByTestId("snippets-tag-filter"), value);
+      return screen.getAllByTestId("snippet-row").map((r) => r.dataset.name);
+    };
+    expect(pick("tag:logs")).toEqual(["tail"]);
+    expect(pick("untagged")).toEqual(["disk", "clean"]);
+    expect(pick("all")).toEqual(["tail", "disk", "clean"]);
+  });
+
+  it("offers tiles, as the other lists do", async () => {
+    respond({ get_snippets: () => [tail] });
+    renderInPanel(<Page layout="tile" />);
+    expect(await screen.findByTestId("snippet-list")).toHaveClass("grid");
+    // On the second line of a tile.
+    expect(within(row("tail")!).getByText("· logs", { exact: false })).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("layout-toggle-list"));
+    expect(onLayoutChange).toHaveBeenCalledWith("list");
+  });
+
+  it("edits on a double-click or Enter, never from the row's button", async () => {
     await renderView([tail, disk]);
-    const first = within(row("tail")!);
-    expect(first.getByText("tail -f {{file}}")).toBeInTheDocument();
-    expect(first.getByText("logs")).toBeInTheDocument();
-    expect(row("disk")).toBeInTheDocument();
+    fireEvent.doubleClick(screen.getByRole("button", { name: "More actions for disk" }));
+    expect(screen.queryByTestId("snippet-form")).not.toBeInTheDocument();
+    fireEvent.doubleClick(row("disk")!);
+    expect(await screen.findByTestId("snippet-form-name")).toHaveValue("disk");
+    fireEvent.keyDown(row("tail")!, { key: "Enter" });
+    await waitFor(() => expect(screen.getByTestId("snippet-form-name")).toHaveValue("tail"));
   });
 
-  it("opens the form of a new snippet on a command asked to be saved, once", async () => {
-    respond({
-      get_snippets: () => [tail],
-      add_snippet: (args) => ({ id: "new", ...(args.input as SnippetInput) }),
-    });
-    useViewStore.setState({ view: "scripts" });
-    act(() => saveAsSnippet("df -h /"));
-    expect(useViewStore.getState().view).toBe("snippets");
-    // StrictMode, as the app in development: its second run of the effects must not lose the command.
-    renderInPanel(
-      <StrictMode>
-        <SnippetsView />
-      </StrictMode>,
-    );
-    const form = await screen.findByTestId("snippet-form");
-    expect(screen.getByRole("heading", { name: "New Snippet" })).toBeInTheDocument();
-    expect(form).toBeInTheDocument();
-    expect(screen.getByTestId("snippet-form-command")).toHaveValue("df -h /");
-    expect(screen.getByTestId("snippet-form-name")).toHaveValue("");
-    await waitFor(() => expect(screen.getByTestId("snippet-form-name")).toHaveFocus());
-    expect(useSnippetsStore.getState().commandAsked).toBeNull();
-
-    fill("snippet-form-name", "disk-root");
-    fireEvent.click(screen.getByTestId("snippet-form-submit"));
-    await waitFor(() =>
-      expect(mockInvoke).toHaveBeenCalledWith("add_snippet", {
-        input: { name: "disk-root", command: "df -h /", tags: [] },
-      }),
-    );
-    await waitFor(() => expect(screen.queryByTestId("snippet-form")).not.toBeInTheDocument());
-
-    // Taken once: New is a blank form again.
-    fireEvent.click(screen.getByTestId("add-snippet-button"));
-    expect(await screen.findByTestId("snippet-form-command")).toHaveValue("");
+  it("marks what changed since the last Git Sync commit", async () => {
+    useGitSyncStore.setState({ changedItems: new Set(["snippets/tail"]) });
+    onTestFinished(() => useGitSyncStore.setState({ changedItems: new Set() }));
+    await renderView([tail, disk]);
+    expect(row("tail")).toHaveAccessibleName(/changed since the last Git Sync commit/);
+    expect(row("disk")).not.toHaveAccessibleName(/changed since the last Git Sync commit/);
   });
 
-  it("says how to paste, whatever the list holds", async () => {
+  it("says how to use one while there is none", async () => {
     await renderView([]);
-    expect(screen.getByText(/Shift\+S pastes one into the active terminal/)).toBeInTheDocument();
-    expect(screen.getByText(/Nothing runs until you press Enter/)).toBeInTheDocument();
+    expect(screen.getByText(/run it from a connection's menu, or paste it with .*Shift\+S/)).toBeInTheDocument();
   });
 
   it("shows a load failure with a retry instead of an empty list alone", async () => {
-    mockInvoke.mockRejectedValueOnce("disk on fire");
-    renderInPanel(<SnippetsView />);
+    respond({
+      get_snippets: () => {
+        throw "disk on fire";
+      },
+    });
+    renderInPanel(<Page />);
     expect(await screen.findByTestId("snippets-load-error")).toHaveTextContent("disk on fire");
-    mockInvoke.mockResolvedValueOnce([disk]);
+    respond({ get_snippets: () => [disk] });
     fireEvent.click(screen.getByTestId("snippets-load-error-retry"));
     await waitFor(() => expect(row("disk")).toBeInTheDocument());
     expect(screen.queryByTestId("snippets-load-error")).not.toBeInTheDocument();
   });
 
-  it("offers + Snippet in the empty list, which opens an empty form", async () => {
+  it("has one way to add a snippet, empty list or not: the header button", async () => {
     await renderView([]);
-    fireEvent.click(await screen.findByTestId("empty-add-snippet"));
+    expect(screen.getAllByRole("button", { name: "New snippet" })).toHaveLength(1);
+    fireEvent.click(screen.getByTestId("add-snippet-button"));
     expect(await screen.findByTestId("snippet-form")).toBeInTheDocument();
     expect(screen.getByTestId("snippet-form-name")).toHaveValue("");
-  });
-
-  it("opens the palette from the Paste button", async () => {
-    await renderView([disk]);
-    fireEvent.click(screen.getByTestId("snippet-palette-button"));
-    expect(useSnippetsStore.getState().paletteOpen).toBe(true);
   });
 
   it("offers Edit… and Delete… in a row's menu, from its ⋯ or a right-click", async () => {
@@ -126,7 +159,8 @@ describe("SnippetsView", () => {
     fireEvent.click(screen.getByRole("button", { name: "More actions for disk" }));
     expect(screen.getByRole("menu", { name: "Actions for disk" })).toBeInTheDocument();
     expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Edit…", "Delete…"]);
-    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     fireEvent.contextMenu(screen.getByTestId("snippet-row"));
     expect(screen.getByRole("menu", { name: "Actions for disk" })).toBeInTheDocument();
   });
@@ -277,6 +311,102 @@ describe("SnippetsView", () => {
     });
   });
 
+  describe("the form, with an interpreter", () => {
+    const chooseInterpreter = () => chooseSelectValue(screen.getByTestId("snippet-form-runs-with"), "script");
+    const openNew = async () => {
+      fireEvent.click(screen.getByTestId("add-snippet-button"));
+      await screen.findByTestId("snippet-form");
+    };
+    const saves = (cmd: string) => mockInvoke.mock.calls.filter(([name]) => name === cmd).map(([, args]) => args);
+
+    it("keeps the text typed, and has no variables nor tags", async () => {
+      await renderView([]);
+      respond({ add_script: (args) => ({ id: "new", ...(args.input as object) }) });
+      await openNew();
+      fill("snippet-form-name", "disk");
+      fill("snippet-form-command", "echo {{x}}");
+      expect(screen.getByTestId("snippet-form-variables")).toBeInTheDocument();
+      chooseInterpreter();
+      expect(screen.getByTestId("snippet-form-command")).toHaveValue("echo {{x}}");
+      expect(screen.queryByTestId("snippet-form-variables")).not.toBeInTheDocument();
+      expect(screen.queryByLabelText("Tags")).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "bash -s" }));
+      fireEvent.submit(screen.getByTestId("snippet-form"));
+      await waitFor(() => expect(row("disk")).toBeInTheDocument());
+      expect(saves("add_script")).toEqual([
+        { input: { name: "disk", platform: "posix", interpreter: "bash -s", body: "echo {{x}}" } },
+      ]);
+      expect(saves("add_snippet")).toEqual([]);
+    });
+
+    it("swaps in PowerShell for Windows and keeps a typed interpreter", async () => {
+      await renderView([]);
+      await openNew();
+      chooseInterpreter();
+      const interpreter = screen.getByTestId("snippet-form-interpreter");
+      expect(interpreter).toHaveValue("sh -s");
+      fireEvent.click(screen.getByTestId("snippet-form-platform-windows"));
+      expect(interpreter).toHaveValue("powershell");
+      expect(screen.getByLabelText("PowerShell")).toBe(interpreter);
+      expect(screen.queryByRole("button", { name: "bash -s" })).not.toBeInTheDocument();
+      // Back and forth: a preset follows the platform, a typed command stays.
+      fireEvent.click(screen.getByTestId("snippet-form-platform-posix"));
+      expect(interpreter).toHaveValue("sh -s");
+      fill("snippet-form-interpreter", "sudo sh -s");
+      fireEvent.click(screen.getByTestId("snippet-form-platform-windows"));
+      expect(interpreter).toHaveValue("sudo sh -s");
+    });
+
+    it("shows what the backend would refuse under its field and saves nothing", async () => {
+      await renderView([disk], [clean]);
+      await openNew();
+      chooseInterpreter();
+      fireEvent.click(screen.getByTestId("snippet-form-submit"));
+      expect(await screen.findByText("Code is required")).toHaveAttribute("id", "snippet-command-error");
+      // Taken in the other list: they are all snippets here.
+      fill("snippet-form-name", " disk ");
+      fireEvent.click(screen.getByTestId("snippet-form-platform-windows"));
+      fill("snippet-form-interpreter", "C:\\Program Files\\pwsh.exe");
+      fill("snippet-form-command", "x".repeat(256 * 1024 + 1));
+      fireEvent.submit(screen.getByTestId("snippet-form"));
+      expect(await screen.findByText('A snippet named "disk" already exists')).toBeInTheDocument();
+      expect(screen.getByText("PowerShell must be a program name or a path without spaces")).toHaveAttribute(
+        "id",
+        "snippet-interpreter-error",
+      );
+      expect(screen.getByText("Code must be 256 KiB or smaller")).toBeInTheDocument();
+      expect(saves("add_script")).toEqual([]);
+      // A preset is a way to fix it: the error goes with the value it was about.
+      fireEvent.click(screen.getByRole("button", { name: "pwsh" }));
+      expect(screen.queryByText(/PowerShell must be/)).toBeNull();
+    });
+
+    it("edits one whose name a snippet already had, and does not offer to change what reads it", async () => {
+      await renderView([{ ...disk, name: "clean" }], [clean]);
+      respond({ update_script: (args) => ({ id: args.id, ...(args.input as object) }) });
+      fireEvent.doubleClick(screen.getAllByTestId("snippet-row")[1]);
+      await screen.findByTestId("snippet-form");
+      expect(screen.getByTestId("snippet-form-runs-with")).toBeDisabled();
+      expect(screen.getByTestId("snippet-form-interpreter")).toHaveValue("python3 -");
+      fill("snippet-form-command", "print(1)");
+      fireEvent.submit(screen.getByTestId("snippet-form"));
+      await waitFor(() => expect(screen.queryByTestId("snippet-form")).not.toBeInTheDocument());
+      expect(saves("update_script")).toEqual([
+        { id: "p1", input: { name: "clean", body: "print(1)", platform: "posix", interpreter: "python3 -" } },
+      ]);
+    });
+
+    it("deletes it from its own list", async () => {
+      await renderView([disk], [clean]);
+      respond({ delete_script: () => null });
+      await chooseFromItemMenu(screen.getByRole("button", { name: "More actions for clean" }), "snippet-row-delete");
+      fireEvent.click(await screen.findByTestId("snippet-delete-dialog-confirm"));
+      await waitFor(() => expect(row("clean")).toBeNull());
+      expect(saves("delete_script")).toEqual([{ id: "p1" }]);
+      expect(saves("delete_snippet")).toEqual([]);
+    });
+  });
+
   describe("unsaved changes", () => {
     it("closes a clean form at once", async () => {
       await renderView([disk]);
@@ -286,7 +416,7 @@ describe("SnippetsView", () => {
       expect(screen.queryByTestId("snippet-form")).not.toBeInTheDocument();
     });
 
-    it("asks before discarding, and keeps the edit on Keep editing", async () => {
+    it("asks before discarding, and keeps the edit on Cancel", async () => {
       await renderView([disk]);
       fireEvent.click(screen.getByTestId("add-snippet-button"));
       await screen.findByTestId("snippet-form");

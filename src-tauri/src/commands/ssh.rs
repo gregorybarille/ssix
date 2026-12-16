@@ -389,6 +389,7 @@ pub async fn ssh_connect(
         );
         let ctx = SessionContext {
             app,
+            connection_id,
             session_id: id,
             output: on_output,
             page,
@@ -550,10 +551,13 @@ pub fn ssh_attach_output(
     Ok(())
 }
 
-/// How many sessions windows other than the calling one hold: closing the main
-/// window ends them too.
+/// The sessions windows other than the calling one hold, as the connection of each:
+/// closing the main window ends them too, and Disconnect there closes them.
 #[tauri::command]
-pub fn ssh_sessions_elsewhere(state: tauri::State<'_, SshState>, window: tauri::Window) -> usize {
+pub fn ssh_sessions_elsewhere(
+    state: tauri::State<'_, SshState>,
+    window: tauri::Window,
+) -> Vec<String> {
     state.sessions_elsewhere(window.label())
 }
 

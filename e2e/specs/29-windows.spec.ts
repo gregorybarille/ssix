@@ -155,6 +155,22 @@ describe("more panes in a tab", () => {
     await browser.keys(["Control", "Alt", "ArrowRight"]);
     await waitForFocus(b);
 
+    // b maximized covers the tab and keeps the keyboard; the others keep their place behind it.
+    await browser.keys(["Control", "Shift", "Enter"]);
+    await browser.waitUntil(async () => near((await boxOf(b)).left, boxA.left), {
+      timeout: 10_000,
+      timeoutMsg: "The pane was not maximized",
+    });
+    expect(near((await boxOf(b)).right, boxB.right)).toBe(true);
+    expect(near((await boxOf(a)).right, boxA.right)).toBe(true);
+    expect(await focused(b)).toBe(true);
+    await click(sel.terminalPaneMaximize(b));
+    await browser.waitUntil(async () => near((await boxOf(b)).left, boxB.left), {
+      timeout: 10_000,
+      timeoutMsg: "The split did not come back",
+    });
+    await waitForFocus(b);
+
     // b ends: the left column takes the whole tab, a and c as they were.
     await press("exit\n");
     // Its pane offers to close it, and closing a shell that ended asks nothing.

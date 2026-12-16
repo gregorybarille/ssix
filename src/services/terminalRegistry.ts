@@ -137,8 +137,11 @@ export function isHeldEnter(sessionId: string, e: KeyboardEvent): boolean {
 function activePaneAmong(qualifies: (sessionId: string) => boolean): string | null {
   if (useViewStore.getState().view !== "terminals") return null;
   const { tabs, activeTabId } = useTerminalsStore.getState();
-  const panes = tabs.find((tab) => tab.id === activeTabId)?.panes ?? [];
-  const ids = panes.map((pane) => pane.sessionId).filter(qualifies);
+  const tab = tabs.find((candidate) => candidate.id === activeTabId);
+  const ids = (tab?.panes ?? [])
+    .map((pane) => pane.sessionId)
+    // Behind a maximized pane, none is one the user is looking at.
+    .filter((id) => (!tab?.maximizedPaneId || id === tab.maximizedPaneId) && qualifies(id));
   return ids.find((id) => id === lastFocusedSessionId) ?? ids[0] ?? null;
 }
 

@@ -11,8 +11,10 @@ interface SnippetsState {
   /** Why the last `fetchSnippets` failed. Mutations report to their caller. */
   error: string | null;
   paletteOpen: boolean;
-  /** The command a "Save as snippet…" asked to save: the Snippets view takes it and opens its form with it. */
-  commandAsked: string | null;
+  /** The snippet the palette starts on: it asks for its variables at once. */
+  palettePick: string | null;
+  /** The Snippets view opens its editor once it shows (asked from the command palette). */
+  newAsked: boolean;
   fetchSnippets: () => Promise<void>;
   addSnippet: (input: SnippetInput) => Promise<Snippet>;
   updateSnippet: (id: string, input: SnippetInput) => Promise<Snippet>;
@@ -22,7 +24,7 @@ interface SnippetsState {
    * paste needs a pane on screen, which shows where the text lands. An editor with unsaved changes asks first, as it does for
    * any change of view, and the palette opens only once the view has changed.
    */
-  openPalette: () => void;
+  openPalette: (pick?: string) => void;
   closePalette: () => void;
 }
 
@@ -31,7 +33,8 @@ export const useSnippetsStore = create<SnippetsState>((set) => ({
   isLoading: false,
   error: null,
   paletteOpen: false,
-  commandAsked: null,
+  palettePick: null,
+  newAsked: false,
 
   fetchSnippets: () =>
     runAsync(set, async () => {
@@ -59,8 +62,8 @@ export const useSnippetsStore = create<SnippetsState>((set) => ({
       set((state) => ({ snippets: state.snippets.filter((s) => s.id !== id) }));
     }, { recordError: false }),
 
-  openPalette: () => {
-    const open = () => set({ paletteOpen: true });
+  openPalette: (pick) => {
+    const open = () => set({ paletteOpen: true, palettePick: pick ?? null });
     if (useTerminalsStore.getState().tabs.length > 0) {
       useViewStore.getState().setView("terminals", open);
     } else {
@@ -70,11 +73,3 @@ export const useSnippetsStore = create<SnippetsState>((set) => ({
 
   closePalette: () => set({ paletteOpen: false }),
 }));
-
-/**
- * Show the Snippets view with the form of a new snippet open on `command`.
- * Only once the view changed: an unsaved form may keep the user where they are.
- */
-export function saveAsSnippet(command: string): void {
-  useViewStore.getState().setView("snippets", () => useSnippetsStore.setState({ commandAsked: command }));
-}

@@ -188,8 +188,8 @@ joins at one press.
   out of its own. With no group on, it starts one where the second pane is
   plain: between the panes of the tab when it is split, between the two tabs
   when two are open. With more tabs open it starts nothing: it opens the arrow's
-  list with this tab ticked, for you to tick the others. It shows while there is
-  another pane anywhere to reach.
+  list with this tab ticked, for you to tick the others. It is greyed out until
+  there is another pane anywhere to reach.
 - The **arrow beside it** lists the open tabs, each under the name its tab has,
   the one on screen marked. Tick the tabs that make the group; the list stays
   open meanwhile. The group starts once two panes are ticked (two tabs, or one
@@ -207,31 +207,31 @@ joins at one press.
 - **New broadcast group…** in the menu of the arrow beside the tab bar's **+**, and **New group from
   saved connections…** at the end of the arrow's list, open the connection
   picker with a box to tick on each row (a click or `Enter` ticks; port forwards
-  are left out; a tick stays while a search hides its row). **Open N and
-  broadcast**, once two or more are ticked, opens them **side by side in one
+  are left out; a tick stays while a search hides its row). **Broadcast**,
+  once two or more are ticked, opens them **side by side in one
   tab**, tiled (one row up to three, two rows past that), and makes that tab a
   new group, beside the groups there are: every host you type to is on screen,
   and the tabs already broadcasting go on as before, among themselves. A tab
   holds 8 panes at most, so a new group is 8 hosts at most: with more ticked,
-  the button reads **8 at most side by side** until some are unticked. The panes
+  the line beside the button reads **8 at most side by side** until some are unticked. The panes
   are there at once and each receives from the moment its shell is up, so wait
   for the count on the button before typing. Not in a detached window, which opens no
   connections.
 - **Add saved connections to this group…**, in the arrow's list while the tab on
-  screen is in a group, opens the same picker: **Open N and add to the group**,
-  from one tick, opens each in a tab that joins that group.
+  screen is in a group, opens the same picker: **Add**, from one tick,
+  opens each in a tab that joins that group.
 - A tab's right-click menu has **Broadcast in this tab** (or **Stop broadcasting
   in this tab**), **Broadcast in all tabs**, **Broadcast to tag** each tag
   of that tab's connections, and **Stop broadcast in every tab**, which ends
   every group. **Broadcast in this tab** does what the button would, and names
-  the group when there are several; it is greyed out where the button would open
+  the group when there are several; it is left out where the button would open
   its list instead. All
   tabs makes one group of every tab. A tag makes a group of exactly its tabs:
   the group of the tab clicked when it is in one, else a new group, and the
   other groups stay, less the tabs that moved. A tag picks a tab only when every
   pane in it carries the tag, so a split tab with an untagged pane stays out. A
   tag is matched ignoring case, on the connection as it is saved now. An item
-  that would broadcast in one pane alone is greyed out: a tag whose tabs hold
+  that would broadcast in one pane alone is left out: a tag whose tabs hold
   one pane between them, all tabs with a single pane open.
 
 **Which tabs are in a group shows** on each of them: a red frame around its
@@ -300,8 +300,8 @@ terminals at once.
 `critical`, `panic`, `failed`, `failure`, `denied` and `refused` in red,
 `warning` and `warn` in yellow. `info`, `debug` and `trace` are left out: they are
 on nearly every line of a verbose log, and `info` is also a folder name. Remove
-any you do not want; an emptied list stays empty. **Add the default words**,
-under the list while some are missing, adds those back and keeps your own. The
+any you do not want; an emptied list stays empty. **Defaults**,
+under the list and greyed out when none is missing, adds those back and keeps your own. The
 list is `src/lib/defaultHighlightRules.json`, which `models.rs` reads too. A
 program that colors its own output (journalctl, docker logs) loses its color
 on these words to the highlight.
@@ -364,7 +364,7 @@ Each replaces what the shell had in `PROMPT_COMMAND`, or in `precmd` and
 `vte.sh` reports the folder only in a local VTE terminal, not over SSH, so the
 line is needed there too.
 
-**Inside tmux none of this works**, the **Keep with tmux** login command
+**Inside tmux none of this works**, the **tmux** login command
 included: tmux does not pass these sequences on, so a shell in tmux reports
 nothing.
 
@@ -391,7 +391,7 @@ With it:
 
 Without the setup none of this shows, and nothing else changes.
 
-The other way, **New terminal here** in the Files view opens a new terminal tab on
+The other way, **Terminal** in the Files view opens a new terminal tab on
 the server being browsed, at the folder on screen. It works on any shell: SSIX
 types `cd` to that folder before the connection's login command, as for the
 connection's own remote path. A reconnect or a retry goes back to that folder; if the folder is gone by then,
@@ -401,11 +401,18 @@ folder instead. A folder whose name holds a line break or another control
 character cannot be opened this way: the button is off, and the header says why. Spaces at the
 ends of a folder name are dropped, as for the connection's own remote path.
 
-## A connection's look
+## A terminal's look
 
-The connection form's **Terminal** section sets a font, a font size and a color
-scheme for one connection. Each is taken from the connection first, then from
-Settings. Without a scheme, a terminal follows the app theme: Tokyo Night's
+**Look**, at the top of Settings › Terminal, sets the font, the font size and the color
+scheme of every terminal, with a preview (`terminal_font_family`, `terminal_font_size`,
+`terminal_color_scheme`). Left as they are, terminals use the app's font and size and follow
+its theme. The connection form's **Terminal** section sets the same three for one connection.
+
+Each is taken from the connection first, then from Settings › Terminal, then from the app.
+When the app uses the **System** font, a terminal that would follow it uses MesloLGS: the
+letters of a terminal must all have one width.
+
+Without a scheme, a terminal follows the app theme: Tokyo Night's
 colors when dark, Tokyo Night Day's when light, on the app's own background, so
 a pane and its header are one surface.
 
@@ -413,7 +420,12 @@ Schemes: Tokyo Night, Tokyo Night Day, Dracula, Nord, Solarized Dark, Solarized
 Light, Gruvbox Dark, One Dark. Their foreground is at least 4.5:1 against their
 background. Solarized Light uses base01 rather than base00 for that.
 
-**A save applies to open terminals at once**, with no reconnect. Colors change
+**MesloLGS Nerd Font comes with SSIX** (Regular and Bold, about 2.6 MB) and stands behind
+every font: an icon or a letter the chosen one lacks is drawn from it, and a font
+that is not installed is replaced by it. Its icons are one cell wide. The first
+terminal measures itself again once the font has loaded.
+
+**A change applies to open terminals at once**, with no reconnect. Colors change
 right away. A font waits until the terminal is shown, because a hidden terminal
 cannot measure one, and the terminal then refits and tells the server its new size.
 

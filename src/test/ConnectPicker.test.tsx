@@ -1,7 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { act, render, screen, fireEvent } from "@testing-library/react";
 import { ConnectPicker } from "@/components/connections/ConnectPicker";
 import { Connection, Credential } from "@/types";
+import { useSettingsStore } from "@/store/useSettingsStore";
+import { noteRecentConnection, recentConnectionIds } from "@/lib/recentConnections";
 
 const conns: Connection[] = [
   { id: "1", name: "prod-api", host: "api.prod", port: 22, type: "direct", tags: ["production"] },
@@ -18,6 +20,7 @@ describe("ConnectPicker (command palette)", () => {
   let onOpenChange: ReturnType<typeof vi.fn<(open: boolean) => void>>;
 
   beforeEach(() => {
+    localStorage.clear();
     onConnect = vi.fn<(connection: Connection) => void>();
     onOpenChange = vi.fn<(open: boolean) => void>();
   });
@@ -41,9 +44,48 @@ describe("ConnectPicker (command palette)", () => {
     expect(screen.getByText("db-bastion")).toBeInTheDocument();
   });
 
+  const names = () => screen.getAllByRole("option").map((row) => row.getAttribute("data-name"));
+
+  it("lists the connections opened last first, until a search", () => {
+    for (const id of ["1", "deleted", "3"]) noteRecentConnection(id);
+    open();
+    expect(names()).toEqual(["db-bastion", "prod-api", "staging-api"]);
+    expect(screen.getByRole("group", { name: "Recent" }).querySelectorAll('[role="option"]')).toHaveLength(2);
+    const input = screen.getByRole("combobox", { name: /search connections/i });
+    fireEvent.change(input, { target: { value: "production" } });
+    expect(names()).toEqual(["prod-api", "db-bastion"]);
+    expect(screen.queryByRole("group", { name: "Recent" })).toBeNull();
+    fireEvent.change(input, { target: { value: "" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onConnect).toHaveBeenCalledExactlyOnceWith(conns[2]);
+  });
+
+  it("keeps the last five opened, each once, and survives a storage it cannot read", () => {
+    for (const id of ["1", "2", "3", "4", "5", "6", "4"]) noteRecentConnection(id);
+    expect(recentConnectionIds()).toEqual(["4", "6", "5", "3", "2"]);
+    localStorage.setItem("ssix.connections.recent", "{nonsense");
+    expect(recentConnectionIds()).toEqual([]);
+  });
+
   it("shows the credential name for connections that reference one", () => {
     open();
     expect(screen.getByText(/staging-key/)).toBeInTheDocument();
+  });
+
+  it("leaves the addresses out when Show addresses is off, and still finds a connection by one", () => {
+    const set = (show_addresses: boolean) =>
+      act(() => useSettingsStore.setState((s) => ({ settings: { ...s.settings, show_addresses } })));
+    set(false);
+    try {
+      open();
+      expect(screen.queryByText(/api\.prod|10\.0\.0\.5|staging-key/)).toBeNull();
+      fireEvent.change(screen.getByRole("combobox", { name: /search connections/i }), { target: { value: "10.0.0.5" } });
+      expect(names()).toEqual(["db-bastion"]);
+      set(true);
+      expect(screen.getByText("10.0.0.5")).toBeInTheDocument();
+    } finally {
+      set(true);
+    }
   });
 
   it("renders an empty state when no connections are configured", () => {
@@ -263,6 +305,7 @@ describe("ConnectPicker picking a broadcast group", () => {
   }
   const row = (name: string) => screen.getByText(name).closest('[role="option"]')!;
   const button = () => screen.getByTestId("connect-picker-open-group");
+  const picked = () => screen.getByTestId("connect-picker-picked");
 
   it("needs one tick only when the connections join a group that is there", () => {
     const onConnectGroup = vi.fn<(connections: Connection[]) => void>();
@@ -278,9 +321,10 @@ describe("ConnectPicker picking a broadcast group", () => {
       />,
     );
     expect(screen.getByRole("dialog", { name: "Add to the Broadcast Group" })).toBeInTheDocument();
-    expect(button()).toHaveTextContent("Tick 1 or more");
+    expect(picked()).toHaveTextContent("Tick 1 or more");
     fireEvent.click(row("db-bastion"));
-    expect(button()).toHaveTextContent("Open 1 and add to the group");
+    expect(picked()).toHaveTextContent("1 ticked");
+    expect(button()).toHaveTextContent(/^Add$/);
     fireEvent.click(button());
     expect(onConnectGroup).toHaveBeenCalledExactlyOnceWith([conns[2]]);
   });
@@ -290,7 +334,7 @@ describe("ConnectPicker picking a broadcast group", () => {
     expect(screen.queryByText("tunnel")).toBeNull();
     expect(screen.getByRole("listbox")).toHaveAttribute("aria-multiselectable", "true");
     expect(button()).toBeDisabled();
-    expect(button()).toHaveTextContent("Tick 2 or more");
+    expect(picked()).toHaveTextContent("Tick 2 or more");
 
     fireEvent.click(row("db-bastion"));
     // Enter ticks the highlighted row: the first one.
@@ -319,7 +363,8 @@ describe("ConnectPicker picking a broadcast group", () => {
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "staging" } });
     expect(screen.queryByText("db-bastion")).toBeNull();
     fireEvent.click(row("staging-api"));
-    expect(button()).toHaveTextContent("Open 2 and broadcast");
+    expect(picked()).toHaveTextContent("2 ticked");
+    expect(button()).toHaveTextContent(/^Broadcast$/);
 
     fireEvent.click(button());
     expect(onConnectGroup).toHaveBeenCalledExactlyOnceWith([conns[1], conns[2]]);
@@ -335,9 +380,9 @@ describe("ConnectPicker picking a broadcast group", () => {
     );
     for (const conn of many) fireEvent.click(row(conn.name));
     expect(button()).toBeDisabled();
-    expect(button()).toHaveTextContent("8 at most side by side");
+    expect(picked()).toHaveTextContent("8 at most side by side");
     fireEvent.click(row("many-0"));
-    expect(button()).toHaveTextContent("Open 8 and broadcast");
+    expect(picked()).toHaveTextContent("8 ticked");
     fireEvent.click(button());
     expect(onConnectGroup.mock.calls[0][0]).toHaveLength(8);
   });

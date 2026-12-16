@@ -7,7 +7,8 @@ import type { GitSyncRepoCheck, GitSyncRepoInput } from "@/types";
 import { Label } from "../ui/label";
 import { CommitInput } from "../ui/number-input";
 import type { SettingsSectionProps } from "./section";
-import { SectionHeading } from "../ui/field-help";
+import { FieldLabel, SectionHeading } from "../ui/field-help";
+import { Switch } from "../ui/switch";
 
 /** How long after the last change to a field the repository is checked. */
 const CHECK_DELAY_MS = 400;
@@ -138,6 +139,7 @@ export function GitSyncSection({
   form,
   errors,
   commitTextSettings,
+  applySettings,
 }: SettingsSectionProps) {
   const repoPath = form.git_sync_repo_path?.trim();
   // Checked as saved: a value refused under its field is not what Sync would use.
@@ -160,8 +162,7 @@ export function GitSyncSection({
       />
       {/* A warning, so in sight: these go to the remote unchanged. */}
       <p id="settings-git-sync-warning" className="text-xs text-muted-foreground">
-        Proxy commands, login commands, extra arguments, scripts and snippets are exported as
-        written.
+        Proxy commands, login commands, extra arguments and snippets are exported as written.
       </p>
 
       <div className="space-y-2">
@@ -200,6 +201,24 @@ export function GitSyncSection({
       </div>
 
       <RepoCheck input={input} />
+
+      <div className="flex items-center justify-between gap-4">
+        <FieldLabel
+          htmlFor="git-sync-pull-on-start"
+          helpId="git-sync-pull-on-start-desc"
+          help="Brings the repository up to date with the remote each time SSIX opens, and says so when something came in. It changes the repository only: your connections here stay as they are, and nothing is committed or pushed."
+        >
+          Pull when SSIX starts
+        </FieldLabel>
+        <Switch
+          id="git-sync-pull-on-start"
+          aria-describedby="git-sync-pull-on-start-desc"
+          checked={form.git_sync_pull_on_start}
+          disabled={!repoPath}
+          onCheckedChange={(on) => applySettings({ git_sync_pull_on_start: on })}
+          data-testid="settings-git-sync-pull-on-start"
+        />
+      </div>
     </div>
   );
 }

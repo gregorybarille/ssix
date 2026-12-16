@@ -63,8 +63,8 @@ export function HighlightRules({ form, applySettings }: SettingsSectionProps) {
   const [word, setWord] = useState("");
   const [color, setColor] = useState<HighlightColor>("red");
   const [error, setError] = useState<string>();
-  // The colours of the app's default terminal theme; a connection's own scheme may differ.
-  const swatches = terminalTheme(form.theme);
+  // As most terminals show them; a connection's own scheme may differ.
+  const swatches = terminalTheme(form.theme, form.terminal_color_scheme);
   const save = (next: HighlightRule[]) => applySettings({ highlight_rules: next });
 
   const add = () => {
@@ -100,11 +100,14 @@ export function HighlightRules({ form, applySettings }: SettingsSectionProps) {
               data-testid="settings-highlight-rule"
               data-name={rule.word}
             >
-              <span
-                className="min-w-0 flex-1 truncate font-mono text-sm"
-                style={{ color: swatches[rule.color] }}
-              >
-                {rule.word}
+              <span className="flex min-w-0 flex-1">
+                <span
+                  className="truncate rounded px-1 font-mono text-sm"
+                  // On the terminal's own background: a dark scheme's colours are too pale on a light app.
+                  style={{ color: swatches[rule.color], backgroundColor: swatches.background }}
+                >
+                  {rule.word}
+                </span>
               </span>
               <ColorSelect
                 value={rule.color}
@@ -162,22 +165,23 @@ export function HighlightRules({ form, applySettings }: SettingsSectionProps) {
           testId="settings-highlight-color"
           onChange={setColor}
         />
-        <Button type="button" variant="outline" className="min-w-28" onClick={add} data-testid="settings-highlight-add">
+        <Button type="button" variant="outline" className="min-w-28" disabled={!word.trim()} onClick={add} data-testid="settings-highlight-add">
           Add
         </Button>
       </div>
       <FieldError id="highlight-word-error" message={error} testId="settings-highlight-error" />
-      {missingDefaults.length > 0 && rules.length < HIGHLIGHT_RULES_MAX && (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={addDefaults}
-          data-testid="settings-highlight-defaults"
-        >
-          Add the default words
-        </Button>
-      )}
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={missingDefaults.length === 0 || rules.length >= HIGHLIGHT_RULES_MAX}
+        onClick={addDefaults}
+        title="Add the default words"
+        aria-label="Add the default words"
+        data-testid="settings-highlight-defaults"
+      >
+        Defaults
+      </Button>
       <div className="flex items-start justify-between gap-4 pt-2">
         <FieldLabel
           htmlFor="highlight-timestamps"

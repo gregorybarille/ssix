@@ -41,7 +41,7 @@ typed; a blank user name is refused there.
 - What was typed is kept in memory for that terminal's reconnects, never
   written to disk or logged. A new terminal, or **Retry** after a failed login,
   asks again. Cancel closes the pane.
-- Transfers, the Files view, scripts and the form's **Test** have no pane to ask
+- Transfers, the Files view, commands whose results show in the app and the form's **Test** have no pane to ask
   in: they say the connection needs a saved credential.
 - Jump hosts and forwards still need a credential.
 - It is a choice saved with the connection (`ask_login`). A connection whose
@@ -167,7 +167,7 @@ A dropped shell that needs answers asks again in the same pane
 
 Only a shell has a pane to ask in, so it is the only thing that can answer. The
 shell of a jump host connection can ask for either hop, and the pane says which
-host is asking. SCP, script runs, port forwards and the Files view refuse such a server with
+host is asking. SCP, commands whose results show in the app, port forwards and the Files view refuse such a server with
 a message saying so; use a key or the agent for those.
 
 ## FIDO2 security keys

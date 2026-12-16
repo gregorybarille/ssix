@@ -115,7 +115,7 @@ describe("Unsaved-changes guard — CredentialForm", () => {
     expect(onOpenChange).not.toHaveBeenCalled();
   });
 
-  it("'Keep editing' dismisses the prompt and keeps the form open", async () => {
+  it("Cancel dismisses the prompt and keeps the form open", async () => {
     const user = userEvent.setup();
     const onOpenChange = vi.fn();
     render(
@@ -132,7 +132,7 @@ describe("Unsaved-changes guard — CredentialForm", () => {
     await user.type(screen.getByLabelText(/credential name/i), "x");
     fireEvent.click(screen.getByRole("button", { name: /cancel/i }));
     await screen.findByRole("dialog", { name: /discard unsaved changes/i });
-    fireEvent.click(screen.getByRole("button", { name: /keep editing/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     await waitFor(() => {
       expect(
         screen.queryByRole("dialog", { name: /discard unsaved changes/i }),

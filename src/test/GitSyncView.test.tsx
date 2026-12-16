@@ -1,10 +1,16 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { GitSyncView } from "@/components/views/GitSyncView";
+import { invoke } from "@/lib/tauri";
 import { useGitSyncStore } from "@/store/useGitSyncStore";
+import { useViewStore } from "@/store/useViewStore";
+
+vi.mock("@/lib/tauri", () => ({ invoke: vi.fn() }));
+const invokeMock = vi.mocked(invoke);
 
 describe("GitSyncView", () => {
   beforeEach(() => {
+    invokeMock.mockReset();
     useGitSyncStore.setState({
       status: {
         configured: true,
@@ -15,55 +21,64 @@ describe("GitSyncView", () => {
         has_remote_changes: true,
         ahead: 1,
         behind: 2,
-        changed_files: [".ssix-sync/data.json"],
-        unexported_files: [],
+        incoming: 0,
       },
-      diff: { staged: "", unstaged: "diff --git a/.ssix-sync/data.json b/.ssix-sync/data.json", at_risk: [] },
+      changes: [],
+      history: [],
+      changesError: null,
       isLoading: false,
       actionOutput: null,
       error: null,
       fetchStatus: vi.fn().mockResolvedValue(undefined),
-      fetchDiff: vi.fn().mockResolvedValue(undefined),
-      exportSnapshot: vi.fn().mockResolvedValue({ repo_path: "/tmp/repo", exported_files: [] }),
-      commitSnapshot: vi.fn().mockResolvedValue(undefined),
       runSync: vi.fn().mockResolvedValue(undefined),
       atRisk: [],
       rerunAgreed: null,
     });
   });
 
-  it("renders repository status and diff", () => {
+  it("says where it syncs and what waits, with one button", () => {
     render(<GitSyncView />);
-    expect(screen.getByText("Git Sync")).toBeInTheDocument();
-    expect(screen.getByText("Local changes")).toBeInTheDocument();
-    // The diff is now a <pre> region (not a textarea),
-    // so it's queried by region role + label.
-    const unstaged = screen.getByRole("region", { name: /unstaged/i });
-    expect(unstaged.textContent).toMatch(/diff --git/);
-    expect(screen.getByPlaceholderText(/sync ssix config snapshot/i)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /sync/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Git Sync" })).toBeInTheDocument();
+    expect(screen.getByTestId("git-sync-repo-path")).toHaveTextContent("tmp/repo · main · origin");
+    expect(screen.getByTestId("git-sync-commits")).toHaveTextContent("1 commit to send, 2 commits to receive");
+    expect(screen.getAllByRole("button")).toHaveLength(1);
   });
 
-  it("lists files a config change has not exported yet", () => {
-    useGitSyncStore.setState({
-      status: {
-        ...useGitSyncStore.getState().status,
-        changed_files: [],
-        unexported_files: [".ssix-sync/data.json"],
-      },
-    });
+  it("says that it only commits when the repository has no remote", () => {
+    const { status } = useGitSyncStore.getState();
+    useGitSyncStore.setState({ status: { ...status, remote: null } });
     render(<GitSyncView />);
-    const unexported = screen.getByTestId("git-sync-unexported");
-    expect(unexported).toHaveTextContent("Your config changed since the last export");
-    expect(unexported).toHaveTextContent(".ssix-sync/data.json");
-    expect(screen.queryByText("No local changes.")).toBeNull();
+    expect(screen.getByTestId("git-sync-repo-path")).toHaveTextContent("no remote");
+    expect(screen.getByText("No changes to commit")).toBeInTheDocument();
+  });
+
+  it("reads the repository again on coming back to the window, not during a sync", () => {
+    render(<GitSyncView />);
+    const { fetchStatus } = useGitSyncStore.getState();
+    fireEvent.focus(window);
+    expect(fetchStatus).toHaveBeenCalledTimes(2);
+    act(() => useGitSyncStore.setState({ isLoading: true }));
+    fireEvent.focus(window);
+    expect(fetchStatus).toHaveBeenCalledTimes(2);
+  });
+
+  it("offers to configure it when no repository is chosen, at the field to fill", () => {
+    const { status } = useGitSyncStore.getState();
+    useGitSyncStore.setState({ status: { ...status, configured: false } });
+    render(<GitSyncView />);
+    fireEvent.click(screen.getByTestId("git-sync-configure"));
+    expect(useViewStore.getState()).toMatchObject({
+      view: "settings",
+      settingsTab: "sync",
+      settingsField: "git-sync-repo-path",
+    });
   });
 
   it("invokes the consolidated runSync action when Sync is clicked", async () => {
     const runSync = vi.fn().mockResolvedValue(undefined);
     useGitSyncStore.setState({ runSync });
     render(<GitSyncView />);
-    fireEvent.click(screen.getByRole("button", { name: /^sync$/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Sync" }));
     await waitFor(() => expect(runSync).toHaveBeenCalledTimes(1));
   });
 
@@ -74,7 +89,7 @@ describe("GitSyncView", () => {
     expect(dialog).toHaveTextContent(".ssix-sync/README.md");
     expect(dialog).toHaveTextContent(".ssix-sync/mine.txt");
     expect(dialog).toHaveTextContent("have edits that will be overwritten or removed");
-    expect(dialog).toHaveTextContent("SSIX never reads this folder back");
+    expect(dialog).toHaveTextContent("as they are not committed");
   });
 
   it("shows no dialog while nothing is at risk", () => {
@@ -132,75 +147,6 @@ describe("GitSyncView", () => {
     await waitFor(() => expect(screen.queryByTestId("git-sync-discard")).toBeNull());
   });
 
-  it("names the files a refresh left alone, without a dialog", () => {
-    useGitSyncStore.setState({
-      diff: { staged: "", unstaged: "", at_risk: [".ssix-sync/README.md"] },
-    });
-    render(<GitSyncView />);
-    expect(screen.getByTestId("git-sync-hand-edits")).toHaveTextContent(".ssix-sync/README.md");
-    expect(screen.queryByTestId("git-sync-discard")).toBeNull();
-  });
-
-  it("shows no notice when a refresh left nothing alone", () => {
-    render(<GitSyncView />);
-    expect(screen.queryByTestId("git-sync-hand-edits")).toBeNull();
-  });
-
-  it("does not render separate Fetch / Pull / Push toolbar buttons", () => {
-    // The toolbar collapses fetch + pull + push into a single Sync action.
-    // Asserting their absence guards against accidental re-introduction.
-    render(<GitSyncView />);
-    expect(screen.queryByRole("button", { name: /^fetch$/i })).toBeNull();
-    expect(screen.queryByRole("button", { name: /^pull$/i })).toBeNull();
-    expect(screen.queryByRole("button", { name: /^push$/i })).toBeNull();
-  });
-
-  /*
-   * P2-A5: the commit-message field used a hand-rolled <input> with
-   * its own className. Asserting against the shared <Input>'s
-   * focus-visible:ring-2 class catches a future regression that
-   * silently bypasses theme tokens / focus rings.
-   */
-  it("commit message field uses the shared <Input> primitive (focus-ring class present)", () => {
-    render(<GitSyncView />);
-    const field = screen.getByLabelText(/commit message/i);
-    // shadcn 4.5 (new-york-v4) uses arbitrary `ring-[3px]` for the
-    // focus ring; this regex matches both the old `ring-2` and the
-    // new `ring-[3px]` so the assertion still pins the shared Input.
-    expect(field.className).toMatch(/focus-visible:ring-(?:2|\[3px\])/);
-  });
-
-  /*
-   * The diff blocks must be semantic <pre> regions, NOT
-   * <textarea readOnly>. The textarea variant grabbed focus, polluted
-   * the right-click menu with form-control options, and was announced
-   * by AT as "edit text, read-only" rather than as a code block.
-   * Tests pin: (a) <pre> tag, (b) role=region with labelled name,
-   * (c) keyboard-focusable so screen-reader users can land on it,
-   * (d) NO <textarea> survives anywhere in the diff section.
-   */
-  it("diff blocks are semantic <pre> regions, not textareas", () => {
-    render(<GitSyncView />);
-    const unstaged = screen.getByRole("region", { name: /unstaged/i });
-    const staged = screen.getByRole("region", { name: /^staged$/i });
-    expect(unstaged.tagName).toBe("PRE");
-    expect(staged.tagName).toBe("PRE");
-    // Keyboard-reachable so AT can announce label + content.
-    expect(unstaged).toHaveAttribute("tabindex", "0");
-    expect(staged).toHaveAttribute("tabindex", "0");
-    // No <textarea> should remain in the document.
-    expect(document.querySelector("textarea")).toBeNull();
-  });
-
-  it("renders the empty-state placeholder when there is no diff text", () => {
-    useGitSyncStore.setState({ diff: { staged: "", unstaged: "", at_risk: [] } });
-    render(<GitSyncView />);
-    const unstaged = screen.getByRole("region", { name: /unstaged/i });
-    const staged = screen.getByRole("region", { name: /^staged$/i });
-    expect(unstaged.textContent).toMatch(/no unstaged changes/i);
-    expect(staged.textContent).toMatch(/no staged changes/i);
-  });
-
   /*
    * Every git operation runs against the
    * filesystem and possibly the network. AT users need:
@@ -232,14 +178,17 @@ describe("GitSyncView", () => {
     // flight before the result banner / error region updates.
     useGitSyncStore.setState({ isLoading: true });
     render(<GitSyncView />);
-    const btn = screen.getByRole("button", { name: /^sync$/i });
+    const btn = screen.getByRole("button", { name: "Sync" });
     expect(btn).toHaveAttribute("aria-busy", "true");
   });
 
-  it("lists the changes since the last commit item by item, and the history", () => {
+  const added = (list: string, name: string) => ({ list, name, change: "added" as const, fields: [] });
+
+  it("gives one line to each kind of item, and the items on a click", () => {
     useGitSyncStore.setState({
       changes: [
-        { list: "connections", name: "web-01", change: "added", fields: [] },
+        added("connections", "web-01"),
+        { ...added("connections", "web-02"), change: "removed" },
         {
           list: "settings",
           name: "settings",
@@ -247,25 +196,73 @@ describe("GitSyncView", () => {
           fields: [{ field: "theme", now: "dark", restored: "light", secret: false }],
         },
       ],
-      history: [
-        { hash: "0123456789abcdef0123456789abcdef01234567", subject: "sync ssix config snapshot", author: "me", date: "2026-12-14T10:00:00+01:00" },
-      ],
     });
     render(<GitSyncView />);
-    expect(screen.getByText("2 changes since the last commit")).toBeInTheDocument();
-    const added = screen.getAllByTestId("git-sync-change").find((el) => el.dataset.name === "web-01");
-    expect(added).toHaveAttribute("data-change", "added");
-    expect(added).toHaveTextContent("Added");
-    expect(screen.getByTestId("git-sync-changes")).toHaveTextContent("dark → light");
-    const commit = screen.getByTestId("git-sync-commit");
-    expect(commit).toHaveTextContent("sync ssix config snapshot");
-    expect(commit).toHaveTextContent("0123456");
+    expect(screen.getByText("3 changes to send")).toBeInTheDocument();
+    const rows = screen.getAllByTestId("git-sync-change");
+    expect(rows.map((row) => row.textContent)).toEqual(["Connections1 added, 1 removed", "Settingschanged"]);
+    const header = (row: HTMLElement) => within(row).getByRole("button");
+    expect(header(rows[0])).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(header(rows[0]));
+    expect(header(rows[0])).toHaveAttribute("aria-expanded", "true");
+    const items = screen.getAllByTestId("git-sync-details-item");
+    expect(items.map((el) => [el.dataset.name, el.dataset.change])).toEqual([["web-01", "added"], ["web-02", "removed"]]);
+    expect(screen.getByText("Added")).toHaveClass("text-success");
+    expect(screen.getByText("Removed")).toHaveClass("text-destructive");
+    // Several can be open, and a second click closes one.
+    fireEvent.click(header(rows[1]));
+    expect(rows[1]).toHaveTextContent("dark → light");
+    fireEvent.click(header(rows[0]));
+    expect(screen.queryByText("web-01")).toBeNull();
+    expect(rows[1]).toHaveTextContent("dark → light");
+  });
+
+  const commit = (n: number, first = false) => ({
+    hash: String(n).repeat(40),
+    subject: `sync: add web-${n}`,
+    author: "me",
+    date: "2026-12-14T10:00:00+01:00",
+    first,
+  });
+
+  it("shows what a commit changed, and undoes or restores it from its menu", async () => {
+    invokeMock.mockResolvedValue([added("connections", "web-2")]);
+    const reviewGoBack = vi.fn();
+    useGitSyncStore.setState({ history: [commit(2), commit(1, true)], reviewGoBack });
+    render(<GitSyncView />);
+    const rows = screen.getAllByTestId("git-sync-commit");
+    expect(rows[0]).toHaveTextContent("sync: add web-2");
+    fireEvent.click(within(rows[0]).getByRole("button", { expanded: false, name: /^sync: add web-2/ }));
+    expect(await screen.findByTestId("git-sync-details-item")).toHaveTextContent("web-2");
+    expect(invokeMock).toHaveBeenCalledWith("git_sync_commit_changes", { commit: commit(2).hash });
+
+    const more = (row: HTMLElement) => fireEvent.click(within(row).getByTestId("git-sync-commit-more"));
+    more(rows[0]);
+    fireEvent.click(screen.getByTestId("git-sync-commit-undo"));
+    await waitFor(() =>
+      expect(reviewGoBack).toHaveBeenCalledWith({ action: "undo", commit: expect.objectContaining(commit(2)) }),
+    );
+    // Nothing came before the first: it can be gone back to, not undone.
+    more(rows[1]);
+    expect(screen.queryByTestId("git-sync-commit-undo")).toBeNull();
+    fireEvent.click(screen.getByTestId("git-sync-commit-restore"));
+    await waitFor(() =>
+      expect(reviewGoBack).toHaveBeenLastCalledWith({ action: "restore", commit: expect.objectContaining(commit(1, true)) }),
+    );
+  });
+
+  it("says why a commit could not be read", async () => {
+    invokeMock.mockRejectedValue("This commit holds no snapshot");
+    useGitSyncStore.setState({ history: [commit(1)] });
+    render(<GitSyncView />);
+    fireEvent.click(screen.getByRole("button", { name: /^sync: add web-1/, expanded: false }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("holds no snapshot");
   });
 
   it("says when nothing changed and nothing was committed", () => {
     useGitSyncStore.setState({ changes: [], history: [] });
     render(<GitSyncView />);
-    expect(screen.getByText("No changes since the last commit")).toBeInTheDocument();
-    expect(screen.getByText("No commit of the snapshot yet.")).toBeInTheDocument();
+    expect(screen.getByText("No changes to send")).toBeInTheDocument();
+    expect(screen.getByText(/Sync makes the first commit/)).toBeInTheDocument();
   });
 });

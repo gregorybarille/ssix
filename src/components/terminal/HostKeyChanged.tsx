@@ -50,10 +50,11 @@ export function HostKeyChanged({
           className="mt-2"
           disabled={trusting}
           onClick={() => void trust()}
+          aria-label={trusting ? undefined : "Trust new host key"}
           data-testid={testId}
         >
           <ShieldAlert className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-          {trusting ? "Trusting…" : "Trust new host key"}
+          {trusting ? "Trusting…" : "Trust"}
         </Button>
       )}
     </>

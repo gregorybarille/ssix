@@ -17,10 +17,13 @@ import {
   CircleCheck,
   AppWindow,
   Copy,
+  Maximize2,
+  Minimize2,
   Save,
   TextCursorInput,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { formatCombo, MAXIMIZE_PANE_COMBO } from "@/hooks/useGlobalShortcuts";
 import { useLatestCallback } from "@/hooks/useLatestCallback";
 import { AppSettings, Connection, OpenMode } from "@/types";
 import type { TerminalSession, TerminalTab } from "@/types/sessions";
@@ -35,6 +38,7 @@ import {
   registeredTerminal,
   selectAllIn,
 } from "@/services/terminalRegistry";
+import { isBulkActionable } from "@/services/bulk-actions";
 import { saveTerminalOutput } from "@/services/saveTerminalOutput";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { useDialogsStore } from "@/store/useDialogsStore";
@@ -164,6 +168,8 @@ const TabBody = React.memo(function TabBody({
   const slots = React.useRef(new Map<string, HTMLElement>());
   const wrappers = React.useRef(new Map<string, HTMLElement>());
   const focusPane = useTerminalsStore((s) => s.focusPane);
+  const toggleMaximized = useTerminalsStore((s) => s.toggleMaximized);
+  const maximized = tab.maximizedPaneId;
 
   // Each wrapper takes its slot's box, written to the DOM without a render.
   const place = React.useCallback(() => {
@@ -173,6 +179,10 @@ const TabBody = React.memo(function TabBody({
     for (const [sessionId, slot] of slots.current) {
       const wrapper = wrappers.current.get(sessionId);
       if (!wrapper) continue;
+      if (sessionId === maximized) {
+        Object.assign(wrapper.style, { left: "0px", top: "0px", width: "100%", height: "100%" });
+        continue;
+      }
       const box = slot.getBoundingClientRect();
       Object.assign(wrapper.style, {
         left: `${box.left - body.left}px`,
@@ -181,10 +191,12 @@ const TabBody = React.memo(function TabBody({
         height: `${box.height}px`,
       });
     }
-  }, []);
+  }, [maximized]);
+  // One observer for the life of the tab: the slots are handed to it once.
+  const latestPlace = useLatestCallback(place);
   const observer = React.useMemo(
-    () => (typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place)),
-    [place],
+    () => (typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => latestPlace())),
+    [latestPlace],
   );
   React.useEffect(() => () => observer?.disconnect(), [observer]);
   const onSlot = React.useCallback(
@@ -233,8 +245,15 @@ const TabBody = React.memo(function TabBody({
             if (el) wrappers.current.set(pane.sessionId, el);
             else wrappers.current.delete(pane.sessionId);
           }}
-          className="absolute inset-0 flex flex-col overflow-hidden"
+          className={cn(
+            "absolute inset-0 flex flex-col overflow-hidden",
+            // Over the dividers (z-10). The others keep their size, so their programs see no
+            // resize; hidden, they take no key and no click.
+            maximized === pane.sessionId && "z-20 bg-background",
+            maximized && maximized !== pane.sessionId && "invisible",
+          )}
           data-testid="terminal-pane"
+          data-covered={(maximized && maximized !== pane.sessionId) || undefined}
           data-session-id={pane.sessionId}
           onFocus={() => focusPane(pane.sessionId)}
         >
@@ -255,6 +274,26 @@ const TabBody = React.memo(function TabBody({
               >
                 {pane.connectionName}
               </span>
+              {maximized && (
+                <span className="shrink-0 select-none px-1" data-testid="terminal-panes-hidden">
+                  {tab.panes.length - 1} hidden
+                </span>
+              )}
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                className="size-5"
+                aria-label={`${maximized ? "Show every pane, not only" : "Maximize pane"} ${pane.connectionName}`}
+                title={`${maximized ? "Show every pane" : "Maximize pane"} (${formatCombo(MAXIMIZE_PANE_COMBO)})`}
+                {...PRESS_KEEPS_FOCUS}
+                onClick={() => {
+                  toggleMaximized(pane.sessionId);
+                  focusSession(pane.sessionId);
+                }}
+                data-testid="terminal-pane-maximize"
+              >
+                {maximized ? <Minimize2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />}
+              </Button>
               {moveLabel && (
                 <Button
                   variant="ghost"
@@ -494,6 +533,7 @@ export function TerminalTabs({
     ctx.open(e);
   };
   const { toggleBroadcast, setBroadcast } = useTerminalsStore.getState();
+  const savedShells = useConnectionsStore((s) => s.connections.filter(isBulkActionable).length);
   const severalGroups = broadcastGroups(tabs).length > 1;
   /** Who receives what is typed: this tab, every tab, the tabs of a tag, or none. */
   const broadcastItems = (tab: TerminalTab): ContextMenuItem[] => {
@@ -600,12 +640,13 @@ export function TerminalTabs({
       withTerminal.find((pane) => pane.sessionId === tab.focusedPaneId) ?? withTerminal[0];
     const outputName = outputPane?.connection?.name ?? outputPane?.connectionName ?? "terminal";
     const ofPane = tab.panes.length > 1 ? ` in ${outputName}` : "";
-    const outputItems: ContextMenuItem[] = outputPane
-      ? [
+    const outputItems: ContextMenuItem[] = [
           {
             label: `Select all${ofPane}`,
             icon: <TextCursorInput className="h-3.5 w-3.5" />,
+            disabled: !outputPane,
             onClick: () => {
+              if (!outputPane) return;
               // A tab not on screen comes on screen first: its terminal is hidden,
               // and could neither show the selection nor take the keyboard.
               onSelectTab(tabId);
@@ -619,12 +660,12 @@ export function TerminalTabs({
           {
             label: tab.panes.length > 1 ? `Save output of ${outputName}…` : "Save output…",
             icon: <Save className="h-3.5 w-3.5" />,
-            onClick: () => void saveTerminalOutput(outputPane.sessionId, outputName),
+            disabled: !outputPane,
+            onClick: () => outputPane && void saveTerminalOutput(outputPane.sessionId, outputName),
             testId: "terminal-tab-save-output",
           },
           { separator: true as const },
-        ]
-      : [];
+        ];
     return [
       ...duplicateItems,
       ...moveItems,
@@ -829,7 +870,7 @@ export function TerminalTabs({
               <span className="line-clamp-1 min-w-[3ch] break-all">{label}</span>
               {tab.panes.length > 1 && (
                 <span
-                  className="text-muted-foreground-soft text-[10px] shrink-0"
+                  className="text-muted-foreground-soft text-[0.625rem] shrink-0"
                   aria-hidden="true"
                 >
                   ({tab.panes.length})
@@ -906,7 +947,11 @@ export function TerminalTabs({
                 Split down
               </DropdownMenuItem>
               <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => onNewTab("broadcast")} data-testid="terminal-new-broadcast-group">
+              <DropdownMenuItem
+                onClick={() => onNewTab("broadcast")}
+                disabled={savedShells < 2}
+                data-testid="terminal-new-broadcast-group"
+              >
                 <Radio aria-hidden="true" className="h-3.5 w-3.5 mr-2" />
                 New broadcast group…
               </DropdownMenuItem>

@@ -27,15 +27,17 @@ import {
   type FolderTreeFolderRow,
   type FolderTreeRow,
 } from "@/lib/folders";
-import { filterConnections, tokenize } from "@/lib/search";
+import { filterConnections, tokenize, type TypeFilter } from "@/lib/search";
 import { isForwardConnection } from "@/lib/sshTerms";
 import { cn } from "@/lib/utils";
 import { groupMenuItems, runGroupAction } from "@/services/groupActions";
+import { useSettingsStore } from "@/store/useSettingsStore";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
-import { escapeSelection, selectionClick, useConnectionSelectionStore } from "@/store/useConnectionSelectionStore";
+import { selectionClick, selectionKey, useConnectionSelectionStore } from "@/store/useConnectionSelectionStore";
 import type { Connection, Credential } from "@/types";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { ConnectionRow } from "./ConnectionRow";
+import { RowDetailsTooltip } from "./RowDetailsTooltip";
 import {
   useConnectionRowMenu,
   useStableRowActions,
@@ -45,8 +47,8 @@ import { ContextMenu, isContextMenuKey, useContextMenu, type ContextMenuItem } f
 import { FolderPicker } from "./FolderPicker";
 import { Button } from "@/components/ui/button";
 import { DragChip } from "@/components/ui/drag-chip";
-import { NoConnectionsYet } from "./NoConnectionsYet";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { ITEM, ITEM_BUTTON, ITEM_NAME, ITEM_TEXT, LIST_BOX } from "@/components/ui/item-list";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { SingleFieldDialog } from "@/components/ui/single-field-dialog";
 
@@ -56,6 +58,10 @@ interface FolderTreeProps extends Omit<ConnectionRowActions, "onMove"> {
   credentials: Credential[];
   /** The view's search text. */
   query: string;
+  /** The view's type filter; a narrowed tree is folded apart, as a searched one is. */
+  type?: TypeFilter;
+  /** The view's tag filter, as `filterConnections` takes it. */
+  tag?: string | null;
 }
 
 /** The left edge of a row at `level`; the depth limit keeps this bounded. */
@@ -70,8 +76,6 @@ const indent = (level: number) => {
   return style;
 };
 
-const TREE_ROW_FOCUS =
-  "focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
 
 /** The folder a dragged row would land in at this point. */
 function dropFolderAt(x: number, y: number): string | null {
@@ -122,8 +126,8 @@ const FolderRow = React.memo(function FolderRow({
       title={isSection ? undefined : row.path}
       style={{ ...style, ...indent(row.level) }}
       className={cn(
-        "flex items-center gap-2 rounded-lg px-3 py-2 cursor-pointer transition-colors hover:bg-accent",
-        TREE_ROW_FOCUS,
+        ITEM,
+        "flex items-center gap-2 rounded-md cursor-pointer",
         isDropTarget && "bg-accent ring-2 ring-primary",
       )}
       onClick={(e) => e.detail <= 1 && onToggle(row)}
@@ -139,10 +143,10 @@ const FolderRow = React.memo(function FolderRow({
         aria-hidden="true"
       />
       <Icon className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-      <span className={cn("min-w-0 truncate text-sm font-medium", isSection && "text-muted-foreground")}>
+      <span className={cn(ITEM_NAME, "min-w-0 truncate", isSection && "text-muted-foreground")}>
         {row.label}
       </span>
-      <span className="shrink-0 text-xs text-muted-foreground-soft" data-testid="folder-count">
+      <span className={cn(ITEM_TEXT, "shrink-0 text-muted-foreground-soft")} data-testid="folder-count">
         {row.count}
       </span>
       {!isSection && (
@@ -150,7 +154,7 @@ const FolderRow = React.memo(function FolderRow({
           <Button
             variant="ghost"
             size="icon"
-            className="h-7 w-7"
+            className={ITEM_BUTTON}
             tabIndex={-1}
             aria-label={`Rename folder ${row.path}`}
             title="Rename"
@@ -165,7 +169,7 @@ const FolderRow = React.memo(function FolderRow({
           <Button
             variant="ghost"
             size="icon"
-            className="h-7 w-7 text-destructive hover:text-destructive"
+            className={cn(ITEM_BUTTON, "text-destructive hover:text-destructive")}
             tabIndex={-1}
             aria-label={`Delete folder ${row.path}`}
             title="Delete"
@@ -195,6 +199,8 @@ export const FolderTree = React.memo(function FolderTree({
   connections,
   credentials,
   query,
+  type = "all",
+  tag = null,
   ...rowActions
 }: FolderTreeProps) {
   const moveConnectionToFolder = useConnectionsStore((s) => s.moveConnectionToFolder);
@@ -205,8 +211,8 @@ export const FolderTree = React.memo(function FolderTree({
   // What a change starts from. It can land after an await, or from the closure
   // of a drag that began a while ago, when a render's `collapsed` is old news.
   const latestCollapsed = React.useRef(collapsed);
-  const [foldedInSearch, setFoldedInSearch] = React.useState<{ query: string; paths: Set<string> }>(
-    { query, paths: new Set() },
+  const [foldedInSearch, setFoldedInSearch] = React.useState<{ key: string; paths: Set<string> }>(
+    { key: "", paths: new Set() },
   );
   const [moving, setMoving] = React.useState<Connection | null>(null);
   const [renaming, setRenaming] = React.useState<string | null>(null);
@@ -217,9 +223,10 @@ export const FolderTree = React.memo(function FolderTree({
     () => connections.filter((connection) => !isForwardConnection(connection)),
     [connections],
   );
-  const searching = tokenize(query).length > 0;
-  const foldedPaths = foldedInSearch.query === query ? foldedInSearch.paths : null;
-  const shownShells = React.useMemo(() => filterConnections(shells, query), [shells, query]);
+  const searching = type !== "all" || tag !== null || tokenize(query).length > 0;
+  const searchKey = `${type} ${tag ?? ""} ${query}`;
+  const foldedPaths = foldedInSearch.key === searchKey ? foldedInSearch.paths : null;
+  const shownShells = React.useMemo(() => filterConnections(shells, query, type, tag), [shells, query, type, tag]);
   const rows = React.useMemo(
     () =>
       flattenFolderTree(buildFolderTree(shownShells), {
@@ -250,7 +257,7 @@ export const FolderTree = React.memo(function FolderTree({
       if (!next.delete(path)) next.add(path);
       return next;
     };
-    if (searching) setFoldedInSearch({ query, paths: flip(foldedPaths ?? new Set()) });
+    if (searching) setFoldedInSearch({ key: searchKey, paths: flip(foldedPaths ?? new Set()) });
     else changeCollapsed(flip);
   };
 
@@ -260,13 +267,15 @@ export const FolderTree = React.memo(function FolderTree({
   const latestRows = React.useRef<FolderTreeRow[]>(rows);
   latestRows.current = rows;
 
-  const activateRow = (index: number) => {
+  const activateRow = (index: number, key: string) => {
     const row = rows[index];
     if (!row) return;
     if (row.kind === "folder") {
       if (row.count > 0) toggleFolder(row.path);
+    } else if (key === " ") {
+      useConnectionSelectionStore.getState().toggle(row.connection.id);
     } else {
-      rowActions.onConnect?.(row.connection);
+      actions.onConnect?.(row.connection);
     }
   };
   const roving = useRovingFocus({ itemCount: rows.length, onActivate: activateRow });
@@ -288,8 +297,8 @@ export const FolderTree = React.memo(function FolderTree({
   const typeahead = useTypeahead();
 
   const onTreeKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
-    // Escape lets go of the rows picked, before anything else hears it.
-    if (e.key === "Escape" && escapeSelection()) {
+    if (selectionKey(e, shownIds())) {
+      e.preventDefault();
       e.stopPropagation();
       return;
     }
@@ -326,19 +335,15 @@ export const FolderTree = React.memo(function FolderTree({
     credentials,
     actions,
   );
-  // Enter or Space: connects, or in Select mode picks, as a click does.
-  const connectRow = useLatestCallback((connection: Connection) => {
-    if (useConnectionSelectionStore.getState().selecting) useConnectionSelectionStore.getState().toggle(connection.id);
-    else rowActions.onConnect?.(connection);
-  });
-  // Rows picked for an action on several, as in the list: Ctrl/Cmd-click, Shift-click
-  // over the rows in the order shown, or a plain click in Select mode.
+  const connectRow = useLatestCallback((connection: Connection) => actions.onConnect?.(connection));
+  // Rows picked as in the list; a range and Ctrl/Cmd+A take the rows in the order shown.
   const selected = useConnectionSelectionStore((s) => s.selected);
+  const shownIds = () => rows.flatMap((row) => (row.kind === "connection" ? [row.connection.id] : []));
   const selectClick = useLatestCallback((connection: Connection, e: React.MouseEvent) =>
     selectionClick(
       e,
       connection.id,
-      rows.flatMap((row) => (row.kind === "connection" ? [row.connection.id] : [])),
+      shownIds(),
     ),
   );
   const pressRow = useLatestCallback(
@@ -360,31 +365,28 @@ export const FolderTree = React.memo(function FolderTree({
     // What a tag's menu does for its hosts, for the folder's, subfolders included.
     // What the tree shows of it: no port forwards, and only what the search leaves.
     const inFolder = connectionsInFolder(shownShells, row.path);
-    if (inFolder.length > 0) {
-      items.push(
-        ...groupMenuItems(
-          inFolder,
-          (action) =>
-            runGroupAction(action, {
-              // "in no folder" for the section of connections with none.
-              label: row.path === NO_FOLDER ? "" : row.path,
-              connections: inFolder,
-              folder: true,
-            }),
-          { testPrefix: "folder-menu" },
-        ),
-      );
-      items.push({ separator: true });
-    }
-    if (row.count > 0) {
-      items.push({
+    items.push(
+      ...groupMenuItems(
+        inFolder,
+        (action) =>
+          runGroupAction(action, {
+            // "in no folder" for the section of connections with none.
+            label: row.path === NO_FOLDER ? "" : row.path,
+            connections: inFolder,
+            folder: true,
+          }),
+        { testPrefix: "folder-menu" },
+      ),
+      { separator: true },
+      {
         label: row.open ? "Collapse" : "Expand",
         icon: row.open ? <Folder className="h-3.5 w-3.5" /> : <FolderOpen className="h-3.5 w-3.5" />,
+        disabled: row.count === 0,
         onClick: () => toggleFolder(row.path),
-      });
-    }
+      },
+    );
     if (row.path !== NO_FOLDER) {
-      if (row.count > 0) items.push({ separator: true });
+      items.push({ separator: true });
       items.push({
         label: "Rename folder…",
         icon: <Edit className="h-3.5 w-3.5" />,
@@ -400,12 +402,9 @@ export const FolderTree = React.memo(function FolderTree({
     return items;
   };
 
-  /**
-   * A row with nothing to offer opens no menu: its state would linger with
-   * nothing on screen to clear it.
-   */
+  // Not for the empty "No folder": nothing in its menu could be chosen.
   const openFolderMenu = (row: FolderTreeFolderRow, open: () => void) => {
-    if (folderMenuItems(row).length === 0) return;
+    if (folderMenuItems(row).every((item) => item.separator || item.disabled)) return;
     setMenuFolder(row);
     open();
   };
@@ -437,6 +436,7 @@ export const FolderTree = React.memo(function FolderTree({
     changeCollapsed((current) => collapsedWithRevealed(current, path));
   };
 
+  const itemSize = useSettingsStore((s) => s.settings.item_size);
   const drag = usePointerDrag<string>(dropFolderAt);
 
   const onDropOnFolder = (connection: Connection, target: string) => {
@@ -478,6 +478,7 @@ export const FolderTree = React.memo(function FolderTree({
             aria-posinset={row.posInSet}
             aria-setsize={row.setSize}
             data-drop-folder={row.connection.folder ?? NO_FOLDER}
+            className="rounded-md"
             style={indent(row.level)}
             conn={row.connection}
             credentials={credentials}
@@ -519,7 +520,7 @@ export const FolderTree = React.memo(function FolderTree({
         hint="Port forwards are not filed in folders: they are in the Port forwards view."
       />
     ) : (
-      <NoConnectionsYet icon={Server} hint="Create your first SSH connection, or import those you already have" />
+      <EmptyState icon={Server} title="No connections yet" hint="Create your first SSH connection, or import those you already have" />
     );
   }
 
@@ -536,18 +537,23 @@ export const FolderTree = React.memo(function FolderTree({
         <EmptyState
           icon={Server}
           title="No matching connections"
-          hint="Try another search"
+          hint={type === "all" && tag === null ? "Try another search" : "Try another search or filter"}
         />
       ) : (
-        <div
-          role="tree"
-          aria-label="Connections by folder"
-          data-testid="folder-tree"
-          className="max-w-5xl space-y-1 select-none"
-          onKeyDown={onTreeKeyDown}
-        >
-          {rowElements}
-        </div>
+        <RowDetailsTooltip connections={shells} credentials={credentials}>
+          <div
+            // New rows for another size, as in ConnectionList.
+            key={itemSize}
+            role="tree"
+            aria-label="Connections by folder"
+            data-testid="folder-tree"
+            // Indented rows, so no line between them.
+            className={cn(LIST_BOX, "divide-y-0 p-1 select-none")}
+            onKeyDown={onTreeKeyDown}
+          >
+            {rowElements}
+          </div>
+        </RowDetailsTooltip>
       )}
       {drag.chip && <DragChip chip={drag.chip} testId="folder-drag-chip" />}
       {rowMenu}
@@ -633,7 +639,7 @@ export const FolderTree = React.memo(function FolderTree({
             No connection is deleted.
           </>
         }
-        confirmLabel="Delete folder"
+        confirmLabel="Delete"
         variant="destructive"
         testId="folder-delete-dialog"
         onConfirm={async () => {

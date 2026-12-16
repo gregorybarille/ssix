@@ -26,6 +26,25 @@ const conn: Connection = {
 };
 
 describe("FailedTerminal", () => {
+  it("draws its actions as buttons of one width, one word each", () => {
+    render(
+      <FailedTerminal
+        connectionName="prod"
+        error={otherError("connection refused")}
+        connection={conn}
+        isVisible
+        onRetry={vi.fn()}
+        onEdit={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    const buttons = screen.getAllByRole("button");
+    expect(buttons.map((b) => b.textContent)).toEqual(["Retry", "Edit", "Dismiss"]);
+    expect(buttons[0].parentElement).toHaveClass("[&>button]:min-w-32");
+    // Dismiss has a border like Edit: it read as plain text.
+    expect(buttons.map((b) => b.dataset.variant)).toEqual(["default", "outline", "outline"]);
+  });
+
   /*
    * Connection failures must be announced to screen
    * readers. The whole status block (heading + backend's error

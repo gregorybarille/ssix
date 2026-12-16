@@ -1,5 +1,5 @@
 import type { ConnectionLayout, LayoutMode } from "@/types";
-import { FolderTree, LayoutGrid, List, Tags as TagsIcon, type LucideIcon } from "lucide-react";
+import { FolderTree, LayoutGrid, List, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Hint } from "./tooltip";
 
@@ -7,14 +7,6 @@ interface LayoutToggleProps<L extends ConnectionLayout> {
   value: L;
   onChange: (next: L) => void;
   className?: string;
-  /**
-   * Whether to render the "Tags" button. Only the Connections
-   * view supports tag grouping today (each tile aggregates a tag
-   * group and offers Connect-all / SCP-all), so the Credential and
-   * Port forward toggles omit it. Defaults to false to keep callers
-   * conservative.
-   */
-  showTags?: boolean;
   /**
    * Whether to render the "Folders" button. Only a list whose layout can
    * be `"folders"` may ask for it, so the credential and port forward
@@ -26,7 +18,6 @@ interface LayoutToggleProps<L extends ConnectionLayout> {
 const BUTTONS: { layout: ConnectionLayout; label: string; icon: LucideIcon }[] = [
   { layout: "list", label: "List view", icon: List },
   { layout: "tile", label: "Tile view", icon: LayoutGrid },
-  { layout: "tags", label: "Tag groups view", icon: TagsIcon },
   { layout: "folders", label: "Folders view", icon: FolderTree },
 ];
 
@@ -34,7 +25,6 @@ export function LayoutToggle<L extends ConnectionLayout = LayoutMode>({
   value,
   onChange,
   className,
-  showTags = false,
   showFolders,
 }: LayoutToggleProps<L>) {
   /*
@@ -45,9 +35,7 @@ export function LayoutToggle<L extends ConnectionLayout = LayoutMode>({
    * lucide glyph carries aria-hidden so AT does not double-
    * announce 'list, list view'.
    */
-  const buttons = BUTTONS.filter(
-    ({ layout }) => (layout !== "tags" || showTags) && (layout !== "folders" || showFolders),
-  );
+  const buttons = BUTTONS.filter(({ layout }) => layout !== "folders" || showFolders);
   return (
     <div
       role="group"

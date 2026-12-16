@@ -19,6 +19,7 @@ import { windowLabel } from "@/lib/windowLabel";
 import { log as appLog } from "@/lib/log";
 import { errorMessage } from "@/lib/errors";
 import { isLiveShell, registeredTerminal } from "./terminalRegistry";
+import { refreshOpenElsewhere } from "./disconnect";
 import { outputHeld, outputMoved, releaseOutput } from "@/lib/terminalOutput";
 import { useTerminalsStore, type MovedTabPanes } from "@/store/useTerminalsStore";
 import type { TerminalTab } from "@/types/sessions";
@@ -234,6 +235,7 @@ async function handOver(
     await emitTo(to, EVENTS.scrollback, { sessionId, data });
     useTerminalsStore.getState().releasePane(sessionId);
   }
+  void refreshOpenElsewhere();
 }
 
 /**

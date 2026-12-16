@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { overlayHost } from "@/lib/overlayHost";
 import { cn } from "@/lib/utils";
@@ -8,8 +8,8 @@ import { cn } from "@/lib/utils";
  *
  * Items are either selectable rows (with a `label` and `onClick`) or visual
  * separators (`{ separator: true }`). Selectable items may be marked as
- * `destructive` to render in the destructive color, or `disabled` to skip
- * them in keyboard navigation and ignore clicks.
+ * `destructive` to render in the destructive color, or `disabled` when they
+ * cannot be used now: a menu opens without them (see `withoutUnavailable`).
  */
 export type ContextMenuItem =
   | {
@@ -35,13 +35,30 @@ interface ContextMenuProps {
   ariaLabel?: string;
   /** Where focus goes on close; defaults to what had focus when it opened. */
   restoreFocusTo?: HTMLElement | null;
+  /** The menu of a button with a word (Actions), which grays what cannot be done instead of leaving it out. */
+  grayUnavailable?: boolean;
 }
 
 const SEP = (item: ContextMenuItem): item is { separator: true } =>
   "separator" in item && item.separator === true;
 
 /**
+ * A context menu shows what can be done here and now, so what cannot is left out
+ * rather than greyed (Apple's and Microsoft's guidelines agree; a menu bar, a
+ * toolbar or the Actions menu greys it instead). Separators with nothing between
+ * them go too.
+ */
+function withoutUnavailable(items: ContextMenuItem[], hidden: ReadonlySet<string>): ContextMenuItem[] {
+  const left = items.filter((item) => SEP(item) || !hidden.has(item.label));
+  const first = left.findIndex((item) => !SEP(item));
+  return left.filter((item, i) => !SEP(item) || (i > first && i < left.length - 1 && !SEP(left[i + 1])));
+}
+
+/**
  * Floating, keyboard-navigable context menu.
+ *
+ * - Items that are `disabled` as it opens are not shown. One that becomes so
+ *   while it is open turns grey instead: nothing moves under the pointer.
  *
  * - Roving focus: ArrowDown / ArrowUp move between enabled items, with
  *   Home / End jumping to ends. Disabled items and separators are skipped.
@@ -58,11 +75,24 @@ const SEP = (item: ContextMenuItem): item is { separator: true } =>
  */
 export function ContextMenu({
   position,
-  items,
+  items: allItems,
   onClose,
   ariaLabel = "Context menu",
   restoreFocusTo,
+  grayUnavailable = false,
 }: ContextMenuProps) {
+  // Decided as it opens: `position` is a new object each time, and the same one until it closes.
+  const hidden = useMemo(
+    () => new Set(grayUnavailable ? [] : allItems.flatMap((item) => (!SEP(item) && item.disabled ? [item.label] : []))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [position],
+  );
+  const items = withoutUnavailable(allItems, hidden);
+  const empty = items.length === 0;
+  // Nothing can be done here: no empty box.
+  useEffect(() => {
+    if (empty) onClose();
+  }, [empty, onClose]);
   const menuRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
   // Snapshot the element that had focus when the menu opened so we can
@@ -210,6 +240,8 @@ export function ContextMenu({
   }, [items.length]);
   const x = Math.max(4, Math.min(position.x, window.innerWidth - size.width - 8));
   const y = Math.max(4, Math.min(position.y, window.innerHeight - size.height - 8));
+
+  if (empty) return null;
 
   const menu = (
     <div

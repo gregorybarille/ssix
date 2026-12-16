@@ -60,6 +60,7 @@ export const PREVIOUS_TAB_COMBO = previousTabCombo(isMac);
 export const SPLIT_RIGHT_COMBO = "mod+shift+e";
 export const SPLIT_DOWN_COMBO = "mod+shift+o";
 export const BROADCAST_GROUP_COMBO = "mod+shift+b";
+export const MAXIMIZE_PANE_COMBO = "mod+shift+enter";
 
 /**
  * The tab `delta` places after the one on screen, round the ends. From another
@@ -76,12 +77,27 @@ function stepTab(delta: number): void {
   selectTabByIndex((at + delta + tabs.length) % tabs.length);
 }
 
+const tabOnScreen = () => {
+  const { tabs, activeTabId } = useTerminalsStore.getState();
+  return tabs.find((t) => t.id === activeTabId);
+};
+const canSplit = () => (tabOnScreen()?.panes.length ?? MAX_PANES) < MAX_PANES;
+const onTerminals = () => useViewStore.getState().view === "terminals" && !!tabOnScreen();
+
 /** Split the tab on screen, as the menu beside + does: not with no tab, nor a full one. */
 function split(mode: "split_right" | "split_down"): void {
-  const { tabs, activeTabId } = useTerminalsStore.getState();
-  const tab = tabs.find((t) => t.id === activeTabId);
-  if (!tab || tab.panes.length >= MAX_PANES) return;
+  if (!canSplit()) return;
   useDialogsStore.getState().openPicker(mode);
+}
+
+/** Maximize the pane the keyboard was last in, or show its split again: the button in its header. */
+function toggleMaximized(): void {
+  if (useViewStore.getState().view !== "terminals") return;
+  const { tabs, activeTabId, toggleMaximized: toggle } = useTerminalsStore.getState();
+  const tab = tabs.find((t) => t.id === activeTabId);
+  if (!tab || tab.panes.length < 2) return;
+  const pane = tab.maximizedPaneId ?? tab.focusedPaneId ?? tab.panes[tab.panes.length - 1].sessionId;
+  toggle(pane);
 }
 
 /** One row of the shortcut table. */
@@ -90,6 +106,8 @@ interface ShortcutEntry extends ShortcutBinding {
   combo: string;
   /** What it does, in a few words. Users learn it from `docs/features.md`: add it there too. */
   description: string;
+  /** Given, the command palette lists it too, while this says it can be done. */
+  available?: () => boolean;
 }
 
 /**
@@ -101,8 +119,8 @@ interface ShortcutEntry extends ShortcutBinding {
 export const SHORTCUTS: readonly ShortcutEntry[] = [
   {
     combo: "mod+k",
-    description: "Quick connect",
-    handler: () => useDialogsStore.getState().openPicker(),
+    description: "Command palette: connections, actions, snippets",
+    handler: () => useDialogsStore.getState().openPicker("palette"),
   },
   {
     combo: "mod+,",
@@ -131,18 +149,28 @@ export const SHORTCUTS: readonly ShortcutEntry[] = [
     combo: SPLIT_RIGHT_COMBO,
     description: "Split right: open a connection beside the pane",
     handler: () => split("split_right"),
+    available: canSplit,
     allowInTypingSurface: true,
   },
   {
     combo: SPLIT_DOWN_COMBO,
     description: "Split down: open a connection under the pane",
     handler: () => split("split_down"),
+    available: canSplit,
     allowInTypingSurface: true,
   },
   {
     combo: BROADCAST_GROUP_COMBO,
     description: "New broadcast group: pick the hosts to open side by side and type into at once",
     handler: () => useDialogsStore.getState().openPicker("broadcast"),
+    available: () => true,
+    allowInTypingSurface: true,
+  },
+  {
+    combo: MAXIMIZE_PANE_COMBO,
+    description: "Maximize the pane, or show its split again",
+    handler: toggleMaximized,
+    available: () => onTerminals() && tabOnScreen()!.panes.length > 1,
     allowInTypingSurface: true,
   },
   {
@@ -162,6 +190,7 @@ export const SHORTCUTS: readonly ShortcutEntry[] = [
     combo: FIND_COMBO,
     description: "Find in the visible terminal",
     handler: () => openTerminalFind(),
+    available: onTerminals,
     // Its main use is from inside a terminal: `terminalSearch.ts` keeps the key
     // from the program in it.
     allowInTypingSurface: true,
@@ -257,6 +286,7 @@ export function formatCombo(combo: string, mac: boolean = isMac): string {
     shift: ["⇧", "Shift"],
     alt: ["⌥", "Alt"],
     tab: ["Tab", "Tab"],
+    enter: ["↩", "Enter"],
     up: ["↑", "Up"],
     down: ["↓", "Down"],
     arrows: ["arrows", "arrows"],

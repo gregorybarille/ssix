@@ -1,18 +1,20 @@
 import { Plus } from "lucide-react";
 import { CredentialList } from "@/components/credentials/CredentialList";
 import { CredentialForm } from "@/components/credentials/CredentialForm";
+import { ViewOptionsMenu } from "@/components/common/ViewOptionsMenu";
 import { LayoutToggle } from "../ui/layout-toggle";
 import { Button, HEADER_BUTTON } from "../ui/button";
 import { useShallow } from "zustand/react/shallow";
 import { useDialogsStore } from "@/store/useDialogsStore";
 import { useCredentialsStore } from "@/store/useCredentialsStore";
 import { ErrorBanner } from "../ui/error-banner";
-import type { AppSettings, Credential, LayoutMode, UpdateCredentialPayload } from "@/types";
+import type { AppSettings, Credential, ItemSize, LayoutMode, UpdateCredentialPayload } from "@/types";
 
 interface CredentialsViewProps {
   credentials: Credential[];
   settings: AppSettings;
   onLayoutChange: (layout: LayoutMode) => void;
+  onItemSizeChange: (size: ItemSize) => void;
   onSubmit: (data: Omit<Credential, "id"> | UpdateCredentialPayload) => Promise<void>;
 }
 
@@ -21,6 +23,7 @@ export function CredentialsView({
   credentials,
   settings,
   onLayoutChange,
+  onItemSizeChange,
   onSubmit,
 }: CredentialsViewProps) {
   const dialogs = useDialogsStore(
@@ -43,6 +46,7 @@ export function CredentialsView({
         <h1 className="text-lg font-semibold">Credentials</h1>
         <div className="flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2">
           <LayoutToggle value={settings.credential_layout} onChange={onLayoutChange} />
+          <ViewOptionsMenu onSizeChange={onItemSizeChange} />
           <Button
             size="sm"
             className={HEADER_BUTTON}
@@ -55,10 +59,10 @@ export function CredentialsView({
           </Button>
         </div>
       </div>
-      <div className="flex-1 overflow-y-auto px-4 py-2">
+      <div className="flex-1 overflow-y-auto px-6 py-4">
         {loadError && (
           <ErrorBanner
-            className="mx-2 mb-2"
+            className="mb-2"
             message={`Could not load credentials: ${loadError}`}
             onRetry={() => void retryLoad()}
             testId="credentials-load-error"

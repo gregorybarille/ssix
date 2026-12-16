@@ -1,13 +1,13 @@
+import { CHANGED_SINCE_SYNC, ChangedDot } from "@/components/common/ChangedDot";
+import { useChangedSinceSync } from "@/store/useGitSyncStore";
 import { useState, type ComponentProps, type ReactNode } from "react";
 import { Credential, CredentialType, LayoutMode } from "@/types";
 import { useItemMenu } from "@/components/common/ItemMenu";
-import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Key, KeyRound, Lock, Edit, Plus, Trash2, UploadCloud, type LucideIcon } from "lucide-react";
+import { Key, KeyRound, Lock, Edit, Trash2, UploadCloud, type LucideIcon } from "lucide-react";
 import { InstallKeyDialog } from "./InstallKeyDialog";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { useDialogsStore } from "@/store/useDialogsStore";
-import { useCredentialsStore } from "@/store/useCredentialsStore";
+import { ITEM, ITEM_BUTTON, ITEM_NAME, ITEM_TEXT, ItemIcon, LIST_BOX, TILE, TILE_GRID } from "@/components/ui/item-list";
 import { cn } from "@/lib/utils";
 import { useRovingFocus } from "@/hooks/useRovingFocus";
 
@@ -17,11 +17,6 @@ const KIND_DISPLAY: Record<CredentialType, { icon: LucideIcon; badge: string; no
   ssh_key: { icon: Key, badge: "SSH Key", noun: "SSH key" },
   agent: { icon: KeyRound, badge: "SSH Agent", noun: "SSH agent" },
 };
-
-function KindIcon({ type }: { type: CredentialType }) {
-  const Icon = KIND_DISPLAY[type].icon;
-  return <Icon className="h-5 w-5 text-muted-foreground" aria-hidden="true" />;
-}
 
 interface CredentialListProps {
   credentials: Credential[];
@@ -39,7 +34,6 @@ export function CredentialList({
   const [installCred, setInstallCred] = useState<Credential | null>(null);
   // Opening another row's dialog would drop the one installing, and its result.
   const [installBusy, setInstallBusy] = useState(false);
-  const listUnknown = useCredentialsStore((s) => s.isLoading || s.error !== null);
   const rowMenu = useItemMenu<Credential>(
     (cred) => [
       ...(cred.type === "ssh_key"
@@ -72,6 +66,7 @@ export function CredentialList({
     {
       keyOf: (cred) => cred.id,
       moreTestId: (cred) => `credential-more-${cred.id}`,
+      buttonClassName: ITEM_BUTTON,
       // The list is one tab stop: Shift+F10 on a row opens the same menu.
       buttonTabIndex: -1,
     },
@@ -91,21 +86,6 @@ export function CredentialList({
         icon={Key}
         title="No credentials yet"
         hint="Add your first SSH credential"
-        actions={
-          // Not while the list is loading or failed to load: it may not be empty.
-          !listUnknown && (
-          <Button
-            size="sm"
-            className="min-w-28"
-            onClick={() => useDialogsStore.getState().openNewCredential()}
-            aria-label="New credential"
-            data-testid="empty-add-credential"
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            Credential
-          </Button>
-          )
-        }
       />
     );
   }
@@ -131,7 +111,14 @@ export function CredentialList({
       key={cred.id}
       cred={cred}
       tile={isTile}
-      props={{ ...roving.getItemProps(index), ...rowMenu.rowProps(cred) }}
+      props={{
+        ...roving.getItemProps(index),
+        ...rowMenu.rowProps(cred),
+        // What Enter does, as in the other lists.
+        onDoubleClick: (e) => {
+          if (!(e.target as HTMLElement).closest("button")) onEdit(cred);
+        },
+      }}
       actions={renderActions(cred)}
     />
   ));
@@ -140,12 +127,11 @@ export function CredentialList({
     return (
       <>
         <div
-          className="grid gap-3"
+          className={TILE_GRID}
           data-testid="credential-grid"
           role="list"
           aria-label="Credentials"
           onKeyDown={roving.onKeyDown}
-          style={{ gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))" }}
         >
           {rows}
         </div>
@@ -156,17 +142,19 @@ export function CredentialList({
   }
 
   return (
-    <div
-      className="space-y-1"
-      data-testid="credential-list-rows"
-      role="list"
-      aria-label="Credentials"
-      onKeyDown={roving.onKeyDown}
-    >
-      {rows}
+    <>
+      <div
+        className={LIST_BOX}
+        data-testid="credential-list-rows"
+        role="list"
+        aria-label="Credentials"
+        onKeyDown={roving.onKeyDown}
+      >
+        {rows}
+      </div>
       {installDialog}
       {rowMenu.menu}
-    </div>
+    </>
   );
 }
 
@@ -184,60 +172,41 @@ function CredentialRow({
   /** Its ⋯ button. */
   actions: ReactNode;
 }) {
-  const badge = (
-    <Badge variant="secondary" className="text-xs shrink-0">
-      {KIND_DISPLAY[cred.type].badge}
-    </Badge>
-  );
+  const changed = useChangedSinceSync("credentials", cred.name);
   return (
     <div
       {...props}
       role="listitem"
       data-testid={`credential-row-${cred.id}`}
       data-name={cred.name}
-      aria-label={`${cred.name}, ${KIND_DISPLAY[cred.type].noun} credential`}
+      aria-label={`${cred.name}, ${KIND_DISPLAY[cred.type].noun} credential${changed ? CHANGED_SINCE_SYNC : ""}`}
       className={cn(
-        "group rounded-lg p-3 hover:bg-accent transition-colors cursor-pointer",
-        tile ? "border flex flex-col gap-2" : "flex items-center gap-3",
-        "focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+        ITEM,
+        "flex items-center gap-3 cursor-default select-none",
+        tile && TILE,
       )}
     >
-      {tile ? (
-        <>
-          <div className="flex items-start justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <KindIcon type={cred.type} />
-              <span className="font-medium text-sm truncate">{cred.name}</span>
-            </div>
-            {badge}
-          </div>
-          <p className="text-xs text-muted-foreground truncate">{cred.username}</p>
-          <div className="flex justify-end">{actions}</div>
-        </>
-      ) : (
-        <>
-          <div className="flex-shrink-0">
-            <KindIcon type={cred.type} />
-          </div>
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="font-medium text-sm truncate">{cred.name}</span>
-              {badge}
-            </div>
-            <p className="text-xs text-muted-foreground truncate">
-              {cred.username}
-              {/* Listed credentials are redacted, so an ssh_key row
-                  without a path is one whose key is stored inline. */}
-              {cred.type === "ssh_key" && (
-                <span className="ml-2 text-muted-foreground-soft">
-                  · {cred.private_key_path ? cred.private_key_path : "inline"}
-                </span>
-              )}
-            </p>
-          </div>
-          {actions}
-        </>
-      )}
+      <ItemIcon icon={KIND_DISPLAY[cred.type].icon} />
+      <div className={cn("flex-1 min-w-0", !tile && "compact-items:flex compact-items:items-center compact-items:gap-x-3")}>
+        <div className="flex min-w-0 items-center gap-2">
+          <span className={cn(ITEM_NAME, "truncate")} title={tile ? cred.name : undefined}>
+            {cred.name}
+          </span>
+          {changed && <ChangedDot />}
+          <Badge variant="secondary" className={cn(ITEM_TEXT, "py-0 shrink-0")}>
+            {KIND_DISPLAY[cred.type].badge}
+          </Badge>
+        </div>
+        <p className={cn(ITEM_TEXT, "text-muted-foreground truncate")}>
+          {cred.username}
+          {/* Listed credentials are redacted, so an ssh_key row
+              without a path is one whose key is stored inline. */}
+          {cred.type === "ssh_key" && (
+            <span className="text-muted-foreground-soft"> · {cred.private_key_path || "inline"}</span>
+          )}
+        </p>
+      </div>
+      {actions}
     </div>
   );
 }

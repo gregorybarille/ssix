@@ -4,7 +4,12 @@ import { ConnectionList } from "@/components/connections/ConnectionList";
 import { useDialogsStore } from "@/store/useDialogsStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import type { Connection } from "@/types";
+import { invoke } from "@/lib/tauri";
+import { isOpen, refreshOpenElsewhere } from "@/services/disconnect";
 import { openInNewWindow } from "@/services/windowMove";
+
+vi.mock("@/lib/tauri", () => ({ invoke: vi.fn() }));
+const invokeMock = vi.mocked(invoke);
 
 vi.mock("@/services/windowMove", async (original) => ({
   ...(await original<typeof import("@/services/windowMove")>()),
@@ -90,22 +95,35 @@ describe("a connection with a terminal open", () => {
     });
   });
 
-  it("offers neither with nothing open", () => {
+  it("leaves both out with nothing open", () => {
     list();
     fireEvent.contextMenu(screen.getByTestId("connection-row-c1"));
     const menu = screen.getByRole("menu");
     expect(within(menu).queryByRole("menuitem", { name: "Go to its terminal" })).toBeNull();
     expect(within(menu).queryByRole("menuitem", { name: "Disconnect…" })).toBeNull();
   });
+
+  it("can still be disconnected when its terminal is in another window", async () => {
+    invokeMock.mockResolvedValueOnce(["c1"]);
+    await refreshOpenElsewhere();
+    list();
+    fireEvent.contextMenu(screen.getByTestId("connection-row-c1"));
+    expect(screen.getByRole("menuitem", { name: "Disconnect…" })).toBeEnabled();
+    // Its terminal is not here to go to.
+    expect(screen.queryByRole("menuitem", { name: "Go to its terminal" })).toBeNull();
+    // Closed there: known as this window takes the focus back.
+    invokeMock.mockResolvedValueOnce([]);
+    await refreshOpenElsewhere();
+    expect(isOpen("c1")).toBe(false);
+  });
 });
 
 describe("a row", () => {
-  it("draws a kind unlike a tag, and ends with its buttons", () => {
+  it("says its kind with its icon, not in words, and ends with its buttons", () => {
     list();
     const row = screen.getByTestId("connection-row-c3");
-    const kind = within(row).getByTestId("connection-kind");
-    expect(kind).toHaveTextContent(/jump/i);
-    expect(kind.className).not.toMatch(/border/);
+    expect(row.querySelector("[data-item-icon] svg.lucide-route")).not.toBeNull();
+    expect(row).not.toHaveTextContent(/jump/i);
     expect(row.querySelector("svg.lucide-chevron-right")).toBeNull();
   });
 
@@ -116,7 +134,7 @@ describe("a row", () => {
 });
 
 describe("where a row opens, this once", () => {
-  it("offers a split only while a terminal is open, and a new window always", async () => {
+  it("leaves a split out until a terminal is open, and offers a new window always", async () => {
     const connect = vi.fn().mockResolvedValue(undefined);
     const original = useTerminalsStore.getState().connect;
     useTerminalsStore.setState({ connect });
@@ -167,7 +185,7 @@ describe("Delete on a row", () => {
 });
 
 describe("a connection's color", () => {
-  it("is a bar inside the row that takes no width, not a border", () => {
+  it("tints the row's icon, not its border", () => {
     render(
       <ConnectionList
         connections={[{ ...web, color: "red" }, db]}
@@ -181,8 +199,9 @@ describe("a connection's color", () => {
     const colored = screen.getByTestId("connection-row-c1");
     expect(colored).toHaveAttribute("data-color", "red");
     expect(colored.style.borderLeft).toBe("");
-    expect(colored.querySelector("[data-color-stripe]")).toHaveClass("absolute");
-    expect(screen.getByTestId("connection-row-c2").querySelector("[data-color-stripe]")).toBeNull();
+    const icon = (id: string) => screen.getByTestId(`connection-row-${id}`).querySelector<HTMLElement>("[data-item-icon]")!;
+    expect(icon("c1").style.color).toContain("--oc-red");
+    expect(icon("c2").style.color).toBe("");
   });
 
   it("leaves Connect neutral, as the row's other buttons are", () => {

@@ -24,7 +24,7 @@ export function ClosePaneConfirm() {
           </>
         ) : null
       }
-      confirmLabel={target?.kind === "tabs" ? `Close ${target.tabIds.length} tabs` : target?.kind === "tab" ? "Close tab" : "Close terminal"}
+      confirmLabel="Close"
       variant="destructive"
       testId="confirm-close-pane"
       onConfirm={async () => {

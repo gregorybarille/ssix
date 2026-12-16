@@ -17,7 +17,7 @@ const MAX_NAME_CHARS = 128;
  * `commands/mod.rs`; `check_connection` and the credential commands quote with `'`.
  */
 export function nameError(
-  kind: "Connection" | "Credential" | "Script" | "Snippet",
+  kind: "Connection" | "Credential" | "Snippet",
   name: string,
   taken: readonly string[],
 ): string | undefined {
@@ -43,7 +43,7 @@ export function interpreterError(platform: ScriptPlatform, interpreter: string):
   return undefined;
 }
 
-/** A script's body or a snippet's command over its size limit, counted in UTF-8 bytes as saved. */
+/** A snippet's command or code over its size limit, counted in UTF-8 bytes as saved. */
 export function sizeError(label: string, text: string, maxKiB: number): string | undefined {
   return new TextEncoder().encode(text).length > maxKiB * 1024
     ? `${label} must be ${maxKiB} KiB or smaller`

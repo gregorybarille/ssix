@@ -162,6 +162,19 @@ pub(crate) fn validate_credential_fields(
     check_username(username)
 }
 
+/// What a saved credential brought in from elsewhere must pass. Its secrets are
+/// not looked at: they never come with it.
+pub(crate) fn check_import(credential: &Credential) -> Result<(), String> {
+    if matches!(credential.kind, CredentialKind::Agent { .. }) {
+        split_secrets(&credential.kind)?;
+    }
+    validate_credential_fields(
+        &credential.name,
+        &credential.username,
+        credential.is_private,
+    )
+}
+
 /// The rules for a username, saved or only tested.
 pub(crate) fn check_username(username: &str) -> Result<(), String> {
     if username.trim().is_empty() {

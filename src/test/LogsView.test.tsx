@@ -39,6 +39,16 @@ describe("LogsView", () => {
     });
   });
 
+  it("greys Clear out while the tab has no line", async () => {
+    vi.mocked(invoke).mockResolvedValueOnce(mockBackendEntries);
+    render(<LogsView />);
+    const clear = screen.getByRole("button", { name: "Clear" });
+    expect(clear).toBeDisabled();
+    await waitFor(() => expect(clear).toBeEnabled());
+    fireEvent.click(clear);
+    await waitFor(() => expect(clear).toBeDisabled());
+  });
+
   it("shows each entry's time in the local time zone", async () => {
     const zone = process.env.TZ;
     process.env.TZ = "Asia/Kolkata"; // UTC+05:30, never on UTC

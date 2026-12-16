@@ -143,13 +143,13 @@ export async function clickDialogFooterButton(selector: string): Promise<void> {
 }
 
 export async function navigateTo(
-  view: "connections" | "credentials" | "forwards" | "scripts" | "settings" | "git-sync" | "logs",
+  view: "connections" | "credentials" | "forwards" | "snippets" | "settings" | "git-sync" | "logs",
 ): Promise<void> {
   const map = {
     connections: sel.navConnections,
     credentials: sel.navCredentials,
     forwards: sel.navForwards,
-    scripts: sel.navScripts,
+    snippets: sel.navSnippets,
     settings: sel.navSettings,
     "git-sync": sel.navGitSync,
     logs: sel.navLogs,
@@ -242,6 +242,13 @@ export async function pickOption(triggerSelector: string, name: string): Promise
   throw new Error(`Could not select "${name}" in ${triggerSelector}`);
 }
 
+/** Pick a connection's kind by its label: for a forward, the type and then which forward. */
+export async function pickConnectionKind(kind: string): Promise<void> {
+  const forward = kind.includes("forward");
+  await pickOption(sel.connectionFormType, forward ? sel.connectionFormTypePortForward : kind);
+  if (forward) await pickOption(sel.connectionFormForwardKind, kind);
+}
+
 export async function openCredentialEditor(name: string): Promise<void> {
   await navigateTo("credentials");
   const row = await browser.$(sel.credentialRowByName(name));
@@ -313,8 +320,8 @@ export async function createDirectConnection(input: DirectConnectionInput): Prom
  */
 /**
  * Rows are only sure to exist in the list / tile layouts. A previous spec
- * may have left the persisted layout on "tags", or on "folders" with the
- * row's folder collapsed, so switch back before looking for a row.
+ * may have left the persisted layout on "folders" with the row's folder
+ * collapsed, so switch back before looking for a row.
  */
 export async function ensureConnectionRowsLayout(): Promise<void> {
   await navigateTo("connections");
@@ -458,6 +465,25 @@ export async function typeIntoTerminal(text: string): Promise<void> {
 }
 
 /** Close every tab, confirming for each one that holds a live shell. */
+/**
+ * Open the Run panel from a connection's menu (`item`: `sel.runCommandButton`
+ * or `sel.runScriptButton`), with that connection ticked.
+ */
+export async function openRunPanel(connection: string, item: string): Promise<void> {
+  await navigateTo("connections");
+  await ensureConnectionRowsLayout();
+  const row = await browser.$(sel.connectionRowByName(connection));
+  await row.waitForExist({ timeout: 10_000 });
+  await (await rowAction(row, item)).click();
+  await (await browser.$(`${sel.appPanelSlot} ${sel.runPanel}`)).waitForExist({ timeout: 10_000 });
+  // Beside the list it was asked from.
+  expect(await (await browser.$(sel.addConnectionButton)).isExisting()).toBe(true);
+  await browser.waitUntil(
+    async () => (await textContentOf(await browser.$(sel.scriptRunHosts))).includes("on 1 host"),
+    { timeout: 5_000, timeoutMsg: "the connection asked for was not the one host picked" },
+  );
+}
+
 /** Open the snippet palette from the keyboard. */
 export async function pressPaletteShortcut(): Promise<void> {
   await browser.keys(["Control", "Shift", "s"]);

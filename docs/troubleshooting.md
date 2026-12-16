@@ -42,7 +42,7 @@ Text selected in a field that does not show as selected, a view that only update
 
 - Look in the Logs view for `proxy` entries: they are what the command printed on stderr (for example `nc: command not found`).
 - On macOS, an SSIX started from Finder does not get the `PATH` your shell sets up. SSIX adds `/opt/homebrew/bin` and `/usr/local/bin` after what it has. A tool anywhere else (`~/.local/bin`, for example) needs its full path in the command.
-- For **Through WSL**, check `wsl.exe -e nc -h` works in a Windows terminal, and install `netcat-openbsd` in the distribution if it does not.
+- For **WSL**, check `wsl.exe -e nc -h` works in a Windows terminal, and install `netcat-openbsd` in the distribution if it does not.
 - Set the connection's verbosity to -v: the Logs view then shows the expanded command that was run.
 
 ## Restoring A Backup
@@ -61,9 +61,9 @@ Text selected in a field that does not show as selected, a view that only update
 
 - SSIX refuses to connect when a server's host key differs from the one recorded on first use. The failure view shows the new SHA256 fingerprint.
 - That includes a key of another type, for example an Ed25519 key when an ECDSA key is on record. The message names both types. SSIX asks for the recorded type first, so this means the server did not offer that type at all: it dropped the key, or it is not the same server.
-- Confirm out of band (hosting console, admin) that the server really was reinstalled or re-keyed, then click **Trust new host key**. Check the fingerprint shown first: only a key with that fingerprint is accepted, and it replaces every key recorded for that `host:port`. If the key changes again before the reconnect, nothing is recorded and SSIX shows the new fingerprint with "not the key you chose to trust". If nobody changed the server, do not trust the key: the connection may be intercepted.
+- Confirm out of band (hosting console, admin) that the server really was reinstalled or re-keyed, then click **Trust**. Check the fingerprint shown first: only a key with that fingerprint is accepted, and it replaces every key recorded for that `host:port`. If the key changes again before the reconnect, nothing is recorded and SSIX shows the new fingerprint with "not the key you chose to trust". If nobody changed the server, do not trust the key: the connection may be intercepted.
 - Two machines that share an address, such as the same private IP behind two different jump hosts, are one `host:port` to SSIX, so the second is refused as a changed key. Do not trust back and forth: give each connection a **Host Key Alias** (Advanced), and each machine's key is recorded under its own name.
-- A port forward shows the fingerprint and **Trust new host key** in its row's details. SCP, bulk SCP, the Files view, a script's result, Install key and the connection form's **Test** show them too; after trusting, run the action again.
+- A port forward shows the fingerprint and **Trust** under its row. SCP, bulk SCP, the Files view, a snippet's result, Install key and the connection form's **Test** show them too; after trusting, run the action again.
 - Recorded keys live in `~/.ssix/known_hosts` (OpenSSH format). `ssh-keygen -R <host> -f ~/.ssix/known_hosts` removes an entry by hand; for a non-default port, or a host name of one or two characters, use `-R '[host]:port'` (`'[pi]:22'`). Hashed lines (`ssh-keygen -H`) are checked too, and their key types are asked for first like any recorded key's. A changed key where a hashed line is recorded cannot be trusted from the app: the error gives the `ssh-keygen -R` command that removes it, quoted for the system's shell.
 - "`known_hosts` is unreadable at line N" stops every connection, because a file SSIX cannot read whole is not one it can check keys against. Fix or delete that line.
 
@@ -71,7 +71,7 @@ Text selected in a field that does not show as selected, a view that only update
 
 - Confirm the local port is free.
 - Confirm the remote service is reachable from the SSH server.
-- Check the Port forwards view for status updates or errors; a row's details show its last client error.
+- Check the Port forwards view for status updates or errors; an error, or the last client's, shows under the row.
 - A remote forward listens on the SSH server's loopback, so other machines cannot reach it unless the server has `GatewayPorts yes`.
 - See [Port Forwards](forwards.md#troubleshooting) for what SOCKS replies, "refused to listen" and "Could not accept a new client" mean.
 
@@ -83,31 +83,33 @@ Text selected in a field that does not show as selected, a view that only update
 - An upload that was cut off can leave a hidden `.ssix-part-*` file on the server. It is safe to delete, and the file it was replacing is untouched.
 - "Could not put the new copy in place" on a server without SFTP means the shell refused the final `mv`: the target is a folder or a symlink, or the account has no shell. See [File Transfer](file-transfer.md#servers-without-sftp).
 
-## A Script Fails On Some Hosts
+## A Snippet With An Interpreter Fails On Some Hosts
 
 - Exit 127 usually means the interpreter (or a command the script calls) is not installed on that host, for example `bash` on a minimal Alpine image. Pick `sh -s` or install it.
 - The script runs without a terminal and with the remote user's non-login environment, so `PATH` additions from `.bash_profile` and commands that prompt (`sudo` asking for a password) do not work; use full paths and `sudo -n`.
 - "only available for direct and jump host connections" means the host is a port forward.
-- On a Windows OpenSSH server, save the script with **Runs on: Windows** and write it in PowerShell; a Linux, macOS, BSD script is started through `sh` and fails there with a shell error. The other way round, a Windows script on a Linux host fails with "powershell: not found" (exit 127).
+- On a Windows OpenSSH server, save the snippet with **Runs on: Windows** and write it in PowerShell; a Linux, macOS, BSD script is started through `sh` and fails there with a shell error. The other way round, a Windows script on a Linux host fails with "powershell: not found" (exit 127).
 - Cancel on Windows ends the script and everything it started together (a job object). On a Windows too old to nest job objects (before Windows 8 / Server 2012), only PowerShell stops and the programs it started run on.
 - A Windows script that shows errors but succeeds: errors that don't stop a PowerShell script keep its exit code at 0. End with `exit 1` on failure, or set `$ErrorActionPreference = 'Stop'` at the top.
 - Connection errors appear on the card; raise the connection's verbosity to see the `ssh -v` lines in the Logs view.
 
 ## Git Sync Fails
 
+- "The snapshot in the repository cannot be read": the committed `.ssix-sync/data.json` is damaged, often by a conflict committed with its markers. Put back a good version (`git checkout <commit> -- .ssix-sync/data.json`), commit it, then Sync again.
+- "made by a newer version of SSIX": update SSIX on this computer.
 - Confirm the configured repository path exists and contains `.git/`.
 - Confirm the configured remote is a remote name of that repository, or a URL or path. A name it does not know, such as a missing `origin`, is tried as a path and fails with "does not appear to be a git repository". An empty remote is fine: the first Sync creates the branch.
-- If one-click sync reports that the branch has diverged, rebase or merge onto the remote branch in the repository and retry. A conflict in `.ssix-sync/` can be resolved either way, because Sync exports over it.
+- "Both computers changed … in the sync repository, which SSIX does not write": the two sides changed the same lines of a file of your own. Merge it in the repository (`git merge` the remote branch), then Sync again. For a conflict in `.ssix-sync/data.json`, take the remote's version: what you changed here is still in SSIX.
+- "A merge is already under way": finish or abort it in the repository (`git merge --abort`).
 - If the pull is refused because of local changes, those are your own files outside `.ssix-sync/`: commit or restore them and retry. Sync only touches `.ssix-sync/`, and asks first when that would lose an edit there.
 - If a dialog lists a file you never edited, it is usually the first export after updating: SSIX has no record of what it last wrote yet, so an uncommitted file that differs counts as a hand edit. A conflict in `.ssix-sync/` is listed too. Confirm, or commit the file first. See [Hand Edits In The Folder](git-sync.md#hand-edits-in-the-folder).
-- If Refresh diff says files were not exported because they hold hand edits, it left them alone on purpose. Commit or restore them, or use Export and confirm to overwrite them.
 - "`.ssix-sync` in the sync repository is a symbolic link": SSIX does not write the snapshot through a link, which a pulled commit could point anywhere. Replace it with a real folder and sync again.
-- If push fails, inspect the returned git output in the Git Sync view.
+- If push fails, read git's message in the Git Sync view.
 
 ## Credentials Seem Missing
 
 - Remember that secrets are stored separately from `data.json`.
-- "Saved passwords and keys are locked": a master password protects them and has not been typed since SSIX started. Unlock in Settings › Security. A lost master password cannot be recovered: **Forget saved passwords…** there removes them so you can type them again (see [secrets.md](secrets.md)).
+- "Saved passwords and keys are locked": a master password protects them and has not been typed since SSIX started. Unlock in Settings › Security. A lost master password cannot be recovered: **Forget…** there removes them so you can type them again (see [secrets.md](secrets.md)).
 - "The key of the saved secrets is missing from the system keychain": the keychain entry `ssix` / `secrets-key <data folder>` was removed, the data folder moved, or it was copied from another computer. Move the folder back if it moved. Otherwise the file cannot be decrypted: backups sealed with the keychain here use the same lost key, so restore one made under a master password or before the upgrade (the restore replaces the unreadable file), or forget the saved passwords. Forget takes a backup first, so it can be undone if the key comes back.
 - "That is not the master password, or the file was damaged": encryption cannot tell the two apart. If the password is right, forget the saved passwords, then restore a backup.
 - On Linux, a keyring that refuses the key (a locked collection) leaves the old unencrypted file as it is. SSIX does not ask the keyring again until the next start, and Settings › Security offers a master password.

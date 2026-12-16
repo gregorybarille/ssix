@@ -72,6 +72,14 @@ describe("About", () => {
     await openSettingsTab("about");
   });
 
+  it("finds a setting in any tab and goes to it", async () => {
+    await (await browser.$(sel.settingsSearch)).setValue("size column");
+    await click(sel.settingsResult);
+    await (await browser.$(sel.settingsFilesShowSize)).waitForDisplayed();
+    expect(await (await browser.$(sel.settingsTab("files"))).getAttribute("data-state")).toBe("active");
+    await openSettingsTab("about");
+  });
+
   it("names the version and the author, and links to the source and licence", async () => {
     const about = await browser.$(sel.settingsAbout);
     await about.scrollIntoView();
@@ -102,6 +110,31 @@ describe("About", () => {
     );
     expect(await browser.$(sel.aboutLicenseRowByName("react")).isExisting()).toBe(false);
     expect(await libssh2.isExisting()).toBe(true);
+  });
+
+  it("scrolls the open tab alone: the title and the list of tabs stay in place", async () => {
+    // Longer than the window, whatever the other tabs hold.
+    await openSettingsTab("appearance");
+    const tops = () =>
+      browser.execute(
+        (tab: string, panel: string) => {
+          const scroller = document.querySelector(panel) as HTMLElement;
+          scroller.scrollTop = 200;
+          return {
+            scrolled: scroller.scrollTop,
+            tab: document.querySelector(tab)!.getBoundingClientRect().top,
+            title: document.querySelector('[data-testid="settings-panel"] h2')!.getBoundingClientRect().top,
+          };
+        },
+        sel.settingsTab("appearance"),
+        '[data-testid="settings-panel-appearance"]',
+      );
+    const before = await (await browser.$(sel.settingsTab("appearance"))).getLocation("y");
+    const after = await tops();
+    expect(after.scrolled).toBeGreaterThan(0);
+    expect(Math.round(after.tab)).toBe(Math.round(before));
+    expect(after.title).toBeGreaterThan(0);
+    await openSettingsTab("about");
   });
 
   // The answer depends on GitHub and the network: either one is an answer.

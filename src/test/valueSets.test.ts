@@ -22,6 +22,8 @@ describe("the TypeScript value sets", () => {
     ["AppSettings", "connection_layout", "CONNECTION_LAYOUTS"],
     ["AppSettings", "credential_layout", "LIST_LAYOUTS"],
     ["AppSettings", "tunnel_layout", "LIST_LAYOUTS"],
+    ["AppSettings", "snippet_layout", "LIST_LAYOUTS"],
+    ["AppSettings", "item_size", "ITEM_SIZES"],
     ["AppSettings", "default_open_mode", "OPEN_MODES"],
     ["AppSettings", "files_sort", "FILES_SORTS"],
     ["HighlightRule", "color", "HIGHLIGHT_COLORS"],

@@ -434,7 +434,9 @@ function PathField({ side, title, path, error, disabled, onGo, foldersIn }: Path
 interface FilePaneProps {
   side: PaneSide;
   title: string;
-  /** Under the title: where the files are, such as the server's `user@host:port`. */
+  /** Beside the title: the list that picks whose files these are. */
+  picker?: React.ReactNode;
+  /** After the title: where the files are, such as the server's `user@host:port`. */
   subtitle?: string;
   /** Shown instead of the rows while the pane has nothing to list. */
   placeholder?: React.ReactNode;
@@ -446,7 +448,7 @@ interface FilePaneProps {
 }
 
 /** One side of the Files view: a folder's rows, and what can be done with them. */
-export function FilePane({ side, title, subtitle, placeholder, alone = false }: FilePaneProps) {
+export function FilePane({ side, title, picker, subtitle, placeholder, alone = false }: FilePaneProps) {
   const {
     pane,
     otherPath,
@@ -869,6 +871,7 @@ export function FilePane({ side, title, subtitle, placeholder, alone = false }: 
       <header className="flex flex-col gap-1 border-b border-border px-2 py-1.5">
         <div className="flex min-w-0 items-center gap-2 pl-1">
           <h2 className="shrink-0 text-xs font-semibold">{title}</h2>
+          {picker}
           {subtitle && (
             <span
               className="min-w-0 truncate text-xs text-muted-foreground"
@@ -954,10 +957,12 @@ export function FilePane({ side, title, subtitle, placeholder, alone = false }: 
             className="h-7 gap-1 text-xs"
             disabled={!connected || !path}
             onClick={() => void uploadInto(path, true)}
+            title="Upload a folder"
+            aria-label="Upload folder…"
             data-testid="files-upload-folder-here"
           >
             <FolderUp className="h-3.5 w-3.5" aria-hidden="true" />
-            Upload folder…
+            Folder…
           </Button>
         )}
         {isRemote && (
@@ -1015,34 +1020,29 @@ export function FilePane({ side, title, subtitle, placeholder, alone = false }: 
             disabled={!usable || !path}
             onClick={() => setDialog({ kind: "mkdir", side, dir: path })}
           />
-          {/* What acts on the rows picked shows once some are. Hidden, not removed: the bar
-              keeps its width, so picking a row never wraps it and moves the list. */}
-          <span className={cn("contents", chosen.length === 0 && "invisible")} data-selection-tools>
-            <>
-              <ToolButton
-                label="Rename"
-                icon={TextCursorInput}
-                testId={`files-rename-${side}`}
-                disabled={!usable || !single}
-                onClick={() => single && setDialog({ kind: "rename", side, entry: single })}
-              />
-              <ToolButton
-                label="Permissions"
-                icon={ShieldCheck}
-                testId={`files-chmod-${side}`}
-                disabled={!usable || !single || !chmodAllowed(single)}
-                onClick={() => single && setDialog({ kind: "chmod", side, entry: single })}
-              />
-              <ToolButton
-                label="Delete"
-                icon={Trash2}
-                testId={`files-delete-${side}`}
-                destructive
-                disabled={!usable}
-                onClick={() => setDialog({ kind: "delete", side, entries: chosen })}
-              />
-            </>
-          </span>
+          {/* What acts on the rows picked: greyed out until some are. */}
+          <ToolButton
+            label="Rename"
+            icon={TextCursorInput}
+            testId={`files-rename-${side}`}
+            disabled={!usable || !single}
+            onClick={() => single && setDialog({ kind: "rename", side, entry: single })}
+          />
+          <ToolButton
+            label="Permissions"
+            icon={ShieldCheck}
+            testId={`files-chmod-${side}`}
+            disabled={!usable || !single || !chmodAllowed(single)}
+            onClick={() => single && setDialog({ kind: "chmod", side, entry: single })}
+          />
+          <ToolButton
+            label="Delete"
+            icon={Trash2}
+            testId={`files-delete-${side}`}
+            destructive
+            disabled={!usable || chosen.length === 0}
+            onClick={() => setDialog({ kind: "delete", side, entries: chosen })}
+          />
         </div>
       </div>
       {error && (

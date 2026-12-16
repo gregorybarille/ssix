@@ -1,4 +1,5 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
+import { pullFromGit } from "@/services/gitPull";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { useCredentialsStore } from "@/store/useCredentialsStore";
 import { useGitSyncStore } from "@/store/useGitSyncStore";
@@ -38,4 +39,20 @@ export function useGitSyncChanges() {
   useEffect(() => {
     void fetchChanges();
   }, [status, fetchChanges]);
+}
+
+/**
+ * "Pull when SSIX starts": once per run, when the settings first load with it on.
+ * Turning it on later does nothing until the next start.
+ */
+export function useGitSyncPullOnStart() {
+  const loaded = useSettingsStore((s) => s.loaded);
+  const asked = useRef(false);
+  useEffect(() => {
+    if (!loaded || asked.current) return;
+    asked.current = true;
+    const { git_sync_pull_on_start, git_sync_repo_path } = useSettingsStore.getState().settings;
+    if (!git_sync_pull_on_start || !git_sync_repo_path) return;
+    void pullFromGit({ atStart: true });
+  }, [loaded]);
 }

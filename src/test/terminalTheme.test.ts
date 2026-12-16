@@ -8,6 +8,7 @@ import {
   terminalAppearance,
   terminalTheme,
 } from "@/lib/terminalTheme";
+import { appFontStack, SYSTEM_FONT } from "@/lib/bundledFont";
 import type { AppSettings, Connection } from "@/types";
 
 const settings = { theme: "dark", font_family: "Fira Code", font_size: 14 } as AppSettings;
@@ -56,21 +57,50 @@ describe("terminalAppearance", () => {
       connection({ font_family: "Hack", font_size: 18, color_scheme: "nord" }),
       settings,
     );
-    expect(looks.fontFamily).toBe("'Hack', monospace");
+    expect(looks.fontFamily).toBe("'Hack', 'MesloLGS Nerd Font Mono', monospace");
     expect(looks.fontSize).toBe(18);
     expect(looks.theme.background).toBe("#2e3440");
   });
 
   it("uses settings for whatever the connection leaves unset", () => {
     const looks = terminalAppearance(connection({ font_size: 18 }), settings);
-    expect(looks.fontFamily).toBe("'Fira Code', monospace");
+    expect(looks.fontFamily).toBe("'Fira Code', 'MesloLGS Nerd Font Mono', monospace");
     expect(looks.fontSize).toBe(18);
     expect(looks.theme.background).toBe(APP_DARK);
   });
 
+  it("takes the terminal's settings between the connection's and the app's", () => {
+    const own = { ...settings, terminal_font_family: "Hack", terminal_font_size: 18, terminal_color_scheme: "nord" };
+    const looks = terminalAppearance(undefined, own);
+    expect([looks.fontFamily, looks.fontSize, looks.theme.background]).toEqual([
+      "'Hack', 'MesloLGS Nerd Font Mono', monospace",
+      18,
+      "#2e3440",
+    ]);
+    const connections = terminalAppearance(
+      connection({ font_family: "Inconsolata", font_size: 12, color_scheme: "dracula" }),
+      own,
+    );
+    expect([connections.fontFamily, connections.fontSize, connections.theme.background]).toEqual([
+      "'Inconsolata', 'MesloLGS Nerd Font Mono', monospace",
+      12,
+      "#282a36",
+    ]);
+    // A scheme this build does not know is passed over, not the settings' one.
+    expect(terminalAppearance(connection({ color_scheme: "retired-palette" }), own).theme.background).toBe("#2e3440");
+  });
+
+  it("never takes the system's font, whose letters differ in width", () => {
+    expect(terminalAppearance(undefined, { ...settings, font_family: SYSTEM_FONT }).fontFamily).toBe(
+      "'MesloLGS Nerd Font Mono', monospace",
+    );
+    expect(appFontStack(SYSTEM_FONT)).toMatch(/^system-ui, /);
+    expect(appFontStack("Hack")).toBe("'Hack', 'MesloLGS Nerd Font Mono', monospace");
+  });
+
   it("has defaults with neither", () => {
     const looks = terminalAppearance(undefined, undefined);
-    expect(looks.fontFamily).toContain("monospace");
+    expect(looks.fontFamily).toBe("'MesloLGS Nerd Font Mono', monospace");
     expect(looks.fontSize).toBe(14);
     expect(looks.theme.background).toBe(APP_DARK);
   });
@@ -81,13 +111,13 @@ describe("terminalAppearance", () => {
       settings,
     );
     expect(looks.fontSize).toBe(14);
-    expect(looks.fontFamily).toBe("'Fira Code', monospace");
+    expect(looks.fontFamily).toBe("'Fira Code', 'MesloLGS Nerd Font Mono', monospace");
     expect(looks.theme.background).toBe(APP_DARK);
   });
 
   it("keeps quotes in a stored font out of the font string", () => {
     const looks = terminalAppearance(connection({ font_family: `Ha'ck"\\` }), settings);
-    expect(looks.fontFamily).toBe("'Hack', monospace");
+    expect(looks.fontFamily).toBe("'Hack', 'MesloLGS Nerd Font Mono', monospace");
   });
 });
 

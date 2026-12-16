@@ -25,6 +25,11 @@ const NATIVE = [
   { name: "zlib", license: "Zlib" },
 ];
 
+/** Files copied into the repo, which no lock file names. */
+const BUNDLED = [
+  { name: "MesloLGS Nerd Font Mono", version: "3.5.1", license: "Apache-2.0", source: "font" },
+];
+
 const NO_LICENSE = "Not stated";
 
 /** Production packages in a parsed `package-lock.json`. */
@@ -93,6 +98,7 @@ function currentList() {
     ...npmPackages(lock),
     ...rustPackages(metadata),
     ...NATIVE.map((pkg) => ({ ...pkg, source: "native" })),
+    ...BUNDLED,
   ]);
 }
 

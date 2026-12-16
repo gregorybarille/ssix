@@ -710,14 +710,14 @@ describe("ImportDialog", () => {
         credentials={[]}
         settings={{ connection_layout: "list" } as AppSettings}
         onLayoutChange={vi.fn()}
+        onItemSizeChange={vi.fn()}
+        onShowAddressesChange={vi.fn()}
         onSubmit={vi.fn()}
         onCloneSubmit={vi.fn()}
         onDiscardCredential={vi.fn()}
         onCreateCredential={vi.fn()}
         onDelete={vi.fn()}
         onConnect={vi.fn()}
-        onConnectAllInTag={vi.fn()}
-        onScpAllInTag={vi.fn()}
       />,
     );
     await user.click(screen.getByTestId("import-config-button"));

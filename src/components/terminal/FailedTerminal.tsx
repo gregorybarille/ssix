@@ -149,7 +149,7 @@ export function FailedTerminal({
           )}
         </div>
         {/* One width for every action, as in a dialog footer. */}
-        <div className="flex gap-2 flex-wrap justify-center [&>button]:min-w-28">
+        <div className="flex gap-2 flex-wrap justify-center [&>button]:min-w-32">
           {waiting && (
             <Button
               size="sm"
@@ -166,10 +166,11 @@ export function FailedTerminal({
               variant="destructive"
               disabled={retrying || trusting}
               onClick={trustNewHostKey}
+              aria-label={trusting ? undefined : "Trust new host key"}
               data-testid="trust-host-key-button"
             >
               <ShieldAlert aria-hidden="true" className="h-3.5 w-3.5 mr-1.5" />
-              {trusting ? "Trusting…" : "Trust new host key"}
+              {trusting ? "Trusting…" : "Trust"}
             </Button>
           )}
           {!waiting && isSecretsLocked(error) && (
@@ -197,10 +198,11 @@ export function FailedTerminal({
                   variant="outline"
                   disabled={retrying}
                   onClick={() => onEdit(connection)}
+                  aria-label="Edit connection"
                   data-testid="failed-terminal-edit"
                 >
                   <Pencil aria-hidden="true" className="h-3.5 w-3.5 mr-1.5" />
-                  Edit Connection
+                  Edit
                 </Button>
               )}
             </>
@@ -208,11 +210,12 @@ export function FailedTerminal({
           {!waiting && (
             <Button
               size="sm"
-              variant={retrying && !error ? "destructive" : "ghost"}
+              variant={retrying && !error ? "destructive" : "outline"}
               onClick={onClose}
+              aria-label={docked ? "Close terminal" : undefined}
               data-testid="failed-terminal-dismiss"
             >
-              {retrying && !error ? "Cancel" : docked ? "Close terminal" : "Dismiss"}
+              {retrying && !error ? "Cancel" : docked ? "Close" : "Dismiss"}
             </Button>
           )}
         </div>

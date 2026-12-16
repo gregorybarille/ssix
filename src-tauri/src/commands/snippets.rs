@@ -51,6 +51,16 @@ fn check_snippet(
     })
 }
 
+/// What a snippet of `snippets` brought in from elsewhere must pass.
+pub(crate) fn check_import(snippets: &[Snippet], snippet: &Snippet) -> Result<(), String> {
+    let input = SnippetInput {
+        name: snippet.name.clone(),
+        command: snippet.command.clone(),
+        tags: snippet.tags.clone(),
+    };
+    check_snippet(snippets, Some(&snippet.id), input).map(|_| ())
+}
+
 #[tauri::command]
 pub async fn get_snippets() -> Result<Vec<Snippet>, CommandError> {
     // Off the main thread: it waits for the data lock, which a save holds through fsync.

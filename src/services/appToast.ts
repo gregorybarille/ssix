@@ -1,4 +1,4 @@
-import { useToastStore } from "@/store/useToastStore";
+import { useToastStore, type Toast } from "@/store/useToastStore";
 
 /** How long a result stays on screen: an error a little longer, to be read. */
 export const TOAST_SUCCESS_MS = 4000;
@@ -18,15 +18,15 @@ function clearTimer(): void {
  * which goes by itself after a while: a screenshot taken, an output saved.
  * A newer one replaces it.
  */
-export function showToast(kind: "success" | "error", message: string): void {
+export function showToast(kind: Toast["kind"], message: string, action?: Toast["action"]): void {
   clearTimer();
-  useToastStore.setState({ toast: { kind, message } });
+  useToastStore.setState({ toast: { kind, message, action } });
   timer = window.setTimeout(
     () => {
       useToastStore.setState({ toast: null });
       timer = null;
     },
-    kind === "error" ? TOAST_ERROR_MS : TOAST_SUCCESS_MS,
+    kind === "error" || action ? TOAST_ERROR_MS : TOAST_SUCCESS_MS,
   );
 }
 

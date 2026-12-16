@@ -14,7 +14,7 @@ describe("the install panel of the connection form", () => {
   it("does not come back, with the last connection's key, when the form opens for another", async () => {
     const view = render(<ConnectionForm open connection={connA} {...props} />);
     await act(async () => {});
-    fireEvent.click(screen.getByText("Install on remote"));
+    fireEvent.click(screen.getByLabelText("Install key on remote"));
     expect(screen.getByTestId("install-key-dialog")).toBeInTheDocument();
 
     view.rerender(<ConnectionForm open={false} connection={null} {...props} />);
@@ -27,7 +27,7 @@ describe("the install panel of the connection form", () => {
   it("closes when another connection is put in the open form", async () => {
     const view = render(<ConnectionForm open connection={connA} {...props} />);
     await act(async () => {});
-    fireEvent.click(screen.getByText("Install on remote"));
+    fireEvent.click(screen.getByLabelText("Install key on remote"));
     view.rerender(<ConnectionForm open connection={connB} {...props} />);
     await act(async () => {});
     expect(screen.queryByTestId("install-key-dialog")).toBeNull();
@@ -43,7 +43,7 @@ describe("the install panel of the connection form", () => {
     );
     const view = render(<ConnectionForm open connection={connA} {...props} />);
     await act(async () => {});
-    fireEvent.click(screen.getByText("Install on remote"));
+    fireEvent.click(screen.getByLabelText("Install key on remote"));
     fireEvent.change(screen.getByTestId("install-key-password"), { target: { value: "pw-for-a" } });
     await act(async () => { fireEvent.click(screen.getByTestId("install-key-submit")); });
 
@@ -53,7 +53,7 @@ describe("the install panel of the connection form", () => {
     await act(async () => { finish(undefined); });
 
     // The one-time password typed for A's host must not wait in B's panel.
-    fireEvent.click(screen.getByText("Install on remote"));
+    fireEvent.click(screen.getByLabelText("Install key on remote"));
     expect(screen.getByTestId("install-key-host")).toHaveValue("b.example");
     expect(screen.getByTestId("install-key-password")).toHaveValue("");
     vi.mocked(invoke).mockReset();
@@ -80,7 +80,7 @@ describe("the install panel of the connection form", () => {
       target: { value: "new-target.example" },
     });
     fireEvent.change(screen.getByTestId("connection-form-target-port"), { target: { value: "2200" } });
-    fireEvent.click(screen.getByText("Install on remote"));
+    fireEvent.click(screen.getByLabelText("Install key on remote"));
     expect(screen.getByTestId("install-key-host")).toHaveValue("new-target.example");
     expect(screen.getByTestId("install-key-port")).toHaveValue("2200");
   });
@@ -92,17 +92,17 @@ describe("the install panel of the connection form", () => {
     chooseSelectValue(screen.getByTestId("connection-form-type"), "jump_shell");
     await act(async () => {});
     await pick("key-one");
-    expect(screen.queryByText("Install on remote")).toBeNull();
+    expect(screen.queryByLabelText("Install key on remote")).toBeNull();
     // The jump host is not the target: the key does not go there.
     fireEvent.change(screen.getByTestId("connection-form-hop-host"), { target: { value: "bastion" } });
-    expect(screen.queryByText("Install on remote")).toBeNull();
+    expect(screen.queryByLabelText("Install key on remote")).toBeNull();
     fireEvent.change(screen.getByTestId("connection-form-target-host"), {
       target: { value: "target.example" },
     });
     // The install goes through the jump host, which signs in with its own credential.
-    expect(screen.queryByText("Install on remote")).toBeNull();
+    expect(screen.queryByLabelText("Install key on remote")).toBeNull();
     await pick("key-two", "connection-form-hop-credential");
-    fireEvent.click(screen.getByText("Install on remote"));
+    fireEvent.click(screen.getByLabelText("Install key on remote"));
     expect(screen.getByTestId("install-key-host")).toHaveValue("target.example");
   });
 
@@ -127,7 +127,7 @@ describe("the install panel of the connection form", () => {
     } as Connection;
     render(<ConnectionForm open connection={jump} {...props} />);
     await act(async () => {});
-    fireEvent.click(screen.getByText("Install on remote"));
+    fireEvent.click(screen.getByLabelText("Install key on remote"));
     expect(screen.getByTestId("install-key-dialog")).toHaveTextContent(
       "Goes through the jump host bastion.example:2222",
     );
@@ -159,7 +159,7 @@ describe("the install panel of the connection form", () => {
     } as Connection;
     render(<ConnectionForm open connection={bad} {...props} />);
     await act(async () => {});
-    fireEvent.click(screen.getByText("Install on remote"));
+    fireEvent.click(screen.getByLabelText("Install key on remote"));
     expect(screen.queryByTestId("install-key-dialog")).toBeNull();
     expect(screen.getByLabelText("Host Key Alias")).toHaveAttribute("aria-invalid", "true");
     expect(screen.getByText(/Host key alias must be at most 255/)).toBeInTheDocument();
@@ -177,7 +177,7 @@ describe("the install panel of the connection form", () => {
     );
     render(<ConnectionForm open connection={connA} {...props} />);
     await act(async () => {});
-    fireEvent.click(screen.getByText("Install on remote"));
+    fireEvent.click(screen.getByLabelText("Install key on remote"));
     fireEvent.change(screen.getByTestId("install-key-password"), { target: { value: "pw" } });
     await act(async () => { fireEvent.click(screen.getByTestId("install-key-submit")); });
 
@@ -213,7 +213,7 @@ describe("the install panel of the connection form", () => {
     await act(async () => {});
     fireEvent.change(screen.getByTestId("connection-form-hop-port"), { target: { value: "99999" } });
     fireEvent.change(screen.getByTestId("connection-form-target-port"), { target: { value: "" } });
-    fireEvent.click(screen.getByText("Install on remote"));
+    fireEvent.click(screen.getByLabelText("Install key on remote"));
     expect(screen.queryByTestId("install-key-dialog")).toBeNull();
     expect(screen.getByTestId("connection-form-hop-port")).toHaveAttribute("aria-invalid", "true");
     expect(screen.getByTestId("connection-form-target-port")).toHaveAttribute("aria-invalid", "true");
@@ -223,7 +223,7 @@ describe("the install panel of the connection form", () => {
     const { invoke } = await import("@tauri-apps/api/core");
     render(<ConnectionForm open connection={jumpConn} {...props} />);
     await act(async () => {});
-    fireEvent.click(screen.getByText("Install on remote"));
+    fireEvent.click(screen.getByLabelText("Install key on remote"));
     fireEvent.change(screen.getByTestId("install-key-password"), { target: { value: "pw" } });
     fireEvent.change(screen.getByTestId("connection-form-hop-port"), { target: { value: "99999" } });
     await act(async () => { fireEvent.click(screen.getByTestId("install-key-submit")); });
@@ -246,12 +246,12 @@ describe("the install panel of the connection form", () => {
     );
     render(<ConnectionForm open connection={jumpConn} {...props} />);
     await act(async () => {});
-    fireEvent.click(screen.getByText("Install on remote"));
+    fireEvent.click(screen.getByLabelText("Install key on remote"));
     fireEvent.change(screen.getByTestId("install-key-password"), { target: { value: "pw" } });
     await act(async () => { fireEvent.click(screen.getByTestId("install-key-submit")); });
 
     fireEvent.change(screen.getByTestId("connection-form-hop-host"), { target: { value: "" } });
-    expect(screen.queryByText("Install on remote")).toBeNull();
+    expect(screen.queryByLabelText("Install key on remote")).toBeNull();
     expect(screen.getByTestId("install-key-dialog")).toBeInTheDocument();
     await act(async () => { finish(undefined); });
     expect(screen.getByText("Public key installed successfully.")).toBeInTheDocument();
@@ -264,7 +264,7 @@ describe("the install panel of the connection form", () => {
     const { invoke } = await import("@tauri-apps/api/core");
     render(<ConnectionForm open connection={jumpConn} {...props} />);
     await act(async () => {});
-    fireEvent.click(screen.getByText("Install on remote"));
+    fireEvent.click(screen.getByLabelText("Install key on remote"));
     await act(async () => { fireEvent.click(screen.getByTestId("install-key-submit")); });
     expect(screen.getByText("Password is required")).toBeInTheDocument();
     expect(vi.mocked(invoke).mock.calls.some(([cmd]) => cmd === "ssh_install_public_key_by_credential")).toBe(false);
@@ -286,11 +286,11 @@ describe("the install panel of the connection form", () => {
     Element.prototype.scrollIntoView = () => {};
     render(<ConnectionForm open connection={connA} {...all} />);
     await act(async () => {});
-    fireEvent.click(screen.getByText("Install on remote"));
+    fireEvent.click(screen.getByLabelText("Install key on remote"));
     await pick("pass");
     expect(screen.queryByTestId("install-key-dialog")).toBeNull();
     await pick("key-two");
-    expect(screen.getByText("Install on remote")).toBeInTheDocument();
+    expect(screen.getByLabelText("Install key on remote")).toBeInTheDocument();
     expect(screen.queryByTestId("install-key-dialog")).toBeNull();
   });
 
@@ -298,12 +298,12 @@ describe("the install panel of the connection form", () => {
     Element.prototype.scrollIntoView = () => {};
     render(<ConnectionForm open connection={connA} {...all} />);
     await act(async () => {});
-    fireEvent.click(screen.getByText("Install on remote"));
+    fireEvent.click(screen.getByLabelText("Install key on remote"));
     fireEvent.change(screen.getByTestId("install-key-password"), { target: { value: "typed" } });
     await pick("key-two");
     // Still the panel of key-one, as it was opened.
     expect(screen.getByTestId("install-key-password")).toHaveValue("typed");
-    fireEvent.click(screen.getByText("Install on remote"));
+    fireEvent.click(screen.getByLabelText("Install key on remote"));
     expect(screen.getByTestId("install-key-password")).toHaveValue("");
     expect(screen.getByTestId("install-key-username")).toHaveValue("bob");
   });

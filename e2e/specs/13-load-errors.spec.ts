@@ -2,7 +2,7 @@
  * Spec 13: a failed load is shown, never mistaken for an empty catalogue.
  *
  * Corrupts `data.json`, reloads the app, and expects the Connections,
- * Credentials, Scripts and Settings views to show a load-error banner
+ * Credentials, Snippets and Settings views to show a load-error banner
  * naming the file; the settings one shows in every view. Restoring the file and clicking Retry brings the data back.
  *
  * Runs last: while the file is corrupt every backend read fails.
@@ -50,8 +50,8 @@ describe("Load errors", () => {
 
     await navigateTo("credentials");
     await (await browser.$(sel.credentialsLoadError)).waitForExist({ timeout: 10_000 });
-    await navigateTo("scripts");
-    await (await browser.$(sel.scriptsLoadError)).waitForExist({ timeout: 10_000 });
+    await navigateTo("snippets");
+    await (await browser.$(sel.snippetsLoadError)).waitForExist({ timeout: 10_000 });
     await navigateTo("settings");
     await (await browser.$(sel.settingsLoadError)).waitForExist({ timeout: 10_000 });
 
@@ -69,9 +69,9 @@ describe("Load errors", () => {
     await (await browser.$(sel.credentialsLoadError)).waitForExist({ reverse: true, timeout: 10_000 });
     await (await browser.$(sel.credentialRowByName("cred-11"))).waitForExist({ timeout: 10_000 });
 
-    // The Scripts view loads again each time it opens.
-    await navigateTo("scripts");
-    await (await browser.$(sel.addScriptButton)).waitForExist({ timeout: 10_000 });
-    await (await browser.$(sel.scriptsLoadError)).waitForExist({ reverse: true, timeout: 10_000 });
+    // The Snippets view loads again each time it opens.
+    await navigateTo("snippets");
+    await (await browser.$(sel.addSnippetButton)).waitForExist({ timeout: 10_000 });
+    await (await browser.$(sel.snippetsLoadError)).waitForExist({ reverse: true, timeout: 10_000 });
   });
 });

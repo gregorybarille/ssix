@@ -46,7 +46,8 @@ describe("Settings › Highlighted words", () => {
     const user = userEvent.setup();
     const applySettings = setup([{ word: "error", color: "red" }]);
     const field = screen.getByTestId("settings-highlight-word");
-    await user.click(screen.getByTestId("settings-highlight-add"));
+    expect(screen.getByTestId("settings-highlight-add")).toBeDisabled();
+    await user.type(field, "{Enter}");
     expect(screen.getByTestId("settings-highlight-error")).toHaveTextContent("Type a word to highlight.");
     await user.type(field, "ERROR{Enter}");
     expect(screen.getByTestId("settings-highlight-error")).toHaveTextContent('"ERROR" is already highlighted.');
@@ -84,7 +85,7 @@ describe("Settings › Highlighted words", () => {
     expect(applySettings).toHaveBeenLastCalledWith({ highlight_rules: [{ word: "ok", color: "green" }] });
   });
 
-  it("adds back only the default words the list lacks, then hides the button", async () => {
+  it("adds back only the default words the list lacks", async () => {
     const user = userEvent.setup();
     const kept = { word: "ERROR", color: "blue" as const };
     const applySettings = setup([kept]);
@@ -94,9 +95,9 @@ describe("Settings › Highlighted words", () => {
     expect(saved.slice(1)).toEqual(DEFAULT_HIGHLIGHT_RULES.filter((r) => r.word !== "error"));
   });
 
-  it("offers no default words when the list has them all", () => {
+  it("greys the default words out when the list has them all", () => {
     setup(DEFAULT_HIGHLIGHT_RULES);
-    expect(screen.queryByTestId("settings-highlight-defaults")).toBeNull();
+    expect(screen.getByTestId("settings-highlight-defaults")).toBeDisabled();
   });
 
   it("turns timestamps off", async () => {

@@ -107,7 +107,6 @@ export function EditorPanel({
         title="Discard unsaved changes?"
         description={discardDescription}
         confirmLabel="Discard"
-        cancelLabel="Keep editing"
         variant="destructive"
         onConfirm={guard.confirmDiscard}
         testId={`${testIdPrefix}-discard`}

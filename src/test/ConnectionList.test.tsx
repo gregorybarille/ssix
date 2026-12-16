@@ -87,7 +87,7 @@ describe("ConnectionList", () => {
     }
   });
 
-  it("shows badges for the two-hop kinds", () => {
+  it("says the two-hop kinds with their icons, not in words", () => {
     render(
       <ConnectionList
         connections={mockConnections}
@@ -97,8 +97,9 @@ describe("ConnectionList", () => {
         onClone={vi.fn()}
       />
     );
-    expect(screen.getByText("local forward")).toBeInTheDocument();
-    expect(screen.getByText("jump host")).toBeInTheDocument();
+    expect(document.querySelectorAll("[data-item-icon] svg.lucide-arrow-right-from-line")).toHaveLength(1);
+    expect(document.querySelectorAll("[data-item-icon] svg.lucide-route")).toHaveLength(1);
+    expect(screen.queryByText(/local forward|jump host/i)).toBeNull();
   });
 
   it("offers no file transfer on any forward kind", () => {
@@ -259,28 +260,26 @@ describe("ConnectionList", () => {
         layout="tile"
       />
     );
-    expect(screen.getByText("production")).toBeInTheDocument();
-    expect(screen.getByText("k8s")).toBeInTheDocument();
+    expect(screen.getByTestId("connection-details-tagged")).toHaveTextContent("10.0.0.1 · production, k8s");
   });
 
-  it("keeps a tile's tags on one line cut at its edge, and names them all on hover", () => {
+  it.each(["list", "tile"] as const)("lines up the buttons of every %s item, a port forward's too", (layout) => {
+    const shell = { id: "s", name: "s", host: "h", port: 22, type: "direct" } as Connection;
+    const forward = { id: "f", name: "f", type: "dynamic_forward", gateway_host: "g", gateway_port: 22, local_port: 1080 } as Connection;
+    render(<ConnectionList connections={[shell, forward]} credentials={[]} layout={layout} onConnect={vi.fn()} onBrowse={vi.fn()} onEdit={vi.fn()} onDelete={vi.fn()} onClone={vi.fn()} />);
+    const buttons = (id: string) =>
+      [...screen.getByTestId(`connection-more-${id}`).parentElement!.children].map((b) => (b as HTMLElement).dataset.testid);
+    expect(buttons("s")).toEqual(["connect-button-s", "connection-browse-s", "connection-more-s"]);
+    expect(buttons("f")).toEqual(["connect-button-f", undefined, "connection-more-f"]);
+  });
+
+  it("keeps a tile's address and tags on one line cut at its buttons", () => {
     const tagged = { ...mockConnections[0], tags: ["web", "production", "europe-west", "critical"] };
     render(
-      <ConnectionList
-        connections={[tagged, { ...mockConnections[1], tags: undefined }]}
-        credentials={mockCredentials}
-        onEdit={vi.fn()}
-        onDelete={vi.fn()}
-        onClone={vi.fn()}
-        layout="tile"
-      />,
+      <ConnectionList connections={[tagged]} credentials={mockCredentials} onEdit={vi.fn()} onDelete={vi.fn()} onClone={vi.fn()} layout="tile" />,
     );
-    const [tags, none] = screen.getAllByTestId("connection-tile-tags");
     // Wrapping made a tile, and its whole row, higher than the others.
-    expect(tags.className).toContain("overflow-hidden");
-    expect(tags.className).not.toContain("flex-wrap");
-    expect(tags).toHaveAttribute("title", "web, production, europe-west, critical");
-    expect(none).not.toHaveAttribute("title");
+    expect(screen.getByTestId(/^connection-details-/)).toHaveClass("truncate");
   });
 
   it("connects once when Connect is clicked in tile layout, not again for the row", () => {
@@ -361,7 +360,7 @@ describe("ConnectionList", () => {
   // A row shows Connect, what it is for; everything else is in its menu,
   // opened by "More actions", by a right click or by Shift+F10.
 
-  it.each([undefined, "tile"] as const)("shows Connect and the menu button only (%s)", (layout) => {
+  it.each([undefined, "tile"] as const)("shows Connect, Browse files and the menu button only (%s)", (layout) => {
     render(
       <ConnectionList
         connections={[mockConnections[0]]}
@@ -378,8 +377,30 @@ describe("ConnectionList", () => {
     const row = screen.getByTestId("connection-row-1");
     expect(within(row).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual([
       "Connect to prod-server",
+      "Browse files on prod-server",
       "More actions for prod-server",
     ]);
+  });
+
+  it("browses a connection's files from its row without connecting, and offers none on a forward", () => {
+    const onConnect = vi.fn();
+    const onBrowse = vi.fn();
+    const forward = { ...mockConnections[0], id: "fwd", name: "fwd", type: "port_forward" } as Connection;
+    render(
+      <ConnectionList
+        connections={[mockConnections[0], forward]}
+        credentials={[]}
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+        onClone={vi.fn()}
+        onConnect={onConnect}
+        onBrowse={onBrowse}
+      />
+    );
+    fireEvent.click(screen.getByTestId("connection-browse-1"));
+    expect(onBrowse).toHaveBeenCalledWith(mockConnections[0]);
+    expect(onConnect).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("connection-browse-fwd")).toBeNull();
   });
 
   it("opens the menu under its button without connecting", () => {
@@ -399,7 +420,6 @@ describe("ConnectionList", () => {
     const menu = openRowMenu("prod-server");
     // No Connect: the row and its play button do that.
     expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
-      // No terminal open: no split to open in.
       "Open in new window",
       "Browse files",
       "Transfer files…",

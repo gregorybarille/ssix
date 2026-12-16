@@ -25,11 +25,17 @@ Spec `29-windows` covers both; both are built.
   from the terminal under it, so a first split also changes the row count of
   the pane that stays. A click on the cross of another pane leaves the
   keyboard in the pane you were typing in, also after the question it asks.
+- **Maximize** (the two arrows in a pane's header, or `Mod+Shift+Enter`) shows
+  that pane alone over the whole tab. Its header then says how many panes are
+  hidden; the same button or keys bring them back. The panes behind stay
+  connected and keep their size, and in a broadcast group they still receive
+  what is typed. Splitting the tab, or closing the maximized pane, shows them
+  all. Not saved.
 - **Closing a pane** gives its room to the other panes of its split; a split left with
   one pane is folded into its parent.
 - **`Mod+Alt+Arrow`** moves the keyboard to the nearest pane in that
   direction, from a terminal. When there is no pane that way, a tab of one
-  pane included, the key goes to the program as before.
+  pane or a maximized one included, the key goes to the program as before.
 - Broadcast input, the tab menu and the reconnect and close flows work as
   before, on every pane of the tab.
 
@@ -94,10 +100,10 @@ Spec `29-windows` covers both; both are built.
   snippet or broadcast input sent to it meanwhile waits its turn behind them.
   If the scrollback never comes, the keys are sent and a paste is not; if the
   shell ended or dropped meanwhile, nothing kept is sent.
-- Only a tab whose panes all show a live shell moves: the button and the item are greyed out
-  while a pane connects, failed, reconnects, ended or asks a login question. A tab
+- Only a tab whose panes all show a live shell moves: the button is greyed out
+  and the item left out while a pane connects, failed, reconnects, ended or asks a login question. A tab
   just moved in does not move on until its scrollback has come.
-  A tab already on its way does not move twice: the item is greyed out and a
+  A tab already on its way does not move twice: the item is left out and a
   second click on the button does nothing. A tab whose shell drops, or asks a
   question, while its new window opens stays where it is. A new window that
   ends up with none of the tab is closed again.

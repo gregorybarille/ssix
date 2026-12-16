@@ -1,6 +1,5 @@
 import { create } from "zustand";
 import type { CommandInput, Connection, Script, ScriptInput, ScriptResult } from "@/types";
-import { useViewStore } from "./useViewStore";
 import { invoke } from "@/lib/tauri";
 import { runAsync, runAsyncRethrow } from "@/lib/asyncAction";
 import { toCommandError } from "@/lib/errors";
@@ -17,13 +16,25 @@ export const SCRIPT_HOSTS_AT_ONCE = 32;
 export const COMMAND_ID = "command";
 
 interface ScriptRun {
-  /** A saved script's id, or `COMMAND_ID`. */
+  /** A saved script's or snippet's id, or `COMMAND_ID`. */
   scriptId: string;
   /** The backend's number for this run, which `cancel_script_run` takes. */
   runNumber: number | null;
   steps: ScriptRunStep[];
   /** The text a run of the command sent: the field may say something else since. */
   commandRan?: string;
+}
+
+export interface RunPanelRequest {
+  hosts: string[];
+  /** Start on the saved snippets and scripts, not on a command to type. */
+  saved?: boolean;
+  /** The saved snippet or script it starts on. */
+  pick?: string;
+  /** Ask at once for the name to save the command under. */
+  save?: boolean;
+  /** Numbers the openings: asking again on the same hosts starts the panel afresh. */
+  opening?: number;
 }
 
 interface ScriptsState {
@@ -36,20 +47,25 @@ interface ScriptsState {
   running: boolean;
   /** Cancel was asked for and hosts are still stopping. */
   cancelling: boolean;
-  /** The hosts a connection's or a tag's "Run a script…" or "Run a command…" asked for: picked in the run area until another view shows. */
-  hostAsked: string | string[] | null;
+  /** The Run panel, while it is open: the hosts it was asked for, and what it starts on. */
+  panel: RunPanelRequest | null;
+  /** Close a run's terminal when its command succeeds: the last choice, kept until the app closes. */
+  closeOnSuccess: boolean;
   /** The command to run once, kept while the user is on another view. */
   command: CommandInput;
-  /** The row picked in the Scripts view, until another view shows: a script's id or `COMMAND_ID`. Null picks the last run's. */
-  selectedId: string | null;
   setCommand: (patch: Partial<CommandInput>) => void;
-  select: (id: string) => void;
   fetchScripts: () => Promise<void>;
   addScript: (input: ScriptInput) => Promise<Script>;
   updateScript: (id: string, input: ScriptInput) => Promise<Script>;
   deleteScript: (id: string) => Promise<void>;
-  /** Run the script, or the command for `COMMAND_ID`, on every step's host, `SCRIPT_HOSTS_AT_ONCE` at a time; resolves when all finish. */
-  runScript: (scriptId: string, steps: ScriptRunStep[]) => Promise<void>;
+  /**
+   * Run the saved script `id` on every step's host, `SCRIPT_HOSTS_AT_ONCE` at a
+   * time; resolves when all finish. With `command` that text runs instead, and
+   * `id` is the snippet it came from, or `COMMAND_ID`.
+   */
+  runScript: (id: string, steps: ScriptRunStep[], command?: CommandInput) => Promise<void>;
+  /** Forget the results of a deleted item, stopping its run if it is still going. */
+  forgetRun: (id: string) => Promise<void>;
   /**
    * Stop every host of the current run that is still going: each gets
    * SIGTERM and comes back as cancelled. Hosts already done keep their result.
@@ -64,14 +80,11 @@ export const useScriptsStore = create<ScriptsState>((set, get) => ({
   run: null,
   running: false,
   cancelling: false,
-  hostAsked: null,
+  panel: null,
+  closeOnSuccess: false,
   command: { body: "", platform: "posix" },
-  selectedId: null,
 
-  // Typed in, the command is the row picked: scripts that load meanwhile do not take its place.
-  setCommand: (patch) =>
-    set((state) => ({ command: { ...state.command, ...patch }, selectedId: COMMAND_ID })),
-  select: (selectedId) => set({ selectedId }),
+  setCommand: (patch) => set((state) => ({ command: { ...state.command, ...patch } })),
 
   fetchScripts: () =>
     runAsync(set, async () => {
@@ -96,18 +109,19 @@ export const useScriptsStore = create<ScriptsState>((set, get) => ({
   deleteScript: (id) =>
     runAsyncRethrow(set, async () => {
       await invoke("delete_script", { id });
-      // A run of the deleted script would go on with no card to show it.
-      if (get().run?.scriptId === id) await get().cancelRun();
-      set((state) => ({
-        scripts: state.scripts.filter((s) => s.id !== id),
-        run: state.run?.scriptId === id ? null : state.run,
-      }));
+      await get().forgetRun(id);
+      set((state) => ({ scripts: state.scripts.filter((s) => s.id !== id) }));
     }, { recordError: false }),
 
-  runScript: async (scriptId, steps) => {
+  forgetRun: async (id) => {
+    if (get().run?.scriptId !== id) return;
+    // A run of a deleted item would go on with no card to show it.
+    await get().cancelRun();
+    set((state) => (state.run?.scriptId === id ? { run: null } : {}));
+  },
+
+  runScript: async (scriptId, steps, command) => {
     if (get().running) return;
-    // As it is now: every host of the run gets the same text, whatever is typed meanwhile.
-    const { command } = get();
     const update = (connectionId: string, patch: Partial<ScriptRunStep>) =>
       set((state) =>
         state.run?.scriptId === scriptId
@@ -128,7 +142,7 @@ export const useScriptsStore = create<ScriptsState>((set, get) => ({
         scriptId,
         runNumber: null,
         steps: steps.map((s, i) => ({ ...s, status: i < SCRIPT_HOSTS_AT_ONCE ? "running" : "pending" })),
-        commandRan: scriptId === COMMAND_ID ? command.body : undefined,
+        commandRan: command?.body,
       },
     });
     try {
@@ -146,7 +160,7 @@ export const useScriptsStore = create<ScriptsState>((set, get) => ({
           const { connectionId } = steps[next++];
           update(connectionId, { status: "running" });
           try {
-            const result = await (scriptId === COMMAND_ID
+            const result = await (command
               ? invoke<ScriptResult>("run_command", { input: command, connectionId, run })
               : invoke<ScriptResult>("run_script", { scriptId, connectionId, run }));
             update(connectionId, { status: scriptStatus(result), result });
@@ -177,36 +191,21 @@ export const useScriptsStore = create<ScriptsState>((set, get) => ({
   },
 }));
 
-/** One connection's id, or a tag's hosts' ids. */
-function idsOf(target: Connection | Connection[]): string | string[] {
-  return Array.isArray(target) ? target.map((c) => c.id) : target.id;
-}
+let openings = 0;
 
-/**
- * The Run-a-script action of a connection, or of a tag: show the Scripts view
- * with those connections picked as the hosts. Only once the view changed: an
- * unsaved form may keep the user where they are.
- */
-export function runScriptOn(target: Connection | Connection[]): void {
-  useViewStore.getState().setView("scripts", () => {
-    const { run, scripts } = useScriptsStore.getState();
-    // A script was asked for: after a run of the command the view would open on the command.
-    const selectedId = run?.scriptId === COMMAND_ID ? (scripts[0]?.id ?? null) : null;
-    useScriptsStore.setState({ hostAsked: idsOf(target), selectedId });
+/** Open the Run panel beside the view on screen, for a connection or a group of them. */
+export function openRunPanel(target: Connection | Connection[], request: Pick<RunPanelRequest, "saved" | "save" | "pick">): void {
+  useScriptsStore.setState({
+    panel: { hosts: [target].flat().map((c) => c.id), ...request, opening: ++openings },
   });
 }
 
-/** The Run-a-command action of a connection: the same, with the command picked in place of a script. */
+/** "Run a command…": the panel, with a command to type. */
 export function runCommandOn(target: Connection | Connection[]): void {
-  useViewStore
-    .getState()
-    .setView("scripts", () => useScriptsStore.setState({ hostAsked: idsOf(target), selectedId: COMMAND_ID }));
+  openRunPanel(target, {});
 }
 
-// Asked for one visit: the next one starts from the last run's script and hosts again.
-useViewStore.subscribe(({ view }) => {
-  const { hostAsked, selectedId } = useScriptsStore.getState();
-  if (view !== "scripts" && (hostAsked || selectedId)) {
-    useScriptsStore.setState({ hostAsked: null, selectedId: null });
-  }
-});
+/** "Run a snippet…": the same panel, on the saved snippets and scripts. */
+export function runScriptOn(target: Connection | Connection[]): void {
+  openRunPanel(target, { saved: true });
+}
