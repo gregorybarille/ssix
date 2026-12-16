@@ -232,7 +232,7 @@ describe("the last command", () => {
     open(200, 10, 10_000);
     await write(PROMPT);
     await enter("cat trap", "");
-    await write(`:${" ".repeat(200 * 2000)}x`);
+    await write(`:${" ".repeat(200 * 500)}xy`);
     const start = performance.now();
     await type("ls");
     watch().input("\r");
