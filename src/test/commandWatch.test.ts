@@ -219,14 +219,40 @@ describe("the last command", () => {
     expect(last()).toEqual({ command: "curl web", output: [json] });
   });
 
-  it.each(["(venv) me@web:~$ ", "db-me@web:~$ "])("takes %j for a new prompt, not for output", async (prompt) => {
+  it("takes the name of a Python environment for a part of the prompt", async () => {
     open();
     await write(PROMPT);
-    await run("activate", "", prompt);
+    await run("activate", "", `(venv) ${PROMPT}`);
     await settle();
+    expect(last()).toEqual({ command: "activate", output: [] });
+    await run("cd lib", "", "(venv) me@web:~/lib$ ");
+    await settle();
+    expect(onEnd).toHaveBeenCalledTimes(2);
+    expect(last()).toEqual({ command: "cd lib", output: [] });
+  });
+
+  it("believes another longer prompt once Enter on an empty line shows it again", async () => {
+    open();
+    await write(PROMPT);
+    const longer = `db-${PROMPT}`;
+    await run("ssh db", "", longer);
+    await run("echo hi", "hi\r\n", longer);
     expect(last()).toBe("unsure");
-    await run("echo hi", "hi\r\n", prompt);
+    await run("", "", longer);
+    await run("echo hi", "hi\r\n", longer);
     expect(last()).toEqual({ command: "echo hi", output: ["hi"] });
+  });
+
+  it("never takes the same answer of two commands for a prompt", async () => {
+    open();
+    await write(PROMPT);
+    for (const host of ["web1", "web2", "web3"]) {
+      await run(`curl ${host}`, "OK");
+      expect(last()).toBe("unsure");
+    }
+    await run("", "");
+    await run("curl web4", "OK");
+    expect(last()).toBe("unsure");
   });
 
   it("takes no command typed before the server answered for a password", async () => {
@@ -332,6 +358,8 @@ describe("the last command", () => {
     open();
     await write(PROMPT);
     await run("!!", "echo old\r\nold\r\n");
+    expect(last()).toBe("unsure");
+    await run("^old^new", "echo new\r\nnew\r\n");
     expect(last()).toBe("unsure");
   });
 

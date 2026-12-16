@@ -100,8 +100,6 @@ export class CommandWatch {
   /** What was typed on that line; see `Entered.text`. */
   private typed: string | null = "";
   private entered: Entered[] = [];
-  /** What may be a new prompt, or output and the old one; and the command it followed. */
-  private guess: { prompt: string; command: string | null } | null = null;
   private finished: Finished | "unsure" | "gone" | null = null;
   private settling: (PromptFound & { timer: ReturnType<typeof setTimeout>; at: number }) | null = null;
   /** A command SSIX typed before any prompt showed, and the row to look for it from. */
@@ -229,7 +227,6 @@ export class CommandWatch {
   private promptIn(left: string): PromptFound | null {
     if (!left.trim()) return null;
     if (left.length <= PROMPT_CHARS && this.prompts.some((known) => samePrompt(known, left))) return { prompt: left, before: 0 };
-    if (left === this.guess?.prompt) return { prompt: left, before: 0, unsure: true };
     const [known] = this.prompts
       .filter((p) => p.length >= PROMPT_AFTER_TEXT && left.endsWith(p) && shellLike(p))
       .sort((a, b) => b.length - a.length);
@@ -237,6 +234,8 @@ export class CommandWatch {
     const before = left.length - known.length;
     // What ends in a sign (`}` of JSON) is output. A word, a space or `[this]` can belong to the prompt.
     const text = left.slice(0, before);
+    // A Python environment: `(venv) `.
+    if (/^\([\w./ -]+\) $/.test(text)) return { prompt: left, before: 0 };
     const output = /[^\s\p{L}\p{N}_.@-]$/u.test(text) && !/^[[(][^,"{]*$/.test(text);
     return output ? { prompt: known, before } : { prompt: left, before: 0, unsure: true };
   }
@@ -245,9 +244,9 @@ export class CommandWatch {
     const line = this.term.registerMarker(offset);
     if (!line) return;
     // While a command runs, only what looks like a shell's prompt is one.
-    // Nor is a pager's `:`, or a guess.
+    // Nor is a pager's `:`, or what may be output and the prompt.
     const atShell = this.entered.length === 0 && (this.prompts.length === 0 || !/^\W*[:：]\s*$/u.test(entry.prompt));
-    if (entry.prompt !== this.guess?.prompt && (atShell || shellLike(entry.prompt))) this.remember(entry.prompt);
+    if (!this.promptIn(entry.prompt)?.unsure && (atShell || shellLike(entry.prompt))) this.remember(entry.prompt);
     this.entered.push({ ...entry, line });
     while (this.entered.length > ENTERED_KEPT) this.entered.shift()!.line.dispose();
   }
@@ -313,11 +312,13 @@ export class CommandWatch {
     const line = first.line.line < 0 ? null : this.lineAt(first.line.line).slice(first.before);
     const typedAt = first.prompt.trimEnd();
     const shown = line !== null && typedAt && line.startsWith(typedAt) ? line.slice(first.prompt.length).trim() : null;
-    const sure = this.isPrompt(prompt, unsure === true, first, shown);
+    // Enter on an empty line prints nothing: what shows again is the prompt.
+    const sure = !unsure || (entered.length === 1 && first.text === "" && shown === "" && first.prompt === prompt);
+    if (sure) this.remember(prompt);
     // What was typed plainly must be what is read there.
     const asTyped = first.text === null ? shown !== "" : first.text.trim() === shown;
-    // `!!` stays on the line, and the shell prints what it stands for.
-    const command = sure && alone && asTyped && !/![^\s=("']/.test(shown ?? "") ? shown : null;
+    // `!!` and `^old^new` stay on the line, and the shell prints what it stands for.
+    const command = sure && alone && asTyped && !/^\^|![^\s=("']/.test(shown ?? "") ? shown : null;
     if (command === "" && entered.length === 1) {
       // Enter on an empty line: the last command is still the one before.
       first.line.dispose();
@@ -334,24 +335,6 @@ export class CommandWatch {
       this.finished = { command, start: first.line, end, tail };
     }
     this.onEnd(at - latest.at);
-  }
-
-  /**
-   * Takes in the prompt a command ended at. One that can be output and the old
-   * prompt is only believed once another command, run from it, ends at it too.
-   */
-  private isPrompt(prompt: string, unsure: boolean, first: Entered, command: string | null): boolean {
-    const before = this.guess;
-    if (unsure) {
-      const again = before?.prompt === prompt && first.prompt === prompt;
-      if (!again || !before.command || !command || command === before.command) {
-        if (!again) this.guess = { prompt, command };
-        return false;
-      }
-      this.guess = null;
-    }
-    this.remember(prompt);
-    return true;
   }
 
   /** The row the prompt after a command is on, or that of the output's last line when no line break ends it. */

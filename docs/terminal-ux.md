@@ -365,8 +365,9 @@ told apart.
 | Inside `tmux`, `screen` or a full-screen program | Nothing is followed: they draw a screen of their own. The program itself counts as one command | When the program ends |
 | You answered a question in sight (`y`), typed the next command early, or entered several lines (a `for` loop, a `\` at the end, a paste without brackets) | Nothing; the next command is followed again | Yes |
 | The prompt changes in a way SSIX does not know (`sudo -i`, `ssh` to another server) | That command counts as still running; the next one is followed again | No, for that command |
-| The output has no line break at its end | Copied in zsh and fish. Elsewhere only when it ends in a sign, such as the `}` or `]` of JSON, before a prompt of 6 characters or more: `foo` could be the start of a new prompt, as `(venv)` is | Yes, with such a prompt |
+| The output has no line break at its end | Copied in zsh and fish. Elsewhere only when it ends in a sign, such as the `}` or `]` of JSON, before a prompt of 6 characters or more: `foo` could be the start of a new prompt | Yes, with such a prompt |
 | A program with a prompt of words and `>` (`mysql>`, `sftp>`, `>>>`, a router's) | It counts as one command, until it ends: what you type in it is not followed | When the program ends |
+| The prompt got longer at its start (`web:~$` to `db-web:~$`) | Nothing, until you press Enter on an empty line. `(venv)` and other names in parentheses are followed at once | Yes |
 | What shows is not what you typed: an abbreviation or `!!` the shell filled in | Nothing | Yes |
 | The screen was cleared, or the output is longer than the scrollback (10 000 lines) | Its start is gone: nothing. **Save output…** has what is left | Yes |
 | A command longer than the window is wide, in zsh and ash | Nothing: they draw its rows as lines apart | Yes |
