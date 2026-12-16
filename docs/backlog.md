@@ -86,6 +86,8 @@ Notes left by the review of 2026-12-16 (traced, not reproduced):
 - **Copy last output** copies nothing for a command with a `!` that the shell leaves alone (`awk '!seen[$0]++'`), nor after a line typed, erased and entered empty. On a connection slower than 200 ms, a key typed just before the prompt shows could cost the copied command its first letter (not reproduced). `lib/commandWatch.ts` `end`.
 - **Copy last output** refuses a command wrapped exactly at a double-width character (CJK): xterm leaves an empty cell at the edge, so what is read differs from what was typed. `lib/commandWatch.ts` `lineAt`.
 - Widening the window after a wrapped command can give "no longer in the terminal" for **Copy last output** while it still shows: xterm drops the marker of a joined row. `lib/commandWatch.ts` `last`.
+- A run history file that cannot be parsed is not listed, though it counts for the limits; with no other run, **Clear…** is greyed out while the file stays on disk. Files are written whole, so it takes a damaged disk or a newer SSIX. `commands/run_history.rs` `list`.
+- The page sends each host's whole output (up to 1 MiB per stream) back for the history, which then cuts it. Cutting it in the page first would save the copy. `services/runHistory.ts` `keepRun`.
 
 ## Storage, import, sync and backups
 

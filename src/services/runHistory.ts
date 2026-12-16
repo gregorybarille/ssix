@@ -49,12 +49,22 @@ export async function keepRun({ runnable, command, platform, terminals, steps = 
 const savedItem = (run: RunRecord) =>
   [...useSnippetsStore.getState().snippets, ...useScriptsStore.getState().scripts].find((s) => s.id === run.snippet_id);
 
-/** Why a run cannot be asked for again, or null. */
-export const runAgainProblem = (run: RunRecord): string | null =>
-  run.snippet_id && !savedItem(run) ? "Its snippet was deleted" : null;
+/** Whether a run can be asked for again: "unknown" while the saved snippets are not read. */
+export function runAgainState(run: RunRecord, snippetsRead: boolean): "yes" | "deleted" | "unknown" {
+  if (!run.snippet_id || savedItem(run)) return "yes";
+  return snippetsRead ? "deleted" : "unknown";
+}
 
-/** A command with no snippet, of its own or any more. One for an interpreter cannot be typed in the Run panel. */
-export const canSaveRun = (run: RunRecord): boolean => !run.interpreter && !savedItem(run);
+/** The start of a command the list of runs has, in characters (`PREVIEW_CHARS` in run_history.rs). */
+const PREVIEW_CHARS = 200;
+
+/** Whether the Run panel holds a command that would be lost: typed, and in no run listed. */
+export function typedCommandAtRisk(run: RunRecord): boolean {
+  const { body } = useScriptsStore.getState().command;
+  if (savedItem(run) || body.trim() === "" || body === run.command) return false;
+  const listed = useRunHistoryStore.getState().runs.some((r) => !r.snippet_id && r.command === body);
+  return !listed || [...body].length >= PREVIEW_CHARS;
+}
 
 /** Open the Run panel on a run from the history (read whole), on its hosts that are still saved. Nothing runs yet. */
 export function openRunAgain(run: RunRecord, save = false): void {
@@ -63,5 +73,6 @@ export function openRunAgain(run: RunRecord, save = false): void {
   const pick = savedItem(run)?.id;
   if (!pick) useScriptsStore.getState().setCommand({ body: run.command, platform: run.platform });
   useRunHistoryStore.setState({ open: false });
-  openRunPanel(hosts, pick ? { pick } : { save });
+  const again = { platform: run.platform, where: run.terminal ? ("terminal" as const) : ("results" as const) };
+  openRunPanel(hosts, pick ? { pick, again } : { save, again });
 }

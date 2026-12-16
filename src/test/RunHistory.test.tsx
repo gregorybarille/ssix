@@ -4,6 +4,7 @@ import { RunHistoryPanel } from "@/components/scripts/RunHistoryPanel";
 import { RunPanel } from "@/components/scripts/RunPanel";
 import { invoke } from "@/lib/tauri";
 import { startRun } from "@/services/run";
+import { openRunAgain } from "@/services/runHistory";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { useRunHistoryStore } from "@/store/useRunHistoryStore";
 import { useScriptsStore } from "@/store/useScriptsStore";
@@ -105,6 +106,19 @@ describe("keeping a run", () => {
     ]);
   });
 
+  it("keeps a run whose snippet was deleted while it went", async () => {
+    let finish = (_: ScriptResult) => {};
+    const before = mockInvoke.getMockImplementation()!;
+    mockInvoke.mockImplementation((cmd, args) =>
+      cmd === "run_command" ? new Promise((done) => (finish = done)) : before(cmd, args),
+    );
+    startRun({ ...request, runnable: { kind: "snippet", item: snippet }, hosts: [web], command: "login -p x", where: "results" });
+    await waitFor(() => expect(mockInvoke).toHaveBeenCalledWith("run_command", expect.anything()));
+    await useScriptsStore.getState().forgetRun("s1");
+    finish(result({ cancelled: true }));
+    expect(await recorded()).toEqual([expect.objectContaining({ name: "login", hosts: [expect.objectContaining({ result: result({ cancelled: true }) })] })]);
+  });
+
   it("does not keep the last run again when another is asked for while one goes", async () => {
     useScriptsStore.setState({ running: true, run: { scriptId: "command", runNumber: 1, steps: [] } });
     startRun({ ...request, runnable: { kind: "command" }, hosts: [web], command: "uptime", where: "results" });
@@ -163,9 +177,47 @@ describe("RunHistoryPanel", () => {
     expect(useScriptsStore.getState().panel).toMatchObject({ hosts: ["a"], pick: "s1" });
   });
 
+  it("asks for a run again as it was, on no host when its own was deleted", () => {
+    useScriptsStore.setState({
+      run: { scriptId: "command", runNumber: 1, steps: [{ connectionId: "b", connectionName: "db", status: "success" }] },
+    });
+    openRunAgain({ ...typed, platform: "windows", hosts: [typed.hosts[1]] });
+    const panel = renderInPanel(<RunPanel request={useScriptsStore.getState().panel!} />);
+    expect(screen.getByTestId("script-run-hosts")).toHaveTextContent("on 0 hosts");
+    expect(screen.getByTestId("script-run")).toBeDisabled();
+    panel.unmount();
+
+    useSnippetsStore.setState({ snippets: [snippet] });
+    openRunAgain({ ...ofSnippet, platform: "windows", terminal: false });
+    renderInPanel(<RunPanel request={useScriptsStore.getState().panel!} />);
+    expect(screen.getByTestId("command-platform-windows")).toBeChecked();
+    expect(screen.getByTestId("run-where-results")).toBeChecked();
+    expect(screen.getByTestId("script-run-hosts")).toHaveTextContent("on 1 host");
+  });
+
+  it("asks before it replaces a command typed and not run", async () => {
+    useScriptsStore.setState({ command: { body: "half a thought", platform: "posix" } });
+    await openRun("uptime");
+    fireEvent.click(screen.getByTestId("run-history-again"));
+    expect(useScriptsStore.getState().command.body).toBe("half a thought");
+    fireEvent.click(await screen.findByTestId("run-history-replace-dialog-confirm"));
+    await waitFor(() => expect(useScriptsStore.getState().command.body).toBe("uptime"));
+  });
+
+  it("does not call a snippet deleted when the snippets could not be read", async () => {
+    const before = mockInvoke.getMockImplementation()!;
+    mockInvoke.mockImplementation((cmd, args) => (cmd === "get_snippets" ? Promise.reject("locked") : before(cmd, args)));
+    await openRun("login");
+    expect(await screen.findByTestId("run-history-snippets-error")).toBeInTheDocument();
+    expect(screen.getByTestId("run-history-again")).toBeDisabled();
+    expect(screen.queryByTestId("run-history-save")).toBeNull();
+    expect(screen.queryByTestId("run-history-deleted")).toBeNull();
+  });
+
   it("saves a deleted snippet's command again, which cannot run before", async () => {
     snippets = [];
     await openRun("login");
+    expect(await screen.findByTestId("run-history-deleted")).toBeInTheDocument();
     expect(screen.getByTestId("run-history-again")).toBeDisabled();
     fireEvent.click(screen.getByTestId("run-history-save"));
     expect(useScriptsStore.getState().command.body).toBe(snippet.command);
@@ -175,8 +227,12 @@ describe("RunHistoryPanel", () => {
   it("deletes one run, or all, after asking", async () => {
     await openRun("uptime");
     fireEvent.click(screen.getByTestId("run-history-delete"));
+    fireEvent.click(await screen.findByTestId("run-history-delete-dialog-cancel"));
+    await waitFor(() => expect(screen.getByTestId("run-history-delete")).toHaveFocus());
+    fireEvent.click(screen.getByTestId("run-history-delete"));
     fireEvent.click(await screen.findByTestId("run-history-delete-dialog-confirm"));
     await waitFor(() => expect(screen.getAllByTestId("run-history-row")).toHaveLength(1));
+    await waitFor(() => expect(screen.getByTestId("run-history-row")).toHaveFocus());
     fireEvent.click(screen.getByTestId("run-history-clear"));
     const dialog = await screen.findByTestId("run-history-clear-dialog");
     expect(dialog).toHaveTextContent("Delete the run and what it printed?");

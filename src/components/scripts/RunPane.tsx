@@ -17,7 +17,7 @@ import { isBulkActionable } from "@/services/bulk-actions";
 import { canCloseOnSuccess, defaultWhere, runnableId, startRun, terminalProblem, type Runnable, type RunWhere } from "@/services/run";
 import { fillVariables, snippetVariables } from "@/services/snippets";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
-import { useScriptsStore } from "@/store/useScriptsStore";
+import { useScriptsStore, type RunPanelRequest } from "@/store/useScriptsStore";
 import { useSnippetsStore } from "@/store/useSnippetsStore";
 import { RunArea } from "./RunArea";
 import { ScriptPlatformChoice } from "./ScriptPlatformChoice";
@@ -28,6 +28,8 @@ interface RunPaneProps {
   runnable: Runnable;
   /** The hosts asked for; else its last run's. */
   hostsAsked?: readonly string[];
+  /** It ran before: how the host read it, and where its output went. */
+  again?: RunPanelRequest["again"];
   /** Ask at once for the name to save the command under. */
   askSave?: boolean;
   /** Its terminals are opening. */
@@ -38,7 +40,7 @@ interface RunPaneProps {
  * Everything to run one thing: its text, its variables, its hosts and its
  * results. Mount it with a `key` per item, so its choices start fresh.
  */
-export function RunPane({ runnable, hostsAsked, askSave = false, onTerminal }: RunPaneProps) {
+export function RunPane({ runnable, hostsAsked, again, askSave = false, onTerminal }: RunPaneProps) {
   const { run, running, cancelling, cancelRun, command, setCommand, closeOnSuccess } = useScriptsStore(
     useShallow((s) => ({
       run: s.run,
@@ -57,7 +59,7 @@ export function RunPane({ runnable, hostsAsked, askSave = false, onTerminal }: R
   const mine = run?.scriptId === id ? run : null;
   const text = runnable.kind === "command" ? command.body : runnable.kind === "snippet" ? runnable.item.command : "";
 
-  const [snippetPlatform, setSnippetPlatform] = useState<ScriptPlatform>("posix");
+  const [snippetPlatform, setSnippetPlatform] = useState<ScriptPlatform>(again?.platform ?? "posix");
   const platform = runnable.kind === "command" ? command.platform : snippetPlatform;
   const setPlatform = (next: ScriptPlatform) =>
     runnable.kind === "command" ? setCommand({ platform: next }) : setSnippetPlatform(next);
@@ -81,7 +83,7 @@ export function RunPane({ runnable, hostsAsked, askSave = false, onTerminal }: R
     <RunArea
       hosts={hosts}
       initialHosts={hostsAsked ?? mine?.steps.map((s) => s.connectionId) ?? []}
-      defaultWhere={(count) => defaultWhere(runnable, count)}
+      defaultWhere={(count) => again?.where ?? defaultWhere(runnable, count)}
       terminal={runnable.kind !== "script"}
       terminalProblem={terminalProblem(filled)}
       canClose={canCloseOnSuccess(filled, platform)}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { ArrowLeft, Bookmark, History, Play, SquareTerminal, Trash2 } from "lucide-react";
 import type { RunHost, RunRecord } from "@/types";
@@ -14,7 +14,7 @@ import { errorMessage } from "@/lib/errors";
 import { PLATFORM_LABELS, scriptStatus, type ScriptRunStep, type StepStatus } from "@/lib/scripts";
 import { invoke } from "@/lib/tauri";
 import { cn } from "@/lib/utils";
-import { canSaveRun, openRunAgain, runAgainProblem } from "@/services/runHistory";
+import { openRunAgain, runAgainState, typedCommandAtRisk } from "@/services/runHistory";
 import { useRunHistoryStore } from "@/store/useRunHistoryStore";
 import { useScriptsStore } from "@/store/useScriptsStore";
 import { useSnippetsStore } from "@/store/useSnippetsStore";
@@ -64,12 +64,27 @@ export function RunHistoryPanel() {
   /** The run just left, whose row takes the focus back. */
   const [leftId, setLeftId] = useState<string | null>(null);
   const [clearing, setClearing] = useState(false);
+  // Whether a run's snippet is still saved decides its buttons.
+  const snippetsError = useSnippetsStore((s) => s.error);
+  const scriptsError = useScriptsStore((s) => s.error);
+  const [snippetsRead, setSnippetsRead] = useState(false);
+  const readSnippets = useCallback(async () => {
+    await Promise.all([useSnippetsStore.getState().fetchSnippets(), useScriptsStore.getState().fetchScripts()]);
+    setSnippetsRead(!useSnippetsStore.getState().error && !useScriptsStore.getState().error);
+  }, []);
   useEffect(() => {
     void fetchRuns();
-    // Whether a run's snippet is still saved decides its buttons.
-    void useSnippetsStore.getState().fetchSnippets();
-    void useScriptsStore.getState().fetchScripts();
-  }, [fetchRuns]);
+    void readSnippets();
+  }, [fetchRuns, readSnippets]);
+
+  const body = useRef<HTMLDivElement>(null);
+  /** A confirmation closed: stay in the panel, on what opened it, or on the list when that is gone. */
+  const keepFocus = (opener: HTMLButtonElement | null) => (event: Event) => {
+    event.preventDefault();
+    const to = opener?.isConnected && !opener.disabled ? opener : body.current?.querySelector<HTMLElement>("li button");
+    (to ?? body.current)?.focus();
+  };
+  const clearButton = useRef<HTMLButtonElement>(null);
 
   const back = () => {
     setLeftId(shownId);
@@ -84,10 +99,19 @@ export function RunHistoryPanel() {
             The last commands and snippets that ran, and what they printed.
           </DialogDescription>
         </DialogHeader>
-        {shownId ? (
-          <RunDetail key={shownId} id={shownId} onBack={back} />
-        ) : (
-          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
+        {(snippetsError ?? scriptsError) && (
+          <ErrorBanner
+            className="mx-6 mt-3 shrink-0"
+            message={`Could not load snippets: ${snippetsError ?? scriptsError}`}
+            onRetry={() => void readSnippets()}
+            testId="run-history-snippets-error"
+          />
+        )}
+        <div ref={body} tabIndex={-1} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4 outline-none">
+          {shownId ? (
+            <RunDetail key={shownId} id={shownId} snippetsRead={snippetsRead} onBack={back} keepFocus={keepFocus} />
+          ) : (
+            <>
             {error && (
               <ErrorBanner
                 message={`Could not load the run history: ${error}`}
@@ -100,6 +124,7 @@ export function RunHistoryPanel() {
                 The last 100 runs, on this computer only. Output can hold secrets: clear it when you no longer need it.
               </p>
               <Button
+                ref={clearButton}
                 variant="outline"
                 size="sm"
                 className="min-w-28"
@@ -146,8 +171,9 @@ export function RunHistoryPanel() {
                 <EmptyState icon={History} title="Nothing ran yet" hint="Run a command or a snippet, and it is kept here." />
               )
             )}
-          </div>
-        )}
+            </>
+          )}
+        </div>
         <ConfirmDialog
           open={clearing}
           onOpenChange={setClearing}
@@ -157,16 +183,32 @@ export function RunHistoryPanel() {
           variant="destructive"
           testId="run-history-clear-dialog"
           onConfirm={clearRuns}
+          onCloseAutoFocus={(event) => keepFocus(clearButton.current)(event)}
         />
       </DialogContent>
     </Dialog>
   );
 }
 
-function RunDetail({ id, onBack }: { id: string; onBack: () => void }) {
+interface RunDetailProps {
+  id: string;
+  snippetsRead: boolean;
+  onBack: () => void;
+  keepFocus: (opener: HTMLButtonElement | null) => (event: Event) => void;
+}
+
+function RunDetail({ id, snippetsRead, onBack, keepFocus }: RunDetailProps) {
   const [run, setRun] = useState<RunRecord | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const deleteButton = useRef<HTMLButtonElement>(null);
+  /** Opening it would replace what is typed in the Run panel: asked first. */
+  const [replacing, setReplacing] = useState<{ save: boolean } | null>(null);
+  const open = (save: boolean) => {
+    if (!run) return;
+    if (typedCommandAtRisk(run)) setReplacing({ save });
+    else openRunAgain(run, save);
+  };
   const deleteRun = useRunHistoryStore((s) => s.deleteRun);
   // Redrawn when they load: the buttons depend on what is still saved.
   useSnippetsStore((s) => s.snippets);
@@ -183,9 +225,11 @@ function RunDetail({ id, onBack }: { id: string; onBack: () => void }) {
     };
   }, [id]);
 
-  const problem = run && runAgainProblem(run);
+  const again = run ? runAgainState(run, snippetsRead) : "unknown";
+  // One for an interpreter cannot be typed in the Run panel.
+  const canSave = !!run && !run.interpreter && (!run.snippet_id || again === "deleted");
   return (
-    <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4" data-testid="run-history-detail">
+    <div className="space-y-4" data-testid="run-history-detail">
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="outline" size="sm" className="min-w-24" autoFocus onClick={onBack} data-testid="run-history-back">
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
@@ -195,21 +239,21 @@ function RunDetail({ id, onBack }: { id: string; onBack: () => void }) {
           variant="outline"
           size="sm"
           className="min-w-24"
-          disabled={!run || !!problem}
-          onClick={() => run && openRunAgain(run)}
+          disabled={again !== "yes"}
+          onClick={() => open(false)}
           aria-label="Run again…"
-          title={problem ?? "Choose the hosts and run it again"}
+          title="Choose the hosts and run it again"
           data-testid="run-history-again"
         >
           <Play className="h-4 w-4" aria-hidden="true" />
           Run…
         </Button>
-        {run && canSaveRun(run) && (
+        {canSave && (
           <Button
             variant="outline"
             size="sm"
             className="min-w-24"
-            onClick={() => openRunAgain(run, true)}
+            onClick={() => open(true)}
             aria-label="Save as snippet…"
             title="Save this command as a snippet"
             data-testid="run-history-save"
@@ -219,6 +263,7 @@ function RunDetail({ id, onBack }: { id: string; onBack: () => void }) {
           </Button>
         )}
         <Button
+          ref={deleteButton}
           variant="outline"
           size="sm"
           className="min-w-24"
@@ -230,6 +275,11 @@ function RunDetail({ id, onBack }: { id: string; onBack: () => void }) {
           Delete…
         </Button>
       </div>
+      {again === "deleted" && (
+        <p className="text-xs text-muted-foreground" data-testid="run-history-deleted">
+          Its snippet was deleted, so it cannot run from here.{canSave && " Save it to run it again."}
+        </p>
+      )}
       {error && (
         <p role="alert" className="text-sm text-destructive break-words">
           {error}
@@ -289,6 +339,19 @@ function RunDetail({ id, onBack }: { id: string; onBack: () => void }) {
           await deleteRun(id);
           onBack();
         }}
+        onCloseAutoFocus={(event) => keepFocus(deleteButton.current)(event)}
+      />
+      <ConfirmDialog
+        open={!!replacing}
+        onOpenChange={(open) => !open && setReplacing(null)}
+        title="Replace the command you typed?"
+        description="The Run panel holds a command that has not run. This one takes its place."
+        confirmLabel="Replace"
+        testId="run-history-replace-dialog"
+        onConfirm={() => {
+          if (run) openRunAgain(run, replacing?.save);
+        }}
+        onCloseAutoFocus={(event) => keepFocus(deleteButton.current)(event)}
       />
     </div>
   );

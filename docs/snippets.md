@@ -79,15 +79,16 @@ and snippets, newest first, with when, where and how each went. A click shows wh
 what each host printed.
 
 - **Run…** opens the Run panel on the same command and hosts; nothing runs until you press
-  **Run** there. A snippet runs as it is saved now, not as it was then, and one that was
-  deleted cannot run from here.
+  **Run** there. Hosts that were deleted are left out. A snippet runs as it is saved now, not as
+  it was then, and one that was deleted cannot run from here. A command you typed there and did
+  not run is replaced only after asking.
 - **Save…** keeps a command as a snippet, a deleted one included. Not one with an interpreter.
 - **Delete…** removes one run, **Clear…** all of them. Deleting a snippet keeps its runs.
 
 | | |
 |---|---|
 | Kept | The last 100 runs, 50 MB in all: the oldest go first |
-| Output | The first 256 KB per host: 128 KB of what it printed and 128 KB of its errors. Less each on more than about 50 hosts |
+| Output | The first 256 KB per host: 128 KB of what it printed and 128 KB of its errors. Less each when a run has more than 12 MB in all, as on 50 hosts that print a lot |
 | A run in a terminal | Listed without its output. To copy that, see [the last command](terminal-ux.md#the-last-command) |
 | Commands you type in a terminal yourself | Not listed |
 | Still going when SSIX closes | Not kept |

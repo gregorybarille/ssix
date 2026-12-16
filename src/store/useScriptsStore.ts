@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { CommandInput, Connection, Script, ScriptInput, ScriptResult } from "@/types";
+import type { CommandInput, Connection, Script, ScriptInput, ScriptPlatform, ScriptResult } from "@/types";
 import { invoke } from "@/lib/tauri";
 import { runAsync, runAsyncRethrow } from "@/lib/asyncAction";
 import { toCommandError } from "@/lib/errors";
@@ -33,6 +33,8 @@ export interface RunPanelRequest {
   pick?: string;
   /** Ask at once for the name to save the command under. */
   save?: boolean;
+  /** A run to ask for again: on `hosts` even when none is left, read and shown as it was. */
+  again?: { platform: ScriptPlatform; where: "terminal" | "results" };
   /** Numbers the openings: asking again on the same hosts starts the panel afresh. */
   opening?: number;
 }
@@ -61,9 +63,10 @@ interface ScriptsState {
   /**
    * Run the saved script `id` on every step's host, `SCRIPT_HOSTS_AT_ONCE` at a
    * time; resolves when all finish. With `command` that text runs instead, and
-   * `id` is the snippet it came from, or `COMMAND_ID`.
+   * `id` is the snippet it came from, or `COMMAND_ID`. Resolves to how each
+   * host went, also when the item was deleted meanwhile; to none if it never started.
    */
-  runScript: (id: string, steps: ScriptRunStep[], command?: CommandInput) => Promise<void>;
+  runScript: (id: string, steps: ScriptRunStep[], command?: CommandInput) => Promise<ScriptRunStep[]>;
   /** Forget the results of a deleted item, stopping its run if it is still going. */
   forgetRun: (id: string) => Promise<void>;
   /**
@@ -121,8 +124,10 @@ export const useScriptsStore = create<ScriptsState>((set, get) => ({
   },
 
   runScript: async (scriptId, steps, command) => {
-    if (get().running) return;
-    const update = (connectionId: string, patch: Partial<ScriptRunStep>) =>
+    if (get().running) return [];
+    let ended = steps;
+    const update = (connectionId: string, patch: Partial<ScriptRunStep>) => {
+      ended = ended.map((s) => (s.connectionId === connectionId ? { ...s, ...patch } : s));
       set((state) =>
         state.run?.scriptId === scriptId
           ? {
@@ -135,6 +140,7 @@ export const useScriptsStore = create<ScriptsState>((set, get) => ({
             }
           : {},
       );
+    };
     set({
       running: true,
       cancelling: false,
@@ -149,7 +155,7 @@ export const useScriptsStore = create<ScriptsState>((set, get) => ({
       const run = await invoke<number>("begin_script_run");
       const current = get().run;
       // The script was deleted while the run was being numbered.
-      if (current?.scriptId !== scriptId) return;
+      if (current?.scriptId !== scriptId) return [];
       set({ run: { ...current, runNumber: run } });
       // A few workers, each taking the next host: every host at once would
       // take a backend thread each, and past its pool every other command waits.
@@ -177,6 +183,7 @@ export const useScriptsStore = create<ScriptsState>((set, get) => ({
     } finally {
       set({ running: false, cancelling: false });
     }
+    return ended;
   },
 
   cancelRun: async () => {
@@ -194,7 +201,7 @@ export const useScriptsStore = create<ScriptsState>((set, get) => ({
 let openings = 0;
 
 /** Open the Run panel beside the view on screen, for a connection or a group of them. */
-export function openRunPanel(target: Connection | Connection[], request: Pick<RunPanelRequest, "saved" | "save" | "pick">): void {
+export function openRunPanel(target: Connection | Connection[], request: Pick<RunPanelRequest, "saved" | "save" | "pick" | "again">): void {
   useScriptsStore.setState({
     panel: { hosts: [target].flat().map((c) => c.id), ...request, opening: ++openings },
   });

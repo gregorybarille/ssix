@@ -123,21 +123,36 @@ fn cut(text: &mut String, max: usize) -> bool {
     true
 }
 
-fn record(mut run: RunInput, at: u64) -> Result<(), String> {
-    // With hundreds of hosts each keeps less, so that one run never fills the history.
-    let share = BYTES_KEPT as usize / 4 / run.hosts.len().max(1);
-    for result in run.hosts.iter_mut().filter_map(|h| h.result.as_mut()) {
-        let max = STREAM_KEPT.min(share);
-        result.truncated |= cut(&mut result.stdout, max) | cut(&mut result.stderr, max);
-    }
-    let id = format!("{at:013}-{}", Uuid::new_v4());
+fn record(run: RunInput, at: u64) -> Result<(), String> {
+    // After the newest, though the clock was set back: the oldest are what goes.
+    let newest = run_ids()?
+        .first()
+        .and_then(|id| id.split_once('-')?.0.parse::<u64>().ok());
+    let order = newest.map_or(at, |newest| at.max(newest.saturating_add(1)));
+    let id = format!("{order:013}-{}", Uuid::new_v4());
     let path = path_of(&id)?;
-    let record = RunRecord {
+    let mut record = RunRecord {
         id,
         saved_at: at,
         run,
     };
-    let json = serde_json::to_vec(&record).map_err(|e| e.to_string())?;
+    // As written, where a control character takes six bytes: one run never fills the history.
+    let mut max = STREAM_KEPT;
+    let json = loop {
+        for result in record
+            .run
+            .hosts
+            .iter_mut()
+            .filter_map(|h| h.result.as_mut())
+        {
+            result.truncated |= cut(&mut result.stdout, max) | cut(&mut result.stderr, max);
+        }
+        let json = serde_json::to_vec(&record).map_err(|e| e.to_string())?;
+        if json.len() as u64 <= BYTES_KEPT / 4 || max == 0 {
+            break json;
+        }
+        max /= 2;
+    };
     atomic_write(&path, &json, Some(0o600))?;
     prune()
 }
@@ -162,6 +177,12 @@ fn remove(path: &std::path::Path) -> Result<(), String> {
         }
         _ => Ok(()),
     }
+}
+
+/// Every run that can go goes; the first that cannot is the error.
+fn clear() -> Result<(), String> {
+    let results: Vec<_> = run_ids()?.iter().map(|id| remove(&path_of(id)?)).collect();
+    results.into_iter().collect()
 }
 
 fn read(id: &str) -> Result<RunRecord, String> {
@@ -210,7 +231,7 @@ pub async fn delete_run(id: String) -> Result<(), CommandError> {
 
 #[tauri::command]
 pub async fn clear_runs() -> Result<(), CommandError> {
-    blocking(|| run_ids()?.iter().try_for_each(|id| remove(&path_of(id)?))).await
+    blocking(clear).await
 }
 
 #[cfg(test)]
@@ -294,6 +315,43 @@ mod tests {
                 .unwrap()
                 .len();
             assert!(size < BYTES_KEPT, "{size}");
+        });
+    }
+
+    #[test]
+    fn output_that_grows_when_written_leaves_the_earlier_runs() {
+        with_isolated_data_dir(|| {
+            record(run("before", String::new()), 1).unwrap();
+            let mut many = run("cat", "\u{1b}".repeat(STREAM_KEPT));
+            many.hosts = vec![many.hosts[0].clone(); 100];
+            record(many, 2).unwrap();
+            assert_eq!(list().unwrap().len(), 2);
+        });
+    }
+
+    #[test]
+    fn a_run_saved_after_the_clock_went_back_is_the_newest() {
+        with_isolated_data_dir(|| {
+            for at in 0..RUNS_KEPT as u64 {
+                record(run("later", String::new()), 10_000 + at).unwrap();
+            }
+            record(run("now", String::new()), 5).unwrap();
+            record(run("next", String::new()), 6).unwrap();
+            let runs = list().unwrap();
+            assert_eq!(runs.len(), RUNS_KEPT);
+            assert_eq!((runs[1].run.command.as_str(), runs[1].saved_at), ("now", 5));
+        });
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn clearing_goes_on_past_a_run_it_cannot_remove() {
+        with_isolated_data_dir(|| {
+            record(run("a", String::new()), 1).unwrap();
+            let stuck = runs_dir().join(format!("9-{}.json", Uuid::new_v4()));
+            fs::create_dir(&stuck).unwrap();
+            assert!(clear().is_err());
+            assert!(list().unwrap().is_empty());
         });
     }
 

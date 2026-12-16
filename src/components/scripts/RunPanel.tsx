@@ -110,7 +110,8 @@ export function RunPanel({ request }: { request: RunPanelRequest }) {
             key={runnableId(runnable)}
             runnable={runnable}
             // None asked for: each item starts on its own.
-            hostsAsked={request.hosts.length > 0 ? request.hosts : undefined}
+            hostsAsked={request.hosts.length > 0 || request.again ? request.hosts : undefined}
+            again={runnableId(runnable) === (request.pick ?? COMMAND_ID) ? request.again : undefined}
             askSave={request.save}
             onTerminal={close}
           />

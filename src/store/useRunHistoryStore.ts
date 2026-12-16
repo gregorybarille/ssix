@@ -40,7 +40,13 @@ export const useRunHistoryStore = create<RunHistoryState>((set, get) => ({
   },
 
   clearRuns: async () => {
-    await invoke("clear_runs");
-    set({ runs: [] });
+    try {
+      await invoke("clear_runs");
+      set({ runs: [] });
+    } catch (err) {
+      // Some may be gone: show what is left.
+      await get().fetchRuns();
+      throw err;
+    }
   },
 }));

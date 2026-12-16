@@ -64,17 +64,12 @@ export interface RunRequest {
 
 /** Run it, its results in the store, and keep it in the history once every host is done. */
 async function runForResults({ runnable, hosts, command, platform }: RunRequest): Promise<void> {
-  const { running, runScript } = useScriptsStore.getState();
-  if (running) return;
-  const id = runnableId(runnable);
-  await runScript(
-    id,
+  const steps = await useScriptsStore.getState().runScript(
+    runnableId(runnable),
     planScriptRun(hosts, new Set(hosts.map((h) => h.id))),
     runnable.kind === "script" ? undefined : { body: command, platform },
   );
-  // Gone when its snippet was deleted meanwhile.
-  const { run } = useScriptsStore.getState();
-  if (run?.scriptId === id) await keepRun({ runnable, command, platform, steps: run.steps });
+  if (steps.length > 0) await keepRun({ runnable, command, platform, steps });
 }
 
 /** Run it: a terminal tab per host, or the results in the store. */
