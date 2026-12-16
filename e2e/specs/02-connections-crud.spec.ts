@@ -526,7 +526,10 @@ describe("Connections CRUD", () => {
   it("hides the addresses, which the tooltip still says", async () => {
     await ensureConnectionRowsLayout();
     const row = await browser.$(sel.connectionRowByName("conn-a"));
-    expect(await textContentOf(await row.$(sel.connectionDetails))).toBe(TARGETS.a.host);
+    // The port shows unless it is 22, which it is in Docker and not in CI.
+    const { host, sshPort } = TARGETS.a;
+    const address = sshPort === 22 ? host : `${host}:${sshPort}`;
+    expect(await textContentOf(await row.$(sel.connectionDetails))).toBe(address);
     const toggle = async () => {
       await click(sel.viewOptions);
       await click(sel.showAddresses);
