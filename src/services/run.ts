@@ -2,7 +2,8 @@ import type { Connection, ScriptPlatform, Script, Snippet } from "@/types";
 import { planScriptRun } from "@/lib/scripts";
 import { showToast } from "@/services/appToast";
 import { keepRun } from "@/services/runHistory";
-import { preparePaste, stripControlChars } from "@/services/snippets";
+import { paletteShortcutLabel, preparePaste, stripControlChars, TAB_MESSAGE } from "@/services/snippets";
+import { holdEnterInNextTerminal } from "@/services/terminalRegistry";
 import { COMMAND_ID, openRunPanel, useScriptsStore } from "@/store/useScriptsStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 
@@ -42,7 +43,11 @@ export function terminalProblem(command: string): string | null {
 
 /** Why this command cannot be typed without running, or null. A new shell may not take pastes yet. */
 export function typingProblem(command: string): string | null {
-  return "error" in preparePaste(command, false) ? "Several lines would run as they are typed." : null;
+  const typed = preparePaste(command, false);
+  if (!("error" in typed)) return null;
+  return typed.error === TAB_MESSAGE
+    ? "It has a tab, which a shell takes as a request to complete."
+    : `It has several lines, and each would run as it is typed. Connect first, then paste it with ${paletteShortcutLabel()}.`;
 }
 
 /**
@@ -90,6 +95,7 @@ export function startRun(request: RunRequest): void {
   if (where === "typed") {
     const typed = preparePaste(command, false);
     if ("error" in typed) return showToast("error", typed.error);
+    holdEnterInNextTerminal();
     for (const host of hosts) void useTerminalsStore.getState().connect(host, { mode: "tab", run: typed });
     return;
   }

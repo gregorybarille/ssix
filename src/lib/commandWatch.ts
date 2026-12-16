@@ -134,6 +134,11 @@ export class CommandWatch {
   input(data: string): void {
     if (!this.onShellScreen()) return;
     if (this.settling) this.end();
+    // Entered before the prompt showed: as if SSIX had sent the Enter too.
+    if (data === "\r" && this.typed === "" && this.expected?.notEntered !== undefined) {
+      this.expected = { ...this.expected, notEntered: undefined, at: Date.now() };
+      return;
+    }
     // Ctrl+C leaves the line: the next one starts at a new prompt.
     if (data === "\x03") {
       this.typingAt = null;
@@ -305,16 +310,22 @@ export class CommandWatch {
   private findExpected(): void {
     const expected = this.expected;
     if (!expected) return;
+    if (expected.notEntered !== undefined) {
+      // As if typed there: the user's Enter comes later. A suggestion can show behind the cursor.
+      const left = this.leftOfCursor(Infinity);
+      const prompt = left.slice(0, -expected.notEntered.length);
+      if (!prompt.trim() || !left.endsWith(expected.notEntered)) return;
+      this.typingAt = { prompt, before: 0 };
+      this.typed = expected.notEntered;
+      this.expected = null;
+      return;
+    }
     for (let y = expected.from; y <= this.cursorRow; y++) {
       if (this.row(y)?.isWrapped) continue;
       const line = this.lineAt(y);
       const prompt = line.slice(0, line.length - expected.text.length);
       if (!prompt.trim() || !line.endsWith(expected.text)) continue;
-      if (expected.notEntered !== undefined) {
-        // As if typed there: the user's Enter comes later.
-        this.typingAt = { prompt, before: 0 };
-        this.typed = expected.notEntered;
-      } else this.enter({ prompt, before: 0, at: expected.at, text: expected.text, several: expected.several }, y - this.cursorRow);
+      this.enter({ prompt, before: 0, at: expected.at, text: expected.text, several: expected.several }, y - this.cursorRow);
       this.expected = null;
       return;
     }

@@ -51,7 +51,9 @@ for ticked, on a command to type. Its first list picks a snippet instead.
 
 - **Terminal, I press Enter** opens a terminal and types the command there without
   running it, to check or finish first. It is for one host and one line: a new shell runs
-  each line as it comes. It is not kept in the history, since SSIX did not run it.
+  each line as it comes. For several lines, connect, then paste with `Mod+Shift+S`. With a
+  Login Command that asks something (`sudo su -` and its password), the text can land in that
+  question: use `Mod+Shift+S` there too. It is not kept in the history, since SSIX did not run it.
 - **Close the terminal if it succeeds** (off by default, kept until SSIX closes)
   types `command && exit`, so the tab closes when the command ends well. One that
   fails always stays open. It is greyed out for several lines, for Windows, and

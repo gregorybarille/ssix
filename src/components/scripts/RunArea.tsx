@@ -127,10 +127,11 @@ export function RunArea({
     });
   // In list order.
   const targets = hosts.filter((h) => picked.has(h.id));
-  const cannotType = typingProblem ?? (targets.length > 1 ? "It can be typed on one host only." : null);
-  const chosen = chosenWhere === "typed" && cannotType ? null : chosenWhere;
+  // "typed" stays chosen when it cannot be: falling back would run what was not to run.
   const where: RunWhere =
-    !terminal || terminalProblem ? "results" : (chosen ?? defaultWhere(targets.length));
+    !terminal || (terminalProblem && chosenWhere !== "typed") ? "results" : (chosenWhere ?? defaultWhere(targets.length));
+  const cannotType =
+    where === "typed" ? (typingProblem ?? (targets.length > 1 ? "It can be typed on one host only." : null)) : null;
   // Groups to tick at once, as a tag's or a folder's menu acts on them elsewhere.
   const tagGroups = useMemo(() => groupConnectionsByTag(hosts, false), [hosts]);
   const folderGroups = useMemo(
@@ -216,8 +217,7 @@ export function RunArea({
               <RadioGroupItem
                 key={value}
                 value={value}
-                disabled={value !== "results" && !!(terminalProblem ?? (value === "typed" && cannotType))}
-                title={value === "typed" ? (terminalProblem ?? cannotType ?? "Types it in a new terminal and runs nothing") : undefined}
+                disabled={value === "terminal" && !!terminalProblem}
                 className={cn(
                   "px-3 py-1 text-sm rounded-md border transition-colors disabled:opacity-50",
                   "data-[state=checked]:border-primary data-[state=checked]:bg-accent",
@@ -229,7 +229,11 @@ export function RunArea({
               </RadioGroupItem>
             ))}
           </RadioGroup>
-          {terminalProblem && <p className="text-xs text-muted-foreground">{terminalProblem}</p>}
+          {(cannotType ?? terminalProblem) && (
+            <p role="status" className="text-xs text-muted-foreground" data-testid="run-where-problem">
+              {cannotType ?? terminalProblem}
+            </p>
+          )}
           {where === "terminal" && (
             <label className={cn("flex items-center gap-2 text-sm", canClose ? "cursor-pointer" : "opacity-50")}>
               <Checkbox
@@ -248,7 +252,7 @@ export function RunArea({
         <Button
           className="min-w-28"
           onClick={() => onRun(targets, where)}
-          disabled={!ready || targets.length === 0 || (where === "results" && (running || otherRunning))}
+          disabled={!ready || targets.length === 0 || !!cannotType || (where === "results" && (running || otherRunning))}
           aria-busy={running}
           aria-describedby={countId}
           data-testid="script-run"

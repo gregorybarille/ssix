@@ -239,15 +239,21 @@ describe("RunPanel", () => {
       useTerminalsStore.setState({ connect });
       useToastStore.setState({ toast: null });
       openPanel({ hosts: ["a"] });
-      type("one\ntwo");
-      expect(screen.getByTestId("run-where-typed")).toBeDisabled();
       type("kubectl logs \n");
       fireEvent.click(screen.getByTestId("run-where-typed"));
       expect(screen.getByTestId("script-run")).toHaveTextContent("Type");
-      // One host only: with two it is back to what two hosts do.
+      // What cannot be typed is refused: it never falls back to running.
+      for (const [text, why] of [["one\ntwo", "several lines"], ["a\tb", "a tab"], ["uptime\t", "a tab"]]) {
+        type(text);
+        expect(screen.getByTestId("run-where-typed")).toBeChecked();
+        expect(screen.getByTestId("run-where-problem")).toHaveTextContent(why);
+        expect(screen.getByTestId("script-run")).toBeDisabled();
+      }
+      type("kubectl logs \n");
       fireEvent.click(screen.getByTestId("script-hosts-all"));
-      expect(screen.getByTestId("run-where-typed")).toBeDisabled();
-      expect(screen.getByTestId("run-where-results")).toBeChecked();
+      expect(screen.getByTestId("run-where-typed")).toBeChecked();
+      expect(screen.getByTestId("run-where-problem")).toHaveTextContent("one host only");
+      expect(screen.getByTestId("script-run")).toBeDisabled();
       fireEvent.click(within(screen.getAllByTestId("script-host")[1]).getByRole("checkbox"));
       fireEvent.click(screen.getByTestId("script-run"));
       expect(connect).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: "a" }), {

@@ -559,6 +559,20 @@ describe("the last command", () => {
     await write(`\r\nup 3 days\r\n${PROMPT}`);
     await settle();
     expect(last()).toEqual({ command: "uptime", output: ["up 3 days"] });
+    // Enter pressed before the prompt shows.
+    expectCommand("s1", "id");
+    await write("\x1b[2J\x1b[Hid");
+    watch().input("\r");
+    await write(`\r\n${PROMPT}id\r\nme\r\n${PROMPT}`);
+    await settle();
+    expect(last()).toEqual({ command: "id", output: ["me"] });
+    // A shell that suggests the rest in grey behind the cursor.
+    expectCommand("s1", "df");
+    await write("df\x1b[90m -h /\x1b[39m\x1b[5D");
+    watch().input("\r");
+    await write(`\x1b[K\r\n/dev\r\n${PROMPT}`);
+    await settle();
+    expect(last()).toEqual({ command: "df", output: ["/dev"] });
     // Gone on with before Enter.
     expectCommand("s1", "echo ");
     await write("echo ");

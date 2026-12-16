@@ -58,7 +58,7 @@ every commit since the release before it.
   show in the panel, host by host. **Save…** keeps the command as a snippet.
 - **Any snippet can run on your hosts**: pick it in the same panel, which asks for its
   variables. **Terminal, I press Enter** types it in a new terminal without running it. This
-  one **Run…** replaces **Run a script…** and **Paste a snippet…** in a connection's menu;
+  one **Run…** replaces **Run a command…**, **Run a script…** and **Paste a snippet…** in a connection's menu;
   Cmd/Ctrl+Shift+S still pastes in the terminal you are in.
 - **Git Sync: pull when SSIX starts**, a switch in Settings, off by default. When
   another computer's changes came in, the message offers to review them.
