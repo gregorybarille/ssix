@@ -75,6 +75,12 @@ describe("a connection with a terminal open", () => {
     expect(row).toHaveAccessibleName("web, open in a terminal, command finished");
     expect(row.style.backgroundColor).toContain("--oc-green");
     expect(screen.getByTestId("connection-command-finished-c1")).toBeInTheDocument();
+    // Picked, it shows that instead: the check stays.
+    fireEvent.click(row, { ctrlKey: true });
+    expect(row).toHaveAttribute("data-selected");
+    expect(row.style.backgroundColor).toBe("");
+    expect(screen.getByTestId("connection-command-finished-c1")).toBeInTheDocument();
+    fireEvent.click(row, { ctrlKey: true });
     act(() => useTerminalsStore.getState().clearCommandFinished("t1"));
     expect(row.style.backgroundColor).toBe("");
   });

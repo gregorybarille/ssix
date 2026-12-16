@@ -42,6 +42,12 @@ describe("copyLast", () => {
     expect(toast()).toMatchObject({ kind: "success", message: "Copied 2 lines of: ls" });
   });
 
+  it("copies a last line with no line break, and the blank lines before it", async () => {
+    await run("cat f", "a\r\n\r\n{}");
+    await copyLast("output", "s1");
+    expect(writeText).toHaveBeenCalledExactlyOnceWith("a\n\n{}");
+  });
+
   it("copies the command", async () => {
     await run("ls -l", "a\r\n");
     await copyLast("command", "s1");

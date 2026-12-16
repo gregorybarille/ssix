@@ -28,7 +28,7 @@ const rows = (from: number, to: number) =>
   Array.from({ length: to - from }, (_, i) => term!.buffer.normal.getLine(from + i)!.translateToString(true));
 function last() {
   const found = watch().last();
-  return found.state === "known" ? { command: found.command, output: rows(found.from, found.to) } : found.state;
+  return found.state === "known" ? { command: found.command, output: [...rows(found.from, found.to), ...(found.tail === undefined ? [] : [found.tail])] } : found.state;
 }
 
 afterEach(() => {
@@ -46,6 +46,8 @@ describe("samePrompt", () => {
     ["me@web:~$ ", "me@db:~$ ", false],
     ["Password: ", "Password: ", true],
     ["Continue? ", "Continued ", false],
+    ["➜  ssix git:(main) ", "➜  src git:(main) ✗ ", true],
+    ["me@web:~$ ", "➜  ssix ", false],
   ])("%j and %j: %s", (a, b, same) => expect(samePrompt(a, b)).toBe(same));
 });
 
@@ -123,6 +125,107 @@ describe("the last command", () => {
     watch().input("\r");
     await write(`\r\nuid=0\r\n${PROMPT}`);
     expect(last()).toEqual({ command: "sudo id", output: ["Password: ", "uid=0"] });
+  });
+
+  /** A line entered while the shell shows `at`, which ends what was on the screen. */
+  async function enter(line: string, at: string) {
+    await write(at);
+    await type(line);
+    watch().input("\r");
+    await write("\r\n");
+  }
+
+  it.each<[string, () => Promise<void>]>([
+    ["a question answered in sight", async () => {
+      await enter("rm -i a b", "");
+      await enter("y", "Delete a? ");
+      await enter("y", "Delete b? ");
+    }],
+    ["a command that goes on over several lines", async () => {
+      await enter("for i in 1 2; do", "");
+      await enter("echo n$i", "> ");
+      await enter("done", "> ");
+      await write("n1\r\nn2\r\n");
+    }],
+    ["a command typed ahead of the prompt", async () => {
+      await enter("make", "");
+      await enter("ls", "step 1\r\n");
+      await write(`step 2\r\n${PROMPT}ls\r\na\r\n`);
+    }],
+    ["a prompt in between that it could not tell", async () => {
+      await enter("touch x", "");
+      await enter("git stash", "(dirty) ");
+      await write("Saved\r\n");
+    }],
+    ["several lines at once", async () => {
+      watch().input("echo a\recho b\r");
+      await write(`echo a\r\na\r\n${PROMPT}echo b\r\nb\r\n`);
+    }],
+  ])("is unsure after %s, and sure of the next one", async (_, lines) => {
+    open();
+    await write(PROMPT);
+    await run("ls", "old\r\n");
+    await lines();
+    await write(PROMPT);
+    await settle();
+    expect(last()).toBe("unsure");
+    await run("id", "uid=1\r\n");
+    await settle();
+    expect(last()).toEqual({ command: "id", output: ["uid=1"] });
+  });
+
+  it("goes on through a password asked twice", async () => {
+    open();
+    await write(PROMPT);
+    await enter("sudo id", "");
+    for (const answer of ["Password: ", "Sorry, try again.\r\nPassword: "]) {
+      await write(answer);
+      await settle();
+      await type("secret", "");
+      watch().input("\r");
+      await write("\r\n");
+    }
+    expect(onEnd).not.toHaveBeenCalled();
+    await write(`uid=0\r\n${PROMPT}`);
+    await settle();
+    expect(onEnd).toHaveBeenCalledOnce();
+    expect(last()).toEqual({ command: "sudo id", output: ["Password: ", "Sorry, try again.", "Password: ", "uid=0"] });
+  });
+
+  it("ends behind output with no line break, and leaves the prompt out of it", async () => {
+    open();
+    await write(PROMPT);
+    await run("printf 'a\\nfoo'", "a\r\nfoo");
+    await settle();
+    expect(onEnd).toHaveBeenCalledOnce();
+    expect(last()).toEqual({ command: "printf 'a\\nfoo'", output: ["a", "foo"] });
+    await run("id", "uid=1\r\n");
+    expect(last()).toEqual({ command: "id", output: ["uid=1"] });
+  });
+
+  it("leaves out the sign zsh puts after output with no line break", async () => {
+    open(20);
+    await write("web% ");
+    // As zsh 5.9 sends it: the sign in reverse, spaces to the edge, then its prompt.
+    const mark = `\x1b[1m\x1b[7m%\x1b[27m\x1b[1m\x1b[0m${" ".repeat(19)}\r \r\r\x1b[0m\x1b[27m\x1b[24m\x1b[J`;
+    await run("printf foo", `foo${mark}`, "web% ");
+    expect(last()).toEqual({ command: "printf foo", output: ["foo"] });
+    await run("echo 50%", `50%\r\n${mark}`, "web% ");
+    expect(last()).toEqual({ command: "echo 50%", output: ["50%"] });
+    // fish 4.
+    await run("printf bar", `bar\x1b[2m⏎\x1b[m${" ".repeat(19)}\r⏎ \r\x1b[K`, "web% ");
+    expect(last()).toEqual({ command: "printf bar", output: ["bar"] });
+  });
+
+  it("reads no more than a prompt's length of one endless line", async () => {
+    open(20, 5, 5000);
+    await write(PROMPT);
+    await enter("cat min.json", "");
+    const read = vi.spyOn(term!.buffer.normal, "getLine");
+    await write("x".repeat(20 * 3000));
+    read.mockClear();
+    await write("y");
+    expect(read.mock.calls.length).toBeLessThan(100);
   });
 
   it("leaves out the rows a long command is wrapped on", async () => {
@@ -210,6 +313,14 @@ describe("the last command", () => {
     await settle();
     expect(onEnd).toHaveBeenCalledOnce();
     expect(last()).toEqual({ command: "uptime", output: ["up 3 days"] });
+  });
+
+  it("is unsure of several lines SSIX typed", async () => {
+    expectCommand("s1", "cd /x\rls\r");
+    open();
+    await write(`${PROMPT}cd /x\r\nme@web:/x$ ls\r\na\r\nme@web:/x$ `);
+    await settle();
+    expect(last()).toBe("unsure");
   });
 
   it("forgets what was running when the connection drops", async () => {

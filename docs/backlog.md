@@ -82,6 +82,8 @@ Notes left by the review of 2026-12-16 (traced, not reproduced):
 
 - A command run in a terminal whose session drops between the connect and the write is not sent, and only the Logs say so. `store/useTerminalsStore.ts`, the `ssh_write` after `ssh_connect`.
 - **Close the terminal if it succeeds** still counts after its command failed: typing `exit` later, with a last status of 0, closes the pane. Leaving it out once the user typed would break a command that asks for a `sudo` password. `terminal/endedShell.ts` `shellEnded`.
+- A long command's mark can come though its end was seen: when the tab is left within the 200 ms the prompt is given to settle, or when the shell setup says it ended and the prompt itself takes over a second to show. `terminal/commandWatch.ts`.
+- Widening the window after a wrapped command can give "no longer in the terminal" for **Copy last output** while it still shows: xterm drops the marker of a joined row. `lib/commandWatch.ts` `last`.
 
 ## Storage, import, sync and backups
 

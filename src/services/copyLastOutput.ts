@@ -10,6 +10,14 @@ const WHY_NOT = {
   gone: "The start of the last command is no longer in the terminal",
 };
 
+/** A row that is `text` alone. */
+const textRow = (text: string) => ({
+  isWrapped: false,
+  length: text.length,
+  translateToString: () => text,
+  getCell: () => undefined,
+});
+
 /**
  * Put the last command of a session (the one on screen unless given), or what
  * it printed, on the clipboard. The toast says what was copied, or why nothing was.
@@ -22,12 +30,15 @@ export async function copyLast(what: "command" | "output", sessionId = activeSes
     showToast("error", WHY_NOT[last.state]);
     return;
   }
-  const { command, from, to } = last;
+  const { command, from, to, tail } = last;
   const buffer = term.buffer.normal;
   const text =
     what === "command"
       ? command
-      : outputLines({ length: to - from, getLine: (y) => buffer.getLine(from + y) }).join("\n");
+      : outputLines({
+          length: to - from + (tail === undefined ? 0 : 1),
+          getLine: (y) => (tail !== undefined && from + y === to ? textRow(tail) : buffer.getLine(from + y)),
+        }).join("\n");
   if (!text) {
     showToast("error", `${command} printed nothing`);
     return;

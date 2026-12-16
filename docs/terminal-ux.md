@@ -355,16 +355,23 @@ and nothing extra is sent to it.
 
 How it tells: what is left of the cursor when you start typing is the prompt. The command
 starts at Enter, and has ended once the cursor is back behind that prompt, or one like it in
-another folder. This is a guess, so when something does not add up it copies nothing and says why:
+another folder. This is a guess, so when something does not add up it copies nothing and says why.
+Above all, a second line entered before the prompt was back can be an answer, the rest of the
+command or another command, so nothing is copied then. Only a password, which does not show, is
+told apart.
 
-| Case | What happens |
-|---|---|
-| Inside `tmux`, `screen` or a full-screen program | Nothing is followed: they draw a screen of their own. The program itself counts as one command |
-| The prompt changes in a way SSIX does not know (`sudo -i`, `ssh` to another server) | That command counts as still running; the next one is followed again |
-| The screen was cleared, or the output is longer than the scrollback (10 000 lines) | Its start is gone: nothing is copied. **Save output…** has what is left |
-| The command asks something (`sudo`'s password) | The question is in the copied output, not what you typed unseen. The 10 seconds count from your last Enter |
-| The prompt has two lines | The first is copied with the output |
-| The terminal moved to another window while the command ran | It is not followed there; the next one is |
+| Case | Copying | The mark |
+|---|---|---|
+| Inside `tmux`, `screen` or a full-screen program | Nothing is followed: they draw a screen of their own. The program itself counts as one command | When the program ends |
+| You answered a question in sight (`y`), typed the next command early, or entered several lines (a `for` loop, a `\` at the end, a paste without brackets) | Nothing; the next command is followed again | Yes |
+| The prompt changes in a way SSIX does not know (`sudo -i`, `ssh` to another server) | That command counts as still running; the next one is followed again | No, for that command |
+| The output has no line break at its end | Copied, in a prompt of 6 characters or more and in zsh and fish | The same |
+| The screen was cleared, or the output is longer than the scrollback (10 000 lines) | Its start is gone: nothing. **Save output…** has what is left | Yes |
+| A command longer than the window is wide, in zsh and ash | Nothing: they draw its rows as lines apart | Yes |
+| The prompt has two lines | The first is copied with the output | Yes |
+| The terminal moved to another window while the command ran | It is not followed there; the next one is | No |
+
+The 10 seconds count from your last Enter: in `sudo`, from the password.
 
 A connection that drops ends what was running without a mark.
 

@@ -7,8 +7,10 @@ import type { IBufferLine, IMarker, Terminal as XTerm } from "@xterm/xterm";
  * What is left of the cursor when the user starts typing is the prompt. Enter
  * starts a command, and it ended once the cursor is back behind a prompt seen
  * before, or one that looks like it (another folder), and stays there. It is a
- * guess, so whatever does not add up is `unsure`, never a wrong text. See
- * "The last command" in docs/terminal-ux.md.
+ * guess, so whatever does not add up is `unsure`, never a wrong text: above all
+ * a second line entered before the prompt was seen again, which can be an
+ * answer, the rest of the command or another one. See "The last command" in
+ * docs/terminal-ux.md.
  */
 
 /** Output still coming can stop on something like a prompt for a moment. */
@@ -16,29 +18,45 @@ export const SETTLE_MS = 200;
 const PROMPTS_KEPT = 10;
 /** Lines entered since the last prompt: the command, then its answers to questions. */
 const ENTERED_KEPT = 50;
+/** A prompt is no longer than this: one endless line (minified JSON) is not read whole at each write. */
+const PROMPT_ROWS = 10;
+/** A prompt shorter than this is not looked for at the end of other text: "$ " ends too much. */
+const PROMPT_AFTER_TEXT = 6;
 
 interface Entered {
   prompt: string;
+  /** How much text was on the line before the prompt: output with no line break at its end. */
+  before: number;
   line: IMarker;
   at: number;
+  /** Something was typed before Enter. */
+  typed: boolean;
+  /** Several lines went at once. */
+  several: boolean;
 }
 
 interface Finished {
   command: string;
   start: IMarker;
-  /** The prompt after it. */
+  /** The prompt after it, or its own last line when that has no line break. */
   end: IMarker;
+  /** That last line. */
+  tail?: string;
 }
 
 /** The last command, or why there is none to give. `gone`: its start was cleared, or left the scrollback. */
 export type LastCommand =
-  | { state: "known"; command: string; from: number; to: number }
+  | { state: "known"; command: string; from: number; to: number; tail?: string }
   | { state: "none" | "running" | "unsure" | "gone" };
 
-/** What a prompt starts with (`user@host`) and the sign it ends with. */
+const SIGN = /[$#%>❯➜λ»✗✘✔]\s*$/u;
+
+/** What a prompt starts with (`user@host`) and the sign it ends with, or the arrow that starts it. */
 function shapeOf(prompt: string): string | null {
+  const arrow = /^\s*[❯➜λ»]/u.exec(prompt);
+  if (arrow) return arrow[0];
   const head = /^[^\w]*[\w.@-]+/.exec(prompt);
-  const sign = /[$#%>❯➜λ»]\s*$/u.exec(prompt);
+  const sign = SIGN.exec(prompt);
   return head && sign ? `${head[0]}\n${sign[0]}` : null;
 }
 
@@ -49,15 +67,24 @@ export function samePrompt(a: string, b: string): boolean {
   return shape !== null && shape === shapeOf(b);
 }
 
+/**
+ * Whether text first typed at while a command ran can be a new shell's prompt
+ * (`sudo -i`): not a question, nor the `> ` and `for> ` of a command that goes on.
+ */
+function shellLike(prompt: string): boolean {
+  if (/^[\w\s.>]*>\s*$/.test(prompt) || /[?:]\s*\S?\s*$/.test(prompt)) return false;
+  return shapeOf(prompt) !== null || SIGN.test(prompt);
+}
+
 export class CommandWatch {
   private prompts: string[] = [];
   /** The prompt the line being typed started at. */
-  private typingAt: string | null = null;
+  private typingAt: { prompt: string; before: number } | null = null;
   private entered: Entered[] = [];
   private finished: Finished | "unsure" | "gone" | null = null;
-  private settling: { timer: ReturnType<typeof setTimeout>; prompt: string; at: number } | null = null;
+  private settling: { timer: ReturnType<typeof setTimeout>; prompt: string; before: number; at: number } | null = null;
   /** A command SSIX typed before any prompt showed, and the row to look for it from. */
-  private expected: { text: string; at: number; from: number } | null = null;
+  private expected: { text: string; several: boolean; at: number; from: number } | null = null;
   private parsed: { dispose: () => void };
 
   constructor(
@@ -77,19 +104,22 @@ export class CommandWatch {
       this.typingAt = null;
       return;
     }
+    const typed = this.typingAt !== null || !/^[\r\n]/.test(data);
     if (this.typingAt === null) {
-      const prompt = this.leftOfCursor();
-      if (prompt.trim()) this.typingAt = prompt;
+      const left = this.leftOfCursor(Infinity);
+      if (left.trim()) this.typingAt = this.promptIn(left) ?? { prompt: left, before: 0 };
     }
     // Line breaks between paste markers are text.
     if (data.startsWith("\x1b[200~") || !/[\r\n]/.test(data)) return;
-    this.enter(this.typingAt ?? "", 0, Date.now());
+    const several = /[\r\n]/.test(data.replace(/(\r\n|\r|\n)$/, ""));
+    this.enter({ ...(this.typingAt ?? { prompt: "", before: 0 }), at: Date.now(), typed, several }, 0);
     this.typingAt = null;
   }
 
   /** SSIX typed `text` in a shell that may not have shown its prompt yet. */
   expect(text: string): void {
-    this.expected = { text, at: Date.now(), from: 0 };
+    const [first, ...more] = text.split(/[\r\n]+/).filter((line) => line.trim());
+    if (first) this.expected = { text: first.trim(), several: more.length > 0, at: Date.now(), from: 0 };
   }
 
   /** The shell is gone: what ran in it never ends here. */
@@ -120,7 +150,7 @@ export class CommandWatch {
     if (start >= to || !this.lineAt(start).endsWith(last.command)) return { state: "unsure" };
     let from = start + 1;
     while (from < to && this.row(from)?.isWrapped) from++;
-    return { state: "known", command: last.command, from, to };
+    return { state: "known", command: last.command, from, to, tail: last.tail };
   }
 
   private get buffer() {
@@ -145,10 +175,11 @@ export class CommandWatch {
     return y;
   }
 
-  private leftOfCursor(): string {
+  /** What is left of the cursor on its line, from at most `rows` rows up. */
+  private leftOfCursor(rows = PROMPT_ROWS): string {
     const at = this.cursorRow;
     let text = this.row(at)?.translateToString(false, 0, this.buffer.cursorX) ?? "";
-    for (let y = at; y > 0 && this.row(y)?.isWrapped; y--) text = (this.row(y - 1)?.translateToString(false) ?? "") + text;
+    for (let y = at; y > 0 && at - y < rows && this.row(y)?.isWrapped; y--) text = (this.row(y - 1)?.translateToString(false) ?? "") + text;
     return text;
   }
 
@@ -163,12 +194,26 @@ export class CommandWatch {
     return next === first + 1 && text.length >= this.term.cols - 1 ? text.replace(/\s{4,}\S.*$/, "") : text;
   }
 
-  private enter(prompt: string, offset: number, at: number): void {
+  /** The known prompt at the end of `left`, alone or after output with no line break at its end. */
+  private promptIn(left: string): { prompt: string; before: number } | null {
+    if (!left.trim()) return null;
+    if (this.prompts.some((known) => samePrompt(known, left))) return { prompt: left, before: 0 };
+    const known = this.prompts.find((p) => p.length >= PROMPT_AFTER_TEXT && shellLike(p) && left.endsWith(p));
+    return known ? { prompt: known, before: left.length - known.length } : null;
+  }
+
+  private enter(entry: Omit<Entered, "line">, offset: number): void {
     const line = this.term.registerMarker(offset);
     if (!line) return;
-    this.entered.push({ prompt, line, at });
+    // While a command runs, only what looks like a shell's prompt is one.
+    if (this.entered.length === 0 || shellLike(entry.prompt)) this.remember(entry.prompt);
+    this.entered.push({ ...entry, line });
     while (this.entered.length > ENTERED_KEPT) this.entered.shift()!.line.dispose();
-    this.remember(prompt);
+  }
+
+  /** A password: typed, and nothing of it shows. */
+  private isHidden({ prompt, line, typed, several }: Entered): boolean {
+    return typed && !several && prompt.trim() !== "" && line.line >= 0 && this.lineAt(line.line) === prompt.trimEnd();
   }
 
   private remember(prompt: string): void {
@@ -181,9 +226,9 @@ export class CommandWatch {
     if (!this.onShellScreen()) return;
     this.findExpected();
     if (this.entered.length === 0) return;
-    const prompt = this.leftOfCursor();
-    if (!prompt.trim() || !this.prompts.some((known) => samePrompt(known, prompt))) return;
-    this.settling = { prompt, at: Date.now(), timer: setTimeout(() => this.end(), SETTLE_MS) };
+    const found = this.promptIn(this.leftOfCursor());
+    if (!found) return;
+    this.settling = { ...found, at: Date.now(), timer: setTimeout(() => this.end(), SETTLE_MS) };
   }
 
   /** The command SSIX typed, once the shell shows it after a prompt. Echoed before one, it has nothing in front. */
@@ -195,7 +240,7 @@ export class CommandWatch {
       const line = this.lineAt(y);
       const prompt = line.slice(0, line.length - expected.text.length);
       if (!prompt.trim() || !line.endsWith(expected.text)) continue;
-      this.enter(prompt, y - this.cursorRow, expected.at);
+      this.enter({ prompt, before: 0, at: expected.at, typed: true, several: expected.several }, y - this.cursorRow);
       this.expected = null;
       return;
     }
@@ -208,33 +253,53 @@ export class CommandWatch {
   }
 
   private end(): void {
-    const { prompt, at } = this.settling!;
+    const { prompt, before, at } = this.settling!;
     this.stopSettling();
     const entered = this.entered;
     this.entered = [];
     this.remember(prompt);
     const latest = entered[entered.length - 1];
-    // Lines entered after it answered its questions (sudo's password, "y").
-    const first = entered.find((e) => samePrompt(e.prompt, prompt)) ?? latest;
+    // The last line entered at this prompt: one before it was in another shell (`sudo -i`).
+    const first = entered.filter((e) => samePrompt(e.prompt, prompt)).pop() ?? entered[0];
+    const after = entered.slice(entered.indexOf(first) + 1);
+    const alone = !first.several && after.every((e) => this.isHidden(e));
     entered.forEach((e) => e !== first && e.line.dispose());
-    const line = first.line.line < 0 ? null : this.lineAt(first.line.line);
+    const line = first.line.line < 0 ? null : this.lineAt(first.line.line).slice(first.before);
     const typedAt = first.prompt.trimEnd();
-    const command = line !== null && typedAt && line.startsWith(typedAt) ? line.slice(first.prompt.length).trim() : null;
-    if (command === "") {
+    const command = alone && line !== null && typedAt && line.startsWith(typedAt) ? line.slice(first.prompt.length).trim() : null;
+    if (command === "" && entered.length === 1) {
       // Enter on an empty line: the last command is still the one before.
       first.line.dispose();
       return;
     }
     this.forgetFinished();
-    const end = this.term.registerMarker(this.firstRowOf(this.cursorRow) - this.cursorRow);
-    if (command === null || !end) {
+    const { row, tail } = this.endOfOutput(before, first.line.line);
+    const end = this.term.registerMarker(row - this.cursorRow);
+    if (!command || !end) {
       first.line.dispose();
       end?.dispose();
       this.finished = line === null ? "gone" : "unsure";
     } else {
-      this.finished = { command, start: first.line, end };
+      this.finished = { command, start: first.line, end, tail };
     }
     this.onEnd(at - latest.at);
+  }
+
+  /** The row the prompt after a command is on, or that of the output's last line when no line break ends it. */
+  private endOfOutput(before: number, start: number): { row: number; tail?: string } {
+    const row = this.firstRowOf(this.cursorRow);
+    if (before > 0) return { row, tail: this.leftOfCursor(Infinity).slice(0, before) };
+    // zsh then writes a `%` in reverse (`#` for root), fish a `⏎`, and spaces up to the
+    // edge, so that the prompt gets a line of its own.
+    const above = this.row(row - 1);
+    const at = above?.translateToString(true).search(/[%#⏎]\s*$/u) ?? -1;
+    if (at < 0) return { row };
+    const cell = above!.getCell(at)!;
+    if (cell.getChars() === "⏎" ? above!.translateToString(true).length < this.term.cols - 1 : !cell.isInverse()) return { row };
+    const top = this.firstRowOf(row - 1);
+    let tail = above!.translateToString(false, 0, at);
+    for (let y = row - 2; y >= top; y--) tail = this.row(y)!.translateToString(false) + tail;
+    return top > start && tail ? { row: top, tail } : { row };
   }
 
   private forgetFinished(): void {
@@ -252,12 +317,11 @@ export const commandWatches = new Map<string, CommandWatch>();
 /** Commands typed for a session whose terminal is not there yet. */
 const awaited = new Map<string, string>();
 
-/** SSIX is about to type `text` in a new shell: its first line is the command to look for. */
+/** SSIX is about to type `text` in a new shell. */
 export function expectCommand(sessionId: string, text: string): void {
-  const command = text.split(/[\r\n]/, 1)[0].trim();
   const watch = commandWatches.get(sessionId);
-  if (watch) watch.expect(command);
-  else awaited.set(sessionId, command);
+  if (watch) watch.expect(text);
+  else awaited.set(sessionId, text);
 }
 
 export function openCommandWatch(sessionId: string, term: XTerm, onEnd: (ms: number) => void): () => void {

@@ -196,7 +196,8 @@ export const ConnectionRow = React.memo(function ConnectionRow({
         selected && "bg-primary/10 hover:bg-primary/15",
         className,
       )}
-      style={commandDone ? { ...style, backgroundColor: doneTint(doneColor) } : style}
+      // Picked rows keep their own tint, which is all that shows they are: the check stays.
+      style={commandDone && !selected ? { ...style, backgroundColor: doneTint(doneColor) } : style}
       data-color={colorName}
       onClick={(e) => onSelectClick(conn, e)}
       // Not from a row's button, whose click stops there but whose double-click does not,
