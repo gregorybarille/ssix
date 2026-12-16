@@ -41,7 +41,9 @@ function noteCommand(marks: ShellMarks, sessionId: string, data: string): void {
     // A D with no C before it is the first prompt's, or an empty line's.
     const started = marks.commandStart;
     marks.commandStart = undefined;
-    if (started !== undefined) noteCommandEnded(sessionId, Date.now() - started);
+    if (started === undefined) return;
+    marks.commandEnd = Date.now();
+    noteCommandEnded(sessionId, marks.commandEnd - started);
   }
 }
 

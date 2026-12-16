@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Terminal } from "@xterm/xterm";
 import { commandWatch } from "@/components/terminal/commandWatch";
 import type { TerminalExtensionContext } from "@/components/terminal/extensions";
-import { LONG_COMMAND_MS, noteCommandEnded } from "@/components/terminal/shellIntegration";
+import { LONG_COMMAND_MS, noteCommandEnded, shellIntegration } from "@/components/terminal/shellIntegration";
 import { commandWatches } from "@/lib/commandWatch";
 import { playDoneSound } from "@/lib/doneSound";
 import { useSettingsStore } from "@/store/useSettingsStore";
@@ -47,6 +47,42 @@ describe("a command that ended", () => {
     noteCommandEnded("s1", LONG_COMMAND_MS);
     expect(marked()).toBe(true);
     expect(playDoneSound).not.toHaveBeenCalled();
+  });
+
+  it("marks once when the shell says it ended too, though it was seen in between", async () => {
+    vi.useFakeTimers();
+    try {
+      const term = new Terminal({ cols: 40, rows: 5, allowProposedApi: true });
+      const ctx = { term, sessionId: "s1" } as unknown as TerminalExtensionContext;
+      const closers = [shellIntegration, commandWatch].map((e) => e.onCreate!(ctx) as () => void);
+      const write = async (text: string) => {
+        const done = new Promise<void>((resolve) => term.write(text, resolve));
+        await vi.advanceTimersByTimeAsync(0);
+        await done;
+      };
+      const run = async (said: boolean) => {
+        commandWatch.onData!(ctx, "x");
+        await write("x");
+        commandWatch.onData!(ctx, "\r");
+        await write(said ? "\r\n\x1b]133;C\x07" : "\r\n");
+        await vi.advanceTimersByTimeAsync(LONG_COMMAND_MS);
+        await write(said ? "\x1b]133;D\x07$ " : "$ ");
+      };
+      await write("$ ");
+      await run(true);
+      expect(marked()).toBe(true);
+      useTerminalsStore.getState().clearCommandFinished("t1");
+      await vi.advanceTimersByTimeAsync(500);
+      expect(marked()).toBe(false);
+      // A shell started in this one, with no setup.
+      await run(false);
+      await vi.advanceTimersByTimeAsync(500);
+      expect(marked()).toBe(true);
+      closers.forEach((close) => close());
+      term.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("is followed from the keys, not from what xterm answers a program", async () => {

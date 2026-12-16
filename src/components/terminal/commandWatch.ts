@@ -1,8 +1,12 @@
 import { commandWatches, openCommandWatch } from "@/lib/commandWatch";
+import { shellMarks } from "@/lib/shellMarks";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { isTypedInput } from "./broadcastInput";
 import type { TerminalExtension } from "./extensions";
 import { noteCommandEnded } from "./shellIntegration";
+
+/** The prompt is told a little after the shell's own word that the command ended. */
+const SAME_END_MS = 1_000;
 
 /**
  * Follows the commands of a terminal from what it shows (`src/lib/commandWatch.ts`):
@@ -11,7 +15,10 @@ import { noteCommandEnded } from "./shellIntegration";
 export const commandWatch: TerminalExtension = {
   id: "command-watch",
   onCreate({ term, sessionId }) {
-    const close = openCommandWatch(sessionId, term, (ms) => noteCommandEnded(sessionId, ms));
+    const close = openCommandWatch(sessionId, term, (ms) => {
+      // The shell said so itself a moment ago, and the user may have looked since.
+      if (Date.now() - (shellMarks.get(sessionId)?.commandEnd ?? 0) > SAME_END_MS) noteCommandEnded(sessionId, ms);
+    });
     // The shell that comes back is a new one.
     const dropped = useTerminalsStore.subscribe((state, before) => {
       if (state.tabs === before.tabs) return;

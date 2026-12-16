@@ -15,6 +15,8 @@ export interface ShellMarks {
   prompts: IMarker[];
   /** When the running command started (OSC 133;C). */
   commandStart?: number;
+  /** When the shell last said a command ended. */
+  commandEnd?: number;
 }
 
 export const shellMarks = new Map<string, ShellMarks>();
