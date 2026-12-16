@@ -69,7 +69,7 @@ async function typeLines(selector: string, lines: string[]): Promise<void> {
 }
 
 /** Save a snippet that an interpreter reads, from the side panel editor. */
-async function createScript(name: string, lines: string[], windows = false): Promise<void> {
+async function createScript(name: string, lines: string[], { windows = false, tag = "" } = {}): Promise<void> {
   await navigateTo("snippets");
   await click(sel.addSnippetButton);
   const form = await browser.$(sel.snippetForm);
@@ -82,6 +82,10 @@ async function createScript(name: string, lines: string[], windows = false): Pro
     expect(await interpreter.getValue()).toBe("powershell");
   }
   await typeLines(sel.snippetFormCommand, lines);
+  if (tag) {
+    await fill(sel.snippetFormTags, tag);
+    await browser.keys(["Enter"]);
+  }
   await clickDialogFooterButton(sel.snippetFormSubmit);
   await waitForGone(sel.snippetForm);
   await (await browser.$(sel.snippetRowByName(name))).waitForExist({ timeout: 10_000 });
@@ -134,7 +138,8 @@ describe("Snippets run on hosts", () => {
     await click(sel.addSnippetButton);
     await (await browser.$(`${sel.appPanelSlot} ${sel.snippetForm}`)).waitForExist({ timeout: 10_000 });
     await click(sel.snippetFormCancel);
-    await createScript("script-12", SCRIPT_LINES);
+    await createScript("script-12", SCRIPT_LINES, { tag: "ops-12" });
+    expect(await textContentOf(await browser.$(sel.snippetRowByName("script-12")))).toContain("ops-12");
     // The view only manages them: no host to pick there.
     expect(await (await browser.$(sel.scriptRunArea)).isExisting()).toBe(false);
     await runOn("script-12", ["conn-12-a", "conn-12-b"]);
@@ -195,7 +200,7 @@ describe("Snippets run on hosts", () => {
   });
 
   it("runs a Windows script through PowerShell", async () => {
-    await createScript("script-12-windows", ["Get-Date"], true);
+    await createScript("script-12-windows", ["Get-Date"], { windows: true });
     expect(await textContentOf(await browser.$(sel.snippetRowByName("script-12-windows")))).toContain("powershell");
     await runOn("script-12-windows", ["conn-12-a"]);
     expect(await textContentOf(await browser.$(sel.scriptPlatform))).toContain("Windows");

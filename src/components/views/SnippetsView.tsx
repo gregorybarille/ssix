@@ -62,7 +62,7 @@ export function SnippetsView({ settings, onLayoutChange, onItemSizeChange }: Sni
   const saved = useMemo<SavedSnippet[]>(
     () => [
       ...snippets.map((item) => ({ kind: "snippet" as const, item, name: item.name, tags: item.tags })),
-      ...scripts.map((item) => ({ kind: "script" as const, item, name: item.name })),
+      ...scripts.map((item) => ({ kind: "script" as const, item, name: item.name, tags: item.tags })),
     ],
     [snippets, scripts],
   );

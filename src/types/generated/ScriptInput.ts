@@ -5,4 +5,4 @@ export type ScriptInput = { name: string, body: string, platform: ScriptPlatform
 /**
  * Blank means the platform's default: `sh -s` or `powershell`.
  */
-interpreter: string, };
+interpreter: string, tags?: Array<string>, };

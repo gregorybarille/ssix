@@ -99,6 +99,16 @@ describe("SnippetsView", () => {
     expect(pick("all")).toEqual(["tail", "disk", "clean"]);
   });
 
+  it("filters one with an interpreter by its tag too", async () => {
+    respond({ get_snippets: () => [tail, disk], get_scripts: () => [{ ...clean, tags: ["logs"] }] });
+    renderInPanel(<form><Page /></form>);
+    await screen.findByTestId("snippet-list");
+    chooseSelectValue(screen.getByTestId("snippets-tag-filter"), "tag:logs");
+    expect(screen.getAllByTestId("snippet-row").map((r) => r.dataset.name)).toEqual(["tail", "clean"]);
+    fill("snippet-search-input", "import logs");
+    expect(screen.getAllByTestId("snippet-row").map((r) => r.dataset.name)).toEqual(["clean"]);
+  });
+
   it("offers tiles, as the other lists do", async () => {
     respond({ get_snippets: () => [tail] });
     renderInPanel(<Page layout="tile" />);
@@ -319,24 +329,26 @@ describe("SnippetsView", () => {
     };
     const saves = (cmd: string) => mockInvoke.mock.calls.filter(([name]) => name === cmd).map(([, args]) => args);
 
-    it("keeps the text typed, and has no variables nor tags", async () => {
+    it("keeps the text and tags typed, and has no variables", async () => {
       await renderView([]);
       respond({ add_script: (args) => ({ id: "new", ...(args.input as object) }) });
       await openNew();
       fill("snippet-form-name", "disk");
       fill("snippet-form-command", "echo {{x}}");
       expect(screen.getByTestId("snippet-form-variables")).toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText("Tags"), { target: { value: "ops" } });
+      fireEvent.keyDown(screen.getByLabelText("Tags"), { key: "Enter" });
       chooseInterpreter();
       expect(screen.getByTestId("snippet-form-command")).toHaveValue("echo {{x}}");
       expect(screen.queryByTestId("snippet-form-variables")).not.toBeInTheDocument();
-      expect(screen.queryByLabelText("Tags")).not.toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "bash -s" }));
       fireEvent.submit(screen.getByTestId("snippet-form"));
       await waitFor(() => expect(row("disk")).toBeInTheDocument());
       expect(saves("add_script")).toEqual([
-        { input: { name: "disk", platform: "posix", interpreter: "bash -s", body: "echo {{x}}" } },
+        { input: { name: "disk", platform: "posix", interpreter: "bash -s", body: "echo {{x}}", tags: ["ops"] } },
       ]);
       expect(saves("add_snippet")).toEqual([]);
+      expect(row("disk")).toHaveAccessibleName("disk, runs with bash -s, tagged ops");
     });
 
     it("swaps in PowerShell for Windows and keeps a typed interpreter", async () => {
@@ -382,7 +394,7 @@ describe("SnippetsView", () => {
     });
 
     it("edits one whose name a snippet already had, and does not offer to change what reads it", async () => {
-      await renderView([{ ...disk, name: "clean" }], [clean]);
+      await renderView([{ ...disk, name: "clean" }], [{ ...clean, tags: ["mac"] }]);
       respond({ update_script: (args) => ({ id: args.id, ...(args.input as object) }) });
       fireEvent.doubleClick(screen.getAllByTestId("snippet-row")[1]);
       await screen.findByTestId("snippet-form");
@@ -392,7 +404,7 @@ describe("SnippetsView", () => {
       fireEvent.submit(screen.getByTestId("snippet-form"));
       await waitFor(() => expect(screen.queryByTestId("snippet-form")).not.toBeInTheDocument());
       expect(saves("update_script")).toEqual([
-        { id: "p1", input: { name: "clean", body: "print(1)", platform: "posix", interpreter: "python3 -" } },
+        { id: "p1", input: { name: "clean", body: "print(1)", platform: "posix", interpreter: "python3 -", tags: ["mac"] } },
       ]);
     });
 

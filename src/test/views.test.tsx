@@ -83,8 +83,8 @@ describe("Sidebar from the view table", () => {
     ];
     const ids = buttonIds();
     expect(ids.filter((id) => fixed.includes(id ?? ""))).toEqual(fixed);
-    // The end of the top group: after Snippets, before the bottom group's Credentials.
-    expect(ids.indexOf("nav-probe-view")).toBe(ids.indexOf("nav-snippets") + 1);
+    // The end of the top group: after Port forwards, before the bottom group's Snippets.
+    expect(ids.indexOf("nav-probe-view")).toBe(ids.indexOf("nav-forwards") + 1);
   });
 
   it("gives Settings the last sidebar button, outside the groups that move", () => {

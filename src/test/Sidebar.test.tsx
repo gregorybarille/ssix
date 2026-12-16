@@ -144,10 +144,10 @@ describe("Sidebar", () => {
     act(() => useSettingsStore.setState({ settings: before }));
   });
 
-  it("puts Snippets beside Scripts by default", () => {
+  it("puts Snippets right above Credentials by default, both only managed there", () => {
     render(<Sidebar active="connections" onNavigate={vi.fn()} />);
-    const top = screen.getByTestId("sidebar-top");
-    expect(within(top).getByTestId("nav-snippets")).toBeInTheDocument();
+    const bottom = within(screen.getByTestId("sidebar-bottom")).getAllByRole("button");
+    expect(bottom.slice(0, 2).map((b) => b.dataset.testid)).toEqual(["nav-snippets", "nav-credentials"]);
   });
 
   it("shows terminal icon with badge when terminalCount > 0", () => {

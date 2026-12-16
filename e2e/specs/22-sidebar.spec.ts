@@ -29,8 +29,8 @@ import {
 } from "../helpers/flows.js";
 import { sel } from "../helpers/selectors.js";
 
-const DEFAULT_TOP = ["nav-connections", "nav-files", "nav-forwards", "nav-snippets"];
-const DEFAULT_BOTTOM = ["nav-credentials", "nav-logs", "nav-git-sync"];
+const DEFAULT_TOP = ["nav-connections", "nav-files", "nav-forwards"];
+const DEFAULT_BOTTOM = ["nav-snippets", "nav-credentials", "nav-logs", "nav-git-sync"];
 /** Comfortably past the sidebar's hold before a press can drag. */
 const HOLD_PAUSE_MS = 700;
 
@@ -135,7 +135,7 @@ describe("Sidebar order", () => {
 
   it("moves a button inside a group from its menu, and saves it", async () => {
     await chooseFromMenu("nav-files", "Move up");
-    const top = ["nav-files", "nav-connections", "nav-forwards", "nav-snippets"];
+    const top = ["nav-files", "nav-connections", "nav-forwards"];
     await waitForShown(top, DEFAULT_BOTTOM);
     await waitForStored(idsOf(top), idsOf(DEFAULT_BOTTOM));
 
@@ -150,9 +150,9 @@ describe("Sidebar order", () => {
   });
 
   it("moves a button between groups from its menu", async () => {
-    await chooseFromMenu("nav-snippets", "Move down");
-    await waitForShown(DEFAULT_TOP.slice(0, -1), ["nav-snippets", ...DEFAULT_BOTTOM]);
-    await chooseFromMenu("nav-snippets", "Move up");
+    await chooseFromMenu("nav-forwards", "Move down");
+    await waitForShown(DEFAULT_TOP.slice(0, -1), ["nav-forwards", ...DEFAULT_BOTTOM]);
+    await chooseFromMenu("nav-forwards", "Move up");
     await waitForShown(DEFAULT_TOP, DEFAULT_BOTTOM);
     // Back at the default, so nothing is left stored to hold back a later default.
     await waitForStored([], []);
@@ -160,16 +160,16 @@ describe("Sidebar order", () => {
 
   it("does the same from the keyboard, and keeps focus on the moved button", async () => {
     await browser.execute(
-      () => document.querySelector<HTMLElement>('[data-testid="nav-snippets"]')?.focus(),
+      () => document.querySelector<HTMLElement>('[data-testid="nav-forwards"]')?.focus(),
     );
     await browser.keys(["Shift", "F10"]);
     await (await browser.$(sel.contextMenu)).waitForExist({ timeout: 10_000 });
     await browser.keys(["ArrowDown"]);
     await browser.keys(["Enter"]);
-    await waitForShown(DEFAULT_TOP.slice(0, -1), ["nav-snippets", ...DEFAULT_BOTTOM]);
+    await waitForShown(DEFAULT_TOP.slice(0, -1), ["nav-forwards", ...DEFAULT_BOTTOM]);
     await browser.waitUntil(
       () =>
-        browser.execute(() => (document.activeElement as HTMLElement | null)?.dataset.testid === "nav-snippets"),
+        browser.execute(() => (document.activeElement as HTMLElement | null)?.dataset.testid === "nav-forwards"),
       { timeout: 10_000, timeoutMsg: "Focus did not follow the button into the other group" },
     );
     await resetOrder();
@@ -188,8 +188,8 @@ describe("Sidebar order", () => {
       .move({ x: over.x, y: over.y - 4, duration: 200 })
       .up({ button: 0 })
       .perform();
-    const top = ["nav-connections", "nav-logs", "nav-files", "nav-forwards", "nav-snippets"];
-    const bottom = ["nav-credentials", "nav-git-sync"];
+    const top = ["nav-connections", "nav-logs", "nav-files", "nav-forwards"];
+    const bottom = ["nav-snippets", "nav-credentials", "nav-git-sync"];
     await waitForShown(top, bottom);
     await waitForStored(idsOf(top), idsOf(bottom));
     expect(await viewShowing()).toBe(before);
@@ -227,7 +227,7 @@ describe("Sidebar order", () => {
 
   it("hides a button from its menu and shows it again from Settings", async () => {
     await chooseFromMenu("nav-logs", "Hide");
-    await waitForShown(DEFAULT_TOP, ["nav-credentials", "nav-git-sync"]);
+    await waitForShown(DEFAULT_TOP, ["nav-snippets", "nav-credentials", "nav-git-sync"]);
     await browser.waitUntil(() => JSON.stringify(storedHidden()) === '["logs"]', {
       timeout: 10_000,
       timeoutMsg: `data.json never hid Logs; it holds ${JSON.stringify(storedHidden())}`,

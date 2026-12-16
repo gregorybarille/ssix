@@ -9,6 +9,7 @@
 //! so each host of the run, even one whose call arrives after the cancel,
 //! sees it is cancelled, and no other run does.
 
+use crate::commands::connections::normalize_tags;
 use crate::commands::ssh::{connect_session, find_connection, ConnectedSession};
 use crate::commands::{blocking, check_item_name};
 use crate::error::CommandError;
@@ -48,6 +49,9 @@ pub struct ScriptInput {
     /// Blank means the platform's default: `sh -s` or `powershell`.
     #[serde(default)]
     pub interpreter: String,
+    #[cfg_attr(test, ts(as = "Option<Vec<String>>", optional))]
+    #[serde(default)]
+    pub tags: Vec<String>,
 }
 
 /// A command to run once: a script with no name, which is not saved.
@@ -66,7 +70,7 @@ pub struct CommandInput {
 
 /// Check `input` against the saved scripts (other than `own_id`) and
 /// return it normalized: name and interpreter trimmed, the platform's
-/// default interpreter filled in.
+/// default interpreter filled in, tags cleaned.
 fn check_script(
     scripts: &[Script],
     own_id: Option<&str>,
@@ -85,6 +89,7 @@ fn check_script(
         body: input.body,
         platform: input.platform,
         interpreter,
+        tags: normalize_tags(input.tags),
     })
 }
 
@@ -95,6 +100,7 @@ pub(crate) fn check_import(scripts: &[Script], script: &Script) -> Result<(), St
         body: script.body.clone(),
         platform: script.platform,
         interpreter: script.interpreter.clone(),
+        tags: script.tags.clone(),
     };
     check_script(scripts, Some(&script.id), input).map(|_| ())
 }
@@ -162,7 +168,13 @@ pub async fn add_script(input: ScriptInput) -> Result<Script, CommandError> {
 fn add_script_sync(input: ScriptInput) -> Result<Script, String> {
     with_data_mut(|data| {
         let input = check_script(&data.scripts, None, input)?;
-        let script = Script::new(input.name, input.body, input.platform, input.interpreter);
+        let script = Script::new(
+            input.name,
+            input.body,
+            input.platform,
+            input.interpreter,
+            input.tags,
+        );
         data.scripts.push(script.clone());
         Ok(script)
     })
@@ -185,6 +197,7 @@ fn update_script_sync(id: String, input: ScriptInput) -> Result<Script, String> 
         script.body = input.body;
         script.platform = input.platform;
         script.interpreter = input.interpreter;
+        script.tags = input.tags;
         Ok(script.clone())
     })
 }
@@ -358,6 +371,7 @@ mod tests {
             body: body.to_string(),
             platform: ScriptPlatform::Posix,
             interpreter: interpreter.to_string(),
+            tags: Vec::new(),
         }
     }
 
@@ -383,6 +397,29 @@ mod tests {
             assert_eq!(s.name, "uptime");
             assert_eq!(s.interpreter, "sh -s");
             assert_eq!(get_scripts_sync().unwrap().len(), 1);
+        });
+    }
+
+    #[test]
+    fn tags_are_cleaned_saved_and_left_out_when_there_are_none() {
+        with_isolated_data_dir(|| {
+            let tagged = |tags: &[&str]| ScriptInput {
+                tags: tags.iter().map(|t| t.to_string()).collect(),
+                ..input("clean", "true", "")
+            };
+            let s = add_script_sync(tagged(&[" ops ", "OPS", "", "db"])).unwrap();
+            assert_eq!(s.tags, ["ops", "db"]);
+            update_script_sync(s.id.clone(), tagged(&["new"])).unwrap();
+            assert_eq!(get_scripts_sync().unwrap()[0].tags, ["new"]);
+
+            // As before scripts had tags: a git repository shows no change.
+            let bare = update_script_sync(s.id, tagged(&[])).unwrap();
+            let stored = serde_json::to_value(&bare).unwrap();
+            assert!(stored.get("tags").is_none(), "got: {}", stored);
+            assert!(serde_json::from_value::<Script>(stored)
+                .unwrap()
+                .tags
+                .is_empty());
         });
     }
 

@@ -100,7 +100,7 @@ function saved(): PaletteCommand[] {
       id: script.id,
       kind: "snippet" as const,
       label: script.name,
-      detail: `${script.interpreter}: ${script.body.trim().split("\n", 1)[0]}`,
+      detail: [`${script.interpreter}: ${script.body.trim().split("\n", 1)[0]}`, ...script.tags ?? []].join(" "),
       run: () => openRunPanel([], { pick: script.id }),
     })),
   ];

@@ -83,7 +83,7 @@ export function SnippetForm({ saved, takenNames, onSubmit, onClose, onGuardChang
       onSubmit(
         forShell
           ? { kind, input: { name, command, tags } }
-          : { kind, input: { name, body: command, platform, interpreter } },
+          : { kind, input: { name, body: command, platform, interpreter, tags } },
       ),
     onClose,
   });
@@ -123,7 +123,7 @@ export function SnippetForm({ saved, takenNames, onSubmit, onClose, onGuardChang
         help={
           <>
             <b>The host's shell</b> is for a command you could type: paste it in a terminal or run it, with
-            variables and tags. <b>An interpreter</b> (sh, bash, python3, PowerShell) is for longer code: it only
+            variables. <b>An interpreter</b> (sh, bash, python3, PowerShell) is for longer code: it only
             runs, without a terminal, and shows its results. It cannot be changed once the snippet is created.
           </>
         }
@@ -262,12 +262,10 @@ export function SnippetForm({ saved, takenNames, onSubmit, onClose, onGuardChang
           {forShell ? ": use a variable instead." : "."}
         </p>
       </div>
-      {forShell && (
-        <div className="space-y-2">
-          <Label htmlFor="snippet-tags">Tags</Label>
-          <TagInput id="snippet-tags" value={tags} onChange={setTags} placeholder="ops, logs" />
-        </div>
-      )}
+      <div className="space-y-2">
+        <Label htmlFor="snippet-tags">Tags</Label>
+        <TagInput id="snippet-tags" value={tags} onChange={setTags} placeholder="ops, logs" />
+      </div>
     </EditorPanel>
   );
 }

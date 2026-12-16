@@ -24,7 +24,7 @@ You use them from elsewhere:
 |---|---|---|
 | For | A command you could type | Longer code: `sh`, `bash`, `python3`, PowerShell |
 | Paste, or run in a terminal | Yes | No: it shows its results |
-| [Variables](#variables) and tags | Yes | No |
+| [Variables](#variables) | Yes | No |
 | Size | 64 KiB | 256 KiB |
 
 One with an interpreter shows it beside its name. Until 2.1 these were Scripts;
