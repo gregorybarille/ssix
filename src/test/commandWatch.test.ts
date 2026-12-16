@@ -228,6 +228,20 @@ describe("the last command", () => {
     expect(read.mock.calls.length).toBeLessThan(100);
   });
 
+  it("does not stall on typing after an endless line the server chose", async () => {
+    open(200, 10, 10_000);
+    await write(PROMPT);
+    await enter("cat trap", "");
+    await write(`:${" ".repeat(200 * 2000)}x`);
+    const start = performance.now();
+    await type("ls");
+    watch().input("\r");
+    expect(performance.now() - start).toBeLessThan(1_000);
+    await write(`\r\n${PROMPT}`);
+    await settle();
+    expect(last()).toBe("unsure");
+  });
+
   it("leaves out the rows a long command is wrapped on", async () => {
     open(20);
     await write(PROMPT);

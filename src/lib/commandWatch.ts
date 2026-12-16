@@ -20,6 +20,8 @@ const PROMPTS_KEPT = 10;
 const ENTERED_KEPT = 50;
 /** A prompt is no longer than this: one endless line (minified JSON) is not read whole at each write. */
 const PROMPT_ROWS = 10;
+/** Nor than this: the patterns below slow down with the square of the text, which the server chooses. */
+const PROMPT_CHARS = 500;
 /** A prompt shorter than this is not looked for at the end of other text: "$ " ends too much. */
 const PROMPT_AFTER_TEXT = 6;
 
@@ -107,7 +109,7 @@ export class CommandWatch {
     const typed = this.typingAt !== null || !/^[\r\n]/.test(data);
     if (this.typingAt === null) {
       const left = this.leftOfCursor(Infinity);
-      if (left.trim()) this.typingAt = this.promptIn(left) ?? { prompt: left, before: 0 };
+      if (left.trim()) this.typingAt = this.promptIn(left) ?? { prompt: left.length > PROMPT_CHARS ? "" : left, before: 0 };
     }
     // Line breaks between paste markers are text.
     if (data.startsWith("\x1b[200~") || !/[\r\n]/.test(data)) return;
@@ -197,8 +199,8 @@ export class CommandWatch {
   /** The known prompt at the end of `left`, alone or after output with no line break at its end. */
   private promptIn(left: string): { prompt: string; before: number } | null {
     if (!left.trim()) return null;
-    if (this.prompts.some((known) => samePrompt(known, left))) return { prompt: left, before: 0 };
-    const known = this.prompts.find((p) => p.length >= PROMPT_AFTER_TEXT && shellLike(p) && left.endsWith(p));
+    if (left.length <= PROMPT_CHARS && this.prompts.some((known) => samePrompt(known, left))) return { prompt: left, before: 0 };
+    const known = this.prompts.find((p) => p.length >= PROMPT_AFTER_TEXT && left.endsWith(p) && shellLike(p));
     return known ? { prompt: known, before: left.length - known.length } : null;
   }
 
@@ -217,7 +219,7 @@ export class CommandWatch {
   }
 
   private remember(prompt: string): void {
-    if (!prompt.trim()) return;
+    if (!prompt.trim() || prompt.length > PROMPT_CHARS) return;
     this.prompts = [...this.prompts.filter((p) => p !== prompt), prompt].slice(-PROMPTS_KEPT);
   }
 
