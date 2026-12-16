@@ -2772,7 +2772,8 @@ pub(crate) mod tests {
         assert!(!ref_exists(&fx.repo, "MERGE_HEAD"));
         assert_eq!(run(&fx.repo, &["status", "--short"]), "");
         let notes = fs::read_to_string(fx.repo.join("notes.txt")).unwrap();
-        assert_eq!(notes, "mine\n");
+        // Git for Windows checks it out with CRLF.
+        assert_eq!(notes.replace("\r\n", "\n"), "mine\n");
 
         // A merge of the user's own is never aborted.
         git(&fx.repo, &["merge", "-q", "origin/main"])
