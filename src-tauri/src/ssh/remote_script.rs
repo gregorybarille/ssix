@@ -43,7 +43,7 @@ use crate::models::ScriptPlatform;
 use crate::ssh::{close_channel, is_eagain, wake};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use ssh2::{Channel, Session};
 use std::io::{self, Read, Write};
 use std::time::{Duration, Instant};
@@ -73,7 +73,7 @@ enum Stop {
 }
 
 /// What one run of a script on one host produced.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(test, derive(TS))]
 #[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
 pub struct ScriptResult {

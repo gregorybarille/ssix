@@ -24,6 +24,9 @@ every commit since the release before it.
 - **Undo and Restore in Git Sync's history.** Click a commit to see what it changed. **Undo…**
   takes back that one and keeps what came after; **Restore…** brings everything back as it was
   then. Both show what would change first, and make a backup.
+- **Run history.** The last 100 runs of commands and snippets, with what each host printed, to
+  read again, run again, save as a snippet or delete: **History** in the Run panel, or Cmd/Ctrl+K.
+  It stays on this computer, out of backups and Git Sync.
 - **Copy last output** (Cmd/Ctrl+Shift+L, a tab's menu or Cmd/Ctrl+K) copies what the last
   command printed, and **Copy last command** the command. Nothing is needed on the server.
 - **See when a long command ends.** One of 10 seconds or more that ends while you are on

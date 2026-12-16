@@ -271,6 +271,10 @@ pub fn restrict_data_dir() {
     remove_stale_temp_files(&crate::storage::backup::backups_dir(), |name| {
         is_temp_of(name, crate::storage::backup::PREFIX)
     });
+    // All in there are SSIX's.
+    remove_stale_temp_files(&crate::commands::run_history::runs_dir(), |name| {
+        is_temp_of(name, "")
+    });
 }
 
 /// Whether `name` is an `atomic_write` temp file of a file whose name starts

@@ -1,6 +1,7 @@
 import type { Connection, ScriptPlatform, Script, Snippet } from "@/types";
 import { planScriptRun } from "@/lib/scripts";
 import { showToast } from "@/services/appToast";
+import { keepRun } from "@/services/runHistory";
 import { stripControlChars } from "@/services/snippets";
 import { COMMAND_ID, openRunPanel, useScriptsStore } from "@/store/useScriptsStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
@@ -61,21 +62,27 @@ export interface RunRequest {
   closeOnSuccess: boolean;
 }
 
+/** Run it, its results in the store, and keep it in the history once every host is done. */
+async function runForResults({ runnable, hosts, command, platform }: RunRequest): Promise<void> {
+  const steps = await useScriptsStore.getState().runScript(
+    runnableId(runnable),
+    planScriptRun(hosts, new Set(hosts.map((h) => h.id))),
+    runnable.kind === "script" ? undefined : { body: command, platform },
+  );
+  if (steps.length > 0) await keepRun({ runnable, command, platform, steps });
+}
+
 /** Run it: a terminal tab per host, or the results in the store. */
-export function startRun({ runnable, hosts, command, platform, where, closeOnSuccess }: RunRequest): void {
+export function startRun(request: RunRequest): void {
+  const { runnable, hosts, command, platform, where, closeOnSuccess } = request;
   if (where === "results") {
-    void useScriptsStore
-      .getState()
-      .runScript(
-        runnableId(runnable),
-        planScriptRun(hosts, new Set(hosts.map((h) => h.id))),
-        runnable.kind === "script" ? undefined : { body: command, platform },
-      );
+    void runForResults(request);
     return;
   }
   const close = closeOnSuccess && canCloseOnSuccess(command, platform);
   const run = { text: terminalInput(command, close), closeOnSuccess: close };
   for (const host of hosts) void useTerminalsStore.getState().connect(host, { mode: "tab", run });
+  void keepRun({ runnable, command, platform, terminals: hosts });
   if (runnable.kind === "command") {
     showToast("success", "Keep this command?", {
       label: "Save…",

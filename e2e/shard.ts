@@ -27,7 +27,7 @@ export const SPEC_SECONDS: Readonly<Record<string, number>> = {
   "09-tag-groups.spec.ts": 21,
   "10-host-key.spec.ts": 17,
   "11-backups.spec.ts": 5,
-  "12-scripts.spec.ts": 45,
+  "12-scripts.spec.ts": 55,
   "13-load-errors.spec.ts": 4,
   "14-auth.spec.ts": 133,
   "15-resilience.spec.ts": 188,
