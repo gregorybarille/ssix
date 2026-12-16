@@ -135,9 +135,13 @@ export class CommandWatch {
     if (!this.onShellScreen()) return;
     if (this.settling) this.end();
     // Entered before the prompt showed: as if SSIX had sent the Enter too.
-    if (data === "\r" && this.typed === "" && this.expected?.notEntered !== undefined) {
-      this.expected = { ...this.expected, notEntered: undefined, at: Date.now() };
-      return;
+    if (this.expected?.notEntered !== undefined) {
+      if (data === "\r" && this.typed === "") {
+        this.expected = { ...this.expected, notEntered: undefined, at: Date.now() };
+        return;
+      }
+      // It went elsewhere, to a password question say: a later line that ends like it is not it.
+      this.expected = null;
     }
     // Ctrl+C leaves the line: the next one starts at a new prompt.
     if (data === "\x03") {

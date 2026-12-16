@@ -6,7 +6,7 @@ import { ErrorBanner } from "@/components/ui/error-banner";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { RunPane } from "./RunPane";
-import { runnableId, type Runnable } from "@/services/run";
+import { runnableId, type Runnable, type RunWhere } from "@/services/run";
 import { useRunHistoryStore } from "@/store/useRunHistoryStore";
 import { COMMAND_ID, useScriptsStore, type RunPanelRequest } from "@/store/useScriptsStore";
 import { useSnippetsStore } from "@/store/useSnippetsStore";
@@ -25,6 +25,7 @@ export function RunPanel({ request }: { request: RunPanelRequest }) {
   const fetchScripts = useScriptsStore((s) => s.fetchScripts);
   const [loaded, setLoaded] = useState(false);
   const [pickedId, setPickedId] = useState(request.pick ?? COMMAND_ID);
+  const [chosenWhere, setChosenWhere] = useState<RunWhere | null>(null);
   // What is picked never changes by itself, since its hosts are ticked and Run
   // would send another command.
   useEffect(() => {
@@ -108,6 +109,8 @@ export function RunPanel({ request }: { request: RunPanelRequest }) {
             // None asked for: each item starts on its own.
             hostsAsked={request.hosts.length > 0 || request.again ? request.hosts : undefined}
             again={runnableId(runnable) === (request.pick ?? COMMAND_ID) ? request.again : undefined}
+            chosenWhere={chosenWhere}
+            onChooseWhere={setChosenWhere}
             askSave={request.save}
             onTerminal={close}
           />

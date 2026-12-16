@@ -30,6 +30,9 @@ interface RunPaneProps {
   hostsAsked?: readonly string[];
   /** It ran before: how the host read it, and where its output went. */
   again?: RunPanelRequest["again"];
+  /** Where it was chosen to run. Kept over a change of item: one only to be typed must not run. */
+  chosenWhere: RunWhere | null;
+  onChooseWhere: (where: RunWhere) => void;
   /** Ask at once for the name to save the command under. */
   askSave?: boolean;
   /** Its terminals are opening. */
@@ -40,7 +43,7 @@ interface RunPaneProps {
  * Everything to run one thing: its text, its variables, its hosts and its
  * results. Mount it with a `key` per item, so its choices start fresh.
  */
-export function RunPane({ runnable, hostsAsked, again, askSave = false, onTerminal }: RunPaneProps) {
+export function RunPane({ runnable, hostsAsked, again, chosenWhere, onChooseWhere, askSave = false, onTerminal }: RunPaneProps) {
   const { run, running, cancelling, cancelRun, command, setCommand, closeOnSuccess } = useScriptsStore(
     useShallow((s) => ({
       run: s.run,
@@ -85,6 +88,8 @@ export function RunPane({ runnable, hostsAsked, again, askSave = false, onTermin
       initialHosts={hostsAsked ?? mine?.steps.map((s) => s.connectionId) ?? []}
       // As it ran, unless more hosts are ticked since.
       defaultWhere={(count) => (again && count <= (hostsAsked?.length ?? 0) ? again.where : defaultWhere(runnable, count))}
+      chosenWhere={chosenWhere}
+      onChooseWhere={onChooseWhere}
       terminal={runnable.kind !== "script"}
       terminalProblem={terminalProblem(filled)}
       typingProblem={typingProblem(filled)}

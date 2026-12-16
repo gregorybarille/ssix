@@ -28,6 +28,9 @@ interface RunAreaProps {
   initialHosts: readonly string[];
   /** Where it runs on so many hosts, unless chosen here. */
   defaultWhere: (hosts: number) => RunWhere;
+  /** Where it was chosen to run, or null. */
+  chosenWhere: RunWhere | null;
+  onChooseWhere: (where: RunWhere) => void;
   /** It can run in a terminal at all: not a script. */
   terminal: boolean;
   /** Why this command cannot run in a terminal, or null. */
@@ -98,6 +101,8 @@ export function RunArea({
   hosts,
   initialHosts,
   defaultWhere,
+  chosenWhere,
+  onChooseWhere,
   terminal,
   terminalProblem,
   typingProblem,
@@ -116,7 +121,6 @@ export function RunArea({
   const whereId = useId();
   const countId = useId();
   const [picked, setPicked] = useState<Set<string>>(() => new Set(initialHosts));
-  const [chosenWhere, setChosenWhere] = useState<RunWhere | null>(null);
   const allPicked = hosts.length > 0 && hosts.every((h) => picked.has(h.id));
   const toggle = (id: string, on: boolean) =>
     setPicked((prev) => {
@@ -210,7 +214,7 @@ export function RunArea({
           <RadioGroup
             aria-labelledby={whereId}
             value={where}
-            onValueChange={(v) => setChosenWhere(v as RunWhere)}
+            onValueChange={(v) => onChooseWhere(v as RunWhere)}
             className="flex flex-wrap gap-2"
           >
             {(Object.keys(WHERE_LABELS) as RunWhere[]).map((value) => (

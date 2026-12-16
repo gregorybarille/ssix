@@ -583,6 +583,24 @@ describe("the last command", () => {
     expect(last()).toEqual({ command: "echo hi", output: ["hi"] });
   });
 
+  it("gives up on what SSIX typed once something else is typed first", async () => {
+    expectCommand("s1", "uptime");
+    open();
+    await write("[sudo] password: ");
+    watch().input("secret");
+    watch().input("\r");
+    await write(`\r\n${PROMPT}`);
+    await type("ls");
+    watch().input("\r");
+    await write(`\r\na\r\n${PROMPT}`);
+    await settle();
+    await type("man uptime");
+    watch().input("\r");
+    await write(`\r\npage\r\n${PROMPT}`);
+    await settle();
+    expect(last()).toEqual({ command: "man uptime", output: ["page"] });
+  });
+
   it("is unsure of several lines SSIX typed", async () => {
     expectCommand("s1", "cd /x\rls\r");
     open();

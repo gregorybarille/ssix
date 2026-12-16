@@ -267,6 +267,19 @@ describe("RunPanel", () => {
       expect(mockInvoke.mock.calls.some(([cmd]) => String(cmd).includes("run_history"))).toBe(false);
     });
 
+    it("keeps typing without running when another item is picked", async () => {
+      const snippet = { id: "t", name: "list", command: "ls" };
+      respond({ get_snippets: () => [snippet] });
+      openPanel({ hosts: ["a"] });
+      fireEvent.click(screen.getByTestId("run-where-typed"));
+      Element.prototype.scrollIntoView ??= () => {};
+      fireEvent.click(await screen.findByTestId("run-what"));
+      fireEvent.click(await screen.findByRole("option", { name: "list" }));
+      expect(await screen.findByTestId("snippet-command-preview")).toHaveTextContent("ls");
+      expect(screen.getByTestId("run-where-typed")).toBeChecked();
+      expect(screen.getByTestId("script-run")).toHaveTextContent("Type");
+    });
+
     it("closes the terminal on success only when asked, and only for a command that can", () => {
       const connect = vi.fn().mockResolvedValue(undefined);
       useTerminalsStore.setState({ connect });
