@@ -3,6 +3,7 @@ import { tokenize } from "@/lib/search";
 import { VIEWS } from "@/lib/views";
 import { formatCombo, SHORTCUTS } from "@/hooks/useGlobalShortcuts";
 import { showToast } from "@/services/appToast";
+import { copyLast } from "@/services/copyLastOutput";
 import { pullFromGit } from "@/services/gitPull";
 import { fillVariables, pasteInTerminal, snippetVariables } from "@/services/snippets";
 import { isLiveShell } from "@/services/terminalRegistry";
@@ -60,6 +61,9 @@ function actions(): PaletteCommand[] {
       // The key event is for handlers that read it; none of these does.
       return [action(combo, label, detail, () => handler(new KeyboardEvent("keydown")), combo)];
     }),
+    ...(view === "terminals" && tabs.length > 0
+      ? [action("copy-last-command", "Copy last command", "Terminal", () => void copyLast("command"))]
+      : []),
     ...(git.status.configured && !git.isLoading
       ? [
           action("git-sync", "Sync with Git", "Receive and send changes", () => setView("git_sync", () => void git.runSync().catch(() => undefined))),

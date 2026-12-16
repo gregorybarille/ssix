@@ -1,3 +1,4 @@
+import { expectCommand } from "@/lib/commandWatch";
 import { errorMessage, toCommandError } from "@/lib/errors";
 import { create } from "zustand";
 import { invoke } from "@/lib/tauri";
@@ -428,6 +429,7 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
         );
         appLog.info("ssh", `Connected to ${conn.name}`);
         if (run) {
+          expectCommand(sessionId, run.text);
           invoke("ssh_write", { sessionId, data: run.text }).catch((err) =>
             appLog.error("ssh", `Could not run the command on ${conn.name}: ${errorMessage(err)}`),
           );

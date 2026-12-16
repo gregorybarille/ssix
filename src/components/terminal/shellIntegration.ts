@@ -1,5 +1,7 @@
 import { normalizeEvent } from "@/hooks/useGlobalShortcuts";
 import { jumpToPrompt, noteFolder, notePrompt, shellMarks, type ShellMarks } from "@/lib/shellMarks";
+import { playDoneSound } from "@/lib/doneSound";
+import { useSettingsStore } from "@/store/useSettingsStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { useViewStore } from "@/store/useViewStore";
 import type { TerminalExtension } from "./extensions";
@@ -19,6 +21,17 @@ function onScreen(sessionId: string): boolean {
   return !!tabs.find((t) => t.id === activeTabId)?.panes.some((p) => p.sessionId === sessionId);
 }
 
+/** A command ended in a session after `ms`: a long one nobody saw end marks its tab, with a sound if asked. */
+export function noteCommandEnded(sessionId: string, ms: number): void {
+  if (ms < LONG_COMMAND_MS || onScreen(sessionId)) return;
+  const { tabs, noteCommandFinished } = useTerminalsStore.getState();
+  const pane = tabs.flatMap((t) => t.panes).find((p) => p.sessionId === sessionId);
+  // Marked already, and not seen since: one sound is enough.
+  if (!pane || pane.commandFinished) return;
+  noteCommandFinished(sessionId);
+  if (useSettingsStore.getState().settings.command_done_sound) playDoneSound();
+}
+
 /** OSC 133: A a prompt starts, C a command starts, D it ended. B (the end of the prompt) is not needed. */
 function noteCommand(marks: ShellMarks, sessionId: string, data: string): void {
   const kind = data.split(";", 1)[0];
@@ -28,9 +41,9 @@ function noteCommand(marks: ShellMarks, sessionId: string, data: string): void {
     // A D with no C before it is the first prompt's, or an empty line's.
     const started = marks.commandStart;
     marks.commandStart = undefined;
-    if (started !== undefined && Date.now() - started >= LONG_COMMAND_MS && !onScreen(sessionId)) {
-      useTerminalsStore.getState().noteCommandFinished(sessionId);
-    }
+    if (started === undefined) return;
+    marks.commandEnd = Date.now();
+    noteCommandEnded(sessionId, marks.commandEnd - started);
   }
 }
 

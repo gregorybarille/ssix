@@ -42,7 +42,7 @@ export const SPEC_SECONDS: Readonly<Record<string, number>> = {
   "24-secrets.spec.ts": 10,
   "25-highlight.spec.ts": 16,
   "26-broadcast.spec.ts": 28,
-  "27-shell-integration.spec.ts": 24,
+  "27-shell-integration.spec.ts": 42,
   "28-transfer-resume.spec.ts": 50,
   "29-windows.spec.ts": 40,
   "30-connection-transfer.spec.ts": 8,

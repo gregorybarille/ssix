@@ -1,7 +1,7 @@
 # Terminal UX
 
 Find in scrollback, copy and paste, clickable links, broadcast input across tabs,
-highlighted words, shell integration, a look per connection, and terminals that keep their state while another view is
+highlighted words, the last command, shell integration, a look per connection, and terminals that keep their state while another view is
 on screen. `Mod` is `Cmd` on macOS and `Ctrl` everywhere else.
 
 Everything here is a terminal extension under `src/components/terminal/`,
@@ -339,6 +339,45 @@ is searched again. A combining accent counts as part of a word. A word that
 wrapping splits over two rows is not found. A full-screen program (`vim`, `tmux`) runs on
 the other screen buffer, and switching drops the highlights of the one left.
 
+## The last command
+
+SSIX follows your commands from what the terminal shows. Nothing is set up on the server,
+and nothing extra is sent to it.
+
+- **Copy last output** (`Mod+Shift+L`, a tab's right-click menu, or `Mod+K`) copies what the
+  last command printed, without its prompt. **Copy last command** (the menu or `Mod+K`)
+  copies the command itself. The message says which command it was.
+- **A command of 10 seconds or more that ends while its terminal is not on screen**, because
+  another tab or another view is, colors its tab, the **Terminals** button and its connection's
+  row, each with a check, until you look at the terminal.
+- **Settings › Terminal › When a command ends** picks the color, and a sound, off by default.
+  Several that end together make one sound, and so does one that ends again before you looked.
+
+How it tells: what is left of the cursor when you start typing is the prompt. The command
+starts at Enter, and has ended once the cursor is back behind that prompt, or one like it in
+another folder. This is a guess, so when something does not add up it copies nothing and says why.
+Above all, a second line entered before the prompt was back can be an answer, the rest of the
+command or another command, so nothing is copied then. Only a password, which does not show, is
+told apart.
+
+| Case | Copying | The mark |
+|---|---|---|
+| Inside `tmux`, `screen` or a full-screen program | Nothing is followed: they draw a screen of their own. The program itself counts as one command | When the program ends |
+| You answered a question in sight (`y`), typed the next command early, or entered several lines (a `for` loop, a `\` at the end, a paste without brackets) | Nothing; the next command is followed again | Yes |
+| The prompt changes in a way SSIX does not know (`sudo -i`, `ssh` to another server) | That command counts as still running; the next one is followed again | No, for that command |
+| The output has no line break at its end | Copied in zsh and fish. Elsewhere only when it ends in a sign, such as the `}` or `]` of JSON, before a prompt of 6 characters or more: `foo` could be the start of a new prompt | Yes, with such a prompt |
+| A program with a prompt of words and `>` (`mysql>`, `sftp>`, `>>>`, a router's) | It counts as one command, until it ends: what you type in it is not followed | When the program ends |
+| The prompt got longer at its start (`web:~$` to `db-web:~$`, `$` to `box$`) | Nothing, until you press Enter on an empty line. `(venv)` and other names in parentheses are followed at once | Yes, if the old prompt has 6 characters or more |
+| What shows is not what you typed: an abbreviation or `!!` the shell filled in | Nothing | Yes |
+| The screen was cleared, or the output is longer than the scrollback (10 000 lines) | Its start is gone: nothing. **Save output…** has what is left | Yes |
+| A command longer than the window is wide, in zsh and ash | Nothing: they draw its rows as lines apart | Yes |
+| The prompt has two lines | The first is copied with the output | Yes |
+| The terminal moved to another window while the command ran | It is not followed there; the next one is | No |
+
+The 10 seconds count from your last Enter: in `sudo`, from the password.
+
+A connection that drops ends what was running without a mark.
+
 ## Shell integration
 
 A shell set up for it tells the terminal its folder and where each prompt and
@@ -383,11 +422,8 @@ With it:
   on the focused terminal and do not reach the shell. With no prompt marked yet,
   or a full-screen program up (`vim`), they go to the program as before. The last
   200 prompts are kept.
-- **A command that ran 10 seconds or more and ends while its tab is not on
-  screen**, or while another view is, marks its tab with a check, and the
-  Terminals button in the sidebar too. Both go once the tab is on screen. Only
-  inside the app: no system notification. A command whose connection dropped
-  while it ran is not counted: the shell that comes back is a new one.
+- **The end of a long command is known for sure**, whatever the prompt looks like, where
+  [the last command](#the-last-command) is a guess: it marks the same places.
 
 Without the setup none of this shows, and nothing else changes.
 

@@ -3,6 +3,7 @@ import type { TerminalSession } from "@/types/sessions";
 import { useAuthPromptStore } from "@/store/useAuthPromptStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { useViewStore } from "@/store/useViewStore";
+import { commandWatches } from "@/lib/commandWatch";
 import { errorMessage } from "@/lib/errors";
 import { log as appLog } from "@/lib/log";
 import { invoke } from "@/lib/tauri";
@@ -96,6 +97,7 @@ export function writeToSession(sessionId: string, text: string): boolean {
     kept.push({ data: text, held: false, direct: true });
     return true;
   }
+  commandWatches.get(sessionId)?.input(text);
   invoke("ssh_write", { sessionId, data: text }).catch((error) => {
     appLog.error("terminal", `Could not write to the session: ${errorMessage(error)}`);
   });

@@ -1,12 +1,15 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { SettingsPanel } from "@/components/settings/SettingsPanel";
+import { playDoneSound } from "@/lib/doneSound";
 import type { AppSettings } from "@/types";
 import { useUpdateStore } from "@/store/useUpdateStore";
 
 // The backups list has its own store and tests (BackupsList.test.tsx).
 vi.mock("@/components/settings/BackupsList", () => ({ BackupsList: () => null }));
 vi.mock("@/components/settings/SecuritySection", () => ({ SecuritySection: () => null }));
+
+vi.mock("@/lib/doneSound", () => ({ playDoneSound: vi.fn() }));
 
 /** Must match SETTINGS_SAVE_DEBOUNCE_MS in SettingsPanel.tsx. */
 const DEBOUNCE_MS = 300;
@@ -37,6 +40,8 @@ const defaults: AppSettings = {
   git_sync_remote: "origin",
   git_sync_pull_on_start: false,
   lint_shell_code: true,
+  command_done_color: "green",
+  command_done_sound: false,
   backup_enabled: true,
   backup_interval_hours: 24,
   backup_keep: 10,
@@ -264,12 +269,12 @@ describe("SettingsPanel", () => {
   it("Revert leaves a key that was changed elsewhere after it was changed here", async () => {
     const onSave = vi.fn().mockResolvedValue(undefined);
     const { rerender } = render(<SettingsPanel settings={defaults} onSave={onSave} />);
-    fireEvent.click(screen.getByRole("radio", { name: "green" }));
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: /^Color Scheme/ })).getByRole("radio", { name: "green" }));
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
     rerender(<SettingsPanel settings={{ ...defaults, color_scheme: "green" }} onSave={onSave} />);
     // Another window sets a third color after the panel's own save landed.
     rerender(<SettingsPanel settings={{ ...defaults, color_scheme: "violet" }} onSave={onSave} />);
-    await waitFor(() => expect(screen.getByRole("radio", { name: "violet" })).toBeChecked());
+    await waitFor(() => expect(within(screen.getByRole("radiogroup", { name: /^Color Scheme/ })).getByRole("radio", { name: "violet" })).toBeChecked());
     expect(screen.getByTestId("settings-revert")).toBeDisabled();
   });
 
@@ -281,6 +286,23 @@ describe("SettingsPanel", () => {
 
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("disk full"));
+  });
+
+  it("saves the color of a finished command, and plays the sound it turns on", async () => {
+    vi.mocked(playDoneSound).mockClear();
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    render(<SettingsPanel settings={defaults} onSave={onSave} />);
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Color until seen" })).getByRole("radio", { name: "pink" }));
+    const sound = screen.getByTestId("settings-command-done-sound");
+    fireEvent.click(sound);
+    expect(playDoneSound).toHaveBeenCalledOnce();
+    await waitFor(() =>
+      expect(onSave).toHaveBeenLastCalledWith(
+        expect.objectContaining({ command_done_color: "pink", command_done_sound: true }),
+      ),
+    );
+    fireEvent.click(sound);
+    expect(playDoneSound).toHaveBeenCalledOnce();
   });
 
   it("flips the auto-copy switch and persists the new value", async () => {

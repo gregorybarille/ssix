@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { ConnectionList } from "@/components/connections/ConnectionList";
 import { useDialogsStore } from "@/store/useDialogsStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
@@ -64,6 +64,25 @@ describe("a connection with a terminal open", () => {
     expect(screen.getByTestId("connection-row-c1")).toHaveAccessibleName("web, open in a terminal");
     // An ended shell is not open.
     expect(screen.queryByTestId("connection-open-c2")).toBeNull();
+  });
+
+  it("colors its row while a long command that ended in it has not been seen", () => {
+    openTerminalOf(web);
+    list();
+    const row = screen.getByTestId("connection-row-c1");
+    expect(row.style.backgroundColor).toBe("");
+    act(() => useTerminalsStore.getState().noteCommandFinished("s1"));
+    expect(row).toHaveAccessibleName("web, open in a terminal, command finished");
+    expect(row.style.backgroundColor).toContain("--oc-green");
+    expect(screen.getByTestId("connection-command-finished-c1")).toBeInTheDocument();
+    // Picked, it shows that instead: the check stays.
+    fireEvent.click(row, { ctrlKey: true });
+    expect(row).toHaveAttribute("data-selected");
+    expect(row.style.backgroundColor).toBe("");
+    expect(screen.getByTestId("connection-command-finished-c1")).toBeInTheDocument();
+    fireEvent.click(row, { ctrlKey: true });
+    act(() => useTerminalsStore.getState().clearCommandFinished("t1"));
+    expect(row.style.backgroundColor).toBe("");
   });
 
   it("goes to its terminal from the row menu", () => {

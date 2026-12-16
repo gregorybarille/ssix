@@ -1,10 +1,10 @@
 import React from "react";
-import { Ellipsis, FolderOpen, Play } from "lucide-react";
+import { CircleCheck, Ellipsis, FolderOpen, Play } from "lucide-react";
 import { CONNECTION_ICONS } from "@/lib/connectionIcons";
 import { KIND_LABELS, endpointSubtitle, isForwardConnection } from "@/lib/sshTerms";
 import { connectionDetails } from "@/lib/connectionDetails";
 import { useSettingsStore } from "@/store/useSettingsStore";
-import { colorCss, connectionColorName } from "@/lib/colors";
+import { colorCss, connectionColorName, doneTint } from "@/lib/colors";
 import { ITEM, ITEM_BUTTON, ITEM_NAME, ITEM_TEXT, ItemIcon, TagBadges, TILE } from "@/components/ui/item-list";
 import { useTagColors } from "@/hooks/useTagColors";
 import { cn } from "@/lib/utils";
@@ -163,6 +163,10 @@ export const ConnectionRow = React.memo(function ConnectionRow({
   const openInTerminal = useTerminalsStore((s) =>
     s.tabs.some((tab) => tab.panes.some((p) => p.connection?.id === conn.id && !p.error && !p.ended)),
   );
+  const commandDone = useTerminalsStore((s) =>
+    s.tabs.some((tab) => tab.panes.some((p) => p.connection?.id === conn.id && p.commandFinished)),
+  );
+  const doneColor = useSettingsStore((s) => s.settings.command_done_color);
   const colorName = connectionColorName(conn, useTagColors());
   const color = colorCss(colorName);
   const showAddress = useSettingsStore((s) => s.settings.show_addresses);
@@ -178,7 +182,7 @@ export const ConnectionRow = React.memo(function ConnectionRow({
       aria-description={connectionDetails(conn, credentials)
         .map(([label, value]) => `${label}: ${value}`)
         .join(", ")}
-      aria-label={`${conn.name}${conn.type === "direct" ? "" : `, ${KIND_LABELS[conn.type].toLowerCase()}`}${isOpenToNetwork(conn) ? ", open to the network" : ""}${conn.tags && conn.tags.length > 0 ? `, tagged ${conn.tags.join(", ")}` : ""}${openInTerminal ? ", open in a terminal" : ""}${changedSinceSync ? CHANGED_SINCE_SYNC : ""}${selected ? ", selected" : ""}`}
+      aria-label={`${conn.name}${conn.type === "direct" ? "" : `, ${KIND_LABELS[conn.type].toLowerCase()}`}${isOpenToNetwork(conn) ? ", open to the network" : ""}${conn.tags && conn.tags.length > 0 ? `, tagged ${conn.tags.join(", ")}` : ""}${openInTerminal ? ", open in a terminal" : ""}${commandDone ? ", command finished" : ""}${changedSinceSync ? CHANGED_SINCE_SYNC : ""}${selected ? ", selected" : ""}`}
       data-selected={selected || undefined}
       className={cn(
         ITEM,
@@ -192,7 +196,8 @@ export const ConnectionRow = React.memo(function ConnectionRow({
         selected && "bg-primary/10 hover:bg-primary/15",
         className,
       )}
-      style={style}
+      // Picked rows keep their own tint, which is all that shows they are: the check stays.
+      style={commandDone && !selected ? { ...style, backgroundColor: doneTint(doneColor) } : style}
       data-color={colorName}
       onClick={(e) => onSelectClick(conn, e)}
       // Not from a row's button, whose click stops there but whose double-click does not,
@@ -223,6 +228,11 @@ export const ConnectionRow = React.memo(function ConnectionRow({
         <div className={cn("flex max-w-full items-center gap-2", !tile && "flex-wrap")}>
           <span className={cn(ITEM_NAME, "truncate")}>{conn.name}</span>
           {changedSinceSync && <ChangedDot />}
+          {commandDone && (
+            <span title="A long command finished" aria-hidden="true" data-testid={`connection-command-finished-${conn.id}`}>
+              <CircleCheck className="h-3.5 w-3.5 shrink-0" style={{ color: colorCss(doneColor) }} />
+            </span>
+          )}
           <OpenForwardBadge conn={conn} compact={tile} />
           {/* A tile is two lines, whatever it holds: its tags are on the second. */}
           {!tile && <TagBadges tags={conn.tags} />}
