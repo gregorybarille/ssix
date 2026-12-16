@@ -48,6 +48,9 @@ describe("samePrompt", () => {
     ["Continue? ", "Continued ", false],
     ["➜  ssix git:(main) ", "➜  src git:(main) ✗ ", true],
     ["me@web:~$ ", "➜  ssix ", false],
+    ["➜  ssix ", "➜  ssix id", false],
+    ["❯ ", "❯ Vue", false],
+    ["me@web:~$ ", "me@web:~$ echo $", false],
   ])("%j and %j: %s", (a, b, same) => expect(samePrompt(a, b)).toBe(same));
 });
 
@@ -195,12 +198,85 @@ describe("the last command", () => {
   it("ends behind output with no line break, and leaves the prompt out of it", async () => {
     open();
     await write(PROMPT);
-    await run("printf 'a\\nfoo'", "a\r\nfoo");
+    await run("curl web", "a\r\n{}");
     await settle();
     expect(onEnd).toHaveBeenCalledOnce();
-    expect(last()).toEqual({ command: "printf 'a\\nfoo'", output: ["a", "foo"] });
+    expect(last()).toEqual({ command: "curl web", output: ["a", "{}"] });
+    // It can be a new prompt as well: the end is known, the text is not.
+    await run("printf foo", "foo");
+    await settle();
+    expect(onEnd).toHaveBeenCalledTimes(2);
+    expect(last()).toBe("unsure");
     await run("id", "uid=1\r\n");
     expect(last()).toEqual({ command: "id", output: ["uid=1"] });
+  });
+
+  it("has the whole of a last line longer than any prompt", async () => {
+    open(20, 5, 5000);
+    await write(PROMPT);
+    const json = `{${"x".repeat(1000)}}`;
+    await run("curl web", json);
+    expect(last()).toEqual({ command: "curl web", output: [json] });
+  });
+
+  it.each(["(venv) me@web:~$ ", "db-me@web:~$ "])("takes %j for a new prompt, not for output", async (prompt) => {
+    open();
+    await write(PROMPT);
+    await run("activate", "", prompt);
+    await settle();
+    expect(last()).toBe("unsure");
+    await run("echo hi", "hi\r\n", prompt);
+    expect(last()).toEqual({ command: "echo hi", output: ["hi"] });
+  });
+
+  it("takes no command typed before the server answered for a password", async () => {
+    open();
+    await write(PROMPT);
+    await type("make");
+    watch().input("\r");
+    for (const key of "ls\r") watch().input(key);
+    await write(`\r\ndone\r\n${PROMPT}ls\r\na\r\n${PROMPT}`);
+    await settle();
+    expect(last()).toBe("unsure");
+  });
+
+  it("is unsure when what it reads is not what was typed", async () => {
+    open();
+    await write("➜  ssix ");
+    await run("ls", "a\r\n", "➜  ssix ");
+    await type("make");
+    watch().input("\r");
+    await write("\r\n");
+    await type("id");
+    await write("\r\n➜  ssix id");
+    await settle();
+    watch().input("\r");
+    await write("\r\nuid=1\r\n➜  ssix ");
+    await settle();
+    expect(last()).toBe("unsure");
+  });
+
+  it("keeps to the line when Ctrl+D deletes a character of it", async () => {
+    open();
+    await write(PROMPT);
+    await type("echo fooo");
+    watch().input("\x1b[D");
+    await write("\x1b[D");
+    watch().input("\x04");
+    await write("\x1b[K");
+    watch().input("\r");
+    await write(`\r\nfoo\r\n${PROMPT}`);
+    expect(last()).toEqual({ command: "echo foo", output: ["foo"] });
+  });
+
+  it("learns no percentage as a prompt", async () => {
+    open();
+    await write(PROMPT);
+    await enter("fetch", "");
+    await enter("", "Fetched 10%");
+    await write("Fetched 30%");
+    await settle();
+    expect(last()).toBe("running");
   });
 
   it("leaves out the sign zsh puts after output with no line break", async () => {
