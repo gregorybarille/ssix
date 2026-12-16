@@ -123,21 +123,14 @@ describe("RunPanel", () => {
     describe("what is picked never changes by itself", () => {
       const reboot = { id: "s1", name: "aaa-reboot", command: "reboot", tags: [] };
       const disk = { id: "s2", name: "disk", command: "df -h", tags: [] };
-      const script = { id: "x", name: "my-script", body: "true", platform: "posix" as const, interpreter: "sh -s" };
 
-      it("offers nothing to run until both lists are in, then keeps the first", async () => {
+      it("stays on the command to type when the snippets come in", async () => {
         useSnippetsStore.setState({ snippets: [] });
-        let loaded: (snippets: unknown[]) => void = () => {};
-        respond({ get_snippets: () => new Promise((resolve) => (loaded = resolve)), get_scripts: () => [script] });
-        openPanel({ hosts: ["a"], saved: true });
-        await waitFor(() => expect(useScriptsStore.getState().scripts).toHaveLength(1));
-        // Neither the one list that is in, nor a field whose text would be dropped.
-        expect(screen.queryByTestId("script-run")).toBeNull();
-        expect(screen.queryByTestId("command-body")).toBeNull();
-        await act(async () => loaded([disk]));
-        expect(screen.getByTestId("run-what")).toHaveTextContent("disk");
-        act(() => useSnippetsStore.setState({ snippets: [reboot, disk] }));
-        expect(screen.getByTestId("run-what")).toHaveTextContent("disk");
+        respond({ get_snippets: () => [reboot, disk] });
+        openPanel({ hosts: ["a"] });
+        type("id");
+        expect(await screen.findByTestId("run-what")).toHaveTextContent("A command to type");
+        expect(screen.getByTestId("command-body")).toHaveValue("id");
       });
 
       it("has nothing to run once the one picked is deleted", async () => {
@@ -160,12 +153,6 @@ describe("RunPanel", () => {
         expect(await screen.findByTestId("run-panel-load-error")).toHaveTextContent("disk error");
         expect(await screen.findByTestId("run-what")).toBeInTheDocument();
         expect(screen.queryByTestId("run-what-gone")).toBeNull();
-      });
-
-      it("asks for a command when there is no snippet", async () => {
-        useSnippetsStore.setState({ snippets: [] });
-        openPanel({ hosts: ["a"], saved: true });
-        expect(await screen.findByTestId("command-body")).toBeInTheDocument();
       });
     });
 
@@ -247,6 +234,33 @@ describe("RunPanel", () => {
       expect(useScriptsStore.getState().panel).toMatchObject({ hosts: ["a", "b"], save: true });
     });
 
+    it("types a command in one host's terminal without running it", () => {
+      const connect = vi.fn().mockResolvedValue(undefined);
+      useTerminalsStore.setState({ connect });
+      useToastStore.setState({ toast: null });
+      openPanel({ hosts: ["a"] });
+      type("one\ntwo");
+      expect(screen.getByTestId("run-where-typed")).toBeDisabled();
+      type("kubectl logs \n");
+      fireEvent.click(screen.getByTestId("run-where-typed"));
+      expect(screen.getByTestId("script-run")).toHaveTextContent("Type");
+      // One host only: with two it is back to what two hosts do.
+      fireEvent.click(screen.getByTestId("script-hosts-all"));
+      expect(screen.getByTestId("run-where-typed")).toBeDisabled();
+      expect(screen.getByTestId("run-where-results")).toBeChecked();
+      fireEvent.click(within(screen.getAllByTestId("script-host")[1]).getByRole("checkbox"));
+      fireEvent.click(screen.getByTestId("script-run"));
+      expect(connect).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: "a" }), {
+        mode: "tab",
+        // No Enter: that is the user's.
+        run: { text: "kubectl logs " },
+      });
+      expect(useScriptsStore.getState().panel).toBeNull();
+      expect(useToastStore.getState().toast).toBeNull();
+      // It did not run, so it is not in the history.
+      expect(mockInvoke.mock.calls.some(([cmd]) => String(cmd).includes("run_history"))).toBe(false);
+    });
+
     it("closes the terminal on success only when asked, and only for a command that can", () => {
       const connect = vi.fn().mockResolvedValue(undefined);
       useTerminalsStore.setState({ connect });
@@ -287,7 +301,7 @@ describe("RunPanel", () => {
       const snippet = { id: "t", name: "tail", command: "tail {{file}}" };
       respond({ get_snippets: () => [snippet], begin_script_run: () => 1, run_command: () => ok("x") });
       useSnippetsStore.setState({ snippets: [snippet] });
-      openPanel({ hosts: ["a", "b"], saved: true });
+      openPanel({ hosts: ["a", "b"], pick: "t" });
       expect(await screen.findByTestId("snippet-command-preview")).toHaveTextContent("tail {{file}}");
       expect(ticked()).toEqual(["web", "db"]);
       fireEvent.click(screen.getByTestId("script-run"));

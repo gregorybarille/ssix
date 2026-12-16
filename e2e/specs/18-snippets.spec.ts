@@ -22,7 +22,6 @@ import {
   connectToConnection,
   createDirectConnection,
   createPasswordCredential,
-  ensureConnectionRowsLayout,
   fill,
   openRunPanel,
   pickOption,
@@ -600,36 +599,25 @@ describe("Snippets", () => {
     await waitForPaletteClosed();
   });
 
-  it("opens a new terminal and the list from a connection's menu", async () => {
+  it("types a snippet in a new terminal from a connection's menu, and runs nothing", async () => {
     await saveSnippet("snip-18-menu", ["echo menu-$((5*5))"]);
     const before = (await paneTexts()).length;
-    await ensureConnectionRowsLayout();
-    const row = await browser.$(sel.connectionRowByName("conn-18-a"));
-    await row.waitForExist({ timeout: 10_000 });
-    await (await rowAction(row, sel.pasteSnippetButton)).click();
-
-    // The list is up at once; it names the new terminal when its shell is.
-    await (await browser.$(sel.snippetPalette)).waitForExist({ timeout: 10_000 });
-    await browser.waitUntil(
-      async () =>
-        (await paneTexts()).length === before + 1 &&
-        (await textContentOf(await browser.$(sel.snippetPaletteTarget))).includes("conn-18-a"),
-      { timeout: 30_000, timeoutMsg: "the palette never named the new terminal" },
-    );
-    await waitForPane(before, "server-a:~$");
-    await choose("snip-18-menu");
-    await waitForPaletteClosed();
-
-    // Pasted there and not run.
-    await waitForPane(before, "echo menu-$((5*5))");
+    await openRunPanel("conn-18-a");
+    await pickOption(sel.runWhat, "snip-18-menu");
+    await click(sel.runWhereTyped);
+    await click(sel.scriptRun);
+    // Typed behind the prompt, waiting for Enter.
+    await waitForPane(before, "server-a:~$ echo menu-$((5*5))");
     await browser.pause(QUIET_MS);
     expect((await paneTexts())[before]).not.toContain("menu-25");
+    await browser.keys(["Enter"]);
+    await waitForPane(before, "menu-25");
   });
 
   it("runs from a connection's menu in a terminal, asking for its variables", async () => {
     await saveSnippet("snip-18-hosts", ["echo {{word}}-$((6*6))"]);
     const before = (await paneTexts()).length;
-    await openRunPanel("conn-18-a", sel.runScriptButton);
+    await openRunPanel("conn-18-a");
     await pickOption(sel.runWhat, "snip-18-hosts");
     await fill(sel.snippetVariableByName("word"), "asked");
     await click(sel.scriptRun);

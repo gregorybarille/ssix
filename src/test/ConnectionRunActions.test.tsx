@@ -4,10 +4,8 @@ import { ConnectionList } from "@/components/connections/ConnectionList";
 import { FolderTree } from "@/components/connections/FolderTree";
 import { ConnectionsView } from "@/components/views/ConnectionsView";
 import { invoke } from "@/lib/tauri";
-import { runCommandOn, runScriptOn, useScriptsStore } from "@/store/useScriptsStore";
+import { runOn, useScriptsStore } from "@/store/useScriptsStore";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
-import { useSnippetsStore } from "@/store/useSnippetsStore";
-import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { useViewStore } from "@/store/useViewStore";
 import type { AppSettings, Connection, Script } from "@/types";
 
@@ -57,65 +55,47 @@ beforeEach(() => {
     panel: null,
     command: { body: "", platform: "posix" },
   });
-  useSnippetsStore.setState({ paletteOpen: false });
   useConnectionsStore.setState({ connections: [web, db, tunnel] });
 });
 
 describe("a connection's menu", () => {
-  it("offers a command, a script and a snippet on a server, and none on a port forward", async () => {
-    const onRunCommand = vi.fn();
-    const onRunScript = vi.fn();
-    const onPasteSnippet = vi.fn();
+  it("offers one Run on a server, and none on a port forward", async () => {
+    const onRun = vi.fn();
     render(
       <ConnectionList
         connections={[web, tunnel]}
         credentials={[]}
         {...rowActions}
-        onRunCommand={onRunCommand}
-        onRunScript={onRunScript}
-        onPasteSnippet={onPasteSnippet}
+        onRun={onRun}
       />,
     );
     const labels = within(menuOf("web"))
       .getAllByRole("menuitem")
       .map((entry) => entry.textContent);
-    expect(labels.indexOf("Run a command…")).toBe(labels.indexOf("Run a snippet…") - 1);
-    expect(item("Run a command…")).toHaveAttribute("data-testid", "run-command-a");
-    await choose("Run a command…");
-    expect(onRunCommand).toHaveBeenCalledExactlyOnceWith(web);
-    expect(onRunScript).not.toHaveBeenCalled();
-    menuOf("web");
-    await choose("Run a snippet…");
-    expect(onRunScript).toHaveBeenCalledExactlyOnceWith(web);
-    menuOf("web");
-    await choose("Paste a snippet…");
-    expect(onPasteSnippet).toHaveBeenCalledExactlyOnceWith(web);
+    expect(labels.filter((label) => /run|paste/i.test(label ?? ""))).toEqual(["Run…"]);
+    expect(item("Run…")).toHaveAttribute("data-testid", "run-command-a");
+    await choose("Run…");
+    expect(onRun).toHaveBeenCalledExactlyOnceWith(web);
 
     menuOf("tunnel");
     expect(item("Edit…")).not.toBeNull();
-    expect(item("Run a command…")).toBeNull();
-    expect(item("Run a snippet…")).toBeNull();
-    expect(item("Paste a snippet…")).toBeNull();
+    expect(item("Run…")).toBeNull();
   });
 
-  it("offers them in the folder tree too", async () => {
-    const onRunCommand = vi.fn();
+  it("offers it in the folder tree too", async () => {
+    const onRun = vi.fn();
     render(
       <FolderTree
         connections={[web]}
         credentials={[]}
         query=""
         {...rowActions}
-        onRunCommand={onRunCommand}
-        onRunScript={vi.fn()}
-        onPasteSnippet={vi.fn()}
+        onRun={onRun}
       />,
     );
     fireEvent.contextMenu(screen.getByRole("treeitem", { name: /web/ }));
-    expect(item("Run a snippet…")).not.toBeNull();
-    expect(item("Paste a snippet…")).not.toBeNull();
-    await choose("Run a command…");
-    expect(onRunCommand).toHaveBeenCalledExactlyOnceWith(web);
+    await choose("Run…");
+    expect(onRun).toHaveBeenCalledExactlyOnceWith(web);
   });
 });
 
@@ -123,14 +103,14 @@ describe("the Run panel", () => {
   it("opens on the hosts asked for, without leaving the view", () => {
     const guard = vi.fn();
     useViewStore.setState({ leaveGuard: guard });
-    act(() => runCommandOn(db));
+    act(() => runOn(db));
     expect(useScriptsStore.getState().panel).toMatchObject({ hosts: ["b"] });
     // Asked again on the same host: a new opening, so the last one's choices are not kept.
     const first = useScriptsStore.getState().panel!.opening;
-    act(() => runCommandOn(db));
+    act(() => runOn(db));
     expect(useScriptsStore.getState().panel!.opening).not.toBe(first);
-    act(() => runScriptOn([web, db]));
-    expect(useScriptsStore.getState().panel).toMatchObject({ hosts: ["a", "b"], saved: true });
+    act(() => runOn([web, db]));
+    expect(useScriptsStore.getState().panel).toMatchObject({ hosts: ["a", "b"] });
     expect(useViewStore.getState().view).toBe("connections");
     // A form with unsaved changes is beside it, not replaced by another view.
     expect(guard).not.toHaveBeenCalled();
@@ -138,8 +118,7 @@ describe("the Run panel", () => {
 });
 
 describe("the Connections view", () => {
-  it("runs a script on the row's connection, and opens a terminal with the snippet list for a paste", async () => {
-    const onConnect = vi.fn();
+  it("opens the Run panel on the row's connection, and stays", async () => {
     const noop = vi.fn();
     render(
       <ConnectionsView
@@ -154,27 +133,11 @@ describe("the Connections view", () => {
         onCreateCredential={noop}
         onDiscardCredential={noop}
         onDelete={noop}
-        onConnect={onConnect}
+        onConnect={noop}
       />,
     );
-    // A tab of its own, whatever the default way to open: in a split the list
-    // would paste into the pane beside the new one.
-    const connect = vi.fn().mockResolvedValue(undefined);
-    const realConnect = useTerminalsStore.getState().connect;
-    useTerminalsStore.setState({ connect });
     menuOf("db");
-    await choose("Paste a snippet…");
-    useTerminalsStore.setState({ connect: realConnect });
-    expect(connect).toHaveBeenCalledExactlyOnceWith(db, { mode: "tab" });
-    expect(onConnect).not.toHaveBeenCalled();
-    expect(useSnippetsStore.getState().paletteOpen).toBe(true);
-
-    menuOf("web");
-    await choose("Run a snippet…");
-    await waitFor(() => expect(useScriptsStore.getState().panel).toMatchObject({ hosts: ["a"], saved: true }));
-
-    menuOf("db");
-    await choose("Run a command…");
+    await choose("Run…");
     await waitFor(() => expect(useScriptsStore.getState().panel).toMatchObject({ hosts: ["b"] }));
     expect(useViewStore.getState().view).toBe("connections");
   });

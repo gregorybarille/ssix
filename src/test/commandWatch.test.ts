@@ -547,6 +547,28 @@ describe("the last command", () => {
     expect(last()).toEqual({ command: "uptime", output: ["up 3 days"] });
   });
 
+  it("finds a command SSIX typed for the user to press Enter", async () => {
+    expectCommand("s1", "uptime");
+    open();
+    await write("uptime\r\n");
+    await write(`${PROMPT}uptime`);
+    await settle();
+    expect(last()).toBe("none");
+    expect(onEnd).not.toHaveBeenCalled();
+    watch().input("\r");
+    await write(`\r\nup 3 days\r\n${PROMPT}`);
+    await settle();
+    expect(last()).toEqual({ command: "uptime", output: ["up 3 days"] });
+    // Gone on with before Enter.
+    expectCommand("s1", "echo ");
+    await write("echo ");
+    await type("hi");
+    watch().input("\r");
+    await write(`\r\nhi\r\n${PROMPT}`);
+    await settle();
+    expect(last()).toEqual({ command: "echo hi", output: ["hi"] });
+  });
+
   it("is unsure of several lines SSIX typed", async () => {
     expectCommand("s1", "cd /x\rls\r");
     open();

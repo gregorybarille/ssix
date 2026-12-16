@@ -3,11 +3,9 @@ import {
   AppWindow,
   ArrowRight,
   ArrowUpDown,
-  Braces,
   Clipboard,
   Copy,
   Edit,
-  FileCode,
   FolderInput,
   FolderOpen,
   SplitSquareHorizontal,
@@ -46,12 +44,8 @@ export interface ConnectionRowActions {
   onConnect?: (connection: Connection) => void;
   onScp?: (connection: Connection) => void;
   onBrowse?: (connection: Connection) => void;
-  /** Open the Run panel on a command to type, with this connection picked as the host. */
-  onRunCommand?: (connection: Connection) => void;
-  /** The same panel, on the saved snippets and scripts. */
-  onRunScript?: (connection: Connection) => void;
-  /** Open a terminal on it and the snippet palette, to paste a saved command there. */
-  onPasteSnippet?: (connection: Connection) => void;
+  /** Open the Run panel with this connection picked as the host. */
+  onRun?: (connection: Connection) => void;
   /** Offered in the context menu only: the row's keyboard path to another folder. */
   onMove?: (connection: Connection) => void;
 }
@@ -71,7 +65,7 @@ function tabOf(connectionId: string): number {
 function rowMenuItems(
   conn: Connection,
   credentials: Credential[],
-  { onEdit, onDelete, onClone, onConnect, onScp, onBrowse, onRunCommand, onRunScript, onPasteSnippet, onMove }: ConnectionRowActions,
+  { onEdit, onDelete, onClone, onConnect, onScp, onBrowse, onRun, onMove }: ConnectionRowActions,
 ): ContextMenuItem[] {
   // No Connect: the row itself (double-click, Enter) and its play button connect.
   const items: ContextMenuItem[] = [];
@@ -111,28 +105,12 @@ function rowMenuItems(
       testId: `scp-open-${conn.id}`,
     });
   }
-  if (onRunCommand && onHost) {
+  if (onRun && onHost) {
     items.push({
-      label: "Run a command…",
+      label: "Run…",
       icon: <SquareTerminal className="h-3.5 w-3.5" />,
-      onClick: () => onRunCommand(conn),
+      onClick: () => onRun(conn),
       testId: `run-command-${conn.id}`,
-    });
-  }
-  if (onRunScript && onHost) {
-    items.push({
-      label: "Run a snippet…",
-      icon: <FileCode className="h-3.5 w-3.5" />,
-      onClick: () => onRunScript(conn),
-      testId: `run-script-${conn.id}`,
-    });
-  }
-  if (onPasteSnippet && onHost) {
-    items.push({
-      label: "Paste a snippet…",
-      icon: <Braces className="h-3.5 w-3.5" />,
-      onClick: () => onPasteSnippet(conn),
-      testId: `paste-snippet-${conn.id}`,
     });
   }
   // What it has open: a way to it, and a way to close it all. Left out while nothing is.
@@ -314,9 +292,7 @@ export function useStableRowActions(actions: ConnectionRowActions): ConnectionRo
   const hasConnect = !!actions.onConnect;
   const hasScp = !!actions.onScp;
   const hasBrowse = !!actions.onBrowse;
-  const hasRunCommand = !!actions.onRunCommand;
-  const hasRunScript = !!actions.onRunScript;
-  const hasPasteSnippet = !!actions.onPasteSnippet;
+  const hasRun = !!actions.onRun;
   const hasMove = !!actions.onMove;
   return React.useMemo(
     () => ({
@@ -334,11 +310,9 @@ export function useStableRowActions(actions: ConnectionRowActions): ConnectionRo
         : undefined,
       onScp: hasScp ? (conn) => latest.current.onScp?.(conn) : undefined,
       onBrowse: hasBrowse ? (conn) => latest.current.onBrowse?.(conn) : undefined,
-      onRunCommand: hasRunCommand ? (conn) => latest.current.onRunCommand?.(conn) : undefined,
-      onRunScript: hasRunScript ? (conn) => latest.current.onRunScript?.(conn) : undefined,
-      onPasteSnippet: hasPasteSnippet ? (conn) => latest.current.onPasteSnippet?.(conn) : undefined,
+      onRun: hasRun ? (conn) => latest.current.onRun?.(conn) : undefined,
       onMove: hasMove ? (conn) => latest.current.onMove?.(conn) : undefined,
     }),
-    [hasConnect, hasScp, hasBrowse, hasRunCommand, hasRunScript, hasPasteSnippet, hasMove],
+    [hasConnect, hasScp, hasBrowse, hasRun, hasMove],
   );
 }

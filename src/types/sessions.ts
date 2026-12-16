@@ -6,9 +6,9 @@ import type { PaneLayout } from "@/lib/paneLayout";
 import type { ReconnectState } from "@/lib/reconnect";
 import type { CommandError, Connection, ForwardConnection } from "@/types";
 
-/** A command to run in a new terminal. */
+/** A command to run, or only to type, in a new terminal. */
 export interface TerminalRun {
-  /** What is typed in the shell, its Enter included. */
+  /** What is typed in the shell, its Enter included; without one it waits for the user's. */
   text: string;
   closeOnSuccess?: boolean;
 }

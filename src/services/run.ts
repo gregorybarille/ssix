@@ -2,7 +2,7 @@ import type { Connection, ScriptPlatform, Script, Snippet } from "@/types";
 import { planScriptRun } from "@/lib/scripts";
 import { showToast } from "@/services/appToast";
 import { keepRun } from "@/services/runHistory";
-import { stripControlChars } from "@/services/snippets";
+import { preparePaste, stripControlChars } from "@/services/snippets";
 import { COMMAND_ID, openRunPanel, useScriptsStore } from "@/store/useScriptsStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 
@@ -12,8 +12,11 @@ export type Runnable =
   | { kind: "snippet"; item: Snippet }
   | { kind: "script"; item: Script };
 
-/** In a terminal of its own per host, or with the output gathered per host. */
-export type RunWhere = "terminal" | "results";
+/**
+ * In a terminal of its own per host, typed in one for the user to press Enter,
+ * or with the output gathered per host.
+ */
+export type RunWhere = "terminal" | "typed" | "results";
 
 export const runnableId = (runnable: Runnable): string =>
   runnable.kind === "command" ? COMMAND_ID : runnable.item.id;
@@ -35,6 +38,11 @@ export function terminalProblem(command: string): string | null {
   return command.trim().includes("\t")
     ? "It has a tab, which a shell takes as a request to complete. Its results can be shown here instead."
     : null;
+}
+
+/** Why this command cannot be typed without running, or null. A new shell may not take pastes yet. */
+export function typingProblem(command: string): string | null {
+  return "error" in preparePaste(command, false) ? "Several lines would run as they are typed." : null;
 }
 
 /**
@@ -72,11 +80,17 @@ async function runForResults({ runnable, hosts, command, platform }: RunRequest)
   if (steps.length > 0) await keepRun({ runnable, command, platform, steps });
 }
 
-/** Run it: a terminal tab per host, or the results in the store. */
+/** Run it: a terminal tab per host, or the results in the store. Or only type it, in a new tab. */
 export function startRun(request: RunRequest): void {
   const { runnable, hosts, command, platform, where, closeOnSuccess } = request;
   if (where === "results") {
     void runForResults(request);
+    return;
+  }
+  if (where === "typed") {
+    const typed = preparePaste(command, false);
+    if ("error" in typed) return showToast("error", typed.error);
+    for (const host of hosts) void useTerminalsStore.getState().connect(host, { mode: "tab", run: typed });
     return;
   }
   const close = closeOnSuccess && canCloseOnSuccess(command, platform);

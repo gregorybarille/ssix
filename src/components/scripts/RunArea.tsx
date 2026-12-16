@@ -14,7 +14,11 @@ import { groupConnectionsByTag } from "@/lib/tags";
 import { cn } from "@/lib/utils";
 import type { RunWhere } from "@/services/run";
 
-const WHERE_LABELS: Record<RunWhere, string> = { terminal: "Terminal", results: "Results" };
+const WHERE_LABELS: Record<RunWhere, string> = {
+  terminal: "Terminal",
+  typed: "Terminal, I press Enter",
+  results: "Results",
+};
 
 interface RunAreaProps {
   /** What runs: a saved item, or the command's editor. */
@@ -28,6 +32,8 @@ interface RunAreaProps {
   terminal: boolean;
   /** Why this command cannot run in a terminal, or null. */
   terminalProblem: string | null;
+  /** Why it cannot be typed there without running, or null. */
+  typingProblem: string | null;
   canClose: boolean;
   closeOnSuccess: boolean;
   onCloseOnSuccess: (on: boolean) => void;
@@ -94,6 +100,7 @@ export function RunArea({
   defaultWhere,
   terminal,
   terminalProblem,
+  typingProblem,
   canClose,
   closeOnSuccess,
   onCloseOnSuccess,
@@ -120,8 +127,10 @@ export function RunArea({
     });
   // In list order.
   const targets = hosts.filter((h) => picked.has(h.id));
+  const cannotType = typingProblem ?? (targets.length > 1 ? "It can be typed on one host only." : null);
+  const chosen = chosenWhere === "typed" && cannotType ? null : chosenWhere;
   const where: RunWhere =
-    !terminal || terminalProblem ? "results" : (chosenWhere ?? defaultWhere(targets.length));
+    !terminal || terminalProblem ? "results" : (chosen ?? defaultWhere(targets.length));
   // Groups to tick at once, as a tag's or a folder's menu acts on them elsewhere.
   const tagGroups = useMemo(() => groupConnectionsByTag(hosts, false), [hosts]);
   const folderGroups = useMemo(
@@ -207,7 +216,8 @@ export function RunArea({
               <RadioGroupItem
                 key={value}
                 value={value}
-                disabled={value === "terminal" && !!terminalProblem}
+                disabled={value !== "results" && !!(terminalProblem ?? (value === "typed" && cannotType))}
+                title={value === "typed" ? (terminalProblem ?? cannotType ?? "Types it in a new terminal and runs nothing") : undefined}
                 className={cn(
                   "px-3 py-1 text-sm rounded-md border transition-colors disabled:opacity-50",
                   "data-[state=checked]:border-primary data-[state=checked]:bg-accent",
@@ -244,7 +254,7 @@ export function RunArea({
           data-testid="script-run"
         >
           <Play className="h-4 w-4" aria-hidden="true" />
-          {running && where === "results" ? "Running…" : "Run"}
+          {running && where === "results" ? "Running…" : where === "typed" ? "Type" : "Run"}
         </Button>
         {running && (
           <Button

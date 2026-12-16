@@ -119,7 +119,7 @@ export class CommandWatch {
   private finished: Finished | "unsure" | "gone" | null = null;
   private settling: (PromptFound & { timer: ReturnType<typeof setTimeout>; at: number }) | null = null;
   /** A command SSIX typed before any prompt showed, and the row to look for it from. */
-  private expected: { text: string; several: boolean; at: number; from: number } | null = null;
+  private expected: { text: string; several: boolean; at: number; from: number; notEntered?: string } | null = null;
   private parsed: { dispose: () => void };
 
   constructor(
@@ -163,7 +163,8 @@ export class CommandWatch {
   /** SSIX typed `text` in a shell that may not have shown its prompt yet. */
   expect(text: string): void {
     const [first, ...more] = text.split(/[\r\n]+/).filter((line) => line.trim());
-    if (first) this.expected = { text: first.trim(), several: more.length > 0, at: Date.now(), from: 0 };
+    const notEntered = /[\r\n]$/.test(text) ? undefined : text;
+    if (first) this.expected = { text: first.trim(), several: more.length > 0, at: Date.now(), from: 0, notEntered };
   }
 
   /** The shell is gone: what ran in it never ends here. */
@@ -309,7 +310,11 @@ export class CommandWatch {
       const line = this.lineAt(y);
       const prompt = line.slice(0, line.length - expected.text.length);
       if (!prompt.trim() || !line.endsWith(expected.text)) continue;
-      this.enter({ prompt, before: 0, at: expected.at, text: expected.text, several: expected.several }, y - this.cursorRow);
+      if (expected.notEntered !== undefined) {
+        // As if typed there: the user's Enter comes later.
+        this.typingAt = { prompt, before: 0 };
+        this.typed = expected.notEntered;
+      } else this.enter({ prompt, before: 0, at: expected.at, text: expected.text, several: expected.several }, y - this.cursorRow);
       this.expected = null;
       return;
     }

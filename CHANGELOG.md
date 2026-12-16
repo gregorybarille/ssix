@@ -52,12 +52,14 @@ every commit since the release before it.
 - **Added is green, Removed red and Changed amber** in the lists of changes: Git Sync, and
   the preview before a backup is restored.
 - **Configure** in the Git Sync page opens its settings when no repository is chosen.
-- **Run a command without leaving the list.** Run a command… opens a panel beside
+- **Run a command without leaving the list.** **Run…** opens a panel beside
   your connections. On one host it runs in a terminal, which stays open (or
   closes when the command succeeds, if you tick that); on several the results
   show in the panel, host by host. **Save…** keeps the command as a snippet.
-- **Any snippet can run on your hosts**, from a connection's menu: **Run a snippet…**
-  asks for its variables, then runs it in a terminal or shows each host's results.
+- **Any snippet can run on your hosts**: pick it in the same panel, which asks for its
+  variables. **Terminal, I press Enter** types it in a new terminal without running it. This
+  one **Run…** replaces **Run a script…** and **Paste a snippet…** in a connection's menu;
+  Cmd/Ctrl+Shift+S still pastes in the terminal you are in.
 - **Git Sync: pull when SSIX starts**, a switch in Settings, off by default. When
   another computer's changes came in, the message offers to review them.
 - **Git Sync's orange dot** marks credentials, snippets and port forwards

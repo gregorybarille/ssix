@@ -334,7 +334,7 @@ has actions of its own, for all its connections shown.
   form would check it; if one is refused nothing is saved, and the message names
   it.
 - The rest of the menu: Open as a broadcast group…, Transfer files…,
-  Run a command…, Run a snippet… and Copy SSH commands, as in
+  Run… and Copy SSH commands, as in
   [the tag's menu](#the-tags-menu).
 - Closing a folder lets go of the rows it hides.
 
@@ -905,9 +905,8 @@ hover reveal, so they work for keyboard and touch users too):
     window** (a tab here, moved to a window of its own once its shell is live:
     a login question is answered here first; then the view it was opened
     from comes back);
-  - on the host: Browse files, Transfer files…, Run a command…, Run a
-    snippet…, Paste a snippet…, and while a terminal of it is open **Go to
-    its terminal**; while anything of it is open here (a terminal, a port
+  - on the host: Browse files, Transfer files…, Run…, and while a terminal
+    of it is open **Go to its terminal**; while anything of it is open here (a terminal, a port
     forward, the Files view), **Disconnect…**, which lists what it has open
     and closes it all once confirmed, as a tag's Disconnect… does;
   - Copy SSH command;
@@ -917,10 +916,8 @@ hover reveal, so they work for keyboard and touch users too):
   An item that asks for more before it acts (a form, a dialog, a
   confirmation) ends in "…".
 
-Browse files, Transfer files…, Run a command…, Run a snippet… and Paste a
-snippet… are left out of a port forward's menu, since a forward has no
-shell. See [Snippets](snippets.md) for the last
-three.
+Browse files, Transfer files… and Run… are left out of a port forward's menu,
+since a forward has no shell. See [Running](snippets.md#running) for the last.
 
 A row whose connection has a terminal open shows a green dot on its
 icon ("open in a terminal" in its name for a screen reader). The icon
@@ -1011,8 +1008,7 @@ hangs from a button (`grayUnavailable`).
 Wired surfaces today:
 
 - **Connection rows / tiles** (also opened by the row's `⋯` button) — Browse
-  files, Transfer files…, Run a command…, Run a snippet… and Paste a snippet…
-  (none of the five for port forwards), Go to its terminal and Disconnect…
+  files, Transfer files… and Run… (none of the three for port forwards), Go to its terminal and Disconnect…
   (only while something of it is open), separator, Copy SSH command, separator,
   Edit…, Clone…, Move to folder… (folder layout), separator, Delete…
   (destructive). "Copy SSH command" builds a portable `ssh` invocation
@@ -1165,7 +1161,7 @@ snippets, in one searched list.
   Typing searches all of them, by group, and shows snippets too.
 - Start with `>` for actions only.
 - Actions: go to each page, a new connection, port forward, credential or snippet,
-  Run a command…, the terminal shortcuts (split, find, maximize…) with their
+  Run…, the terminal shortcuts (split, find, maximize…) with their
   keys, Sync and Pull from Git, and the other theme. One that cannot be done now (a
   split with no terminal open) is not listed.
 - Choosing a snippet opens the [snippet palette](snippets.md#pasting) on it when a
@@ -1252,8 +1248,7 @@ done for the tag's hosts:
   [broadcast input](terminal-ux.md)). 8 hosts at most, as a tab holds 8 panes:
   with more ticked, the confirmation says how many to untick.
 - **Transfer files…**, as the button.
-- **Run a command…** and **Run a snippet…** open the Run panel beside the list
-  with the tag's hosts picked, to untick there (see
+- **Run…** opens the Run panel beside the list with the tag's hosts picked, to untick there (see
   [Running](snippets.md#running)).
 - **Disconnect…** closes everything the hosts left ticked have open, in one go:
   their terminals (in every window, panes still connecting included), their

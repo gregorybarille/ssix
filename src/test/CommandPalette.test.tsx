@@ -72,8 +72,8 @@ describe("the command palette", () => {
 
   it("puts what is found by its name before what is found by its description", () => {
     open();
-    type(">run a command");
-    expect(names()[0]).toBe("Run a command…");
+    type(">run");
+    expect(names()[0]).toBe("Run…");
     expect(names()).toContain("New snippet");
     expect(names()).not.toContain("New script");
   });

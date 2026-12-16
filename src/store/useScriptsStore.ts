@@ -27,9 +27,7 @@ interface ScriptRun {
 
 export interface RunPanelRequest {
   hosts: string[];
-  /** Start on the saved snippets and scripts, not on a command to type. */
-  saved?: boolean;
-  /** The saved snippet or script it starts on. */
+  /** The saved snippet or script it starts on, else a command to type. */
   pick?: string;
   /** Ask at once for the name to save the command under. */
   save?: boolean;
@@ -201,18 +199,13 @@ export const useScriptsStore = create<ScriptsState>((set, get) => ({
 let openings = 0;
 
 /** Open the Run panel beside the view on screen, for a connection or a group of them. */
-export function openRunPanel(target: Connection | Connection[], request: Pick<RunPanelRequest, "saved" | "save" | "pick" | "again">): void {
+export function openRunPanel(target: Connection | Connection[], request: Pick<RunPanelRequest, "save" | "pick" | "again">): void {
   useScriptsStore.setState({
     panel: { hosts: [target].flat().map((c) => c.id), ...request, opening: ++openings },
   });
 }
 
-/** "Run a command…": the panel, with a command to type. */
-export function runCommandOn(target: Connection | Connection[]): void {
+/** "Run…" in a menu: the panel, on a command to type. */
+export function runOn(target: Connection | Connection[]): void {
   openRunPanel(target, {});
-}
-
-/** "Run a snippet…": the same panel, on the saved snippets and scripts. */
-export function runScriptOn(target: Connection | Connection[]): void {
-  openRunPanel(target, { saved: true });
 }

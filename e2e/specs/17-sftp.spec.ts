@@ -177,7 +177,7 @@ async function backToFiles(): Promise<void> {
  * one key at a time.
  */
 async function onServer(line: string): Promise<void> {
-  await openRunPanel("conn-17-a", sel.runCommandButton);
+  await openRunPanel("conn-17-a");
   await fill(sel.commandBody, line);
   await click(sel.runWhereResults);
   await click(sel.scriptRun);

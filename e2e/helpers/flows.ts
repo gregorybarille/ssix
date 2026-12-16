@@ -466,15 +466,14 @@ export async function typeIntoTerminal(text: string): Promise<void> {
 
 /** Close every tab, confirming for each one that holds a live shell. */
 /**
- * Open the Run panel from a connection's menu (`item`: `sel.runCommandButton`
- * or `sel.runScriptButton`), with that connection ticked.
+ * Open the Run panel from a connection's menu, with that connection ticked.
  */
-export async function openRunPanel(connection: string, item: string): Promise<void> {
+export async function openRunPanel(connection: string): Promise<void> {
   await navigateTo("connections");
   await ensureConnectionRowsLayout();
   const row = await browser.$(sel.connectionRowByName(connection));
   await row.waitForExist({ timeout: 10_000 });
-  await (await rowAction(row, item)).click();
+  await (await rowAction(row, sel.runCommandButton)).click();
   await (await browser.$(`${sel.appPanelSlot} ${sel.runPanel}`)).waitForExist({ timeout: 10_000 });
   // Beside the list it was asked from.
   expect(await (await browser.$(sel.addConnectionButton)).isExisting()).toBe(true);

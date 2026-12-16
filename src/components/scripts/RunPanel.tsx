@@ -12,7 +12,7 @@ import { COMMAND_ID, useScriptsStore, type RunPanelRequest } from "@/store/useSc
 import { useSnippetsStore } from "@/store/useSnippetsStore";
 
 /**
- * "Run a command…" and "Run a snippet…": opens beside the view on screen, so
+ * "Run…" in a menu or Mod+K: opens beside the view on screen, so
  * the list it was asked from stays. A run in terminals closes it and shows
  * them; results stay in it, host by host.
  */
@@ -24,15 +24,11 @@ export function RunPanel({ request }: { request: RunPanelRequest }) {
   const fetchSnippets = useSnippetsStore((s) => s.fetchSnippets);
   const fetchScripts = useScriptsStore((s) => s.fetchScripts);
   const [loaded, setLoaded] = useState(false);
-  const [pickedId, setPickedId] = useState<string | null>(request.pick ?? (request.saved ? null : COMMAND_ID));
-  // The first one is picked once, when both lists are in: what is picked never
-  // changes by itself, since its hosts are ticked and Run would send another command.
+  const [pickedId, setPickedId] = useState(request.pick ?? COMMAND_ID);
+  // What is picked never changes by itself, since its hosts are ticked and Run
+  // would send another command.
   useEffect(() => {
-    void Promise.all([fetchSnippets(), fetchScripts()]).then(() => {
-      const first = useSnippetsStore.getState().snippets[0] ?? useScriptsStore.getState().scripts[0];
-      setPickedId((picked) => picked ?? first?.id ?? COMMAND_ID);
-      setLoaded(true);
-    });
+    void Promise.all([fetchSnippets(), fetchScripts()]).then(() => setLoaded(true));
   }, [fetchSnippets, fetchScripts]);
 
   const saved: Runnable[] = [
@@ -49,7 +45,7 @@ export function RunPanel({ request }: { request: RunPanelRequest }) {
       <DialogContent className="p-0 gap-0 overflow-hidden" data-testid="run-panel">
         <DialogHeader className="px-6 pt-6 pb-3 shrink-0 border-b">
           <div className="flex items-center justify-between gap-4 pr-8">
-            <DialogTitle>{runnable?.kind === "command" ? "Run a command" : "Run a snippet"}</DialogTitle>
+            <DialogTitle>Run</DialogTitle>
             <Button
               variant="outline"
               size="sm"

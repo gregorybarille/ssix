@@ -14,7 +14,7 @@ import { nameError, sizeError } from "@/lib/formRules";
 import { submitWithoutReset } from "@/lib/formSubmit";
 import { PLATFORM_LABELS } from "@/lib/scripts";
 import { isBulkActionable } from "@/services/bulk-actions";
-import { canCloseOnSuccess, defaultWhere, runnableId, startRun, terminalProblem, type Runnable, type RunWhere } from "@/services/run";
+import { canCloseOnSuccess, defaultWhere, runnableId, startRun, terminalProblem, typingProblem, type Runnable, type RunWhere } from "@/services/run";
 import { fillVariables, snippetVariables } from "@/services/snippets";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { useScriptsStore, type RunPanelRequest } from "@/store/useScriptsStore";
@@ -76,7 +76,7 @@ export function RunPane({ runnable, hostsAsked, again, askSave = false, onTermin
     const missing = missingVariables(variables, values);
     if (missing) return setFieldErrors(missing);
     startRun({ runnable, hosts: targets, command: filled, platform, where, closeOnSuccess });
-    if (where === "terminal") onTerminal?.();
+    if (where !== "results") onTerminal?.();
   };
 
   return (
@@ -87,6 +87,7 @@ export function RunPane({ runnable, hostsAsked, again, askSave = false, onTermin
       defaultWhere={(count) => (again && count <= (hostsAsked?.length ?? 0) ? again.where : defaultWhere(runnable, count))}
       terminal={runnable.kind !== "script"}
       terminalProblem={terminalProblem(filled)}
+      typingProblem={typingProblem(filled)}
       canClose={canCloseOnSuccess(filled, platform)}
       closeOnSuccess={closeOnSuccess}
       onCloseOnSuccess={(on) => useScriptsStore.setState({ closeOnSuccess: on })}

@@ -96,7 +96,7 @@ async function createScript(name: string, lines: string[], { windows = false, ta
 
 /** Run a saved snippet from the first host's menu, with the others ticked too. */
 async function runOn(snippet: string, [first, ...others]: string[]): Promise<void> {
-  await openRunPanel(first, sel.runScriptButton);
+  await openRunPanel(first);
   await pickOption(sel.runWhat, snippet);
   for (const host of others) await click(sel.scriptHostByName(host));
   const count = others.length + 1;
@@ -159,7 +159,7 @@ describe("Snippets run on hosts", () => {
   });
 
   it("ticks the hosts of a tag at once", async () => {
-    await openRunPanel("conn-12-a", sel.runScriptButton);
+    await openRunPanel("conn-12-a");
     const checked = async (name: string) =>
       (await (await browser.$(`${sel.scriptHostByName(name)} [role="checkbox"]`)).getAttribute("data-state")) ===
       "checked";
@@ -227,7 +227,7 @@ describe("Snippets run on hosts", () => {
   const tabs = async () => (await browser.$$(sel.terminalTabCloseAny)).length;
 
   it("starts from a connection's menu, with that connection picked as the host", async () => {
-    await openRunPanel("conn-12-b", sel.runScriptButton);
+    await openRunPanel("conn-12-b");
     await pickOption(sel.runWhat, "script-12");
     const picked = async (name: string) =>
       (await browser.$(inPanel(`${sel.scriptHostByName(name)} [role="checkbox"]`))).getAttribute("aria-checked");
@@ -240,7 +240,7 @@ describe("Snippets run on hosts", () => {
   });
 
   it("runs a command typed for a connection in the panel, results beside the list", async () => {
-    await openRunPanel("conn-12-a", sel.runCommandButton);
+    await openRunPanel("conn-12-a");
     // Nothing to run yet.
     expect(await (await browser.$(inPanel(sel.scriptRun))).isEnabled()).toBe(false);
     await fill(inPanel(sel.commandBody), COMMAND);
@@ -252,7 +252,7 @@ describe("Snippets run on hosts", () => {
 
   it("runs it in a terminal that stays open, then saves it as a snippet", async () => {
     const before = await tabs();
-    await openRunPanel("conn-12-a", sel.runCommandButton);
+    await openRunPanel("conn-12-a");
     await runInTerminal(COMMAND);
     await waitForTerminalContains("hello-42", 30_000);
     await browser.pause(1_500);
@@ -270,7 +270,7 @@ describe("Snippets run on hosts", () => {
 
   it("closes the terminal on a success when asked to, and keeps it on a failure", async () => {
     const before = await tabs();
-    await openRunPanel("conn-12-a", sel.runCommandButton);
+    await openRunPanel("conn-12-a");
     await fill(inPanel(sel.commandBody), "echo closing; false");
     await click(inPanel(sel.runCloseOnSuccess));
     await runInTerminal("echo closing; false");
@@ -278,7 +278,7 @@ describe("Snippets run on hosts", () => {
     await browser.pause(2_000);
     expect(await tabs()).toBe(before + 1);
 
-    await openRunPanel("conn-12-a", sel.runCommandButton);
+    await openRunPanel("conn-12-a");
     expect(await (await browser.$(inPanel(sel.runCloseOnSuccess))).getAttribute("aria-checked")).toBe("true");
     await runInTerminal("sleep 2");
     await browser.waitUntil(async () => (await tabs()) === before + 2, { timeout: 10_000, timeoutMsg: "no terminal opened" });
@@ -289,7 +289,7 @@ describe("Snippets run on hosts", () => {
   });
 
   it("keeps the runs with their output, to read, run again and clear", async () => {
-    await openRunPanel("conn-12-a", sel.runCommandButton);
+    await openRunPanel("conn-12-a");
     await fill(inPanel(sel.commandBody), "not run yet");
     await click(inPanel(sel.runHistoryButton));
     const rows = async () => browser.$$(sel.runHistoryRow).length;

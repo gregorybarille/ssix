@@ -306,7 +306,7 @@ export const sel = {
   // The Run panel. Host checkboxes and result cards carry
   // `data-name` (the connection's name); results also carry
   // `data-status` (running, success, error, cancelled) and `data-exit-code`.
-  // "Run a command…" and "Run a snippet…": the side panel.
+  // "Run…": the side panel.
   runPanel: '[data-testid="run-panel"]',
   runHistoryButton: '[data-testid="run-history-button"]',
   runHistory: '[data-testid="run-history"]',
@@ -323,6 +323,7 @@ export const sel = {
   runHistoryClearConfirm: '[data-testid="run-history-clear-dialog-confirm"]',
   runWhat: '[data-testid="run-what"]',
   runWhereTerminal: '[data-testid="run-where-terminal"]',
+  runWhereTyped: '[data-testid="run-where-typed"]',
   runWhereResults: '[data-testid="run-where-results"]',
   runCloseOnSuccess: '[data-testid="run-close-on-success"]',
   commandBody: '[data-testid="command-body"]',
@@ -526,10 +527,8 @@ export const sel = {
   navFiles: '[data-testid="nav-files"]',
   connectionBrowse: '[data-testid^="connection-browse-"]',
   browseFilesButton: '[data-testid^="browse-files-"]',
-  // The same menu's "Run a command…", "Run a snippet…" and "Paste a snippet…".
+  // The same menu's "Run…".
   runCommandButton: '[data-testid^="run-command-"]',
-  runScriptButton: '[data-testid^="run-script-"]',
-  pasteSnippetButton: '[data-testid^="paste-snippet-"]',
   filesConnectionSelect: '[data-testid="files-connection-select"]',
   filesStatus: '[data-testid="files-status"]',
   filesConnectError: '[data-testid="files-connect-error"]',
