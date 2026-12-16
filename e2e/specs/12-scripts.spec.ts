@@ -292,16 +292,23 @@ describe("Snippets run on hosts", () => {
     await openRunPanel("conn-12-a", sel.runCommandButton);
     await click(inPanel(sel.runHistoryButton));
     const rows = async () => browser.$$(sel.runHistoryRow).length;
+    // The newest of those it finds: a command can have run several times.
+    const openNewest = async (selector: string) => {
+      const found = await browser.$$(selector);
+      await found[0].click();
+      await (await browser.$(sel.runHistoryCommand)).waitForExist({ timeout: 10_000 });
+    };
     await browser.waitUntil(async () => (await rows()) > 2, { timeout: 10_000, timeoutMsg: "no runs listed" });
 
     // The newest with this command ran in a terminal; an older one showed its results.
-    await click(sel.runHistoryRowByName(COMMAND));
+    await openNewest(sel.runHistoryRowByName(COMMAND));
     await (await browser.$(sel.runHistoryTerminal)).waitForExist({ timeout: 10_000 });
     await click(sel.runHistoryBack);
-    await click(sel.runHistoryRowByName("script-12"));
-    const card = await browser.$(`${sel.runHistory} ${sel.scriptResultByName("conn-12-a")}`);
+    await openNewest(sel.runHistoryRowByName("script-12"));
+    // Its last run was on this host alone.
+    const card = await browser.$(`${sel.runHistory} ${sel.scriptResultByName("conn-12-b")}`);
     await card.waitForExist({ timeout: 10_000 });
-    expect(await textContentOf(card)).toContain(TARGETS.a.user);
+    expect(await textContentOf(card)).toContain(TARGETS.b.user);
     await click(sel.runHistoryAgain);
     await (await browser.$(sel.runPanel)).waitForExist({ timeout: 10_000 });
     await waitForGone(sel.runHistory);
@@ -309,7 +316,7 @@ describe("Snippets run on hosts", () => {
     await click(inPanel(sel.runHistoryButton));
     await browser.waitUntil(async () => (await rows()) > 2, { timeout: 10_000 });
     const before = await rows();
-    await click(sel.runHistoryRow);
+    await openNewest(sel.runHistoryRow);
     await click(sel.runHistoryDelete);
     await click(sel.runHistoryDeleteConfirm);
     await browser.waitUntil(async () => (await rows()) === before - 1, { timeout: 10_000, timeoutMsg: "the run was not deleted" });
