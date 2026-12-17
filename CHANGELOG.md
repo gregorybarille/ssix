@@ -297,6 +297,7 @@ every commit since the release before it.
 
 ### Fixed
 
+- A form that got shorter could stay scrolled on Linux, with its first fields out of reach.
 - **The font size in Settings changes the whole app.** It changed almost nothing
   before. At large sizes the tabs of a form go to a second line rather than past
   the panel's edge.

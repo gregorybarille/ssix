@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { FormFooter } from "@/components/ui/form-footer";
+import { FormFields } from "@/components/ui/form-fields";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
@@ -76,7 +77,7 @@ export function EditorPanel({
             className="flex flex-col flex-1 min-h-0"
             data-testid={`${testIdPrefix}-form`}
           >
-            <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4 space-y-4">
+            <FormFields>
               {children}
               {error && (
                 <p
@@ -88,7 +89,7 @@ export function EditorPanel({
                   {error}
                 </p>
               )}
-            </div>
+            </FormFields>
             <FormFooter
               testIdPrefix={`${testIdPrefix}-form`}
               onCancel={guard.closeForm}
