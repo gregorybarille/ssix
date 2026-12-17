@@ -27,6 +27,8 @@ struct Gate {
 impl Gate {
     fn to(server: &Endpoint) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        // Before a connection is made: a window once offered is not taken back.
+        shrink_buffers(&listener);
         let gate = Self {
             endpoint: Endpoint {
                 host: "127.0.0.1".to_string(),
@@ -331,6 +333,37 @@ fn live_a_server_that_hangs_up_on_a_second_channel_is_not_asked_again() {
     });
 }
 
+/// Every key waits behind what the paste has put in the system's send queue, which
+/// would take in megabytes: 10 s of them on Linux. A Mac does not keep the relay's
+/// buffer small, and 2.5 s of its limit are that. Each renewal of the keys takes
+/// another two queues, so there run it against a server that does none.
+#[test]
+#[ignore]
+fn live_typing_beside_a_paste_on_a_slow_link() {
+    live(|gate| {
+        let [pasting, typing] = &gate.shells(2)[..] else {
+            unreachable!()
+        };
+        pasting.wait_for_prompt();
+        typing.wait_for_prompt();
+        pasting.send(b"stty -echo; cat >/dev/null; stty echo; echo done$((6*7))\n");
+        thread::sleep(Duration::from_millis(300));
+        gate.slow.store(true, Ordering::SeqCst);
+        pasting.send(&paste_of(12 * 1024 * 1024));
+        thread::sleep(Duration::from_secs(1));
+        let limit = Duration::from_secs(if cfg!(target_os = "macos") { 4 } else { 6 });
+        for mark in 0..4 {
+            let start = Instant::now();
+            answers(typing, 940 + 2 * mark);
+            let took = start.elapsed();
+            assert!(took < limit, "{took:?}");
+        }
+        assert!(!pasting.contains("done42"), "the paste was over too soon");
+        gate.slow.store(false, Ordering::SeqCst);
+        pasting.wait_for("done42", 2 * SOON);
+    });
+}
+
 /// It is found out while others wait for the login of one that opened with them.
 #[test]
 #[ignore]
@@ -377,6 +410,86 @@ fn live_terminals_all_closed_on_a_dead_link_leave_nothing_behind() {
             assert!(start.elapsed() < SOON, "still open");
             thread::sleep(Duration::from_millis(50));
         }
+    });
+}
+
+/// The same with one terminal that has its login for itself.
+#[test]
+#[ignore]
+fn live_a_server_that_renews_its_keys_keeps_a_terminal_that_prints_and_pastes() {
+    let far = far_link(Duration::from_millis(5));
+    let server = Endpoint {
+        host: "127.0.0.1".to_string(),
+        port: far.rsplit_once(':').unwrap().1.parse().unwrap(),
+        ..Target::from_env().endpoint
+    };
+    with_isolated_data_dir(|| {
+        let gate = Gate::to(&server);
+        let shell = gate.try_shell(&ShellOptions::default()).unwrap();
+        shell.wait_for_prompt();
+        shell.send(
+            b"stty -echo; head -c 30000000 /dev/zero | tr '\\0' x & cat >/dev/null; wait; stty echo; echo; echo done$((6*7))\n",
+        );
+        thread::sleep(Duration::from_millis(300));
+        shell.send(&paste_of(9 * 1024 * 1024));
+        shell.wait_for("done42", 6 * SOON);
+    });
+}
+
+/// The one whose packet is half sent leaves, and nobody else can finish it. For a
+/// server that renews its keys every megabyte.
+#[test]
+#[ignore]
+fn live_a_link_cut_while_keys_are_renewed_ends_every_terminal() {
+    live(|gate| {
+        let shells = gate.shells(4);
+        for shell in &shells {
+            shell.wait_for_prompt();
+        }
+        let (pasting, printing) = shells.split_first().unwrap();
+        // Nearly a megabyte now, and the rest once the paste is stopped half sent.
+        printing[0].send(b"head -c 900000 /dev/zero | tr '\\0' x; echo done$((6*7))\n");
+        printing[0].wait_for("done42", SOON);
+        for shell in printing {
+            shell.send(b"sleep 2; head -c 60000 /dev/zero | tr '\\0' x\n");
+        }
+        pasting.send(b"stty -echo; cat >/dev/null\n");
+        thread::sleep(Duration::from_millis(500));
+        gate.held.store(true, Ordering::SeqCst);
+        pasting.send(&paste_of(4 * 1024 * 1024));
+        thread::sleep(Duration::from_secs(3));
+        gate.cut();
+        for shell in &shells {
+            assert!(shell.ended.recv_timeout(SOON).is_ok(), "still running");
+        }
+    });
+}
+
+/// The one that opens leaves last, and so does the one that closes.
+#[test]
+#[ignore]
+fn live_an_opening_given_up_on_a_dead_link_leaves_nothing_behind() {
+    live(|gate| {
+        let open = gate.shell();
+        open.wait_for_prompt();
+        open.send(b"stty -echo; cat >/dev/null\n");
+        thread::sleep(Duration::from_millis(500));
+        gate.held.store(true, Ordering::SeqCst);
+        thread::scope(|scope| {
+            // It gives up on this login, and then logs in, which is held as well.
+            scope.spawn(|| drop(gate.try_shell(&sharing())));
+            thread::sleep(Duration::from_secs(1));
+            open.send(&paste_of(1024 * 1024));
+            thread::sleep(Duration::from_secs(4));
+            let _ = open.handle.send(SessionMsg::Disconnect);
+            let start = Instant::now();
+            while shared::open_logins() > 0 && start.elapsed() < SOON {
+                thread::sleep(Duration::from_millis(50));
+            }
+            let left = shared::open_logins();
+            gate.cut();
+            assert_eq!(left, 0);
+        });
     });
 }
 

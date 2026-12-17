@@ -828,7 +828,7 @@ pub(super) fn run_io_loop<O: ShellOutput>(shell: OpenShell, io: &mut ShellIo<O>)
         return end;
     };
     if matches!(end, ShellEnd::Dropped(_)) {
-        place.lost();
+        place.link_ended();
         place.free(channel);
         return end;
     }
@@ -1027,6 +1027,10 @@ fn pump_shell<O: ShellOutput>(
             if active {
                 seat.readers.take_watch(seat.id);
             }
+        }
+        // What had come before is printed by then.
+        if !active && login.is_some_and(|login| login.jammed.load(Ordering::SeqCst)) {
+            return after_io_error(channel, shared, "The connection was lost.".to_string());
         }
         if !active {
             // While paused this also keeps the watchdog's view of the socket true

@@ -56,6 +56,10 @@ pub(super) struct Login {
     round_trip: Mutex<Duration>,
     /// When the server last sent anything, whoever read it.
     heard: Mutex<Instant>,
+    /// The link ended with a packet half sent, and whose it was has left. Nobody else
+    /// can finish it, and while keys are renewed libssh2 reads nothing before that: no
+    /// other terminal would ever see the end.
+    pub(super) jammed: AtomicBool,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -219,6 +223,9 @@ impl Place {
     }
 
     fn begin_to_close(&self) {
+        if self.closing.get() {
+            return;
+        }
         let mut logins = lock(&LOGINS);
         if let Some(entry) =
             (logins.open.iter_mut()).find(|entry| Arc::ptr_eq(&entry.login, &self.login))
@@ -252,6 +259,14 @@ impl Place {
         }
     }
 
+    /// This terminal saw the link end, and leaves.
+    pub(super) fn link_ended(&self) {
+        self.lost();
+        if send_blocked_on_socket(&self.login.session) {
+            self.login.jammed.store(true, Ordering::SeqCst);
+        }
+    }
+
     fn is_lost(&self) -> bool {
         !lock(&LOGINS)
             .open
@@ -260,7 +275,7 @@ impl Place {
     }
 
     /// The link is gone: new terminals are not to wait for it.
-    pub(super) fn lost(&self) {
+    fn lost(&self) {
         self.set_room(Room::Never);
     }
 
@@ -418,6 +433,7 @@ pub(super) fn open_shell_on_a_login(
         .and_then(|session| start_shell(session, target, opts))
         .map(|mut shell| {
             let login = Arc::new(Login::new(&shell));
+            wake::keep_send_queue_short(wake::fd_of(&login.session));
             lock(&LOGINS).open.push(Entry {
                 key,
                 login: Arc::clone(&login),
@@ -459,6 +475,7 @@ impl Login {
             opens: Mutex::new(()),
             round_trip: Mutex::new(shell.round_trip),
             heard: Mutex::new(Instant::now()),
+            jammed: AtomicBool::new(false),
         }
     }
 
@@ -578,7 +595,12 @@ impl Login {
     fn finish_asking(place: Place) {
         thread::spawn(move || {
             let login = Arc::clone(&place.login);
-            while send_blocked_on_socket(&login.session) && !place.leave(true) {
+            place.begin_to_close();
+            let deadline = Instant::now() + CLOSE_TIMEOUT;
+            while send_blocked_on_socket(&login.session)
+                && !place.leave(true)
+                && !(Instant::now() >= deadline && place.all_close())
+            {
                 match login.ask_for_a_channel() {
                     Err(e) if would_block(&e) => login.wait_a_step(),
                     Err(_) => break,

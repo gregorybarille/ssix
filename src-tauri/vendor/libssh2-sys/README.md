@@ -9,9 +9,11 @@ in the code:
   much is on its way no longer crashes the app. `ssh2_packet_add()` runs the key
   exchange within the read of the server's request, and that reads on. When it came
   back with the next packet half read, the read it was within dropped that packet's
-  buffer, and the next call wrote to address zero. Seen with several terminals on
-  one login and OpenSSH 10.5; `live_a_server_that_renews_its_keys_keeps_every_terminal`
-  shows it.
+  buffer, and the next call wrote to address zero. Seen with
+  OpenSSH 10.5 and several terminals on one login, and with one that prints and is
+  pasted into: `live_a_server_that_renews_its_keys_keeps_every_terminal` and
+  `live_a_server_that_renews_its_keys_keeps_a_terminal_that_prints_and_pastes`.
+  OpenSSH renews them after about a gigabyte, or as its `RekeyLimit` says.
 - `libssh2/src/channel.c`: a window adjust that could not go out at once is counted
   as what it says, not as what the next caller asks for, and reading asks for no
   more where the window has become wide enough. Otherwise the two sides count
@@ -31,9 +33,9 @@ on 2026-12-17:
 newer release than this copy. Then:
 
 1. Take this folder and its `[patch.crates-io]` line out, run `cargo update -p
-   libssh2-sys`, and run the live tests a few times: the two that show the faults are
-   `live_a_server_that_renews_its_keys_keeps_every_terminal` and
-   `live_what_the_server_may_send_is_counted_as_it_was_told`.
+   libssh2-sys`, and run the live tests a few times, against a server with a `RekeyLimit` of 1M as `server-a`
+   has: the two named above and `live_what_the_server_may_send_is_counted_as_it_was_told`
+   show the faults.
 2. They pass: leave it out, and remove the workflow and what `docs/` says of the copy.
 3. They fail: copy the new release over this folder, apply the changes again, and run
    the live tests.

@@ -172,7 +172,7 @@ pub(super) fn paste_of(bytes: usize) -> Vec<u8> {
 
 /// Keep a socket's buffers small, as on a link slower than the machines at its
 /// ends, so that a side that stops reading is felt by the other at once.
-pub(super) fn shrink_buffers(socket: &TcpStream) {
+pub(super) fn shrink_buffers(socket: &impl std::os::fd::AsRawFd) {
     let size: libc::c_int = 16 * 1024;
     for option in [libc::SO_SNDBUF, libc::SO_RCVBUF] {
         // SAFETY: `size` outlives the call, and the length given is its size.

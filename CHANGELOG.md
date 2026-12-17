@@ -309,6 +309,8 @@ every commit since the release before it.
 
 ### Fixed
 
+- **A crash when the server renewed its keys** (OpenSSH does after about a gigabyte) while a
+  terminal was printing and being pasted into.
 - **On macOS, closing a form or Cmd/Ctrl+K could freeze SSIX for seconds** with several hundred connections.
 - **Output in many terminals off screen slowed the whole app**, down to a few frames a second with 30 of them.
 - SSIX no longer flashes white when it opens, nor dark first in the light theme. A terminal's new window neither.

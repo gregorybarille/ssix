@@ -195,6 +195,24 @@ pub(crate) mod wake {
         ready_now(fd, libc::POLLOUT)
     }
 
+    /// How much may wait in the system to be sent on a session that terminals share:
+    /// a keystroke waits behind it. What they send is typed or pasted, and needs no more.
+    static SEND_QUEUE: libc::c_int = 64 * 1024;
+
+    /// Keep what waits behind `fd` short. Where it cannot be set, all still works.
+    pub fn keep_send_queue_short(fd: Fd) {
+        // SAFETY: `SEND_QUEUE` outlives the call, and the length given is its size.
+        unsafe {
+            libc::setsockopt(
+                fd,
+                libc::SOL_SOCKET,
+                libc::SO_SNDBUF,
+                std::ptr::addr_of!(SEND_QUEUE).cast(),
+                std::mem::size_of_val(&SEND_QUEUE) as libc::socklen_t,
+            );
+        }
+    }
+
     /// End the connection behind `fd` both ways, keeping the descriptor open
     /// for whoever owns it.
     pub fn shutdown(fd: Fd) {
@@ -388,6 +406,37 @@ pub(crate) mod wake {
     /// Whether a send on `fd` can go out now (or would fail), without waiting.
     pub fn is_writable(fd: Fd) -> bool {
         poll(&[], &[fd], Duration::ZERO) == Some(true)
+    }
+
+    /// How much may wait in the system to be sent on a session that terminals share:
+    /// a keystroke waits behind it. What they send is typed or pasted, and needs no more.
+    static SEND_QUEUE: i32 = 64 * 1024;
+
+    /// Keep what waits behind `fd` short. Where it cannot be set, all still works.
+    pub fn keep_send_queue_short(fd: Fd) {
+        /// From `winsock2.h`.
+        const SOL_SOCKET: i32 = 0xffff;
+        const SO_SNDBUF: i32 = 0x1001;
+        #[link(name = "ws2_32")]
+        extern "system" {
+            fn setsockopt(
+                socket: usize,
+                level: i32,
+                name: i32,
+                value: *const i32,
+                length: i32,
+            ) -> i32;
+        }
+        // SAFETY: `SEND_QUEUE` outlives the call, and the length given is its size.
+        unsafe {
+            setsockopt(
+                fd as usize,
+                SOL_SOCKET,
+                SO_SNDBUF,
+                &SEND_QUEUE,
+                std::mem::size_of_val(&SEND_QUEUE) as i32,
+            );
+        }
     }
 
     /// End the connection behind `fd` both ways, keeping the socket open for
