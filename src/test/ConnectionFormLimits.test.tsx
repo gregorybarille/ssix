@@ -72,7 +72,7 @@ describe("envErrors", () => {
   it("refuses the same names as the backend", () => {
     const rust = readFileSync(resolve("src-tauri/src/ssh/env.rs"), "utf8");
     const list = /const OF_THE_SHELL: &str = "([^"]+)"/.exec(rust)?.[1];
-    expect(list?.replace(/\\\n/g, "").trim().split(/\s+/)).toEqual(OF_THE_SHELL);
+    expect(list?.replace(/\\\r?\n/g, "").trim().split(/\s+/)).toEqual(OF_THE_SHELL);
   });
 
   it("saves no blank row", () => {
