@@ -2,6 +2,7 @@ import { ConnectionType } from "@/types";
 import { ConnectError } from "@/components/terminal/HostKeyChanged";
 import { Button } from "@/components/ui/button";
 import { SuggestInput } from "@/components/common/SuggestInput";
+import { FormFields } from "@/components/ui/form-fields";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
@@ -786,9 +787,9 @@ export function ConnectionForm(props: ConnectionFormProps) {
         className="flex flex-col flex-1 min-h-0"
         data-testid="connection-form"
       >
-        <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4 space-y-4">
+        <FormFields>
           {formFields}
-        </div>
+        </FormFields>
         {formFooter}
       </form>
     </>
