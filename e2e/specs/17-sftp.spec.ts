@@ -648,6 +648,25 @@ describe("Files view (SFTP)", () => {
     expect((await downloaded("dragged.txt")).toString()).toBe("dragged\n");
   });
 
+  it("goes through a folder of more rows than it draws, and follows one renamed far away", async () => {
+    const dir = mkdtempSync(join(uploads, "long-"));
+    for (let i = 0; i < 1200; i++) writeFileSync(join(dir, `row-${String(i).padStart(4, "0")}`), "");
+    await goTo("local", dir);
+    await rowAppears("local", "row-0000");
+    expect((await rowNames("local")).length).toBeLessThan(500);
+    await click(sel.fileRow("local", "row-0000"));
+    await browser.keys(["End"]);
+    await focusIsOn("row-1199");
+    await browser.keys(["Home"]);
+    await focusIsOn("row-0000");
+    await browser.keys(["F2"]);
+    await typeInRowField(sel.filesRenameInput, "zzz-far");
+    await browser.keys(["Enter"]);
+    await focusIsOn("zzz-far");
+    await goTo("local", uploads);
+    rmSync(dir, { recursive: true });
+  });
+
   it("picks the rows under a rectangle dragged from a row's empty part", async () => {
     const dir = mkdtempSync(join(uploads, "band-"));
     for (const name of ["band-1.txt", "band-2.txt", "band-3.txt"]) writeFileSync(join(dir, name), "x");

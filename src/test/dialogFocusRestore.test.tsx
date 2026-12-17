@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   Dialog,
   DialogContent,
@@ -87,5 +87,23 @@ describe("focus when a dialog closes", () => {
     screen.getByTestId("elsewhere").focus();
     await afterRestore();
     expect(screen.getByTestId("elsewhere")).toHaveFocus();
+  });
+
+  it("leaves no caret behind from a field that had the keyboard, and others theirs", async () => {
+    const dropped = vi.spyOn(Selection.prototype, "removeAllRanges");
+    const view = render(<App open />);
+    screen.getByTestId("elsewhere").focus();
+    dropped.mockClear();
+    view.rerender(<App open={false} />);
+    await settled();
+    expect(dropped).not.toHaveBeenCalled();
+
+    view.rerender(<App open />);
+    screen.getByTestId("inside").focus();
+    dropped.mockClear();
+    view.rerender(<App open={false} />);
+    await settled();
+    expect(dropped).toHaveBeenCalled();
+    dropped.mockRestore();
   });
 });

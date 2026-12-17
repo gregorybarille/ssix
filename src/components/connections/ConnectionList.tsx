@@ -5,6 +5,7 @@ import { Server } from "lucide-react";
 import { LIST_BOX, TILE_GRID } from "@/components/ui/item-list";
 import { useLatestCallback } from "@/hooks/useLatestCallback";
 import { useSettingsStore } from "@/store/useSettingsStore";
+import { useFirstScreen } from "@/hooks/useFirstScreen";
 import { useRovingFocus } from "@/hooks/useRovingFocus";
 import { ConnectionRow } from "./ConnectionRow";
 import { RowDetailsTooltip } from "./RowDetailsTooltip";
@@ -30,6 +31,7 @@ export const ConnectionList = memo(function ConnectionList({
 }: ConnectionListProps) {
   const isTile = layout === "tile";
   const itemSize = useSettingsStore((s) => s.settings.item_size);
+  const shown = useFirstScreen(connections);
 
   // Roving tabindex + activation for the list / grid. A click on a row picks it, Space
   // adds it or takes it out; a double-click and Enter connect. Action buttons inside the row stop propagation
@@ -79,7 +81,7 @@ export const ConnectionList = memo(function ConnectionList({
             roving.onKeyDown(e);
           }}
         >
-          {connections.map((conn, index) => (
+          {shown.map((conn, index) => (
             <ConnectionRow
               key={conn.id}
               {...roving.getItemProps(index)}

@@ -9,6 +9,7 @@ import {
   type KeyboardEvent,
   type MouseEvent,
   type PointerEvent,
+  type RefObject,
 } from "react";
 import { flushSync } from "react-dom";
 import { useShallow } from "zustand/react/shallow";
@@ -42,6 +43,7 @@ import { Input } from "../ui/input";
 import { ContextMenu, isContextMenuKey, useContextMenu, type ContextMenuItem } from "@/components/common/ContextMenu";
 import { DragChip } from "../ui/drag-chip";
 import { useBandSelect } from "./useBandSelect";
+import { ROW_REM, useRowWindow } from "./useRowWindow";
 import { useFileDrag } from "./useFileDrag";
 import { RowField, type RowFieldKind } from "./RowField";
 import { useLatestCallback } from "@/hooks/useLatestCallback";
@@ -94,7 +96,7 @@ function editable(entry: FileEntry): boolean {
   return entry.kind === "file" || (entry.kind === "symlink" && entry.target_is_dir !== true);
 }
 
-type RowHandlers = Pick<FileRowProps, "onRowClick" | "onOpen" | "onPress" | "onMenu" | "onRowKeyDown">;
+type RowHandlers = Pick<FileRowProps, "onRowClick" | "onOpen" | "onPress" | "onMenu" | "onRowKeyDown" | "focusRow">;
 
 /**
  * The rows, memoized apart from the pane: a drag label following the pointer
@@ -108,6 +110,8 @@ const FileRows = memo(function FileRows({
   showSize,
   editing,
   getItemProps,
+  focusedIndex,
+  listRef,
   ...handlers
 }: RowHandlers & {
   side: PaneSide;
@@ -118,20 +122,54 @@ const FileRows = memo(function FileRows({
   /** The row whose name or mode is being changed in place, if any. */
   editing: { path: string; kind: RowFieldKind } | null;
   getItemProps: (index: number) => RovingFocusItemProps;
+  focusedIndex: number;
+  listRef: RefObject<HTMLElement | null>;
 }) {
-  return entries.map((entry, index) => (
-    <FileRow
-      key={entry.path}
-      {...getItemProps(index)}
-      side={side}
-      entry={entry}
-      selected={selectedPaths.has(entry.path)}
-      folderSize={sizes[entry.path]}
-      showSize={showSize}
-      editing={editing?.path === entry.path ? editing.kind : undefined}
-      {...handlers}
-    />
-  ));
+  const [from, to] = useRowWindow(listRef, entries.length);
+  const row = (index: number) => {
+    const entry = entries[index];
+    return (
+      <FileRow
+        key={entry.path}
+        {...getItemProps(index)}
+        {...(to - from < entries.length && { "aria-setsize": entries.length, "aria-posinset": index + 1 })}
+        side={side}
+        entry={entry}
+        selected={selectedPaths.has(entry.path)}
+        folderSize={sizes[entry.path]}
+        showSize={showSize}
+        editing={editing?.path === entry.path ? editing.kind : undefined}
+        {...handlers}
+      />
+    );
+  };
+  // Out of the window too: the row the keys are on, and one being changed in place.
+  const kept = [focusedIndex, editing ? entries.findIndex((entry) => entry.path === editing.path) : -1];
+  const indexes = new Set(kept.filter((index) => index >= 0 && index < entries.length));
+  for (let index = from; index < to; index++) indexes.add(index);
+  const drawn: React.ReactNode[] = [];
+  let next = 0;
+  // The rows left out take their height, and say which they are (`useBandSelect`).
+  const gap = (until: number) => {
+    if (until > next) {
+      drawn.push(
+        <div key={`gap-${next}`} aria-hidden="true" data-gap-from={next} style={{ height: `${(until - next) * ROW_REM}rem` }} />,
+      );
+    }
+  };
+  for (const index of [...indexes].sort((a, b) => a - b)) {
+    gap(index);
+    drawn.push(row(index));
+    next = index + 1;
+  }
+  gap(entries.length);
+  if (to - from === entries.length) return drawn;
+  // As high as the folder while the rows are swapped: WebKit would clamp the scroll to what is left.
+  return (
+    <div role="presentation" style={{ minHeight: `${entries.length * ROW_REM}rem` }}>
+      {drawn}
+    </div>
+  );
 });
 
 /** A file's size, or a folder's once added up: "…" while counting, "+" when some of it could not be read. */
@@ -160,6 +198,7 @@ interface FileRowProps extends RovingFocusItemProps {
   onPress: (event: PointerEvent, entry: FileEntry) => void;
   onMenu: (event: MouseEvent, entry: FileEntry) => void;
   onRowKeyDown: (event: KeyboardEvent<HTMLDivElement>, entry: FileEntry) => void;
+  focusRow: (name: string) => boolean;
 }
 
 // Memoized: with thousands of rows, a selection or focus move redraws only
@@ -176,6 +215,7 @@ const FileRow = memo(function FileRow({
   onPress,
   onMenu,
   onRowKeyDown,
+  focusRow,
   ...itemProps
 }: FileRowProps) {
   const Icon = entryIcon(entry);
@@ -188,7 +228,7 @@ const FileRow = memo(function FileRow({
       className={cn(
         // `min-h-6`: as high as a rename or mode field in it (`RowField`), whatever the font's line.
         "flex min-h-6 cursor-default select-none items-center gap-2 rounded px-2 py-1 text-xs",
-        "[content-visibility:auto] [contain-intrinsic-size:auto_26px]",
+        "[content-visibility:auto] [contain-intrinsic-size:auto_1rem]",
         // No hover while the keys are used: a row that comes to sit under a
         // pointer at rest would look selected (see `onListKeyDownCapture`).
         "group-not-data-keys/list:hover:bg-accent/50",
@@ -209,7 +249,7 @@ const FileRow = memo(function FileRow({
       {/* The icon and the name drag the file; a press anywhere else in the row starts a rectangle. */}
       <Icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" data-drag-handle />
       {editing === "rename" ? (
-        <RowField kind="rename" side={side} entry={entry} />
+        <RowField kind="rename" side={side} entry={entry} focusRow={focusRow} />
       ) : (
         <span className="min-w-0 flex-1 truncate" title={entry.name}>
           <span data-drag-handle>{entry.name}</span>
@@ -218,7 +258,7 @@ const FileRow = memo(function FileRow({
       {editing === "chmod" ? (
         // Shown however narrow the pane, where the mode would be.
         <span className="flex shrink-0">
-          <RowField kind="chmod" side={side} entry={entry} />
+          <RowField kind="chmod" side={side} entry={entry} focusRow={focusRow} />
         </span>
       ) : (
         <span className="hidden font-mono text-muted-foreground-soft @xl:inline">
@@ -626,7 +666,8 @@ export function FilePane({ side, title, picker, subtitle, placeholder, alone = f
     const index = wanted.target ? entries.findIndex((e) => e.path === wanted.target) : 0;
     // A frame later: WebKit can leave a content-visibility row that is focused
     // before it was ever painted unpainted once the focus moves on.
-    requestAnimationFrame(() => moveFocusTo(Math.max(index, 0)));
+    // Drawn at once: in a long folder, the row may not be in the page yet.
+    requestAnimationFrame(() => flushSync(() => moveFocusTo(Math.max(index, 0))));
   }, [path, loading, entries]);
 
   const onListFocus = (event: FocusEvent<HTMLDivElement>) => {
@@ -818,6 +859,14 @@ export function FilePane({ side, title, picker, subtitle, placeholder, alone = f
     return items;
   };
 
+  const focusRow = useLatestCallback((name: string) => {
+    const index = entries.findIndex((entry) => entry.name === name);
+    if (index < 0) return false;
+    // Drawn at once: renamed, it may sort where a long folder has no row in the page.
+    flushSync(() => setFocusedIndex(index));
+    focusItem(index);
+    return true;
+  });
   const onRowClick = useLatestCallback((event: MouseEvent, entry: FileEntry) => {
     const mode: SelectMode = event.shiftKey
       ? "range"
@@ -1117,11 +1166,14 @@ export function FilePane({ side, title, picker, subtitle, placeholder, alone = f
             showSize={showSize}
             editing={editing}
             getItemProps={roving.getItemProps}
+            focusedIndex={roving.focusedIndex}
+            listRef={listRef}
             onRowClick={onRowClick}
             onOpen={openRow}
             onPress={pressRow}
             onMenu={menuRow}
             onRowKeyDown={onRowKeyDown}
+            focusRow={focusRow}
           />
           <div
             ref={bandRef}

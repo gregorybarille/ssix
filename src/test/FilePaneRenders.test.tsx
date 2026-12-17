@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { FilePane } from "@/components/sftp/FilePane";
 import { formatModeSymbolic } from "@/lib/sftp";
 import { useSftpStore } from "@/store/useSftpStore";
@@ -59,5 +59,52 @@ describe("FilePane renders", () => {
     fireEvent.change(field, { target: { value: "/somewhere" } });
     act(() => useSftpStore.setState((s) => ({ local: { ...s.local, path: "/elsewhere" } })));
     expect(field).toHaveValue("/elsewhere");
+  });
+
+  it("draws a long folder's rows near the view only, and any row the keys go to", async () => {
+    // A font size other than the default one: a row is 1.5rem high.
+    document.documentElement.style.fontSize = "22px";
+    const many = Array.from({ length: 10_000 }, (_, i) => {
+      const name = `f${String(i).padStart(5, "0")}`;
+      return { ...entries[0], name, path: `/work/${name}` };
+    });
+    useSftpStore.setState((s) => ({ local: { ...s.local, entries: many } }));
+    render(<FilePane side="local" title="Local" />);
+    const shown = () => screen.getAllByTestId("file-row").map((row) => row.dataset.name);
+    expect(shown().length).toBeLessThan(300);
+
+    act(() => screen.getByText("f00000").closest<HTMLElement>('[role="listitem"]')!.focus());
+    fireEvent.keyDown(document.activeElement!, { key: "End" });
+    await waitFor(() => expect(document.activeElement).toHaveAttribute("data-name", "f09999"));
+    expect(document.activeElement).toHaveAttribute("aria-posinset", "10000");
+    expect(useSftpStore.getState().local.selected).toEqual(["/work/f09999"]);
+
+    const list = screen.getByTestId("files-list-local");
+    list.scrollTop = 5000 * 33;
+    fireEvent.scroll(list);
+    expect(shown()).toContain("f05000");
+    expect(shown()).not.toContain("f00100");
+    // The rows left out keep their place: what is drawn and the gaps add up to the folder.
+    const gaps = [...list.querySelectorAll<HTMLElement>("[data-gap-from]")];
+    const left = gaps.reduce((sum, gap) => sum + parseFloat(gap.style.height) / 1.5, 0);
+    expect(left + shown().length).toBe(10_000);
+    document.documentElement.style.fontSize = "";
+  });
+
+  it("gives the keyboard to a renamed row, also where a long folder had not drawn it", async () => {
+    document.documentElement.style.fontSize = "16px";
+    const entry = (name: string) => ({ ...entries[0], name, path: `/work/${name}` });
+    const many = Array.from({ length: 2000 }, (_, i) => entry(`f${String(i).padStart(5, "0")}`));
+    const rename = vi.fn(async () => {
+      useSftpStore.setState((s) => ({ local: { ...s.local, entries: [...many.slice(1), entry("zzz")] } }));
+    });
+    useSftpStore.setState((s) => ({ local: { ...s.local, entries: many }, rename }) as never);
+    render(<FilePane side="local" title="Local" />);
+    act(() => useSftpStore.getState().setDialog({ kind: "rename", side: "local", entry: many[0] }));
+    const field = screen.getByTestId("files-rename-input");
+    fireEvent.change(field, { target: { value: "zzz" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    await waitFor(() => expect(document.activeElement).toHaveAttribute("data-name", "zzz"));
+    document.documentElement.style.fontSize = "";
   });
 });

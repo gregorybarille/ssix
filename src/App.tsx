@@ -1,6 +1,6 @@
 import { ErrorBanner } from "./components/ui/error-banner";
 import { errorMessage } from "@/lib/errors";
-import React, { Suspense, useEffect, lazy } from "react";
+import React, { Suspense, useEffect } from "react";
 import { Sidebar, type SettingsSaveFailure } from "./components/app/Sidebar";
 import { TitleBar } from "./components/app/TitleBar";
 import { TerminalTabs } from "./components/terminal/TerminalTabs";
@@ -52,33 +52,23 @@ import { runGroupAction } from "./services/groupActions";
 import { TagActionConfirm } from "./components/connections/TagActionConfirm";
 import { TagColorDialog } from "./components/connections/TagColorDialog";
 import { VIEWS } from "./lib/views";
+import { lazyPart, preloadParts } from "./lib/lazyPart";
 
 /**
  * Settings and the SCP dialogs are opened infrequently and pull in sizeable
  * component trees. Lazy-loading them keeps the initial bundle small and
- * shifts their cost to first use, like the views in `lib/views.ts`.
+ * shifts their cost to after the start, like the views in `lib/views.ts`.
  */
-const SettingsPanel = lazy(() =>
-  import("./components/settings/SettingsPanel").then((m) => ({ default: m.SettingsPanel })),
-);
-const ScpDialog = lazy(() =>
-  import("./components/scp/ScpDialog").then((m) => ({ default: m.ScpDialog })),
-);
-const BulkScpDialog = lazy(() =>
-  import("./components/scp/BulkScpDialog").then((m) => ({ default: m.BulkScpDialog })),
-);
-const RunHistoryPanel = lazy(() =>
-  import("./components/scripts/RunHistoryPanel").then((m) => ({ default: m.RunHistoryPanel })),
-);
-const RunPanel = lazy(() =>
-  import("./components/scripts/RunPanel").then((m) => ({ default: m.RunPanel })),
-);
-const SnippetsView = lazy(() =>
-  import("./components/views/SnippetsView").then((m) => ({ default: m.SnippetsView })),
-);
-const SnippetPalette = lazy(() =>
-  import("./components/snippets/SnippetPalette").then((m) => ({ default: m.SnippetPalette })),
-);
+const SettingsPanel = lazyPart(() => import("./components/settings/SettingsPanel").then((m) => m.SettingsPanel));
+const ScpDialog = lazyPart(() => import("./components/scp/ScpDialog").then((m) => m.ScpDialog));
+const BulkScpDialog = lazyPart(() => import("./components/scp/BulkScpDialog").then((m) => m.BulkScpDialog));
+const RunHistoryPanel = lazyPart(() => import("./components/scripts/RunHistoryPanel").then((m) => m.RunHistoryPanel));
+const RunPanel = lazyPart(() => import("./components/scripts/RunPanel").then((m) => m.RunPanel));
+const SnippetsView = lazyPart(() => import("./components/views/SnippetsView").then((m) => m.SnippetsView));
+const SnippetPalette = lazyPart(() => import("./components/snippets/SnippetPalette").then((m) => m.SnippetPalette));
+
+/** Past the first view's load and paint. */
+const PRELOAD_AFTER_MS = 1000;
 
 /**
  * App is the composition layer. Terminal pane lifecycle, port forward session
@@ -199,6 +189,9 @@ function App() {
     fetchCredentials();
     fetchSettings();
     startSuggestions();
+    // Once the first view is up, so that opening another never waits.
+    const preload = setTimeout(() => void preloadParts(), PRELOAD_AFTER_MS);
+    return () => clearTimeout(preload);
   }, []);
 
   useGitSyncStatusRefresh();

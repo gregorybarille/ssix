@@ -1,6 +1,7 @@
 import React from "react";
 import { ChevronRight, Edit, Folder, FolderOpen, Server, Trash2 } from "lucide-react";
 import { useLatestCallback } from "@/hooks/useLatestCallback";
+import { useFirstScreen } from "@/hooks/useFirstScreen";
 import { useRovingFocus } from "@/hooks/useRovingFocus";
 import { usePointerDrag } from "@/hooks/usePointerDrag";
 import { useTypeahead } from "@/hooks/useTypeahead";
@@ -450,9 +451,10 @@ export const FolderTree = React.memo(function FolderTree({
   // Apart from the drag label, which redraws on every pointer move: the rows
   // change only with the drop target, not with each move.
   const dropTarget = drag.chip?.target ?? null;
+  const shownRows = useFirstScreen(rows);
   const rowElements = React.useMemo(
     () =>
-      rows.map((row, index) =>
+      shownRows.map((row, index) =>
         row.kind === "folder" ? (
           <FolderRow
             key={row.key}
@@ -492,7 +494,7 @@ export const FolderTree = React.memo(function FolderTree({
         ),
       ),
     [
-      rows,
+      shownRows,
       roving.getItemProps,
       dropTarget,
       menuButtonOpenFor,

@@ -163,6 +163,9 @@ every commit since the release before it.
 
 ### Changed
 
+- **A faster interface.** Connections, its folders and Cmd/Ctrl+K open about as fast with 1,000
+  connections as with 20. A folder of 10,000 files in Files shows, sorts and scrolls at once.
+  Snippets, Logs, Files, Git Sync and Settings no longer wait a third of a second the first time.
 - **A cleaner command palette**, and connect picker: a taller header the search field is part of,
   with no box around it, a rounded highlight, and more room at the bottom.
 - **Copies in the Files view start sooner and big uploads go faster.** A small file, and the
@@ -299,6 +302,8 @@ every commit since the release before it.
 
 ### Fixed
 
+- **On macOS, closing a form or Cmd/Ctrl+K could freeze SSIX for seconds** with several hundred connections.
+- **Output in many terminals off screen slowed the whole app**, down to a few frames a second with 30 of them.
 - SSIX no longer flashes white when it opens, nor dark first in the light theme. A terminal's new window neither.
 - **Git Sync asks git once at launch**, not once for each list that loads.
 - A form that got shorter could stay scrolled on Linux, with its first fields out of reach.

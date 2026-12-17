@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { act, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Terminal } from "@/components/terminal/Terminal";
@@ -32,7 +33,9 @@ const mocks = vi.hoisted(() => ({
     textarea: HTMLTextAreaElement;
     written: unknown[];
     clearTextureAtlas: ReturnType<typeof vi.fn>;
+    _core: { _renderService: { handleSelectionChanged: (...selection: unknown[]) => void } };
   }[],
+  draw: vi.fn(),
   resize: null as null | (() => void),
 }));
 
@@ -85,6 +88,7 @@ vi.mock("@xterm/xterm", () => ({
     textarea = document.createElement("textarea");
     focus = vi.fn();
     written: unknown[] = [];
+    _core = { _renderService: { handleSelectionChanged: mocks.draw as (...selection: unknown[]) => void } };
     keyHandler: (event: KeyboardEvent) => boolean = () => true;
     constructor(options: Record<string, unknown>) {
       this.options = { ...options };
@@ -150,6 +154,25 @@ describe("a terminal off screen", () => {
 
   const term = () => mocks.terms[mocks.terms.length - 1];
 
+  it("finds in xterm the private method it holds back", () => {
+    // Renamed by an upgrade, it would be held back no more, with nothing to say so.
+    const xterm = readFileSync("node_modules/@xterm/xterm/lib/xterm.mjs", "utf8");
+    expect(xterm).toContain("_renderService.handleSelectionChanged(");
+  });
+
+  it("draws no selection while off screen, and the last one once it is back", () => {
+    const { rerender } = render(element());
+    const scrolled = (line: number) => term()._core._renderService.handleSelectionChanged([0, line]);
+    scrolled(1);
+    expect(mocks.draw).toHaveBeenCalledTimes(1);
+    rerender(element({ isVisible: false }));
+    scrolled(2);
+    scrolled(3);
+    expect(mocks.draw).toHaveBeenCalledTimes(1);
+    rerender(element());
+    expect(mocks.draw.mock.calls.slice(1)).toEqual([[[0, 3]]]);
+  });
+
   beforeEach(() => {
     vi.useFakeTimers();
     mocks.terms.length = 0;
@@ -157,6 +180,7 @@ describe("a terminal off screen", () => {
     mocks.webglFails = false;
     mocks.output = null;
     mocks.resize = null;
+    mocks.draw.mockClear();
     mocks.fit.mockClear();
     mocks.invoke.mockReset();
     mocks.invoke.mockResolvedValue(undefined);
