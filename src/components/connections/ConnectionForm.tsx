@@ -1,6 +1,7 @@
 import { ConnectionType } from "@/types";
 import { ConnectError } from "@/components/terminal/HostKeyChanged";
 import { Button } from "@/components/ui/button";
+import { SuggestInput } from "@/components/common/SuggestInput";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
@@ -220,12 +221,13 @@ export function ConnectionForm(props: ConnectionFormProps) {
         <div className="grid grid-cols-2 gap-4">
           <div className="space-y-2">
             <Label htmlFor="host">Host *</Label>
-            <Input
+            <SuggestInput
+              saved="host"
               id="host"
               placeholder="192.168.1.1"
               value={form.host}
-              onChange={(e) => {
-                setForm({ ...form, host: e.target.value });
+              onChange={(host) => {
+                setForm({ ...form, host });
                 clearFieldError("host");
               }}
               required
@@ -314,13 +316,14 @@ export function ConnectionForm(props: ConnectionFormProps) {
             <TabsContent value="password" className="space-y-3 mt-3">
               <div className="space-y-2">
                 <Label htmlFor="inline-username">Username *</Label>
-                <Input
+                <SuggestInput
+                  saved="username"
                   id="inline-username"
                   data-testid="connection-form-inline-username"
                   placeholder="root"
                   value={inlineUsername}
-                  onChange={(e) => {
-                    setInlineUsername(e.target.value);
+                  onChange={(username) => {
+                    setInlineUsername(username);
                     clearFieldError("inline_username");
                   }}
                   aria-required="true"
@@ -350,12 +353,13 @@ export function ConnectionForm(props: ConnectionFormProps) {
             <TabsContent value="ssh_key" className="space-y-3 mt-3">
               <div className="space-y-2">
                 <Label htmlFor="key-username">Username *</Label>
-                <Input
+                <SuggestInput
+                  saved="username"
                   id="key-username"
                   placeholder="root"
                   value={inlineUsername}
-                  onChange={(e) => {
-                    setInlineUsername(e.target.value);
+                  onChange={(username) => {
+                    setInlineUsername(username);
                     clearFieldError("inline_username");
                   }}
                   aria-required="true"
@@ -627,12 +631,13 @@ export function ConnectionForm(props: ConnectionFormProps) {
         >
           Remote Path
         </FieldLabel>
-        <Input
+        <SuggestInput
+          saved="path"
           id="remote_path"
           data-testid="connection-form-remote-path"
           placeholder="/srv/app"
           value={form.remote_path ?? ""}
-          onChange={(e) => setForm({ ...form, remote_path: e.target.value })}
+          onChange={(remote_path) => setForm({ ...form, remote_path })}
           aria-describedby="remote_path-hint"
         />
       </div>

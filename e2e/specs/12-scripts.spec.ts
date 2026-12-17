@@ -288,6 +288,14 @@ describe("Snippets run on hosts", () => {
     });
   });
 
+  it("suggests a command run before while one is typed", async () => {
+    await openRunPanel("conn-12-a");
+    await fill(inPanel(sel.commandBody), "sleep");
+    await click(inPanel(sel.commandSuggestion("sleep 2")));
+    expect(await (await browser.$(inPanel(sel.commandBody))).getValue()).toBe("sleep 2");
+    await waitForGone(inPanel(sel.commandSuggestion("sleep 2")));
+  });
+
   it("keeps the runs with their output, to read, run again and clear", async () => {
     await openRunPanel("conn-12-a");
     await fill(inPanel(sel.commandBody), "not run yet");

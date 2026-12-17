@@ -111,6 +111,7 @@ export function RunPanel({ request }: { request: RunPanelRequest }) {
             again={runnableId(runnable) === (request.pick ?? COMMAND_ID) ? request.again : undefined}
             chosenWhere={chosenWhere}
             onChooseWhere={setChosenWhere}
+            onPickSnippet={setPickedId}
             askSave={request.save}
             onTerminal={close}
           />

@@ -1,6 +1,6 @@
 
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SuggestInput } from "@/components/common/SuggestInput";
 import { Label } from "@/components/ui/label";
 import { CredentialSelect, FieldError, invalidAria, PortField } from "@/components/connections/ConnectionFormFields";
 import { titleCase } from "@/lib/sshTerms";
@@ -127,12 +127,13 @@ export function HopSection({ m }: { m: ConnectionFormModel }) {
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label htmlFor="gateway_host">{titleCase(terms.hopHost)} *</Label>
-          <Input
+          <SuggestInput
+            saved="host"
             id="gateway_host"
             placeholder={connectionType === "jump_shell" ? "bastion.example.com" : "ssh.example.com"}
             value={form.gateway_host ?? ""}
-            onChange={(e) => {
-              setForm({ ...form, gateway_host: e.target.value });
+            onChange={(gateway_host) => {
+              setForm({ ...form, gateway_host });
               clearFieldError("gateway_host");
             }}
             data-testid="connection-form-hop-host"
@@ -189,7 +190,8 @@ export function TargetSection({ m }: { m: ConnectionFormModel }) {
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label htmlFor="destination_host">{titleCase(terms.targetHost)} *</Label>
-          <Input
+          <SuggestInput
+            saved="host"
             id="destination_host"
             placeholder={
               connectionType === "port_forward"
@@ -199,8 +201,8 @@ export function TargetSection({ m }: { m: ConnectionFormModel }) {
                   : "internal.example.com"
             }
             value={form.destination_host ?? ""}
-            onChange={(e) => {
-              setForm({ ...form, destination_host: e.target.value });
+            onChange={(destination_host) => {
+              setForm({ ...form, destination_host });
               clearFieldError("destination_host");
             }}
             data-testid="connection-form-target-host"

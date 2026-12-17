@@ -6,7 +6,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { missingVariables, VariableFields } from "@/components/snippets/VariableFields";
 import { useFieldErrors } from "@/hooks/useFieldErrors";
 import { errorMessage } from "@/lib/errors";
@@ -19,6 +18,7 @@ import { fillVariables, snippetVariables } from "@/services/snippets";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { useScriptsStore, type RunPanelRequest } from "@/store/useScriptsStore";
 import { useSnippetsStore } from "@/store/useSnippetsStore";
+import { CommandField } from "./CommandField";
 import { RunArea } from "./RunArea";
 import { ScriptPlatformChoice } from "./ScriptPlatformChoice";
 
@@ -33,6 +33,8 @@ interface RunPaneProps {
   /** Where it was chosen to run. Kept over a change of item: one only to be typed must not run. */
   chosenWhere: RunWhere | null;
   onChooseWhere: (where: RunWhere) => void;
+  /** A snippet suggested for the command was picked. */
+  onPickSnippet: (id: string) => void;
   /** Ask at once for the name to save the command under. */
   askSave?: boolean;
   /** Its terminals are opening. */
@@ -43,7 +45,7 @@ interface RunPaneProps {
  * Everything to run one thing: its text, its variables, its hosts and its
  * results. Mount it with a `key` per item, so its choices start fresh.
  */
-export function RunPane({ runnable, hostsAsked, again, chosenWhere, onChooseWhere, askSave = false, onTerminal }: RunPaneProps) {
+export function RunPane({ runnable, hostsAsked, again, chosenWhere, onChooseWhere, onPickSnippet, askSave = false, onTerminal }: RunPaneProps) {
   const { run, running, cancelling, cancelRun, command, setCommand, closeOnSuccess } = useScriptsStore(
     useShallow((s) => ({
       run: s.run,
@@ -128,14 +130,15 @@ export function RunPane({ runnable, hostsAsked, again, chosenWhere, onChooseWher
       ) : (
         <div className="space-y-2">
           <Label htmlFor="command-body">Command *</Label>
-          <Textarea
+          <CommandField
             id="command-body"
             autoFocus={!askSave}
             className="max-h-64 text-xs"
             spellCheck={false}
             placeholder={platform === "windows" ? "Get-Date" : "uptime"}
             value={text}
-            onChange={(e) => setCommand({ body: e.target.value })}
+            onChange={(body) => setCommand({ body })}
+            onPickSnippet={onPickSnippet}
             aria-required="true"
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? "command-body-error" : undefined}

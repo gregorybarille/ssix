@@ -4,6 +4,7 @@ import { CREDENTIAL_KIND_TABS } from "./form/kinds";
 import { AgentKeyChoice } from "./form/AgentKeyChoice";
 import { useCredentialsStore } from "@/store/useCredentialsStore";
 import { Button } from "@/components/ui/button";
+import { SuggestInput } from "@/components/common/SuggestInput";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
@@ -393,12 +394,13 @@ export function CredentialForm({
           </div>
           <div className="space-y-2">
             <Label htmlFor="cred-username">Username *</Label>
-            <Input
+            <SuggestInput
+              saved="username"
               id="cred-username"
               placeholder="ubuntu"
               value={username}
-              onChange={(e) => {
-                setUsername(e.target.value);
+              onChange={(text) => {
+                setUsername(text);
                 clearFieldError("username");
               }}
               required
