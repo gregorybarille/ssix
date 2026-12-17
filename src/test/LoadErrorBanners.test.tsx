@@ -35,6 +35,7 @@ const settings: AppSettings = {
   git_sync_remote: "origin",
   git_sync_pull_on_start: false,
   lint_shell_code: true,
+  suggest_commands: true,
   command_done_color: "green",
   command_done_sound: false,
   backup_enabled: true,

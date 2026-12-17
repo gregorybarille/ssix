@@ -506,6 +506,9 @@ pub struct AppSettings {
     /// Check snippets and scripts for mistakes while they are written.
     #[serde(default = "default_true")]
     pub lint_shell_code: bool,
+    /// Suggest the commands typed before in a terminal, and remember them.
+    #[serde(default = "default_true")]
+    pub suggest_commands: bool,
     /// The color of a terminal, in the lists and tabs, where a long command
     /// ended unseen: one of `OPEN_COLORS`.
     #[serde(default = "default_command_done_color")]
@@ -960,6 +963,7 @@ impl Default for AppSettings {
             git_sync_branch: None,
             git_sync_pull_on_start: false,
             lint_shell_code: true,
+            suggest_commands: true,
             command_done_color: default_command_done_color(),
             command_done_sound: false,
             backup_enabled: true,
@@ -1036,7 +1040,7 @@ pub struct AppData {
 /// - 5 — scripts gained `tags`, connections `env`, and settings `sidebar_labels`. Scripts and
 ///   Snippets became one view, Snippets: it shows when only Snippets was hidden.
 ///   Settings gained `git_sync_pull_on_start`, `lint_shell_code`, `command_done_color`,
-///   `command_done_sound`, `item_size`, `show_addresses`,
+///   `command_done_sound`, `item_size`, `show_addresses`, `suggest_commands`,
 ///   `snippet_layout` and the terminal's look (`terminal_font_family`, `terminal_font_size`,
 ///   `terminal_color_scheme`), with no migration.
 pub const CURRENT_SCHEMA_VERSION: u32 = 5;
@@ -1770,7 +1774,7 @@ mod tests {
                  git_sync_pull_on_start git_sync_remote git_sync_repo_path highlight_rules highlight_timestamps \
                  item_size keepalive_interval lint_shell_code reconnect_max_attempts session_log_dir \
                  session_log_enabled show_addresses sidebar_bottom sidebar_hidden sidebar_labels sidebar_top \
-                 snippet_layout terminal_color_scheme terminal_font_family terminal_font_size theme \
+                 snippet_layout suggest_commands terminal_color_scheme terminal_font_family terminal_font_size theme \
                  tunnel_layout update_check"
                     .to_string()
             )

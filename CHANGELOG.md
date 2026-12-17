@@ -29,6 +29,9 @@ every commit since the release before it.
   It stays on this computer, out of backups and Git Sync.
 - **Python and PowerShell snippets are checked** while you write them, as shell ones are: syntax
   errors in Python, what is left open in PowerShell.
+- **Commands suggested in the terminal.** The rest of a command you typed before shows in grey
+  behind the cursor; Right arrow takes it. Up to 2,000 are remembered, on this computer only and
+  unencrypted; start a line with a space to keep it out. Settings › Terminal turns it off or clears them.
 - **Suggestions as you type**: snippets and commands run before in the Run panel, saved hosts
   and remote paths in a connection, saved usernames in a credential.
 - **Environment variables on a connection**, in its advanced options: set when a terminal opens

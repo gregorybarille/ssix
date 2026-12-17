@@ -22,6 +22,7 @@ pub mod ssh;
 pub mod ssh_keygen;
 pub mod terminal_output;
 pub mod test_connection;
+pub mod typed_commands;
 pub mod update;
 
 /// Run a blocking command body on the blocking thread pool.

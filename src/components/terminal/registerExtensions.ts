@@ -1,5 +1,6 @@
 import { autoCopySelection } from "./autoCopySelection";
 import { broadcastInput } from "./broadcastInput";
+import { commandSuggest } from "./commandSuggest";
 import { commandWatch } from "./commandWatch";
 import { endedShell } from "./endedShell";
 import { registerTerminalExtension } from "./extensions";
@@ -29,4 +30,5 @@ registerTerminalExtension(windowKeys);
 registerTerminalExtension(pasteGuard);
 // After it: it sees what is sent.
 registerTerminalExtension(commandWatch);
+registerTerminalExtension(commandSuggest);
 registerTerminalExtension(broadcastInput);

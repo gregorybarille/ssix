@@ -266,6 +266,7 @@ pub fn restrict_data_dir() {
     remove_stale_temp_files(&data_dir(), |name| {
         crate::storage::backup::FILES
             .iter()
+            .chain([&crate::commands::typed_commands::FILE])
             .any(|file| is_temp_of(name, file))
     });
     remove_stale_temp_files(&crate::storage::backup::backups_dir(), |name| {
