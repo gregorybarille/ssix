@@ -275,6 +275,10 @@ export const sel = {
   settingsUpdateCheck: '[data-testid="settings-update-check"]',
   settingsFilesShowSize: '[data-testid="settings-files-show-size"]',
   /** One of the tabs down the left of Settings. */
+  settingsTypedCommandsClear: '[data-testid="settings-typed-commands-clear"]',
+  typedCommandsClearConfirm: '[data-testid="typed-commands-clear-dialog-confirm"]',
+  /** The rest of a command, in grey behind a terminal's cursor. */
+  terminalSuggestion: '[data-testid="terminal-suggestion"]',
   settingsSearch: '[data-testid="settings-search-input"]',
   settingsResult: '[data-testid="settings-result"]',
   settingsTab: (id: "appearance" | "terminal" | "sessions" | "files" | "sync" | "security" | "shortcuts" | "about") =>

@@ -68,6 +68,10 @@ git_sync_pull_on_start: boolean,
  */
 lint_shell_code: boolean, 
 /**
+ * Suggest the commands typed before in a terminal, and remember them.
+ */
+suggest_commands: boolean, 
+/**
  * The color of a terminal, in the lists and tabs, where a long command
  * ended unseen: one of `OPEN_COLORS`.
  */

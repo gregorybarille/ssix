@@ -9,6 +9,8 @@ import { ConnectionsView } from "./components/views/ConnectionsView";
 import { CredentialsView } from "./components/views/CredentialsView";
 import { PanelSlot, PanelSlotProvider } from "./components/ui/panel-slot";
 import { ConnectPicker } from "./components/connections/ConnectPicker";
+import { startSuggestions } from "./services/commandSuggestions";
+import { ClearTypedCommands } from "./components/common/ClearTypedCommands";
 import { ConfirmDialog } from "./components/common/ConfirmDialog";
 import { AppToast } from "./components/app/AppToast";
 import { UndoDeleteToast } from "./components/app/UndoDeleteToast";
@@ -196,6 +198,7 @@ function App() {
     fetchConnections();
     fetchCredentials();
     fetchSettings();
+    startSuggestions();
   }, []);
 
   useGitSyncStatusRefresh();
@@ -580,6 +583,7 @@ function App() {
         <UndoDeleteToast />
         <CloseWindowGuard />
         <SecretsDialogs />
+        <ClearTypedCommands />
 
         <ConfirmDialog
           open={!!dialogs.confirmDeleteConn}

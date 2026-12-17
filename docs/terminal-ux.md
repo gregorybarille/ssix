@@ -378,6 +378,46 @@ The 10 seconds count from your last Enter: in `sudo`, from the password.
 
 A connection that drops ends what was running without a mark.
 
+## Suggested commands
+
+While you type a command, the rest of the newest one that starts the same way shows in grey
+behind the cursor: one you typed on this connection, else on another one, else a snippet
+without variables. **Right arrow** takes it. Nothing else does: the grey text is drawn over the
+terminal, never sent, and Enter runs only what you typed.
+
+Nothing is suggested when SSIX is not sure of the line:
+
+- while a command runs, inside `tmux`, `screen` or a full-screen program;
+- when the shell writes behind the cursor itself (fish, zsh-autosuggestions);
+- after Tab, an arrow or another key that edits the line, until the next one. Backspace and
+  Ctrl+U are followed;
+- while what you type does not show, or its echo is still on its way;
+- in a pane that gets its keys from [Broadcast input](#broadcast-input).
+
+**What is remembered.** The last 2,000 commands you entered, each once per connection, in
+`typed-commands.json` in SSIX's data folder. Only your user can read it, and it stays out of
+backups and Git Sync. It is **not encrypted**.
+
+| | Remembered |
+|---|---|
+| A command that ended, as [The last command](#the-last-command) tells | Yes |
+| A password a program asks for, which does not show | Never |
+| A command that starts with a space | Never |
+| What SSIX types itself: a login command, a snippet, a command from the Run panel | Never, since a snippet's values can be secret |
+| A password typed **inside** a command (`mysql -pSECRET`) | **Yes**: start the line with a space |
+| What you type in a program whose prompt looks like a shell's (`db=#` in `psql`) | Yes, as a shell's |
+| A command that Tab completed | Yes, for that connection only, since a server wrote part of it. Not suggested while broadcasting. Not kept where the prompt is not the one the terminal started with: on a server you went on to (`ssh`, unless its prompt looks the same), in a `(venv)`, or after a move to another window |
+| A command brought back from the shell's own history (Up, Ctrl+R), or where the shell put the value of a `$TOKEN` or `!!` on the line | No: it can hold what is kept out above |
+| A command still running when you press **Clear…**, or entered while this is off | Never |
+| One of several lines, of more than 1,000 characters, or that SSIX is unsure of | No |
+
+**Settings › Terminal › Suggest commands** turns this off, and stops remembering too. **Clear…**
+beside it (or **Clear typed commands…** in `Mod+K`) forgets them all. The shells' own histories,
+on the servers, are never read nor changed.
+
+`commandSuggest.ts` draws it, `typedLine` in `src/lib/commandWatch.ts` reads the line,
+`src/services/commandSuggestions.ts` picks the command and `commands/typed_commands.rs` keeps them.
+
 ## Shell integration
 
 A shell set up for it tells the terminal its folder and where each prompt and

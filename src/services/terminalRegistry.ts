@@ -101,7 +101,7 @@ export function writeToSession(sessionId: string, text: string): boolean {
     kept.push({ data: text, held: false, direct: true });
     return true;
   }
-  commandWatches.get(sessionId)?.input(text);
+  commandWatches.get(sessionId)?.input(text, true);
   invoke("ssh_write", { sessionId, data: text }).catch((error) => {
     appLog.error("terminal", `Could not write to the session: ${errorMessage(error)}`);
   });

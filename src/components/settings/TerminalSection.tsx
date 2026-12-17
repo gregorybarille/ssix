@@ -1,4 +1,6 @@
+import { Button } from "../ui/button";
 import { Switch } from "../ui/switch";
+import { useTypedCommandsStore } from "@/store/useTypedCommandsStore";
 import type { SettingsSectionProps } from "./section";
 import { FieldLabel } from "../ui/field-help";
 import { playDoneSound } from "@/lib/doneSound";
@@ -10,6 +12,7 @@ import { HighlightRules } from "./HighlightRules";
 /** Terminal behaviour. The terminal-ux stream (roadmap) adds its options here. */
 export function TerminalSection(props: SettingsSectionProps) {
   const { form, applySettings } = props;
+  const typedCommands = useTypedCommandsStore((s) => s.commands.length > 0);
   return (
     <>
       <TerminalLook {...props} />
@@ -63,6 +66,37 @@ export function TerminalSection(props: SettingsSectionProps) {
             aria-describedby="lint-shell-code-description"
             data-testid="settings-lint-shell-code"
           />
+        </div>
+        <div className="flex items-start justify-between gap-4">
+          <FieldLabel
+            htmlFor="suggest-commands"
+            className="cursor-pointer"
+            helpId="suggest-commands-description"
+            help="Shows the rest of a command you typed before in grey behind the cursor: Right arrow takes it. SSIX remembers up to 2,000 commands, unencrypted, on this computer only. A command that starts with a space is not remembered, nor is a password a program asks for; one typed inside a command is. Off also stops remembering."
+          >
+            Suggest commands
+          </FieldLabel>
+          <div className="flex items-center gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              aria-label="Clear typed commands…"
+              title="Forget the commands remembered"
+              disabled={!typedCommands}
+              onClick={() => useTypedCommandsStore.setState({ clearing: true })}
+              data-testid="settings-typed-commands-clear"
+            >
+              Clear…
+            </Button>
+            <Switch
+              id="suggest-commands"
+              checked={form.suggest_commands}
+              onCheckedChange={(v) => applySettings({ suggest_commands: v })}
+              aria-describedby="suggest-commands-description"
+              data-testid="settings-suggest-commands"
+            />
+          </div>
         </div>
         <HighlightRules {...props} />
       </div>

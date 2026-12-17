@@ -8,7 +8,8 @@
  *   • a command of 10 s or more that ends in a tab not on screen marks the tab;
  *   • with nothing set up (the second terminal's shell), Mod+Shift+L copies what
  *     the last command printed, and a long one that ends while another view is on
- *     screen marks its tab, the Terminals button and the connection's row.
+ *     screen marks its tab, the Terminals button and the connection's row;
+ *   • a command typed before is suggested, Right arrow types it, and Clear… forgets it.
  *
  * The bash line is read from the docs, so the documented setup is the one
  * tested. The servers' login shell is BusyBox ash; bash is started inside it.
@@ -182,6 +183,34 @@ describe("Shell integration", () => {
     );
     const copied = await browser.execute(() => (window as unknown as { __copied: string[] }).__copied);
     expect(copied).toEqual(["41\n42\n43"]);
+  });
+
+  it("suggests a command typed before, typed by Right arrow alone, until they are cleared", async () => {
+    const lineOf = async () => (await textOf(second)).trimEnd().split("\n").pop()!;
+    await click(sel.terminalContainerBySession(second));
+    for (const key of "seq 4") await browser.keys([key]);
+    const suggestion = await browser.$(sel.terminalSuggestion);
+    await suggestion.waitForExist({ timeout: 10_000, timeoutMsg: "nothing was suggested" });
+    expect(await textContentOf(suggestion)).toBe("1 43");
+    expect(await lineOf()).toBe(`${AT_FOLDER} seq 4`);
+    await browser.keys(["ArrowRight"]);
+    await browser.waitUntil(async () => (await lineOf()) === `${AT_FOLDER} seq 41 43`, {
+      timeout: 5_000,
+      timeoutMsg: "Right arrow did not take the suggestion",
+    });
+    await browser.keys(["Control", "c"]);
+
+    await navigateTo("settings");
+    await click(sel.settingsTab("terminal"));
+    await click(sel.settingsTypedCommandsClear);
+    await click(sel.typedCommandsClearConfirm);
+    await (await browser.$(`${sel.settingsTypedCommandsClear}:disabled`)).waitForExist({ timeout: 10_000 });
+    await click(sel.navTerminals);
+    await click(sel.terminalContainerBySession(second));
+    for (const key of "seq 4") await browser.keys([key]);
+    await browser.waitUntil(async () => (await lineOf()).endsWith("seq 4"), { timeout: 5_000 });
+    expect(await suggestion.isExisting()).toBe(false);
+    await browser.keys(["Control", "c"]);
   });
 
   it("colors the connection's row when a long command ends behind another view", async () => {

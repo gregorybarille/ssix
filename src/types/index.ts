@@ -72,6 +72,7 @@ import type { ScriptInput } from "./generated/ScriptInput";
 import type { ScriptPlatform } from "./generated/ScriptPlatform";
 import type { ScriptResult } from "./generated/ScriptResult";
 import type { SecretsStatus } from "./generated/SecretsStatus";
+import type { TypedCommand } from "./generated/TypedCommand";
 import type { SftpSessionInfo } from "./generated/SftpSessionInfo";
 import type { Snippet } from "./generated/Snippet";
 import type { StoreKind } from "./generated/StoreKind";
@@ -149,6 +150,7 @@ export type {
   RunHost,
   RunInput,
   RunRecord,
+  TypedCommand,
   ScpResult,
   Script,
   ScriptInput,

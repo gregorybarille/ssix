@@ -631,6 +631,6 @@ describe("the last command", () => {
     await write(`\r\n${PROMPT}`);
     await settle();
     vi.useRealTimers();
-    expect(onEnd).toHaveBeenCalledWith(12_000);
+    expect(onEnd).toHaveBeenCalledWith(12_000, { command: "make", byHand: true, at: expect.any(Number) });
   });
 });

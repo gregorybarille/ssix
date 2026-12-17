@@ -14,6 +14,7 @@ import { openRunPanel, useScriptsStore } from "@/store/useScriptsStore";
 import { useSettingsStore } from "@/store/useSettingsStore";
 import { useSnippetsStore } from "@/store/useSnippetsStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
+import { useTypedCommandsStore } from "@/store/useTypedCommandsStore";
 import { useViewStore } from "@/store/useViewStore";
 
 /** A row of the command palette that is no connection. */
@@ -57,6 +58,13 @@ function actions(): PaletteCommand[] {
     ),
     action("run-command", "Run…", "A command or a snippet, on one host or several", () => openRunPanel([], {})),
     action("run-history", "Run history", "What ran before, and its results", () => useRunHistoryStore.setState({ open: true })),
+    ...(useTypedCommandsStore.getState().commands.length > 0
+      ? [
+          action("clear-typed-commands", "Clear typed commands…", "Forget what terminals suggest", () =>
+            useTypedCommandsStore.setState({ clearing: true }),
+          ),
+        ]
+      : []),
     ...SHORTCUTS.flatMap(({ combo, description, available, handler }) => {
       if (!available?.()) return [];
       const [label, detail = "Terminal"] = description.split(": ");
