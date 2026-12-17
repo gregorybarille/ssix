@@ -10,12 +10,12 @@ export interface Suggestion {
   note?: string;
 }
 
-interface SuggestionsOptions {
-  options: readonly Suggestion[];
+interface SuggestionsOptions<T extends Suggestion> {
+  options: readonly T[];
   value: string;
   /** The field was typed in. */
   onType: (value: string) => void;
-  onPick: (option: Suggestion) => void;
+  onPick: (option: T) => void;
   /** Names the list. */
   label: string;
   /** Each option's test id; its `data-name` is its text. */
@@ -34,7 +34,7 @@ interface SuggestionsOptions {
  * Enter takes the option the arrow keys reached; with none reached it stays the
  * field's own, so what merely resembles an option stays what was typed.
  */
-export function useSuggestions({
+export function useSuggestions<T extends Suggestion>({
   options,
   value,
   onType,
@@ -43,7 +43,7 @@ export function useSuggestions({
   testId,
   limit = Infinity,
   opensOnClick = false,
-}: SuggestionsOptions) {
+}: SuggestionsOptions<T>) {
   const listboxId = `${useId()}-suggestions`;
   const [open, setOpen] = useState(false);
   const [showAll, setShowAll] = useState(false);
@@ -113,6 +113,8 @@ export function useSuggestions({
   const onKeyDown = (e: KeyboardEvent) => {
     // The arrows and Enter belong to an IME while it composes.
     if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+    // With a modifier, they select text.
+    if (e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       if (options.length === 0) return;
       if (shown && navigated) {
@@ -156,9 +158,6 @@ export function useSuggestions({
         nav.setActiveIndex(0);
       },
       onClick: () => opensOnClick && setOpen(true),
-      onFocus: () => {
-        left.current = false;
-      },
       onBlur: () => {
         left.current = true;
         if (!pressed.current) close();

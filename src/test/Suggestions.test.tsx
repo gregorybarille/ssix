@@ -38,7 +38,17 @@ describe("the command to run", () => {
   const picked = vi.fn();
   function Field({ initial = "" }: { initial?: string }) {
     const [value, setValue] = useState(initial);
-    return <CommandField aria-label="Command" value={value} onChange={setValue} onPickSnippet={picked} />;
+    return (
+      <CommandField
+        aria-label="Command"
+        value={value}
+        onChange={setValue}
+        onPick={(command, platform) => {
+          setValue(command);
+          picked(command, platform);
+        }}
+      />
+    );
   }
   const field = () => screen.getByLabelText("Command");
   const show = async (initial?: string) => {
@@ -48,16 +58,20 @@ describe("the command to run", () => {
 
   beforeEach(() => {
     picked.mockReset();
-    useSnippetsStore.setState({ snippets: [{ id: "s1", name: "disk", command: "df -h {{path}}", tags: [] }] });
+    useSnippetsStore.setState({ snippets: [
+        { id: "s1", name: "disk", command: "df -h", tags: [] },
+        { id: "s2", name: "disk of", command: "df -h {{path}}", tags: [] },
+      ] });
     vi.mocked(invoke).mockImplementation(async (cmd) =>
       cmd === "get_runs"
         ? [
             ran("1", "df -i"),
             ran("2", "df -i"),
-            ran("3", "df -h {{path}}", { snippet_id: "s1", name: "disk" }),
+            ran("3", "df -h {{path}}", { snippet_id: "s2", name: "disk of" }),
+            ran("7", `df ${"x".repeat(197)}`),
             ran("4", "print('df')", { interpreter: "python3" }),
             ran("5", "df\nls"),
-            ran("6", "uptime"),
+            ran("6", "uptime", { platform: "windows" }),
           ]
         : [],
     );
@@ -67,23 +81,23 @@ describe("the command to run", () => {
     await show();
     expect(offered("command-suggestion")).toEqual([]);
     type(field(), "df");
-    expect(offered("command-suggestion")).toEqual(["df -i", "df -h {{path}}"]);
+    expect(offered("command-suggestion")).toEqual(["df -i", "df -h"]);
     type(field(), "disk");
-    expect(offered("command-suggestion")).toEqual(["df -h {{path}}"]);
+    expect(offered("command-suggestion")).toEqual(["df -h"]);
     type(field(), "");
     expect(offered("command-suggestion")).toEqual([]);
   });
 
-  it("takes a command as text, and a snippet as itself, so that its values are asked", async () => {
+  it("takes a command with what read it, and a snippet as text", async () => {
     await show();
     type(field(), "upt");
     fireEvent.click(screen.getByTestId("command-suggestion"));
     expect(field()).toHaveValue("uptime");
-    expect(picked).not.toHaveBeenCalled();
+    expect(picked).toHaveBeenLastCalledWith("uptime", "windows");
     type(field(), "disk");
     fireEvent.click(screen.getByTestId("command-suggestion"));
-    expect(picked).toHaveBeenCalledWith("s1");
-    expect(field()).toHaveValue("disk");
+    expect(picked).toHaveBeenLastCalledWith("df -h", undefined);
+    expect(field()).toHaveValue("df -h");
   });
 
   it("leaves Enter to the text until an arrow reached a suggestion", async () => {
@@ -91,6 +105,7 @@ describe("the command to run", () => {
     type(field(), "upt");
     expect(fireEvent.keyDown(field(), { key: "Enter" })).toBe(true);
     expect(field()).toHaveValue("upt");
+    expect(fireEvent.keyDown(field(), { key: "ArrowDown", shiftKey: true })).toBe(true);
     fireEvent.keyDown(field(), { key: "ArrowDown" });
     expect(fireEvent.keyDown(field(), { key: "Enter" })).toBe(false);
     expect(field()).toHaveValue("uptime");

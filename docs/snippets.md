@@ -38,8 +38,9 @@ for ticked, on a command to type. Its first list picks a snippet instead.
 
 While you type, up to 8 commands from the [history](#run-history) and snippets that hold
 what you typed are listed under the field. Click one, or reach it with the arrows and press
-Enter: a command is filled in, a snippet is picked as from the list. Nothing runs until you
-press **Run**. Deleting a run, or **Clear…** in the history, takes its command off the list.
+Enter, to fill it in. Nothing runs until you press **Run**. Deleting a run, or **Clear…** in
+the history, takes its command off the list. Not listed: a snippet with variables, which the
+first list picks, and a past command of several lines or of 200 characters or more.
 
 - Port forwards have no shell, so they are not listed. **All**,
   **Tag…** and **Folder…** tick many hosts at once, beside those ticked.

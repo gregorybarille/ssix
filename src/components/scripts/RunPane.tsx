@@ -33,8 +33,6 @@ interface RunPaneProps {
   /** Where it was chosen to run. Kept over a change of item: one only to be typed must not run. */
   chosenWhere: RunWhere | null;
   onChooseWhere: (where: RunWhere) => void;
-  /** A snippet suggested for the command was picked. */
-  onPickSnippet: (id: string) => void;
   /** Ask at once for the name to save the command under. */
   askSave?: boolean;
   /** Its terminals are opening. */
@@ -45,7 +43,7 @@ interface RunPaneProps {
  * Everything to run one thing: its text, its variables, its hosts and its
  * results. Mount it with a `key` per item, so its choices start fresh.
  */
-export function RunPane({ runnable, hostsAsked, again, chosenWhere, onChooseWhere, onPickSnippet, askSave = false, onTerminal }: RunPaneProps) {
+export function RunPane({ runnable, hostsAsked, again, chosenWhere, onChooseWhere, askSave = false, onTerminal }: RunPaneProps) {
   const { run, running, cancelling, cancelRun, command, setCommand, closeOnSuccess } = useScriptsStore(
     useShallow((s) => ({
       run: s.run,
@@ -138,7 +136,7 @@ export function RunPane({ runnable, hostsAsked, again, chosenWhere, onChooseWher
             placeholder={platform === "windows" ? "Get-Date" : "uptime"}
             value={text}
             onChange={(body) => setCommand({ body })}
-            onPickSnippet={onPickSnippet}
+            onPick={(body, platform) => setCommand(platform ? { body, platform } : { body })}
             aria-required="true"
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? "command-body-error" : undefined}

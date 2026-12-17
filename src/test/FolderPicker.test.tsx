@@ -115,6 +115,13 @@ describe("FolderPicker", () => {
     expect(options()).toEqual([]);
   });
 
+  it("keeps the focus handler of the dialog that selects its text", () => {
+    const onFocus = vi.fn();
+    render(<FolderPicker aria-label="Folder" folders={FOLDERS} value="prod" onChange={() => {}} onFocus={onFocus} />);
+    fireEvent.focus(field());
+    expect(onFocus).toHaveBeenCalled();
+  });
+
   it("closes on blur", async () => {
     const user = userEvent.setup();
     render(<Harness />);
