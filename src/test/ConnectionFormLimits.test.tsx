@@ -1,8 +1,10 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ConnectionForm } from "@/components/connections/ConnectionForm";
 import { connectionTextErrors } from "@/lib/connectionLimits";
-import { envErrors, envPayload } from "@/lib/env";
+import { envErrors, envPayload, OF_THE_SHELL } from "@/lib/env";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import type { Connection, Credential } from "@/types";
 
@@ -57,11 +59,20 @@ describe("envErrors", () => {
       expect(envErrors([v("A", bad)])[0]).toMatch(/900 characters/);
     }
     expect(envErrors([v("", "x")])[0]).toMatch(/required/);
-    for (const own of ["UID", "GID"]) expect(envErrors([v(own, "5")])[0]).toMatch(/belongs to the shell/);
+    for (const own of ["UID", "GID", "status", "path"]) {
+      expect(envErrors([v(own, "5")])[0]).toMatch(/belongs to the shell/);
+    }
+    expect(envErrors([v("PATH", "/bin")])).toEqual({});
     const two = (b: number) => envErrors([v("A", "x".repeat(800)), v("B", "x".repeat(b))]);
     expect(two(390)).toEqual({});
     expect(two(391)).toEqual({ 1: expect.stringMatching(/1200 characters or fewer in all/) });
     expect(envErrors([v("A"), v("B"), v("A ")])).toEqual({ 2: "A is already in the list" });
+  });
+
+  it("refuses the same names as the backend", () => {
+    const rust = readFileSync(resolve("src-tauri/src/ssh/env.rs"), "utf8");
+    const list = /const OF_THE_SHELL: &str = "([^"]+)"/.exec(rust)?.[1];
+    expect(list?.replace(/\\\n/g, "").trim().split(/\s+/)).toEqual(OF_THE_SHELL);
   });
 
   it("saves no blank row", () => {

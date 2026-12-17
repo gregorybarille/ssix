@@ -47,6 +47,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::ipc::Channel;
 #[cfg(test)]
 use ts_rs::TS;
+use unicode_normalization::UnicodeNormalization;
 
 /// Transfers running at once; the rest wait in `QUEUE`. Each holds an SSH
 /// connection, and servers limit those (`MaxStartups`).
@@ -1433,7 +1434,7 @@ fn upload_plan(
         target_is_dir,
     };
     // The spelling this upload wrote, when something at `path` may be that
-    // entry under the name `rel`, which differs from it only by case.
+    // entry under the name `rel`, which `folded` takes for the same.
     let twin_of = |rel: &str, path: &str| -> Result<Option<String>, String> {
         let Some(first) = clashes.borrow().twin_of(rel).map(str::to_string) else {
             return Ok(None);
@@ -1441,7 +1442,8 @@ fn upload_plan(
         let found = missing_or(sftp.lstat(Path::new(path)))
             .map_err(|e| call_error("Could not read", path, &e))?
             .is_some();
-        Ok((found && !listed_exactly(sftp, target, rel)?).then_some(first))
+        let listed = |rel: &str| listed_exactly(sftp, target, rel);
+        Ok((found && !kept_apart(listed, rel, &first)?).then_some(first))
     };
     carry_out(
         run,
@@ -1455,7 +1457,7 @@ fn upload_plan(
                 };
                 run.skipped += 1;
                 run.notes.push(format!(
-                    "{rel} was skipped with what it holds: the server took it for {first}, which differs only by case"
+                    "{rel} was skipped with what it holds: the server took it for {first}, which differs only by {}", difference(rel, &first)
                 ));
                 return Ok(None);
             };
@@ -1477,7 +1479,8 @@ fn upload_plan(
             if let Some(first) = twin_of(rel, &path)? {
                 run.skipped += 1;
                 run.notes.push(format!(
-                    "{rel} was skipped: the server took it for {first}, which differs only by case"
+                    "{rel} was skipped: the server took it for {first}, which differs only by {}",
+                    difference(rel, &first)
                 ));
                 return Ok(false);
             }
@@ -1578,14 +1581,40 @@ fn upload_plan(
     )
 }
 
-/// Entries of an upload whose names differ only by case, which a server on a
-/// Mac or Windows disk takes for one entry. SFTP gives no inode to tell, so
-/// when something is found at such a name after the other was written, the
-/// folder's listing decides: a server that folds case lists only the first
-/// spelling. Only those names cost a listing.
+/// The name as a disk that folds it compares it: without case, and with `é` as
+/// one character or as `e` and an accent all the same, as on a Mac.
+fn folded(rel: &str) -> String {
+    rel.nfc().collect::<String>().to_lowercase()
+}
+
+/// Whether a server holds `a` and `b`, which `folded` takes for the same, as two
+/// entries: it lists both. One is not enough: a Mac's HFS+ lists `é` as `e` and
+/// an accent, whichever was written.
+fn kept_apart(
+    listed: impl Fn(&str) -> Result<bool, String>,
+    a: &str,
+    b: &str,
+) -> Result<bool, String> {
+    Ok(listed(a)? && listed(b)?)
+}
+
+/// What tells two names apart that `folded` does not.
+fn difference(a: &str, b: &str) -> &'static str {
+    if a.to_lowercase() == b.to_lowercase() {
+        "case"
+    } else {
+        "how its accents are stored"
+    }
+}
+
+/// Entries of an upload whose names differ only by case or by how accents are
+/// stored, which a server on a Mac or Windows disk takes for one entry. SFTP
+/// gives no inode to tell, so when something is found at such a name after the
+/// other was written, the folder's listing decides: a server that folds names
+/// does not list both spellings. Only those names cost a listing.
 struct CaseClashes {
     watched: std::collections::HashSet<String>,
-    /// The spelling written, by its lowercase form.
+    /// The spelling written, by its folded form.
     written: HashMap<String, String>,
 }
 
@@ -1595,7 +1624,7 @@ impl CaseClashes {
         let mut watched = std::collections::HashSet::new();
         for item in &plan.items {
             let (PlanItem::Dir { rel, .. } | PlanItem::File { rel, .. }) = item;
-            let folded = rel.to_lowercase();
+            let folded = folded(rel);
             if !seen.insert(folded.clone()) {
                 watched.insert(folded);
             }
@@ -1608,12 +1637,12 @@ impl CaseClashes {
 
     /// The other spelling of `rel` this upload wrote, if any.
     fn twin_of(&self, rel: &str) -> Option<&str> {
-        let first = self.written.get(&rel.to_lowercase())?;
+        let first = self.written.get(&folded(rel))?;
         (first != rel).then_some(first.as_str())
     }
 
     fn record(&mut self, rel: &str) {
-        let folded = rel.to_lowercase();
+        let folded = folded(rel);
         if self.watched.contains(&folded) {
             self.written
                 .entry(folded)
@@ -3984,6 +4013,8 @@ mod tests {
                     mode: None,
                 },
                 file("docs"),
+                file("caf\u{e9}.txt"),
+                file("cafe\u{301}.txt"),
             ],
             ..Plan::default()
         };
@@ -3998,6 +4029,29 @@ mod tests {
         assert_eq!(clashes.twin_of("README"), None);
         // A file and a folder are twins too.
         assert_eq!(clashes.twin_of("docs"), Some("Docs"));
+        // `é` as one character, then as `e` and an accent: one name on a Mac.
+        clashes.record("caf\u{e9}.txt");
+        let twin = clashes.twin_of("cafe\u{301}.txt");
+        assert_eq!(twin, Some("caf\u{e9}.txt"));
+        assert_eq!(
+            difference("cafe\u{301}.txt", "caf\u{e9}.txt"),
+            "how its accents are stored"
+        );
+        assert_eq!(difference("readme", "README"), "case");
+    }
+
+    #[test]
+    fn a_server_keeps_two_names_apart_only_when_it_lists_both() {
+        let (one, two) = ("caf\u{e9}", "cafe\u{301}");
+        // `one` was written; what the folder then lists, and whether `two` is another.
+        for (disk, lists, apart) in [
+            ("APFS", vec![one], false),
+            ("HFS+", vec![two], false),
+            ("ext4", vec![one, two], true),
+        ] {
+            let listed = |name: &str| Ok(lists.contains(&name));
+            assert_eq!(kept_apart(listed, two, one), Ok(apart), "{disk}");
+        }
     }
 
     #[test]

@@ -7,7 +7,17 @@ const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 /** In bytes as typed, where a quote or a backslash takes four. */
 const VALUE_MAX = 900;
 const TOTAL_MAX = 1200;
-const OF_THE_SHELL = ["BASHOPTS", "BASH_VERSINFO", "EGID", "EUID", "GID", "PPID", "SHELLOPTS", "UID"];
+export const OF_THE_SHELL = `
+  ARGC BASHOPTS BASH_VERSINFO EGID EUID GID HISTCMD LINENO PPID SHELLOPTS TTYIDLE UID
+  ZSH_EVAL_CONTEXT ZSH_SUBSHELL aliases argv builtins cdpath commands dis_aliases
+  dis_builtins dis_functions dis_functions_source dis_galiases dis_patchars dis_reswords
+  dis_saliases fignore fpath funcfiletrace funcsourcetrace funcstack functions
+  functions_source functrace galiases history historywords jobdirs jobstates jobtexts
+  keymaps mailpath manpath module_path modules nameddirs options parameters patchars path
+  pipestatus psvar reswords saliases signals status termcap terminfo userdirs usergroups
+  widgets zsh_eval_context zsh_scheduled_events`
+  .trim()
+  .split(/\s+/);
 
 /** The variables as they are saved: names trimmed, rows left blank dropped. */
 export function envPayload(vars: EnvVar[] | undefined): EnvVar[] | undefined {

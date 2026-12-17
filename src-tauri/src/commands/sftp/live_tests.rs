@@ -608,6 +608,43 @@ fn live_sftp_a_download_skips_a_file_and_a_folder_that_differ_only_by_case() {
     });
 }
 
+/// Names a Mac takes for one are two files on this server: an upload brings
+/// both, over the ones already there too. Needs a disk here that holds both.
+#[test]
+#[ignore]
+fn live_sftp_an_upload_keeps_names_apart_that_differ_by_case_or_accents() {
+    with_connection(|id| {
+        let up = TempDir::new("live-upload-twins");
+        let tree = up.0.join("tree");
+        fs::create_dir(&tree).unwrap();
+        let names = ["README", "readme", "caf\u{e9}", "cafe\u{301}"];
+        let dir = RemoteDir::new(id);
+        for round in ["first", "again"] {
+            for name in names {
+                fs::write(
+                    tree.join(name),
+                    format!("{round} {}", name.escape_unicode()),
+                )
+                .unwrap();
+            }
+            if fs::read_dir(&tree).unwrap().count() < names.len() {
+                return;
+            }
+            let (_, files, skipped) =
+                assert_done(upload(id, &tree, &dir.path, OnConflict::Replace));
+            assert_eq!((files, skipped), (4, 0), "{round}");
+            let down = TempDir::new("live-upload-twins-back");
+            assert_done(download(id, &dir.child("tree"), &down.0, OnConflict::Ask));
+            for name in names {
+                assert_eq!(
+                    fs::read_to_string(down.0.join("tree").join(name)).unwrap(),
+                    format!("{round} {}", name.escape_unicode())
+                );
+            }
+        }
+    });
+}
+
 /// A file kept as unchanged is not replaced by its twin by case.
 #[test]
 #[ignore]
