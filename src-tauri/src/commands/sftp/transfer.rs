@@ -1676,11 +1676,13 @@ fn upload_plan(
                 target: path.clone(),
             });
         // One to start over goes with the others, which removes what it left.
-        let stale = key
-            .as_ref()
-            .and_then(|key| PARTIALS.remove_if(key, |_, partial| partial.sound == 0))
-            .map(|(_, partial)| partial.staged);
-        if key.as_ref().is_some_and(|key| PARTIALS.contains_key(key)) {
+        let stale = key.as_ref().and_then(|key| {
+            PARTIALS
+                .get(key)
+                .filter(|partial| partial.sound == 0)
+                .map(|p| p.staged.clone())
+        });
+        if stale.is_none() && key.as_ref().is_some_and(|key| PARTIALS.contains_key(key)) {
             one_by_one.push(file);
             continue;
         }
@@ -1694,9 +1696,6 @@ fn upload_plan(
         let known = answers.borrow().known(&top);
         let Some(syncs) = known else {
             run.check()?;
-            if let Some(stale) = stale {
-                let _ = sftp.unlink(Path::new(&stale));
-            }
             if copy_one(run, &file.rel, file.mode, file.size)? {
                 run.finish_file();
             } else {
@@ -1755,11 +1754,7 @@ fn upload_plan(
             for file in rest {
                 // Its temporary file is for the next attempt to remove. It starts
                 // over: what arrived may have holes.
-                let left = if file.may_be_there() {
-                    Some(&file.staged)
-                } else {
-                    file.stale.as_ref()
-                };
+                let left = file.may_be_there().then_some(&file.staged);
                 if let Some((key, left)) = file.key.as_ref().zip(left) {
                     let from = Fingerprint { size: 0, mtime: 0 };
                     remember_partial(key, left, from, 0, |_| {});
@@ -1875,20 +1870,20 @@ impl Steps for SmallUpload {
     }
 
     fn step(&mut self, pipe: &mut Pipe<'_>, mut answers: Vec<Reply>) -> Vec<u32> {
-        if matches!(self.step, UploadStep::Looked) {
-            // The removal of what was left, if any, comes before it.
-            answers.drain(..answers.len().saturating_sub(1));
-        }
         match self.step {
+            UploadStep::Start if self.stale.is_some() && answers.is_empty() => {
+                vec![pipe.remove(self.stale.as_deref().unwrap_or_default())]
+            }
             UploadStep::Start => {
-                let removed = self.stale.take().map(|stale| pipe.remove(&stale));
-                let asked = if self.look_first {
+                if let Some((stale, key)) = self.stale.take().zip(self.key.as_ref()) {
+                    PARTIALS.remove_if(key, |_, partial| partial.staged == stale);
+                }
+                if self.look_first {
                     self.step = UploadStep::Looked;
                     vec![pipe.lstat(&self.path)]
                 } else {
                     self.open(pipe)
-                };
-                removed.into_iter().chain(asked).collect()
+                }
             }
             UploadStep::Looked if answers.iter().all(Reply::is_not_found) => self.open(pipe),
             UploadStep::Looked if self.stays(&answers) => {

@@ -2131,7 +2131,8 @@ fn live_sftp_a_download_with_a_file_it_cannot_write_is_not_called_done() {
 }
 
 /// Each of the files under way when the link went has a temporary file on the
-/// server. The retry removes them, and starts those files over.
+/// server. The retry removes them, and starts those files over. Cut as well, it
+/// leaves what it had not removed yet to the next.
 #[test]
 #[ignore]
 fn live_sftp_small_files_cut_short_leave_nothing_behind_after_a_retry() {
@@ -2142,9 +2143,10 @@ fn live_sftp_small_files_cut_short_leave_nothing_behind_after_a_retry() {
         let dir = RemoteDir::new(id);
         let local = TempDir::new("live-cut-small");
         let source = local.0.join("many");
-        fs::create_dir(&source).unwrap();
-        for i in 0..200 {
-            fs::write(source.join(format!("f{i}")), vec![i as u8; 100_000]).unwrap();
+        for i in 0..120 {
+            let folder = source.join(format!("d{}", i / 30));
+            fs::create_dir_all(&folder).unwrap();
+            fs::write(folder.join(format!("f{i}")), vec![i as u8; 100_000]).unwrap();
         }
         let input = |on_conflict| TransferInput {
             on_conflict,
@@ -2155,28 +2157,43 @@ fn live_sftp_small_files_cut_short_leave_nothing_behind_after_a_retry() {
             found.lines().count()
         };
         // The copy goes on while the cut is made: the files under way are in every state.
+        // One that falls between two batches leaves nothing: the next comes a bit later.
+        let left_some = (0..5).any(|attempt| {
+            sh(id, &format!("rm -rf {}", dir.child("many")));
+            let (cut, by) = (AtomicBool::new(false), id.to_string());
+            let last = transfer_with(input(OnConflict::Ask), move |_, bytes| {
+                if bytes > 2 * 1024 * 1024 && !cut.swap(true, Ordering::SeqCst) {
+                    let by = by.clone();
+                    thread::spawn(move || {
+                        thread::sleep(Duration::from_millis(attempt * 15));
+                        end_other_sessions(&by);
+                    });
+                }
+            });
+            assert!(matches!(last, TransferEvent::Failed { .. }), "{last:?}");
+            parts() > 1
+        });
+        assert!(left_some);
+        // In the first file of the last folder, which goes before the many at once.
         let (cut, by) = (AtomicBool::new(false), id.to_string());
-        let last = transfer_with(input(OnConflict::Ask), move |_, bytes| {
-            if bytes > 1024 * 1024 && !cut.swap(true, Ordering::SeqCst) {
-                let by = by.clone();
-                thread::spawn(move || end_other_sessions(&by));
+        let last = transfer_with(input(OnConflict::Replace), move |_, bytes| {
+            if bytes > 300_000 && !cut.swap(true, Ordering::SeqCst) {
+                end_other_sessions(&by);
             }
         });
         assert!(matches!(last, TransferEvent::Failed { .. }), "{last:?}");
-        assert!(
-            parts() > 1,
-            "the cut came with one file under way: {}",
-            parts()
-        );
-        let last = transfer(input(OnConflict::AddMissing));
+        let last = transfer(input(OnConflict::ReplaceChanged));
         assert!(matches!(last, TransferEvent::Done { .. }), "{last:?}");
         assert_eq!(parts(), 0);
         let sizes = sh(
             id,
-            &format!("cat {}/* | wc -c; ls {0} | wc -l", dir.child("many")),
+            &format!(
+                "cat {}/*/* | wc -c; find {0} -type f | wc -l",
+                dir.child("many")
+            ),
         );
         let sizes: Vec<_> = sizes.split_whitespace().collect();
-        assert_eq!(sizes, ["20000000", "200"]);
+        assert_eq!(sizes, ["12000000", "120"]);
     });
 }
 

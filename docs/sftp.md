@@ -260,7 +260,8 @@ new ones finish; failed and cancelled ones stay until you dismiss or clear them.
   oldest part of an upload not confirmed yet) that gets nowhere for 30 seconds ends it, about 35 kbit/s being the slowest link that
   counts as alive, and each tidying step then gets 2 seconds. Measured over a link
   that stops moving: 38 seconds on an upload, 36 on a download. A cancel waits for
-  the call in progress, so a stalled link can hold it up for the same 30 seconds, and an
+  the call in progress, so a stalled link can hold it up for the same 30 seconds
+  (60 for small files going up many at once), and an
   upload on a link that just fell to 100 kbit/s for about 40, or up to about three minutes
   (calculated) when 2 MiB were on their way. A download leaves what is on its way: 5 seconds
   on that same link.
