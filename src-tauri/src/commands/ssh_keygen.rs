@@ -276,9 +276,30 @@ fn hostname() -> Option<String> {
         .find_map(|name| std::env::var(name).ok())
 }
 
-/// Single-quote-escape a string for a POSIX shell or fish: `'` becomes `'\''`,
-/// and `\` `'\\'`, since fish takes a backslash inside quotes for an escape.
+/// Single-quote-escape a string for a POSIX shell: `'` becomes `'\''`. The
+/// backslashes before a quote go outside as well: fish would take the last for
+/// an escape, and run what follows. Any other stays, as PowerShell, which gets
+/// `cd 'C:\data'`, reads no other form.
 pub fn shell_single_quote(s: &str) -> String {
+    let mut pieces = s.split('\'').peekable();
+    let mut quoted = String::from("'");
+    while let Some(piece) = pieces.next() {
+        if pieces.peek().is_none() {
+            quoted.push_str(piece);
+            break;
+        }
+        let text = piece.trim_end_matches('\\');
+        quoted.push_str(text);
+        quoted.push('\'');
+        quoted.push_str(&r"\\".repeat(piece.len() - text.len()));
+        quoted.push_str(r"\''");
+    }
+    quoted + "'"
+}
+
+/// [`shell_single_quote`] with every `\` outside the quotes: the same text to
+/// any POSIX shell and to fish, whatever it holds. Not for PowerShell.
+pub fn unix_single_quote(s: &str) -> String {
     let mut quoted = String::from("'");
     for c in s.chars() {
         match c {
@@ -582,8 +603,10 @@ mod tests {
         assert_eq!(shell_single_quote("abc"), "'abc'");
         assert_eq!(shell_single_quote("a'b"), "'a'\\''b'");
         assert_eq!(shell_single_quote("'"), "''\\'''");
-        assert_eq!(shell_single_quote(r"a\"), r"'a'\\''");
-        assert_eq!(shell_single_quote(r"\'; id"), r"''\\''\''; id'");
+        assert_eq!(shell_single_quote(r"C:\data"), r"'C:\data'");
+        assert_eq!(shell_single_quote(r"a\\'; id #"), r"'a'\\\\\''; id #'");
+        assert_eq!(unix_single_quote(r"a\"), r"'a'\\''");
+        assert_eq!(unix_single_quote(r"\'; id"), r"''\\''\''; id'");
     }
 
     #[test]

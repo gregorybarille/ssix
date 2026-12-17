@@ -6,6 +6,8 @@ const NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 /** In bytes as typed, where a quote or a backslash takes four. */
 const VALUE_MAX = 900;
+const TOTAL_MAX = 1200;
+const READ_ONLY = ["BASHOPTS", "BASH_VERSINFO", "EUID", "PPID", "SHELLOPTS", "UID"];
 
 /** The variables as they are saved: names trimmed, rows left blank dropped. */
 export function envPayload(vars: EnvVar[] | undefined): EnvVar[] | undefined {
@@ -19,6 +21,7 @@ export function envPayload(vars: EnvVar[] | undefined): EnvVar[] | undefined {
 export function envErrors(vars: EnvVar[] | undefined): Record<number, string> {
   const errors: Record<number, string> = {};
   const seen = new Set<string>();
+  let total = 0;
   (vars ?? []).forEach(({ name: typed, value }, index) => {
     const name = typed.trim();
     if (!name && !value) return;
@@ -26,8 +29,16 @@ export function envErrors(vars: EnvVar[] | undefined): Record<number, string> {
     else if (!NAME.test(name)) {
       errors[index] = "A name has letters, digits and _, does not start with a digit, and is at most 64 long";
     } else if (seen.has(name)) errors[index] = `${name} is already in the list`;
-    else if (CONTROL.test(value) || new TextEncoder().encode(value.replace(/['\\]/g, "four")).length > VALUE_MAX) {
+    else if (READ_ONLY.includes(name)) errors[index] = `${name} belongs to the shell and cannot be set`;
+    const size = new TextEncoder().encode(value.replace(/['\\]/g, "four")).length;
+    // As typed: A='x' and a space.
+    total += name.length + size + 4;
+    if (errors[index]) {
+      // One reason is enough.
+    } else if (CONTROL.test(value) || size > VALUE_MAX) {
       errors[index] = `A value must be ${VALUE_MAX} characters or fewer, with no control characters`;
+    } else if (total > TOTAL_MAX) {
+      errors[index] = `The variables must be ${TOTAL_MAX} characters or fewer in all`;
     }
     seen.add(name);
   });

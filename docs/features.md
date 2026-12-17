@@ -42,7 +42,8 @@ Each shell-capable connection can also define:
 
 **Environment variables** (Session, in the advanced options) are rows of a name
 and a value: at most 32, a name of letters, digits and `_`, a value of 900
-characters. SSIX offers each to the server the way `ssh -o SetEnv` does. Most
+characters, and 1200 in all (the terminal of a macOS server drops more). A few
+names belong to the shell (`UID`, `PPID`…) and are refused. SSIX offers each to the server the way `ssh -o SetEnv` does. Most
 servers take only a few names, so those refused are typed in the terminal before
 the login command, as ` export NAME='value'`: you see that line. On a Windows
 server nothing is typed, and the terminal names the variables it refused. They are
