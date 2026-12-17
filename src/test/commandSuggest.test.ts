@@ -324,12 +324,22 @@ describe("what is remembered", () => {
     expect(kept()).toEqual([typed("dir")]);
   });
 
-  it("is not what Tab brought back for !!, in zsh", async () => {
-    await type("!!");
-    term.input("\t");
-    await write("\b\bmysql -psecret");
+  it.each([
+    ["!! and Tab", "!!", "\t", "\b\b"],
+    ["!! and a space", "!! ", "\x7f", "\b\b\b"],
+    ["a variable and Tab", "x $T", "\t", "\b\b\b\b"],
+    ["a backquote and Tab", "x `c`", "\t", "\b\b\b\b\b"],
+  ])("is not what the shell put in place of %s", async (_, keys, key, back) => {
+    await type(keys);
+    term.input(key);
+    await write(`${back}mysql -psecret`);
     await run("");
     expect(kept()).toEqual([]);
+  });
+
+  it("is a line with a variable, left as it was typed", async () => {
+    await run("echo $HOME");
+    expect(kept()).toEqual([typed("echo $HOME")]);
   });
 
   it("is nothing a server completed in a terminal from another window", async () => {

@@ -407,7 +407,7 @@ backups and Git Sync. It is **not encrypted**.
 | A password typed **inside** a command (`mysql -pSECRET`) | **Yes**: start the line with a space |
 | What you type in a program whose prompt looks like a shell's (`db=#` in `psql`) | Yes, as a shell's |
 | A command that Tab completed | Yes, for that connection only, since a server wrote part of it. Not suggested while broadcasting. Not kept where the prompt is not the one the terminal started with: on a server you went on to (`ssh`, unless its prompt looks the same), in a `(venv)`, or after a move to another window |
-| A command brought back from the shell's own history (Up, Ctrl+R) | No: it can be one kept out above |
+| A command brought back from the shell's own history (Up, Ctrl+R), or where the shell put the value of a `$TOKEN` or `!!` on the line | No: it can hold what is kept out above |
 | A command still running when you press **Clear…**, or entered while this is off | Never |
 | One of several lines, of more than 1,000 characters, or that SSIX is unsure of | No |
 

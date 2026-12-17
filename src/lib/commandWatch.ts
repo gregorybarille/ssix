@@ -41,6 +41,8 @@ interface Entered {
   byHand: string | null;
   /** See `CommandWatch.notTyped`. */
   notTyped: boolean;
+  /** It has a `!!`, a `$TOKEN`…: a key as plain as Tab or a space can put what they stand for there. */
+  expands: boolean;
 }
 
 /** A command the user entered, as the screen shows it. */
@@ -141,8 +143,8 @@ export class CommandWatch {
   private line: string | null = "";
   /** Some of that line came from SSIX (with a snippet's values, say) or from the shell's history. */
   private notTyped = false;
-  /** A `!` or `^` was typed on it: in zsh, Tab then puts an earlier command there. */
-  private recalls = false;
+  /** See `Entered.expands`. */
+  private expands = false;
   /** The prompt of the connection's own shell, not of one reached from it. */
   private home: string | null;
   private entered: Entered[] = [];
@@ -188,8 +190,8 @@ export class CommandWatch {
       return;
     }
     const text = data.replace(/^\x1b\[200~([^]*)\x1b\[201~$/, "$1").replace(/[\r\n]+$/, "");
-    if (/[!^]/.test(text)) this.recalls = true;
-    if (ours || (data === "\t" && this.recalls) || (/\p{Cc}/u.test(text) && !EDITS.test(data))) this.notTyped = true;
+    if (/[!^$`]/.test(text)) this.expands = true;
+    if (ours || (/\p{Cc}/u.test(text) && !EDITS.test(data))) this.notTyped = true;
     if (this.typed !== null) this.typed = /\p{Cc}/u.test(text) ? null : this.typed + text;
     this.line = this.lineAfter(data, text);
     if (this.typingAt === null) {
@@ -200,7 +202,7 @@ export class CommandWatch {
     if (data.startsWith("\x1b[200~") || !/[\r\n]/.test(data)) return;
     const several = /[\r\n]/.test(data.replace(/(\r\n|\r|\n)$/, ""));
     const { prompt, before } = this.typingAt ?? { prompt: "", before: 0 };
-    this.enter({ prompt, before, text: this.typed, at: Date.now(), several, byHand: this.line, notTyped: this.notTyped }, 0);
+    this.enter({ prompt, before, text: this.typed, at: Date.now(), several, byHand: this.line, notTyped: this.notTyped, expands: this.expands }, 0);
     this.startLine();
   }
 
@@ -209,7 +211,7 @@ export class CommandWatch {
     this.typed = "";
     this.line = "";
     this.notTyped = false;
-    this.recalls = false;
+    this.expands = false;
   }
 
   /** The line once `data` is typed at its end, `text` being what it holds to show. */
@@ -409,7 +411,7 @@ export class CommandWatch {
       const line = this.lineAt(y);
       const prompt = line.slice(0, line.length - expected.text.length);
       if (!prompt.trim() || !line.endsWith(expected.text)) continue;
-      this.enter({ prompt, before: 0, at: expected.at, text: expected.text, several: expected.several, byHand: null, notTyped: true }, y - this.cursorRow);
+      this.enter({ prompt, before: 0, at: expected.at, text: expected.text, several: expected.several, byHand: null, notTyped: true, expands: false }, y - this.cursorRow);
       this.expected = null;
       return;
     }
@@ -431,7 +433,7 @@ export class CommandWatch {
     if (this.typed) this.typed = null;
     this.line = "";
     this.notTyped = false;
-    this.recalls = false;
+    this.expands = false;
     const latest = entered[entered.length - 1];
     // The last line entered at this prompt: one before it was in another shell (`sudo -i`).
     const first = entered.filter((e) => samePrompt(e.prompt, prompt)).pop() ?? entered[0];
@@ -470,7 +472,7 @@ export class CommandWatch {
     const byHand = first.byHand?.trim() === command;
     // What a server completed is kept for that server only, so not from one reached
     // through it (`ssh`). Wide gaps are a prompt's right part.
-    const sound = byHand || (!/\s{4}/.test(command ?? "") && samePrompt(first.prompt, this.home ?? ""));
+    const sound = byHand || (!first.expands && !/\s{4}/.test(command ?? "") && samePrompt(first.prompt, this.home ?? ""));
     const keep = command && !/^\s/.test(behind!) && ofShell && sound;
     this.onEnd(at - latest.at, keep ? { command, byHand, at: first.at } : undefined);
   }
