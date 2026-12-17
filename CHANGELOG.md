@@ -164,7 +164,7 @@ every commit since the release before it.
 ### Changed
 
 - **A cleaner command palette**, and connect picker: a taller header the search field is part of,
-  with no box around it, and more room at the bottom.
+  with no box around it, a rounded highlight, and more room at the bottom.
 - **Copies in the Files view start sooner and big uploads go faster.** A small file, and the
   save of an edited one, use the login the view already has, and the login made for a big
   copy is kept for the next. With 50 ms of delay to the server, a 300 KB upload took 0.8 s

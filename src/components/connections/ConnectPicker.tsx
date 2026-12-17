@@ -70,7 +70,7 @@ const CommandRow = memo(function CommandRow({
       onPointerEnter={() => onHover(idx)}
       onClick={() => onChoose(command)}
       className={cn(
-        "flex items-center gap-3 px-4 py-2 cursor-pointer transition-colors",
+        "flex items-center gap-3 rounded-md px-3 py-2 cursor-pointer transition-colors",
         isActive ? "bg-accent" : "hover:bg-accent/60",
       )}
     >
@@ -124,7 +124,7 @@ const PickerRow = memo(function PickerRow({
       // A tick leaves the keyboard in the search box, to go on searching and ticking.
       onMouseDown={ticked === undefined ? undefined : (event) => event.preventDefault()}
       className={cn(
-        "relative flex items-center gap-3 px-4 py-2 cursor-pointer transition-colors",
+        "relative flex items-center gap-3 rounded-md px-3 py-2 cursor-pointer transition-colors",
         isActive ? "bg-accent" : "hover:bg-accent/60",
       )}
     >
@@ -207,7 +207,7 @@ function PickerRows({
 function PickerSection({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div role="group" aria-label={label}>
-      <p className="px-4 pt-2 pb-1 text-xs text-muted-foreground" aria-hidden="true">
+      <p className="px-3 pt-2 pb-1 text-xs text-muted-foreground" aria-hidden="true">
         {label}
       </p>
       {children}
@@ -379,7 +379,7 @@ export function ConnectPicker({
             role="listbox"
             aria-label={palette ? "Matches" : "Matching connections"}
             aria-multiselectable={group || undefined}
-            className="max-h-[320px] overflow-y-auto py-2"
+            className="max-h-[320px] overflow-y-auto px-1 py-2"
           >
             <PickerRows
               connections={filtered}
