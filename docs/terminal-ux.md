@@ -13,7 +13,10 @@ A terminal stays mounted while another tab or view is on screen, so its
 scrollback, its modes and any program in it are exactly as they were when you
 come back.
 
-- Output that arrives meanwhile lands in the scrollback.
+- Output that arrives meanwhile lands in the scrollback, and nothing is drawn for
+  it. xterm pauses a hidden terminal except for its selection, which it draws again
+  at each scrolled line; `holdDrawingOffScreen` in `Terminal.tsx` holds that back
+  (a private method of xterm: a test says if an upgrade renames it).
 - It keeps its size. A hidden pane has no size of its own, so a terminal off
   screen is not fitted and sends the server no resize. It refits when shown.
 - It keeps its WebGL renderer, so coming back is immediate. A webview keeps about 16
@@ -335,7 +338,10 @@ when it draws them: a flood of output costs one pass over the screen per frame,
 and a row whose highlights are already in place is not searched again until its
 text changes. Highlights are kept for the rows on screen only, since xterm does
 work for every kept line marker on each line of a flood; a row scrolled back to
-is searched again. A combining accent counts as part of a word. A word that
+is searched again. Output that passes more than two screens between two frames
+is not colored as it goes by, only what it leaves on screen once it slows, and the colors already on
+screen go with it, so output in large bursts blinks between colored and plain. Scrolled back, what you
+read keeps its colors. A combining accent counts as part of a word. A word that
 wrapping splits over two rows is not found. A full-screen program (`vim`, `tmux`) runs on
 the other screen buffer, and switching drops the highlights of the one left.
 

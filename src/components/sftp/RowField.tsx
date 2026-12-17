@@ -21,7 +21,18 @@ const stop = (event: SyntheticEvent) => event.stopPropagation();
  * with one keeps it open, so a stray click neither loses nor applies what was
  * typed. A refusal shows under the field, which stays open.
  */
-export function RowField({ kind, side, entry }: { kind: RowFieldKind; side: PaneSide; entry: FileEntry }) {
+export function RowField({
+  kind,
+  side,
+  entry,
+  focusRow,
+}: {
+  kind: RowFieldKind;
+  side: PaneSide;
+  entry: FileEntry;
+  /** Gives the keyboard to the row of that name; false when the list has none. */
+  focusRow: (name: string) => boolean;
+}) {
   const initial = kind === "rename" ? entry.name : formatModeOctal(entry.mode);
   const [value, setValue] = useState(initial);
   const [error, setError] = useState<string>();
@@ -57,10 +68,7 @@ export function RowField({ kind, side, entry }: { kind: RowFieldKind; side: Pane
     if (!list) return;
     // Once the list has drawn the row again: a renamed one is a new element.
     setTimeout(() => {
-      const named = [...(list?.querySelectorAll<HTMLElement>('[role="listitem"]') ?? [])].find(
-        (item) => item.dataset.name === name,
-      );
-      (named ?? (row?.isConnected ? row : list))?.focus();
+      if (!focusRow(name)) (row?.isConnected ? row : list).focus();
     }, 0);
   };
 

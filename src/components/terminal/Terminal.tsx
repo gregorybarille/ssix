@@ -73,11 +73,38 @@ function loadWebglRenderer(term: XTerm, lost: RefObject<boolean>) {
   }
 }
 
+/**
+ * Keep xterm from drawing a terminal off screen. It pauses by itself, but for one
+ * thing: each line that scrolls has the selection drawn again, for which its DOM
+ * renderer (no WebGL, or more terminals than it has contexts for) draws every row
+ * and measures every letter anew, as nothing has a size there. Output in a dozen
+ * such tabs stopped the whole app. Returns what draws the last one missed, once
+ * the terminal is on screen again.
+ */
+function holdDrawingOffScreen(term: XTerm, visible: RefObject<boolean>): () => void {
+  type Draw = (...selection: unknown[]) => void;
+  // Private, as for xterm's own addons.
+  const renderer = (term as unknown as { _core?: { _renderService?: { handleSelectionChanged: Draw } } })
+    ._core?._renderService;
+  if (!renderer) return () => {};
+  const draw = renderer.handleSelectionChanged.bind(renderer);
+  let missed: Parameters<Draw> | null = null;
+  renderer.handleSelectionChanged = (...selection) => {
+    missed = visible.current ? null : selection;
+    if (!missed) draw(...selection);
+  };
+  return () => {
+    if (missed) draw(...missed);
+    missed = null;
+  };
+}
+
 export function Terminal({ sessionId, isVisible, settings, connection }: TerminalProps) {
   const termRef = useRef<HTMLDivElement>(null);
   const xtermRef = useRef<XTerm | null>(null);
   const fitAddonRef = useRef<FitAddon | null>(null);
   const webglLostRef = useRef(false);
+  const drawMissedRef = useRef(() => {});
   // Read through the extension context so a settings change reaches
   // extensions live, without requiring the terminal to remount.
   const settingsRef = useRef(settings);
@@ -124,6 +151,7 @@ export function Terminal({ sessionId, isVisible, settings, connection }: Termina
       webglLostRef.current = false;
       loadWebglRenderer(term, webglLostRef);
     }
+    drawMissedRef.current();
     // Small delay so the DOM has painted with display:block
     const timer = setTimeout(() => {
       fitToPane();
@@ -177,6 +205,7 @@ export function Terminal({ sessionId, isVisible, settings, connection }: Termina
 
     // Before the first fit: the two renderers size their cells differently.
     loadWebglRenderer(term, webglLostRef);
+    drawMissedRef.current = holdDrawingOffScreen(term, isVisibleRef);
 
     xtermRef.current = term;
     fitAddonRef.current = fitAddon;

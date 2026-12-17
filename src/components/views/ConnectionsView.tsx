@@ -225,6 +225,8 @@ export function ConnectionsView({
           </div>
         ) : (
           <ConnectionList
+            // Another layout is another list, which starts with its first screen too.
+            key={layout}
             connections={visibleConnections}
             credentials={credentials}
             layout={layout}

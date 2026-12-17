@@ -164,6 +164,12 @@ describe("Theme color contrast", () => {
     });
   });
 
+  it("opens a window in the background its page will have", () => {
+    const rust = readFileSync(resolve(__dirname, "../../src-tauri/src/window.rs"), "utf8");
+    const colors = [...rust.matchAll(/Color\((\d+), (\d+), (\d+), 255\)/g)].map((m) => hex(m.slice(1).map(Number) as Rgb));
+    expect(colors).toEqual([APP_BACKGROUND.light, APP_BACKGROUND.dark]);
+  });
+
   it("dark: a menu lifts off the card it opens over", () => {
     expect(lightness("dark", "popover") - lightness("dark", "card")).toBeGreaterThanOrEqual(3);
   });

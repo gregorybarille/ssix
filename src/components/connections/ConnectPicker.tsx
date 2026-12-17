@@ -20,6 +20,7 @@ import { recentConnectionIds } from "@/lib/recentConnections";
 import { endpointSubtitle } from "@/lib/sshTerms";
 import { isBulkActionable, MAX_BROADCAST_SPLIT } from "@/services/bulk-actions";
 import { useListboxNavigation } from "@/hooks/useListboxNavigation";
+import { useFirstScreen } from "@/hooks/useFirstScreen";
 import { useLatestCallback } from "@/hooks/useLatestCallback";
 import { filterCommands, paletteCommands, type PaletteCommand } from "@/services/commands";
 import { useSettingsStore } from "@/store/useSettingsStore";
@@ -176,6 +177,7 @@ function PickerRows({
   onHover: (index: number) => void;
   onChoose: (connection: Connection) => void;
 }) {
+  const shown = useFirstScreen(connections, activeIndex + 1);
   const names = useMemo(() => new Map(credentials.map((c) => [c.id, c.name])), [credentials]);
   const row = (conn: Connection, idx: number) => (
     <PickerRow
@@ -190,13 +192,13 @@ function PickerRows({
     />
   );
   if (recentCount === 0) {
-    if (!headed || connections.length === 0) return connections.map(row);
-    return <PickerSection label="Connections">{connections.map(row)}</PickerSection>;
+    if (!headed || shown.length === 0) return shown.map(row);
+    return <PickerSection label="Connections">{shown.map(row)}</PickerSection>;
   }
-  const others = connections.slice(recentCount);
+  const others = shown.slice(recentCount);
   return (
     <>
-      <PickerSection label="Recent">{connections.slice(0, recentCount).map(row)}</PickerSection>
+      <PickerSection label="Recent">{shown.slice(0, recentCount).map(row)}</PickerSection>
       {others.length > 0 && (
         <PickerSection label="Others">{others.map((conn, i) => row(conn, recentCount + i))}</PickerSection>
       )}

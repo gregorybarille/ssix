@@ -1,4 +1,4 @@
-import { lazy, type ComponentType, type LazyExoticComponent } from "react";
+import { type ComponentType, type LazyExoticComponent } from "react";
 import {
   Cable,
   GitBranch,
@@ -9,6 +9,7 @@ import {
   TerminalSquare,
   type LucideIcon,
 } from "lucide-react";
+import { lazyPart } from "./lazyPart";
 // roadmap:sftp
 import { FolderOpen } from "lucide-react";
 // roadmap:snippets
@@ -61,9 +62,7 @@ const VIEW_TABLE = [
     description: "Browse, copy and edit files on a connection",
     icon: FolderOpen,
     placement: "main",
-    component: lazy(() =>
-      import("@/components/views/FilesView").then((m) => ({ default: m.FilesView })),
-    ),
+    component: lazyPart(() => import("@/components/views/FilesView").then((m) => m.FilesView)),
   },
   {
     id: "forwards",
@@ -93,7 +92,7 @@ const VIEW_TABLE = [
     description: "What the app and your connections did",
     icon: ScrollText,
     placement: "footer",
-    component: lazy(() => import("@/components/views/LogsView").then((m) => ({ default: m.LogsView }))),
+    component: lazyPart(() => import("@/components/views/LogsView").then((m) => m.LogsView)),
   },
   {
     id: "terminals",
@@ -108,9 +107,7 @@ const VIEW_TABLE = [
     description: "Export your connections and settings to a git repository",
     icon: GitBranch,
     placement: "footer",
-    component: lazy(() =>
-      import("@/components/views/GitSyncView").then((m) => ({ default: m.GitSyncView })),
-    ),
+    component: lazyPart(() => import("@/components/views/GitSyncView").then((m) => m.GitSyncView)),
   },
   {
     id: "settings",
