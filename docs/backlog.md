@@ -25,7 +25,7 @@ Notes left by the review of 2026-12-02 (second round):
 
 - On Linux, when the desktop's text editor is started through `gtk-launch` or `gio launch` and then fails on its own, nothing shows: the launcher has already reported success. Not reproduced.
 - When a git command is stopped at its deadline on Windows, `taskkill /T /F` ends it at once, so git cannot remove its `index.lock`; a later Sync then says so. Not run on Windows.
-- The vendored libssh2 (`src-tauri/vendor/libssh2-sys`) is outside `cargo audit` and `cargo update` too, and its two fixes are not reported upstream yet. Drop it when a release has them.
+- The vendored libssh2 (`src-tauri/vendor/libssh2-sys`) is outside `cargo audit` and `cargo update` too, and others have proposed fixes for its two faults upstream ([#2754](https://github.com/libssh2/libssh2/pull/2754), [#2763](https://github.com/libssh2/libssh2/pull/2763), both open on 2026-12-17). A weekly workflow (`vendored-libssh2.yml`) fails when a newer `libssh2-sys` is out; the folder's `README.md` says how to drop the copy then.
 - The vendored `ssh2` (`src-tauri/vendor/ssh2`) is outside `cargo audit` and `cargo update`. Drop it when upstream stops unwrapping in `util::mkpath` (still there in 0.9.7) and gives access to the channel under an `Sftp`, which `commands/sftp/pipeline.rs` writes to.
 
 Notes left by the audit fixes of 2026-12-03:

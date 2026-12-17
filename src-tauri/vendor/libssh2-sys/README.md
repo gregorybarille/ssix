@@ -18,7 +18,25 @@ in the code:
   differently, and the link ends with "Window adjust out of bounds".
 - `build.rs` builds again when the C source changes, and does not run `git`.
 
-To update: copy the new release over this folder, apply the changes again unless it
-has them, and run the live tests. Drop the folder and the `[patch]` entry once a
-release has both. Until then `cargo update` does not move it, and `cargo audit` does
-not check it: watch the advisories of libssh2 by hand.
+## When to drop it
+
+Kept only until a `libssh2-sys` release has both fixes. Upstream they are, both open
+on 2026-12-17:
+
+- the crash: https://github.com/libssh2/libssh2/pull/2754
+- the window count: https://github.com/libssh2/libssh2/pull/2763, which does not cover
+  the change to `ssh2_channel_read()` here
+
+`.github/workflows/vendored-libssh2.yml` looks every Monday and fails when there is a
+newer release than this copy. Then:
+
+1. Take this folder and its `[patch.crates-io]` line out, run `cargo update -p
+   libssh2-sys`, and run the live tests a few times: the two that show the faults are
+   `live_a_server_that_renews_its_keys_keeps_every_terminal` and
+   `live_what_the_server_may_send_is_counted_as_it_was_told`.
+2. They pass: leave it out, and remove the workflow and what `docs/` says of the copy.
+3. They fail: copy the new release over this folder, apply the changes again, and run
+   the live tests.
+
+Until then `cargo update` does not move it and `cargo audit` does not check it: a fix
+that libssh2 publishes without a new `libssh2-sys` has to be noticed by hand.
