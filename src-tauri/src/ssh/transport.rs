@@ -161,6 +161,56 @@ pub(super) fn open_session_unless_cancelled(
     Ok(session)
 }
 
+/// Make the first request after a login, such as opening a channel or SFTP.
+///
+/// Right after the login OpenSSH announces its host keys, and holds the next
+/// small packet, the answer waited for here, until that one is acknowledged
+/// (Nagle). This side's system delays the acknowledgement by 40 ms or more to
+/// send it along with data. So some data is sent: a keepalive without an answer.
+pub(crate) fn first_request<T>(
+    session: &Session,
+    mut ask: impl FnMut(&Session) -> Result<T, ssh2::Error>,
+) -> Result<T, ssh2::Error> {
+    let limit = Duration::from_millis(u64::from(session.timeout()));
+    let started = Instant::now();
+    let fd = wake::fd_of(session);
+    session.set_blocking(false);
+    session.set_keepalive(false, 1);
+    let mut heard = false;
+    let answer = loop {
+        match ask(session) {
+            Err(e) if would_block(&e) => {}
+            answer => break answer,
+        }
+        if heard {
+            let _ = session.keepalive_send();
+        }
+        let left = limit.saturating_sub(started.elapsed());
+        if left.is_zero() {
+            let timeout = ssh2::ErrorCode::Session(libssh2_sys::LIBSSH2_ERROR_TIMEOUT);
+            break Err(ssh2::Error::from_errno(timeout));
+        }
+        wait_for_socket(session, fd, left);
+        heard = true;
+    };
+    session.set_keepalive(false, 0);
+    session.set_blocking(true);
+    answer
+}
+
+pub(super) fn would_block(e: &ssh2::Error) -> bool {
+    e.code() == ssh2::ErrorCode::Session(libssh2_sys::LIBSSH2_ERROR_EAGAIN)
+}
+
+/// Wait until the call that would have blocked can go on.
+pub(super) fn wait_for_socket(session: &Session, fd: wake::Fd, limit: Duration) {
+    match session.block_directions() {
+        ssh2::BlockDirections::Outbound => wake::wait_ready(&[], &[fd], limit),
+        ssh2::BlockDirections::Both => wake::wait_ready(&[fd], &[fd], limit),
+        _ => wake::wait_readable(&[fd], limit),
+    }
+}
+
 /// Why the handshake failed. No algorithm in common will not change on a second
 /// try, so it is worded apart from the failures a reconnect retries.
 pub(super) fn handshake_error(addr: &str, error: &ssh2::Error) -> String {

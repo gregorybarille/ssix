@@ -29,6 +29,11 @@ struct SftpInner {
 // Sftp is both Send and Sync; the compiler can't see it because it
 // is pessimistic about the raw pointer.  We use Arc/Mutex to guard accessing
 // the raw pointer so we are safe for both.
+extern "C" {
+    // Public libssh2 API that libssh2-sys does not declare.
+    fn libssh2_sftp_get_channel(sftp: *mut raw::LIBSSH2_SFTP) -> *mut raw::LIBSSH2_CHANNEL;
+}
+
 unsafe impl Send for Sftp {}
 unsafe impl Sync for Sftp {}
 
@@ -433,6 +438,37 @@ impl Sftp {
                 file.as_bytes().len() as c_uint,
             )
         })
+    }
+
+    /// SSIX patch (see ../README.md): write to the channel this subsystem runs
+    /// on, for a caller that frames its own SFTP requests. Only while none of
+    /// this crate's calls is half done, and only whole requests.
+    #[doc(hidden)]
+    pub fn channel_write(&self, buf: &[u8]) -> Result<usize, Error> {
+        let locked = self.lock()?;
+        let rc = unsafe {
+            let channel = libssh2_sftp_get_channel(locked.raw);
+            raw::libssh2_channel_write_ex(channel, 0, buf.as_ptr() as *const _, buf.len() as size_t)
+        };
+        if rc < 0 {
+            return Err(Error::from_session_error_raw(locked.sess.raw, rc as c_int));
+        }
+        Ok(rc as usize)
+    }
+
+    /// SSIX patch: read from that channel; 0 at its end. The caller must take
+    /// whole replies, and every one it asked for.
+    #[doc(hidden)]
+    pub fn channel_read(&self, buf: &mut [u8]) -> Result<usize, Error> {
+        let locked = self.lock()?;
+        let rc = unsafe {
+            let channel = libssh2_sftp_get_channel(locked.raw);
+            raw::libssh2_channel_read_ex(channel, 0, buf.as_mut_ptr() as *mut _, buf.len() as size_t)
+        };
+        if rc < 0 {
+            return Err(Error::from_session_error_raw(locked.sess.raw, rc as c_int));
+        }
+        Ok(rc as usize)
     }
 
     fn lock(&self) -> Result<LockedSftp<'_>, Error> {

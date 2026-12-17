@@ -420,8 +420,7 @@ pub fn run(
     if cancelled() {
         return Ok(ScriptResult::cancelled_before_start());
     }
-    let mut channel = session
-        .channel_session()
+    let mut channel = crate::ssh::first_request(session, Session::channel_session)
         .map_err(|e| format!("Failed to open a channel: {}", e))?;
     let run_id = uuid::Uuid::new_v4().simple().to_string();
     let mut command = wrapped_command(platform, interpreter, env, &run_id);

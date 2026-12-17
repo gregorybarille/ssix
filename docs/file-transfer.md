@@ -46,8 +46,9 @@ The dialog, and the bulk transfer that shares its commands, copy with the same
 code as the [Files view](sftp.md#transfers):
 
 - **Files stream in chunks of 128 KiB, growing to 256 KiB while the link keeps up**,
-  since a bigger chunk moves faster over a link with delay. An upload keeps up to 512 KiB
-  on its way without waiting for each part to be confirmed. A file of any size takes
+  since a bigger chunk moves faster over a link with delay. A copy keeps up to
+  2 MiB on its way without waiting for each part to be confirmed (512 KiB on an upload
+  whose server answers within 10 ms). A file of any size takes
   the same small amount of memory.
 - **A transfer can take as long as it needs.** A dead link still fails: one chunk that
   gets nowhere for 30 seconds ends the transfer, and each tidying step on the dead link
@@ -89,7 +90,8 @@ is the way out and the outcome is always shown.
 - **It waits for the call in progress**, so the button says *Stopping…* and is
   disabled until then. When measured, a stop took under a second on a working link,
   including a 1 MiB/s one. On a link that fell to 100 kbit/s mid-copy it took about 40
-  seconds on an upload, whose last 512 KiB must arrive before anything can be tidied up. On a stalled link it took 29 to 33 seconds, since a chunk has a 30-second limit.
+  seconds on an upload, whose last 512 KiB must arrive before anything can be tidied up; over a link with delay that
+  can be 2 MiB, so up to about three minutes (calculated, not measured), and a folder of many small files took 73 seconds. A download took 5. On a stalled link it took 29 to 33 seconds, since a chunk has a 30-second limit; small files going up many at once have 60.
 - **A stopped copy leaves the target as it was** and removes its `.ssix-part-*` file on
   either side. A stop is not a link failure, so that tidying keeps the usual limit. On
   a link that has also stalled the file cannot be removed from the server, and the status

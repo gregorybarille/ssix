@@ -288,7 +288,7 @@ fn scp_upload_sync(mut input: ScpUploadInput, copy: RunningCopy) -> Result<ScpRe
     };
     let local = Path::new(&input.local_path);
     // SFTP first: this is what OpenSSH's `scp` itself has done since 9.0.
-    let sftp = ssh.session.sftp();
+    let sftp = crate::ssh::first_request(&ssh.session, ssh2::Session::sftp);
     let base = input.remote_path.as_deref().or(conn.remote_path.as_deref());
     let target = upload_target(&ssh, sftp.as_ref(), local, base, input.recursive);
     let (remote, copied, ended) = match target {
@@ -369,7 +369,7 @@ fn scp_download_sync(mut input: ScpDownloadInput, copy: RunningCopy) -> Result<S
             ended,
         );
     };
-    let sftp = ssh.session.sftp();
+    let sftp = crate::ssh::first_request(&ssh.session, ssh2::Session::sftp);
     let local = Path::new(&input.local_path);
     let requested = resolve_download_remote_path(&conn, &input.remote_path);
     let (remote_path, copied, ended) = match expand_tilde(sftp.as_ref().ok(), &requested) {

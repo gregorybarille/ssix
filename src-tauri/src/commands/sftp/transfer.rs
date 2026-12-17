@@ -20,6 +20,7 @@ use super::browse::{
     check_local_path, is_open, local_entry_name, local_path_string, missing_or, read_remote_dir,
     remote_entry_name, still_answers, with_idle_browser,
 };
+use super::pipeline::{self, Download, Pipe, Reply, Steps, Upload, PIECE};
 use super::{
     call_error, check_remote_path, join_remote, open_channel, path_string, refuse_forward,
     remote_parent, safe_local_name, temp_name, validate_remote_name, MAX_DEPTH,
@@ -32,7 +33,7 @@ use crate::logs::log_local;
 use crate::ssh::login_wait::connection_failed;
 use dashmap::{DashMap, DashSet};
 use serde::{Deserialize, Serialize};
-use ssh2::{FileStat, OpenFlags, OpenType, Session, Sftp};
+use ssh2::{FileStat, Session, Sftp};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs;
@@ -64,9 +65,13 @@ const GROW_UNDER: Duration = Duration::from_millis(500);
 const SHRINK_OVER: Duration = Duration::from_secs(2);
 /// The most an upload has on its way at once, sent and not confirmed. Over a
 /// link with delay this is what limits its speed: 512 KiB at 50 ms is 10 MB/s.
-/// Not more: when the link falls to 100 kbit/s, one call then waits 16 s of its
-/// 30, and with 768 KiB it ran out.
+/// Not more without delay, where it gains nothing: it all has to arrive before a
+/// stopped upload is tidied up, 42 s of it on a link fallen to 100 kbit/s.
 const MAX_WINDOW_BYTES: usize = 512 * 1024;
+/// The same over a link whose round trip takes `FAR`. OpenSSH's `sftp` has as much
+/// on its way.
+const MAX_WINDOW_FAR_BYTES: usize = 2 * 1024 * 1024;
+const FAR: Duration = Duration::from_millis(10);
 /// The biggest file that goes over the pane's own login, which saves a new one.
 /// The pane waits meanwhile.
 pub(super) const PANE_COPY_BYTES: u64 = 512 * 1024;
@@ -119,15 +124,18 @@ struct Partial {
     /// The temporary file, a local path for a download, a server path for an upload.
     staged: String,
     from: Fingerprint,
+    /// How much of it is known to be right, whatever its size: a server may have
+    /// done a later write and not an earlier one. 0 for a file to start over.
+    sound: u64,
 }
 
-/// The partial copy of `key` from `from`, taken out of the list: its staged
-/// file when `from` is the source it was cut from, `Err` with the staged file
-/// to remove when the source has changed since.
-fn take_partial(key: &PartialKey, from: Fingerprint) -> Option<Result<String, String>> {
+/// The partial copy of `key` from `from`, taken out of the list: `Ok` when
+/// `from` is the source it was cut from, `Err` with the staged file to remove
+/// when the source has changed since.
+fn take_partial(key: &PartialKey, from: Fingerprint) -> Option<Result<Partial, String>> {
     let (_, partial) = PARTIALS.remove(key)?;
     Some(if partial.from == from {
-        Ok(partial.staged)
+        Ok(partial)
     } else {
         Err(partial.staged)
     })
@@ -1063,6 +1071,64 @@ impl Plan {
     }
 }
 
+/// A file copied with many others at once: see [`Plan::split_small`].
+#[derive(Debug, Clone, PartialEq)]
+struct SmallFile {
+    rel: String,
+    mode: Option<u32>,
+    size: u64,
+    mtime: Option<u64>,
+}
+
+/// The biggest file worth copying beside others. A failure costs no more than
+/// copying it again, so it is never gone on with from its middle.
+const SMALL_FILE_BYTES: u64 = 4 * PIECE as u64;
+
+impl Plan {
+    /// Take out the small files of a folder, to go after the rest, many at once.
+    /// Left in: one whose name another entry has but for case or accents, which
+    /// has to be looked at once its twin is there. None are taken from a tree with
+    /// a folder that is made read-only once it is full.
+    fn split_small(mut self) -> (Self, Vec<SmallFile>) {
+        let sealed = self.items.iter().any(
+            |item| matches!(item, PlanItem::Dir { mode, .. } if lacks_owner_bits(*mode).is_some()),
+        );
+        if sealed {
+            return (self, Vec::new());
+        }
+        let clashes = CaseClashes::new(&self);
+        let mut small = Vec::new();
+        let all = std::mem::take(&mut self.items);
+        for item in all {
+            match item {
+                PlanItem::File {
+                    rel,
+                    mode,
+                    size,
+                    mtime,
+                } if !rel.is_empty()
+                    && size <= SMALL_FILE_BYTES
+                    && !clashes.watched.contains(&folded(&rel)) =>
+                {
+                    small.push(SmallFile {
+                        rel,
+                        mode,
+                        size,
+                        mtime,
+                    });
+                }
+                item => self.items.push(item),
+            }
+        }
+        (self, small)
+    }
+}
+
+/// The folder part of a `rel`, empty for the top one.
+fn folder_of(rel: &str) -> &str {
+    rel.rsplit_once('/').map_or("", |(folder, _)| folder)
+}
+
 /// Whether `rel` is inside the folder `dir` (not `dir` itself).
 fn is_under(rel: &str, dir: &str) -> bool {
     dir.is_empty()
@@ -1398,7 +1464,7 @@ fn run_upload(
         sftp,
         answers,
         source,
-        &plan,
+        plan,
         &target,
         run,
         input.on_conflict,
@@ -1417,18 +1483,22 @@ fn upload_plan(
     sftp: &Sftp,
     answers: &mut SyncAnswers,
     source: &Path,
-    plan: &Plan,
+    plan: Plan,
     target: &str,
     run: &mut Run<'_>,
     on_conflict: OnConflict,
     free: bool,
     resume_for: Option<&str>,
 ) -> Result<(), Stop> {
+    let clashes = RefCell::new(CaseClashes::new(&plan));
+    let (plan, small) = plan.split_small();
+    let answers = RefCell::new(answers);
+    // Folders left out, with what they hold.
+    let left_out = RefCell::new(Vec::new());
     let replace = !matches!(on_conflict, OnConflict::Ask | OnConflict::KeepBoth);
     // Folders this upload created, where nothing can have a file's name yet.
     let new_folders = RefCell::new(HashSet::new());
     let keep_existing = on_conflict == OnConflict::AddMissing;
-    let clashes = RefCell::new(CaseClashes::new(plan));
     let taken = |target_is_dir| Stop::Conflict {
         target: target.to_string(),
         target_is_dir,
@@ -1445,9 +1515,120 @@ fn upload_plan(
         let listed = |rel: &str| listed_exactly(sftp, target, rel);
         Ok((found && !kept_apart(listed, rel, &first)?).then_some(first))
     };
+    let copy_one = |run: &mut Run<'_>, rel: &str, mode: Option<u32>, size: u64| {
+        let local = local_under(source, rel);
+        let mut file = fs::File::open(&local)
+            .map_err(|e| format!("Could not read {}: {}", local.display(), e))?;
+        let times = file.metadata().ok().as_ref().and_then(source_times);
+        let path = remote_under(target, rel);
+        if let Some(first) = twin_of(rel, &path)? {
+            run.skipped += 1;
+            run.notes.push(format!(
+                "{rel} was skipped: the server took it for {first}, which differs only by {}",
+                difference(rel, &first)
+            ));
+            return Ok(false);
+        }
+        let folder = rel.rsplit_once('/').map_or("", |(folder, _)| folder);
+        let nothing_there = if rel.is_empty() {
+            free
+        } else {
+            new_folders.borrow().contains(folder)
+        };
+        let destination = if nothing_there {
+            RemoteTarget {
+                path: path.clone(),
+                existing: None,
+            }
+        } else {
+            RemoteTarget::resolve(sftp, &path)?
+        };
+        let unchanged = on_conflict == OnConflict::ReplaceChanged
+            && destination.existing.as_ref().is_some_and(|there| {
+                same_file(
+                    (size, times.map(|(_, mtime)| mtime)),
+                    (there.size, there.mtime),
+                )
+            });
+        if unchanged {
+            // Its twin by case must not replace it.
+            clashes.borrow_mut().record(rel);
+            run.kept += 1;
+            return Ok(false);
+        }
+        if keep_existing && destination.existing.is_some() {
+            run.kept += 1;
+            return Ok(false);
+        }
+        // Add missing never replaces: what took the name meanwhile is kept too.
+        let place_new = keep_existing || (rel.is_empty() && !replace);
+        if place_new && destination.existing.is_some() {
+            return Err(taken(false));
+        }
+        // A copy of this file a failure cut short goes on where it stopped.
+        let resumable = resume_for.zip(file.metadata().ok().as_ref().and_then(fingerprint));
+        let staging = match resumable {
+            Some((connection_id, from)) => {
+                let key = PartialKey {
+                    connection_id: connection_id.to_string(),
+                    upload: true,
+                    source: local_path_string(&local)?,
+                    target: destination.path.clone(),
+                };
+                let staging = resume_upload(sftp, &key, from, &destination.path)?;
+                if staging.offset > 0 {
+                    file.seek(SeekFrom::Start(staging.offset))
+                        .map_err(|e| format!("Could not read {}: {}", local.display(), e))?;
+                    run.resume_from(staging.offset);
+                }
+                Some((key, from, staging))
+            }
+            None => None,
+        };
+        let mut confirmed = staging.as_ref().map_or(0, |(_, _, staging)| staging.offset);
+        let staged = stage_upload(
+            session,
+            sftp,
+            &mut file,
+            &destination,
+            &mut answers.borrow_mut(),
+            mode,
+            &mut |n| {
+                confirmed += n as u64;
+                run.on_chunk(n)
+            },
+            staging.as_ref().map(|(_, _, staging)| staging),
+        )
+        .inspect_err(|stop| {
+            if let (Stop::Failed(_), Some((key, from, staging))) = (stop, &staging) {
+                let calls = SessionCalls { session, sftp };
+                if left_for_retry(&calls, &staging.path) {
+                    remember_partial(key, &staging.path, *from, confirmed, |old| {
+                        let _ = calls.unlink(old);
+                    });
+                }
+            }
+        })?;
+        keep_times(session, sftp, &staged, &destination.path, times)?;
+        if place_new {
+            let calls = SessionCalls { session, sftp };
+            match with_finish_limit(session, || place_new_file(&calls, &staged, &path)) {
+                Err(Stop::Conflict { .. }) if keep_existing => {
+                    run.bytes_done = run.bytes_done.saturating_sub(size);
+                    run.kept += 1;
+                    return Ok(false);
+                }
+                placed => placed?,
+            }
+        } else {
+            commit_upload(session, sftp, &staged, &destination)?;
+        }
+        clashes.borrow_mut().record(rel);
+        Ok(true)
+    };
     carry_out(
         run,
-        plan,
+        &plan,
         |run, rel, mode| {
             let path = remote_under(target, rel);
             let Some(created) = ensure_remote_dir(sftp, &path, mode)? else {
@@ -1459,6 +1640,7 @@ fn upload_plan(
                 run.notes.push(format!(
                     "{rel} was skipped with what it holds: the server took it for {first}, which differs only by {}", difference(rel, &first)
                 ));
+                left_out.borrow_mut().push(rel.to_string());
                 return Ok(None);
             };
             if rel.is_empty() && !created && !replace {
@@ -1470,115 +1652,296 @@ fn upload_plan(
             }
             Ok(Some((path, created)))
         },
-        |run, rel, mode, _, size| {
-            let local = local_under(source, rel);
-            let mut file = fs::File::open(&local)
-                .map_err(|e| format!("Could not read {}: {}", local.display(), e))?;
-            let times = file.metadata().ok().as_ref().and_then(source_times);
-            let path = remote_under(target, rel);
-            if let Some(first) = twin_of(rel, &path)? {
-                run.skipped += 1;
-                run.notes.push(format!(
-                    "{rel} was skipped: the server took it for {first}, which differs only by {}",
-                    difference(rel, &first)
-                ));
-                return Ok(false);
-            }
-            let folder = rel.rsplit_once('/').map_or("", |(folder, _)| folder);
-            let nothing_there = if rel.is_empty() {
-                free
-            } else {
-                new_folders.borrow().contains(folder)
-            };
-            let destination = if nothing_there {
-                RemoteTarget {
-                    path: path.clone(),
-                    existing: None,
-                }
-            } else {
-                RemoteTarget::resolve(sftp, &path)?
-            };
-            let unchanged = on_conflict == OnConflict::ReplaceChanged
-                && destination.existing.as_ref().is_some_and(|there| {
-                    same_file(
-                        (size, times.map(|(_, mtime)| mtime)),
-                        (there.size, there.mtime),
-                    )
-                });
-            if unchanged {
-                // Its twin by case must not replace it.
-                clashes.borrow_mut().record(rel);
-                run.kept += 1;
-                return Ok(false);
-            }
-            if keep_existing && destination.existing.is_some() {
-                run.kept += 1;
-                return Ok(false);
-            }
-            // Add missing never replaces: what took the name meanwhile is kept too.
-            let place_new = keep_existing || (rel.is_empty() && !replace);
-            if place_new && destination.existing.is_some() {
-                return Err(taken(false));
-            }
-            // A copy of this file a failure cut short goes on where it stopped.
-            let resumable = resume_for.zip(file.metadata().ok().as_ref().and_then(fingerprint));
-            let staging = match resumable {
-                Some((connection_id, from)) => {
-                    let key = PartialKey {
-                        connection_id: connection_id.to_string(),
-                        upload: true,
-                        source: local_path_string(&local)?,
-                        target: destination.path.clone(),
-                    };
-                    let staging = resume_upload(sftp, &key, from, &destination.path)?;
-                    if staging.offset > 0 {
-                        file.seek(SeekFrom::Start(staging.offset))
-                            .map_err(|e| format!("Could not read {}: {}", local.display(), e))?;
-                        run.resume_from(staging.offset);
-                    }
-                    Some((key, from, staging))
-                }
-                None => None,
-            };
-            let staged = stage_upload(
-                session,
-                sftp,
-                &mut file,
-                &destination,
-                answers,
-                mode,
-                &mut |n| run.on_chunk(n),
-                staging.as_ref().map(|(_, _, staging)| staging),
-            )
-            .inspect_err(|stop| {
-                if let (Stop::Failed(_), Some((key, from, staging))) = (stop, &staging) {
-                    let calls = SessionCalls { session, sftp };
-                    if left_for_retry(&calls, &staging.path) {
-                        remember_partial(key, &staging.path, *from, |old| {
-                            let _ = calls.unlink(old);
-                        });
-                    }
-                }
-            })?;
-            keep_times(session, sftp, &staged, &destination.path, times)?;
-            if place_new {
-                let calls = SessionCalls { session, sftp };
-                match with_finish_limit(session, || place_new_file(&calls, &staged, &path)) {
-                    Err(Stop::Conflict { .. }) if keep_existing => {
-                        run.bytes_done = run.bytes_done.saturating_sub(size);
-                        run.kept += 1;
-                        return Ok(false);
-                    }
-                    placed => placed?,
-                }
-            } else {
-                commit_upload(session, sftp, &staged, &destination)?;
-            }
-            clashes.borrow_mut().record(rel);
-            Ok(true)
-        },
+        |run, rel, mode, _, size| copy_one(run, rel, mode, size),
         |path, source| seal_remote_dir(sftp, path, source),
-    )
+    )?;
+
+    // The small ones, many at once. Whatever is not plain (something there
+    // already, a refusal, a file that changed) is left to `copy_one`.
+    let mut one_by_one = Vec::new();
+    let mut together: Vec<SmallUpload> = Vec::new();
+    for file in small {
+        if left_out.borrow().iter().any(|dir| is_under(&file.rel, dir)) {
+            run.leave_out(file.size);
+            continue;
+        }
+        let path = remote_under(target, &file.rel);
+        let dir = remote_parent(&path).unwrap_or_default();
+        let key = resume_for
+            .zip(local_path_string(&local_under(source, &file.rel)).ok())
+            .map(|(connection_id, source)| PartialKey {
+                connection_id: connection_id.to_string(),
+                upload: true,
+                source,
+                target: path.clone(),
+            });
+        // One to start over goes with the others, which removes what it left.
+        let stale = key.as_ref().and_then(|key| {
+            PARTIALS
+                .get(key)
+                .filter(|partial| partial.sound == 0)
+                .map(|p| p.staged.clone())
+        });
+        if stale.is_none() && key.as_ref().is_some_and(|key| PARTIALS.contains_key(key)) {
+            one_by_one.push(file);
+            continue;
+        }
+        // The first file finds out whether the server syncs files there. Folders
+        // just made in one another are on one file system: the top one speaks for all.
+        let mut top = folder_of(&file.rel);
+        while !top.is_empty() && new_folders.borrow().contains(folder_of(top)) {
+            top = folder_of(top);
+        }
+        let top = remote_under(target, top);
+        let known = answers.borrow().known(&top);
+        let Some(syncs) = known else {
+            run.check()?;
+            if copy_one(run, &file.rel, file.mode, file.size)? {
+                run.finish_file();
+            } else {
+                run.leave_out(file.size);
+                // Kept: no copy went on from what an earlier one left.
+                if let Some((key, stale)) = key.as_ref().zip(stale) {
+                    PARTIALS.remove_if(key, |_, partial| partial.staged == stale);
+                    let _ = sftp.unlink(Path::new(&stale));
+                }
+            }
+            answers.borrow_mut().same_for(&dir, &top);
+            continue;
+        };
+        together.push(SmallUpload {
+            local: local_under(source, &file.rel),
+            staged: join_remote(&dir, &temp_name()),
+            look_first: !new_folders.borrow().contains(folder_of(&file.rel)),
+            on_conflict,
+            syncs,
+            path,
+            key,
+            stale,
+            file,
+            sent: 0,
+            must_succeed: 0,
+            refused: false,
+            step: UploadStep::Start,
+        });
+    }
+    loop {
+        let mut stop = None;
+        let mut refused = false;
+        // Any of these answers may be to a call that ends a file.
+        let usual = session.timeout();
+        session.set_timeout(FINISH_TIMEOUT_MS);
+        let (outcome, rest) = pipeline::run_all(sftp, together, false, |ended| {
+            // The first one stays: what was under way with it still ends after it.
+            let mut note = |ended: Result<(), Stop>| stop = stop.take().or(ended.err());
+            match ended.step {
+                UploadStep::Placed => {
+                    run.finish_file();
+                    note(run.on_chunk(ended.sent));
+                }
+                UploadStep::Kept => {
+                    run.kept += 1;
+                    run.leave_out(ended.file.size);
+                    note(run.check());
+                }
+                _ => {
+                    refused |= ended.refused;
+                    one_by_one.push(ended.file);
+                }
+            }
+            // A full disk refuses the rest too: what the slow way makes of the
+            // first refusal comes before more is sent.
+            stop.is_none() && !refused
+        });
+        session.set_timeout(usual);
+        if let Err(e) = outcome {
+            limit_tidying(session);
+            for file in rest {
+                // Its temporary file is for the next attempt to remove. It starts
+                // over: what arrived may have holes.
+                let left = file.may_be_there().then_some(&file.staged);
+                if let Some((key, left)) = file.key.as_ref().zip(left) {
+                    let from = Fingerprint { size: 0, mtime: 0 };
+                    remember_partial(key, left, from, 0, |_| {});
+                }
+            }
+            return Err(Stop::Failed(call_error("Could not write in", target, &e)));
+        }
+        if let Some(stop) = stop {
+            return Err(stop);
+        }
+        for file in one_by_one.drain(..) {
+            run.check()?;
+            if copy_one(run, &file.rel, file.mode, file.size)? {
+                run.finish_file();
+            } else {
+                run.leave_out(file.size);
+            }
+        }
+        if rest.is_empty() {
+            return Ok(());
+        }
+        together = rest;
+    }
+}
+
+enum UploadStep {
+    Start,
+    Looked,
+    Opened,
+    Written,
+    Renamed,
+    /// Its temporary file is being removed, and it is left to the slow way.
+    GivenUp,
+    /// The file there already is to stay.
+    Kept,
+    Placed,
+}
+
+/// A small file on its way up: opened under a temporary name, written, synced
+/// and closed, given its times, and then renamed, as `copy_one` does it.
+struct SmallUpload {
+    file: SmallFile,
+    local: PathBuf,
+    path: String,
+    staged: String,
+    key: Option<PartialKey>,
+    /// What an attempt a lost link cut short left there.
+    stale: Option<String>,
+    look_first: bool,
+    on_conflict: OnConflict,
+    syncs: bool,
+    sent: usize,
+    /// How many of the answers to the last step may not be a refusal.
+    must_succeed: usize,
+    /// Whether it was given up because the server refused something.
+    refused: bool,
+    step: UploadStep,
+}
+
+impl SmallUpload {
+    /// Whether the file found at the target's name is left as it is. A link there
+    /// is followed first, which is left to the slow way.
+    fn stays(&self, found: &[Reply]) -> bool {
+        let [Reply::Attrs(there)] = found else {
+            return false;
+        };
+        there.is_file()
+            && match self.on_conflict {
+                OnConflict::AddMissing => true,
+                OnConflict::ReplaceChanged => fs::metadata(&self.local).is_ok_and(|meta| {
+                    let mtime = source_times(&meta).map(|(_, mtime)| mtime);
+                    same_file((meta.len(), mtime), (there.size, there.mtime))
+                }),
+                _ => false,
+            }
+    }
+
+    /// Whether its temporary file may be on the server.
+    fn may_be_there(&self) -> bool {
+        !matches!(
+            self.step,
+            UploadStep::Start | UploadStep::Looked | UploadStep::Kept | UploadStep::Placed
+        )
+    }
+
+    fn give_up(&mut self, pipe: &mut Pipe<'_>) -> Vec<u32> {
+        self.step = UploadStep::GivenUp;
+        vec![pipe.remove(&self.staged)]
+    }
+
+    fn open(&mut self, pipe: &mut Pipe<'_>) -> Vec<u32> {
+        self.step = UploadStep::Opened;
+        vec![pipe.create(&self.staged, self.file.mode.unwrap_or(0o644) & 0o777)]
+    }
+
+    /// The whole source and its times, unless it is no longer small.
+    #[allow(clippy::type_complexity)]
+    fn read(&self) -> Option<(Vec<u8>, Option<(u64, u64)>)> {
+        let mut file = fs::File::open(&self.local).ok()?;
+        let meta = file.metadata().ok()?;
+        let mut data = Vec::with_capacity(self.file.size as usize);
+        Read::by_ref(&mut file)
+            .take(SMALL_FILE_BYTES + 1)
+            .read_to_end(&mut data)
+            .ok()?;
+        (data.len() as u64 <= SMALL_FILE_BYTES).then(|| (data, source_times(&meta)))
+    }
+}
+
+impl Steps for SmallUpload {
+    fn bytes(&self) -> usize {
+        self.file.size as usize
+    }
+
+    fn step(&mut self, pipe: &mut Pipe<'_>, mut answers: Vec<Reply>) -> Vec<u32> {
+        match self.step {
+            UploadStep::Start if self.stale.is_some() && answers.is_empty() => {
+                vec![pipe.remove(self.stale.as_deref().unwrap_or_default())]
+            }
+            UploadStep::Start => {
+                if let Some((stale, key)) = self.stale.take().zip(self.key.as_ref()) {
+                    PARTIALS.remove_if(key, |_, partial| partial.staged == stale);
+                }
+                if self.look_first {
+                    self.step = UploadStep::Looked;
+                    vec![pipe.lstat(&self.path)]
+                } else {
+                    self.open(pipe)
+                }
+            }
+            UploadStep::Looked if answers.iter().all(Reply::is_not_found) => self.open(pipe),
+            UploadStep::Looked if self.stays(&answers) => {
+                self.step = UploadStep::Kept;
+                Vec::new()
+            }
+            UploadStep::Opened => {
+                let Some(Reply::Handle(handle)) = answers.pop() else {
+                    self.refused = true;
+                    return Vec::new();
+                };
+                let Some((data, times)) = self.read() else {
+                    let mut asked = vec![pipe.close(&handle)];
+                    asked.extend(self.give_up(pipe));
+                    return asked;
+                };
+                self.sent = data.len();
+                self.step = UploadStep::Written;
+                let mut asked = Vec::new();
+                for (at, piece) in data.chunks(PIECE).enumerate() {
+                    asked.push(pipe.write(&handle, (at * PIECE) as u64, piece));
+                }
+                if self.syncs {
+                    asked.push(pipe.fsync(&handle));
+                }
+                asked.push(pipe.close(&handle));
+                // Last: a server that refuses keeps the time of the copy.
+                self.must_succeed = asked.len();
+                asked.extend(times.map(|times| pipe.set_times(&self.staged, times)));
+                asked
+            }
+            UploadStep::Written => {
+                answers.truncate(self.must_succeed);
+                if !answers.iter().all(Reply::is_ok) {
+                    self.refused = true;
+                    return self.give_up(pipe);
+                }
+                self.step = UploadStep::Renamed;
+                vec![pipe.rename(&self.staged, &self.path)]
+            }
+            UploadStep::Renamed if answers.iter().all(Reply::is_ok) => {
+                self.step = UploadStep::Placed;
+                Vec::new()
+            }
+            UploadStep::Renamed => {
+                self.refused = true;
+                self.give_up(pipe)
+            }
+            UploadStep::Looked | UploadStep::GivenUp | UploadStep::Kept | UploadStep::Placed => {
+                Vec::new()
+            }
+        }
+    }
 }
 
 /// The name as a disk that folds it compares it: without case, and with `é` as
@@ -1730,7 +2093,7 @@ pub(crate) fn upload_unattended(
             sftp,
             answers,
             source,
-            &plan,
+            plan,
             target,
             run,
             OnConflict::Replace,
@@ -1751,7 +2114,7 @@ pub(crate) fn download_unattended(
     unattended(cancel, |run| {
         let plan = plan_remote(sftp, source, run.cancel)?;
         let on_conflict = OnConflict::Replace;
-        download_plan(session, sftp, source, &plan, target, run, on_conflict, None)
+        download_plan(session, sftp, source, plan, target, run, on_conflict, None)
     })
 }
 
@@ -1856,6 +2219,21 @@ impl SyncAnswers {
     pub(super) fn new() -> Self {
         Self::default()
     }
+
+    /// Whether files of `dir` are to be synced, when that was asked already.
+    fn known(&self, dir: &str) -> Option<bool> {
+        if self.unreadable_reply {
+            return Some(false);
+        }
+        self.by_folder.get(dir).copied()
+    }
+
+    /// What holds in `dir` holds in `other`, on the same file system.
+    fn same_for(&mut self, dir: &str, other: &str) {
+        if let Some(known) = self.by_folder.get(dir).copied() {
+            self.by_folder.insert(other.to_string(), known);
+        }
+    }
 }
 
 /// The answer for `dir`, asking with `probe` only the first time. A probe that
@@ -1908,13 +2286,7 @@ pub(super) fn stage_upload(
         None => mode.unwrap_or(0o644) & 0o777,
     };
     // A file to go on with is opened as it is; a new one must not be there yet.
-    let flags = if offset > 0 {
-        OpenFlags::WRITE
-    } else {
-        OpenFlags::WRITE | OpenFlags::EXCLUSIVE
-    };
-    let mut remote = sftp
-        .open_mode(Path::new(&staged), flags, open_mode as i32, OpenType::File)
+    let mut remote = Upload::open(sftp, &staged, open_mode, offset)
         .map_err(|e| call_error("Could not create a temporary file in", &dir, &e))?;
     // Made private for a file it was to replace, which has gone since the cut:
     // it takes the mode a new file gets, as `commit_upload` has nothing to copy.
@@ -1937,17 +2309,17 @@ pub(super) fn stage_upload(
             }
         }
     }
-    if offset > 0 {
-        remote
-            .seek(SeekFrom::Start(offset))
-            .map_err(|e| Stop::Failed(format!("Could not go on writing {}: {}", staged, e)))?;
-    }
     let unfinished =
         |e: &ssh2::Error| Stop::Failed(call_error("Could not finish writing", &target.path, e));
     let written = sync_answer(answers, &dir, || remote.fsync())
         .map_err(|e| unfinished(&e))
         .and_then(|syncs| {
-            copy_windowed(source, &mut remote, on_chunk, MAX_WINDOW_BYTES)?;
+            let max = if remote.round_trip() < FAR {
+                MAX_WINDOW_BYTES
+            } else {
+                MAX_WINDOW_FAR_BYTES
+            };
+            copy_windowed(source, &mut remote, on_chunk, max)?;
             with_finish_limit(session, || {
                 // Durable before it can replace anything.
                 if syncs {
@@ -2301,7 +2673,7 @@ fn run_download(
         session,
         sftp,
         &input.source,
-        &plan,
+        plan,
         &target,
         run,
         input.on_conflict,
@@ -2375,10 +2747,17 @@ fn forget_staged(staged: &str) {
 /// transfer that ran alongside, is removed: only one can be gone on with.
 /// shortcut: an upload's is removed over a link that is gone, so it may stay on
 /// the server; two uploads of one file to one place failing together are rare.
-fn remember_partial(key: &PartialKey, staged: &str, from: Fingerprint, remove: impl Fn(&str)) {
+fn remember_partial(
+    key: &PartialKey,
+    staged: &str,
+    from: Fingerprint,
+    sound: u64,
+    remove: impl Fn(&str),
+) {
     let partial = Partial {
         staged: staged.to_string(),
         from,
+        sound,
     };
     if let Some(old) = PARTIALS.insert(key.clone(), partial) {
         if old.staged != staged {
@@ -2410,22 +2789,24 @@ fn resume_or_start(
 ) -> Result<Staging, Stop> {
     let staging = |path, offset| Staging { path, offset };
     let left = match take_partial(key, from) {
-        Some(Ok(staged)) => Some(staged),
+        Some(Ok(partial)) => Some(partial),
         Some(Err(stale)) => {
             remove(&stale);
             None
         }
         None => None,
     };
-    if let Some(staged) = left {
+    if let Some(partial) = left {
         // An empty one has nothing to go on from: its writer opens a new file.
-        let size = size_of(&staged).inspect_err(|_| {
-            let staged = staged.clone();
-            PARTIALS.insert(key.clone(), Partial { staged, from });
+        let size = size_of(&partial.staged).inspect_err(|_| {
+            PARTIALS.insert(key.clone(), partial.clone());
         })?;
-        match size.filter(|&size| size > 0 && size <= from.size) {
-            Some(offset) => return Ok(staging(staged, offset)),
-            None => remove(&staged),
+        let offset = size
+            .filter(|&size| size <= from.size)
+            .map(|size| size.min(partial.sound));
+        match offset.filter(|&offset| offset > 0) {
+            Some(offset) => return Ok(staging(partial.staged, offset)),
+            None => remove(&partial.staged),
         }
     }
     Ok(staging(fresh, 0))
@@ -2483,21 +2864,105 @@ fn download_plan(
     session: &Session,
     sftp: &Sftp,
     source: &str,
-    plan: &Plan,
+    plan: Plan,
     target: &Path,
     run: &mut Run<'_>,
     on_conflict: OnConflict,
     resume_for: Option<&str>,
 ) -> Result<(), Stop> {
     let written = RefCell::new(Written::default());
+    let (plan, small) = plan.split_small();
+    // Folders left out, with what they hold.
+    let left_out = RefCell::new(Vec::new());
+    let copy_one = |run: &mut Run<'_>,
+                    rel: &str,
+                    mode: Option<u32>,
+                    mtime: Option<u64>,
+                    size: u64| {
+        let local = local_under(target, rel);
+        if written.borrow().left_out(run, rel, &local, false) {
+            return Ok(false);
+        }
+        // A folder in the way is not "already there": the copy says so.
+        let keep_it = match on_conflict {
+            OnConflict::AddMissing => fs::symlink_metadata(&local).is_ok_and(|meta| !meta.is_dir()),
+            // Through a link, as the copy would write.
+            OnConflict::ReplaceChanged => fs::metadata(&local).is_ok_and(|meta| {
+                let there = source_times(&meta).map(|(_, mtime)| mtime);
+                meta.is_file() && same_file((size, mtime), (Some(meta.len()), there))
+            }),
+            _ => false,
+        };
+        if keep_it {
+            if on_conflict == OnConflict::ReplaceChanged {
+                // Its twin by case must not replace it.
+                written.borrow_mut().record(rel, &local);
+            }
+            run.kept += 1;
+            return Ok(false);
+        }
+        let remote_path = remote_under(source, rel);
+        let follow_link = |window, took| next_chunk(window, window, took, MAX_WINDOW_FAR_BYTES);
+        let mut remote = Download::open(sftp, &remote_path, size, CHUNK_BYTES, follow_link)
+            .map_err(|e| call_error("Could not read", &remote_path, &e))?;
+        // From the walk: no extra round trip per file.
+        let modified = mtime.map(|secs| UNIX_EPOCH + Duration::from_secs(secs));
+        let destination = local_target(&local)?;
+        // A copy of this file a failure cut short goes on where it stopped.
+        let staging = match resume_for.zip(mtime) {
+            Some((connection_id, mtime)) => {
+                let key = PartialKey {
+                    connection_id: connection_id.to_string(),
+                    upload: false,
+                    source: remote_path.clone(),
+                    target: local_path_string(&destination)?,
+                };
+                let from = Fingerprint { size, mtime };
+                let staging = resume_download(&key, from, &destination)?;
+                if staging.offset > 0 {
+                    remote.go_on_from(staging.offset);
+                    run.resume_from(staging.offset);
+                }
+                Some((key, from, staging))
+            }
+            None => None,
+        };
+        // The download syncs its folders once it is complete.
+        let copied = stage_and_rename(
+            &destination,
+            mode,
+            modified,
+            staging.as_ref().map(|(_, _, staging)| staging),
+            |file| copy_stream_growing(&mut remote, file, &mut |n| run.on_chunk(n)),
+        );
+        // Closing `remote` is the tidying here, and the look at the link below.
+        if copied.is_err() {
+            limit_tidying(session);
+        }
+        if let (Err(Stop::Failed(_)), Some((key, from, staging))) = (&copied, &staging) {
+            // A failure on a live link, a full disk say, would only recur.
+            let link_gone =
+                matches!(sftp.stat(Path::new(&remote_path)), Err(e) if super::transport_failed(&e));
+            if link_gone {
+                // Written here in order: all of it is right.
+                remember_partial(key, &staging.path, *from, u64::MAX, forget_staged);
+            } else {
+                forget_staged(&staging.path);
+            }
+        }
+        copied?;
+        written.borrow_mut().record(rel, &destination);
+        Ok(true)
+    };
     carry_out(
         run,
-        plan,
+        &plan,
         |run, rel, mode| {
             let path = local_under(target, rel);
             let Some(created) = ensure_local_dir(&path, mode)? else {
                 // Folders of one name merge; a file in the way stops the download.
                 if written.borrow().left_out(run, rel, &path, true) {
+                    left_out.borrow_mut().push(rel.to_string());
                     return Ok(None);
                 }
                 return Err(Stop::Failed(format!(
@@ -2508,86 +2973,82 @@ fn download_plan(
             written.borrow_mut().record(rel, &path);
             Ok(Some((path, created)))
         },
-        |run, rel, mode, mtime, size| {
-            let local = local_under(target, rel);
-            if written.borrow().left_out(run, rel, &local, false) {
-                return Ok(false);
-            }
-            // A folder in the way is not "already there": the copy says so.
-            let keep_it = match on_conflict {
-                OnConflict::AddMissing => {
-                    fs::symlink_metadata(&local).is_ok_and(|meta| !meta.is_dir())
-                }
-                // Through a link, as the copy would write.
-                OnConflict::ReplaceChanged => fs::metadata(&local).is_ok_and(|meta| {
-                    let there = source_times(&meta).map(|(_, mtime)| mtime);
-                    meta.is_file() && same_file((size, mtime), (Some(meta.len()), there))
-                }),
-                _ => false,
-            };
-            if keep_it {
-                if on_conflict == OnConflict::ReplaceChanged {
-                    // Its twin by case must not replace it.
-                    written.borrow_mut().record(rel, &local);
-                }
-                run.kept += 1;
-                return Ok(false);
-            }
-            let remote_path = remote_under(source, rel);
-            let mut remote = sftp
-                .open(Path::new(&remote_path))
-                .map_err(|e| call_error("Could not read", &remote_path, &e))?;
-            // From the walk: no extra round trip per file.
-            let modified = mtime.map(|secs| UNIX_EPOCH + Duration::from_secs(secs));
-            let destination = local_target(&local)?;
-            // A copy of this file a failure cut short goes on where it stopped.
-            let staging = match resume_for.zip(mtime) {
-                Some((connection_id, mtime)) => {
-                    let key = PartialKey {
-                        connection_id: connection_id.to_string(),
-                        upload: false,
-                        source: remote_path.clone(),
-                        target: local_path_string(&destination)?,
-                    };
-                    let from = Fingerprint { size, mtime };
-                    let staging = resume_download(&key, from, &destination)?;
-                    if staging.offset > 0 {
-                        remote
-                            .seek(SeekFrom::Start(staging.offset))
-                            .map_err(|e| format!("Could not read {}: {}", remote_path, e))?;
-                        run.resume_from(staging.offset);
-                    }
-                    Some((key, from, staging))
-                }
-                None => None,
-            };
-            // The download syncs its folders once it is complete.
-            let copied = stage_and_rename(
-                &destination,
-                mode,
-                modified,
-                staging.as_ref().map(|(_, _, staging)| staging),
-                |file| copy_stream_growing(&mut remote, file, &mut |n| run.on_chunk(n)),
-            );
-            // Closing `remote` is the tidying here, and the look at the link below.
-            if copied.is_err() {
-                limit_tidying(session);
-            }
-            if let (Err(Stop::Failed(_)), Some((key, from, staging))) = (&copied, &staging) {
-                // A failure on a live link, a full disk say, would only recur.
-                let link_gone = matches!(sftp.stat(Path::new(&remote_path)), Err(e) if super::transport_failed(&e));
-                if link_gone {
-                    remember_partial(key, &staging.path, *from, forget_staged);
-                } else {
-                    forget_staged(&staging.path);
-                }
-            }
-            copied?;
-            written.borrow_mut().record(rel, &destination);
-            Ok(true)
-        },
+        |run, rel, mode, mtime, size| copy_one(run, rel, mode, mtime, size),
         |path, source| seal_local_dir(path, source),
     )?;
+
+    // The small ones, many at once. Whatever is not plain (something there
+    // already, a refusal, a file that changed) is left to `copy_one`.
+    let mut one_by_one = Vec::new();
+    let mut together = Vec::new();
+    for file in small {
+        if left_out.borrow().iter().any(|dir| is_under(&file.rel, dir)) {
+            run.leave_out(file.size);
+            continue;
+        }
+        let local = local_under(target, &file.rel);
+        let remote = remote_under(source, &file.rel);
+        let cut_before = resume_for.zip(local_path_string(&local).ok()).is_some_and(
+            |(connection_id, target)| {
+                PARTIALS.contains_key(&PartialKey {
+                    connection_id: connection_id.to_string(),
+                    upload: false,
+                    source: remote.clone(),
+                    target,
+                })
+            },
+        );
+        if cut_before || fs::symlink_metadata(&local).is_ok() {
+            one_by_one.push(file);
+        } else {
+            together.push(SmallDownload {
+                file,
+                local,
+                remote,
+                data: None,
+                opened: false,
+            });
+        }
+    }
+    let mut stop = None;
+    // Nothing is left on the server to tidy up, so a stop leaves the rest there.
+    let (outcome, _) = pipeline::run_all(sftp, together, true, |ended| {
+        let SmallDownload {
+            file, local, data, ..
+        } = ended;
+        // Looked at again: two names can turn out to be one on this disk.
+        let Some(data) = data.filter(|_| fs::symlink_metadata(&local).is_err()) else {
+            one_by_one.push(file);
+            return true;
+        };
+        let modified = file
+            .mtime
+            .map(|secs| UNIX_EPOCH + Duration::from_secs(secs));
+        let placed = stage_and_rename(&local, file.mode, modified, None, |to| {
+            to.write_all(&data)
+                .map_err(|e| Stop::Failed(format!("Writing failed: {}", e)))
+        });
+        let ended = placed.and_then(|()| {
+            written.borrow_mut().record(&file.rel, &local);
+            run.finish_file();
+            run.on_chunk(data.len())
+        });
+        // The first one stays: what was under way with it still ends after it.
+        stop = stop.take().or(ended.err());
+        stop.is_none()
+    });
+    if let Some(stop) = stop {
+        return Err(stop);
+    }
+    outcome.map_err(|e| call_error("Could not read", source, &e))?;
+    for file in one_by_one {
+        run.check()?;
+        if copy_one(run, &file.rel, file.mode, file.mtime, file.size)? {
+            run.finish_file();
+        } else {
+            run.leave_out(file.size);
+        }
+    }
     // Each folder once, not once per file: a rename survives a power cut only
     // once its folder is synced. The root's own folder holds its name.
     if let Some(parent) = target.parent() {
@@ -2599,6 +3060,57 @@ fn download_plan(
         }
     }
     Ok(())
+}
+
+/// A small file on its way down, held whole before anything is written here.
+struct SmallDownload {
+    file: SmallFile,
+    local: PathBuf,
+    remote: String,
+    opened: bool,
+    /// The whole file, once read to the size the walk gave it and no further.
+    data: Option<Vec<u8>>,
+}
+
+impl Steps for SmallDownload {
+    fn bytes(&self) -> usize {
+        self.file.size as usize
+    }
+
+    fn step(&mut self, pipe: &mut Pipe<'_>, mut answers: Vec<Reply>) -> Vec<u32> {
+        if answers.is_empty() {
+            return vec![pipe.open_to_read(&self.remote)];
+        }
+        let size = self.file.size;
+        if !self.opened {
+            self.opened = true;
+            let Some(Reply::Handle(handle)) = answers.pop() else {
+                return Vec::new();
+            };
+            // One read more than it takes, which has to find the end.
+            let mut asked: Vec<u32> = (0..=size)
+                .step_by(PIECE)
+                .map(|at| pipe.read(&handle, at, PIECE))
+                .collect();
+            if size > 0 && !size.is_multiple_of(PIECE as u64) {
+                asked.push(pipe.read(&handle, size, 1));
+            }
+            asked.push(pipe.close(&handle));
+            return asked;
+        }
+        // The close says nothing about what was read.
+        answers.pop();
+        let at_end = answers.pop().is_some_and(|last| last.is_eof());
+        let mut data = Vec::with_capacity(size as usize);
+        for answer in answers {
+            if let Reply::Data(piece) = answer {
+                data.extend_from_slice(&piece);
+            }
+        }
+        // Less came of one read than was asked, or the file changed.
+        self.data = (at_end && data.len() as u64 == size).then_some(data);
+        Vec::new()
+    }
 }
 
 /// Make sure a folder is there, and say whether it had to be created, or
@@ -2993,6 +3505,7 @@ mod tests {
             Partial {
                 staged: first.path.clone(),
                 from,
+                sound: u64::MAX,
             },
         );
 
@@ -3038,6 +3551,7 @@ mod tests {
             Partial {
                 staged: first.path.clone(),
                 from,
+                sound: u64::MAX,
             },
         );
 
@@ -3063,6 +3577,7 @@ mod tests {
         let cut = Partial {
             staged: "/srv/.ssix-part-cut".to_string(),
             from,
+            sound: u64::MAX,
         };
         PARTIALS.insert(k.clone(), cut);
         let removed = std::cell::Cell::new(false);
@@ -3106,6 +3621,7 @@ mod tests {
             Partial {
                 staged: local_path_string(&left).unwrap(),
                 from,
+                sound: u64::MAX,
             },
         );
         let staging = resume_download(&k, from, &target).unwrap();
@@ -3117,6 +3633,29 @@ mod tests {
                 .map_err(|e| Stop::Failed(e.to_string()))
         })
         .unwrap();
+    }
+
+    /// A server may have done a later write and not an earlier one: the size of
+    /// what it left says nothing about the hole before its end.
+    #[test]
+    fn a_cut_copy_goes_on_from_what_was_confirmed_not_from_its_size() {
+        let k = key("/srv/big-with-a-hole");
+        let from = Fingerprint {
+            size: 100,
+            mtime: 7,
+        };
+        let resumed = |sound| {
+            remember_partial(&k, "/srv/.ssix-part-cut", from, sound, |_| {});
+            let removed = std::cell::Cell::new(false);
+            let fresh = "/srv/.ssix-part-new".to_string();
+            let staging =
+                resume_or_start(&k, from, fresh, |_| Ok(Some(80)), |_| removed.set(true)).unwrap();
+            (staging.path, staging.offset, removed.get())
+        };
+        assert_eq!(resumed(30), ("/srv/.ssix-part-cut".to_string(), 30, false));
+        assert_eq!(resumed(90), ("/srv/.ssix-part-cut".to_string(), 80, false));
+        // A small file sent whole at once: nothing is known of it.
+        assert_eq!(resumed(0), ("/srv/.ssix-part-new".to_string(), 0, true));
     }
 
     #[test]
@@ -3148,6 +3687,7 @@ mod tests {
             Partial {
                 staged: staged.clone(),
                 from: cut,
+                sound: u64::MAX,
             },
         );
         let fresh = resume_download(&k, Fingerprint { size: 10, mtime: 8 }, &target).unwrap();
@@ -3162,6 +3702,7 @@ mod tests {
             Partial {
                 staged: staged.clone(),
                 from: cut,
+                sound: u64::MAX,
             },
         );
         let fresh = resume_download(&k, cut, &target).unwrap();

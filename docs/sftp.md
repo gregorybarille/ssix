@@ -93,8 +93,9 @@ says so when there are more. A name that cannot be represented safely (not valid
 UTF-8, for example) is left out of the listing, and the pane counts how many, on
 every system (on Windows this needs the patched `ssh2` in `src-tauri/vendor/ssh2`). An
 empty name, which only a broken server sends, is left out without being counted, and
-does not end the listing early: libssh2 reports it as the end of the folder, so the
-end is checked once more, one extra round trip per folder.
+does not end the listing early: only the server's word, or two empty answers in a row, do.
+A long folder is read with up to 64 requests on their way at once; a server that refuses
+that is asked again one request at a time.
 
 The view keeps its session and transfers when you switch to another view.
 
@@ -127,10 +128,15 @@ or is cancelled gives up its session, and the next one logs in again.
 
 ## Transfers
 
-An upload keeps up to 512 KiB on its way without waiting for the server to confirm each
-part, which about halves the time of a big one over a link with delay.
-A folder of many small files stays slow over a link with delay: each file takes about
-seven round trips on an upload and three or four on a download, one after the other.
+Copies do not wait for the server's answer to each part, which is what takes the time over a
+link with delay. A big file keeps up to 2 MiB on its way (512 KiB on an upload whose server
+answers within 10 ms, where more gains nothing).
+The small files of a folder (up to 117 KiB each) go up to 64 at once, after its big ones, on the
+same login: 500 files of 2 KB at 50 ms of delay took 2.6 s up and 2.1 s down, instead of 164 s
+and 81 s. Fewer go at once on a slow link, so that a stop does not wait long. A file that is
+not plain (its name is taken, the server refused something, it changed meanwhile) is copied on
+its own after them, with the steps below. `commands/sftp/pipeline.rs` sends these requests on
+the SFTP channel libssh2 opened, between libssh2's own calls.
 
 Files stream in chunks with progress shown as they go, as a bar and a percentage,
 and any transfer can be cancelled. A row keeps its bar once it has ended: full and
@@ -148,9 +154,10 @@ new ones finish; failed and cancelled ones stay until you dismiss or clear them.
   included.
 - **Retry goes on where a lost connection stopped.** A failed transfer has a
   **Retry** button. A file the lost connection cut short carries on from the
-  bytes already copied, if its source still has the size and modification time
+  bytes already copied (for an upload, those the server confirmed), if its source still has the
+  size and modification time
   it had when the copy started; otherwise it is copied again from the start and the old temporary file
-  removed. Files a folder transfer had already finished are left as they are
+  removed. The small files of a folder that were under way always start over. Files a folder transfer had already finished are left as they are
   (**Add missing**, below), unless the transfer was a **Replace**. A transfer
   that failed before it looked at the target's name, on a refused connection
   say, asks again on a retry if that name is taken. Only the app's
@@ -253,9 +260,13 @@ new ones finish; failed and cancelled ones stay until you dismiss or clear them.
   oldest part of an upload not confirmed yet) that gets nowhere for 30 seconds ends it, about 35 kbit/s being the slowest link that
   counts as alive, and each tidying step then gets 2 seconds. Measured over a link
   that stops moving: 38 seconds on an upload, 36 on a download. A cancel waits for
-  the call in progress, so a stalled link can hold it up for the same 30 seconds, and an
-  upload on a link that just fell to 100 kbit/s for about 40.
-  Closing a file and the final rename get 60 seconds each, since a server can be slow
+  the call in progress, so a stalled link can hold it up for the same 30 seconds
+  (60 for small files going up many at once), and an
+  upload on a link that just fell to 100 kbit/s for about 40, or up to about three minutes
+  (calculated) when 2 MiB were on their way. A download leaves what is on its way: 5 seconds
+  on that same link.
+  Closing a file and the final rename get 60 seconds each, and so does every step of the
+  small files that go many at once, since a server can be slow
   to flush a big file, so a link that dies at that very moment takes up to about two
   minutes to report, and one that dies during a folder listing about a minute. Any
   other failure leaves tidying its usual limit, so the temporary file does go.
@@ -267,7 +278,7 @@ new ones finish; failed and cancelled ones stay until you dismiss or clear them.
 | You picked a symlink to copy | Followed, as `scp` does |
 | A symlink inside a folder being copied | Skipped and counted in the result. Following it could leave the tree or go round in a loop |
 | A symlink inside a folder being deleted | The link is removed; what it points to is untouched |
-| A server folder holding more than 100 symlinks | Where they lead is not looked up, one round trip each, so they show a plain link icon and sort with the files. Opening one tries it as a folder; on a file that fails and says so. Lookups also stop after 5 s in all, or at the first that times out (a link into a mount that does not answer), and the links left show the same way. After such a timeout the listing shows and the pane opens a new SFTP channel on the same connection before anything else, because the server's late answer would otherwise be taken for the answer to the next action |
+| A server folder holding more than 100 symlinks | Where they lead is not looked up, so they show a plain link icon and sort with the files. Opening one tries it as a folder; on a file that fails and says so. Lookups also stop after 5 s in all, or at the first that times out (a link into a mount that does not answer), and the links left show the same way. After such a timeout the listing shows and the pane opens a new SFTP channel on the same connection before anything else, because the server's late answer would otherwise be taken for the answer to the next action |
 
 Deleting the root, your home or login folder, or any folder that holds it, is
 refused on both panes, however the path reaches it through symlinks. Names a server

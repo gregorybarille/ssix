@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::models::EnvVar;
+use std::collections::VecDeque;
 
 /// A shell ready for [`run_io_loop`].
 pub struct OpenShell {
@@ -46,8 +47,7 @@ pub(super) fn start_shell(
 ) -> Result<OpenShell, String> {
     let debug = SshDebug::new(opts.verbosity, endpoint.addr());
     debug.at(1, || "Opening a session channel.".to_string());
-    let mut channel = session
-        .channel_session()
+    let mut channel = first_request(&session, Session::channel_session)
         .map_err(|e| format!("Channel open failed: {}", e))?;
     // A PTY merges stderr on the server, but a server may still send extended
     // data. Left queued on its own stream it would hide the end of the shell:
@@ -58,17 +58,16 @@ pub(super) fn start_shell(
     debug.at(1, || {
         "Requesting a PTY (xterm-256color, 80x24).".to_string()
     });
-    channel
-        .request_pty("xterm-256color", None, Some((80, 24, 0, 0)))
-        .map_err(|e| format!("PTY request failed: {}", e))?;
+    let mut asks = vec![ShellAsk::Pty];
     if opts.agent_forwarding {
+        request(&session, &mut channel, &asks)?;
+        asks.clear();
         crate::ssh::agent::request_forwarding(&session, &mut channel, &debug);
     }
-    let refused = send_env(&mut channel, &opts.env)?;
+    asks.extend(opts.env.iter().map(ShellAsk::Env));
+    asks.push(ShellAsk::Shell);
     debug.at(1, || "Requesting a shell.".to_string());
-    channel
-        .shell()
-        .map_err(|e| format!("Shell request failed: {}", e))?;
+    let refused = request(&session, &mut channel, &asks)?;
     // The login command can do anything, and nobody asked for it any more.
     stop_if_cancelled(opts.cancelled.as_deref())?;
     if let Some(command) = opts.startup_command.as_deref() {
@@ -107,19 +106,102 @@ pub(super) fn start_shell(
     })
 }
 
-/// Ask the server to set `vars`, and return those it refused: most accept
-/// only the names in their `AcceptEnv`.
-fn send_env(channel: &mut ssh2::Channel, vars: &[EnvVar]) -> Result<Vec<EnvVar>, String> {
-    let denied = ssh2::ErrorCode::Session(libssh2_sys::LIBSSH2_ERROR_CHANNEL_REQUEST_DENIED);
-    let mut refused = Vec::new();
-    for var in vars {
-        match channel.setenv(&var.name, &var.value) {
-            Ok(()) => {}
-            Err(e) if e.code() == denied => refused.push(var.clone()),
-            Err(e) => return Err(format!("Setting the variable {} failed: {}", var.name, e)),
+/// What a shell needs before it runs.
+#[derive(Clone, Copy)]
+enum ShellAsk<'a> {
+    Pty,
+    Env(&'a EnvVar),
+    Shell,
+}
+
+impl ShellAsk<'_> {
+    fn send(self, channel: &mut ssh2::Channel) -> Result<(), ssh2::Error> {
+        match self {
+            Self::Pty => channel.request_pty("xterm-256color", None, Some((80, 24, 0, 0))),
+            Self::Env(var) => channel.setenv(&var.name, &var.value),
+            Self::Shell => channel.shell(),
         }
     }
-    Ok(refused)
+}
+
+/// Make the requests of `asks`, each without waiting for the answer to the one
+/// before, and return the variables the server refused: most accept only the names
+/// in their `AcceptEnv`.
+///
+/// libssh2 keeps one request of each kind under way, so a variable waits for the one
+/// before it. Answers come in the order of the requests and do not say which they
+/// are for: whichever call takes one, it is for the oldest request.
+fn request(
+    session: &Session,
+    channel: &mut ssh2::Channel,
+    asks: &[ShellAsk],
+) -> Result<Vec<EnvVar>, String> {
+    let denied = ssh2::ErrorCode::Session(libssh2_sys::LIBSSH2_ERROR_CHANNEL_REQUEST_DENIED);
+    let limit = Duration::from_millis(u64::from(session.timeout()));
+    let fd = wake::fd_of(session);
+    let mut refused = Vec::new();
+    // Positions in `asks`: the calls still open, and the requests not answered.
+    let (mut calls, mut unanswered) = (Vec::new(), VecDeque::new());
+    let (mut next, mut heard) = (0, Instant::now());
+    session.set_blocking(false);
+    let outcome = loop {
+        // What is sent already, then new ones, as long as each goes out whole.
+        let mut at = 0;
+        let mut answer = None;
+        loop {
+            if at == calls.len() {
+                let same_kind = |&open: &usize| {
+                    std::mem::discriminant(&asks[open]) == std::mem::discriminant(&asks[next])
+                };
+                if next == asks.len() || calls.iter().any(same_kind) {
+                    break;
+                }
+                calls.push(next);
+                unanswered.push_back(next);
+                next += 1;
+            }
+            match asks[calls[at]].send(channel) {
+                Err(e) if would_block(&e) => {
+                    if !matches!(session.block_directions(), ssh2::BlockDirections::Inbound) {
+                        break;
+                    }
+                    at += 1;
+                }
+                ended => {
+                    calls.remove(at);
+                    answer = Some(ended);
+                    break;
+                }
+            }
+        }
+        if let Some(ended) = answer {
+            heard = Instant::now();
+            let ask = unanswered.pop_front().map(|oldest| asks[oldest]);
+            match (ask, ended) {
+                (_, Ok(())) => {}
+                (Some(ShellAsk::Env(var)), Err(e)) if e.code() == denied => {
+                    refused.push(var.clone());
+                }
+                (Some(ShellAsk::Env(var)), Err(e)) => {
+                    break Err(format!("Setting the variable {} failed: {}", var.name, e))
+                }
+                (Some(ShellAsk::Shell), Err(e)) => {
+                    break Err(format!("Shell request failed: {}", e))
+                }
+                (_, Err(e)) => break Err(format!("PTY request failed: {}", e)),
+            }
+        } else if calls.is_empty() && next == asks.len() {
+            break Ok(refused);
+        } else {
+            let left = limit.saturating_sub(heard.elapsed());
+            if left.is_zero() {
+                break Err("The server did not answer the request for a shell".to_string());
+            }
+            wait_for_socket(session, fd, left);
+        }
+    };
+    session.set_blocking(true);
+    outcome
 }
 
 pub(crate) fn open_shell(endpoint: &Endpoint, opts: &ShellOptions) -> Result<OpenShell, String> {

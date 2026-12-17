@@ -1170,3 +1170,31 @@ fn live_idle_tunnels_on_a_busy_session_sleep_and_still_hear_at_once() {
         drop(idle);
     });
 }
+
+/// With a round trip of 200 ms, one request after the other takes 1.6 s: the channel,
+/// the terminal, five variables and the shell. The variables still wait for each other.
+#[test]
+#[ignore]
+fn live_a_shell_does_not_wait_for_each_answer_on_a_far_link() {
+    let target = Target::from_env();
+    with_isolated_data_dir(|| {
+        let addr = crate::commands::sftp::live_tests::far_link(Duration::from_millis(100));
+        let stream = TcpStream::connect(addr).unwrap();
+        let session =
+            open_authenticated_session_over_stream(stream, &target.endpoint, 0, None).unwrap();
+        let opts = ShellOptions {
+            env: (0..5)
+                .map(|i| crate::models::EnvVar {
+                    name: format!("SSIX_FAR_{i}"),
+                    value: "x".into(),
+                })
+                .collect(),
+            ..ShellOptions::default()
+        };
+        let started = Instant::now();
+        let shell = start_shell(session, &target.endpoint, &opts).unwrap();
+        let took = started.elapsed();
+        assert!(took < Duration::from_millis(1400), "took {took:?}");
+        drop(shell);
+    });
+}

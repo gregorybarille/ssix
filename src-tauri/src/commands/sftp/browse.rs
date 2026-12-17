@@ -5,6 +5,7 @@
 //! thread keeps the session alive while it idles. Every command names its
 //! side with a `PaneTarget`.
 
+use super::pipeline;
 use super::transfer::{drop_kept, SyncAnswers, CALL_TIMEOUT_MS};
 use super::{
     call_error, check_remote_path, is_local_root, is_not_found, join_remote, open_channel,
@@ -17,15 +18,16 @@ use crate::error::CommandError;
 use crate::logs::log_local;
 use dashmap::DashMap;
 use serde::{Deserialize, Serialize};
-use ssh2::{ErrorCode, FileStat, OpenFlags, OpenType, Session, Sftp};
+use ssh2::{FileStat, OpenFlags, OpenType, Session, Sftp};
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, LazyLock};
 use std::thread;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 #[cfg(test)]
 use ts_rs::TS;
 
@@ -39,8 +41,6 @@ const LINK_LOOKUP_LIMIT: usize = 100;
 const LINK_LOOKUP_BUDGET: Duration = Duration::from_secs(5);
 /// How long a session left alone gets to show that it still works.
 const STILL_THERE_MS: u32 = 5_000;
-// ssh2's "no more entries" from `File::readdir`.
-use libssh2_sys::LIBSSH2_ERROR_FILE;
 
 /// What a remote pane needs to start.
 #[derive(Debug, Clone, Serialize)]
@@ -354,7 +354,7 @@ pub fn sftp_local_home() -> Result<String, CommandError> {
 pub async fn sftp_list(target: PaneTarget, path: String) -> Result<FileListing, CommandError> {
     blocking(move || match target {
         PaneTarget::Remote { session_id } => with_browser(&session_id, move |b| {
-            list_remote(&b.sftp, &b.home, &path, &b.stale_reply)
+            list_remote(&b.session, &b.sftp, &b.home, &path, &b.stale_reply)
         }),
         PaneTarget::Local => list_local(&path),
     })
@@ -650,48 +650,7 @@ pub(super) fn read_remote_dir(
     sftp: &Sftp,
     dir: &str,
 ) -> Result<Vec<(PathBuf, FileStat)>, ssh2::Error> {
-    let mut handle = sftp.opendir(Path::new(dir))?;
-    collect_entries(|| handle.readdir())
-}
-
-/// The entries `next` reads until the folder's end. libssh2 answers an entry
-/// with an empty name, or an empty batch, the way it answers the end, so the
-/// end counts only when asking once more brings nothing either: one more round
-/// trip per folder, so that a broken server cannot cut a listing short.
-fn collect_entries(
-    mut next: impl FnMut() -> Result<(PathBuf, FileStat), ssh2::Error>,
-) -> Result<Vec<(PathBuf, FileStat)>, ssh2::Error> {
-    let mut entries = Vec::new();
-    let mut maybe_end = false;
-    // The first name read, and whether an end was seen since: a server that
-    // starts the folder over after its end sends that name again, and would
-    // otherwise be listed forever. A folder holds no name twice.
-    let mut first: Option<PathBuf> = None;
-    let mut past_an_end = false;
-    loop {
-        match next() {
-            Ok((name, stat)) => {
-                if past_an_end && first.as_ref() == Some(&name) {
-                    return Ok(entries);
-                }
-                first.get_or_insert_with(|| name.clone());
-                maybe_end = false;
-                if name != Path::new(".") && name != Path::new("..") {
-                    entries.push((name, stat));
-                }
-            }
-            Err(e) if e.code() == ErrorCode::Session(LIBSSH2_ERROR_FILE) => {
-                if maybe_end {
-                    return Ok(entries);
-                }
-                maybe_end = true;
-                past_an_end = true;
-            }
-            // Refusing to be asked past the end is an end too; a lost link is not.
-            Err(e) if maybe_end && !super::transport_failed(&e) => return Ok(entries),
-            Err(e) => return Err(e),
-        }
-    }
+    pipeline::read_dir(sftp, dir).map(|(_, entries)| entries)
 }
 
 fn remote_kind(stat: &FileStat) -> FileKind {
@@ -710,17 +669,16 @@ fn remote_kind(stat: &FileStat) -> FileKind {
 /// A link lookup that times out sets `stale_reply`: the listing still shows,
 /// and the caller must not use `sftp` again.
 pub(super) fn list_remote(
+    session: &Session,
     sftp: &Sftp,
     home: &str,
     path: &str,
     stale_reply: &Cell<bool>,
 ) -> Result<FileListing, String> {
     let requested = absolute_remote(home, path);
-    let dir = sftp
-        .realpath(Path::new(&requested))
-        .map_err(|e| call_error("Could not open", &requested, &e))
-        .and_then(path_string)?;
-    let raw = read_remote_dir(sftp, &dir).map_err(|e| call_error("Could not open", &dir, &e))?;
+    let (dir, raw) = pipeline::read_dir(sftp, &requested)
+        .map_err(|e| call_error("Could not open", &requested, &e))?;
+    let dir = path_string(dir)?;
 
     let mut entries = Vec::with_capacity(raw.len());
     let mut omitted = 0;
@@ -743,21 +701,26 @@ pub(super) fn list_remote(
             mode: stat.perm.map(permission_bits),
         });
     }
-    let started = Instant::now();
-    look_up_link_targets(&mut entries, |path| {
-        if started.elapsed() > LINK_LOOKUP_BUDGET {
-            return None;
+    let links: Vec<String> = entries
+        .iter()
+        .filter(|e| e.target_is_dir.is_none())
+        .map(|e| e.path.clone())
+        .take(LINK_LOOKUP_LIMIT + 1)
+        .collect();
+    let mut leads_to_dir = HashMap::new();
+    if (1..=LINK_LOOKUP_LIMIT).contains(&links.len()) {
+        let usual = session.timeout();
+        session.set_timeout(LINK_LOOKUP_BUDGET.as_millis() as u32);
+        // One that timed out says the rest may too.
+        let looked = pipeline::stat_all(sftp, &links, LINK_LOOKUP_BUDGET, |path, target| {
+            leads_to_dir.insert(path.to_string(), target.is_some_and(|t| t.is_dir()));
+        });
+        session.set_timeout(usual);
+        if looked.is_err() {
+            stale_reply.set(true);
         }
-        match sftp.stat(Path::new(path)) {
-            Ok(target) => Some(target.is_dir()),
-            // One that timed out says the rest may too.
-            Err(e) if transport_failed(&e) => {
-                stale_reply.set(true);
-                None
-            }
-            Err(_) => Some(false),
-        }
-    });
+    }
+    look_up_link_targets(&mut entries, |path| leads_to_dir.get(path).copied());
     let parent = remote_parent(&dir);
     Ok(finish_listing(dir, parent, entries, omitted))
 }
@@ -1276,58 +1239,6 @@ pub(crate) use tests::{save_forward, TempDir};
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// libssh2 answers an entry with an empty name, or an empty batch, as it
-    /// answers the folder's end. A broken server sending one must not cut the
-    /// listing, a folder download or a delete walk short.
-    #[test]
-    fn an_empty_name_from_the_server_does_not_end_the_listing() {
-        let end = || ssh2::Error::new(ErrorCode::Session(LIBSSH2_ERROR_FILE), "no more files");
-        let stat = FileStat {
-            size: None,
-            uid: None,
-            gid: None,
-            perm: None,
-            atime: None,
-            mtime: None,
-        };
-        let entry = |name: &str| Ok((PathBuf::from(name), stat.clone()));
-        let mut replies =
-            vec![entry("a"), Err(end()), entry("b"), Err(end()), Err(end())].into_iter();
-        let names: Vec<_> = collect_entries(|| replies.next().unwrap())
-            .unwrap()
-            .into_iter()
-            .map(|(name, _)| name)
-            .collect();
-        assert_eq!(names, [PathBuf::from("a"), PathBuf::from("b")]);
-        assert!(replies.next().is_none(), "the end is asked twice");
-
-        // A server that starts the folder over after its end is listed once.
-        let mut asked = 0;
-        let names: Vec<_> = collect_entries(|| {
-            asked += 1;
-            assert!(asked < 20, "listed forever");
-            match asked % 4 {
-                1 => entry("."),
-                2 => entry("a"),
-                3 => entry("b"),
-                _ => Err(end()),
-            }
-        })
-        .unwrap()
-        .into_iter()
-        .map(|(name, _)| name)
-        .collect();
-        assert_eq!(names, [PathBuf::from("a"), PathBuf::from("b")]);
-
-        // A server that refuses to be asked past its end still lists.
-        let refused = || ssh2::Error::new(ErrorCode::SFTP(4), "failure");
-        let mut replies = vec![entry("a"), Err(end()), Err(refused())].into_iter();
-        assert_eq!(
-            collect_entries(|| replies.next().unwrap()).unwrap().len(),
-            1
-        );
-    }
 
     /// Save a forward of this kind and return its id.
     pub(crate) fn save_forward(kind: crate::models::ConnectionKind) -> String {
