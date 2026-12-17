@@ -600,7 +600,11 @@ impl Drop for Download<'_> {
                 Err(_) => return,
             }
         }
-        let _ = self.file.close();
+        // The answer to a close would come behind all that is left. The channel
+        // goes after a stopped copy, and the file with it.
+        if left == 0 {
+            let _ = self.file.close();
+        }
     }
 }
 
@@ -739,11 +743,14 @@ fn room_for(moved: usize, took: Duration) -> usize {
 }
 
 /// Take every file through its steps, many at once. `done` hears of each as it
-/// ends, and answers whether to start more: those under way always finish.
-/// An error is the transport's: nothing more can be asked on this channel.
+/// ends, and answers whether to start more. Those under way still finish, unless
+/// `abandon` says to leave them: `sftp` must not be used again then.
+/// Returns the files not started or, with an error, those it cut short. An error
+/// is the transport's: nothing more can be asked on this channel.
 pub(super) fn run_all<S: Steps>(
     sftp: &Sftp,
     files: Vec<S>,
+    abandon: bool,
     mut done: impl FnMut(S) -> bool,
 ) -> (Result<(), Error>, Vec<S>) {
     struct Active<S> {
@@ -780,7 +787,7 @@ pub(super) fn run_all<S: Steps>(
             );
             next += 1;
         }
-        if active.is_empty() {
+        if active.is_empty() || (abandon && !go_on) {
             break None;
         }
         let (id, reply) = match pipe.next_reply() {

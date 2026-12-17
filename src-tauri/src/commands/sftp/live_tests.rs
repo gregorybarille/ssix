@@ -1664,18 +1664,23 @@ fn patterned(path: &Path, len: usize) -> Vec<u8> {
     payload
 }
 
+/// The server runs SFTP inside sshd, so every sshd of the user but the one
+/// running this command goes.
+fn end_other_sessions(connection_id: &str) {
+    sh(
+        connection_id,
+        r#"for p in $(pgrep -u "$(id -u)" sshd); do [ "$p" = "$PPID" ] || kill "$p"; done; true"#,
+    );
+}
+
 /// Run a transfer, ending its server session once a megabyte has moved, as a
-/// dropped link would. The server runs SFTP inside sshd, so every sshd of the
-/// user but the one running this command goes. Returns its last event.
+/// dropped link would. Returns its last event.
 fn cut_after_a_megabyte(connection_id: &str, input: TransferInput) -> TransferEvent {
     let id = connection_id.to_string();
     let cut = AtomicBool::new(false);
     transfer_with(input, move |_, bytes| {
         if bytes > 1024 * 1024 && !cut.swap(true, Ordering::SeqCst) {
-            sh(
-                &id,
-                r#"for p in $(pgrep -u "$(id -u)" sshd); do [ "$p" = "$PPID" ] || kill "$p"; done; true"#,
-            );
+            end_other_sessions(&id);
         }
     })
 }
@@ -1764,7 +1769,11 @@ fn live_sftp_a_failed_upload_goes_on_from_where_it_stopped() {
         let (last, start) = transfer_noting_start(input());
         let (bytes, files, _) = assert_done(last);
         assert_eq!((bytes, files), (payload.len() as u64, 1));
-        assert_eq!(start, left, "the retry carries on from the cut copy");
+        // From what the server had confirmed, which may be less than it had written.
+        assert!(
+            start > 0 && start <= left,
+            "carried on from {start} of {left}"
+        );
         assert_eq!(remote_names(id, &dir.path), ["big.bin"]);
         let remote = sh(id, &format!("sha256sum {}", dir.child("big.bin")));
         let expected = format!("{:x}", Sha256::digest(&payload));
@@ -2118,5 +2127,137 @@ fn live_sftp_a_download_with_a_file_it_cannot_write_is_not_called_done() {
         fs::create_dir_all(&deep).unwrap();
         let ended = download(id, &dir.child("some"), &deep, OnConflict::Ask);
         assert!(matches!(ended, TransferEvent::Failed { .. }), "{ended:?}");
+    });
+}
+
+/// Each of the files under way when the link went has a temporary file on the
+/// server. The retry removes them, and starts those files over.
+#[test]
+#[ignore]
+fn live_sftp_small_files_cut_short_leave_nothing_behind_after_a_retry() {
+    if var("SSIX_LIVE_PLATFORM") != "posix" {
+        return;
+    }
+    with_connection_at(&far_link(Duration::from_millis(20)), |id| {
+        let dir = RemoteDir::new(id);
+        let local = TempDir::new("live-cut-small");
+        let source = local.0.join("many");
+        fs::create_dir(&source).unwrap();
+        for i in 0..200 {
+            fs::write(source.join(format!("f{i}")), vec![i as u8; 100_000]).unwrap();
+        }
+        let input = |on_conflict| TransferInput {
+            on_conflict,
+            ..copy_input(id, true, source.to_str().unwrap(), &dir.path)
+        };
+        let parts = || {
+            let found = sh(id, &format!("find {} -name '.ssix-part-*'", dir.path));
+            found.lines().count()
+        };
+        // The copy goes on while the cut is made: the files under way are in every state.
+        let (cut, by) = (AtomicBool::new(false), id.to_string());
+        let last = transfer_with(input(OnConflict::Ask), move |_, bytes| {
+            if bytes > 1024 * 1024 && !cut.swap(true, Ordering::SeqCst) {
+                let by = by.clone();
+                thread::spawn(move || end_other_sessions(&by));
+            }
+        });
+        assert!(matches!(last, TransferEvent::Failed { .. }), "{last:?}");
+        assert!(
+            parts() > 1,
+            "the cut came with one file under way: {}",
+            parts()
+        );
+        let last = transfer(input(OnConflict::AddMissing));
+        assert!(matches!(last, TransferEvent::Done { .. }), "{last:?}");
+        assert_eq!(parts(), 0);
+        let sizes = sh(
+            id,
+            &format!("cat {}/* | wc -c; ls {0} | wc -l", dir.child("many")),
+        );
+        let sizes: Vec<_> = sizes.split_whitespace().collect();
+        assert_eq!(sizes, ["20000000", "200"]);
+    });
+}
+
+/// A link that falls to 12.5 KB/s once `slow` is set, with little held on the way.
+#[cfg(unix)]
+fn collapsing_link(slow: Arc<AtomicBool>) -> String {
+    use std::os::fd::AsRawFd;
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap().to_string();
+    thread::spawn(move || {
+        for client in listener.incoming() {
+            let client = client.unwrap();
+            let server = TcpStream::connect(var("SSIX_LIVE_SSH")).unwrap();
+            for stream in [&client, &server] {
+                let size: libc::c_int = 32 * 1024;
+                for buffer in [libc::SO_RCVBUF, libc::SO_SNDBUF] {
+                    // SAFETY: the option's value is an int that outlives the call.
+                    let set = unsafe {
+                        libc::setsockopt(
+                            stream.as_raw_fd(),
+                            libc::SOL_SOCKET,
+                            buffer,
+                            std::ptr::from_ref(&size).cast(),
+                            std::mem::size_of_val(&size) as libc::socklen_t,
+                        )
+                    };
+                    assert_eq!(set, 0);
+                }
+            }
+            for (mut from, mut to) in [
+                (client.try_clone().unwrap(), server.try_clone().unwrap()),
+                (server, client),
+            ] {
+                let slow = Arc::clone(&slow);
+                thread::spawn(move || {
+                    let mut buffer = [0u8; 4096];
+                    while let Ok(n @ 1..) = from.read(&mut buffer) {
+                        if slow.load(Ordering::SeqCst) {
+                            thread::sleep(Duration::from_micros(n as u64 * 80));
+                        }
+                        if to.write_all(&buffer[..n]).is_err() {
+                            break;
+                        }
+                    }
+                    let _ = to.shutdown(std::net::Shutdown::Both);
+                });
+            }
+        }
+    });
+    addr
+}
+
+/// Nothing is to be tidied up on the server, so what was asked for is left there.
+/// Waiting for it took 152 s.
+#[cfg(unix)]
+#[test]
+#[ignore]
+fn live_sftp_stopping_a_download_does_not_wait_for_what_is_on_its_way() {
+    if var("SSIX_LIVE_PLATFORM") != "posix" {
+        return;
+    }
+    let slow = Arc::new(AtomicBool::new(false));
+    with_connection_at(&collapsing_link(Arc::clone(&slow)), |id| {
+        let dir = RemoteDir::new(id);
+        let local = TempDir::new("live-stop-slow");
+        let big = dir.child("big");
+        sh(id, &format!("head -c 60000000 /dev/zero > {big}"));
+        let stopped = Arc::new(std::sync::Mutex::new(None));
+        let (at, link) = (Arc::clone(&stopped), Arc::clone(&slow));
+        let input = copy_input(id, false, &big, local.0.to_str().unwrap());
+        let last = transfer_with(input, move |transfer_id, bytes| {
+            let mut at = at.lock().unwrap();
+            if bytes > 20_000_000 && at.is_none() {
+                *at = Some(Instant::now());
+                link.store(true, Ordering::SeqCst);
+                sftp_cancel_transfer(transfer_id.to_string());
+            }
+        });
+        slow.store(false, Ordering::SeqCst);
+        assert!(matches!(last, TransferEvent::Cancelled { .. }), "{last:?}");
+        let took = stopped.lock().unwrap().unwrap().elapsed();
+        assert!(took < Duration::from_secs(20), "stopping took {took:?}");
     });
 }

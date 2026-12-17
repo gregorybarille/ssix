@@ -91,7 +91,7 @@ is the way out and the outcome is always shown.
   disabled until then. When measured, a stop took under a second on a working link,
   including a 1 MiB/s one. On a link that fell to 100 kbit/s mid-copy it took about 40
   seconds on an upload, whose last 512 KiB must arrive before anything can be tidied up; over a link with delay that
-  can be 2 MiB, so up to about three minutes (calculated, not measured). On a stalled link it took 29 to 33 seconds, since a chunk has a 30-second limit.
+  can be 2 MiB, so up to about three minutes (calculated, not measured), and a folder of many small files took 73 seconds. A download took 5. On a stalled link it took 29 to 33 seconds, since a chunk has a 30-second limit.
 - **A stopped copy leaves the target as it was** and removes its `.ssix-part-*` file on
   either side. A stop is not a link failure, so that tidying keeps the usual limit. On
   a link that has also stalled the file cannot be removed from the server, and the status

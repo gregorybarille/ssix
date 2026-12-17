@@ -154,9 +154,10 @@ new ones finish; failed and cancelled ones stay until you dismiss or clear them.
   included.
 - **Retry goes on where a lost connection stopped.** A failed transfer has a
   **Retry** button. A file the lost connection cut short carries on from the
-  bytes already copied, if its source still has the size and modification time
+  bytes already copied (for an upload, those the server confirmed), if its source still has the
+  size and modification time
   it had when the copy started; otherwise it is copied again from the start and the old temporary file
-  removed. Files a folder transfer had already finished are left as they are
+  removed. The small files of a folder that were under way always start over. Files a folder transfer had already finished are left as they are
   (**Add missing**, below), unless the transfer was a **Replace**. A transfer
   that failed before it looked at the target's name, on a refused connection
   say, asks again on a retry if that name is taken. Only the app's
@@ -261,8 +262,10 @@ new ones finish; failed and cancelled ones stay until you dismiss or clear them.
   that stops moving: 38 seconds on an upload, 36 on a download. A cancel waits for
   the call in progress, so a stalled link can hold it up for the same 30 seconds, and an
   upload on a link that just fell to 100 kbit/s for about 40, or up to about three minutes
-  (calculated) when 2 MiB were on their way.
-  Closing a file and the final rename get 60 seconds each, since a server can be slow
+  (calculated) when 2 MiB were on their way. A download leaves what is on its way: 5 seconds
+  on that same link.
+  Closing a file and the final rename get 60 seconds each, and so does every step of the
+  small files that go many at once, since a server can be slow
   to flush a big file, so a link that dies at that very moment takes up to about two
   minutes to report, and one that dies during a folder listing about a minute. Any
   other failure leaves tidying its usual limit, so the temporary file does go.
