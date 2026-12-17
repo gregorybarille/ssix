@@ -1,7 +1,7 @@
 //! SSH sessions on top of `ssh2`: interactive shells and jump host bridging.
 //! Local forwards (`ssh -L`) build on the helpers here from `crate::forwards`.
 //!
-//! Every live session is one OS thread. The command layer talks to it through
+//! Every live terminal or forward is one OS thread. The command layer talks to it through
 //! a [`SessionHandle`] — an mpsc queue plus a wake-up pipe — so a keystroke
 //! wakes the worker immediately instead of waiting for a poll tick. Workers
 //! sleep in `poll(2)` on the SSH socket and the wake pipe, so an idle session
@@ -53,6 +53,7 @@ pub(crate) mod proxy;
 pub(crate) mod reconnect;
 pub(crate) mod remote_script;
 pub(crate) mod session_log;
+mod shared;
 mod shell;
 mod transport;
 mod tunnel;
@@ -105,7 +106,7 @@ const KEEPALIVE_MIN_INTERVAL_SECS: u32 = 2;
 const TERMINAL_RESTORE: &[u8] =
     b"\x1b7\x1b[?1049l\x1b[!p\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?2004l";
 
-#[derive(Clone)]
+#[derive(Clone, Hash)]
 pub enum AuthMethod {
     Password(String),
     Key {
@@ -124,7 +125,7 @@ pub enum AuthMethod {
 }
 
 /// Where to connect and as whom.
-#[derive(Clone)]
+#[derive(Clone, Hash)]
 pub struct Endpoint {
     pub host: String,
     pub port: u16,
@@ -185,6 +186,17 @@ pub struct ShellOptions {
     pub cancelled: Option<Arc<AtomicBool>>,
     /// Let this shell's server use the local SSH agent (`ssh -A`).
     pub agent_forwarding: bool,
+    /// Use the login of another terminal to the same place, and let others use
+    /// this one's.
+    pub share_login: bool,
+}
+
+impl ShellOptions {
+    /// Not with an agent forwarded: libssh2 has one listener for its channels per
+    /// session, which lives and dies with the shell that asked.
+    fn shared(&self) -> bool {
+        self.share_login && !self.agent_forwarding
+    }
 }
 
 /// The window that started a session when it has no other: the main one.
@@ -287,13 +299,6 @@ pub(crate) fn build_startup_command(
     }
 }
 
-fn write_startup_command(channel: &mut ssh2::Channel, startup_command: Option<&str>) {
-    if let Some(command) = startup_command {
-        let _ = channel.write_all(command.as_bytes());
-        let _ = channel.write_all(b"\n");
-    }
-}
-
 // ---------------------------------------------------------------------------
 // Connecting and authenticating
 // ---------------------------------------------------------------------------
@@ -306,6 +311,8 @@ mod tests {
 
     #[cfg(unix)]
     mod live_io;
+    #[cfg(unix)]
+    mod live_shared;
 
     /// Nothing in common is the same on every try; a cut connection is not.
     #[test]

@@ -531,6 +531,9 @@ pub struct AppSettings {
     /// Reconnect a dropped shell session automatically.
     #[serde(default = "default_true")]
     pub auto_reconnect: bool,
+    /// Open a second terminal to the same place on the login of the first.
+    #[serde(default = "default_true")]
+    pub share_logins: bool,
     /// How many reconnect attempts before giving up.
     #[serde(default = "default_reconnect_max_attempts")]
     pub reconnect_max_attempts: u8,
@@ -971,6 +974,7 @@ impl Default for AppSettings {
             backup_keep: default_backup_keep(),
             keepalive_interval: default_keepalive_interval(),
             auto_reconnect: true,
+            share_logins: true,
             reconnect_max_attempts: default_reconnect_max_attempts(),
             session_log_enabled: false,
             close_on_exit: false,
@@ -1040,7 +1044,7 @@ pub struct AppData {
 /// - 5 — scripts gained `tags`, connections `env`, and settings `sidebar_labels`. Scripts and
 ///   Snippets became one view, Snippets: it shows when only Snippets was hidden.
 ///   Settings gained `git_sync_pull_on_start`, `lint_shell_code`, `command_done_color`,
-///   `command_done_sound`, `item_size`, `show_addresses`, `suggest_commands`,
+///   `command_done_sound`, `item_size`, `share_logins`, `show_addresses`, `suggest_commands`,
 ///   `snippet_layout` and the terminal's look (`terminal_font_family`, `terminal_font_size`,
 ///   `terminal_color_scheme`), with no migration.
 pub const CURRENT_SCHEMA_VERSION: u32 = 5;
@@ -1773,7 +1777,7 @@ mod tests {
                  files_sort_descending font_family font_size git_sync_branch \
                  git_sync_pull_on_start git_sync_remote git_sync_repo_path highlight_rules highlight_timestamps \
                  item_size keepalive_interval lint_shell_code reconnect_max_attempts session_log_dir \
-                 session_log_enabled show_addresses sidebar_bottom sidebar_hidden sidebar_labels sidebar_top \
+                 session_log_enabled share_logins show_addresses sidebar_bottom sidebar_hidden sidebar_labels sidebar_top \
                  snippet_layout suggest_commands terminal_color_scheme terminal_font_family terminal_font_size theme \
                  tunnel_layout update_check"
                     .to_string()
@@ -2117,6 +2121,7 @@ mod tests {
         let s = &data.settings;
         assert_eq!(s.keepalive_interval, 30);
         assert!(s.auto_reconnect);
+        assert!(s.share_logins);
         assert_eq!(s.reconnect_max_attempts, 5);
         assert!(!s.session_log_enabled);
         assert_eq!(s.session_log_dir, None);

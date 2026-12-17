@@ -59,6 +59,7 @@ export const sel = {
   connectionRowOpenMark: '[data-testid^="connection-open-"]',
   connectionRowOpenInSplit: '[data-testid^="open-in-split-"]',
   connectionRowOpenInWindow: '[data-testid^="open-in-window-"]',
+  connectionRowOpenNewLogin: '[data-testid^="open-new-login-"]',
   connectionSearchInput: '[data-testid="connection-search-input"]',
   connectionsNoMatch: '[data-testid="connections-no-match"]',
   connectionSearchClear: '[data-testid="connection-search-clear"]',

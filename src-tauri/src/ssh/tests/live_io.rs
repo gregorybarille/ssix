@@ -69,12 +69,12 @@ fn read_or_wait(channel: &mut ssh2::Channel, buf: &mut [u8], fd: wake::Fd) -> us
 }
 
 /// [`run_io_loop`] on its own thread, as a shell worker runs it.
-struct LiveShell {
-    handle: SessionHandle,
+pub(super) struct LiveShell {
+    pub(super) handle: SessionHandle,
     printed: Arc<Printed>,
-    keeps_up: Arc<AtomicBool>,
-    ended: Receiver<ShellEnd>,
-    fd: wake::Fd,
+    pub(super) keeps_up: Arc<AtomicBool>,
+    pub(super) ended: Receiver<ShellEnd>,
+    pub(super) fd: wake::Fd,
 }
 
 /// The terminal holds a handle too, so that alone would not end the worker.
@@ -85,7 +85,7 @@ impl Drop for LiveShell {
 }
 
 impl LiveShell {
-    fn start(shell: OpenShell) -> Self {
+    pub(super) fn start(shell: OpenShell) -> Self {
         let fd = wake::fd_of(&shell.session);
         let (handle, control) = control_channel().unwrap();
         let printed = Arc::new(Printed::default());
@@ -121,21 +121,21 @@ impl LiveShell {
         Self::start(open_shell(&target.endpoint, &opts).unwrap())
     }
 
-    fn send(&self, bytes: &[u8]) {
+    pub(super) fn send(&self, bytes: &[u8]) {
         self.handle.send(SessionMsg::Write(bytes.to_vec())).unwrap();
     }
 
-    fn total(&self) -> usize {
+    pub(super) fn total(&self) -> usize {
         self.printed.total.load(Ordering::SeqCst)
     }
 
-    fn contains(&self, needle: &str) -> bool {
+    pub(super) fn contains(&self, needle: &str) -> bool {
         let tail = self.printed.tail.lock().unwrap();
         String::from_utf8_lossy(&tail).contains(needle)
     }
 
     /// Fails at once if the shell ends first, saying why.
-    fn wait_for(&self, needle: &str, within: Duration) {
+    pub(super) fn wait_for(&self, needle: &str, within: Duration) {
         let start = Instant::now();
         while !self.contains(needle) {
             match self.ended.try_recv() {
@@ -156,14 +156,14 @@ impl LiveShell {
         }
     }
 
-    fn wait_for_prompt(&self) {
+    pub(super) fn wait_for_prompt(&self) {
         self.send(b"echo ready$((6*7))\n");
         self.wait_for("ready42", Duration::from_secs(20));
     }
 }
 
 /// Lines of text, ending with an end of file for the program reading them.
-fn paste_of(bytes: usize) -> Vec<u8> {
+pub(super) fn paste_of(bytes: usize) -> Vec<u8> {
     let line = b"0123456789012345678901234567890123456789012345678901234567890\n";
     let mut paste = line.repeat(bytes / line.len() + 1);
     paste.push(4);
@@ -172,7 +172,7 @@ fn paste_of(bytes: usize) -> Vec<u8> {
 
 /// Keep a socket's buffers small, as on a link slower than the machines at its
 /// ends, so that a side that stops reading is felt by the other at once.
-fn shrink_buffers(socket: &TcpStream) {
+pub(super) fn shrink_buffers(socket: &TcpStream) {
     let size: libc::c_int = 16 * 1024;
     for option in [libc::SO_SNDBUF, libc::SO_RCVBUF] {
         // SAFETY: `size` outlives the call, and the length given is its size.
@@ -204,7 +204,7 @@ fn cpu_time() -> Duration {
 }
 
 /// `what` must take under a fifth of one CPU over `over`.
-fn assert_idle(what: &str, over: Duration) {
+pub(super) fn assert_idle(what: &str, over: Duration) {
     let before = cpu_time();
     thread::sleep(over);
     let used = cpu_time() - before;

@@ -106,6 +106,17 @@ describe("the connections opened last", () => {
   });
 });
 
+describe("a terminal with a login of its own", () => {
+  it("says so to the backend, on its Retry too, and no other does", async () => {
+    invokeMock.mockRejectedValueOnce({ code: "other", message: "refused" });
+    await useTerminalsStore.getState().connect(conn, { newLogin: true });
+    const [pane] = useTerminalsStore.getState().tabs[0].panes;
+    await useTerminalsStore.getState().connect(conn, { replaceSessionId: pane.sessionId });
+    await useTerminalsStore.getState().connect(conn);
+    expect(calls("ssh_connect").map(([, args]) => (args as { newLogin: boolean }).newLogin)).toEqual([true, true, false]);
+  });
+});
+
 describe("a maximized pane", () => {
   const tab = () => useTerminalsStore.getState().tabs[0];
   const p = (sessionId: string) => ({ sessionId, connectionName: sessionId });

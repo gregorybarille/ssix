@@ -29,6 +29,8 @@ export interface TerminalSession {
   connection?: Connection;
   /** The folder it was opened at from the Files view, instead of the connection's own; a retry keeps it. */
   remotePath?: string;
+  /** Opened with a login of its own, where terminals share one; a retry keeps it. */
+  newLogin?: boolean;
   /** Sent once, when the shell first answers: kept through a failed attempt's Retry, never sent again after. */
   run?: TerminalRun;
   /** Its command closes the shell when it succeeds, and the pane goes with it. */

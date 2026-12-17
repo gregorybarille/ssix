@@ -265,7 +265,8 @@ pub(crate) fn connect_session(
 }
 
 /// A shell connection's options, with its overrides applied over `settings`.
-fn shell_options(conn: &Connection, settings: &AppSettings) -> ShellOptions {
+/// `new_login` is for a terminal that is to have a login of its own.
+fn shell_options(conn: &Connection, settings: &AppSettings, new_login: bool) -> ShellOptions {
     ShellOptions {
         verbosity: conn.verbosity,
         extra_args: conn.extra_args.clone(),
@@ -279,6 +280,7 @@ fn shell_options(conn: &Connection, settings: &AppSettings) -> ShellOptions {
             .unwrap_or(settings.keepalive_interval),
         cancelled: None,
         agent_forwarding: conn.agent_forwarding,
+        share_login: settings.share_logins && !new_login,
     }
 }
 
@@ -302,12 +304,13 @@ fn reopen_shell(
     cancelled: std::sync::Arc<std::sync::atomic::AtomicBool>,
     output: &SessionOutput,
     login: Option<&AskedLogin>,
+    new_login: bool,
 ) -> Result<OpenShell, String> {
     let _prompts = PromptScope::enter(output, Some(cancelled.clone()));
     let (data, conn) = find_shell_connection(connection_id, folder)?;
     let opts = ShellOptions {
         cancelled: Some(cancelled),
-        ..shell_options(&conn, &data.settings)
+        ..shell_options(&conn, &data.settings, new_login)
     };
     match &conn.kind {
         ConnectionKind::Direct => open_shell(&direct_target(&data, &conn, login)?, &opts),
@@ -330,6 +333,7 @@ fn shell_resilience(
     session_id: &str,
     output: SessionOutput,
     login: Option<AskedLogin>,
+    new_login: bool,
 ) -> ShellResilience {
     let (policy_id, reopen_id) = (conn.id.clone(), conn.id.clone());
     let fallback = reconnect_policy(conn, settings);
@@ -346,6 +350,7 @@ fn shell_resilience(
                 cancelled,
                 &output,
                 login.as_ref(),
+                new_login,
             )
         }),
         log: SessionLogPlan::resolve(conn, settings, session_id),
@@ -367,7 +372,9 @@ pub async fn ssh_connect(
     remote_path: Option<String>,
     on_output: Channel<InvokeResponseBody>,
     login: Option<AskedLogin>,
+    new_login: Option<bool>,
 ) -> Result<String, CommandError> {
+    let new_login = new_login.unwrap_or(false);
     let session_id = uuid::Uuid::new_v4().to_string();
     // The session belongs to the window that asked, until a move hands it on.
     let on_output = SessionOutput::new(on_output, window.label());
@@ -379,7 +386,7 @@ pub async fn ssh_connect(
     // in here too: loading waits for the data lock.
     blocking(move || {
         let (data, conn) = find_shell_connection(&connection_id, remote_path.as_deref())?;
-        let opts = shell_options(&conn, &data.settings);
+        let opts = shell_options(&conn, &data.settings, new_login);
         let resilience = shell_resilience(
             &conn,
             remote_path,
@@ -387,6 +394,7 @@ pub async fn ssh_connect(
             &id,
             on_output.clone(),
             login.clone(),
+            new_login,
         );
         let ctx = SessionContext {
             app,
@@ -642,13 +650,37 @@ mod tests {
             keepalive_interval: 45,
             ..AppSettings::default()
         };
-        assert_eq!(shell_options(&direct(), &settings).keepalive_interval, 45);
+        assert_eq!(
+            shell_options(&direct(), &settings, false).keepalive_interval,
+            45
+        );
         for interval in [0, 10] {
             let conn = Connection {
                 keepalive_interval: Some(interval),
                 ..direct()
             };
-            assert_eq!(shell_options(&conn, &settings).keepalive_interval, interval);
+            assert_eq!(
+                shell_options(&conn, &settings, false).keepalive_interval,
+                interval
+            );
+        }
+    }
+
+    #[test]
+    fn a_terminal_shares_a_login_unless_the_setting_or_the_terminal_says_no() {
+        for (share_logins, new_login, shares) in [
+            (true, false, true),
+            (true, true, false),
+            (false, false, false),
+        ] {
+            let settings = AppSettings {
+                share_logins,
+                ..AppSettings::default()
+            };
+            assert_eq!(
+                shell_options(&direct(), &settings, new_login).share_login,
+                shares
+            );
         }
     }
 
@@ -737,7 +769,7 @@ mod tests {
             .unwrap();
             let start = |folder: Option<&str>| {
                 let (data, conn) = find_shell_connection(&id, folder)?;
-                Ok::<_, String>(shell_options(&conn, &data.settings).startup_command)
+                Ok::<_, String>(shell_options(&conn, &data.settings, false).startup_command)
             };
             assert_eq!(
                 start(None).unwrap().as_deref(),
@@ -770,6 +802,7 @@ mod tests {
                 "s1",
                 SessionOutput::new(Channel::new(|_| Ok(())), MAIN_WINDOW),
                 None,
+                false,
             );
             match (resilience.reopen)(Default::default()) {
                 Err(error) => assert!(error.contains("control character"), "{error}"),
@@ -782,7 +815,7 @@ mod tests {
     fn a_deleted_connection_is_not_reopened() {
         crate::storage::test_support::with_isolated_data_dir(|| {
             let output = SessionOutput::new(Channel::new(|_| Ok(())), MAIN_WINDOW);
-            let error = reopen_shell("gone", None, Default::default(), &output, None)
+            let error = reopen_shell("gone", None, Default::default(), &output, None, false)
                 .err()
                 .unwrap();
             assert_eq!(error, "Connection not found");
@@ -896,7 +929,7 @@ mod live {
                 });
             });
             let shell = std::thread::spawn(move || {
-                reopen_shell(&id, None, Default::default(), &output, None)
+                reopen_shell(&id, None, Default::default(), &output, None, false)
             })
             .join()
             .unwrap();
@@ -919,12 +952,13 @@ mod live {
             let flag = cancelled.clone();
             let (output, events) = pane(move |_| flag.store(true, Ordering::SeqCst));
             let started = Instant::now();
-            let error =
-                std::thread::spawn(move || reopen_shell(&id, None, cancelled, &output, None))
-                    .join()
-                    .unwrap()
-                    .err()
-                    .expect("cancelled");
+            let error = std::thread::spawn(move || {
+                reopen_shell(&id, None, cancelled, &output, None, false)
+            })
+            .join()
+            .unwrap()
+            .err()
+            .expect("cancelled");
             assert_eq!(error, auth_prompt::CANCELLED);
             assert!(!is_retryable_connect_error(&error));
             assert!(started.elapsed() < Duration::from_secs(10));
@@ -945,7 +979,7 @@ mod live {
             let (output, _) = pane(|prompt_id| auth_prompt::cancel(&prompt_id));
             let cancel_id = id.clone();
             let error = std::thread::spawn(move || {
-                reopen_shell(&cancel_id, None, Default::default(), &output, None)
+                reopen_shell(&cancel_id, None, Default::default(), &output, None, false)
             })
             .join()
             .unwrap()
@@ -959,7 +993,7 @@ mod live {
                 });
             });
             let error = std::thread::spawn(move || {
-                reopen_shell(&id, None, Default::default(), &output, None)
+                reopen_shell(&id, None, Default::default(), &output, None, false)
             })
             .join()
             .unwrap()

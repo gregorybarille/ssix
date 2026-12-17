@@ -17,6 +17,7 @@ the global switch off.
 | Keepalive interval | 30 s (0 turns it off, 3600 at most) | `keepalive_interval` |
 | Auto-reconnect | on | `auto_reconnect` |
 | Reconnect attempts | 5 (1 to 20) | no |
+| Share one login per server | on | no |
 | Session log | off | `log_session` |
 | Close a terminal when its shell exits | off | no |
 | Session log folder | `session-logs/` in the data folder | no |
@@ -29,6 +30,29 @@ A connection's keepalive field takes whole seconds from 0 to 3600. Anything
 else stays as typed, with "Enter whole seconds from 0 to 3600" under it (letters:
 "Enter a number, or leave it empty"), and the connection is not saved until it is
 fixed. Emptied, the connection follows the app setting.
+
+## One login per server
+
+A second terminal to a connection opens on the login of the first, as with OpenSSH's
+`ControlMaster`: no new login, no one-time code again, and at 50 ms of delay about 0.1 s
+instead of 0.5. Nothing is needed on the server.
+
+- **Which terminals share.** Those of one address, user, secret, jump host, proxy
+  command, host key alias, extra arguments, verbosity and keepalive. Terminals opened
+  together wait for the first one's login. A connection saved without a credential still
+  asks for the user name and password in each pane.
+- **Which do not.** A connection that forwards the SSH agent, port forwards, the Files view
+  and commands run with **Results** each log in on their own. **Open with a new login**, in the
+  menu of a connection with a terminal open, does so for one terminal and its reconnects:
+  after a change of the user's groups, say, which the server reads at login. Settings ›
+  Sessions turns sharing off.
+- **Closing one** leaves the others alone. The login ends with its last terminal.
+- **A lost link** is lost for all of them. Each one reconnects as below, on one new login.
+- **A server that refuses one more** (OpenSSH takes 10 per login, `MaxSessions`) gets a new
+  login, without a word. So does one that does not answer within 3 seconds. One that hangs
+  up when asked, as some devices do, is not asked again until SSIX restarts.
+- **Typing beside a terminal that prints without end** stays quick: what the server may send
+  ahead follows the speed of the link, instead of the 2 MB of a login of its own.
 
 ## Keepalive
 

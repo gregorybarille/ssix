@@ -1,0 +1,691 @@
+//! One login for the terminals of one connection: a second one opens a channel
+//! on the first one's SSH session instead of logging in again.
+//!
+//! Each terminal keeps its own worker thread, its own recovery and its own log;
+//! only the session under them is shared. libssh2 hands whoever reads the socket
+//! everybody's packets, so a worker wakes the others for theirs, as tunnels do
+//! (see [`SessionReaders`]). What a terminal may not do here, because it would
+//! end or stall the others: shut the socket while they use it, put the session in
+//! blocking mode, free its channel outside the session's lock, or go while a packet
+//! of its own is half sent, which libssh2 holds back every other one for.
+
+use super::*;
+use std::cell::Cell;
+use std::hash::{BuildHasher, RandomState};
+use std::sync::{Condvar, Mutex, MutexGuard, OnceLock};
+
+/// A login whose server has not answered an open for this long is left alone:
+/// its link may be gone without a word, as after a sleep, and a new login says so.
+const SLOW_OPEN: Duration = Duration::from_secs(3);
+/// How often a terminal waiting for another's login looks whether it was cancelled.
+const CANCEL_POLL: Duration = Duration::from_millis(50);
+
+/// How lately the server must have been heard from for a lost session to be the
+/// doing of the channel just asked for.
+const JUST_HEARD: Duration = Duration::from_secs(5);
+
+/// What two terminals must have in common to use one login, the secret included. A
+/// hash with a key of this run, so that no secret is kept for it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct LoginKey(u64);
+
+impl LoginKey {
+    pub(super) fn new(gateway: Option<&Endpoint>, target: &Endpoint, opts: &ShellOptions) -> Self {
+        static HASHER: OnceLock<RandomState> = OnceLock::new();
+        // The keepalive and the verbosity are the session's, not the terminal's.
+        Self(HASHER.get_or_init(RandomState::new).hash_one((
+            gateway,
+            target,
+            &opts.extra_args,
+            opts.verbosity,
+            opts.keepalive_interval,
+        )))
+    }
+}
+
+/// An SSH session that terminals share.
+pub(super) struct Login {
+    session: Session,
+    pub(super) readers: SessionReaders,
+    /// Held while opening a channel: libssh2 keeps an open's progress in the
+    /// session, so a second one would take over the first's.
+    opens: Mutex<()>,
+    /// The shortest seen, to size what the server may send ahead by.
+    round_trip: Mutex<Duration>,
+    /// When the server last sent anything, whoever read it.
+    heard: Mutex<Instant>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Room {
+    Yes,
+    /// The server refused one more channel: until one closes.
+    Full,
+    /// Its link is gone, or may be.
+    Never,
+}
+
+struct Entry {
+    key: LoginKey,
+    login: Arc<Login>,
+    terminals: usize,
+    room: Room,
+}
+
+/// A login being made, which the others of its key wait for: one prompt, not one
+/// each.
+#[derive(Default)]
+struct Attempt {
+    ended: Mutex<Option<Result<(), String>>>,
+    told: Condvar,
+}
+
+#[derive(Default)]
+struct Logins {
+    open: Vec<Entry>,
+    under_way: Vec<(LoginKey, Arc<Attempt>)>,
+    /// Servers that hang up when asked for a second channel, as some devices do.
+    /// Asked again at every reconnect, they would never stop.
+    one_channel: Vec<LoginKey>,
+}
+
+static LOGINS: Mutex<Logins> = Mutex::new(Logins {
+    open: Vec::new(),
+    under_way: Vec::new(),
+    one_channel: Vec::new(),
+});
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+enum Turn {
+    Join(Place),
+    Wait(Arc<Attempt>),
+    Lead(Leading),
+}
+
+/// Join an open login if `may_join`, wait for one under way, or make it.
+fn turn(key: LoginKey, may_join: bool) -> Turn {
+    let mut logins = lock(&LOGINS);
+    if let Some(entry) = logins
+        .open
+        .iter_mut()
+        .find(|entry| may_join && entry.room == Room::Yes && entry.key == key)
+    {
+        entry.terminals += 1;
+        return Turn::Join(Place::new(Arc::clone(&entry.login)));
+    }
+    if let Some((_, attempt)) = logins.under_way.iter().find(|(other, _)| *other == key) {
+        return Turn::Wait(Arc::clone(attempt));
+    }
+    let attempt = Arc::new(Attempt::default());
+    logins.under_way.push((key, Arc::clone(&attempt)));
+    Turn::Lead(Leading { attempt })
+}
+
+/// The terminal that logs in for the others. Dropped, it tells them.
+struct Leading {
+    attempt: Arc<Attempt>,
+}
+
+impl Leading {
+    fn end(&self, result: Result<(), String>) {
+        lock(&LOGINS)
+            .under_way
+            .retain(|(_, attempt)| !Arc::ptr_eq(attempt, &self.attempt));
+        lock(&self.attempt.ended).get_or_insert(result);
+        self.attempt.told.notify_all();
+    }
+}
+
+impl Drop for Leading {
+    fn drop(&mut self) {
+        self.end(Err(auth_prompt::CANCELLED.to_string()));
+    }
+}
+
+impl Attempt {
+    /// Wait for it to end. A failure is everybody's, so that ten terminals do not
+    /// try a wrong password ten times, unless someone gave up on that one only.
+    fn wait(&self, cancelled: Option<&AtomicBool>) -> Result<(), String> {
+        let mut ended = lock(&self.ended);
+        loop {
+            match &*ended {
+                Some(Err(message)) if !was_cancelled(message) => return Err(message.clone()),
+                Some(_) => return Ok(()),
+                None => {}
+            }
+            stop_if_cancelled(cancelled)?;
+            ended = self
+                .told
+                .wait_timeout(ended, CANCEL_POLL)
+                .map_or_else(|e| e.into_inner().0, |(ended, _)| ended);
+        }
+    }
+}
+
+fn was_cancelled(message: &str) -> bool {
+    message.contains(auth_prompt::CANCELLED) || message.contains(ATTEMPT_CANCELLED)
+}
+
+/// A terminal's place on a login, given up when it is dropped, or before when no
+/// other terminal has one.
+pub(super) struct Place {
+    pub(super) login: Arc<Login>,
+    /// Whether its shell ran: only then does leaving make room for another.
+    has_shell: Cell<bool>,
+    left: Cell<bool>,
+    /// A packet of this terminal may be half sent.
+    half_sent: Cell<bool>,
+}
+
+impl Place {
+    fn new(login: Arc<Login>) -> Self {
+        Self {
+            login,
+            has_shell: Cell::new(false),
+            left: Cell::new(false),
+            half_sent: Cell::new(false),
+        }
+    }
+
+    /// Give the place up; only when it is the last one, if `only_last`. Returns
+    /// whether the session has no terminal left, and can have none any more.
+    fn leave(&self, only_last: bool) -> bool {
+        let mut logins = lock(&LOGINS);
+        let at = (logins.open.iter()).position(|entry| Arc::ptr_eq(&entry.login, &self.login));
+        let Some(at) = at else {
+            return true;
+        };
+        let entry = &mut logins.open[at];
+        if self.left.get() || (only_last && entry.terminals > 1) {
+            return false;
+        }
+        self.left.set(true);
+        entry.terminals -= 1;
+        if entry.room == Room::Full && self.has_shell.get() {
+            entry.room = Room::Yes;
+        }
+        if entry.terminals > 0 {
+            return false;
+        }
+        logins.open.remove(at);
+        true
+    }
+
+    fn set_room(&self, room: Room) {
+        let mut logins = lock(&LOGINS);
+        for entry in &mut logins.open {
+            if Arc::ptr_eq(&entry.login, &self.login) && entry.room != Room::Never {
+                entry.room = room;
+            }
+        }
+    }
+
+    fn is_lost(&self) -> bool {
+        !lock(&LOGINS)
+            .open
+            .iter()
+            .any(|entry| Arc::ptr_eq(&entry.login, &self.login) && entry.room != Room::Never)
+    }
+
+    /// The link is gone: new terminals are not to wait for it.
+    pub(super) fn lost(&self) {
+        self.set_room(Room::Never);
+    }
+
+    /// Close this terminal's channel, leaving the session to the others if there
+    /// are any. Returns whether the server's close arrived, as [`close_channel`].
+    pub(super) fn close(&self, channel: &mut ssh2::Channel, unsent: &mut Unsent) -> bool {
+        if self.leave(true) {
+            return close_shell(channel, wake::fd_of(&self.login.session));
+        }
+        let closed = self.login.close(channel, unsent);
+        self.half_sent.set(closed == Closed::HalfSent);
+        closed == Closed::Yes
+    }
+
+    /// The last thing a terminal does with its channel.
+    pub(super) fn free(self, mut channel: ssh2::Channel, mut unsent: Unsent) {
+        if !self.half_sent.get() {
+            return self.free_now(channel);
+        }
+        // The link takes nothing at the moment. Nobody is to wait for it.
+        thread::spawn(move || {
+            while !self.leave(true)
+                && self.login.close(&mut channel, &mut unsent) == Closed::HalfSent
+            {}
+            self.free_now(channel);
+        });
+    }
+
+    fn free_now(self, channel: ssh2::Channel) {
+        let login = Arc::clone(&self.login);
+        // The last to go shuts the socket, which the frees would wait for.
+        drop(self);
+        free_channel(&login.session, channel);
+    }
+}
+
+impl Drop for Place {
+    fn drop(&mut self) {
+        if self.leave(false) {
+            wake::shutdown(wake::fd_of(&self.login.session));
+        }
+    }
+}
+
+/// What a terminal still has to send.
+#[derive(Default)]
+pub(super) struct Unsent {
+    pub(super) input: Outgoing,
+    pub(super) resize: PtyResize,
+    pub(super) allowance: Option<Allowance>,
+}
+
+impl Unsent {
+    /// Offer again what may be half sent. Whether a packet went out whole.
+    fn push(&mut self, channel: &mut ssh2::Channel) -> bool {
+        if self.resize.wanted.is_some() {
+            let _ = self
+                .resize
+                .send(|cols, rows| channel.request_pty_size(cols, rows, None, None));
+            if self.resize.wanted.is_none() {
+                return true;
+            }
+        }
+        let rest = &self.input.data[self.input.sent..];
+        if !rest.is_empty() {
+            match channel.write(rest) {
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => {}
+                Err(_) => return true,
+                Ok(sent) => {
+                    self.input.sent += sent;
+                    return true;
+                }
+            }
+        }
+        if let Some(allowance) = self.allowance.as_mut().filter(|a| a.owed.is_some()) {
+            if allowance.settle(channel) {
+                return true;
+            }
+        }
+        // It asks for a bigger window by itself.
+        let _ = channel.read(&mut [0; 4096]);
+        false
+    }
+}
+
+#[derive(PartialEq)]
+enum Closed {
+    Yes,
+    NoAnswer,
+    HalfSent,
+}
+
+/// Open a shell for `key` on a login that is open, or on a new one by `log_in`.
+pub(super) fn open_shell_on_a_login(
+    key: LoginKey,
+    target: &Endpoint,
+    opts: &ShellOptions,
+    log_in: impl FnOnce() -> Result<Session, String>,
+) -> Result<OpenShell, String> {
+    let cancelled = opts.cancelled.as_deref();
+    if lock(&LOGINS).one_channel.contains(&key) {
+        return start_shell(log_in()?, target, opts);
+    }
+    let mut may_join = true;
+    let leading = loop {
+        stop_if_cancelled(cancelled)?;
+        match turn(key, may_join) {
+            Turn::Join(place) => {
+                let login = Arc::clone(&place.login);
+                let heard = login.last_heard().elapsed() < JUST_HEARD;
+                match login.open_shell(place, target, opts) {
+                    Ok(shell) => return Ok(shell),
+                    Err(NotOpened::HungUp) if heard => {
+                        lock(&LOGINS).one_channel.push(key);
+                    }
+                    // A login of its own works, or says what is wrong.
+                    Err(_) => {}
+                }
+                may_join = false;
+            }
+            Turn::Wait(attempt) => {
+                attempt.wait(cancelled)?;
+                may_join = true;
+            }
+            Turn::Lead(leading) => break leading,
+        }
+    };
+    let opened = log_in()
+        .and_then(|session| start_shell(session, target, opts))
+        .map(|mut shell| {
+            let login = Arc::new(Login::new(&shell));
+            lock(&LOGINS).open.push(Entry {
+                key,
+                login: Arc::clone(&login),
+                terminals: 1,
+                room: Room::Yes,
+            });
+            let place = Place::new(login);
+            place.has_shell.set(true);
+            shell.place = Some(place);
+            shell
+        });
+    leading.end(opened.as_ref().map(|_| ()).map_err(String::clone));
+    opened
+}
+
+/// Why a login has no shell for one more terminal.
+enum NotOpened {
+    /// It went with the attempt.
+    HungUp,
+    Other,
+}
+
+impl Login {
+    fn new(shell: &OpenShell) -> Self {
+        Self {
+            session: shell.session.clone(),
+            readers: SessionReaders::new(0),
+            opens: Mutex::new(()),
+            round_trip: Mutex::new(shell.round_trip),
+            heard: Mutex::new(Instant::now()),
+        }
+    }
+
+    pub(super) fn hear(&self) {
+        *lock(&self.heard) = Instant::now();
+    }
+
+    pub(super) fn last_heard(&self) -> Instant {
+        *lock(&self.heard)
+    }
+
+    /// Wait a little for the session to move. The answer waited for may be taken
+    /// in by another terminal's thread, and what this one took in is for them.
+    fn wait_a_step(&self) {
+        let fd = wake::fd_of(&self.session);
+        self.readers.wake_waiting(None);
+        wait_for_socket(&self.session, fd, SHARED_WAIT_STEP);
+        if wake::is_readable(fd) {
+            self.hear();
+        }
+    }
+
+    /// Open one more shell beside those running.
+    fn open_shell(
+        &self,
+        place: Place,
+        target: &Endpoint,
+        opts: &ShellOptions,
+    ) -> Result<OpenShell, NotOpened> {
+        let debug = SshDebug::new(opts.verbosity, target.addr());
+        debug.at(1, || {
+            "Opening a session channel on the login that is open.".to_string()
+        });
+        let (place, mut channel, round_trip) = self.open_channel(place)?;
+        let round_trip = {
+            let mut shortest = lock(&self.round_trip);
+            *shortest = round_trip.min(*shortest);
+            *shortest
+        };
+        let set_up = set_up_shell(&self.session, &mut channel, opts, &debug, &|_| {
+            self.wait_a_step()
+        });
+        self.readers.wake_waiting(None);
+        let Ok(set_up) = set_up else {
+            place.set_room(Room::Full);
+            let hung_up = matches!(take_in(&mut channel), Err(ref e) if !is_channels_own(e));
+            if hung_up || send_blocked_on_socket(&self.session) {
+                // Or a request is half sent, seconds later: the link is as good as gone.
+                place.lost();
+                wake::shutdown(wake::fd_of(&self.session));
+            } else {
+                place.close(&mut channel, &mut Unsent::default());
+            }
+            place.free(channel, Unsent::default());
+            return Err(if hung_up {
+                NotOpened::HungUp
+            } else {
+                NotOpened::Other
+            });
+        };
+        place.has_shell.set(true);
+        Ok(OpenShell {
+            session: self.session.clone(),
+            channel,
+            keepalive_interval: opts.keepalive_interval,
+            notice: set_up.notice,
+            typed: set_up.typed,
+            round_trip,
+            place: Some(place),
+        })
+    }
+
+    fn ask_for_a_channel(&self) -> Result<ssh2::Channel, ssh2::Error> {
+        self.session.channel_open(
+            "session",
+            Allowance::SMALLEST,
+            libssh2_sys::LIBSSH2_CHANNEL_PACKET_DEFAULT,
+            None,
+        )
+    }
+
+    fn open_channel(&self, place: Place) -> Result<(Place, ssh2::Channel, Duration), NotOpened> {
+        let open = lock(&self.opens);
+        // An open given up half way: the next would take its channel. And where a
+        // terminal is sending much, a turn may be long in coming.
+        if place.is_lost() || send_blocked_on_socket(&self.session) {
+            return Err(NotOpened::Other);
+        }
+        let asked = Instant::now();
+        loop {
+            match self.ask_for_a_channel() {
+                Err(e) if would_block(&e) && asked.elapsed() < SLOW_OPEN => self.wait_a_step(),
+                Err(e) if would_block(&e) => {
+                    place.lost();
+                    drop(open);
+                    Self::finish_asking(place);
+                    return Err(NotOpened::Other);
+                }
+                Err(e) if is_channels_own(&e) => {
+                    place.set_room(Room::Full);
+                    return Err(NotOpened::Other);
+                }
+                Err(_) => {
+                    place.lost();
+                    return Err(NotOpened::HungUp);
+                }
+                Ok(channel) => return Ok((place, channel, asked.elapsed())),
+            }
+        }
+    }
+
+    /// See that an open nobody waits for any more is not left half sent.
+    fn finish_asking(place: Place) {
+        thread::spawn(move || {
+            let login = Arc::clone(&place.login);
+            while send_blocked_on_socket(&login.session) && !place.leave(true) {
+                match login.ask_for_a_channel() {
+                    Err(e) if would_block(&e) => login.wait_a_step(),
+                    Err(_) => break,
+                    Ok(mut channel) => {
+                        place.close(&mut channel, &mut Unsent::default());
+                        return place.free(channel, Unsent::default());
+                    }
+                }
+            }
+        });
+    }
+
+    /// [`close_channel`] among others, who are to have their packets meanwhile.
+    fn close(&self, channel: &mut ssh2::Channel, unsent: &mut Unsent) -> Closed {
+        let deadline = Instant::now() + CLOSE_TIMEOUT;
+        let blocked = || send_blocked_on_socket(&self.session);
+        while blocked() && !unsent.push(channel) {
+            if Instant::now() >= deadline {
+                return Closed::HalfSent;
+            }
+            self.wait_a_step();
+        }
+        let closed = loop {
+            match channel.close().and_then(|()| channel.wait_close()) {
+                Ok(()) => break Closed::Yes,
+                Err(e) if is_eagain(&e) && Instant::now() < deadline => self.wait_a_step(),
+                Err(e) if is_eagain(&e) && blocked() => break Closed::HalfSent,
+                Err(_) => break Closed::NoAnswer,
+            }
+        };
+        self.readers.wake_waiting(None);
+        closed
+    }
+}
+
+/// Whether an error is about one channel, and the session goes on.
+fn is_channels_own(e: &ssh2::Error) -> bool {
+    use libssh2_sys::{
+        LIBSSH2_ERROR_CHANNEL_CLOSED, LIBSSH2_ERROR_CHANNEL_EOF_SENT,
+        LIBSSH2_ERROR_CHANNEL_FAILURE, LIBSSH2_ERROR_CHANNEL_REQUEST_DENIED,
+    };
+    matches!(
+        e.code(),
+        ssh2::ErrorCode::Session(
+            LIBSSH2_ERROR_CHANNEL_CLOSED
+                | LIBSSH2_ERROR_CHANNEL_EOF_SENT
+                | LIBSSH2_ERROR_CHANNEL_FAILURE
+                | LIBSSH2_ERROR_CHANNEL_REQUEST_DENIED
+        )
+    )
+}
+
+/// How far ahead the server may send for one terminal: what the link carries in a
+/// round trip and a little more. All of it lies in the way of the other terminals'
+/// echoes, so on a slow link the 2 MiB of a login of its own would hold a keystroke
+/// up for seconds. Doubles while a windowful comes as fast as the round trip allows.
+pub(super) struct Allowance {
+    size: u32,
+    got: u32,
+    since: Instant,
+    round_trip: Duration,
+    /// A growth half sent: libssh2 must be asked for the same again.
+    owed: Option<u32>,
+}
+
+impl Allowance {
+    pub(super) const SMALLEST: u32 = 64 * 1024;
+    const LARGEST: u32 = 2 * 1024 * 1024;
+    /// What a windowful may take beyond the round trip. About how much longer a
+    /// keystroke takes beside a terminal that prints without end.
+    const SLACK: Duration = Duration::from_millis(40);
+
+    pub(super) fn new(round_trip: Duration) -> Self {
+        Self {
+            size: Self::SMALLEST,
+            got: 0,
+            since: Instant::now(),
+            round_trip,
+            owed: None,
+        }
+    }
+
+    /// Count `bytes` read, and resize when a windowful has come.
+    fn count(&mut self, bytes: usize, now: Instant) {
+        self.got = self.got.saturating_add(bytes as u32);
+        if self.got < self.size {
+            return;
+        }
+        let took = now.saturating_duration_since(self.since);
+        if took < self.round_trip + Self::SLACK {
+            self.size = (self.size * 2).min(Self::LARGEST);
+        } else if took > self.round_trip + 2 * Self::SLACK {
+            self.size = (self.size / 2).max(Self::SMALLEST);
+        }
+        (self.got, self.since) = (0, now);
+    }
+
+    /// `bytes` were read from `channel`: let the server send as much again.
+    /// libssh2 keeps the window at its first size; this is for what is above.
+    pub(super) fn received(
+        &mut self,
+        session: &Session,
+        channel: &mut ssh2::Channel,
+        bytes: usize,
+    ) {
+        self.count(bytes, Instant::now());
+        let open = channel.read_window().remaining;
+        if self.size > Self::SMALLEST
+            && open < self.size / 4 * 3
+            && !send_blocked_on_socket(session)
+        {
+            self.owed = Some(self.size - open);
+            self.settle(channel);
+        }
+    }
+
+    /// Send what is owed. `false` while the socket has no room for it: nothing may
+    /// be read from the channel until then.
+    pub(super) fn settle(&mut self, channel: &mut ssh2::Channel) -> bool {
+        if let Some(owed) = self.owed {
+            if matches!(channel.adjust_receive_window(u64::from(owed), true), Err(e) if is_eagain(&e))
+            {
+                return false;
+            }
+            self.owed = None;
+        }
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_allowance_grows_with_the_link_and_not_past_it() {
+        let round_trip = Duration::from_millis(50);
+        // Bytes a second, and what the allowance settles on.
+        for (speed, settles) in [
+            (600_000, 64 * 1024),
+            (2_400_000, 256 * 1024),
+            (40_000_000, Allowance::LARGEST),
+        ] {
+            let mut allowance = Allowance::new(round_trip);
+            let mut now = Instant::now();
+            for _ in 0..40 {
+                let window = allowance.size;
+                let sending = Duration::from_secs_f64(f64::from(window) / f64::from(speed));
+                now += sending.max(round_trip);
+                allowance.count(window as usize, now);
+            }
+            assert!(
+                (settles / 2..=settles).contains(&allowance.size),
+                "{speed} B/s: {}",
+                allowance.size
+            );
+        }
+    }
+
+    #[test]
+    fn a_failed_login_is_everybodys_unless_it_was_given_up() {
+        let ended = |message: &str| {
+            let attempt = Attempt::default();
+            *lock(&attempt.ended) = Some(Err(message.to_string()));
+            attempt.wait(None)
+        };
+        assert_eq!(
+            ended("Password auth failed"),
+            Err("Password auth failed".into())
+        );
+        assert_eq!(ended(auth_prompt::CANCELLED), Ok(()));
+        assert_eq!(ended(ATTEMPT_CANCELLED), Ok(()));
+        // And one that waits can itself be cancelled.
+        let cancelled = AtomicBool::new(true);
+        assert_eq!(
+            Attempt::default().wait(Some(&cancelled)),
+            Err(ATTEMPT_CANCELLED.to_string())
+        );
+    }
+}

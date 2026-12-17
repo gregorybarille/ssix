@@ -11,6 +11,13 @@ pub struct OpenShell {
     pub(super) keepalive_interval: u16,
     /// Shown in the terminal before the shell's own output; empty for none.
     pub(super) notice: String,
+    /// What is still to be typed into it: the first one of a login is typed to
+    /// before its session stops blocking.
+    pub(super) typed: Vec<u8>,
+    /// How long the server took to answer its open.
+    pub(super) round_trip: Duration,
+    /// On a login that other terminals may use; `None` for one of its own.
+    pub(super) place: Option<shared::Place>,
 }
 
 impl crate::ssh::reconnect::Discard for OpenShell {
@@ -18,24 +25,25 @@ impl crate::ssh::reconnect::Discard for OpenShell {
     /// waiting for the server and keep the whole session. With the socket shut
     /// it gives up and frees, as for a shell the watchdog drops.
     fn discard(self) {
-        wake::shutdown(wake::fd_of(&self.session));
+        match self.place {
+            None => wake::shutdown(wake::fd_of(&self.session)),
+            Some(place) => {
+                let mut channel = self.channel;
+                place.close(&mut channel, &mut shared::Unsent::default());
+                place.free(channel, shared::Unsent::default());
+            }
+        }
     }
 }
 
 /// Authenticate over `tcp` and start a shell.
+#[cfg(test)]
 pub(crate) fn open_shell_over_stream(
     tcp: TcpStream,
     endpoint: &Endpoint,
     opts: &ShellOptions,
 ) -> Result<OpenShell, String> {
-    let session = open_session_unless_cancelled(
-        tcp,
-        endpoint,
-        opts.verbosity,
-        opts.extra_args.as_deref(),
-        opts.cancelled.as_deref(),
-    )?;
-    start_shell(session, endpoint, opts)
+    start_shell(log_in(tcp, endpoint, opts)?, endpoint, opts)
 }
 
 /// Request a PTY, start a shell and run the startup command. The session is
@@ -47,49 +55,25 @@ pub(super) fn start_shell(
 ) -> Result<OpenShell, String> {
     let debug = SshDebug::new(opts.verbosity, endpoint.addr());
     debug.at(1, || "Opening a session channel.".to_string());
-    let mut channel = first_request(&session, Session::channel_session)
-        .map_err(|e| format!("Channel open failed: {}", e))?;
-    // A PTY merges stderr on the server, but a server may still send extended
-    // data. Left queued on its own stream it would hide the end of the shell:
-    // libssh2 reports no EOF while any data is unread.
-    channel
-        .handle_extended_data(ssh2::ExtendedData::Merge)
-        .map_err(|e| format!("Channel open failed: {}", e))?;
-    debug.at(1, || {
-        "Requesting a PTY (xterm-256color, 80x24).".to_string()
-    });
-    let mut asks = vec![ShellAsk::Pty];
-    if opts.agent_forwarding {
-        request(&session, &mut channel, &asks)?;
-        asks.clear();
-        crate::ssh::agent::request_forwarding(&session, &mut channel, &debug);
-    }
-    asks.extend(opts.env.iter().map(ShellAsk::Env));
-    asks.push(ShellAsk::Shell);
-    debug.at(1, || "Requesting a shell.".to_string());
-    let refused = request(&session, &mut channel, &asks)?;
+    let window = if opts.shared() {
+        shared::Allowance::SMALLEST
+    } else {
+        libssh2_sys::LIBSSH2_CHANNEL_WINDOW_DEFAULT
+    };
+    let packet = libssh2_sys::LIBSSH2_CHANNEL_PACKET_DEFAULT;
+    let asked = Instant::now();
+    let mut channel = first_request(&session, |session| {
+        session.channel_open("session", window, packet, None)
+    })
+    .map_err(|e| format!("Channel open failed: {}", e))?;
+    let round_trip = asked.elapsed();
+    let fd = wake::fd_of(&session);
+    let set_up = set_up_shell(&session, &mut channel, opts, &debug, &|limit| {
+        wait_for_socket(&session, fd, limit)
+    })?;
     // The login command can do anything, and nobody asked for it any more.
     stop_if_cancelled(opts.cancelled.as_deref())?;
-    if let Some(command) = opts.startup_command.as_deref() {
-        debug.at(2, || format!("Sending startup command: {}", command));
-    }
-    let mut notice = String::new();
-    if !refused.is_empty() {
-        let names: Vec<_> = refused.iter().map(|var| var.name.as_str()).collect();
-        let names = names.join(", ");
-        // cmd and PowerShell each want their own words, and nothing says which it is.
-        if session.banner().is_some_and(|b| b.contains("Windows")) {
-            notice = format!(
-                "\x1b[2m[SSIX] The server did not accept these variables: {names}\x1b[0m\r\n"
-            );
-        } else {
-            debug.at(2, || {
-                format!("Typing the variables the server refused: {names}")
-            });
-            let _ = channel.write_all(env::typed_exports(&refused).as_bytes());
-        }
-    }
-    write_startup_command(&mut channel, opts.startup_command.as_deref());
+    let _ = channel.write_all(&set_up.typed);
 
     if opts.keepalive_interval > 0 {
         debug.at(2, || {
@@ -102,8 +86,73 @@ pub(super) fn start_shell(
         session,
         channel,
         keepalive_interval: opts.keepalive_interval,
-        notice,
+        notice: set_up.notice,
+        typed: Vec::new(),
+        round_trip,
+        place: None,
     })
+}
+
+/// A shell that runs, and what it needs before the user has it.
+pub(super) struct SetUp {
+    pub(super) notice: String,
+    /// The variables the server refused, then the login command.
+    pub(super) typed: Vec<u8>,
+}
+
+/// Request a PTY and a shell on `channel`. `wait` waits for the session to move,
+/// for no longer than it is given.
+pub(super) fn set_up_shell(
+    session: &Session,
+    channel: &mut ssh2::Channel,
+    opts: &ShellOptions,
+    debug: &SshDebug,
+    wait: &dyn Fn(Duration),
+) -> Result<SetUp, String> {
+    // A PTY merges stderr on the server, but a server may still send extended
+    // data. Left queued on its own stream it would hide the end of the shell:
+    // libssh2 reports no EOF while any data is unread.
+    channel
+        .handle_extended_data(ssh2::ExtendedData::Merge)
+        .map_err(|e| format!("Channel open failed: {}", e))?;
+    debug.at(1, || {
+        "Requesting a PTY (xterm-256color, 80x24).".to_string()
+    });
+    let mut asks = vec![ShellAsk::Pty];
+    if opts.agent_forwarding {
+        request(session, channel, &asks, wait)?;
+        asks.clear();
+        crate::ssh::agent::request_forwarding(session, channel, debug);
+    }
+    asks.extend(opts.env.iter().map(ShellAsk::Env));
+    asks.push(ShellAsk::Shell);
+    debug.at(1, || "Requesting a shell.".to_string());
+    let refused = request(session, channel, &asks, wait)?;
+    if let Some(command) = opts.startup_command.as_deref() {
+        debug.at(2, || format!("Sending startup command: {}", command));
+    }
+    let mut notice = String::new();
+    let mut typed = Vec::new();
+    if !refused.is_empty() {
+        let names: Vec<_> = refused.iter().map(|var| var.name.as_str()).collect();
+        let names = names.join(", ");
+        // cmd and PowerShell each want their own words, and nothing says which it is.
+        if session.banner().is_some_and(|b| b.contains("Windows")) {
+            notice = format!(
+                "\x1b[2m[SSIX] The server did not accept these variables: {names}\x1b[0m\r\n"
+            );
+        } else {
+            debug.at(2, || {
+                format!("Typing the variables the server refused: {names}")
+            });
+            typed.extend_from_slice(env::typed_exports(&refused).as_bytes());
+        }
+    }
+    if let Some(command) = opts.startup_command.as_deref() {
+        typed.extend_from_slice(command.as_bytes());
+        typed.push(b'\n');
+    }
+    Ok(SetUp { notice, typed })
 }
 
 /// What a shell needs before it runs.
@@ -135,10 +184,12 @@ fn request(
     session: &Session,
     channel: &mut ssh2::Channel,
     asks: &[ShellAsk],
+    wait: &dyn Fn(Duration),
 ) -> Result<Vec<EnvVar>, String> {
     let denied = ssh2::ErrorCode::Session(libssh2_sys::LIBSSH2_ERROR_CHANNEL_REQUEST_DENIED);
     let limit = Duration::from_millis(u64::from(session.timeout()));
-    let fd = wake::fd_of(session);
+    // A session other terminals use is not blocking, and stays so.
+    let blocking = session.is_blocking();
     let mut refused = Vec::new();
     // Positions in `asks`: the calls still open, and the requests not answered.
     let (mut calls, mut unanswered) = (Vec::new(), VecDeque::new());
@@ -197,16 +248,43 @@ fn request(
             if left.is_zero() {
                 break Err("The server did not answer the request for a shell".to_string());
             }
-            wait_for_socket(session, fd, left);
+            wait(left);
         }
     };
-    session.set_blocking(true);
+    session.set_blocking(blocking);
     outcome
 }
 
 pub(crate) fn open_shell(endpoint: &Endpoint, opts: &ShellOptions) -> Result<OpenShell, String> {
-    let tcp = connect_endpoint(endpoint, opts.verbosity)?;
-    open_shell_over_stream(tcp, endpoint, opts)
+    on_a_login(None, endpoint, opts, || {
+        let tcp = connect_endpoint(endpoint, opts.verbosity)?;
+        log_in(tcp, endpoint, opts)
+    })
+}
+
+/// A shell on the session `log_in` makes or, where `opts` lets it, on one that
+/// other terminals have open to the same place.
+fn on_a_login(
+    gateway: Option<&Endpoint>,
+    target: &Endpoint,
+    opts: &ShellOptions,
+    log_in: impl FnOnce() -> Result<Session, String>,
+) -> Result<OpenShell, String> {
+    if !opts.shared() {
+        return start_shell(log_in()?, target, opts);
+    }
+    let key = shared::LoginKey::new(gateway, target, opts);
+    shared::open_shell_on_a_login(key, target, opts, log_in)
+}
+
+fn log_in(tcp: TcpStream, endpoint: &Endpoint, opts: &ShellOptions) -> Result<Session, String> {
+    open_session_unless_cancelled(
+        tcp,
+        endpoint,
+        opts.verbosity,
+        opts.extra_args.as_deref(),
+        opts.cancelled.as_deref(),
+    )
 }
 
 /// Open a shell on `destination` through the jump host `gateway`.
@@ -215,15 +293,25 @@ pub(crate) fn open_jump_shell(
     destination: &Endpoint,
     opts: &ShellOptions,
 ) -> Result<OpenShell, String> {
-    let stream = bridge_unless_cancelled(
-        gateway,
-        &destination.host,
-        destination.port,
-        opts.verbosity,
-        opts.cancelled.as_deref(),
-    )?;
-    open_shell_over_stream(stream, destination, opts)
-        .map_err(|e| format!("Target connect via jump host failed: {}", e))
+    let bridge_failed = std::cell::Cell::new(false);
+    on_a_login(Some(gateway), destination, opts, || {
+        let stream = bridge_unless_cancelled(
+            gateway,
+            &destination.host,
+            destination.port,
+            opts.verbosity,
+            opts.cancelled.as_deref(),
+        )
+        .inspect_err(|_| bridge_failed.set(true))?;
+        log_in(stream, destination, opts)
+    })
+    .map_err(|e| {
+        if bridge_failed.get() {
+            e
+        } else {
+            format!("Target connect via jump host failed: {}", e)
+        }
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -516,6 +604,16 @@ pub(crate) fn close_channel(channel: &mut ssh2::Channel) -> bool {
     retry(&mut || channel.wait_close())
 }
 
+/// Free a channel under the session's lock. `ssh2` frees channels without
+/// taking it (see `ChannelInner`'s `Drop`), yet `libssh2_channel_free` sends
+/// packets and changes the session's state. On a session other threads are
+/// using, that corrupts the stream: the server reports "Bad packet length"
+/// and drops the connection, and every client with it.
+pub(crate) fn free_channel(session: &Session, channel: ssh2::Channel) {
+    let _locked = session.raw();
+    drop(channel);
+}
+
 /// Close a shell's channel just before its session goes. On a full socket the
 /// close would be left half sent, and libssh2 then never frees the session,
 /// shut socket or not, since every later packet waits for it. So the socket is
@@ -701,24 +799,77 @@ pub(super) fn run_io_loop<O: ShellOutput>(shell: OpenShell, io: &mut ShellIo<O>)
         session,
         mut channel,
         keepalive_interval,
+        typed,
+        round_trip,
+        place,
         ..
     } = shell;
-    // Serves a forwarded agent for as long as this shell's connection lives.
-    let agent_pump = crate::ssh::agent::ForwardPump::start(&session);
-    let mut buf = vec![0u8; 32 * 1024];
-    let mut pending: Vec<u8> = Vec::with_capacity(OUTPUT_COALESCE_MAX);
-    let fds = [wake::fd_of(&session), io.control.wake.fd()];
-    let mut watchdog = KeepaliveWatchdog::new(keepalive_interval, Instant::now());
+    let mut unsent = shared::Unsent {
+        allowance: place.is_some().then(|| shared::Allowance::new(round_trip)),
+        ..Default::default()
+    };
     // Input the server's side has not taken yet. Never waited for here: the
     // loop has to go on reading, and the watchdog judges a server that stops.
-    let mut input = Outgoing::default();
-    let mut send_blocked = false;
+    unsent.input.push(&typed);
     // A reconnected shell starts at the PTY's default size; the terminal only
     // reports a size when it changes.
-    let mut resize = PtyResize {
-        wanted: io.pty_size,
-        ..PtyResize::default()
+    unsent.resize.wanted = io.pty_size;
+    let end = pump_shell(
+        &session,
+        &mut channel,
+        keepalive_interval,
+        &mut unsent,
+        place.as_ref(),
+        io,
+    );
+    if let Some(place) = place {
+        if matches!(end, ShellEnd::Dropped(_)) {
+            place.lost();
+        }
+        place.login.readers.wake_waiting(None);
+        place.free(channel, unsent);
+    }
+    end
+}
+
+/// Close a shell that ended or is not wanted, and say what it exited with.
+fn end_shell(
+    channel: &mut ssh2::Channel,
+    fd: wake::Fd,
+    place: Option<&shared::Place>,
+    unsent: &mut shared::Unsent,
+) -> Option<i32> {
+    let closed = match place {
+        None => close_shell(channel, fd),
+        Some(place) => place.close(channel, unsent),
     };
+    closed.then(|| exit_status(channel)).flatten()
+}
+
+/// [`run_io_loop`], up to the end of the shell.
+fn pump_shell<O: ShellOutput>(
+    session: &Session,
+    channel: &mut ssh2::Channel,
+    keepalive_interval: u16,
+    unsent: &mut shared::Unsent,
+    place: Option<&shared::Place>,
+    io: &mut ShellIo<O>,
+) -> ShellEnd {
+    let login = place.map(|place| &*place.login);
+    // Where the others on this session wake this thread for what they took in.
+    let seat = login.and_then(|login| {
+        let readers = &login.readers;
+        readers
+            .join(channel)
+            .map(|(id, wake)| TunnelSeat { readers, id, wake })
+    });
+    // Serves a forwarded agent for as long as this shell's connection lives.
+    let agent_pump = crate::ssh::agent::ForwardPump::start(session);
+    let mut buf = vec![0u8; 32 * 1024];
+    let mut pending: Vec<u8> = Vec::with_capacity(OUTPUT_COALESCE_MAX);
+    let fds = [wake::fd_of(session), io.control.wake.fd()];
+    let mut watchdog = KeepaliveWatchdog::new(keepalive_interval, Instant::now());
+    let mut send_blocked = false;
     // The pump's last pass over a finished agent channel can pull this shell's
     // next packet into libssh2: a pass after it stopped serving reads that first.
     let mut pump_was_serving = false;
@@ -735,8 +886,18 @@ pub(super) fn run_io_loop<O: ShellOutput>(shell: OpenShell, io: &mut ShellIo<O>)
         let pump_heard = agent_pump
             .as_ref()
             .is_some_and(crate::ssh::agent::ForwardPump::take_heard);
-        if watchdog.enabled() && (pump_heard || wake::is_readable(fds[0])) {
+        let socket_had_input = wake::is_readable(fds[0]);
+        if watchdog.enabled() && (pump_heard || socket_had_input) {
             watchdog.heard(Instant::now());
+        }
+        // Whichever terminal reads them, they prove it for all.
+        if let Some(login) = login {
+            if socket_had_input {
+                login.hear();
+            }
+            if login.last_heard() > watchdog.last_heard {
+                watchdog.heard(login.last_heard());
+            }
         }
 
         // Above the limit, leave the output where it is: unread, it keeps the SSH
@@ -745,8 +906,17 @@ pub(super) fn run_io_loop<O: ShellOutput>(shell: OpenShell, io: &mut ShellIo<O>)
         let paused = io.control.unacked_output.load(Ordering::SeqCst) >= OUTPUT_PAUSE_BYTES;
 
         // Drain everything the remote has for us. Extended data arrives here
-        // too: `open_shell_over_stream` merges it into this stream.
-        if !paused {
+        // too: `set_up_shell` merges it into this stream.
+        let may_read = unsent
+            .allowance
+            .as_mut()
+            .is_none_or(|allowance| allowance.settle(channel));
+        if !may_read {
+            if let Err(e) = take_in(channel) {
+                return after_io_error(channel, format!("SSH read error: {}", e));
+            }
+        }
+        if !paused && may_read {
             loop {
                 match channel.read(&mut buf) {
                     Ok(0) => {
@@ -764,9 +934,17 @@ pub(super) fn run_io_loop<O: ShellOutput>(shell: OpenShell, io: &mut ShellIo<O>)
                     Err(ref e) if e.kind() == io::ErrorKind::WouldBlock => break,
                     Err(e) => {
                         io.print(&pending);
-                        return after_io_error(&mut channel, format!("SSH read error: {}", e));
+                        return after_io_error(channel, format!("SSH read error: {}", e));
                     }
                 }
+            }
+        }
+        if !pending.is_empty() {
+            if let Some(allowance) = &mut unsent.allowance {
+                allowance.received(session, channel, pending.len());
+            }
+            if let Some(login) = login {
+                login.hear();
             }
         }
         io.print(&pending);
@@ -774,13 +952,13 @@ pub(super) fn run_io_loop<O: ShellOutput>(shell: OpenShell, io: &mut ShellIo<O>)
         // Apply everything the frontend queued.
         loop {
             match io.control.rx.try_recv() {
-                Ok(SessionMsg::Write(data)) => input.push(&data),
+                Ok(SessionMsg::Write(data)) => unsent.input.push(&data),
                 Ok(SessionMsg::Resize { cols, rows }) => {
                     io.pty_size = Some((cols, rows));
-                    resize.wanted = io.pty_size;
+                    unsent.resize.wanted = io.pty_size;
                 }
                 Ok(SessionMsg::Disconnect) | Err(TryRecvError::Disconnected) => {
-                    close_shell(&mut channel, fds[0]);
+                    end_shell(channel, fds[0], place, unsent);
                     return ShellEnd::Closed(None);
                 }
                 Ok(SessionMsg::Reconnect | SessionMsg::CancelReconnect) => {}
@@ -788,11 +966,14 @@ pub(super) fn run_io_loop<O: ShellOutput>(shell: OpenShell, io: &mut ShellIo<O>)
             }
         }
 
-        let resizing = resize.wanted.is_some();
-        if let Err(e) = resize.send(|cols, rows| channel.request_pty_size(cols, rows, None, None)) {
+        let resizing = unsent.resize.wanted.is_some();
+        if let Err(e) = unsent
+            .resize
+            .send(|cols, rows| channel.request_pty_size(cols, rows, None, None))
+        {
             io.out.warn(format!("resize failed: {}", e));
         }
-        match input.send(&mut channel) {
+        match unsent.input.send(channel) {
             Ok(0) => {}
             Ok(_) => {
                 active = true;
@@ -803,14 +984,13 @@ pub(super) fn run_io_loop<O: ShellOutput>(shell: OpenShell, io: &mut ShellIo<O>)
                     watchdog.heard(Instant::now());
                 }
             }
-            Err(e) => return after_io_error(&mut channel, format!("SSH write error: {}", e)),
+            Err(e) => return after_io_error(channel, format!("SSH write error: {}", e)),
         }
 
         // libssh2 reports a lost connection as a failed read, so a read of 0
         // always comes from the server's own EOF or close.
         if eof || channel.eof() {
-            let closed = close_shell(&mut channel, fds[0]);
-            return ShellEnd::Closed(closed.then(|| exit_status(&channel)).flatten());
+            return ShellEnd::Closed(end_shell(channel, fds[0], place, unsent));
         }
 
         // Before giving up on the connection, end it: while the socket still
@@ -820,8 +1000,8 @@ pub(super) fn run_io_loop<O: ShellOutput>(shell: OpenShell, io: &mut ShellIo<O>)
         // the terminal is awaited: a server may hang up meanwhile, and that is
         // no lost connection.
         let mut keepalive_due_in = None;
-        if watchdog.enabled() && !(paused && server_sent_eof(&mut channel)) {
-            match send_due_keepalive(&session, fds[0]) {
+        if watchdog.enabled() && !(paused && server_sent_eof(channel)) {
+            match send_due_keepalive(session, fds[0]) {
                 Ok(due_in) => keepalive_due_in = due_in,
                 Err(e) => {
                     wake::shutdown(fds[0]);
@@ -838,15 +1018,26 @@ pub(super) fn run_io_loop<O: ShellOutput>(shell: OpenShell, io: &mut ShellIo<O>)
             }
         }
 
-        let sending = !input.is_empty() || resize.wanted.is_some();
-        send_blocked = !active && send_blocked_on_socket(&session);
+        let sending = !unsent.input.is_empty() || unsent.resize.wanted.is_some();
+        send_blocked = !active && send_blocked_on_socket(session);
+        if let Some(seat) = &seat {
+            // What this pass took in for the others, they hear of now.
+            seat.readers.caught_up(seat.id);
+            seat.readers.wake_waiting(Some(seat.id));
+            if active {
+                seat.readers.take_watch(seat.id);
+            }
+        }
         if !active {
             // While paused this also keeps the watchdog's view of the socket true
             // and notices a lost connection, and sshd, its output moving, goes on
             // reading what is sent to it.
             if sending || send_blocked || paused {
-                if let Err(e) = take_in(&mut channel) {
-                    return after_io_error(&mut channel, format!("SSH read error: {}", e));
+                if let Err(e) = take_in(channel) {
+                    return after_io_error(channel, format!("SSH read error: {}", e));
+                }
+                if let Some(seat) = &seat {
+                    seat.readers.wake_waiting(Some(seat.id));
                 }
                 // A write reads the socket too, so output may wait in libssh2
                 // with nothing left on the socket to wake this thread.
@@ -869,15 +1060,36 @@ pub(super) fn run_io_loop<O: ShellOutput>(shell: OpenShell, io: &mut ShellIo<O>)
             // ack comes through the wake pipe, which is enough to wait on.
             // Before EOF the socket stays in the wait: a flood has to go on
             // being read, or the server stops taking what is sent to it.
-            let unread = paused && wake::is_readable(fds[0]) && server_sent_eof(&mut channel);
-            let readable = if unread { &fds[1..] } else { &fds[..] };
+            let unread = paused && wake::is_readable(fds[0]) && server_sent_eof(channel);
+            let mut readable = vec![fds[1]];
+            // Of the terminals on one session, one sleeps on its socket and wakes
+            // the others. It must be one that reads.
+            let watching = match &seat {
+                None => true,
+                Some(seat) if unread => {
+                    seat.readers.give_up_watch(seat.id);
+                    false
+                }
+                Some(seat) => seat.readers.watch(seat.id),
+            };
+            if watching && !unread {
+                readable.push(fds[0]);
+            }
+            if let Some(seat) = &seat {
+                readable.push(seat.wake.fd());
+                // Taken in by another thread since this pass read the channel, and
+                // already counted as seen: nothing would wake this for it.
+                if !paused && !send_blocked && channel.read_window().available > 0 {
+                    continue;
+                }
+            }
             // Alone on its session with nothing on its way, every event wakes it:
             // only the keepalive has a time. Not after a pass that sent a keepalive
             // or a resize: sending can read the socket (a rekey resumed), and leave
             // output queued in libssh2 with nothing on the socket to wake this.
             let keepalive_sent = keepalive_due_in
                 .is_some_and(|due_in| due_in.as_secs() >= u64::from(keepalive_interval));
-            let resized = resizing && resize.wanted.is_none();
+            let resized = resizing && unsent.resize.wanted.is_none();
             let wait = if readers <= 1
                 && !sending
                 && !send_blocked
@@ -886,11 +1098,24 @@ pub(super) fn run_io_loop<O: ShellOutput>(shell: OpenShell, io: &mut ShellIo<O>)
                 && !resized
             {
                 quiet_wait(watchdog.enabled().then_some(keepalive_due_in))
+            } else if login.is_some() && sending {
+                // The server's leave to send more may be taken in by another terminal,
+                // which has no way to tell.
+                idle_wait(2)
             } else {
                 idle_wait(readers)
             };
-            wake::wait_ready(readable, writable, wait);
+            // Without a place to be woken at, look often.
+            let wait = if login.is_some() && seat.is_none() {
+                idle_wait(2)
+            } else {
+                wait
+            };
+            wake::wait_ready(&readable, writable, wait);
             io.control.wake.drain();
+            if let Some(seat) = &seat {
+                seat.wake.drain();
+            }
         }
     }
 }

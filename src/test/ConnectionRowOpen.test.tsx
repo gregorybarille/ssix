@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { ConnectionList } from "@/components/connections/ConnectionList";
 import { useDialogsStore } from "@/store/useDialogsStore";
+import { useSettingsStore } from "@/store/useSettingsStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import type { Connection } from "@/types";
 import { invoke } from "@/lib/tauri";
@@ -170,6 +171,42 @@ describe("where a row opens, this once", () => {
     await Promise.resolve();
     expect(connect).toHaveBeenCalledWith(db, { mode: "split_right" });
     useTerminalsStore.setState({ connect: original });
+  });
+});
+
+describe("Open with a new login", () => {
+  const item = (id: string) => {
+    fireEvent.contextMenu(screen.getByTestId(`connection-row-${id}`));
+    return screen.queryByRole("menuitem", { name: "Open with a new login" });
+  };
+  const initial = useSettingsStore.getState().settings;
+  afterEach(() => useSettingsStore.setState({ settings: initial }));
+
+  it("is there for a connection with a terminal open, whose login others would share", async () => {
+    const connect = vi.fn().mockResolvedValue(undefined);
+    const original = useTerminalsStore.getState().connect;
+    useTerminalsStore.setState({ connect });
+    openTerminalOf(web);
+    list();
+    expect(item("c2")).toBeNull();
+    fireEvent.click(item("c1")!);
+    await Promise.resolve();
+    expect(connect).toHaveBeenCalledWith(web, { newLogin: true });
+    useTerminalsStore.setState({ connect: original });
+  });
+
+  it("is not where every terminal has a login of its own", () => {
+    const forwarding = { ...web, agent_forwarding: true };
+    openTerminalOf(forwarding);
+    const { unmount } = render(
+      <ConnectionList connections={[forwarding]} credentials={[]} onEdit={vi.fn()} onClone={vi.fn()} onDelete={vi.fn()} onConnect={vi.fn()} />,
+    );
+    expect(item("c1")).toBeNull();
+    unmount();
+    useSettingsStore.setState({ settings: { ...initial, share_logins: false } });
+    openTerminalOf(web);
+    list();
+    expect(item("c1")).toBeNull();
   });
 });
 

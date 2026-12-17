@@ -41,8 +41,8 @@ use tauri::Emitter;
 
 use crate::ssh::debug::SshDebug;
 use crate::ssh::{
-    close_channel, connect_endpoint, connect_tcp, control_channel, forward_bidi, is_eagain,
-    open_authenticated_session_over_stream, wake, ControlRx, Endpoint, SessionContext,
+    close_channel, connect_endpoint, connect_tcp, control_channel, forward_bidi, free_channel,
+    is_eagain, open_authenticated_session_over_stream, wake, ControlRx, Endpoint, SessionContext,
     SessionHandle, SessionMsg, SessionReaders, Traffic, SESSION_TIMEOUT_MS, SHARED_WAIT_STEP,
 };
 
@@ -247,16 +247,6 @@ impl ClientSet {
             let _ = socket.shutdown(Shutdown::Both);
         }
     }
-}
-
-/// Free a channel under the session's lock. `ssh2` frees channels without
-/// taking it (see `ChannelInner`'s `Drop`), yet `libssh2_channel_free` sends
-/// packets and changes the session's state. On a session other threads are
-/// using, that corrupts the stream: the server reports "Bad packet length"
-/// and drops the connection, and every client with it.
-fn free_channel(session: &Session, channel: Channel) {
-    let _locked = session.raw();
-    drop(channel);
 }
 
 /// Close a channel no client will use.
