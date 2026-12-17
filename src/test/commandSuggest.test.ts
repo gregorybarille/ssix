@@ -79,7 +79,7 @@ describe("what is suggested", () => {
     });
     const suggest = (commands: TypedCommand[]) => {
       useTypedCommandsStore.setState({ commands });
-      return suggestionFor("git ", "a");
+      return suggestionFor("git ", "a")?.rest ?? null;
     };
     expect(suggest([typed("git pull", "b"), typed("git push"), typed("git diff")])).toBe("push");
     expect(suggest([typed("git evil", "b", false), typed("git pull", "b")])).toBe("pull");
@@ -295,6 +295,15 @@ describe("what is remembered", () => {
     await write(`\r\n${PROMPT}`);
     await settle();
     expect(kept()).toEqual([]);
+  });
+
+  it.each([true, false])("keeps who wrote a suggestion once it is taken: by hand %s", async (byHand) => {
+    useTypedCommandsStore.setState({ commands: [typed("git status", "a", byHand)] });
+    await type("git");
+    right();
+    await write(" status");
+    await run("");
+    expect(kept()).toEqual([typed("git status", "a", byHand)]);
   });
 
   it("is nothing when turned off", async () => {

@@ -8,9 +8,10 @@ const NO_VALUES: ReadonlyMap<string, string> = new Map();
 
 /**
  * What to add to `typed` to get the newest command that starts with it: one of
- * this connection, then of the others, then a snippet. Null for none.
+ * this connection, then of the others, then a snippet. Null for none. `byHand`:
+ * no server wrote any of it.
  */
-export function suggestionFor(typed: string, connectionId: string | undefined): string | null {
+export function suggestionFor(typed: string, connectionId: string | undefined): { rest: string; byHand: boolean } | null {
   // A line break or an escape would not only show once it is taken, but act.
   const fits = (command: string) => command.length > typed.length && command.startsWith(typed) && !/\p{Cc}/u.test(command);
   const { commands } = useTypedCommandsStore.getState();
@@ -18,11 +19,11 @@ export function suggestionFor(typed: string, connectionId: string | undefined): 
     commands.find((c) => c.connection_id === connectionId && fits(c.command)) ??
     // What a server wrote itself stays its own: it must not reach another one.
     commands.find((c) => c.by_hand && fits(c.command));
-  if (found) return found.command.slice(typed.length);
+  if (found) return { rest: found.command.slice(typed.length), byHand: found.by_hand };
   for (const { command } of useSnippetsStore.getState().snippets) {
     if (!command.startsWith(typed) || snippetVariables(command).length > 0) continue;
     const text = fillVariables(command, NO_VALUES);
-    if (fits(text)) return text.slice(typed.length);
+    if (fits(text)) return { rest: text.slice(typed.length), byHand: true };
   }
   return null;
 }

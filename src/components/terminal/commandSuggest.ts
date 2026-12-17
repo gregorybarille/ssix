@@ -29,13 +29,13 @@ export function hide(sessionId: string): void {
 }
 
 /** What can be taken now, read from the screen as it is. */
-function current({ term, sessionId, settings }: TerminalExtensionContext): { rest: string; room: number } | null {
+function current({ term, sessionId, settings }: TerminalExtensionContext): { rest: string; byHand: boolean; room: number } | null {
   if (!settings?.suggest_commands) return null;
   // Scrolled up, the line is not in sight.
   if (term.buffer.active.viewportY !== term.buffer.active.baseY) return null;
   const line = commandWatches.get(sessionId)?.typedLine();
-  const rest = line && suggestionFor(line.text, connectionIdOf(sessionId));
-  return rest ? { rest, room: line.room } : null;
+  const found = line && suggestionFor(line.text, connectionIdOf(sessionId));
+  return found ? { ...found, room: line.room } : null;
 }
 
 function update(ctx: TerminalExtensionContext): void {
@@ -123,10 +123,13 @@ export const commandSuggest: TerminalExtension = {
     if (event.repeat || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
     const seen = shown.get(ctx.sessionId);
     // A key typed since, its echo still to come: the line is not the one it was for.
-    if (!seen || current(ctx)?.rest !== seen.rest) return;
+    const now = seen && current(ctx);
+    if (!now || now.rest !== seen.rest) return;
     event.preventDefault();
     hide(ctx.sessionId);
     ctx.term.input(seen.rest);
+    // What a server wrote is still its own once taken, and stays off the other hosts.
+    if (!now.byHand) commandWatches.get(ctx.sessionId)?.tookFromServer();
     return false;
   },
 };

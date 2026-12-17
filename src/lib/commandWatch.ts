@@ -210,6 +210,11 @@ export class CommandWatch {
     return /\p{Cc}/u.test(text) ? null : this.line + text;
   }
 
+  /** A suggestion a server had a part in was typed on the line. */
+  tookFromServer(): void {
+    this.line = null;
+  }
+
   /**
    * What is typed behind the prompt, the cursor at its end, and how many cells
    * are free after it. Null when the screen does not show just that: typing a
