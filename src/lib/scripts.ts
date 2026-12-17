@@ -34,11 +34,21 @@ export function interpreterForPlatform(platform: ScriptPlatform, current: string
 
 const SHELLS = ["sh", "dash", "bash", "ksh", "mksh", "zsh"];
 
-/** The shell a script's interpreter is ("bash -s", "sudo /bin/sh -s"), or null for anything else. */
-export function shellOf(platform: ScriptPlatform, interpreter: string): string | null {
-  if (platform !== "posix") return null;
+function languageOf(program: string): string | null {
+  if (SHELLS.includes(program)) return program;
+  // Not python2, another language to a parser of Python 3.
+  if (/^python(3(\.\d+)?)?$/.test(program)) return "python";
+  return program === "pwsh" ? "powershell" : null;
+}
+
+/**
+ * What a script is checked as, from its interpreter ("bash -s", "sudo /bin/sh -s",
+ * "python3 -"), or null for what is not checked. The names are `LANGUAGES` in `src-tauri/src/lint.rs`.
+ */
+export function checkedLanguage(platform: ScriptPlatform, interpreter: string): string | null {
+  if (platform === "windows") return "powershell";
   const words = (interpreter.trim() || defaultInterpreter("posix")).split(/\s+/);
-  return words.map((word) => word.slice(word.lastIndexOf("/") + 1)).find((word) => SHELLS.includes(word)) ?? null;
+  return words.map((word) => languageOf(word.slice(word.lastIndexOf("/") + 1))).find(Boolean) ?? null;
 }
 
 /** One host of a script run. */

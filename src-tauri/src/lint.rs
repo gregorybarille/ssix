@@ -1,10 +1,14 @@
-//! Checks shell code for mistakes, with Shuck's parser and rules.
+//! Checks code for mistakes: shell code with Shuck's parser and rules, Python
+//! with ruff's parser, PowerShell for what is left open.
 //!
 //! The check runs in a process of its own: this same program, started with
 //! [`CHILD_ARG`]. Shuck is young, a release build ends on any panic, and a
 //! script with thousands of findings takes it minutes. There it can fail or be
 //! stopped without taking the open terminals with it.
 
+mod powershell;
+
+use ruff_python_parser::{parse_unchecked, Mode, ParseOptions};
 use serde::{Deserialize, Serialize};
 use shuck_linter::{code_to_rule, lint, AnalysisRequest, LinterSettings, Severity, ShellDialect};
 use shuck_parser::parser::Parser;
@@ -15,14 +19,23 @@ use std::time::{Duration, Instant};
 #[cfg(test)]
 use ts_rs::TS;
 
-/// The first argument of the checking process; the shell comes second.
+/// The first argument of the checking process; the language comes second.
 const CHILD_ARG: &str = "--ssix-lint-shell";
 const DEADLINE: Duration = Duration::from_secs(3);
 /// The size limit of a saved script, the longest thing checked.
 const MAX_BYTES: usize = 256 * 1024;
 /// More would not be read, and a broken quote can give thousands.
 const MAX_FINDINGS: usize = 50;
-const SHELLS: [&str; 6] = ["sh", "dash", "bash", "ksh", "mksh", "zsh"];
+const LANGUAGES: [&str; 8] = [
+    "sh",
+    "dash",
+    "bash",
+    "ksh",
+    "mksh",
+    "zsh",
+    "python",
+    "powershell",
+];
 
 /// Style rules worth a warning for a command: quoting, and looping over output.
 const ADDED_RULES: [&str; 4] = ["S001", "S003", "S004", "S008"];
@@ -46,7 +59,17 @@ pub struct LintFinding {
     pub message: String,
 }
 
-fn findings(source: &str, shell: &str) -> Vec<LintFinding> {
+/// A finding as the checkers give it: places in bytes.
+struct Found {
+    start: usize,
+    end: usize,
+    line: usize,
+    code: &'static str,
+    error: bool,
+    message: String,
+}
+
+fn shell_mistakes(source: &str, shell: &str) -> Vec<Found> {
     let dialect = ShellDialect::from_name(shell);
     let parsed = Parser::with_dialect(source, dialect.parser_dialect()).parse();
     let mut settings = LinterSettings::default().with_shell(dialect);
@@ -57,47 +80,65 @@ fn findings(source: &str, shell: &str) -> Vec<LintFinding> {
         settings.rules.remove(rule);
     }
 
-    // (start in bytes, end, line, code, error, message). Code that does not parse
-    // gets its syntax errors alone: rules on a tree put back together say the
-    // same thing again, or something untrue.
-    let mut all: Vec<(usize, usize, usize, &str, bool, String)> = if parsed.diagnostics.is_empty() {
+    // Code that does not parse gets its syntax errors alone: rules on a tree
+    // put back together say the same thing again, or something untrue.
+    if parsed.diagnostics.is_empty() {
         lint(AnalysisRequest::from_parse_result(
             &parsed, source, &settings,
         ))
         .into_iter()
-        .map(|d| {
-            let (start, end) = (d.span.start, d.span.end);
-            let error = matches!(d.severity, Severity::Error);
-            let code = d.code();
-            (
-                start.offset(),
-                end.offset(),
-                start.line(),
-                code,
-                error,
-                d.message,
-            )
+        .map(|d| Found {
+            start: d.span.start.offset(),
+            end: d.span.end.offset(),
+            line: d.span.start.line(),
+            code: d.code(),
+            error: matches!(d.severity, Severity::Error),
+            message: d.message,
         })
         .collect()
     } else {
         parsed
             .diagnostics
             .iter()
-            .map(|d| {
-                let (start, end) = (d.span.start, d.span.end);
-                let message = d.message.clone();
-                (
-                    start.offset(),
-                    end.offset(),
-                    start.line(),
-                    "syntax",
-                    true,
-                    message,
-                )
+            .map(|d| Found {
+                start: d.span.start.offset(),
+                end: d.span.end.offset(),
+                line: d.span.start.line(),
+                code: "syntax",
+                error: true,
+                message: d.message.clone(),
             })
             .collect()
+    }
+}
+
+/// Syntax errors only: ruff's rules would double the size of the app.
+fn python_mistakes(source: &str) -> Vec<Found> {
+    let options = ParseOptions::from(Mode::Module);
+    parse_unchecked(source, options)
+        .errors()
+        .iter()
+        .map(|e| {
+            let start = e.location.start().to_usize();
+            Found {
+                start,
+                end: e.location.end().to_usize(),
+                line: source.get(..start).unwrap_or(source).matches('\n').count() + 1,
+                code: "syntax",
+                error: true,
+                message: e.error.to_string(),
+            }
+        })
+        .collect()
+}
+
+fn findings(source: &str, language: &str) -> Vec<LintFinding> {
+    let mut all = match language {
+        "python" => python_mistakes(source),
+        "powershell" => powershell::mistakes(source),
+        shell => shell_mistakes(source, shell),
     };
-    all.sort_by_key(|f| f.0);
+    all.sort_by_key(|f| f.start);
     all.truncate(MAX_FINDINGS);
 
     let utf16 = |offset: usize| {
@@ -105,13 +146,13 @@ fn findings(source: &str, shell: &str) -> Vec<LintFinding> {
         text.encode_utf16().count() as u32
     };
     all.into_iter()
-        .map(|(start, end, line, code, error, message)| LintFinding {
-            line: line as u32,
-            start: utf16(start),
-            end: utf16(end),
-            code: code.to_string(),
-            error,
-            message,
+        .map(|f| LintFinding {
+            line: f.line as u32,
+            start: utf16(f.start),
+            end: utf16(f.end),
+            code: f.code.to_string(),
+            error: f.error,
+            message: f.message,
         })
         .collect()
 }
@@ -139,9 +180,9 @@ pub fn ran_as_child() -> bool {
     true
 }
 
-/// Check `source` as `shell` code in a process of `program`, which is SSIX itself.
+/// Check `source` as code in `shell`, one of `LANGUAGES`, in a process of `program`, which is SSIX itself.
 pub fn check(program: &Path, source: &str, shell: &str) -> Result<Vec<LintFinding>, String> {
-    if !SHELLS.contains(&shell) {
+    if !LANGUAGES.contains(&shell) {
         return Err(format!("{} code cannot be checked", shell));
     }
     if source.len() > MAX_BYTES {
@@ -244,6 +285,28 @@ mod tests {
     }
 
     #[test]
+    fn python_gets_its_syntax_errors() {
+        for source in [
+            "",
+            "import sys\nprint(f\"{sys.argv!r:>{10}}\")\n",
+            "match x:\n    case [a, *_]:\n        pass\n",
+        ] {
+            assert_eq!(findings(source, "python"), vec![], "{source}");
+        }
+        let found = findings("x = 'é'\nif x\n    pass\n", "python");
+        assert_eq!((found[0].line, found[0].start), (2, 12));
+        assert_eq!(found[0].code, "syntax");
+        assert!(found[0].message.contains("':'") || found[0].message.contains("`:`"));
+        assert_eq!(codes("x = (", "python"), vec!["syntax"]);
+    }
+
+    #[test]
+    fn powershell_gets_what_is_left_open() {
+        assert_eq!(codes("ls | % { $_", "powershell"), vec!["syntax"]);
+        assert_eq!(codes("ls | % { $_ }", "powershell"), Vec::<String>::new());
+    }
+
+    #[test]
     fn places_count_as_a_text_field_does() {
         // é is two bytes and one unit, 😀 four bytes and two units.
         let source = "echo é😀; cp $f /x";
@@ -263,7 +326,7 @@ mod tests {
     #[test]
     fn what_cannot_be_checked_is_refused_before_anything_starts() {
         let nowhere = Path::new("/nowhere");
-        assert!(check(nowhere, "x", "python3")
+        assert!(check(nowhere, "x", "perl")
             .unwrap_err()
             .contains("cannot be checked"));
         let long = "x".repeat(MAX_BYTES + 1);

@@ -187,19 +187,22 @@ snippet, and use a variable for them instead, whose value is never saved.
 
 ## Checking the code
 
-While you write a snippet, SSIX checks its shell code and lists what looks
+While you write a snippet, SSIX checks its code and lists what looks
 wrong under the field, with the line: a quote never closed, an `if` without its `fi`,
 a `$path` that breaks on a space, a `cd` whose failure is ignored. A click on one goes to
 that place. It only advises: you can always save.
 
-- One for the host's shell is checked as bash, one with an interpreter as the shell that names
-  (`sh`, `dash`, `bash`, `ksh`, `mksh`, `zsh`); Python, PowerShell and others are not.
+- One for the host's shell is checked as bash, one with an interpreter as the language that names.
+- Shells (`sh`, `dash`, `bash`, `ksh`, `mksh`, `zsh`): mistakes and risks, as above.
+- Python 3: syntax errors only, not a misspelled name.
+- PowerShell: quotes, parentheses, braces and comments left open or closed once too often.
+- Others (`perl`, `python2`…) are not checked.
 - `{{variables}}` count as a plain word.
 - It runs on this computer and sends nothing. Code over 256 KB, or that takes over
   3 seconds to check, says "This code could not be checked."
 - Turn it off with **Check snippets** in Settings › Terminal.
 
-The checker is [Shuck](https://crates.io/crates/shuck-linter), whose codes (`S001`) show at
+The checker for shells is [Shuck](https://crates.io/crates/shuck-linter), whose codes (`S001`) show at
 the end of each line. A click on a code opens Shuck's page about that rule in your browser:
 what it catches, why, and an example. A syntax error has no code.
 

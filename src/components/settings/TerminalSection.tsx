@@ -52,7 +52,7 @@ export function TerminalSection(props: SettingsSectionProps) {
             htmlFor="lint-shell-code"
             className="cursor-pointer"
             helpId="lint-shell-code-description"
-            help="Points out mistakes in shell code while you write it: a quote never closed, a path that breaks on a space. It runs on this computer, sends nothing, and never stops you from saving. Python and PowerShell are not checked."
+            help="Points out mistakes in shell, Python and PowerShell code while you write it: a quote never closed, a path that breaks on a space. It runs on this computer, sends nothing, and never stops you from saving."
           >
             Check snippets
           </FieldLabel>

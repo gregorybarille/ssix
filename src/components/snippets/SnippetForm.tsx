@@ -13,7 +13,7 @@ import { ScriptPlatformChoice } from "@/components/scripts/ScriptPlatformChoice"
 import { useEditorFormGuard, useEditorSubmit } from "@/hooks/useEditorPanel";
 import { useFieldErrors } from "@/hooks/useFieldErrors";
 import { interpreterError, nameError, sizeError } from "@/lib/formRules";
-import { defaultInterpreter, INTERPRETER_PRESETS, interpreterForPlatform, shellOf } from "@/lib/scripts";
+import { defaultInterpreter, INTERPRETER_PRESETS, interpreterForPlatform, checkedLanguage } from "@/lib/scripts";
 import { maskVariables, snippetVariables } from "@/services/snippets";
 import type { FormSwitchGuard } from "@/store/useDialogsStore";
 import { codeOf, type SavedSnippet } from "./SnippetList";
@@ -245,7 +245,7 @@ export function SnippetForm({ saved, takenNames, onSubmit, onClose, onGuardChang
         {/* Which shell the host has is not known: bash, which the login shells in use mostly agree with. */}
         <ShellLint
           source={forShell ? maskVariables(command) : command}
-          shell={forShell ? "bash" : shellOf(platform, interpreter)}
+          shell={forShell ? "bash" : checkedLanguage(platform, interpreter)}
           fieldId="snippet-command"
         />
         {variables.length > 0 && (

@@ -18,14 +18,14 @@ const ruleUrl = (code: string) => `https://ewhauser.github.io/shuck/docs/rules/$
 interface ShellLintProps {
   /** The code as its field holds it, or with the same length (see `maskVariables`). */
   source: string;
-  /** Null for code that is no shell's, which is not checked. */
+  /** The shell, `python` or `powershell`. Null for code that is not checked. */
   shell: string | null;
   /** The textarea the findings point into. */
   fieldId: string;
 }
 
 /**
- * What looks wrong in shell code, under its field as it is typed. It advises
+ * What looks wrong in code, under its field as it is typed. It advises
  * and never stops a save; Settings › Terminal turns it off.
  */
 export function ShellLint({ source, shell, fieldId }: ShellLintProps) {
