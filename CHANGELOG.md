@@ -313,6 +313,8 @@ every commit since the release before it.
   terminal was printing and being pasted into.
 - **A busy port forward that loses its connection** says so at once. It could take most of a
   minute, with the processor busy all along.
+- **A server that hangs up in the middle of a paste** ends the terminal at once. The terminal
+  could stay open, with the processor busy.
 - **On macOS, closing a form or Cmd/Ctrl+K could freeze SSIX for seconds** with several hundred connections.
 - **Output in many terminals off screen slowed the whole app**, down to a few frames a second with 30 of them.
 - SSIX no longer flashes white when it opens, nor dark first in the light theme. A terminal's new window neither.

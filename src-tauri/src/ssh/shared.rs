@@ -11,6 +11,7 @@
 
 use super::*;
 use std::cell::Cell;
+use std::collections::VecDeque;
 use std::hash::{BuildHasher, RandomState};
 use std::sync::{Condvar, Mutex, MutexGuard, OnceLock};
 
@@ -59,6 +60,50 @@ pub(super) struct Login {
     /// A terminal saw the link end. The others may not: libssh2 can refuse to read
     /// before something is sent.
     pub(super) ended: AtomicBool,
+    pub(super) turns: Turns,
+}
+
+/// Who waits to send on a login, in order. One packet at a time goes out, and on a
+/// full socket a terminal with a paste would begin the next as soon as one is
+/// through: on Linux the others never find the gap between two, and a key typed
+/// beside a paste waits for all of it.
+#[derive(Default)]
+pub(super) struct Turns {
+    waiting: Mutex<VecDeque<u64>>,
+}
+
+impl Turns {
+    /// Whether `id`, whose last packet is through, may begin another. If not, it
+    /// waits for those who came before.
+    pub(super) fn may_begin(&self, id: u64) -> bool {
+        let mut waiting = lock(&self.waiting);
+        match waiting.front() {
+            None => true,
+            Some(first) if *first == id => true,
+            Some(_) => {
+                if !waiting.contains(&id) {
+                    waiting.push_back(id);
+                }
+                false
+            }
+        }
+    }
+
+    /// Whether `id` has something to send that does not go out. Returns who comes
+    /// next when that changed.
+    fn held_up(&self, id: u64, held_up: bool) -> Option<u64> {
+        let mut waiting = lock(&self.waiting);
+        let at = waiting.iter().position(|other| *other == id);
+        match at {
+            None if held_up => waiting.push_back(id),
+            Some(at) if !held_up => {
+                waiting.remove(at);
+                return (at == 0).then(|| waiting.front().copied()).flatten();
+            }
+            _ => {}
+        }
+        None
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -301,6 +346,7 @@ impl Place {
             return close_shell(channel, fd);
         }
         self.begin_to_close();
+        let asking = login.asking();
         let blocked = || send_blocked_on_socket(&login.session);
         let deadline = Instant::now() + CLOSE_TIMEOUT;
         let mut begun = false;
@@ -323,7 +369,7 @@ impl Place {
                     return false;
                 }
             }
-            login.wait_a_step();
+            login.wait_a_step(&asking);
         }
     }
 
@@ -456,6 +502,19 @@ pub(super) fn hangs_up_on_a_second_channel(key: LoginKey) {
     lock(&LOGINS).one_channel.push(key);
 }
 
+/// One that sends on a login, and gives its turn up when dropped: left in the line, it
+/// would hold up all behind it.
+pub(super) struct Asking<'a> {
+    login: &'a Login,
+    id: u64,
+}
+
+impl Drop for Asking<'_> {
+    fn drop(&mut self) {
+        self.login.held_up(self.id, false);
+    }
+}
+
 /// Why a login has no shell for one more terminal.
 enum NotOpened {
     /// It went with the attempt.
@@ -472,7 +531,18 @@ impl Login {
             round_trip: Mutex::new(shell.round_trip),
             heard: Mutex::new(Instant::now()),
             ended: AtomicBool::new(false),
+            turns: Turns::default(),
         }
+    }
+
+    /// Ask the server for something, in turn with the terminals that send.
+    fn asking(&self) -> Asking<'_> {
+        self.in_turn(self.readers.new_id())
+    }
+
+    /// The turns of the one known as `id`, for as long as this is kept.
+    pub(super) fn in_turn(&self, id: u64) -> Asking<'_> {
+        Asking { login: self, id }
     }
 
     pub(super) fn round_trip(&self) -> Duration {
@@ -492,10 +562,18 @@ impl Login {
         *lock(&self.heard)
     }
 
+    /// Let the others know that `id` has nothing held up any more, or that it has.
+    pub(super) fn held_up(&self, id: u64, held_up: bool) {
+        if let Some(next) = self.turns.held_up(id, held_up) {
+            self.readers.wake(next);
+        }
+    }
+
     /// Wait a little for the session to move. The answer waited for may be taken
     /// in by another terminal's thread, and what this one took in is for them.
-    fn wait_a_step(&self) {
+    fn wait_a_step(&self, asking: &Asking) {
         let fd = wake::fd_of(&self.session);
+        self.held_up(asking.id, send_blocked_on_socket(&self.session));
         self.readers.wake_waiting(None);
         wait_for_socket(&self.session, fd, SHARED_WAIT_STEP);
         if wake::is_readable(fd) {
@@ -516,10 +594,11 @@ impl Login {
         });
         wake::keep_send_queue_short(wake::fd_of(&self.session));
         let _turn = lock(&self.opens);
+        let asking = self.asking();
         let (place, mut channel, round_trip) = self.open_channel(place)?;
         self.measured(round_trip);
         let set_up = set_up_shell(&self.session, &mut channel, opts, &debug, &|_| {
-            self.wait_a_step()
+            self.wait_a_step(&asking)
         });
         self.readers.wake_waiting(None);
         let Ok(set_up) = set_up else {
@@ -567,9 +646,12 @@ impl Login {
             return Err(NotOpened::Other);
         }
         let asked = Instant::now();
+        let asking = self.asking();
         loop {
             match self.ask_for_a_channel() {
-                Err(e) if would_block(&e) && asked.elapsed() < SLOW_OPEN => self.wait_a_step(),
+                Err(e) if would_block(&e) && asked.elapsed() < SLOW_OPEN => {
+                    self.wait_a_step(&asking)
+                }
                 Err(e) if would_block(&e) => {
                     place.lost();
                     Self::finish_asking(place);
@@ -593,13 +675,14 @@ impl Login {
         thread::spawn(move || {
             let login = Arc::clone(&place.login);
             place.begin_to_close();
+            let asking = login.asking();
             let deadline = Instant::now() + CLOSE_TIMEOUT;
             while send_blocked_on_socket(&login.session)
                 && !place.leave(true)
                 && !(Instant::now() >= deadline && place.all_close())
             {
                 match login.ask_for_a_channel() {
-                    Err(e) if would_block(&e) => login.wait_a_step(),
+                    Err(e) if would_block(&e) => login.wait_a_step(&asking),
                     Err(_) => break,
                     Ok(channel) => {
                         place.close(channel, Unsent::default());
@@ -654,6 +737,10 @@ impl Allowance {
             since: Instant::now(),
             owed: None,
         }
+    }
+
+    pub(super) fn is_owed(&self) -> bool {
+        self.owed.is_some()
     }
 
     /// Count `bytes` read, and resize when a windowful has come.
@@ -738,6 +825,25 @@ mod tests {
                 allowance.size
             );
         }
+    }
+
+    #[test]
+    fn a_paste_lets_those_who_wait_go_first() {
+        let turns = Turns::default();
+        let (paste, typing, other_paste) = (1, 2, 3);
+        assert!(turns.may_begin(paste));
+        assert_eq!(turns.held_up(typing, true), None);
+        assert!(!turns.may_begin(paste));
+        assert!(!turns.may_begin(other_paste));
+        assert!(turns.may_begin(typing));
+        // Through: those who waited go on in the order they came.
+        assert_eq!(turns.held_up(typing, false), Some(paste));
+        assert!(turns.may_begin(paste));
+        assert!(!turns.may_begin(other_paste));
+        // One that gives up in the middle is nobody's turn.
+        assert_eq!(turns.held_up(other_paste, false), None);
+        assert_eq!(turns.held_up(paste, false), None);
+        assert!(turns.may_begin(other_paste));
     }
 
     #[test]

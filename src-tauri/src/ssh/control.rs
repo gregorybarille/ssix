@@ -195,6 +195,26 @@ pub(crate) mod wake {
         ready_now(fd, libc::POLLOUT)
     }
 
+    /// Whether the other end of `fd` has stopped sending, or the connection is gone,
+    /// whatever is still there to read.
+    pub fn hung_up(fd: Fd) -> bool {
+        // Linux says a stream's hang-up apart, and only when asked.
+        #[cfg(any(target_os = "linux", target_os = "android"))]
+        const STOPPED: libc::c_short = libc::POLLRDHUP;
+        #[cfg(not(any(target_os = "linux", target_os = "android")))]
+        const STOPPED: libc::c_short = 0;
+        let mut polls = [libc::pollfd {
+            fd,
+            // A Mac says it only to one that asked what there is to read.
+            events: libc::POLLIN | STOPPED,
+            revents: 0,
+        }];
+        // SAFETY: `polls` is a valid, initialised one-element array of
+        // `pollfd` that outlives the call.
+        unsafe { libc::poll(polls.as_mut_ptr(), 1, 0) };
+        polls[0].revents & (STOPPED | libc::POLLHUP | libc::POLLERR) != 0
+    }
+
     /// How much may wait in the system to be sent on a session that terminals share:
     /// a keystroke waits behind it. What they send is typed or pasted, and needs no more.
     static SEND_QUEUE: libc::c_int = 64 * 1024;
@@ -406,6 +426,19 @@ pub(crate) mod wake {
     /// Whether a send on `fd` can go out now (or would fail), without waiting.
     pub fn is_writable(fd: Fd) -> bool {
         poll(&[], &[fd], Duration::ZERO) == Some(true)
+    }
+
+    /// Whether the other end of `fd` has stopped sending, or the connection is gone,
+    /// whatever is still there to read.
+    pub fn hung_up(fd: Fd) -> bool {
+        let mut polls = [WsaPollFd {
+            fd: fd as usize,
+            events: POLLRDNORM,
+            revents: 0,
+        }];
+        // SAFETY: `polls` is a valid, initialised one-element array that outlives the call.
+        unsafe { WSAPoll(polls.as_mut_ptr(), 1, 0) };
+        polls[0].revents & (POLLHUP | POLLERR) != 0
     }
 
     /// How much may wait in the system to be sent on a session that terminals share:

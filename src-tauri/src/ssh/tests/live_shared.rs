@@ -20,8 +20,8 @@ struct Gate {
     held: Arc<AtomicBool>,
     /// What the client sends goes through at about 200 KB a second.
     slow: Arc<AtomicBool>,
-    /// How much of what the client sent went through, and in how many pieces.
-    passed: Arc<(AtomicUsize, AtomicUsize)>,
+    /// How much of what the client sent went through.
+    passed: Arc<AtomicUsize>,
     /// The next thing the client sends ends the connection.
     armed: Arc<AtomicBool>,
 }
@@ -75,8 +75,7 @@ impl Gate {
                         if armed.swap(false, Ordering::SeqCst) || to.write_all(&buf[..n]).is_err() {
                             break;
                         }
-                        passed.0.fetch_add(n, Ordering::SeqCst);
-                        passed.1.fetch_add(1, Ordering::SeqCst);
+                        passed.fetch_add(n, Ordering::SeqCst);
                     }
                     let _ = to.shutdown(Shutdown::Both);
                 });
@@ -356,8 +355,8 @@ fn live_a_server_that_hangs_up_on_a_second_channel_is_not_asked_again() {
 }
 
 /// Every key waits behind what the paste has put in the system's send queue, which
-/// would take in megabytes. How long that takes is up to the relay, so it is the
-/// queue that is looked at.
+/// would take in megabytes, and for a gap in the paste, which on Linux came only at its
+/// end. How long that takes is up to the relay, so it is the bytes that are counted.
 #[test]
 #[ignore]
 fn live_typing_beside_a_paste_on_a_slow_link() {
@@ -373,28 +372,12 @@ fn live_typing_beside_a_paste_on_a_slow_link() {
         pasting.send(&paste_of(12 * 1024 * 1024));
         thread::sleep(Duration::from_secs(1));
         for mark in 0..4 {
-            let at = || {
-                (
-                    gate.passed.0.load(Ordering::SeqCst),
-                    gate.passed.1.load(Ordering::SeqCst),
-                )
-            };
-            let (before, start, mark) = (at(), Instant::now(), 940 + 2 * mark);
-            typing.send(format!("echo mark$(({mark}+1))\n").as_bytes());
-            let mut seen = false;
-            while !seen && start.elapsed() < Duration::from_secs(60) {
-                thread::sleep(Duration::from_millis(5));
-                seen = typing.contains(&format!("mark{}", mark + 1));
-            }
-            let after = at();
-            // MEASURE: straight to stderr, which the test harness does not keep back.
-            let _ = io::Write::write_all(
-                &mut io::stderr(),
-                format!(
-                "MEASURE mark {mark} seen={seen} after {:?}: {} bytes in {} pieces, {} before\n",
-                start.elapsed(), after.0 - before.0, after.1 - before.1, before.0)
-                .as_bytes(),
-            );
+            let before = gate.passed.load(Ordering::SeqCst);
+            answers(typing, 940 + 2 * mark);
+            let passed = gate.passed.load(Ordering::SeqCst) - before;
+            // The send queue, and what the relay's own buffers hold: on a Mac, half a
+            // megabyte whatever it is asked for.
+            assert!(passed < 1024 * 1024, "{passed} bytes went first");
         }
         assert!(!pasting.contains("done42"), "the paste was over too soon");
         let mut queue: libc::c_int = 0;
@@ -723,6 +706,8 @@ fn live_idle_terminals_on_one_login_cost_nothing() {
 fn live_what_the_server_may_send_is_counted_as_it_was_told() {
     live(|gate| {
         let mut shell = open_shell(&gate.endpoint, &sharing()).unwrap();
+        // So that it is the socket that is full, not what the server lets one send.
+        wake::keep_send_queue_short(wake::fd_of(&shell.session));
         let channel = &mut shell.channel;
         let before = channel.read_window().remaining;
         gate.held.store(true, Ordering::SeqCst);

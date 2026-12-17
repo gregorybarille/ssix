@@ -863,6 +863,7 @@ fn pump_shell<O: ShellOutput>(
             .join(channel)
             .map(|(id, wake)| TunnelSeat { readers, id, wake })
     });
+    let _in_turn = (login.zip(seat.as_ref())).map(|(login, seat)| login.in_turn(seat.id));
     // Serves a forwarded agent for as long as this shell's connection lives.
     let agent_pump = crate::ssh::agent::ForwardPump::start(session);
     let mut buf = vec![0u8; 32 * 1024];
@@ -870,6 +871,8 @@ fn pump_shell<O: ShellOutput>(
     let fds = [wake::fd_of(session), io.control.wake.fd()];
     let mut watchdog = KeepaliveWatchdog::new(keepalive_interval, Instant::now());
     let mut send_blocked = false;
+    // What was refused is offered again, whoever waits: it may be half sent.
+    let mut refused = false;
     // The pump's last pass over a finished agent channel can pull this shell's
     // next packet into libssh2: a pass after it stopped serving reads that first.
     let mut pump_was_serving = false;
@@ -886,6 +889,8 @@ fn pump_shell<O: ShellOutput>(
         let pump_heard = agent_pump
             .as_ref()
             .is_some_and(crate::ssh::agent::ForwardPump::take_heard);
+        // Asked before this pass reads: what came before the hang-up is there by then.
+        let hung_up = send_blocked && wake::hung_up(fds[0]);
         let socket_had_input = wake::is_readable(fds[0]);
         if watchdog.enabled() && (pump_heard || socket_had_input) {
             watchdog.heard(Instant::now());
@@ -973,9 +978,18 @@ fn pump_shell<O: ShellOutput>(
         {
             io.out.warn(format!("resize failed: {}", e));
         }
-        match unsent.input.send(channel) {
-            Ok(0) => {}
+        let may_begin = refused
+            || unsent.input.is_empty()
+            || (login.zip(seat.as_ref()))
+                .is_none_or(|(login, seat)| login.turns.may_begin(seat.id));
+        match if may_begin {
+            unsent.input.send(channel)
+        } else {
+            Ok(0)
+        } {
+            Ok(0) => refused = may_begin && !unsent.input.is_empty(),
             Ok(_) => {
+                refused = false;
                 active = true;
                 // A full socket that has room again was emptied by the server's
                 // TCP acknowledging it. Keepalives can starve while input fills
@@ -1020,6 +1034,15 @@ fn pump_shell<O: ShellOutput>(
 
         let sending = !unsent.input.is_empty() || unsent.resize.wanted.is_some();
         send_blocked = !active && send_blocked_on_socket(session);
+        if let Some((login, seat)) = login.zip(seat.as_ref()) {
+            let wants = sending
+                || (unsent.allowance.as_ref()).is_some_and(shared::Allowance::is_owed)
+                || channel.read_window().remaining < shared::Allowance::SMALLEST / 4 * 3;
+            // One kept waiting above is in line already, and stays.
+            if may_begin {
+                login.held_up(seat.id, wants && send_blocked);
+            }
+        }
         if let Some(seat) = &seat {
             // What this pass took in for the others, they hear of now.
             seat.readers.caught_up(seat.id);
@@ -1028,8 +1051,11 @@ fn pump_shell<O: ShellOutput>(
                 seat.readers.take_watch(seat.id);
             }
         }
-        // What had come before is printed by then.
-        if !active && login.is_some_and(|login| login.ended.load(Ordering::SeqCst)) {
+        // What had come before is printed by then. A server that hung up takes no
+        // more, and with a packet half sent libssh2 may read nothing that would say
+        // so: what waits on the socket would count as a sign of life for ever.
+        let gone = hung_up && send_blocked && !paused;
+        if !active && (gone || login.is_some_and(|login| login.ended.load(Ordering::SeqCst))) {
             return after_io_error(channel, shared, "The connection was lost.".to_string());
         }
         if !active {

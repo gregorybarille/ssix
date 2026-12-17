@@ -625,6 +625,25 @@ mod tests {
     /// What every session loop relies on: a quiet socket keeps the wait to its
     /// timeout, one with something to read ends it, and so does room to write.
     #[test]
+    fn a_hang_up_shows_behind_what_is_left_to_read() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let (mut server, _) = listener.accept().unwrap();
+        let fd = wake::fd_of(&client);
+        server.write_all(b"unread").unwrap();
+        thread::sleep(Duration::from_millis(100));
+        assert!(!wake::hung_up(fd));
+
+        server.shutdown(std::net::Shutdown::Write).unwrap();
+
+        let start = Instant::now();
+        while !wake::hung_up(fd) {
+            assert!(start.elapsed() < Duration::from_secs(5), "never seen");
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    #[test]
     fn a_wait_ends_when_a_socket_is_ready_and_not_before() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let mut client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();

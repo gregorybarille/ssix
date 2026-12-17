@@ -329,11 +329,21 @@ impl SessionReaders {
         self.tunnels.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    pub(super) fn new_id(&self) -> u64 {
+        self.next_id.fetch_add(1, Ordering::Relaxed)
+    }
+
+    pub(super) fn wake(&self, id: u64) {
+        if let Some(tunnel) = self.lock().iter().find(|tunnel| tunnel.id == id) {
+            tunnel.waker.wake();
+        }
+    }
+
     /// Register a tunnel. `None` when no wake pipe could be made (out of file
     /// descriptors): it then polls, as before.
     pub(super) fn join(&self, channel: &ssh2::Channel) -> Option<(u64, wake::WakeReceiver)> {
         let (waker, receiver) = wake::pair().ok()?;
-        let id = self.next_id.fetch_add(1, Ordering::Relaxed);
+        let id = self.new_id();
         self.lock().push(WaitingTunnel {
             id,
             channel: channel.clone(),
