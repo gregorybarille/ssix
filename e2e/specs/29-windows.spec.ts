@@ -371,6 +371,47 @@ describe("detached windows", () => {
     await waitForText(id, "back-29");
   });
 
+  it("opens a window in the theme saved, before its page has read it", async () => {
+    const saveTheme = (theme: string) =>
+      browser.execute(async (to: string) => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const invoke = (window as any).__TAURI_INTERNALS__.invoke;
+        const base = await invoke("get_settings");
+        await invoke("save_settings", { settings: { ...base, theme: to }, base });
+      }, theme);
+    await connectToConnection(CONN);
+    await waitForTerminalContains(PROMPT_A);
+    await saveTheme("light");
+    try {
+      await click(sel.terminalMoveTab);
+      let detached = "";
+      await browser.waitUntil(
+        async () => {
+          detached = (await browser.getWindowHandles()).find((handle) => handle !== main) ?? "";
+          return !!detached;
+        },
+        { timeout: 30_000, timeoutMsg: "No new window opened" },
+      );
+      await browser.switchToWindow(detached);
+      await browser.waitUntil(
+        () => browser.execute(() => location.search === "?theme=light" && document.documentElement.classList.contains("light")),
+        { timeout: 30_000, timeoutMsg: "The new window did not start light" },
+      );
+      await browser.waitUntil(async () => (await panes()).length === 1, {
+        timeout: 30_000,
+        timeoutMsg: "The new window never showed the tab",
+      });
+      await moveOnlyTab();
+      await browser.waitUntil(async () => (await browser.getWindowHandles()).length === 1, {
+        timeout: 30_000,
+        timeoutMsg: "The detached window did not close",
+      });
+    } finally {
+      await browser.switchToWindow(main);
+      await saveTheme("dark");
+    }
+  });
+
   it("moves one pane of a split to a window of its own, and leaves the other where it is", async () => {
     await connectToConnection(CONN);
     await waitForTerminalContains(PROMPT_A);

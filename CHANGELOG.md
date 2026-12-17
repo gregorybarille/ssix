@@ -299,6 +299,8 @@ every commit since the release before it.
 
 ### Fixed
 
+- SSIX no longer flashes white when it opens, nor dark first in the light theme. A terminal's new window neither.
+- **Git Sync asks git once at launch**, not once for each list that loads.
 - A form that got shorter could stay scrolled on Linux, with its first fields out of reach.
 - Uploading a folder to a Mac server could lose a file when two names differed only in how an
   accent is stored (`é` as one character, or as `e` and an accent). The second is now skipped and named.
