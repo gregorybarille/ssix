@@ -1,7 +1,7 @@
 # ssh2 0.9.6, patched
 
 The source of `ssh2` 0.9.6 from crates.io, used through `[patch.crates-io]` in
-`src-tauri/Cargo.toml`, with one change:
+`src-tauri/Cargo.toml`, with these changes:
 
 - `src/util.rs`, `mkpath` on Windows: a name from the server that is not valid
   UTF-8 no longer panics (`str::from_utf8(bytes).unwrap()`). Release builds
@@ -10,7 +10,10 @@ The source of `ssh2` 0.9.6 from crates.io, used through `[patch.crates-io]` in
   so `Path::to_str` answers `None`, as it does on Unix.
 - `src/lib.rs` exports `mkpath` as `server_path` so SSIX's tests can run it on
   every platform.
+- `src/sftp.rs`: `Sftp::channel_write` and `Sftp::channel_read` reach the channel
+  the SFTP subsystem runs on, for `commands/sftp/pipeline.rs`, which sends many
+  requests without waiting for each answer.
 
 Upstream 0.9.7 still has the panic. Drop this folder and the `[patch]` entry
-once a release fixes it. Until then `cargo update` does not move `ssh2`, and
+once a release fixes it and gives access to the SFTP channel. Until then `cargo update` does not move `ssh2`, and
 `cargo audit` does not check it: watch its advisories by hand.

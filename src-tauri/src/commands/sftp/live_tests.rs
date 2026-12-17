@@ -30,11 +30,12 @@ use crate::storage::test_support::with_isolated_data_dir;
 use crate::storage::{data_dir, with_data_mut};
 use std::fs;
 use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::async_runtime::block_on;
 
 fn var(name: &str) -> String {
@@ -47,7 +48,10 @@ pub(crate) fn with_connection(test: impl FnOnce(&str)) {
     if var("SSIX_LIVE_PLATFORM") != "posix" {
         return;
     }
-    let addr = var("SSIX_LIVE_SSH");
+    with_connection_at(&var("SSIX_LIVE_SSH"), test);
+}
+
+fn with_connection_at(addr: &str, test: impl FnOnce(&str)) {
     let (host, port) = addr.rsplit_once(':').expect("SSIX_LIVE_SSH is host:port");
     with_isolated_data_dir(|| {
         let cred = Credential::new(
@@ -1988,5 +1992,131 @@ fn live_sftp_keeps_both_or_adds_only_what_is_missing() {
             fs::read_to_string(down.0.join("tree/sub/b")).unwrap(),
             "new b"
         );
+    });
+}
+
+/// Hands on what `from` sends to `to`, each piece `delay` after it came.
+fn lag(mut from: TcpStream, mut to: TcpStream, delay: Duration) {
+    let (sender, pieces) = mpsc::channel::<(Instant, Vec<u8>)>();
+    thread::spawn(move || {
+        for (came, piece) in pieces {
+            thread::sleep(delay.saturating_sub(came.elapsed()));
+            if to.write_all(&piece).is_err() {
+                break;
+            }
+        }
+        let _ = to.shutdown(std::net::Shutdown::Both);
+    });
+    thread::spawn(move || {
+        let mut buffer = vec![0u8; 64 * 1024];
+        while let Ok(n @ 1..) = from.read(&mut buffer) {
+            if sender.send((Instant::now(), buffer[..n].to_vec())).is_err() {
+                break;
+            }
+        }
+    });
+}
+
+/// The address of a link to the live server whose round trip is twice `delay` longer.
+pub(crate) fn far_link(delay: Duration) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap().to_string();
+    thread::spawn(move || {
+        for client in listener.incoming() {
+            let client = client.unwrap();
+            let server = TcpStream::connect(var("SSIX_LIVE_SSH")).unwrap();
+            for stream in [&client, &server] {
+                stream.set_nodelay(true).unwrap();
+            }
+            lag(
+                client.try_clone().unwrap(),
+                server.try_clone().unwrap(),
+                delay,
+            );
+            lag(server, client, delay);
+        }
+    });
+    addr
+}
+
+/// One after the other, 100 files take 28 s up and 12 s down over this link,
+/// and 10,000 names 4 s to list.
+#[test]
+#[ignore]
+fn live_sftp_small_files_and_listings_do_not_wait_for_each_answer() {
+    if var("SSIX_LIVE_PLATFORM") != "posix" {
+        return;
+    }
+    with_connection_at(&far_link(Duration::from_millis(20)), |id| {
+        let dir = RemoteDir::new(id);
+        let local = TempDir::new("live-far");
+        let source = local.0.join("many");
+        fs::create_dir(&source).unwrap();
+        for i in 0..100 {
+            fs::write(source.join(format!("f{i}")), format!("file {i}")).unwrap();
+        }
+        let timed = |what: &str, limit: u64, f: &dyn Fn()| {
+            let started = Instant::now();
+            f();
+            let took = started.elapsed();
+            assert!(took < Duration::from_secs(limit), "{what} took {took:?}");
+        };
+        timed("the upload", 8, &|| {
+            let ended = upload(id, &source, &dir.path, OnConflict::Ask);
+            assert_eq!(assert_done(ended).1, 100);
+        });
+        let back = local.0.join("back");
+        fs::create_dir(&back).unwrap();
+        timed("the download", 6, &|| {
+            let ended = download(id, &dir.child("many"), &back, OnConflict::Ask);
+            assert_eq!(assert_done(ended).1, 100);
+        });
+        for i in 0..100 {
+            let copy = fs::read_to_string(back.join(format!("many/f{i}"))).unwrap();
+            assert_eq!(copy, format!("file {i}"));
+        }
+        let long = dir.child("long");
+        sh(
+            id,
+            &format!("mkdir {long} && cd {long} && seq 10000 | xargs touch"),
+        );
+        let session = sftp_connect_sync(id).unwrap();
+        timed("the listing", 2, &|| {
+            let listing = block_on(sftp_list(remote(&session.session_id), long.clone())).unwrap();
+            assert_eq!(listing.entries.len(), 10_000);
+        });
+        sftp_disconnect(session.session_id);
+    });
+}
+
+/// A file that cannot be written here ends the download with an error, also
+/// when others under way with it end well after it.
+#[test]
+#[ignore]
+fn live_sftp_a_download_with_a_file_it_cannot_write_is_not_called_done() {
+    with_connection(|id| {
+        let dir = RemoteDir::new(id);
+        let long = "n".repeat(200);
+        sh(
+            id,
+            &format!(
+                "mkdir {0} && cd {0} && touch {long} && for i in $(seq 40); do echo $i > f$i; done",
+                dir.child("some")
+            ),
+        );
+        let local = TempDir::new("live-no-room");
+        // Deep enough that the long name makes a path the system refuses.
+        let limit = if cfg!(target_os = "linux") {
+            4096
+        } else {
+            1024
+        };
+        let mut deep = local.0.clone();
+        while deep.as_os_str().len() + 160 < limit {
+            deep.push("d".repeat(60.min(limit - 160 - deep.as_os_str().len()).max(1)));
+        }
+        fs::create_dir_all(&deep).unwrap();
+        let ended = download(id, &dir.child("some"), &deep, OnConflict::Ask);
+        assert!(matches!(ended, TransferEvent::Failed { .. }), "{ended:?}");
     });
 }

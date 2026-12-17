@@ -169,6 +169,10 @@ every commit since the release before it.
   save of an edited one, use the login the view already has, and the login made for a big
   copy is kept for the next. With 50 ms of delay to the server, a 300 KB upload took 0.8 s
   instead of 1.4 s, and a 50 MB one 7 s instead of 13 s.
+- **Folders of small files copy many times faster** over a link with delay: 500 files at 50 ms
+  took 2.6 s up and 2.1 s down, instead of 164 s and 81 s. Big files go up in under half the time and come
+  down faster, and a folder of 10,000 entries lists in 0.7 s instead of 6.
+- **A terminal opens a little sooner**, by one or two round trips to the server, and by 40 ms more on Linux.
 - **Port forward is one connection type**: pick it, then Local, Remote or Dynamic, with a
   **?** that says what each is for.
 - **Git Sync no longer exports settings about one computer**: the repository folder, remote

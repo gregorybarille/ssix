@@ -20,6 +20,7 @@ use ts_rs::TS;
 
 pub mod browse;
 pub mod edit;
+mod pipeline;
 pub mod transfer;
 
 #[cfg(test)]
@@ -104,8 +105,7 @@ pub(crate) fn refuse_forward(conn: &Connection, what: &str) -> Result<(), String
 /// An SFTP channel on `session`, whose calls may each take `timeout_ms`.
 pub(crate) fn open_channel(session: &Session, timeout_ms: u32) -> Result<Sftp, String> {
     session.set_timeout(timeout_ms);
-    session
-        .sftp()
+    crate::ssh::first_request(session, Session::sftp)
         .map_err(|e| format!("The server does not offer SFTP: {}", e.message()))
 }
 
