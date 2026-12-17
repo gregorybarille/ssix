@@ -276,10 +276,18 @@ fn hostname() -> Option<String> {
         .find_map(|name| std::env::var(name).ok())
 }
 
-/// Single-quote-escape a string for a POSIX shell: `'` becomes `'\''`.
+/// Single-quote-escape a string for a POSIX shell or fish: `'` becomes `'\''`,
+/// and `\` `'\\'`, since fish takes a backslash inside quotes for an escape.
 pub fn shell_single_quote(s: &str) -> String {
-    let escaped = s.replace('\'', "'\\''");
-    format!("'{}'", escaped)
+    let mut quoted = String::from("'");
+    for c in s.chars() {
+        match c {
+            '\'' => quoted.push_str(r"'\''"),
+            '\\' => quoted.push_str(r"'\\'"),
+            _ => quoted.push(c),
+        }
+    }
+    quoted + "'"
 }
 
 /// Build the idempotent shell command that installs `public_key` into
@@ -574,6 +582,8 @@ mod tests {
         assert_eq!(shell_single_quote("abc"), "'abc'");
         assert_eq!(shell_single_quote("a'b"), "'a'\\''b'");
         assert_eq!(shell_single_quote("'"), "''\\'''");
+        assert_eq!(shell_single_quote(r"a\"), r"'a'\\''");
+        assert_eq!(shell_single_quote(r"\'; id"), r"''\\''\''; id'");
     }
 
     #[test]

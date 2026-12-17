@@ -4,6 +4,7 @@ import type { EnvVar } from "@/types";
 export const ENV_MAX = 32;
 const NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
+/** In bytes as typed, where a quote or a backslash takes four. */
 const VALUE_MAX = 900;
 
 /** The variables as they are saved: names trimmed, rows left blank dropped. */
@@ -25,7 +26,7 @@ export function envErrors(vars: EnvVar[] | undefined): Record<number, string> {
     else if (!NAME.test(name)) {
       errors[index] = "A name has letters, digits and _, does not start with a digit, and is at most 64 long";
     } else if (seen.has(name)) errors[index] = `${name} is already in the list`;
-    else if (CONTROL.test(value) || new TextEncoder().encode(value.replaceAll("'", "'\\''")).length > VALUE_MAX) {
+    else if (CONTROL.test(value) || new TextEncoder().encode(value.replace(/['\\]/g, "four")).length > VALUE_MAX) {
       errors[index] = `A value must be ${VALUE_MAX} characters or fewer, with no control characters`;
     }
     seen.add(name);

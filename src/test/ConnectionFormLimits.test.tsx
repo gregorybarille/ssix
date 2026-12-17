@@ -53,7 +53,7 @@ describe("envErrors", () => {
     for (const bad of ["1A", "A-B", "A;id", "É", "A".repeat(65)]) {
       expect(envErrors([v(bad)])[0]).toMatch(/letters, digits/);
     }
-    for (const bad of ["x\ny", "x\u0085", "x".repeat(901), "'".repeat(226)]) {
+    for (const bad of ["x\ny", "x\u0085", "x".repeat(901), "'".repeat(226), "\\".repeat(226)]) {
       expect(envErrors([v("A", bad)])[0]).toMatch(/900 characters/);
     }
     expect(envErrors([v("", "x")])[0]).toMatch(/required/);

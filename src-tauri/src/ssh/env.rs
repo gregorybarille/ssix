@@ -119,6 +119,7 @@ mod tests {
             vec![var("A", "x\u{85}")],
             vec![var("A", &"x".repeat(901))],
             vec![var("A", &"'".repeat(226))],
+            vec![var("A", &"\\".repeat(226))],
             vec![var("A", "1"), var("A", "2")],
             (0..33).map(|n| var(&format!("A{n}"), "")).collect(),
         ] {
