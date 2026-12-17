@@ -198,6 +198,16 @@ describe("Snippets", () => {
 
     await fill(sel.snippetFormCommand, "uptime");
     await finding.waitForExist({ timeout: 15_000, reverse: true });
+
+    // Another language, by its interpreter.
+    await pickOption(sel.snippetFormRunsWith, "An interpreter");
+    await fill(sel.snippetFormInterpreter, "python3 -");
+    await fill(sel.snippetFormCommand, "if x\n  y()");
+    await finding.waitForExist({ timeout: 15_000 });
+    expect(await textContentOf(finding)).toContain("Line 1");
+    await fill(sel.snippetFormCommand, "uptime");
+    await finding.waitForExist({ timeout: 15_000, reverse: true });
+    await pickOption(sel.snippetFormRunsWith, "The host's shell");
     await fill(sel.snippetFormName, "snip-18-palette");
     await clickDialogFooterButton(sel.snippetFormSubmit);
     await waitForGone(sel.snippetForm);

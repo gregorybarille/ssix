@@ -15,6 +15,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 # Checks snippets and scripts (src/lint.rs). Pinned: below 1.0, any release may
 # change the API or the rules; run its tests and read new findings when raising it.
+ruff_python_parser = "=0.0.10"
 shuck-linter = "=0.2.13"
 shuck-parser = "=0.2.13"
 tauri = { version = "2.12", features = [] }

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ShellLint } from "@/components/common/ShellLint";
-import { shellOf } from "@/lib/scripts";
+import { checkedLanguage } from "@/lib/scripts";
 import { maskVariables, snippetVariables } from "@/services/snippets";
 import { useSettingsStore } from "@/store/useSettingsStore";
 import { useToastStore } from "@/store/useToastStore";
@@ -100,11 +100,16 @@ describe("what is sent to it", () => {
     ["bash -s", "bash"],
     ["sudo /usr/bin/zsh -s", "zsh"],
     ["/usr/bin/env bash", "bash"],
-    ["python3 -", null],
+    ["python3 -", "python"],
+    ["sudo /usr/bin/env python3.12 -u -", "python"],
+    ["python2 -", null],
+    ["python -", null],
+    ["pwsh -Command -", "powershell"],
+    ["perl", null],
     ["fish", null],
-  ])("reads %j as %j", (interpreter, shell) => expect(shellOf("posix", interpreter)).toBe(shell));
+  ])("reads %j as %j", (interpreter, shell) => expect(checkedLanguage("posix", interpreter)).toBe(shell));
 
-  it("has no shell for Windows", () => expect(shellOf("windows", "bash -s")).toBeNull());
+  it("has PowerShell alone on Windows", () => expect(checkedLanguage("windows", "pwsh")).toBe("powershell"));
 
   it("masks the variables without moving anything", () => {
     const command = "tail -f /var/{{ service }}.log \\{{end}} \\\\{{é_1}} {{.Names}}";

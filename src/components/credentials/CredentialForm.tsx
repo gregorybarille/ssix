@@ -4,6 +4,7 @@ import { CREDENTIAL_KIND_TABS } from "./form/kinds";
 import { AgentKeyChoice } from "./form/AgentKeyChoice";
 import { useCredentialsStore } from "@/store/useCredentialsStore";
 import { Button } from "@/components/ui/button";
+import { FormFields } from "@/components/ui/form-fields";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
@@ -363,7 +364,7 @@ export function CredentialForm({
         data-testid="credential-form"
         data-secrets-state={secretsState}
       >
-        <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4 space-y-4">
+        <FormFields>
           <div className="space-y-2">
             <Label htmlFor="cred-name">Credential Name *</Label>
             <Input
@@ -633,7 +634,7 @@ export function CredentialForm({
             </TabsContent>
           </Tabs>
 
-        </div>
+        </FormFields>
 
         {/* Beside the buttons, not at the end of a form that may be scrolled away. */}
         {visibleError && (

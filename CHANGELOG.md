@@ -27,6 +27,8 @@ every commit since the release before it.
 - **Run history.** The last 100 runs of commands and snippets, with what each host printed, to
   read again, run again, save as a snippet or delete: **History** in the Run panel, or Cmd/Ctrl+K.
   It stays on this computer, out of backups and Git Sync.
+- **Python and PowerShell snippets are checked** while you write them, as shell ones are: syntax
+  errors in Python, what is left open in PowerShell.
 - **Environment variables on a connection**, in its advanced options: set when a terminal opens
   and for commands run in the background. Nothing to change on the server: one that refuses them
   has them typed in the terminal instead. Not for passwords, which would be saved as plain text.
@@ -290,6 +292,7 @@ every commit since the release before it.
 
 ### Fixed
 
+- A form that got shorter could stay scrolled on Linux, with its first fields out of reach.
 - **The font size in Settings changes the whole app.** It changed almost nothing
   before. At large sizes the tabs of a form go to a second line rather than past
   the panel's edge.

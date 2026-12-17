@@ -132,8 +132,8 @@ Files that many features would otherwise edit at once are registries: a feature 
 
 ## Shell Check Model
 
-- `lint.rs` checks snippets and scripts with [Shuck](https://crates.io/crates/shuck-linter) (pinned: its API and rules may change in any release). `lint_shell` runs it in a child process, SSIX's own program started with an argument that `main.rs` reads before any window or data: a release build ends on a panic, and a script with thousands of findings takes minutes. The child gets the code on stdin, answers on stdout and is stopped after 3 seconds.
-- `<ShellLint>` asks half a second after the last key and drops an answer about older text. `maskVariables` puts a word of the same length in place of each `{{variable}}`, so places stay right; `shellOf` reads the shell from a script's interpreter.
+- `lint.rs` checks snippets and scripts: shells with [Shuck](https://crates.io/crates/shuck-linter), Python with ruff's parser (`ruff_python_parser`; its rules would add 6 MB to the app), both pinned, as their API may change in any release. PowerShell has a scanner of its own, `lint/powershell.rs`: the tree-sitter grammar refused 15% of 1,861 published scripts. `lint_shell` runs it in a child process, SSIX's own program started with an argument that `main.rs` reads before any window or data: a release build ends on a panic, and a script with thousands of findings takes minutes. The child gets the code on stdin, answers on stdout and is stopped after 3 seconds.
+- `<ShellLint>` asks half a second after the last key and drops an answer about older text. `maskVariables` puts a word of the same length in place of each `{{variable}}`, so places stay right; `checkedLanguage` reads the language from a script's interpreter.
 
 ## Git Sync Model
 
