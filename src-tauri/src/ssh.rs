@@ -30,7 +30,7 @@ use std::time::{Duration, Instant};
 
 use ssh2::Session;
 
-use crate::commands::ssh_keygen::shell_single_quote;
+use crate::commands::ssh_keygen::{shell_single_quote, unix_single_quote};
 use crate::ssh::debug::{host_key_type_name, SshDebug};
 use crate::ssh::reconnect::{
     reconnect_delay, AttemptCount, OpenAttempt, ReconnectPolicy, Recovery,
@@ -268,6 +268,8 @@ pub(crate) fn build_startup_command(
             Some(rest) if rest.starts_with('/') => {
                 format!("cd ~/{}", shell_single_quote(&rest[1..]))
             }
+            // Windows has no such path with a backslash in it.
+            _ if path.starts_with('/') => format!("cd {}", unix_single_quote(path)),
             _ => format!("cd {}", shell_single_quote(path)),
         });
     }
@@ -840,6 +842,9 @@ mod tests {
             Some("cd ~/'my app' && tmux attach".into())
         );
         assert_eq!(build_startup_command(Some("~"), None), Some("cd".into()));
+        let cd = |path| build_startup_command(Some(path), None).unwrap();
+        assert_eq!(cd(r"C:\data\"), r"cd 'C:\data\'");
+        assert_eq!(cd(r"/srv/a\"), r"cd '/srv/a'\\''");
         // `~user` is not the login folder, so it stays quoted.
         assert_eq!(
             build_startup_command(Some("~bob/x"), None),

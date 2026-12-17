@@ -57,7 +57,7 @@ describe("envErrors", () => {
       expect(envErrors([v("A", bad)])[0]).toMatch(/900 characters/);
     }
     expect(envErrors([v("", "x")])[0]).toMatch(/required/);
-    expect(envErrors([v("UID", "5")])[0]).toMatch(/belongs to the shell/);
+    for (const own of ["UID", "GID"]) expect(envErrors([v(own, "5")])[0]).toMatch(/belongs to the shell/);
     const two = (b: number) => envErrors([v("A", "x".repeat(800)), v("B", "x".repeat(b))]);
     expect(two(390)).toEqual({});
     expect(two(391)).toEqual({ 1: expect.stringMatching(/1200 characters or fewer in all/) });

@@ -7,7 +7,7 @@ const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 /** In bytes as typed, where a quote or a backslash takes four. */
 const VALUE_MAX = 900;
 const TOTAL_MAX = 1200;
-const READ_ONLY = ["BASHOPTS", "BASH_VERSINFO", "EUID", "PPID", "SHELLOPTS", "UID"];
+const OF_THE_SHELL = ["BASHOPTS", "BASH_VERSINFO", "EGID", "EUID", "GID", "PPID", "SHELLOPTS", "UID"];
 
 /** The variables as they are saved: names trimmed, rows left blank dropped. */
 export function envPayload(vars: EnvVar[] | undefined): EnvVar[] | undefined {
@@ -29,7 +29,7 @@ export function envErrors(vars: EnvVar[] | undefined): Record<number, string> {
     else if (!NAME.test(name)) {
       errors[index] = "A name has letters, digits and _, does not start with a digit, and is at most 64 long";
     } else if (seen.has(name)) errors[index] = `${name} is already in the list`;
-    else if (READ_ONLY.includes(name)) errors[index] = `${name} belongs to the shell and cannot be set`;
+    else if (OF_THE_SHELL.includes(name)) errors[index] = `${name} belongs to the shell and cannot be set`;
     const size = new TextEncoder().encode(value.replace(/['\\]/g, "four")).length;
     // As typed: A='x' and a space.
     total += name.length + size + 4;

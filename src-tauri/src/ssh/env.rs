@@ -14,11 +14,14 @@ const MAX_LINE: usize = 1000;
 /// All of them, as typed. The terminal of a macOS server drops what comes past
 /// about 1700 bytes before zsh reads, and the login command follows.
 const MAX_TOTAL: usize = 1200;
-/// Read-only in bash: `export` of one ends `sh`, and what it was to run.
-const READ_ONLY: [&str; 6] = [
+/// Read-only in bash, or not to be set in zsh: the `export` of one fails, with
+/// the others on its line, and ends `sh`.
+const OF_THE_SHELL: [&str; 8] = [
     "BASHOPTS",
     "BASH_VERSINFO",
+    "EGID",
     "EUID",
+    "GID",
     "PPID",
     "SHELLOPTS",
     "UID",
@@ -40,7 +43,7 @@ pub fn validate(vars: &[EnvVar]) -> Result<(), String> {
                 "\"{name}\" cannot name a variable: use letters, digits and _, not starting with a digit, at most {MAX_NAME}"
             ));
         }
-        if READ_ONLY.contains(&name.as_str()) {
+        if OF_THE_SHELL.contains(&name.as_str()) {
             return Err(format!("{name} belongs to the shell and cannot be set"));
         }
         if !seen.insert(name) {

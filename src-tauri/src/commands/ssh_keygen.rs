@@ -358,7 +358,7 @@ pub fn build_install_script(public_key: &str) -> String {
 fn install_command(public_key: &str) -> String {
     format!(
         "exec sh -c {}",
-        shell_single_quote(&build_install_script(public_key))
+        unix_single_quote(&build_install_script(public_key))
     )
 }
 

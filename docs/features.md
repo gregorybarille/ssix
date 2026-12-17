@@ -52,6 +52,8 @@ also set for what **Run in: Results** runs, on any server. Good to know:
 - They are saved, exported, synced and shown as plain text, so not for passwords.
 - A login command such as `sudo su -` starts a clean environment, without them.
 - The typed line is for `sh`, `bash`, `zsh`, `fish` and the like: `csh` has no `export`.
+- With variables near the limit on a macOS server, keep the remote path and login
+  command under 400 characters: they go through the same terminal.
 - Transfers, the Files view and port forwards do not use them.
 
 ### The connection form
