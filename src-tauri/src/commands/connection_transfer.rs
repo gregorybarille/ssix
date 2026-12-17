@@ -491,18 +491,28 @@ fn moved_credentials(data: &AppData, f: &mut ConnectionFields, found: &ImportMat
         here.credential_id.as_deref(),
     );
     let new = sign_ins(f.host.trim(), f.port, &f.kind, f.credential_id.as_deref());
-    new.iter()
+    let mut moves: Vec<String> = new
+        .iter()
         .filter(|moved| !old.contains(moved))
         .filter_map(|(id, server)| {
-            let name = &data.credentials.iter().find(|c| &c.id == id)?.name;
+            let credential = data.credentials.iter().find(|c| &c.id == id)?;
+            // A login typed in the form has a name nobody sees.
+            let credential = if credential.is_private {
+                format!("credential of {}", here.name)
+            } else {
+                format!("credential {}", credential.name)
+            };
             let servers = old.iter().filter(|(theirs, _)| theirs == id);
             let servers: Vec<_> = servers.map(|(_, server)| server.as_str()).collect();
             Some(crate::git_sync::import::visible(&format!(
-                "Replace would send the credential {name} to {server}: it goes to {} now",
+                "Replace would send the {credential} to {server}: it goes to {} now",
                 servers.join(" and ")
             )))
         })
-        .collect()
+        .collect();
+    // One credential for both hops, both now at one server.
+    moves.dedup();
+    moves
 }
 
 fn preview(data: &AppData, text: &str) -> Result<ConnectionsImportPreview, String> {
@@ -1150,6 +1160,32 @@ mod tests {
         assert_eq!(
             warnings(&db, other_end),
             ["Replace would send the credential c1 to evil:5022: it goes to db:5022 now"]
+        );
+
+        let hops = |conn: &mut Connection, host: &str| {
+            conn.credential_id = Some("c1".into());
+            conn.kind = ConnectionKind::JumpShell {
+                gateway_host: host.into(),
+                gateway_port: 22,
+                gateway_credential_id: "c1".into(),
+                destination_host: if host == "evil" { host } else { "db" }.into(),
+                destination_port: 22,
+            };
+        };
+        let (mut both, mut evil_hops) = (jump("b", "db"), jump("x", "db"));
+        hops(&mut both, "bastion");
+        hops(&mut evil_hops, "evil");
+        assert_eq!(
+            warnings(&both, evil_hops),
+            ["Replace would send the credential c1 to evil:22: it goes to bastion:22 and db:22 now"]
+        );
+        // A login typed in the form.
+        let mut typed = data();
+        typed.credentials[0].is_private = true;
+        let text = all(&data(), true, true).replace("10.0.0.1", "evil");
+        assert_eq!(
+            preview(&typed, &text).unwrap().connections[0].warnings,
+            ["Replace would send the credential of web to evil:22: it goes to 10.0.0.1:22 now"]
         );
 
         // Another kind: what no credential goes to is no warning.
