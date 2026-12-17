@@ -10,7 +10,9 @@ services:
     # remote forwards (ssh -R), whose clients choose the address to bind. Its
     # live tests refuse keys and close logins on purpose, all from one address,
     # so sshd's per-source penalty is off: it would turn away the tests after
-    # them before their handshake, depending on the order they run in.
+    # them before their handshake, depending on the order they run in. It renews
+    # its keys every megabyte, where the default is about a gigabyte, so that the
+    # tests go through it.
     command:
       - /usr/sbin/sshd
       - -D
@@ -19,6 +21,8 @@ services:
       - GatewayPorts=clientspecified
       - -o
       - PerSourcePenalties=no
+      - -o
+      - RekeyLimit=1M
     networks:
       - public
       - private_a

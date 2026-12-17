@@ -161,7 +161,7 @@ it is out of date.
 - `e2e/` WebdriverIO end-to-end suite, and `e2e/screenshots/` the script that takes the screenshots
 - `scripts/` icons, licenses, release scripts and the Git Sync demo (`npm run git-demo`, see [Git Sync](git-sync.md#trying-it))
 - `packaging/arch/` the PKGBUILD template
-- `src-tauri/vendor/ssh2` the patched ssh2 crate
+- `src-tauri/vendor/ssh2` the patched ssh2 crate, `src-tauri/vendor/libssh2-sys` the patched libssh2
 
 ## Engineering Conventions
 

@@ -51,8 +51,8 @@ pub(super) struct Login {
     /// progress in the session, so a second one would take over the first's, and
     /// takes the answer to one channel's request for a failure of another's.
     opens: Mutex<()>,
-    /// The shortest seen, to size what the server may send ahead by.
-    /// The shortest seen: the first answer after the login, for one, comes late.
+    /// The shortest seen, to size what the server may send ahead by: the first
+    /// answer after the login, for one, comes late.
     round_trip: Mutex<Duration>,
     /// When the server last sent anything, whoever read it.
     heard: Mutex<Instant>,
@@ -71,6 +71,8 @@ struct Entry {
     key: LoginKey,
     login: Arc<Login>,
     terminals: usize,
+    /// How many of those only wait for their channel to close.
+    closing: usize,
     room: Room,
 }
 
@@ -177,6 +179,7 @@ pub(super) struct Place {
     pub(super) login: Arc<Login>,
     /// Whether its shell ran: only then does leaving make room for another.
     has_shell: Cell<bool>,
+    closing: Cell<bool>,
     left: Cell<bool>,
 }
 
@@ -185,6 +188,7 @@ impl Place {
         Self {
             login,
             has_shell: Cell::new(false),
+            closing: Cell::new(false),
             left: Cell::new(false),
         }
     }
@@ -203,6 +207,7 @@ impl Place {
         }
         self.left.set(true);
         entry.terminals -= 1;
+        entry.closing -= usize::from(self.closing.get());
         if entry.room == Room::Full && self.has_shell.get() {
             entry.room = Room::Yes;
         }
@@ -211,6 +216,31 @@ impl Place {
         }
         logins.open.remove(at);
         true
+    }
+
+    fn begin_to_close(&self) {
+        let mut logins = lock(&LOGINS);
+        if let Some(entry) =
+            (logins.open.iter_mut()).find(|entry| Arc::ptr_eq(&entry.login, &self.login))
+        {
+            entry.closing += 1;
+            self.closing.set(true);
+        }
+    }
+
+    /// Whether every terminal left is closing: then none can join either, and the
+    /// session is nobody's.
+    fn all_close(&self) -> bool {
+        let mut logins = lock(&LOGINS);
+        (logins.open.iter_mut())
+            .find(|entry| Arc::ptr_eq(&entry.login, &self.login))
+            .is_none_or(|entry| {
+                let all = entry.terminals == entry.closing;
+                if all {
+                    entry.room = Room::Never;
+                }
+                all
+            })
     }
 
     fn set_room(&self, room: Room) {
@@ -258,6 +288,7 @@ impl Place {
         if self.leave(true) {
             return close_shell(channel, fd);
         }
+        self.begin_to_close();
         let blocked = || send_blocked_on_socket(&login.session);
         let deadline = Instant::now() + CLOSE_TIMEOUT;
         let mut begun = false;
@@ -270,12 +301,12 @@ impl Place {
                     Err(_) => return false,
                 }
             }
-            // Never with a packet half sent, unless the others are gone too.
+            // Never with a packet half sent, unless the others are closing or gone too.
             if Instant::now() >= deadline {
                 if !blocked() {
                     return false;
                 }
-                if self.leave(true) {
+                if self.all_close() {
                     wake::shutdown(fd);
                     return false;
                 }
@@ -351,12 +382,17 @@ pub(super) fn open_shell_on_a_login(
     log_in: impl FnOnce() -> Result<Session, String>,
 ) -> Result<OpenShell, String> {
     let cancelled = opts.cancelled.as_deref();
-    if lock(&LOGINS).one_channel.contains(&key) {
-        return start_shell(log_in()?, target, opts);
-    }
     let mut may_join = true;
     let leading = loop {
         stop_if_cancelled(cancelled)?;
+        // Looked up at each turn: it may be found out while this one waits.
+        if lock(&LOGINS).one_channel.contains(&key) {
+            let alone = ShellOptions {
+                share_login: false,
+                ..opts.clone()
+            };
+            return start_shell(log_in()?, target, &alone);
+        }
         match turn(key, may_join) {
             Turn::Join(place) => {
                 let login = Arc::clone(&place.login);
@@ -386,6 +422,7 @@ pub(super) fn open_shell_on_a_login(
                 key,
                 login: Arc::clone(&login),
                 terminals: 1,
+                closing: 0,
                 room: Room::Yes,
             });
             let place = Place::new(login);
@@ -395,6 +432,16 @@ pub(super) fn open_shell_on_a_login(
         });
     leading.end(opened.as_ref().map(|_| ()).map_err(String::clone));
     opened
+}
+
+#[cfg(test)]
+pub(super) fn open_logins() -> usize {
+    lock(&LOGINS).open.len()
+}
+
+#[cfg(test)]
+pub(super) fn hangs_up_on_a_second_channel(key: LoginKey) {
+    lock(&LOGINS).one_channel.push(key);
 }
 
 /// Why a login has no shell for one more terminal.

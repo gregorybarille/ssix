@@ -50,7 +50,8 @@ instead of 0.5. Nothing is needed on the server.
 - **A lost link** is lost for all of them. Each one reconnects as below, on one new login.
 - **A server that refuses one more** (OpenSSH takes 10 per login, `MaxSessions`) gets a new
   login, without a word. So does one that does not answer within 3 seconds. One that hangs
-  up when asked, as some devices do, is not asked again until SSIX restarts.
+  up when asked, as some devices do, is not asked again until SSIX restarts: that first
+  time costs the terminal that was open its connection, and what ran in it.
 - **Typing beside a terminal that prints without end** stays quick: what the server may send
   ahead follows the speed of the link, instead of the 2 MB of a login of its own.
 

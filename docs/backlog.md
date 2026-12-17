@@ -25,6 +25,7 @@ Notes left by the review of 2026-12-02 (second round):
 
 - On Linux, when the desktop's text editor is started through `gtk-launch` or `gio launch` and then fails on its own, nothing shows: the launcher has already reported success. Not reproduced.
 - When a git command is stopped at its deadline on Windows, `taskkill /T /F` ends it at once, so git cannot remove its `index.lock`; a later Sync then says so. Not run on Windows.
+- The vendored libssh2 (`src-tauri/vendor/libssh2-sys`) is outside `cargo audit` and `cargo update` too, and its two fixes are not reported upstream yet. Drop it when a release has them.
 - The vendored `ssh2` (`src-tauri/vendor/ssh2`) is outside `cargo audit` and `cargo update`. Drop it when upstream stops unwrapping in `util::mkpath` (still there in 0.9.7) and gives access to the channel under an `Sftp`, which `commands/sftp/pipeline.rs` writes to.
 
 Notes left by the audit fixes of 2026-12-03:
@@ -41,7 +42,7 @@ Notes left by the backlog fixes of 2026-12-03:
 
 Notes left by the audit of 2026-12-04:
 
-- A shell's keepalive asks for a reply, and libssh2 keeps every reply (a 1-byte `REQUEST_FAILURE`) in the session's packet list until the session ends: `_libssh2_channel_read` skips them without freeing them, and `channel_eof`, `channel_read` and `window_read` walk the whole list on each call. Reproduced on 2026-12-04 against server-b: after about 120 replies, one `channel.eof()` took 152 ns instead of 24 ns (about 1 ns per reply kept); without keepalives it stayed at 25 ns. At the default 30 s that is about 3 µs per call after a day and 20 µs after a week, per open tab, plus a small allocation per reply (worst at the 2 s minimum: 43,200 a day). Left out of the fix batch because the only ways round it change how every shell notices a dead server: send keepalives without a reply and prove liveness by opening a channel of an unknown type inside the shell's non-blocking loop (as `forwards.rs` `Uplink::probe` does), or patch libssh2 to drop an unawaited reply (which means vendoring `libssh2-sys`). `ssh/shell.rs` `start_shell`, `run_io_loop`.
+- A shell's keepalive asks for a reply, and libssh2 keeps every reply (a 1-byte `REQUEST_FAILURE`) in the session's packet list until the session ends: `_libssh2_channel_read` skips them without freeing them, and `channel_eof`, `channel_read` and `window_read` walk the whole list on each call. Reproduced on 2026-12-04 against server-b: after about 120 replies, one `channel.eof()` took 152 ns instead of 24 ns (about 1 ns per reply kept); without keepalives it stayed at 25 ns. At the default 30 s that is about 3 µs per call after a day and 20 µs after a week, per open tab, plus a small allocation per reply (worst at the 2 s minimum: 43,200 a day). Left out of the fix batch because the only ways round it change how every shell notices a dead server: send keepalives without a reply and prove liveness by opening a channel of an unknown type inside the shell's non-blocking loop (as `forwards.rs` `Uplink::probe` does), or patch libssh2 to drop an unawaited reply (it is vendored by now). `ssh/shell.rs` `start_shell`, `run_io_loop`.
 
 Notes left by the secret store reviews of 2026-12-07 (not reproduced, traced only):
 

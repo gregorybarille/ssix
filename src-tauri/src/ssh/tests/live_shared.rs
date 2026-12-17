@@ -3,6 +3,7 @@
 
 use super::live_io::{paste_of, shrink_buffers, LiveShell};
 use super::*;
+use crate::commands::sftp::live_tests::far_link;
 use crate::ssh::remote_script::live::Target;
 use crate::storage::test_support::with_isolated_data_dir;
 use std::sync::Mutex;
@@ -321,6 +322,98 @@ fn live_a_server_that_hangs_up_on_a_second_channel_is_not_asked_again() {
         first.wait_for_prompt();
         answers(&second, 800);
         assert_eq!(gate.logins(), 3);
+        // A login of its own has its whole window: nothing would make it grow.
+        let alone = open_shell(&gate.endpoint, &sharing()).unwrap();
+        assert_eq!(
+            alone.channel.read_window().window_size_initial,
+            libssh2_sys::LIBSSH2_CHANNEL_WINDOW_DEFAULT
+        );
+    });
+}
+
+/// It is found out while others wait for the login of one that opened with them.
+#[test]
+#[ignore]
+fn live_a_terminal_that_waits_hears_that_the_server_takes_one_channel() {
+    live(|gate| {
+        gate.held.store(true, Ordering::SeqCst);
+        thread::scope(|scope| {
+            let opening: Vec<_> = (0..3).map(|_| scope.spawn(|| gate.shell())).collect();
+            thread::sleep(Duration::from_millis(300));
+            assert_eq!(gate.logins(), 1);
+            let key = shared::LoginKey::new(None, &gate.endpoint, &sharing());
+            shared::hangs_up_on_a_second_channel(key);
+            gate.held.store(false, Ordering::SeqCst);
+            for (mark, shell) in opening.into_iter().enumerate() {
+                answers(&shell.join().unwrap(), 860 + 2 * mark as u32);
+            }
+        });
+        assert_eq!(gate.logins(), 3);
+    });
+}
+
+/// Each must not wait for the others to go first.
+#[test]
+#[ignore]
+fn live_terminals_all_closed_on_a_dead_link_leave_nothing_behind() {
+    live(|gate| {
+        let shells = gate.shells(3);
+        for shell in &shells {
+            shell.wait_for_prompt();
+            shell.send(b"stty -echo; cat >/dev/null\n");
+        }
+        thread::sleep(Duration::from_millis(500));
+        gate.held.store(true, Ordering::SeqCst);
+        for shell in &shells {
+            shell.send(&paste_of(1024 * 1024));
+        }
+        thread::sleep(Duration::from_millis(500));
+        assert_eq!(shared::open_logins(), 1);
+        for shell in &shells {
+            let _ = shell.handle.send(SessionMsg::Disconnect);
+        }
+        let start = Instant::now();
+        while shared::open_logins() > 0 {
+            assert!(start.elapsed() < SOON, "still open");
+            thread::sleep(Duration::from_millis(50));
+        }
+    });
+}
+
+/// libssh2 wrote to address zero here: see `vendor/libssh2-sys/README.md`. Only a
+/// server with a low `RekeyLimit` renews its keys in so little data.
+#[test]
+#[ignore]
+fn live_a_server_that_renews_its_keys_keeps_every_terminal() {
+    // With some delay on the way, the next packet is often only half there.
+    let far = far_link(Duration::from_millis(5));
+    let server = Endpoint {
+        host: "127.0.0.1".to_string(),
+        port: far.rsplit_once(':').unwrap().1.parse().unwrap(),
+        ..Target::from_env().endpoint
+    };
+    with_isolated_data_dir(|| {
+        let gate = Gate::to(&server);
+        let shells = gate.shells(4);
+        for shell in &shells {
+            shell.wait_for_prompt();
+        }
+        let [printing, also_printing, pasting, typing] = &shells[..] else {
+            unreachable!()
+        };
+        for shell in [printing, also_printing] {
+            shell.send(b"head -c 30000000 /dev/zero | tr '\\0' x; echo; echo done$((6*7))\n");
+        }
+        pasting.send(b"stty -echo; cat >/dev/null; stty echo; echo done$((6*7))\n");
+        thread::sleep(Duration::from_millis(300));
+        pasting.send(&paste_of(9 * 1024 * 1024));
+        for mark in 0..20 {
+            answers(typing, 2000 + 2 * mark);
+        }
+        for shell in [printing, also_printing, pasting] {
+            shell.wait_for("done42", 6 * SOON);
+        }
+        assert_eq!(gate.logins(), 1);
     });
 }
 
@@ -434,4 +527,68 @@ fn live_idle_terminals_on_one_login_cost_nothing() {
             );
         }
     });
+}
+
+/// libssh2 sent the first amount and counted the second: see
+/// `vendor/libssh2-sys/README.md`.
+#[test]
+#[ignore]
+fn live_what_the_server_may_send_is_counted_as_it_was_told() {
+    live(|gate| {
+        let mut shell = open_shell(&gate.endpoint, &sharing()).unwrap();
+        let channel = &mut shell.channel;
+        let before = channel.read_window().remaining;
+        gate.held.store(true, Ordering::SeqCst);
+        let data = vec![b' '; 4096];
+        while channel.write(&data).is_ok() {}
+        assert!(is_eagain(
+            &channel.adjust_receive_window(10_000, true).unwrap_err()
+        ));
+        gate.held.store(false, Ordering::SeqCst);
+        let start = Instant::now();
+        while channel.write(&data).is_err() {
+            assert!(start.elapsed() < SOON);
+            thread::sleep(Duration::from_millis(5));
+        }
+        while let Err(e) = channel.adjust_receive_window(50_000, true) {
+            assert!(is_eagain(&e) && start.elapsed() < SOON, "{e}");
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(channel.read_window().remaining, before + 10_000);
+    });
+}
+
+/// The target was never reached: no terminal is to blame it, also not one that only
+/// waited for the login.
+#[test]
+fn a_jump_host_that_fails_is_named_to_every_terminal() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (made, count) = (Arc::new(AtomicUsize::new(0)), 3);
+    let seen = Arc::clone(&made);
+    thread::spawn(move || {
+        for client in listener.incoming().flatten() {
+            seen.fetch_add(1, Ordering::SeqCst);
+            thread::sleep(Duration::from_millis(500));
+            drop(client);
+        }
+    });
+    let host = |port| Endpoint {
+        host: "127.0.0.1".to_string(),
+        port,
+        username: "nobody".to_string(),
+        auth: AuthMethod::Password("none".to_string()),
+        proxy_command: None,
+        host_key_alias: None,
+    };
+    thread::scope(|scope| {
+        let opening: Vec<_> = (0..count)
+            .map(|_| scope.spawn(|| open_jump_shell(&host(port), &host(1), &sharing()).err()))
+            .collect();
+        for failed in opening {
+            let message = failed.join().unwrap().unwrap();
+            assert!(!message.contains("Target connect"), "{message}");
+        }
+    });
+    assert_eq!(made.load(Ordering::SeqCst), 1);
 }

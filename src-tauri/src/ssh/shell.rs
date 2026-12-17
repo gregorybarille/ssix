@@ -293,7 +293,8 @@ pub(crate) fn open_jump_shell(
     destination: &Endpoint,
     opts: &ShellOptions,
 ) -> Result<OpenShell, String> {
-    let bridge_failed = std::cell::Cell::new(false);
+    let at_target = |e| format!("Target connect via jump host failed: {}", e);
+    let logged_in = std::cell::Cell::new(false);
     on_a_login(Some(gateway), destination, opts, || {
         let stream = bridge_unless_cancelled(
             gateway,
@@ -301,17 +302,13 @@ pub(crate) fn open_jump_shell(
             destination.port,
             opts.verbosity,
             opts.cancelled.as_deref(),
-        )
-        .inspect_err(|_| bridge_failed.set(true))?;
-        log_in(stream, destination, opts)
+        )?;
+        // Said here, for the terminals that wait for this login to say it as well.
+        let session = log_in(stream, destination, opts).map_err(at_target)?;
+        logged_in.set(true);
+        Ok(session)
     })
-    .map_err(|e| {
-        if bridge_failed.get() {
-            e
-        } else {
-            format!("Target connect via jump host failed: {}", e)
-        }
-    })
+    .map_err(|e| if logged_in.get() { at_target(e) } else { e })
 }
 
 // ---------------------------------------------------------------------------
