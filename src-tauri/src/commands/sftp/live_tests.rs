@@ -2158,22 +2158,35 @@ fn live_sftp_small_files_cut_short_leave_nothing_behind_after_a_retry() {
         };
         // The copy goes on while the cut is made: the files under way are in every state.
         // One that falls between two batches leaves nothing: the next comes a bit later.
-        let left_some = (0..5).any(|attempt| {
-            sh(id, &format!("rm -rf {}", dir.child("many")));
-            let (cut, by) = (AtomicBool::new(false), id.to_string());
-            let last = transfer_with(input(OnConflict::Ask), move |_, bytes| {
-                if bytes > 2 * 1024 * 1024 && !cut.swap(true, Ordering::SeqCst) {
-                    let by = by.clone();
-                    thread::spawn(move || {
-                        thread::sleep(Duration::from_millis(attempt * 15));
-                        end_other_sessions(&by);
-                    });
-                }
-            });
-            assert!(matches!(last, TransferEvent::Failed { .. }), "{last:?}");
-            parts() > 1
-        });
-        assert!(left_some);
+        let cut_the_first = || {
+            (0..8).any(|attempt| {
+                sh(id, &format!("rm -rf {}", dir.child("many")));
+                let (cut, by) = (AtomicBool::new(false), id.to_string());
+                let last = transfer_with(input(OnConflict::Ask), move |_, bytes| {
+                    if bytes > 2 * 1024 * 1024 && !cut.swap(true, Ordering::SeqCst) {
+                        let by = by.clone();
+                        thread::spawn(move || {
+                            thread::sleep(Duration::from_millis(attempt * 15));
+                            end_other_sessions(&by);
+                        });
+                    }
+                });
+                assert!(matches!(last, TransferEvent::Failed { .. }), "{last:?}");
+                parts() > 1
+            })
+        };
+        assert!(cut_the_first());
+        // The files got there another way: kept, and what was left goes all the same.
+        let there = format!(
+            "cd {} && for i in $(seq 0 119); do echo mine > d$((i / 30))/f$i; done",
+            dir.child("many")
+        );
+        sh(id, &there);
+        let last = transfer(input(OnConflict::AddMissing));
+        assert!(matches!(last, TransferEvent::Done { .. }), "{last:?}");
+        assert_eq!(parts(), 0);
+
+        assert!(cut_the_first());
         // In the first file of the last folder, which goes before the many at once.
         let (cut, by) = (AtomicBool::new(false), id.to_string());
         let last = transfer_with(input(OnConflict::Replace), move |_, bytes| {
