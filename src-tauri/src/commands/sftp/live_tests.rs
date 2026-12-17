@@ -2028,12 +2028,16 @@ fn lag(mut from: TcpStream, mut to: TcpStream, delay: Duration) {
 
 /// The address of a link to the live server whose round trip is twice `delay` longer.
 pub(crate) fn far_link(delay: Duration) -> String {
+    far_link_to(var("SSIX_LIVE_SSH"), delay)
+}
+
+pub(crate) fn far_link_to(server: String, delay: Duration) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap().to_string();
     thread::spawn(move || {
         for client in listener.incoming() {
             let client = client.unwrap();
-            let server = TcpStream::connect(var("SSIX_LIVE_SSH")).unwrap();
+            let server = TcpStream::connect(&server).unwrap();
             for stream in [&client, &server] {
                 stream.set_nodelay(true).unwrap();
             }

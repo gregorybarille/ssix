@@ -25,7 +25,7 @@ Host machine
 - **server-c** is reachable through **server-a** via the `private_a` internal network (for testing local forwards and jump host connections).
 - **server-d** is reachable through **server-b** via the `private_b` internal network.
 - All servers have `AllowTcpForwarding yes` in sshd, which local forwards and jump host connections need.
-- **server-a** also has `GatewayPorts clientspecified`, set by its `command:` in `docker-compose.yml`, so a remote forward can choose the address it binds on the server. It renews its keys every megabyte (`RekeyLimit 1M`), so the live tests go through that too.
+- **server-a** also has `GatewayPorts clientspecified`, set by its `command:` in `docker-compose.yml`, so a remote forward can choose the address it binds on the server. A second sshd in it, published on port 2206, renews its keys every megabyte (`RekeyLimit 1M`), for the live tests of that.
 - **server-e** offers keyboard-interactive and refuses the password method. It is built from `Dockerfile.kbdint`, which runs Alpine's PAM build of sshd (`sshd.pam`); the other servers share `Dockerfile`. It has `PerSourcePenalties` off: its tests fail logins on purpose, all from one address, and the penalty would turn the tests after them away before their handshake. server-a has it off too (`docker-compose.yml`), for the same reason: its tests refuse keys and close logins on purpose.
 - Servers built from `Dockerfile` have `bash` installed, for tests that need a shell honouring bracketed paste, and `tmux`, for the "Keep with tmux" login command. Their login shell stays BusyBox `ash`.
 

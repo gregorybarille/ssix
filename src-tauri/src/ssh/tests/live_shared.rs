@@ -3,7 +3,7 @@
 
 use super::live_io::{paste_of, shrink_buffers, LiveShell};
 use super::*;
-use crate::commands::sftp::live_tests::far_link;
+use crate::commands::sftp::live_tests::far_link_to;
 use crate::ssh::remote_script::live::Target;
 use crate::storage::test_support::with_isolated_data_dir;
 use std::sync::Mutex;
@@ -111,6 +111,21 @@ fn sharing() -> ShellOptions {
         share_login: true,
         keepalive_interval: 30,
         ..ShellOptions::default()
+    }
+}
+
+/// The server's other port, where it renews its keys every megabyte.
+fn renewing() -> String {
+    std::env::var("SSIX_LIVE_RENEWS").expect("SSIX_LIVE_RENEWS is host:port")
+}
+
+/// The live server, reached at `addr`.
+fn server_at(addr: &str) -> Endpoint {
+    let (host, port) = addr.rsplit_once(':').unwrap();
+    Endpoint {
+        host: host.to_string(),
+        port: port.parse().unwrap(),
+        ..Target::from_env().endpoint
     }
 }
 
@@ -334,8 +349,8 @@ fn live_a_server_that_hangs_up_on_a_second_channel_is_not_asked_again() {
 }
 
 /// Every key waits behind what the paste has put in the system's send queue, which
-/// would take in megabytes: 10 s of them on Linux. A Mac does not keep the relay's
-/// buffer small, and what waits there hides the time.
+/// would take in megabytes. How long that takes is up to the relay, so it is the
+/// queue that is looked at.
 #[test]
 #[ignore]
 fn live_typing_beside_a_paste_on_a_slow_link() {
@@ -351,13 +366,7 @@ fn live_typing_beside_a_paste_on_a_slow_link() {
         pasting.send(&paste_of(12 * 1024 * 1024));
         thread::sleep(Duration::from_secs(1));
         for mark in 0..4 {
-            let start = Instant::now();
             answers(typing, 940 + 2 * mark);
-            let took = start.elapsed();
-            assert!(
-                cfg!(target_os = "macos") || took < Duration::from_secs(6),
-                "{took:?}"
-            );
         }
         assert!(!pasting.contains("done42"), "the paste was over too soon");
         let mut queue: libc::c_int = 0;
@@ -433,12 +442,7 @@ fn live_terminals_all_closed_on_a_dead_link_leave_nothing_behind() {
 #[test]
 #[ignore]
 fn live_a_server_that_renews_its_keys_keeps_a_terminal_that_prints_and_pastes() {
-    let far = far_link(Duration::from_millis(5));
-    let server = Endpoint {
-        host: "127.0.0.1".to_string(),
-        port: far.rsplit_once(':').unwrap().1.parse().unwrap(),
-        ..Target::from_env().endpoint
-    };
+    let server = server_at(&far_link_to(renewing(), Duration::from_millis(5)));
     with_isolated_data_dir(|| {
         let gate = Gate::to(&server);
         let shell = gate.try_shell(&ShellOptions::default()).unwrap();
@@ -452,12 +456,12 @@ fn live_a_server_that_renews_its_keys_keeps_a_terminal_that_prints_and_pastes() 
     });
 }
 
-/// The one whose packet is half sent leaves, and nobody else can finish it. For a
-/// server that renews its keys every megabyte.
+/// The one whose packet is half sent leaves, and nobody else can finish it.
 #[test]
 #[ignore]
 fn live_a_link_cut_while_keys_are_renewed_ends_every_terminal() {
-    live(|gate| {
+    with_isolated_data_dir(|| {
+        let gate = Gate::to(&server_at(&renewing()));
         let shells = gate.shells(4);
         for shell in &shells {
             shell.wait_for_prompt();
@@ -475,6 +479,8 @@ fn live_a_link_cut_while_keys_are_renewed_ends_every_terminal() {
         pasting.send(&paste_of(4 * 1024 * 1024));
         thread::sleep(Duration::from_secs(3));
         gate.cut();
+        // The relay lets go of its end: held, it would look alive on Linux.
+        gate.held.store(false, Ordering::SeqCst);
         for shell in &shells {
             assert!(shell.ended.recv_timeout(SOON).is_ok(), "still running");
         }
@@ -515,12 +521,7 @@ fn live_an_opening_given_up_on_a_dead_link_leaves_nothing_behind() {
 #[ignore]
 fn live_a_server_that_renews_its_keys_keeps_every_terminal() {
     // With some delay on the way, the next packet is often only half there.
-    let far = far_link(Duration::from_millis(5));
-    let server = Endpoint {
-        host: "127.0.0.1".to_string(),
-        port: far.rsplit_once(':').unwrap().1.parse().unwrap(),
-        ..Target::from_env().endpoint
-    };
+    let server = server_at(&far_link_to(renewing(), Duration::from_millis(5)));
     with_isolated_data_dir(|| {
         let gate = Gate::to(&server);
         let shells = gate.shells(4);

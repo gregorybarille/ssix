@@ -33,8 +33,8 @@ on 2026-12-17:
 newer release than this copy. Then:
 
 1. Take this folder and its `[patch.crates-io]` line out, run `cargo update -p
-   libssh2-sys`, and run the live tests a few times, against a server with a `RekeyLimit` of 1M as `server-a`
-   has: the two named above and `live_what_the_server_may_send_is_counted_as_it_was_told`
+   libssh2-sys`, and run the live tests a few times, with `SSIX_LIVE_RENEWS` at a server whose `RekeyLimit` is 1M
+   (port 2206 of `server-a`): the two named above and `live_what_the_server_may_send_is_counted_as_it_was_told`
    show the faults.
 2. They pass: leave it out, and remove the workflow and what `docs/` says of the copy.
 3. They fail: copy the new release over this folder, apply the changes again, and run
