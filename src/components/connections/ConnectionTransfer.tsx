@@ -231,8 +231,8 @@ const ACTION_CHOICES: { value: ConnectionImportAction; label: string }[] = [
 
 /**
  * A connection already here is skipped unless asked otherwise, and so is one
- * that runs a command here or listens for the network, as the SSH config import
- * does; any other is imported.
+ * with a warning: it runs a command here, listens for the network, lends the SSH
+ * agent or moves a credential; any other is imported.
  */
 function defaultAction(item: ImportedConnection): ConnectionImportAction {
   return item.matches || item.warnings.length > 0 ? "skip" : "add";

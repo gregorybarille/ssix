@@ -220,7 +220,8 @@ new ones finish; failed and cancelled ones stay until you dismiss or clear them.
   result and naming both, rather than replacing one with the other. A folder upload
   to a server on such a disk does the same: SFTP gives no file ids, so when something
   is found at the second name, the folder's listing decides; a server that folds case
-  lists only the first spelling. Every part of the path is checked that way, so
+  does not list both spellings. Names that differ only by how an accent is stored (`é`
+  as one character, or as `e` and an accent), which a Mac takes for one, go the same way. Every part of the path is checked that way, so
   `Docs/readme` and `docs/readme` are kept apart too. A file and a folder that
   differ only by case (`foo` and `Foo/`) go the same way: the second is skipped,
   a folder with everything in it, and the rest of the transfer goes on. Two

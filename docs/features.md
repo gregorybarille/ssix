@@ -43,7 +43,7 @@ Each shell-capable connection can also define:
 **Environment variables** (Session, in the advanced options) are rows of a name
 and a value: at most 32, a name of letters, digits and `_`, a value of 900
 characters, and 1200 in all (the terminal of a macOS server drops more). A few
-names belong to the shell (`UID`, `PPID`…) and are refused. SSIX offers each to the server the way `ssh -o SetEnv` does. Most
+names belong to the shell (`UID`, `status` and, in lower case, `path`…) and are refused. SSIX offers each to the server the way `ssh -o SetEnv` does. Most
 servers take only a few names, so those refused are typed in the terminal before
 the login command, as ` export NAME='value'`: you see that line. On a Windows
 server nothing is typed, and the terminal names the variables it refused. They are
@@ -289,7 +289,7 @@ leave out, choose whether their **tags** (with the colors of those tags) and
 connection's own fields (name, host, kinds and ports, options, color) and no
 credential: no credential id or name, no password, no key. A proxy command,
 login command, environment variables and extra SSH arguments go out as written, so keep secrets out of
-them, as for [Git Sync](git-sync.md). It is marked
+them, as for [Git Sync](git-sync.md); on macOS and Linux a saved file is readable by you alone. It is marked
 `"format": "ssix-connections"` with a version, so another JSON is refused on
 import and an export from a newer SSIX says so.
 
@@ -300,14 +300,16 @@ file, and lists the connections in it. Nothing is saved until **Import**.
   case), or the same kind going to the same host and port. A match starts on
   **Skip**; a new one on **Import**. **Keep both** adds it as `name (2)`,
   **Replace** writes it over the match, which keeps its id and its own
-  credentials. Import of a name already taken, in any case, is reported, not
+  credentials. If one of those would then go to a server it does not go to now,
+  the row names both. Import of a name already taken, in any case, is reported, not
   saved, and two rows replacing the same connection replace it once.
 - A connection that runs something on this computer or reaches past it says
   so under its name: a proxy command, a login command, environment variables, extra SSH arguments, a
-  forward listening for other computers. It starts on **Skip**, as in the SSH
+  forward listening for other computers, SSH agent forwarding. It starts on **Skip**, as in the SSH
   config import.
 - Import sends the JSON as it was read: edited since, it asks to be read again.
-- **Import tags** and **Import folders** leave those out when unticked. With
+- **Import tags** and **Import folders** leave those out when unticked, and a
+  replaced connection then keeps its own, as it does when the export has none. With
   the tags come their colors from the export, for a tag that has none here: a
   color set on this computer is kept.
 - **Credential**: what the added and copied connections sign in with, through a jump

@@ -14,18 +14,19 @@ const MAX_LINE: usize = 1000;
 /// All of them, as typed. The terminal of a macOS server drops what comes past
 /// about 1700 bytes before zsh reads, and the login command follows.
 const MAX_TOTAL: usize = 1200;
-/// Read-only in bash, or not to be set in zsh: the `export` of one fails, with
-/// the others on its line, and ends `sh`.
-const OF_THE_SHELL: [&str; 8] = [
-    "BASHOPTS",
-    "BASH_VERSINFO",
-    "EGID",
-    "EUID",
-    "GID",
-    "PPID",
-    "SHELLOPTS",
-    "UID",
-];
+/// Read-only in bash, or in zsh read-only or not plain text (`path` is a list
+/// there): the `export` of one fails, with the others on its line, and ends
+/// `sh`. Found by trying every parameter of an interactive zsh 5.9. A test of
+/// `src/lib/env.ts` fails when its list differs.
+const OF_THE_SHELL: &str = "\
+    ARGC BASHOPTS BASH_VERSINFO EGID EUID GID HISTCMD LINENO PPID SHELLOPTS TTYIDLE UID \
+    ZSH_EVAL_CONTEXT ZSH_SUBSHELL aliases argv builtins cdpath commands dis_aliases \
+    dis_builtins dis_functions dis_functions_source dis_galiases dis_patchars dis_reswords \
+    dis_saliases fignore fpath funcfiletrace funcsourcetrace funcstack functions \
+    functions_source functrace galiases history historywords jobdirs jobstates jobtexts \
+    keymaps mailpath manpath module_path modules nameddirs options parameters patchars path \
+    pipestatus psvar reswords saliases signals status termcap terminfo userdirs usergroups \
+    widgets zsh_eval_context zsh_scheduled_events";
 
 /// Refuse what could not be set later. Mirrored by `envErrors` in `src/lib/env.ts`.
 pub fn validate(vars: &[EnvVar]) -> Result<(), String> {
@@ -43,7 +44,7 @@ pub fn validate(vars: &[EnvVar]) -> Result<(), String> {
                 "\"{name}\" cannot name a variable: use letters, digits and _, not starting with a digit, at most {MAX_NAME}"
             ));
         }
-        if OF_THE_SHELL.contains(&name.as_str()) {
+        if OF_THE_SHELL.split(' ').any(|own| own == name) {
             return Err(format!("{name} belongs to the shell and cannot be set"));
         }
         if !seen.insert(name) {
@@ -130,6 +131,7 @@ mod tests {
     fn what_could_not_be_set_is_refused() {
         let ok = [
             var("_A1", ""),
+            var("PATH", "/bin"),
             var("http_proxy", "x"),
             var("HTTP_PROXY", &"é".repeat(450)),
         ];
@@ -149,6 +151,8 @@ mod tests {
             vec![var("A", &"\\".repeat(226))],
             vec![var("A", "1"), var("A", "2")],
             vec![var("UID", "5")],
+            vec![var("status", "x")],
+            vec![var("path", "x")],
             vec![var("A", &"x".repeat(800)), var("B", &"x".repeat(391))],
             (0..33).map(|n| var(&format!("A{n}"), "")).collect(),
         ] {

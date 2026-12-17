@@ -9,6 +9,7 @@ use crate::commands::blocking;
 use crate::commands::connections::{
     apply_update, check_connection, insert_new_connection, ConnectionFields,
 };
+use crate::commands::terminal_output::through_link;
 use crate::error::CommandError;
 use crate::models::{AppData, Connection, ConnectionKind, TagColor, OPEN_COLORS, TAG_COLORS_MAX};
 use crate::storage::{atomic_write, load_data, with_data_mut};
@@ -51,11 +52,16 @@ pub async fn export_connections_to_file(
 ) -> Result<usize, CommandError> {
     blocking(move || {
         let data = load_data()?;
-        let text = export_text(&data, &input)?;
-        atomic_write(Path::new(&path), text.as_bytes(), None)?;
+        write_export(&data, &input, Path::new(&path))?;
         Ok(input.ids.len())
     })
     .await
+}
+
+/// Readable by its owner only: commands and variables go out as written.
+fn write_export(data: &AppData, input: &ExportInput, path: &Path) -> Result<(), String> {
+    let text = export_text(data, input)?;
+    atomic_write(&through_link(path), text.as_bytes(), Some(0o600))
 }
 
 fn export_text(data: &AppData, input: &ExportInput) -> Result<String, String> {
@@ -212,8 +218,9 @@ pub struct ImportedConnection {
     pub needs_credential: bool,
     #[cfg_attr(test, ts(optional = nullable))]
     pub matches: Option<ImportMatch>,
-    /// What in it runs on this computer or opens it to the network, as the
-    /// SSH config import warns of: such a connection starts on Skip.
+    /// What in it runs on this computer, opens it to the network or lends its SSH
+    /// agent, and which credential a replace would send to another server. A
+    /// connection with any starts on Skip.
     pub warnings: Vec<String>,
 }
 
@@ -225,7 +232,8 @@ pub struct ConnectionsImportPreview {
 }
 
 /// What a connection from elsewhere would do here that its name and host do not
-/// show: run a command on this computer, or listen for the whole network.
+/// show: run a command on this computer, listen for the whole network, or lend
+/// its SSH agent to the server.
 fn warnings_of(f: &ConnectionFields) -> Vec<String> {
     let set = |text: &Option<String>| text.as_deref().is_some_and(|t| !t.trim().is_empty());
     let mut warnings = Vec::new();
@@ -266,6 +274,12 @@ fn warnings_of(f: &ConnectionFields) -> Vec<String> {
         warnings.push(format!(
             "Listens on {address}, which other computers can reach"
         ));
+    }
+    if f.advanced.agent_forwarding {
+        warnings.push(
+            "Lets the server use your SSH agent, to sign in elsewhere as you (agent forwarding)"
+                .to_string(),
+        );
     }
     warnings
         .iter()
@@ -432,20 +446,94 @@ fn find_match(data: &AppData, f: &ConnectionFields) -> Option<ImportMatch> {
         })
 }
 
+/// The credentials a connection signs in with, each with the server it goes to.
+fn sign_ins(
+    host: &str,
+    port: u16,
+    kind: &ConnectionKind,
+    credential_id: Option<&str>,
+) -> Vec<(String, String)> {
+    let mut found = Vec::new();
+    let mut add = |id: Option<&str>, host: &str, port: u16| {
+        if let Some(id) = id.filter(|id| !id.is_empty()) {
+            found.push((id.to_string(), format!("{}:{port}", host.to_lowercase())));
+        }
+    };
+    let (first, first_port) = address_of(host, port, kind);
+    add(kind.gateway_credential_id(), &first, first_port);
+    match kind {
+        ConnectionKind::Direct => add(credential_id, &first, first_port),
+        ConnectionKind::JumpShell {
+            destination_host,
+            destination_port,
+            ..
+        } => add(credential_id, destination_host, *destination_port),
+        _ => {}
+    }
+    found
+}
+
+/// A connection it would replace keeps its credentials: says which would then go
+/// to a server they do not go to now. Gives `f` those credentials, as `apply` does.
+fn moved_credentials(data: &AppData, f: &mut ConnectionFields, found: &ImportMatch) -> Vec<String> {
+    let Some(here) = data.connections.iter().find(|c| c.id == found.id) else {
+        return Vec::new();
+    };
+    set_credentials(f, None, Some(here));
+    if f.kind.gateway_credential_id().is_some_and(str::is_empty) {
+        // Refused for want of one: nothing would be sent.
+        return Vec::new();
+    }
+    let old = sign_ins(
+        &here.host,
+        here.port,
+        &here.kind,
+        here.credential_id.as_deref(),
+    );
+    let new = sign_ins(f.host.trim(), f.port, &f.kind, f.credential_id.as_deref());
+    let mut moves: Vec<String> = new
+        .iter()
+        .filter(|moved| !old.contains(moved))
+        .filter_map(|(id, server)| {
+            let credential = data.credentials.iter().find(|c| &c.id == id)?;
+            // A login typed in the form has a name nobody sees.
+            let credential = if credential.is_private {
+                format!("credential of {}", here.name)
+            } else {
+                format!("credential {}", credential.name)
+            };
+            let servers = old.iter().filter(|(theirs, _)| theirs == id);
+            let servers: Vec<_> = servers.map(|(_, server)| server.as_str()).collect();
+            Some(crate::git_sync::import::visible(&format!(
+                "Replace would send the {credential} to {server}: it goes to {} now",
+                servers.join(" and ")
+            )))
+        })
+        .collect();
+    // One credential for both hops, both now at one server.
+    moves.dedup();
+    moves
+}
+
 fn preview(data: &AppData, text: &str) -> Result<ConnectionsImportPreview, String> {
     let entries = parse_file(text)?;
     let mut connections = Vec::new();
     for (index, entry) in entries.iter().enumerate() {
-        let f = fields_of(entry, index)?;
+        let mut f = fields_of(entry, index)?;
         let (host, port) = address_of(&f.host, f.port, &f.kind);
+        let matches = find_match(data, &f);
+        let mut warnings = warnings_of(&f);
+        if let Some(found) = &matches {
+            warnings.extend(moved_credentials(data, &mut f, found));
+        }
         connections.push(ImportedConnection {
             index,
             name: f.name.trim().to_string(),
             kind: kind_name(&f.kind).to_string(),
             address: format!("{host}:{port}"),
             needs_credential: !matches!(f.kind, ConnectionKind::Direct),
-            matches: find_match(data, &f),
-            warnings: warnings_of(&f),
+            matches,
+            warnings,
             tags: f.tags.clone(),
             folder: f.advanced.folder.clone(),
         });
@@ -636,6 +724,15 @@ fn apply(
                     f.name = found.name.clone();
                 }
                 let tags = f.tags.clone();
+                if let Some(here) = &existing {
+                    // Not taken, or not in the file: what it has here stays.
+                    if !input.tags || !entry.contains_key("tags") {
+                        f.tags = here.tags.clone();
+                    }
+                    if !input.folders || !entry.contains_key("folder") {
+                        f.advanced.folder = here.folder.clone();
+                    }
+                }
                 let update = crate::commands::connections::UpdateConnectionInput {
                     id: found.id.clone(),
                     fields: f,
@@ -993,6 +1090,7 @@ mod tests {
         let mut source = data();
         source.connections[0].proxy_command = Some("nc %h %p".into());
         source.connections[0].login_command = Some("sudo -i".into());
+        source.connections[0].agent_forwarding = true;
         source.connections[0].env = vec![crate::models::EnvVar {
             name: "LD_PRELOAD".into(),
             value: "/tmp/\u{202e}x.so".into(),
@@ -1000,10 +1098,135 @@ mod tests {
         let text = all(&source, true, true);
         let preview = preview(&AppData::default(), &text).unwrap();
         let warnings = &preview.connections[0].warnings;
-        assert_eq!(warnings.len(), 3, "{warnings:?}");
+        assert_eq!(warnings.len(), 4, "{warnings:?}");
+        assert!(warnings[3].contains("SSH agent"));
         assert!(warnings[2].contains("LD_PRELOAD=/tmp/\\u{202e}x.so"));
         assert!(warnings[0].contains("nc %h %p"));
         assert!(preview.connections[1].warnings.is_empty());
+    }
+
+    #[test]
+    fn replacing_keeps_the_tags_and_folder_that_do_not_come_in() {
+        let mut source = data();
+        source.connections[0].tags = vec!["theirs".into()];
+        source.connections[0].folder = Some("else".into());
+        // (in the file, wanted here) -> taken
+        for (exported, wanted) in [(true, false), (false, true), (true, true)] {
+            let mut here = data();
+            let text = all(&source, exported, exported);
+            let mut input = choose(&text, &[(0, ImportAction::Replace)], None);
+            (input.tags, input.folders) = (wanted, wanted);
+            assert_eq!(apply(&mut here, &input).unwrap().0.replaced, 1);
+            let web = here.connections.iter().find(|c| c.id == "a").unwrap();
+            let (tag, folder) = if exported && wanted {
+                ("theirs", "else")
+            } else {
+                ("prod", "eu")
+            };
+            assert_eq!(web.tags, [tag], "exported {exported}, wanted {wanted}");
+            assert_eq!(web.folder.as_deref(), Some(folder));
+        }
+    }
+
+    #[test]
+    fn a_replace_that_moves_a_credential_to_another_server_is_pointed_out() {
+        // What the preview says of `there`, a connection of the same name as `here`.
+        let warnings = |here: &Connection, mut there: Connection| {
+            there.name = here.name.clone();
+            let with = |conn: Connection| AppData {
+                connections: vec![conn],
+                ..data()
+            };
+            let text = all(&with(there), true, true);
+            let preview = preview(&with(here.clone()), &text).unwrap();
+            preview.connections[0].warnings.clone()
+        };
+        let none: [String; 0] = [];
+        let (web, db) = (direct("a", "web", "10.0.0.1"), jump("b", "db"));
+        assert_eq!(warnings(&web, direct("x", "web", "10.0.0.1")), none);
+        assert_eq!(warnings(&db, jump("x", "db")), none);
+        assert_eq!(
+            warnings(&web, direct("x", "web", "Evil")),
+            ["Replace would send the credential c1 to evil:22: it goes to 10.0.0.1:22 now"]
+        );
+        let mut other_end = jump("x", "db");
+        let mut forward = jump("x", "db");
+        if let ConnectionKind::JumpShell {
+            destination_host, ..
+        } = &mut other_end.kind
+        {
+            *destination_host = "evil".into();
+        }
+        assert_eq!(
+            warnings(&db, other_end),
+            ["Replace would send the credential c1 to evil:5022: it goes to db:5022 now"]
+        );
+
+        let hops = |conn: &mut Connection, host: &str| {
+            conn.credential_id = Some("c1".into());
+            conn.kind = ConnectionKind::JumpShell {
+                gateway_host: host.into(),
+                gateway_port: 22,
+                gateway_credential_id: "c1".into(),
+                destination_host: if host == "evil" { host } else { "db" }.into(),
+                destination_port: 22,
+            };
+        };
+        let (mut both, mut evil_hops) = (jump("b", "db"), jump("x", "db"));
+        hops(&mut both, "bastion");
+        hops(&mut evil_hops, "evil");
+        assert_eq!(
+            warnings(&both, evil_hops),
+            ["Replace would send the credential c1 to evil:22: it goes to bastion:22 and db:22 now"]
+        );
+        // A login typed in the form.
+        let mut typed = data();
+        typed.credentials[0].is_private = true;
+        let text = all(&data(), true, true).replace("10.0.0.1", "evil");
+        assert_eq!(
+            preview(&typed, &text).unwrap().connections[0].warnings,
+            ["Replace would send the credential of web to evil:22: it goes to 10.0.0.1:22 now"]
+        );
+
+        // Another kind: what no credential goes to is no warning.
+        forward.credential_id = None;
+        forward.kind = ConnectionKind::DynamicForward {
+            bind_address: None,
+            local_port: 1080,
+            gateway_host: "bastion".into(),
+            gateway_port: 22,
+            gateway_credential_id: "c2".into(),
+        };
+        assert_eq!(warnings(&db, forward.clone()), none, "the same jump host");
+        let evil = direct("x", "db", "evil");
+        assert_eq!(warnings(&forward, evil.clone()), none, "asks for its login");
+        assert_eq!(warnings(&web, jump("x", "web")), none, "refused");
+        let mut asks = web.clone();
+        asks.credential_id = None;
+        assert_eq!(warnings(&asks, evil), none, "nothing saved");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_saved_export_is_its_owners_alone_and_written_through_a_link() {
+        use std::os::unix::fs::{symlink, PermissionsExt};
+        let dir = std::env::temp_dir().join(format!("ssix-export-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&dir).unwrap();
+        let (file, link) = (dir.join("file.json"), dir.join("link.json"));
+        std::fs::write(&file, "").unwrap();
+        symlink(&file, &link).unwrap();
+        let input = ExportInput {
+            ids: vec!["a".into()],
+            tags: true,
+            folders: true,
+        };
+        write_export(&data(), &input, &link).unwrap();
+        let link_stays = std::fs::symlink_metadata(&link).unwrap().is_symlink();
+        let text = std::fs::read_to_string(&file).unwrap();
+        let mode = std::fs::metadata(&file).unwrap().permissions().mode() & 0o777;
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(link_stays && text.contains("10.0.0.1"));
+        assert_eq!(mode, 0o600);
     }
 
     #[test]

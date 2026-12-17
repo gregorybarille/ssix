@@ -31,7 +31,7 @@ fn write_output(path: &Path, text: &str) -> Result<(), String> {
 
 /// A link picked in the dialog is saved through, to the file it points at,
 /// not replaced by a file of its own.
-fn through_link(path: &Path) -> PathBuf {
+pub(crate) fn through_link(path: &Path) -> PathBuf {
     let is_link = std::fs::symlink_metadata(path)
         .map(|meta| meta.file_type().is_symlink())
         .unwrap_or(false);

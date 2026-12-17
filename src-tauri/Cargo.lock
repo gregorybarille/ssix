@@ -4897,6 +4897,7 @@ dependencies = [
  "tauri-plugin-dialog",
  "tauri-plugin-shell",
  "ts-rs",
+ "unicode-normalization",
  "ureq",
  "uuid",
  "zeroize",

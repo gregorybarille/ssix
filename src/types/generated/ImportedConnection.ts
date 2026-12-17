@@ -15,7 +15,8 @@ address: string, tags: Array<string>, folder?: string | null,
  */
 needs_credential: boolean, matches?: ConnectionImportMatch | null, 
 /**
- * What in it runs on this computer or opens it to the network, as the
- * SSH config import warns of: such a connection starts on Skip.
+ * What in it runs on this computer, opens it to the network or lends its SSH
+ * agent, and which credential a replace would send to another server. A
+ * connection with any starts on Skip.
  */
 warnings: Array<string>, };
