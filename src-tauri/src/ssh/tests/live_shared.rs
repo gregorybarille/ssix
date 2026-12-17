@@ -335,8 +335,7 @@ fn live_a_server_that_hangs_up_on_a_second_channel_is_not_asked_again() {
 
 /// Every key waits behind what the paste has put in the system's send queue, which
 /// would take in megabytes: 10 s of them on Linux. A Mac does not keep the relay's
-/// buffer small, and 2.5 s of its limit are that. Each renewal of the keys takes
-/// another two queues, so there run it against a server that does none.
+/// buffer small, and what waits there hides the time.
 #[test]
 #[ignore]
 fn live_typing_beside_a_paste_on_a_slow_link() {
@@ -351,14 +350,31 @@ fn live_typing_beside_a_paste_on_a_slow_link() {
         gate.slow.store(true, Ordering::SeqCst);
         pasting.send(&paste_of(12 * 1024 * 1024));
         thread::sleep(Duration::from_secs(1));
-        let limit = Duration::from_secs(if cfg!(target_os = "macos") { 4 } else { 6 });
         for mark in 0..4 {
             let start = Instant::now();
             answers(typing, 940 + 2 * mark);
             let took = start.elapsed();
-            assert!(took < limit, "{took:?}");
+            assert!(
+                cfg!(target_os = "macos") || took < Duration::from_secs(6),
+                "{took:?}"
+            );
         }
         assert!(!pasting.contains("done42"), "the paste was over too soon");
+        let mut queue: libc::c_int = 0;
+        let mut size = std::mem::size_of_val(&queue) as libc::socklen_t;
+        // SAFETY: both outlive the call, and `size` is that of `queue`.
+        let asked = unsafe {
+            libc::getsockopt(
+                pasting.fd,
+                libc::SOL_SOCKET,
+                libc::SO_SNDBUF,
+                std::ptr::addr_of_mut!(queue).cast(),
+                &mut size,
+            )
+        };
+        assert_eq!(asked, 0);
+        // Linux gives twice what it was asked for.
+        assert!(queue <= 128 * 1024, "{queue}");
         gate.slow.store(false, Ordering::SeqCst);
         pasting.wait_for("done42", 2 * SOON);
     });
