@@ -70,7 +70,7 @@ const CommandRow = memo(function CommandRow({
       onPointerEnter={() => onHover(idx)}
       onClick={() => onChoose(command)}
       className={cn(
-        "flex items-center gap-3 px-3 py-2 cursor-pointer transition-colors",
+        "flex items-center gap-3 rounded-md px-3 py-2 cursor-pointer transition-colors",
         isActive ? "bg-accent" : "hover:bg-accent/60",
       )}
     >
@@ -124,7 +124,7 @@ const PickerRow = memo(function PickerRow({
       // A tick leaves the keyboard in the search box, to go on searching and ticking.
       onMouseDown={ticked === undefined ? undefined : (event) => event.preventDefault()}
       className={cn(
-        "relative flex items-center gap-3 px-3 py-2 cursor-pointer transition-colors",
+        "relative flex items-center gap-3 rounded-md px-3 py-2 cursor-pointer transition-colors",
         isActive ? "bg-accent" : "hover:bg-accent/60",
       )}
     >
@@ -334,20 +334,13 @@ export function ConnectPicker({
                 : "Type to filter the connections, then press Enter to open the highlighted one."}
           </DialogDescription>
         </DialogHeader>
-        {/* Room on the right for the dialog's own cross. */}
-        <div className="flex items-center gap-2 border-b py-2 pr-11 pl-3">
+        {/* Room on the right for the dialog's own cross, which this height centers. */}
+        <div className="flex h-12 items-center gap-3 border-b pr-11 pl-4">
           <Search
             className="h-4 w-4 text-muted-foreground shrink-0"
             aria-hidden="true"
           />
-          {/*
-            Switched from a bare <input> to
-            the shared <Input> primitive so this combobox inherits
-            the focus-visible ring + theme tokens. The picker shell
-            owns the border (border-b on the parent), so we strip
-            the primitive's own border/bg/height/padding via class
-            overrides while keeping the focus-visible ring.
-          */}
+          {/* Part of the header, with no box or ring: the caret shows where the keyboard is. */}
           <Input
             ref={inputRef}
             data-testid="connect-picker-input"
@@ -368,7 +361,7 @@ export function ConnectPicker({
             aria-autocomplete="list"
             aria-controls={expanded ? listboxId : undefined}
             aria-activedescendant={activeId}
-            className="flex-1 h-auto border-0 bg-transparent [&::-webkit-search-cancel-button]:hidden px-0 py-0 ring-offset-0 focus-visible:ring-2 focus-visible:ring-offset-0"
+            className="h-full flex-1 rounded-none border-0 bg-transparent px-0 py-0 shadow-none focus-visible:ring-0 dark:bg-transparent [&::-webkit-search-cancel-button]:hidden"
           />
         </div>
         {connections.length === 0 && !palette ? (
@@ -386,7 +379,7 @@ export function ConnectPicker({
             role="listbox"
             aria-label={palette ? "Matches" : "Matching connections"}
             aria-multiselectable={group || undefined}
-            className="max-h-[320px] overflow-y-auto py-1"
+            className="max-h-[320px] overflow-y-auto px-1 py-2"
           >
             <PickerRows
               connections={filtered}
@@ -423,7 +416,7 @@ export function ConnectPicker({
             )}
           </div>
         )}
-        <div className="border-t px-3 py-1.5 text-[0.6875rem] text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1">
+        <div className="border-t px-4 py-3 text-[0.6875rem] text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1">
           <span>
             <kbd className="px-1 py-0.5 rounded bg-muted">↑</kbd>
             <kbd className="px-1 py-0.5 rounded bg-muted ml-0.5">↓</kbd> navigate

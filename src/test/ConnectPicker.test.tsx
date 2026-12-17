@@ -120,18 +120,12 @@ describe("ConnectPicker (command palette)", () => {
     expect(document.activeElement).toBe(input);
   });
 
-  it("renders the search input with the focus-visible ring class", () => {
-    /*
-     * Pins the switch from a bare <input>
-     * to the shared <Input> primitive. Without this, a future
-     * drive-by edit could revert the search field and silently
-     * drop the focus-visible ring (it has no border to fall back
-     * on — the ring is the only focus indicator inside the
-     * picker shell).
-     */
+  it("draws the search input as part of the header, with no box or ring", () => {
     open();
     const input = screen.getByRole("combobox", { name: /search connections/i });
-    expect(input.className).toMatch(/focus-visible:ring-2/);
+    expect(input).toHaveClass("border-0", "bg-transparent", "dark:bg-transparent", "shadow-none", "focus-visible:ring-0");
+    // Of the shared input: it would win over the above.
+    expect(input.className).not.toMatch(/dark:bg-input|focus-visible:ring-\[3px\]|shadow-xs/);
   });
 
   it("suppresses browser history on the search input", () => {
