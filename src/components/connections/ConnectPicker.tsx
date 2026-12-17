@@ -177,7 +177,7 @@ function PickerRows({
   onHover: (index: number) => void;
   onChoose: (connection: Connection) => void;
 }) {
-  const shown = useFirstScreen(connections);
+  const shown = useFirstScreen(connections, activeIndex + 1);
   const names = useMemo(() => new Map(credentials.map((c) => [c.id, c.name])), [credentials]);
   const row = (conn: Connection, idx: number) => (
     <PickerRow

@@ -23,3 +23,14 @@ it("draws the first screen of a long list first, then all of it", () => {
   expect(drawn[0]).toBe(60);
   expect(drawn.at(-1)).toBe(1000);
 });
+
+it("draws as far as the row the keys go to, at once", () => {
+  const drawn: number[] = [];
+  const List = ({ rows, need }: { rows: number[]; need: number }) => {
+    drawn.push(useFirstScreen(rows, need).length);
+    return null;
+  };
+  render(<List rows={list(1000)} need={400} />);
+  expect(drawn[0]).toBe(400);
+  expect(drawn.at(-1)).toBe(1000);
+});

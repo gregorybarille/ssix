@@ -1,4 +1,5 @@
 import React from "react";
+import { flushSync } from "react-dom";
 import { ChevronRight, Edit, Folder, FolderOpen, Server, Trash2 } from "lucide-react";
 import { useLatestCallback } from "@/hooks/useLatestCallback";
 import { useFirstScreen } from "@/hooks/useFirstScreen";
@@ -282,8 +283,8 @@ export const FolderTree = React.memo(function FolderTree({
   const roving = useRovingFocus({ itemCount: rows.length, onActivate: activateRow });
 
   const moveFocusTo = (index: number) => {
-    roving.setFocusedIndex(index);
-    queueMicrotask(() => roving.focusItem(index));
+    flushSync(() => roving.setFocusedIndex(index));
+    roving.focusItem(index);
   };
 
   const closeAutoFocus = (event: Event) => {
@@ -451,7 +452,7 @@ export const FolderTree = React.memo(function FolderTree({
   // Apart from the drag label, which redraws on every pointer move: the rows
   // change only with the drop target, not with each move.
   const dropTarget = drag.chip?.target ?? null;
-  const shownRows = useFirstScreen(rows);
+  const shownRows = useFirstScreen(rows, roving.focusedIndex + 1);
   const rowElements = React.useMemo(
     () =>
       shownRows.map((row, index) =>

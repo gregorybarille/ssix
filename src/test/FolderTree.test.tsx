@@ -569,6 +569,20 @@ describe("keyboard", () => {
     await waitFor(() => expect(screen.queryByTestId("folder-move-dialog")).not.toBeInTheDocument());
     expect(connectionRow("loose")).toHaveAttribute("aria-level", "3");
   });
+
+  it("gives the keyboard to the moved row deep in a folder that was closed, before it is drawn", async () => {
+    const user = userEvent.setup();
+    const many = Array.from({ length: 400 }, (_, i) => direct(`c${String(i).padStart(3, "0")}`, "big"));
+    invokeMock.mockResolvedValueOnce({ ...direct("zz"), folder: "big" });
+    show([...many, direct("zz")]);
+    await user.click(folderRow("big")!);
+    expect(connectionRow("c000")).toBeNull();
+    focus(connectionRow("zz")!);
+    await user.keyboard("{Shift>}{F10}{/Shift}");
+    await user.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Move to folder…" }));
+    await user.type(await screen.findByTestId("folder-move-input"), "big{Enter}");
+    await waitFor(() => expect(connectionRow("zz")).toHaveFocus());
+  });
 });
 
 describe("search", () => {

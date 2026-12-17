@@ -144,7 +144,8 @@ const FileRows = memo(function FileRows({
     );
   };
   // Out of the window too: the row the keys are on, and one being changed in place.
-  const kept = [focusedIndex, editing ? entries.findIndex((entry) => entry.path === editing.path) : -1];
+  const held = listRef.current?.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.name : undefined;
+  const kept = [held === undefined ? -1 : entries.findIndex((entry) => entry.name === held), focusedIndex, editing ? entries.findIndex((entry) => entry.path === editing.path) : -1];
   const indexes = new Set(kept.filter((index) => index >= 0 && index < entries.length));
   for (let index = from; index < to; index++) indexes.add(index);
   const drawn: React.ReactNode[] = [];
@@ -163,7 +164,6 @@ const FileRows = memo(function FileRows({
     next = index + 1;
   }
   gap(entries.length);
-  if (to - from === entries.length) return drawn;
   // As high as the folder while the rows are swapped: WebKit would clamp the scroll to what is left.
   return (
     <div role="presentation" style={{ minHeight: `${entries.length * ROW_REM}rem` }}>

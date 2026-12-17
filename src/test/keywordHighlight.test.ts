@@ -151,6 +151,18 @@ describe("keyword highlighting", () => {
     vi.useRealTimers();
   });
 
+  it("keeps the colours of what is scrolled back to while a flood goes by below", () => {
+    const fake = fakeTerminal(["error", "ok", "ok"], undefined, { viewportY: 0, baseY: 1 });
+    mount(fake, { current: { highlight_rules: rules(["error", "red"]) } });
+    fake.renderAll();
+    fake.renderAll();
+    expect(fake.live()).toHaveLength(1);
+    fake.feed(100);
+    expect(fake.live()).toHaveLength(1);
+    fake.renderAll();
+    expect(fake.live()).toHaveLength(1);
+  });
+
   it("looks again only at a line whose text changed", () => {
     const fake = fakeTerminal(["error", "ok"]);
     mount(fake, { current: { highlight_rules: rules(["error", "red"]) } });

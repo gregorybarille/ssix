@@ -31,7 +31,6 @@ export const ConnectionList = memo(function ConnectionList({
 }: ConnectionListProps) {
   const isTile = layout === "tile";
   const itemSize = useSettingsStore((s) => s.settings.item_size);
-  const shown = useFirstScreen(connections);
 
   // Roving tabindex + activation for the list / grid. A click on a row picks it, Space
   // adds it or takes it out; a double-click and Enter connect. Action buttons inside the row stop propagation
@@ -48,6 +47,7 @@ export const ConnectionList = memo(function ConnectionList({
     orientation: isTile ? "grid" : "vertical",
   });
 
+  const shown = useFirstScreen(connections, roving.focusedIndex + 1);
   const { onRowContextMenu, onRowKeyDown, onRowMenuButton, menuButtonOpenFor, menu } = useConnectionRowMenu(credentials, actions);
   const selected = useConnectionSelectionStore((s) => s.selected);
   // In the order shown, for a Shift-click range.

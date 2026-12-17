@@ -180,13 +180,14 @@ export const keywordHighlight: TerminalExtension = {
     // Lines since the last look. Past a few screens, every line lit is off screen,
     // and its marker would be run on each line of the rest of the flood.
     let fed = 0;
+    const scrolledBack = () => term.buffer.active.viewportY < term.buffer.active.baseY;
     const fedLine = term.onLineFeed(() => {
-      if (++fed === FLOOD_SCREENS * term.rows) clear();
+      if (++fed === FLOOD_SCREENS * term.rows && !scrolledBack()) clear();
     });
     let calm: ReturnType<typeof setTimeout> | undefined;
 
     const scan = (start: number, end: number) => {
-      const flood = fed >= FLOOD_SCREENS * term.rows;
+      const flood = fed >= FLOOD_SCREENS * term.rows && !scrolledBack();
       fed = 0;
       if (follow() || !pattern) return;
       if (flood) {

@@ -339,7 +339,9 @@ and a row whose highlights are already in place is not searched again until its
 text changes. Highlights are kept for the rows on screen only, since xterm does
 work for every kept line marker on each line of a flood; a row scrolled back to
 is searched again. Output that passes more than two screens between two frames
-is not colored as it goes by, only what it leaves on screen once it slows. A combining accent counts as part of a word. A word that
+is not colored as it goes by, only what it leaves on screen once it slows, and the colors already on
+screen go with it, so output in large bursts blinks between colored and plain. Scrolled back, what you
+read keeps its colors. A combining accent counts as part of a word. A word that
 wrapping splits over two rows is not found. A full-screen program (`vim`, `tmux`) runs on
 the other screen buffer, and switching drops the highlights of the one left.
 

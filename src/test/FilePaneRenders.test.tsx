@@ -107,4 +107,34 @@ describe("FilePane renders", () => {
     await waitFor(() => expect(document.activeElement).toHaveAttribute("data-name", "zzz"));
     document.documentElement.style.fontSize = "";
   });
+
+  it("keeps a name being typed when the folder becomes short enough to draw whole", () => {
+    const entry = (name: string) => ({ ...entries[0], name, path: `/work/${name}` });
+    const many = Array.from({ length: 501 }, (_, i) => entry(`f${String(i).padStart(5, "0")}`));
+    useSftpStore.setState((s) => ({ local: { ...s.local, entries: many } }));
+    render(<FilePane side="local" title="Local" />);
+    act(() => useSftpStore.getState().setDialog({ kind: "rename", side: "local", entry: many[0] }));
+    const field = screen.getByTestId("files-rename-input");
+    fireEvent.change(field, { target: { value: "half typed" } });
+    act(() => useSftpStore.setState((s) => ({ local: { ...s.local, entries: many.slice(0, 500) } })));
+    expect(screen.getByTestId("files-rename-input")).toBe(field);
+    expect(field).toHaveValue("half typed");
+  });
+
+  it("keeps the row that has the keyboard when the rows move and it is scrolled away", () => {
+    document.documentElement.style.fontSize = "16px";
+    const entry = (name: string) => ({ ...entries[0], name, path: `/work/${name}` });
+    const many = Array.from({ length: 2000 }, (_, i) => entry(`f${String(i).padStart(5, "0")}`));
+    useSftpStore.setState((s) => ({ local: { ...s.local, entries: many } }));
+    render(<FilePane side="local" title="Local" />);
+    const row = screen.getByText("f00010").closest<HTMLElement>('[role="listitem"]')!;
+    act(() => row.focus());
+    act(() => useSftpStore.setState((s) => ({ local: { ...s.local, entries: [entry("a new file"), ...many] } })));
+    const list = screen.getByTestId("files-list-local");
+    list.scrollTop = 1000 * 24;
+    fireEvent.scroll(list);
+    expect(screen.queryByText("f00012")).toBeNull();
+    expect(document.activeElement).toBe(row);
+    document.documentElement.style.fontSize = "";
+  });
 });
