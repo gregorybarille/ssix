@@ -1,38 +1,50 @@
 //! Quotes, parentheses and braces left open or closed twice in PowerShell code.
 //!
 //! Not a parser: the one there is in Rust (tree-sitter's) refuses one working
-//! script in seven. What is here is sure of what it says, and says little.
+//! script in seven. What is here says little, and nothing at all about code
+//! whose reading depends on more than it knows (`Err(None)`).
 
 use super::Found;
 
 const SINGLE: [char; 5] = ['\'', '\u{2018}', '\u{2019}', '\u{201a}', '\u{201b}'];
 const DOUBLE: [char; 4] = ['"', '\u{201c}', '\u{201d}', '\u{201e}'];
 
+/// `$(` in a `"` in a `$(`…: further in than this, it gives up.
+const MAX_DEPTH: usize = 50;
+
 struct Scan<'a> {
     source: &'a str,
     at: usize,
+    depth: usize,
 }
 
 /// Where something opened, and what it is.
 struct Open(usize, char);
 
 pub fn mistakes(source: &str) -> Vec<Found> {
-    let mut scan = Scan { source, at: 0 };
+    let at = if source.starts_with('\u{feff}') { 3 } else { 0 };
+    let mut scan = Scan {
+        source,
+        at,
+        depth: 0,
+    };
     match scan.code(None) {
-        Ok(()) => Vec::new(),
         // The first one only: what comes after it is read wrong.
-        Err((start, end, message)) => vec![Found {
+        Err(Some((start, end, message))) => vec![Found {
             start,
             end,
-            line: source[..start].matches('\n').count() + 1,
             code: "syntax",
             error: true,
             message,
         }],
+        Ok(()) | Err(None) => Vec::new(),
     }
 }
 
+/// Start, end, what is wrong.
 type Mistake = (usize, usize, String);
+/// What stops the reading: a mistake, or not being sure of one.
+type Stop = Option<Mistake>;
 
 impl Scan<'_> {
     fn rest(&self) -> &str {
@@ -53,36 +65,48 @@ impl Scan<'_> {
     }
 
     /// Code up to the end of the text, or to the `)` of the `$(` that is `inside`.
-    fn code(&mut self, inside: Option<usize>) -> Result<(), Mistake> {
+    fn code(&mut self, inside: Option<usize>) -> Result<(), Stop> {
+        self.depth += 1;
+        if self.depth > MAX_DEPTH {
+            return Err(None);
+        }
         let mut open: Vec<Open> = inside.map(|at| Open(at, '(')).into_iter().collect();
-        // Whether a word is being read, where a `#` is a plain character.
-        let mut in_word = false;
+        // Whether a `#` here starts a comment.
+        let mut at_word_start = true;
         loop {
             let start = self.at;
             let Some(c) = self.next() else { break };
-            let was_in_word = std::mem::replace(&mut in_word, false);
+            let was_at_word_start = std::mem::replace(&mut at_word_start, false);
             match c {
-                '`' => {
-                    self.next();
-                    in_word = true;
-                }
-                '#' if !was_in_word => {
+                '`' => at_word_start = self.next() == Some('\n'),
+                '#' if was_at_word_start => {
                     self.skip_past("\n");
+                    at_word_start = true;
                 }
+                // A comment after `$a`, a plain character in `a#b`: sure only
+                // when the rest of the line reads the same both ways.
+                '#' => self.sure_unless(&['(', ')', '{', '}', '`', '<', '@'])?,
                 '<' if self.rest().starts_with('#') => {
                     if !self.skip_past("#>") {
                         return Err(never_closed(start, "<#"));
                     }
+                    at_word_start = true;
                 }
                 '@' if self.here_string(start)? => {}
-                '$' if self.rest().starts_with('{') => {
-                    self.skip_past("}");
+                '$' if self.rest().starts_with('{') => self.braced_name()?,
+                '$' if self.rest().starts_with('$') => {
+                    self.next();
                 }
-                // The rest of the line goes to the program as it is.
-                '-' if !was_in_word && self.rest().starts_with("-%") => {
+                // The rest goes to the program as it is, up to a `|` outside quotes.
+                '-' if self.rest().starts_with("-%") => {
+                    self.sure_unless(&['|'])?;
                     self.skip_past("\n");
+                    at_word_start = true;
                 }
-                '(' | '{' => open.push(Open(start, c)),
+                '(' | '{' => {
+                    open.push(Open(start, c));
+                    at_word_start = true;
+                }
                 ')' | '}' => {
                     let wanted = if c == ')' { '(' } else { '{' };
                     match open.pop() {
@@ -90,16 +114,17 @@ impl Scan<'_> {
                         Some(Open(at, is)) => return Err(never_closed(at, &is.to_string())),
                         None => {
                             let message = format!("This {c} closes nothing");
-                            return Err((start, self.at, message));
+                            return Err(Some((start, self.at, message)));
                         }
                     }
                     if inside.is_some() && open.is_empty() {
+                        self.depth -= 1;
                         return Ok(());
                     }
                 }
                 _ if SINGLE.contains(&c) => self.single_quoted(start)?,
                 _ if DOUBLE.contains(&c) => self.double_quoted(start)?,
-                _ => in_word = !(c.is_whitespace() || ";|&,=[]".contains(c)),
+                _ => at_word_start = c.is_whitespace() || ";|&".contains(c),
             }
         }
         match open.pop() {
@@ -108,8 +133,27 @@ impl Scan<'_> {
         }
     }
 
+    /// Gives up when the rest of the line holds a quote or one of `others`.
+    fn sure_unless(&self, others: &[char]) -> Result<(), Stop> {
+        let line = self.rest().split('\n').next().unwrap_or_default();
+        let unsure = |c| SINGLE.contains(&c) || DOUBLE.contains(&c) || others.contains(&c);
+        if line.contains(unsure) {
+            return Err(None);
+        }
+        Ok(())
+    }
+
+    /// The `{name}` of a `${name}`, where a backtick can hide the `}`.
+    fn braced_name(&mut self) -> Result<(), Stop> {
+        let start = self.at;
+        if !self.skip_past("}") || self.source[start..self.at].contains('`') {
+            return Err(None);
+        }
+        Ok(())
+    }
+
     /// `@'` or `@"` at the end of a line: text up to the same quote and `@` that start one.
-    fn here_string(&mut self, start: usize) -> Result<bool, Mistake> {
+    fn here_string(&mut self, start: usize) -> Result<bool, Stop> {
         let mut rest = self.rest().chars();
         let Some(quote) = rest.next() else {
             return Ok(false);
@@ -131,30 +175,44 @@ impl Scan<'_> {
         });
         match ends.min() {
             Some(end) => {
+                let text = &self.rest()[..end];
+                // Its `$( )` can hold a here-string, whose end is not this one's.
+                if same == DOUBLE && text.contains("$(") && text.contains("@") && {
+                    let body = &text[..text.len() - 1];
+                    SINGLE
+                        .iter()
+                        .chain(&DOUBLE)
+                        .any(|q| body.contains(&format!("@{q}")))
+                } {
+                    return Err(None);
+                }
                 self.at += end;
                 Ok(true)
             }
-            None => Err((
+            None => Err(Some((
                 start,
                 start + 1 + quote.len_utf8(),
                 format!("This @{quote} is never closed: {quote}@ goes at the start of a line"),
-            )),
+            ))),
         }
     }
 
-    fn single_quoted(&mut self, start: usize) -> Result<(), Mistake> {
+    fn single_quoted(&mut self, start: usize) -> Result<(), Stop> {
         while let Some(c) = self.next() {
             if SINGLE.contains(&c) && !self.doubled(&SINGLE) {
                 return Ok(());
             }
         }
-        Err(never_closed(start, "'"))
+        Err(self.open_quote(start))
     }
 
-    fn double_quoted(&mut self, start: usize) -> Result<(), Mistake> {
+    fn double_quoted(&mut self, start: usize) -> Result<(), Stop> {
         while let Some(c) = self.next() {
             match c {
                 '`' => {
+                    self.next();
+                }
+                '$' if self.rest().starts_with('$') => {
                     self.next();
                 }
                 '$' if self.rest().starts_with('(') => {
@@ -166,7 +224,14 @@ impl Scan<'_> {
                 _ => {}
             }
         }
-        Err(never_closed(start, "\""))
+        Err(self.open_quote(start))
+    }
+
+    fn open_quote(&self, start: usize) -> Stop {
+        never_closed(
+            start,
+            &self.source[start..].chars().take(1).collect::<String>(),
+        )
     }
 
     /// A quote written twice is the quote itself.
@@ -179,13 +244,12 @@ impl Scan<'_> {
     }
 }
 
-fn never_closed(start: usize, what: &str) -> Mistake {
-    // A typographic quote is longer than the one it is named as: the place is its start.
-    (
+fn never_closed(start: usize, what: &str) -> Stop {
+    Some((
         start,
         start + what.len(),
         format!("This {what} is never closed"),
-    )
+    ))
 }
 
 #[cfg(test)]
@@ -209,6 +273,17 @@ mod tests {
             "Write-Host foo] [bar",
             "\u{201c}curly\" + \u{2018}quotes'",
             "@{ a = @(1, 2) }",
+            "Get-Item `\n# it's a comment",
+            "$a = $b# it's",
+            "$i++# it's",
+            "$x = (curl http://h/?a=#b)",
+            "(git log --format=#%h)",
+            "if ($a) { icacls.exe C:\\x --% /grant Users:(OI)F | Out-Null }",
+            "@\"\n$(@\"\n}\n\"@)\n\"@",
+            "\u{feff}# it's fine",
+            "${a`u{2195}} = 42",
+            "\"cost $$(\"",
+            "if ($a) {# it's\n}",
         ] {
             assert!(
                 mistakes(source).is_empty(),
@@ -239,13 +314,20 @@ mod tests {
                 message,
                 ..
             } = &found[0];
-            assert_eq!(found[0].line, line, "{source}");
+            assert_eq!(source[..*start].matches('\n').count() + 1, line, "{source}");
             assert!(
                 source[*start..].starts_with(at) || source[..*end].ends_with(at),
                 "{source}: {start}"
             );
             assert!(message.contains(what), "{source}: {message}");
         }
+    }
+
+    #[test]
+    fn a_curly_quote_is_shown_whole_and_deep_nesting_ends_quietly() {
+        let found = mistakes("é \u{2018}abc\nls");
+        assert_eq!((found[0].start, found[0].end), (3, 6));
+        assert!(mistakes(&"\"$(".repeat(80_000)).is_empty());
     }
 
     /// `SSIX_PS_CORPUS=<file listing scripts that work> cargo test ps_corpus -- --ignored --nocapture`
@@ -260,7 +342,7 @@ mod tests {
             };
             for found in mistakes(&text) {
                 flagged += 1;
-                println!("{path}:{}: {}", found.line, found.message);
+                println!("{path}:{}: {}", found.start, found.message);
             }
         }
         assert_eq!(flagged, 0);

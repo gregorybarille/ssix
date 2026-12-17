@@ -36,8 +36,8 @@ const SHELLS = ["sh", "dash", "bash", "ksh", "mksh", "zsh"];
 
 function languageOf(program: string): string | null {
   if (SHELLS.includes(program)) return program;
-  // Not python2, another language to a parser of Python 3.
-  if (/^python(3(\.\d+)?)?$/.test(program)) return "python";
+  // A plain `python` is Python 2 on some hosts, where `print "x"` is no mistake.
+  if (/^python3(\.\d+)?$/.test(program)) return "python";
   return program === "pwsh" ? "powershell" : null;
 }
 

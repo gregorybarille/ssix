@@ -194,9 +194,10 @@ that place. It only advises: you can always save.
 
 - One for the host's shell is checked as bash, one with an interpreter as the language that names.
 - Shells (`sh`, `dash`, `bash`, `ksh`, `mksh`, `zsh`): mistakes and risks, as above.
-- Python 3: syntax errors only, not a misspelled name.
-- PowerShell: quotes, parentheses, braces and comments left open or closed once too often.
-- Others (`perl`, `python2`…) are not checked.
+- Python 3, when the interpreter says so (`python3`): syntax errors only, not a misspelled name.
+- PowerShell: quotes, parentheses, braces and comments left open or closed once too often. Where
+  that cannot be told for sure, it says nothing.
+- Others (`perl`, a plain `python`, which may be Python 2…) are not checked.
 - `{{variables}}` count as a plain word.
 - It runs on this computer and sends nothing. Code over 256 KB, or that takes over
   3 seconds to check, says "This code could not be checked."

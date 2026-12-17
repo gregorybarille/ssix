@@ -103,6 +103,7 @@ describe("what is sent to it", () => {
     ["python3 -", "python"],
     ["sudo /usr/bin/env python3.12 -u -", "python"],
     ["python2 -", null],
+    ["python -", null],
     ["pwsh -Command -", "powershell"],
     ["perl", null],
     ["fish", null],

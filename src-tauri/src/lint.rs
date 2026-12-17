@@ -63,7 +63,6 @@ pub struct LintFinding {
 struct Found {
     start: usize,
     end: usize,
-    line: usize,
     code: &'static str,
     error: bool,
     message: String,
@@ -90,7 +89,6 @@ fn shell_mistakes(source: &str, shell: &str) -> Vec<Found> {
         .map(|d| Found {
             start: d.span.start.offset(),
             end: d.span.end.offset(),
-            line: d.span.start.line(),
             code: d.code(),
             error: matches!(d.severity, Severity::Error),
             message: d.message,
@@ -103,7 +101,6 @@ fn shell_mistakes(source: &str, shell: &str) -> Vec<Found> {
             .map(|d| Found {
                 start: d.span.start.offset(),
                 end: d.span.end.offset(),
-                line: d.span.start.line(),
                 code: "syntax",
                 error: true,
                 message: d.message.clone(),
@@ -118,16 +115,12 @@ fn python_mistakes(source: &str) -> Vec<Found> {
     parse_unchecked(source, options)
         .errors()
         .iter()
-        .map(|e| {
-            let start = e.location.start().to_usize();
-            Found {
-                start,
-                end: e.location.end().to_usize(),
-                line: source.get(..start).unwrap_or(source).matches('\n').count() + 1,
-                code: "syntax",
-                error: true,
-                message: e.error.to_string(),
-            }
+        .map(|e| Found {
+            start: e.location.start().to_usize(),
+            end: e.location.end().to_usize(),
+            code: "syntax",
+            error: true,
+            message: e.error.to_string(),
         })
         .collect()
 }
@@ -141,13 +134,11 @@ fn findings(source: &str, language: &str) -> Vec<LintFinding> {
     all.sort_by_key(|f| f.start);
     all.truncate(MAX_FINDINGS);
 
-    let utf16 = |offset: usize| {
-        let text = source.get(..offset).unwrap_or(source);
-        text.encode_utf16().count() as u32
-    };
+    let before = |offset: usize| source.get(..offset).unwrap_or(source);
+    let utf16 = |offset: usize| before(offset).encode_utf16().count() as u32;
     all.into_iter()
         .map(|f| LintFinding {
-            line: f.line as u32,
+            line: before(f.start).matches('\n').count() as u32 + 1,
             start: utf16(f.start),
             end: utf16(f.end),
             code: f.code.to_string(),
@@ -298,6 +289,13 @@ mod tests {
         assert_eq!(found[0].code, "syntax");
         assert!(found[0].message.contains("':'") || found[0].message.contains("`:`"));
         assert_eq!(codes("x = (", "python"), vec!["syntax"]);
+        // Thousands of errors, in well under the limit even unoptimized.
+        let started = Instant::now();
+        assert_eq!(
+            findings(&"cp a b\n".repeat(37_000), "python").len(),
+            MAX_FINDINGS
+        );
+        assert!(started.elapsed() < DEADLINE, "{:?}", started.elapsed());
     }
 
     #[test]
