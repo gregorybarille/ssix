@@ -124,15 +124,18 @@ struct Partial {
     /// The temporary file, a local path for a download, a server path for an upload.
     staged: String,
     from: Fingerprint,
+    /// How much of it is known to be right, whatever its size: a server may have
+    /// done a later write and not an earlier one. 0 for a file to start over.
+    sound: u64,
 }
 
-/// The partial copy of `key` from `from`, taken out of the list: its staged
-/// file when `from` is the source it was cut from, `Err` with the staged file
-/// to remove when the source has changed since.
-fn take_partial(key: &PartialKey, from: Fingerprint) -> Option<Result<String, String>> {
+/// The partial copy of `key` from `from`, taken out of the list: `Ok` when
+/// `from` is the source it was cut from, `Err` with the staged file to remove
+/// when the source has changed since.
+fn take_partial(key: &PartialKey, from: Fingerprint) -> Option<Result<Partial, String>> {
     let (_, partial) = PARTIALS.remove(key)?;
     Some(if partial.from == from {
-        Ok(partial.staged)
+        Ok(partial)
     } else {
         Err(partial.staged)
     })
@@ -1582,6 +1585,7 @@ fn upload_plan(
             }
             None => None,
         };
+        let mut confirmed = staging.as_ref().map_or(0, |(_, _, staging)| staging.offset);
         let staged = stage_upload(
             session,
             sftp,
@@ -1589,14 +1593,17 @@ fn upload_plan(
             &destination,
             &mut answers.borrow_mut(),
             mode,
-            &mut |n| run.on_chunk(n),
+            &mut |n| {
+                confirmed += n as u64;
+                run.on_chunk(n)
+            },
             staging.as_ref().map(|(_, _, staging)| staging),
         )
         .inspect_err(|stop| {
             if let (Stop::Failed(_), Some((key, from, staging))) = (stop, &staging) {
                 let calls = SessionCalls { session, sftp };
                 if left_for_retry(&calls, &staging.path) {
-                    remember_partial(key, &staging.path, *from, |old| {
+                    remember_partial(key, &staging.path, *from, confirmed, |old| {
                         let _ = calls.unlink(old);
                     });
                 }
@@ -1668,7 +1675,14 @@ fn upload_plan(
                 source,
                 target: path.clone(),
             });
-        if key.as_ref().is_some_and(|key| PARTIALS.contains_key(key)) {
+        // One to start over goes with the others, which removes what it left.
+        let stale = key.as_ref().and_then(|key| {
+            PARTIALS
+                .get(key)
+                .filter(|partial| partial.sound == 0)
+                .map(|p| p.staged.clone())
+        });
+        if stale.is_none() && key.as_ref().is_some_and(|key| PARTIALS.contains_key(key)) {
             one_by_one.push(file);
             continue;
         }
@@ -1698,52 +1712,72 @@ fn upload_plan(
             syncs,
             path,
             key,
+            stale,
             file,
-            from: None,
             sent: 0,
             must_succeed: 0,
+            refused: false,
             step: UploadStep::Start,
         });
     }
-    let mut stop = None;
-    let (outcome, cut) = pipeline::run_all(sftp, together, |ended| {
-        // The first one stays: what was under way with it still ends after it.
-        let mut note = |ended: Result<(), Stop>| stop = stop.take().or(ended.err());
-        match ended.step {
-            UploadStep::Placed => {
+    loop {
+        let mut stop = None;
+        let mut refused = false;
+        // Any of these answers may be to a call that ends a file.
+        let usual = session.timeout();
+        session.set_timeout(FINISH_TIMEOUT_MS);
+        let (outcome, rest) = pipeline::run_all(sftp, together, false, |ended| {
+            // The first one stays: what was under way with it still ends after it.
+            let mut note = |ended: Result<(), Stop>| stop = stop.take().or(ended.err());
+            match ended.step {
+                UploadStep::Placed => {
+                    run.finish_file();
+                    note(run.on_chunk(ended.sent));
+                }
+                UploadStep::Kept => {
+                    run.kept += 1;
+                    run.leave_out(ended.file.size);
+                    note(run.check());
+                }
+                _ => {
+                    refused |= ended.refused;
+                    one_by_one.push(ended.file);
+                }
+            }
+            // A full disk refuses the rest too: what the slow way makes of the
+            // first refusal comes before more is sent.
+            stop.is_none() && !refused
+        });
+        session.set_timeout(usual);
+        if let Err(e) = outcome {
+            limit_tidying(session);
+            for file in rest {
+                // Its temporary file is for the next attempt to remove. It starts
+                // over: what arrived may have holes.
+                let left = file.may_be_there().then_some(&file.staged);
+                if let Some((key, left)) = file.key.as_ref().zip(left) {
+                    let from = Fingerprint { size: 0, mtime: 0 };
+                    remember_partial(key, left, from, 0, |_| {});
+                }
+            }
+            return Err(Stop::Failed(call_error("Could not write in", target, &e)));
+        }
+        if let Some(stop) = stop {
+            return Err(stop);
+        }
+        for file in one_by_one.drain(..) {
+            run.check()?;
+            if copy_one(run, &file.rel, file.mode, file.size)? {
                 run.finish_file();
-                note(run.on_chunk(ended.sent));
-            }
-            UploadStep::Kept => {
-                run.kept += 1;
-                run.leave_out(ended.file.size);
-                note(run.check());
-            }
-            _ => one_by_one.push(ended.file),
-        }
-        stop.is_none()
-    });
-    if let Err(e) = outcome {
-        // Each has a temporary file there: the next attempt goes on from it.
-        for file in cut {
-            if let (Some(key), Some(from)) = (&file.key, file.from) {
-                remember_partial(key, &file.staged, from, |_| {});
+            } else {
+                run.leave_out(file.size);
             }
         }
-        return Err(Stop::Failed(call_error("Could not write in", target, &e)));
-    }
-    if let Some(stop) = stop {
-        return Err(stop);
-    }
-    for file in one_by_one {
-        run.check()?;
-        if copy_one(run, &file.rel, file.mode, file.size)? {
-            run.finish_file();
-        } else {
-            run.leave_out(file.size);
+        if rest.is_empty() {
+            return Ok(());
         }
+        together = rest;
     }
-    Ok(())
 }
 
 enum UploadStep {
@@ -1767,14 +1801,16 @@ struct SmallUpload {
     path: String,
     staged: String,
     key: Option<PartialKey>,
-    /// The source as it was read; set once there may be a temporary file.
-    from: Option<Fingerprint>,
+    /// What an attempt a lost link cut short left there.
+    stale: Option<String>,
     look_first: bool,
     on_conflict: OnConflict,
     syncs: bool,
     sent: usize,
     /// How many of the answers to the last step may not be a refusal.
     must_succeed: usize,
+    /// Whether it was given up because the server refused something.
+    refused: bool,
     step: UploadStep,
 }
 
@@ -1796,6 +1832,14 @@ impl SmallUpload {
             }
     }
 
+    /// Whether its temporary file may be on the server.
+    fn may_be_there(&self) -> bool {
+        !matches!(
+            self.step,
+            UploadStep::Start | UploadStep::Looked | UploadStep::Kept | UploadStep::Placed
+        )
+    }
+
     fn give_up(&mut self, pipe: &mut Pipe<'_>) -> Vec<u32> {
         self.step = UploadStep::GivenUp;
         vec![pipe.remove(&self.staged)]
@@ -1806,9 +1850,9 @@ impl SmallUpload {
         vec![pipe.create(&self.staged, self.file.mode.unwrap_or(0o644) & 0o777)]
     }
 
-    /// The whole source, its times and what it was, unless it is no longer small.
+    /// The whole source and its times, unless it is no longer small.
     #[allow(clippy::type_complexity)]
-    fn read(&self) -> Option<(Vec<u8>, Option<(u64, u64)>, Option<Fingerprint>)> {
+    fn read(&self) -> Option<(Vec<u8>, Option<(u64, u64)>)> {
         let mut file = fs::File::open(&self.local).ok()?;
         let meta = file.metadata().ok()?;
         let mut data = Vec::with_capacity(self.file.size as usize);
@@ -1816,8 +1860,7 @@ impl SmallUpload {
             .take(SMALL_FILE_BYTES + 1)
             .read_to_end(&mut data)
             .ok()?;
-        (data.len() as u64 <= SMALL_FILE_BYTES)
-            .then(|| (data, source_times(&meta), fingerprint(&meta)))
+        (data.len() as u64 <= SMALL_FILE_BYTES).then(|| (data, source_times(&meta)))
     }
 }
 
@@ -1828,11 +1871,20 @@ impl Steps for SmallUpload {
 
     fn step(&mut self, pipe: &mut Pipe<'_>, mut answers: Vec<Reply>) -> Vec<u32> {
         match self.step {
-            UploadStep::Start if self.look_first => {
-                self.step = UploadStep::Looked;
-                vec![pipe.lstat(&self.path)]
+            UploadStep::Start if self.stale.is_some() && answers.is_empty() => {
+                vec![pipe.remove(self.stale.as_deref().unwrap_or_default())]
             }
-            UploadStep::Start => self.open(pipe),
+            UploadStep::Start => {
+                if let Some((stale, key)) = self.stale.take().zip(self.key.as_ref()) {
+                    PARTIALS.remove_if(key, |_, partial| partial.staged == stale);
+                }
+                if self.look_first {
+                    self.step = UploadStep::Looked;
+                    vec![pipe.lstat(&self.path)]
+                } else {
+                    self.open(pipe)
+                }
+            }
             UploadStep::Looked if answers.iter().all(Reply::is_not_found) => self.open(pipe),
             UploadStep::Looked if self.stays(&answers) => {
                 self.step = UploadStep::Kept;
@@ -1840,14 +1892,14 @@ impl Steps for SmallUpload {
             }
             UploadStep::Opened => {
                 let Some(Reply::Handle(handle)) = answers.pop() else {
+                    self.refused = true;
                     return Vec::new();
                 };
-                let Some((data, times, from)) = self.read() else {
+                let Some((data, times)) = self.read() else {
                     let mut asked = vec![pipe.close(&handle)];
                     asked.extend(self.give_up(pipe));
                     return asked;
                 };
-                self.from = from;
                 self.sent = data.len();
                 self.step = UploadStep::Written;
                 let mut asked = Vec::new();
@@ -1866,6 +1918,7 @@ impl Steps for SmallUpload {
             UploadStep::Written => {
                 answers.truncate(self.must_succeed);
                 if !answers.iter().all(Reply::is_ok) {
+                    self.refused = true;
                     return self.give_up(pipe);
                 }
                 self.step = UploadStep::Renamed;
@@ -1875,7 +1928,10 @@ impl Steps for SmallUpload {
                 self.step = UploadStep::Placed;
                 Vec::new()
             }
-            UploadStep::Renamed => self.give_up(pipe),
+            UploadStep::Renamed => {
+                self.refused = true;
+                self.give_up(pipe)
+            }
             UploadStep::Looked | UploadStep::GivenUp | UploadStep::Kept | UploadStep::Placed => {
                 Vec::new()
             }
@@ -2686,10 +2742,17 @@ fn forget_staged(staged: &str) {
 /// transfer that ran alongside, is removed: only one can be gone on with.
 /// shortcut: an upload's is removed over a link that is gone, so it may stay on
 /// the server; two uploads of one file to one place failing together are rare.
-fn remember_partial(key: &PartialKey, staged: &str, from: Fingerprint, remove: impl Fn(&str)) {
+fn remember_partial(
+    key: &PartialKey,
+    staged: &str,
+    from: Fingerprint,
+    sound: u64,
+    remove: impl Fn(&str),
+) {
     let partial = Partial {
         staged: staged.to_string(),
         from,
+        sound,
     };
     if let Some(old) = PARTIALS.insert(key.clone(), partial) {
         if old.staged != staged {
@@ -2721,22 +2784,24 @@ fn resume_or_start(
 ) -> Result<Staging, Stop> {
     let staging = |path, offset| Staging { path, offset };
     let left = match take_partial(key, from) {
-        Some(Ok(staged)) => Some(staged),
+        Some(Ok(partial)) => Some(partial),
         Some(Err(stale)) => {
             remove(&stale);
             None
         }
         None => None,
     };
-    if let Some(staged) = left {
+    if let Some(partial) = left {
         // An empty one has nothing to go on from: its writer opens a new file.
-        let size = size_of(&staged).inspect_err(|_| {
-            let staged = staged.clone();
-            PARTIALS.insert(key.clone(), Partial { staged, from });
+        let size = size_of(&partial.staged).inspect_err(|_| {
+            PARTIALS.insert(key.clone(), partial.clone());
         })?;
-        match size.filter(|&size| size > 0 && size <= from.size) {
-            Some(offset) => return Ok(staging(staged, offset)),
-            None => remove(&staged),
+        let offset = size
+            .filter(|&size| size <= from.size)
+            .map(|size| size.min(partial.sound));
+        match offset.filter(|&offset| offset > 0) {
+            Some(offset) => return Ok(staging(partial.staged, offset)),
+            None => remove(&partial.staged),
         }
     }
     Ok(staging(fresh, 0))
@@ -2874,7 +2939,8 @@ fn download_plan(
             let link_gone =
                 matches!(sftp.stat(Path::new(&remote_path)), Err(e) if super::transport_failed(&e));
             if link_gone {
-                remember_partial(key, &staging.path, *from, forget_staged);
+                // Written here in order: all of it is right.
+                remember_partial(key, &staging.path, *from, u64::MAX, forget_staged);
             } else {
                 forget_staged(&staging.path);
             }
@@ -2940,7 +3006,8 @@ fn download_plan(
         }
     }
     let mut stop = None;
-    let (outcome, _) = pipeline::run_all(sftp, together, |ended| {
+    // Nothing is left on the server to tidy up, so a stop leaves the rest there.
+    let (outcome, _) = pipeline::run_all(sftp, together, true, |ended| {
         let SmallDownload {
             file, local, data, ..
         } = ended;
@@ -3433,6 +3500,7 @@ mod tests {
             Partial {
                 staged: first.path.clone(),
                 from,
+                sound: u64::MAX,
             },
         );
 
@@ -3478,6 +3546,7 @@ mod tests {
             Partial {
                 staged: first.path.clone(),
                 from,
+                sound: u64::MAX,
             },
         );
 
@@ -3503,6 +3572,7 @@ mod tests {
         let cut = Partial {
             staged: "/srv/.ssix-part-cut".to_string(),
             from,
+            sound: u64::MAX,
         };
         PARTIALS.insert(k.clone(), cut);
         let removed = std::cell::Cell::new(false);
@@ -3546,6 +3616,7 @@ mod tests {
             Partial {
                 staged: local_path_string(&left).unwrap(),
                 from,
+                sound: u64::MAX,
             },
         );
         let staging = resume_download(&k, from, &target).unwrap();
@@ -3557,6 +3628,29 @@ mod tests {
                 .map_err(|e| Stop::Failed(e.to_string()))
         })
         .unwrap();
+    }
+
+    /// A server may have done a later write and not an earlier one: the size of
+    /// what it left says nothing about the hole before its end.
+    #[test]
+    fn a_cut_copy_goes_on_from_what_was_confirmed_not_from_its_size() {
+        let k = key("/srv/big-with-a-hole");
+        let from = Fingerprint {
+            size: 100,
+            mtime: 7,
+        };
+        let resumed = |sound| {
+            remember_partial(&k, "/srv/.ssix-part-cut", from, sound, |_| {});
+            let removed = std::cell::Cell::new(false);
+            let fresh = "/srv/.ssix-part-new".to_string();
+            let staging =
+                resume_or_start(&k, from, fresh, |_| Ok(Some(80)), |_| removed.set(true)).unwrap();
+            (staging.path, staging.offset, removed.get())
+        };
+        assert_eq!(resumed(30), ("/srv/.ssix-part-cut".to_string(), 30, false));
+        assert_eq!(resumed(90), ("/srv/.ssix-part-cut".to_string(), 80, false));
+        // A small file sent whole at once: nothing is known of it.
+        assert_eq!(resumed(0), ("/srv/.ssix-part-new".to_string(), 0, true));
     }
 
     #[test]
@@ -3588,6 +3682,7 @@ mod tests {
             Partial {
                 staged: staged.clone(),
                 from: cut,
+                sound: u64::MAX,
             },
         );
         let fresh = resume_download(&k, Fingerprint { size: 10, mtime: 8 }, &target).unwrap();
@@ -3602,6 +3697,7 @@ mod tests {
             Partial {
                 staged: staged.clone(),
                 from: cut,
+                sound: u64::MAX,
             },
         );
         let fresh = resume_download(&k, cut, &target).unwrap();

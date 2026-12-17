@@ -5,6 +5,7 @@ import { Server } from "lucide-react";
 import { LIST_BOX, TILE_GRID } from "@/components/ui/item-list";
 import { useLatestCallback } from "@/hooks/useLatestCallback";
 import { useSettingsStore } from "@/store/useSettingsStore";
+import { useFirstScreen } from "@/hooks/useFirstScreen";
 import { useRovingFocus } from "@/hooks/useRovingFocus";
 import { ConnectionRow } from "./ConnectionRow";
 import { RowDetailsTooltip } from "./RowDetailsTooltip";
@@ -46,6 +47,7 @@ export const ConnectionList = memo(function ConnectionList({
     orientation: isTile ? "grid" : "vertical",
   });
 
+  const shown = useFirstScreen(connections, roving.focusedIndex + 1);
   const { onRowContextMenu, onRowKeyDown, onRowMenuButton, menuButtonOpenFor, menu } = useConnectionRowMenu(credentials, actions);
   const selected = useConnectionSelectionStore((s) => s.selected);
   // In the order shown, for a Shift-click range.
@@ -79,7 +81,7 @@ export const ConnectionList = memo(function ConnectionList({
             roving.onKeyDown(e);
           }}
         >
-          {connections.map((conn, index) => (
+          {shown.map((conn, index) => (
             <ConnectionRow
               key={conn.id}
               {...roving.getItemProps(index)}

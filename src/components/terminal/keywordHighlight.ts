@@ -110,6 +110,10 @@ export function lineHighlights(
   return found;
 }
 
+/** Output that passes this many screens between two frames is not read as it goes by: it is lit once it slows. */
+const FLOOD_SCREENS = 2;
+const CALM_MS = 50;
+
 interface LitLine {
   /** Follows its line as output scrolls it up, and is disposed when the line leaves the scrollback. */
   marker: IMarker;
@@ -173,8 +177,24 @@ export const keywordHighlight: TerminalExtension = {
       return true;
     };
 
+    // Lines since the last look. Past a few screens, every line lit is off screen,
+    // and its marker would be run on each line of the rest of the flood.
+    let fed = 0;
+    const scrolledBack = () => term.buffer.active.viewportY < term.buffer.active.baseY;
+    const fedLine = term.onLineFeed(() => {
+      if (++fed === FLOOD_SCREENS * term.rows && !scrolledBack()) clear();
+    });
+    let calm: ReturnType<typeof setTimeout> | undefined;
+
     const scan = (start: number, end: number) => {
+      const flood = fed >= FLOOD_SCREENS * term.rows && !scrolledBack();
+      fed = 0;
       if (follow() || !pattern) return;
+      if (flood) {
+        clearTimeout(calm);
+        calm = setTimeout(() => term.refresh(0, term.rows - 1), CALM_MS);
+        return;
+      }
       const buffer = term.buffer.active;
       const top = buffer.viewportY;
       lit = lit.filter((line) => {
@@ -235,6 +255,8 @@ export const keywordHighlight: TerminalExtension = {
     });
     return () => {
       clearTimeout(timer);
+      clearTimeout(calm);
+      fedLine.dispose();
       rendered.dispose();
       switched.dispose();
       saved();

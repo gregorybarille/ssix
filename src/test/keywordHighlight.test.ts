@@ -26,6 +26,7 @@ function fakeTerminal(
   const decorations: (IDecorationOptions & { disposed: boolean })[] = [];
   let render: (e: { start: number; end: number }) => void = () => {};
   let bufferChange: () => void = () => {};
+  let lineFeed: () => void = () => {};
   const refresh = vi.fn();
   const term = {
     rows: rowsShown,
@@ -80,6 +81,10 @@ function fakeTerminal(
       render = listener;
       return { dispose: () => {} };
     },
+    onLineFeed: (listener: () => void) => {
+      lineFeed = listener;
+      return { dispose: () => {} };
+    },
     refresh,
   };
   return {
@@ -89,6 +94,9 @@ function fakeTerminal(
     setLine: (y: number, text: string) => (rows[y] = cellsOf(text)),
     renderAll: () => render({ start: 0, end: rowsShown - 1 }),
     switchBuffer: () => bufferChange(),
+    feed: (lines: number) => {
+      for (let i = 0; i < lines; i++) lineFeed();
+    },
     refresh,
   };
 }
@@ -123,6 +131,36 @@ describe("keyword highlighting", () => {
       [0, 5, 5, "#ff0000"],
       [2, 2, 6, "#0000ff"],
     ]);
+  });
+
+  it("lets a flood go by, and colours what it leaves on screen once it slows", () => {
+    vi.useFakeTimers();
+    const fake = fakeTerminal(["error", "ok"]);
+    mount(fake, { current: { highlight_rules: rules(["error", "red"]) } });
+    fake.renderAll();
+    fake.renderAll();
+    expect(fake.live()).toHaveLength(1);
+    fake.feed(100);
+    // At once, not at the next frame: each line fed would run the old markers.
+    expect(fake.live()).toHaveLength(0);
+    fake.renderAll();
+    expect(fake.live()).toHaveLength(0);
+    fake.refresh.mockImplementation(() => fake.renderAll());
+    vi.advanceTimersByTime(100);
+    expect(fake.live()).toHaveLength(1);
+    vi.useRealTimers();
+  });
+
+  it("keeps the colours of what is scrolled back to while a flood goes by below", () => {
+    const fake = fakeTerminal(["error", "ok", "ok"], undefined, { viewportY: 0, baseY: 1 });
+    mount(fake, { current: { highlight_rules: rules(["error", "red"]) } });
+    fake.renderAll();
+    fake.renderAll();
+    expect(fake.live()).toHaveLength(1);
+    fake.feed(100);
+    expect(fake.live()).toHaveLength(1);
+    fake.renderAll();
+    expect(fake.live()).toHaveLength(1);
   });
 
   it("looks again only at a line whose text changed", () => {

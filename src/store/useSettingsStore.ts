@@ -4,6 +4,7 @@ import { BUNDLED_FONT } from "@/lib/bundledFont";
 import { invoke } from "@/lib/tauri";
 import { DEFAULT_HIGHLIGHT_RULES } from "@/lib/settingsValidation";
 import { runAsync, runAsyncRethrow } from "@/lib/asyncAction";
+import { startTheme } from "@/lib/startTheme";
 
 interface SettingsState {
   settings: AppSettings;
@@ -28,7 +29,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   font_size: 14,
   font_family: BUNDLED_FONT,
   color_scheme: "blue",
-  theme: "dark",
+  theme: startTheme(),
   connection_layout: "list",
   credential_layout: "list",
   tunnel_layout: "list",

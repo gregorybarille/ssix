@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import { DRAG_THRESHOLD, preventSelection, swallowTrailingClick } from "@/hooks/usePointerDrag";
 import { useLatestCallback } from "@/hooks/useLatestCallback";
+import { rowHeight } from "./useRowWindow";
 
 /**
  * Picking rows by dragging a rectangle over them, from anywhere in a pane's
@@ -66,11 +67,15 @@ export function useBandSelect(
         // Rows are as wide as the list, so only how high the rectangle reaches counts.
         let first = -1;
         let last = -1;
-        for (const row of list.querySelectorAll<HTMLElement>("[data-roving-index]")) {
-          if (row.offsetTop + row.offsetHeight <= top) continue;
+        for (const row of list.querySelectorAll<HTMLElement>("[data-roving-index], [data-gap-from]")) {
+          const end = row.offsetTop + row.offsetHeight;
+          if (end <= top) continue;
           if (row.offsetTop >= bottom) break;
-          last = Number(row.dataset.rovingIndex);
-          if (first < 0) first = last;
+          // A gap stands for the rows of a long list that are not in the page.
+          const gap = row.dataset.gapFrom;
+          const at = (y: number) => Number(gap) + Math.floor((y - row.offsetTop) / rowHeight());
+          if (first < 0) first = gap ? at(Math.max(top, row.offsetTop)) : Number(row.dataset.rovingIndex);
+          last = gap ? at(Math.min(bottom, end) - 1) : Number(row.dataset.rovingIndex);
         }
         const range = `${first}:${last}`;
         if (!drawn || range !== picked) pick(first < 0 ? null : [first, last], additive, !drawn);
