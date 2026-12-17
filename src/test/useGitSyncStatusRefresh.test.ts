@@ -79,4 +79,31 @@ describe("useGitSyncStatusRefresh", () => {
     });
     expect(invokeMock).toHaveBeenCalledTimes(1);
   });
+
+  it("asks nothing before the settings are in, then once for all that came in meanwhile", async () => {
+    const answers: (() => void)[] = [];
+    invokeMock.mockImplementation(
+      () => new Promise((resolve) => answers.push(() => resolve(STATUS))) as never,
+    );
+    const conn = { id: "c3", name: "a", host: "h", port: 22, type: "direct", verbosity: 0, tags: [] };
+    const bring = (name: string) =>
+      act(async () => useConnectionsStore.setState({ connections: [{ ...conn, name }] as never }));
+    useSettingsStore.setState({ loaded: false });
+    renderHook(() => useGitSyncStatusRefresh());
+    await bring("b");
+    expect(answers).toHaveLength(0);
+
+    await act(async () => useSettingsStore.setState({ loaded: true }));
+    expect(answers).toHaveLength(1);
+    for (const name of ["c", "d", "e"]) await bring(name);
+    expect(answers).toHaveLength(1);
+    await act(async () => answers[0]());
+    expect(answers).toHaveLength(2);
+    await act(async () => answers[1]());
+    expect(answers).toHaveLength(2);
+    // And goes on listening.
+    await bring("f");
+    expect(answers).toHaveLength(3);
+    await act(async () => answers[2]());
+  });
 });

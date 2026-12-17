@@ -12,7 +12,9 @@ import { settingsSaved, useSettingsStore } from "@/store/useSettingsStore";
  * Every field is exported (a connection's tags and color, the settings), so the
  * signature is the whole content, not only names. Content, not identity: a list
  * fetched again unchanged (opening the snippet palette) asks nothing, as each
- * status request also ends the Git Sync view's busy state.
+ * status request also ends the Git Sync view's busy state. Each runs git several
+ * times: none before the settings say whether there is a repository, and what
+ * changes while one runs (the lists coming in at launch) shares the next.
  */
 export function useGitSyncStatusRefresh() {
   const connections = useConnectionsStore((s) => s.connections);
@@ -20,16 +22,30 @@ export function useGitSyncStatusRefresh() {
   const scripts = useScriptsStore((s) => s.scripts);
   const snippets = useSnippetsStore((s) => s.snippets);
   const settings = useSettingsStore((s) => s.settings);
+  const loaded = useSettingsStore((s) => s.loaded);
   const fetchStatus = useGitSyncStore((s) => s.fetchStatus);
 
   const exported = useMemo(
     () => JSON.stringify([connections, credentials, scripts, snippets, settings]),
     [connections, credentials, scripts, snippets, settings],
   );
-  // After the save in flight: the backend reads the repository from the stored settings.
+  const running = useRef(false);
+  const again = useRef(false);
   useEffect(() => {
-    void settingsSaved().then(fetchStatus);
-  }, [exported, fetchStatus]);
+    if (!loaded) return;
+    again.current = true;
+    if (running.current) return;
+    running.current = true;
+    void (async () => {
+      while (again.current) {
+        // After the save in flight: the backend reads the repository from the stored settings.
+        await settingsSaved();
+        again.current = false;
+        await fetchStatus();
+      }
+      running.current = false;
+    })();
+  }, [exported, loaded, fetchStatus]);
 }
 
 /** Asks for the item-by-item changes and the history each time the status comes in. */

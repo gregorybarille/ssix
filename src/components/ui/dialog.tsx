@@ -123,6 +123,25 @@ function readLastNonDialogFocus(): HTMLElement | null {
   return lastNonDialogFocus;
 }
 
+/**
+ * Takes the caret away with the field that holds it, as the dialog goes. Left
+ * behind in the page, it makes WebKit on macOS look for the word before it, back
+ * through the text of the whole app and in a time that grows with its square:
+ * 4.6 s with 500 connections listed behind the palette. Before the content is
+ * removed, hence an effect of a child of it; what has the keyboard elsewhere
+ * keeps its caret.
+ */
+function DropCaret() {
+  const ref = React.useRef<HTMLSpanElement>(null);
+  React.useLayoutEffect(() => {
+    const content = ref.current?.parentElement;
+    return () => {
+      if (content?.contains(document.activeElement)) getSelection()?.removeAllRanges();
+    };
+  }, []);
+  return <span ref={ref} hidden />;
+}
+
 function DialogContent({
   className,
   children,
@@ -224,6 +243,7 @@ function DialogContent({
           needs prose for accessibility.
         */}
         {children}
+        <DropCaret />
         <DialogPrimitive.Close
           data-slot="dialog-close"
           className="absolute top-4 right-4 rounded-xs opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"

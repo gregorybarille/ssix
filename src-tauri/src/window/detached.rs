@@ -5,7 +5,7 @@
 use crate::error::CommandError;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri::{Manager, WebviewWindowBuilder};
 
 use crate::ssh::{SshState, MAIN_WINDOW};
 
@@ -21,7 +21,9 @@ static NEXT: AtomicU64 = AtomicU64::new(1);
 #[tauri::command]
 pub async fn open_detached_window(app: tauri::AppHandle) -> Result<String, CommandError> {
     let label = format!("{DETACHED_PREFIX}{}", NEXT.fetch_add(1, Ordering::SeqCst));
-    let builder = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App("index.html".into()))
+    let (url, color) = super::first_look();
+    let builder = WebviewWindowBuilder::new(&app, &label, url)
+        .background_color(color)
         .title("SSIX")
         .inner_size(1000.0, 700.0)
         .min_inner_size(480.0, 320.0);

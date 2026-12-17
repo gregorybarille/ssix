@@ -49,6 +49,12 @@ pub fn run() {
     // read its environment.
     #[cfg(target_os = "linux")]
     window::linux_webview::prepare();
+    let mut context = tauri::generate_context!();
+    for window in &mut context.config_mut().app.windows {
+        let (url, color) = window::first_look();
+        window.url = url;
+        window.background_color = Some(color);
+    }
     let builder = tauri::Builder::default();
     #[cfg(target_os = "macos")]
     let builder = builder.menu(macos_menu).on_menu_event(|app, event| {
@@ -244,7 +250,7 @@ pub fn run() {
             commands::folders::rename_folder,
             commands::folders::delete_folder,
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while running tauri application")
         .run(|_app, event| {
             if matches!(event, tauri::RunEvent::Exit) {
