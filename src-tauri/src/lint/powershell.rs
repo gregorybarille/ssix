@@ -97,9 +97,13 @@ impl Scan<'_> {
                 '$' if self.rest().starts_with('$') => {
                     self.next();
                 }
-                // The rest goes to the program as it is, up to a `|` outside quotes.
+                // The rest goes to the program as it is, up to a `|` or `&&` outside
+                // quotes. In the middle of a word it can be `$i-- % 2`.
                 '-' if self.rest().starts_with("-%") => {
-                    self.sure_unless(&['|'])?;
+                    if !was_at_word_start {
+                        return Err(None);
+                    }
+                    self.sure_unless(&['|', '&'])?;
                     self.skip_past("\n");
                     at_word_start = true;
                 }
@@ -212,6 +216,7 @@ impl Scan<'_> {
                 '`' => {
                     self.next();
                 }
+                '$' if self.rest().starts_with('{') => self.braced_name()?,
                 '$' if self.rest().starts_with('$') => {
                     self.next();
                 }
@@ -282,6 +287,9 @@ mod tests {
             "@\"\n$(@\"\n}\n\"@)\n\"@",
             "\u{feff}# it's fine",
             "${a`u{2195}} = 42",
+            "\"${a\"b}\"",
+            "if ($i--%2) {\n  ls\n}",
+            "if ($a) { cmd.exe --% /c dir && ls }",
             "\"cost $$(\"",
             "if ($a) {# it's\n}",
         ] {
