@@ -38,7 +38,7 @@
 //! since it sends the status just before closing; a run whose channel did
 //! not close has none.
 
-use crate::commands::ssh_keygen::shell_single_quote;
+use crate::commands::ssh_keygen::unix_single_quote;
 use crate::models::{EnvVar, ScriptPlatform};
 use crate::ssh::{close_channel, env, is_eagain, wake};
 use base64::engine::general_purpose::STANDARD;
@@ -248,7 +248,7 @@ fn wrapped_command(
     match platform {
         ScriptPlatform::Posix => format!(
             "exec sh -c {}",
-            shell_single_quote(&format!(
+            unix_single_quote(&format!(
                 "echo {}$$; {}{}",
                 pid_marker(run_id),
                 env::sh_prefix(env),

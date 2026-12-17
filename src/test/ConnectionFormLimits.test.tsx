@@ -57,6 +57,10 @@ describe("envErrors", () => {
       expect(envErrors([v("A", bad)])[0]).toMatch(/900 characters/);
     }
     expect(envErrors([v("", "x")])[0]).toMatch(/required/);
+    for (const own of ["UID", "GID"]) expect(envErrors([v(own, "5")])[0]).toMatch(/belongs to the shell/);
+    const two = (b: number) => envErrors([v("A", "x".repeat(800)), v("B", "x".repeat(b))]);
+    expect(two(390)).toEqual({});
+    expect(two(391)).toEqual({ 1: expect.stringMatching(/1200 characters or fewer in all/) });
     expect(envErrors([v("A"), v("B"), v("A ")])).toEqual({ 2: "A is already in the list" });
   });
 
@@ -73,6 +77,7 @@ describe("ConnectionForm's text limits", () => {
     const names = () => screen.getAllByTestId("connection-form-env-name");
     const values = () => screen.getAllByTestId("connection-form-env-value");
     fireEvent.click(screen.getByTestId("connection-form-env-add"));
+    expect(names()[1]).toHaveFocus();
     fireEvent.change(names()[1], { target: { value: "MY VAR" } });
     fireEvent.change(values()[1], { target: { value: "it's" } });
     fireEvent.click(screen.getByTestId("connection-form-submit"));
@@ -96,6 +101,7 @@ describe("ConnectionForm's text limits", () => {
     renderForm(saved);
     fireEvent.click(screen.getByTestId("connection-form-env-add"));
     fireEvent.click(screen.getByTestId("connection-form-env-remove"));
+    expect(screen.getByTestId("connection-form-env-add")).toHaveFocus();
     fireEvent.click(screen.getByTestId("connection-form-cancel"));
     expect(screen.queryByText("Discard unsaved changes?")).toBeNull();
   });

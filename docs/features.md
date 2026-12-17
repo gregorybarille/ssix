@@ -42,7 +42,8 @@ Each shell-capable connection can also define:
 
 **Environment variables** (Session, in the advanced options) are rows of a name
 and a value: at most 32, a name of letters, digits and `_`, a value of 900
-characters. SSIX offers each to the server the way `ssh -o SetEnv` does. Most
+characters, and 1200 in all (the terminal of a macOS server drops more). A few
+names belong to the shell (`UID`, `PPID`…) and are refused. SSIX offers each to the server the way `ssh -o SetEnv` does. Most
 servers take only a few names, so those refused are typed in the terminal before
 the login command, as ` export NAME='value'`: you see that line. On a Windows
 server nothing is typed, and the terminal names the variables it refused. They are
@@ -51,6 +52,8 @@ also set for what **Run in: Results** runs, on any server. Good to know:
 - They are saved, exported, synced and shown as plain text, so not for passwords.
 - A login command such as `sudo su -` starts a clean environment, without them.
 - The typed line is for `sh`, `bash`, `zsh`, `fish` and the like: `csh` has no `export`.
+- With variables near the limit on a macOS server, keep the remote path and login
+  command under 400 characters: they go through the same terminal.
 - Transfers, the Files view and port forwards do not use them.
 
 ### The connection form

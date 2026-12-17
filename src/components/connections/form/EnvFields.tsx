@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { Plus, X } from "lucide-react";
 import { ENV_MAX } from "@/lib/env";
 import { Button } from "@/components/ui/button";
@@ -16,6 +17,8 @@ interface EnvFieldsProps {
 export function EnvFields({ vars, errors, onChange }: EnvFieldsProps) {
   const set = (index: number, partial: Partial<EnvVar>) =>
     onChange(vars.map((v, i) => (i === index ? { ...v, ...partial } : v)));
+  const addButton = useRef<HTMLButtonElement>(null);
+  const added = useRef(false);
   return (
     <div role="group" aria-labelledby="env-label" aria-describedby="env-hint" className="space-y-2">
       <div className="flex items-center gap-1.5">
@@ -33,6 +36,11 @@ export function EnvFields({ vars, errors, onChange }: EnvFieldsProps) {
           <div key={index} className="space-y-1" data-testid="connection-form-env-row" data-name={name}>
             <div className="flex items-center gap-2">
               <Input
+                ref={(field) => {
+                  if (!field || !added.current || index < vars.length - 1) return;
+                  added.current = false;
+                  field.focus();
+                }}
                 value={name}
                 placeholder="NAME"
                 spellCheck={false}
@@ -66,6 +74,7 @@ export function EnvFields({ vars, errors, onChange }: EnvFieldsProps) {
                 onClick={() => {
                   const left = vars.filter((_, i) => i !== index);
                   onChange(left.length > 0 ? left : undefined);
+                  addButton.current?.focus();
                 }}
               >
                 <X className="size-4" aria-hidden="true" />
@@ -76,11 +85,15 @@ export function EnvFields({ vars, errors, onChange }: EnvFieldsProps) {
         );
       })}
       <Button
+        ref={addButton}
         type="button"
         variant="outline"
         disabled={vars.length >= ENV_MAX}
         data-testid="connection-form-env-add"
-        onClick={() => onChange([...vars, { name: "", value: "" }])}
+        onClick={() => {
+          added.current = true;
+          onChange([...vars, { name: "", value: "" }]);
+        }}
       >
         <Plus className="size-4" aria-hidden="true" />
         Variable

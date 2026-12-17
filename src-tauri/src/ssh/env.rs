@@ -1,7 +1,7 @@
 //! A connection's environment variables: checked when saved, sent or typed
 //! when a shell opens, and set for what runs in the background.
 
-use crate::commands::ssh_keygen::shell_single_quote;
+use crate::commands::ssh_keygen::unix_single_quote;
 use crate::models::EnvVar;
 use std::collections::HashSet;
 
@@ -11,6 +11,21 @@ const MAX_NAME: usize = 64;
 /// and 4096 on Linux until the shell reads it, and drops the rest.
 const MAX_VALUE: usize = 900;
 const MAX_LINE: usize = 1000;
+/// All of them, as typed. The terminal of a macOS server drops what comes past
+/// about 1700 bytes before zsh reads, and the login command follows.
+const MAX_TOTAL: usize = 1200;
+/// Read-only in bash, or not to be set in zsh: the `export` of one fails, with
+/// the others on its line, and ends `sh`.
+const OF_THE_SHELL: [&str; 8] = [
+    "BASHOPTS",
+    "BASH_VERSINFO",
+    "EGID",
+    "EUID",
+    "GID",
+    "PPID",
+    "SHELLOPTS",
+    "UID",
+];
 
 /// Refuse what could not be set later. Mirrored by `envErrors` in `src/lib/env.ts`.
 pub fn validate(vars: &[EnvVar]) -> Result<(), String> {
@@ -20,18 +35,29 @@ pub fn validate(vars: &[EnvVar]) -> Result<(), String> {
         ));
     }
     let mut seen = HashSet::new();
-    for EnvVar { name, value } in vars {
+    let mut total = 0;
+    for var in vars {
+        let EnvVar { name, value } = var;
         if !valid_name(name) {
             return Err(format!(
                 "\"{name}\" cannot name a variable: use letters, digits and _, not starting with a digit, at most {MAX_NAME}"
             ));
         }
+        if OF_THE_SHELL.contains(&name.as_str()) {
+            return Err(format!("{name} belongs to the shell and cannot be set"));
+        }
         if !seen.insert(name) {
             return Err(format!("The variable {name} is there twice"));
         }
-        if value.chars().any(char::is_control) || shell_single_quote(value).len() - 2 > MAX_VALUE {
+        if value.chars().any(char::is_control) || unix_single_quote(value).len() - 2 > MAX_VALUE {
             return Err(format!(
                 "The value of {name} must be {MAX_VALUE} characters or fewer, with no control characters"
+            ));
+        }
+        total += assignment(var).len() + 1;
+        if total > MAX_TOTAL {
+            return Err(format!(
+                "The environment variables must be {MAX_TOTAL} characters or fewer in all"
             ));
         }
     }
@@ -45,7 +71,7 @@ fn valid_name(name: &str) -> bool {
 }
 
 fn assignment(var: &EnvVar) -> String {
-    format!("{}={}", var.name, shell_single_quote(&var.value))
+    format!("{}={}", var.name, unix_single_quote(&var.value))
 }
 
 /// What is typed in a shell to set `vars`: as few lines as hold them. The
@@ -108,6 +134,7 @@ mod tests {
             var("HTTP_PROXY", &"é".repeat(450)),
         ];
         assert!(validate(&ok).is_ok());
+        assert!(validate(&[var("A", &"x".repeat(800)), var("B", &"x".repeat(390))]).is_ok());
         for bad in [
             vec![var("", "x")],
             vec![var("1A", "x")],
@@ -121,6 +148,8 @@ mod tests {
             vec![var("A", &"'".repeat(226))],
             vec![var("A", &"\\".repeat(226))],
             vec![var("A", "1"), var("A", "2")],
+            vec![var("UID", "5")],
+            vec![var("A", &"x".repeat(800)), var("B", &"x".repeat(391))],
             (0..33).map(|n| var(&format!("A{n}"), "")).collect(),
         ] {
             assert!(validate(&bad).is_err(), "{bad:?}");
@@ -141,14 +170,19 @@ mod tests {
 
     #[test]
     fn no_typed_line_is_longer_than_a_terminal_holds() {
-        let long = "x".repeat(MAX_VALUE);
-        let vars: Vec<_> = (0..3)
-            .map(|n| var(&format!("{n:A>64}"), &long))
-            .chain([var("B", "1")])
-            .collect();
+        let vars = [
+            var(&"A".repeat(MAX_NAME), &"x".repeat(MAX_VALUE)),
+            var("B", &"y".repeat(200)),
+        ];
+        assert!(validate(&vars).is_ok());
         let typed = typed_exports(&vars);
-        assert_eq!(typed.lines().count(), 3);
+        assert_eq!(typed.lines().count(), 2);
         assert!(typed.lines().all(|line| line.len() < 1024));
-        assert!(typed.ends_with(" B='1'\n"));
+        assert_eq!(
+            typed_exports(&[var("A", "1"), var("B", "2")])
+                .lines()
+                .count(),
+            1
+        );
     }
 }
