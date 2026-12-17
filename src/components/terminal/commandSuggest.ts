@@ -35,7 +35,11 @@ function current({ term, sessionId, settings }: TerminalExtensionContext): { res
   if (term.buffer.active.viewportY !== term.buffer.active.baseY) return null;
   const line = commandWatches.get(sessionId)?.typedLine();
   const found = line && suggestionFor(line.text, connectionIdOf(sessionId));
-  return found ? { ...found, room: line.room } : null;
+  if (!found) return null;
+  // Broadcast would type what one server wrote on the others.
+  const { tabs } = useTerminalsStore.getState();
+  if (!found.byHand && tabs.some((t) => t.broadcast && t.panes.some((p) => p.sessionId === sessionId))) return null;
+  return { ...found, room: line.room };
 }
 
 function update(ctx: TerminalExtensionContext): void {

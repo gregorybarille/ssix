@@ -1,4 +1,4 @@
-import { expectCommand } from "@/lib/commandWatch";
+import { expectCommand, expectMoved } from "@/lib/commandWatch";
 import { errorMessage, toCommandError } from "@/lib/errors";
 import { create } from "zustand";
 import { invoke } from "@/lib/tauri";
@@ -615,6 +615,7 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
       const taken: TerminalSession[] = [];
       for (const pane of moved.panes) {
         try {
+          expectMoved(pane.sessionId);
           const sink = await adoptOutput(pane.sessionId, (event) => {
             const prompts = useAuthPromptStore.getState();
             if (findPane(pane.sessionId)) prompts.receive(pane.sessionId, event);

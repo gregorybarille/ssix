@@ -191,6 +191,15 @@ describe("in a terminal", () => {
     expect(drawn.mock.calls.length).toBe(before + 1);
   });
 
+  it("does not type what a server wrote on the others of a broadcast", async () => {
+    useTerminalsStore.setState((state) => ({ tabs: state.tabs.map((tab) => ({ ...tab, broadcast: 1 })) }));
+    useTypedCommandsStore.setState({ commands: [typed("git evil", "a", false)] });
+    await type("git");
+    expect(right()).toBeUndefined();
+    useTypedCommandsStore.setState({ commands: [typed("git status")] });
+    expect(right()).toBe(false);
+  });
+
   it("goes when the commands are cleared", async () => {
     await type("git");
     useTypedCommandsStore.getState().changed(null);
@@ -304,6 +313,38 @@ describe("what is remembered", () => {
     await write(" status");
     await run("");
     expect(kept()).toEqual([typed("git status", "a", byHand)]);
+  });
+
+  it.each(["router#", "C:\\Users\\me>", "me@web:~$"])("is kept behind a prompt with no space at its end: %s", async (prompt) => {
+    await write(`\x1b[2J\x1b[H${prompt}`);
+    await type("dir");
+    term.input("\r");
+    await write(`\r\nout\r\n${prompt}`);
+    await settle();
+    expect(kept()).toEqual([typed("dir")]);
+  });
+
+  it("is not what Tab brought back for !!, in zsh", async () => {
+    await type("!!");
+    term.input("\t");
+    await write("\b\bmysql -psecret");
+    await run("");
+    expect(kept()).toEqual([]);
+  });
+
+  it("is nothing a server completed in a terminal from another window", async () => {
+    close.forEach((stop) => stop());
+    const { panes } = useTerminalsStore.getState().tabs[0];
+    useTerminalsStore.setState({ tabs: [] });
+    await useTerminalsStore.getState().adoptTab({ panes, layout: { kind: "pane", sessionId: "s1" }, focusedPaneId: "s1" } as never);
+    close = [commandWatch, commandSuggest].map((extension) => extension.onCreate!(ctx) as () => void);
+    await type("git");
+    term.input("\t");
+    await write(" evil");
+    await run("");
+    expect(kept()).toEqual([]);
+    await run("uptime");
+    expect(kept()).toEqual([typed("uptime")]);
   });
 
   it("is nothing when turned off", async () => {

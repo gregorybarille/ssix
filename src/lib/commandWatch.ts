@@ -128,6 +128,9 @@ function shellLike(prompt: string): boolean {
   return shapeOf(prompt) !== null || SIGN.test(prompt);
 }
 
+/** The same, for a prompt with no space at its end: `router#`, `C:\\Users\\me>`. */
+const isShells = (prompt: string) => shellLike(`${prompt} `);
+
 export class CommandWatch {
   private prompts: string[] = [];
   /** The prompt the line being typed started at. */
@@ -138,8 +141,10 @@ export class CommandWatch {
   private line: string | null = "";
   /** Some of that line came from SSIX (with a snippet's values, say) or from the shell's history. */
   private notTyped = false;
+  /** A `!` or `^` was typed on it: in zsh, Tab then puts an earlier command there. */
+  private recalls = false;
   /** The prompt of the connection's own shell, not of one reached from it. */
-  private home: string | null = null;
+  private home: string | null;
   private entered: Entered[] = [];
   private finished: Finished | "unsure" | "gone" | null = null;
   private settling: (PromptFound & { timer: ReturnType<typeof setTimeout>; at: number }) | null = null;
@@ -151,7 +156,10 @@ export class CommandWatch {
     private term: XTerm,
     /** A command ended, this long after the last Enter. `typed`: what may be remembered of it. */
     private onEnd: (ms: number, typed?: TypedByUser) => void,
+    /** The shell was followed in another window until now: whose prompt this is cannot be told. */
+    midway = false,
   ) {
+    this.home = midway ? "" : null;
     this.parsed = term.onWriteParsed(() => this.check());
   }
 
@@ -180,7 +188,8 @@ export class CommandWatch {
       return;
     }
     const text = data.replace(/^\x1b\[200~([^]*)\x1b\[201~$/, "$1").replace(/[\r\n]+$/, "");
-    if (ours || (/\p{Cc}/u.test(text) && !EDITS.test(data))) this.notTyped = true;
+    if (/[!^]/.test(text)) this.recalls = true;
+    if (ours || (data === "\t" && this.recalls) || (/\p{Cc}/u.test(text) && !EDITS.test(data))) this.notTyped = true;
     if (this.typed !== null) this.typed = /\p{Cc}/u.test(text) ? null : this.typed + text;
     this.line = this.lineAfter(data, text);
     if (this.typingAt === null) {
@@ -200,6 +209,7 @@ export class CommandWatch {
     this.typed = "";
     this.line = "";
     this.notTyped = false;
+    this.recalls = false;
   }
 
   /** The line once `data` is typed at its end, `text` being what it holds to show. */
@@ -341,7 +351,7 @@ export class CommandWatch {
     // Nor is a pager's `:`, or what may be output and the prompt.
     const atShell = this.entered.length === 0 && (this.prompts.length === 0 || !/^\W*[:：]\s*$/u.test(entry.prompt));
     if (!this.maybeOutput(entry.prompt, line) && (atShell || shellLike(entry.prompt))) this.remember(entry.prompt);
-    if (shellLike(entry.prompt)) this.home ??= entry.prompt;
+    if (isShells(entry.prompt)) this.home ??= entry.prompt;
     this.entered.push({ ...entry, line });
     while (this.entered.length > ENTERED_KEPT) this.entered.shift()!.line.dispose();
   }
@@ -421,6 +431,7 @@ export class CommandWatch {
     if (this.typed) this.typed = null;
     this.line = "";
     this.notTyped = false;
+    this.recalls = false;
     const latest = entered[entered.length - 1];
     // The last line entered at this prompt: one before it was in another shell (`sudo -i`).
     const first = entered.filter((e) => samePrompt(e.prompt, prompt)).pop() ?? entered[0];
@@ -455,7 +466,7 @@ export class CommandWatch {
     }
     // Not one that starts with a space, as shells have it. Behind another prompt,
     // some of it can have been typed before that one showed, and be missing here.
-    const ofShell = !first.notTyped && shellLike(first.prompt) && samePrompt(first.prompt, prompt);
+    const ofShell = !first.notTyped && isShells(first.prompt) && samePrompt(first.prompt, prompt);
     const byHand = first.byHand?.trim() === command;
     // What a server completed is kept for that server only, so not from one reached
     // through it (`ssh`). Wide gaps are a prompt's right part.
@@ -498,6 +509,14 @@ export const commandWatches = new Map<string, CommandWatch>();
 /** Commands typed for a session whose terminal is not there yet. */
 const awaited = new Map<string, string>();
 
+/** Sessions taken from another window, whose terminal is not there yet. */
+const moved = new Set<string>();
+
+/** The session's terminal comes from another window. */
+export function expectMoved(sessionId: string): void {
+  moved.add(sessionId);
+}
+
 /** SSIX is about to type `text` in a new shell. */
 export function expectCommand(sessionId: string, text: string): void {
   const watch = commandWatches.get(sessionId);
@@ -506,7 +525,7 @@ export function expectCommand(sessionId: string, text: string): void {
 }
 
 export function openCommandWatch(sessionId: string, term: XTerm, onEnd: (ms: number, typed?: TypedByUser) => void): () => void {
-  const watch = new CommandWatch(term, onEnd);
+  const watch = new CommandWatch(term, onEnd, moved.delete(sessionId));
   commandWatches.set(sessionId, watch);
   const command = awaited.get(sessionId);
   if (command) watch.expect(command);
