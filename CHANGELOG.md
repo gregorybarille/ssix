@@ -27,6 +27,9 @@ every commit since the release before it.
 - **Run history.** The last 100 runs of commands and snippets, with what each host printed, to
   read again, run again, save as a snippet or delete: **History** in the Run panel, or Cmd/Ctrl+K.
   It stays on this computer, out of backups and Git Sync.
+- **Environment variables on a connection**, in its advanced options: set when a terminal opens
+  and for commands run in the background. Nothing to change on the server: one that refuses them
+  has them typed in the terminal instead. Not for passwords, which would be saved as plain text.
 - **Replace changed**, when a folder copied in the Files view already exists: copies what is
   not there and what has another size or date, and leaves the rest. Nothing is deleted.
 - **Copy last output** (Cmd/Ctrl+Shift+L, a tab's menu or Cmd/Ctrl+K) copies what the last

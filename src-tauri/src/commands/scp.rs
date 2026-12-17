@@ -27,7 +27,7 @@ use crate::commands::sftp::{
     join_remote, refuse_forward, remote_parent, temp_name, transport_failed, SESSION_LOST,
 };
 use crate::commands::ssh::{find_connection, ConnectedSession};
-use crate::commands::ssh_keygen::shell_single_quote;
+use crate::commands::ssh_keygen::unix_single_quote;
 use crate::error::CommandError;
 use crate::models::Connection;
 use dashmap::mapref::entry::Entry;
@@ -470,7 +470,7 @@ fn upload_file_scp(
     });
     if let Err(stop) = result {
         limit_tidying(&ssh.session);
-        let _ = run_remote(ssh, &format!("rm -f -- {}", shell_single_quote(&staged)));
+        let _ = run_remote(ssh, &format!("rm -f -- {}", unix_single_quote(&staged)));
         return Err(stop.map_failed(|error| {
             format!(
                 "SCP upload to {} failed ({}): {}",
@@ -485,7 +485,7 @@ fn upload_file_scp(
 /// writing through it as SFTP does, so both are refused. `chmod` is for a
 /// replaced mode the server's umask took bits from while the copy arrived.
 fn place_staged_command(staged: &str, target: &str, replaced_mode: Option<i32>) -> String {
-    let (staged, target) = (shell_single_quote(staged), shell_single_quote(target));
+    let (staged, target) = (unix_single_quote(staged), unix_single_quote(target));
     let chmod = replaced_mode.map_or(String::new(), |mode| {
         format!("chmod {:o} -- {} && ", mode, staged)
     });
@@ -950,6 +950,11 @@ mod scp_tests {
         assert_eq!(
             place_staged_command("/d/.t", "/d/f", Some(0o640)),
             "test ! -d '/d/f' && test ! -L '/d/f' && chmod 640 -- '/d/.t' && mv -f -- '/d/.t' '/d/f'"
+        );
+        // fish takes a backslash before a closing quote for an escape.
+        assert_eq!(
+            place_staged_command("/d/.t", r"/d/; id #\", None),
+            r"test ! -d '/d/; id #'\\'' && test ! -L '/d/; id #'\\'' && mv -f -- '/d/.t' '/d/; id #'\\''"
         );
     }
 }

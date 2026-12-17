@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ConnectionForm } from "@/components/connections/ConnectionForm";
 import { connectionTextErrors } from "@/lib/connectionLimits";
+import { envErrors, envPayload } from "@/lib/env";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import type { Connection, Credential } from "@/types";
 
@@ -44,7 +45,67 @@ describe("connectionTextErrors", () => {
   });
 });
 
+describe("envErrors", () => {
+  const v = (name: string, value = "") => ({ name, value });
+
+  it("applies the backend's rules to each row", () => {
+    expect(envErrors([v("_A1"), v("http_proxy", "x"), v("HTTP_PROXY", "é".repeat(450)), v(" B ")])).toEqual({});
+    for (const bad of ["1A", "A-B", "A;id", "É", "A".repeat(65)]) {
+      expect(envErrors([v(bad)])[0]).toMatch(/letters, digits/);
+    }
+    for (const bad of ["x\ny", "x\u0085", "x".repeat(901), "'".repeat(226), "\\".repeat(226)]) {
+      expect(envErrors([v("A", bad)])[0]).toMatch(/900 characters/);
+    }
+    expect(envErrors([v("", "x")])[0]).toMatch(/required/);
+    for (const own of ["UID", "GID"]) expect(envErrors([v(own, "5")])[0]).toMatch(/belongs to the shell/);
+    const two = (b: number) => envErrors([v("A", "x".repeat(800)), v("B", "x".repeat(b))]);
+    expect(two(390)).toEqual({});
+    expect(two(391)).toEqual({ 1: expect.stringMatching(/1200 characters or fewer in all/) });
+    expect(envErrors([v("A"), v("B"), v("A ")])).toEqual({ 2: "A is already in the list" });
+  });
+
+  it("saves no blank row", () => {
+    expect(envPayload([v(" "), v(" A ", " x ")])).toEqual([v("A", " x ")]);
+    expect(envPayload([v("")])).toBeUndefined();
+    expect(envPayload(undefined)).toBeUndefined();
+  });
+});
+
 describe("ConnectionForm's text limits", () => {
+  it("checks the environment variables under their own row, and saves them", async () => {
+    const onSubmit = renderForm({ ...saved, env: [{ name: "STAGE", value: "prod" }] });
+    const names = () => screen.getAllByTestId("connection-form-env-name");
+    const values = () => screen.getAllByTestId("connection-form-env-value");
+    fireEvent.click(screen.getByTestId("connection-form-env-add"));
+    expect(names()[1]).toHaveFocus();
+    fireEvent.change(names()[1], { target: { value: "MY VAR" } });
+    fireEvent.change(values()[1], { target: { value: "it's" } });
+    fireEvent.click(screen.getByTestId("connection-form-submit"));
+    const error = await screen.findByTestId("connection-form-env-error");
+    expect(names()[1]).toHaveAttribute("aria-describedby", error.id);
+    expect(names()[0]).not.toHaveAttribute("aria-invalid");
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    fireEvent.change(names()[1], { target: { value: "MY_VAR" } });
+    expect(screen.queryByTestId("connection-form-env-error")).toBeNull();
+    fireEvent.click(screen.getByTestId("connection-form-env-add"));
+    fireEvent.click(screen.getByTestId("connection-form-submit"));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(onSubmit.mock.calls[0][0].env).toEqual([
+      { name: "STAGE", value: "prod" },
+      { name: "MY_VAR", value: "it's" },
+    ]);
+  });
+
+  it("does not take a variable added and then removed for an unsaved change", () => {
+    renderForm(saved);
+    fireEvent.click(screen.getByTestId("connection-form-env-add"));
+    fireEvent.click(screen.getByTestId("connection-form-env-remove"));
+    expect(screen.getByTestId("connection-form-env-add")).toHaveFocus();
+    fireEvent.click(screen.getByTestId("connection-form-cancel"));
+    expect(screen.queryByText("Discard unsaved changes?")).toBeNull();
+  });
+
   it("shows a refused value under its field and saves nothing", async () => {
     const onSubmit = renderForm({ ...saved, extra_args: "a".repeat(1025), tags: ["y".repeat(65)] });
     fireEvent.click(screen.getByTestId("connection-form-submit"));

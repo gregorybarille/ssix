@@ -750,7 +750,7 @@ fn changes(pulled: &Pulled, mine: &AppData) -> Result<Vec<IncomingChange>, Strin
 
 /// `text` with the characters that do not show, or that reorder what is around
 /// them, written out: code must not read as something else than what runs.
-fn visible(text: &str) -> String {
+pub(crate) fn visible(text: &str) -> String {
     let hidden = |c: char| {
         (c.is_control() && c != '\n' && c != '\t')
             || matches!(

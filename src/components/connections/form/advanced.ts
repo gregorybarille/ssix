@@ -9,7 +9,7 @@ import type { Connection, ConnectionAdvanced } from "@/types";
  * inputs in its own file without editing `ConnectionForm.tsx`:
  *
  * - `AuthOptions.tsx` — agent forwarding (roadmap: auth)
- * - `SessionOptions.tsx` — keepalive, reconnect, session log (roadmap: resilience)
+ * - `SessionOptions.tsx` — keepalive, reconnect, session log, environment variables
  * - `TerminalOptions.tsx` — font and colour overrides (roadmap: terminal-ux)
  * - `ForwardKinds.tsx` — the kind tabs and per-kind fields (roadmap: forwards)
  *
@@ -37,6 +37,7 @@ const ADVANCED_KEYS = Object.keys({
   color_scheme: true,
   folder: true,
   host_key_alias: true,
+  env: true,
 } satisfies Record<keyof ConnectionAdvanced, true>) as (keyof ConnectionAdvanced)[];
 
 /** A new connection's options: everything unset means "use the setting". */

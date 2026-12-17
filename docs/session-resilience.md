@@ -172,9 +172,9 @@ choice of whether to reconnect and how many times is read when the session
 drops.
 
 The new shell is a **new login**: nothing that ran in the old one comes back,
-and the login command runs again, at the folder the shell was opened in (the
-connection's remote path, or the folder a shell was opened at from Files). To keep
-programs across a drop, run them in `tmux` or `screen` on the server: **Keep
+its environment variables are set and the login command runs again, at the
+folder the shell was opened in (the connection's remote path, or the folder a
+shell was opened at from Files). To keep programs across a drop, run them in `tmux` or `screen` on the server: **Keep
 with tmux** beside the connection's Login Command fills in
 `tmux new-session -A -s ssix`, so each reconnect joins the session it left.
 

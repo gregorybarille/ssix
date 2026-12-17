@@ -266,6 +266,40 @@ fn live_a_paste_echoed_back_above_the_window_does_not_deadlock() {
     });
 }
 
+/// `SSIX_SENT` is in the `AcceptEnv` of `docker/Dockerfile`; any other name is typed.
+#[test]
+#[ignore]
+fn live_variables_are_sent_or_typed_before_the_login_command() {
+    let target = Target::from_env();
+    with_isolated_data_dir(|| {
+        let var = |name: &str, value: &str| crate::models::EnvVar {
+            name: name.into(),
+            value: value.into(),
+        };
+        let long = "x".repeat(900);
+        let opts = ShellOptions {
+            env: vec![
+                var("SSIX_SENT", "a 'b' $HOME"),
+                var("SSIX_TYPED", "c 'd' $HOME \\ é"),
+                var("SSIX_LONG", &long),
+            ],
+            startup_command: Some("echo \"[$SSIX_SENT|$SSIX_TYPED|${#SSIX_LONG}]\"".to_string()),
+            ..ShellOptions::default()
+        };
+        let relay = Relay::start(&target.endpoint);
+        let shell = open_shell_over_stream(relay.connect(), &target.endpoint, &opts).unwrap();
+        let shell = LiveShell::start(shell);
+        shell.wait_for(
+            "[a 'b' $HOME|c 'd' $HOME \\ é|900]",
+            Duration::from_secs(20),
+        );
+        let printed = shell.printed.tail.lock().unwrap();
+        let printed = String::from_utf8_lossy(&printed);
+        assert!(printed.contains("export SSIX_TYPED="), "{printed}");
+        assert!(!printed.contains("export SSIX_SENT="), "{printed}");
+    });
+}
+
 /// A slow link: the paste takes longer than writes used to be given, moving all
 /// the while, and keepalives that starve must not count against the server.
 #[test]

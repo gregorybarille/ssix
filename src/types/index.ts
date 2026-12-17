@@ -29,6 +29,7 @@ import type { CredentialSecrets } from "./generated/CredentialSecrets";
 import type { EditSaveOutcome } from "./generated/EditSaveOutcome";
 import type { EditSession } from "./generated/EditSession";
 import type { EditStatus } from "./generated/EditStatus";
+import type { EnvVar } from "./generated/EnvVar";
 import type { ErrorCode } from "./generated/ErrorCode";
 import type { FieldChange } from "./generated/FieldChange";
 import type { FileEntry } from "./generated/FileEntry";
@@ -111,6 +112,7 @@ export type {
   EditSaveOutcome,
   EditSession,
   EditStatus,
+  EnvVar,
   ErrorCode,
   FieldChange,
   FileEntry,
@@ -197,6 +199,7 @@ export type ConnectionAdvanced = Pick<
   | "color_scheme"
   | "folder"
   | "host_key_alias"
+  | "env"
 >;
 
 /** One kind of connection: `Connection` narrowed by its `type`. */

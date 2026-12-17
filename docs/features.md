@@ -31,6 +31,7 @@ Each shell-capable connection can also define:
   detaching returns to the login shell rather than closing the tab. With
   broadcast input on, two panes in that session get each key twice.
 - `remote_path`, the folder a shell starts in (`~` and `~/...` are the login folder) before `login_command` runs
+- environment variables (see below)
 - tags, at most 64 of 64 characters each
 - color accent
 - verbosity level (see [Diagnostics](#diagnostics))
@@ -38,6 +39,22 @@ Each shell-capable connection can also define:
 - a proxy command (see below)
 - a host key alias (see [Host-key verification](#host-key-verification) below)
 - SSH agent forwarding (see [Authentication](auth.md), which also covers agent login, keyboard-interactive prompts and FIDO2 keys)
+
+**Environment variables** (Session, in the advanced options) are rows of a name
+and a value: at most 32, a name of letters, digits and `_`, a value of 900
+characters, and 1200 in all (the terminal of a macOS server drops more). A few
+names belong to the shell (`UID`, `PPID`…) and are refused. SSIX offers each to the server the way `ssh -o SetEnv` does. Most
+servers take only a few names, so those refused are typed in the terminal before
+the login command, as ` export NAME='value'`: you see that line. On a Windows
+server nothing is typed, and the terminal names the variables it refused. They are
+also set for what **Run in: Results** runs, on any server. Good to know:
+
+- They are saved, exported, synced and shown as plain text, so not for passwords.
+- A login command such as `sudo su -` starts a clean environment, without them.
+- The typed line is for `sh`, `bash`, `zsh`, `fish` and the like: `csh` has no `export`.
+- With variables near the limit on a macOS server, keep the remote path and login
+  command under 400 characters: they go through the same terminal.
+- Transfers, the Files view and port forwards do not use them.
 
 ### The connection form
 
@@ -266,7 +283,7 @@ leave out, choose whether their **tags** (with the colors of those tags) and
 **Copy** to the clipboard or **Save…** to a file. The JSON holds each
 connection's own fields (name, host, kinds and ports, options, color) and no
 credential: no credential id or name, no password, no key. A proxy command,
-login command and extra SSH arguments go out as written, so keep secrets out of
+login command, environment variables and extra SSH arguments go out as written, so keep secrets out of
 them, as for [Git Sync](git-sync.md). It is marked
 `"format": "ssix-connections"` with a version, so another JSON is refused on
 import and an export from a newer SSIX says so.
@@ -281,7 +298,7 @@ file, and lists the connections in it. Nothing is saved until **Import**.
   credentials. Import of a name already taken, in any case, is reported, not
   saved, and two rows replacing the same connection replace it once.
 - A connection that runs something on this computer or reaches past it says
-  so under its name: a proxy command, a login command, extra SSH arguments, a
+  so under its name: a proxy command, a login command, environment variables, extra SSH arguments, a
   forward listening for other computers. It starts on **Skip**, as in the SSH
   config import.
 - Import sends the JSON as it was read: edited since, it asks to be read again.

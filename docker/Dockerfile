@@ -14,6 +14,7 @@ RUN apk add --no-cache openssh-server openssh-sftp-server openssh bash tmux && \
     ssh-keygen -A && \
     echo "PermitRootLogin no" >> /etc/ssh/sshd_config && \
     echo "PasswordAuthentication yes" >> /etc/ssh/sshd_config && \
+    echo "AcceptEnv SSIX_SENT" >> /etc/ssh/sshd_config && \
     sed -i 's/^AllowTcpForwarding no/AllowTcpForwarding yes/' /etc/ssh/sshd_config
 
 ARG USER_NAME=testuser

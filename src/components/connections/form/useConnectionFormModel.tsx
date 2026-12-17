@@ -13,6 +13,7 @@ import { DEFAULT_CONNECTION_ADVANCED, advancedFromConnection, advancedPayload, s
 import { EMPTY_ROW, NO_VARYING, isFilled, rowsProblem, rowTags, tableRowMessage, type BulkRow, type VaryingColumns } from "./BulkRows";
 import { tagColorName } from "@/lib/colors";
 import { useTagColors } from "@/hooks/useTagColors";
+import { envErrors, envPayload } from "@/lib/env";
 import { parseFolderPath } from "@/lib/folders";
 import { hostError, trimLikeRust } from "@/lib/host";
 import { nameError, proxyCommandError } from "@/lib/formRules";
@@ -335,6 +336,7 @@ export function useConnectionFormModel(props: ConnectionFormProps) {
     | "extra_args"
     | "proxy_command"
     | "host_key_alias"
+    | "env"
     | `inline_${CredentialFieldKey}`;
   const { fieldErrors, setFieldErrors, clearFieldError } = useFieldErrors<FieldKey>();
 
@@ -615,6 +617,8 @@ export function useConnectionFormModel(props: ConnectionFormProps) {
         const hostKeyAlias = trimLikeRust(advanced.host_key_alias ?? "");
         const aliasError = hostKeyAlias ? hostError("Host key alias", hostKeyAlias) : null;
         if (aliasError) newFieldErrors.host_key_alias = aliasError;
+        const envProblem = Object.values(envErrors(advanced.env))[0];
+        if (envProblem) newFieldErrors.env = envProblem;
         // Every row's key would be checked against the one alias: the second
         // host to connect would show as a changed key.
         if (isSeveral && hostKeyAlias && !aliasError) {
@@ -687,6 +691,7 @@ export function useConnectionFormModel(props: ConnectionFormProps) {
           color: formWithPorts.color,
           ...advancedPayload(advanced),
           host_key_alias: hostKeyAlias || undefined,
+          env: envPayload(advanced.env),
           // A hidden field cannot show why it is refused: text left in it
           // before the kind became a forward gives way to the saved folder.
           folder: parsedFolder.error ? loadedFolderRef.current : (parsedFolder.path ?? undefined),

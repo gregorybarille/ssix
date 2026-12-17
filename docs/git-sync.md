@@ -34,7 +34,7 @@ counts as part of it, so everything up to the last `@` goes. A remote with a por
 and an `@` later in its path reads the same way, so it is shown
 shortened to what follows that `@`.
 
-A connection's proxy command, login command and extra SSH arguments, and snippets, are exported exactly as written, so keep secrets out of them. SSIX cannot tell a token in `sshpass -p …` from any other text, and leaving these fields out would change where a snapshot copied back connects.
+A connection's proxy command, login command, environment variables and extra SSH arguments, and snippets, are exported exactly as written, so keep secrets out of them. SSIX cannot tell a token in `sshpass -p …` from any other text, and leaving these fields out would change where a snapshot copied back connects.
 
 For a full local copy that includes the secrets, use [Local Backups](features.md#local-backups) instead.
 

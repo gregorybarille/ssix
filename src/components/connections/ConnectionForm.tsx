@@ -10,6 +10,7 @@ import { FormFooter } from "@/components/ui/form-footer";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FieldError, invalidAria, PortField } from "./ConnectionFormFields";
+import { envErrors } from "@/lib/env";
 import { isForwardType } from "@/lib/sshTerms";
 import { ChoiceSelect } from "./form/ChoiceSelect";
 import {
@@ -676,7 +677,13 @@ export function ConnectionForm(props: ConnectionFormProps) {
       <AuthOptions advanced={advanced} onChange={updateAdvanced} connectionType={connectionType} />
       </FormSection>
       {/* Keyed like the tags: a refused keepalive text belongs to this opening. */}
-      <SessionOptions key={opening} advanced={advanced} onChange={updateAdvanced} />
+      <SessionOptions
+        key={opening}
+        advanced={advanced}
+        onChange={updateAdvanced}
+        // From a refused save on, as the rows are now.
+        envErrors={fieldErrors.env ? envErrors(advanced.env) : undefined}
+      />
       <TerminalOptions advanced={advanced} onChange={updateAdvanced} />
       </FormFold>
 
