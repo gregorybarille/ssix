@@ -64,11 +64,13 @@ pub(super) fn start_shell(
         session.channel_open("session", window, packet, None)
     })
     .map_err(|e| format!("Channel open failed: {}", e))?;
-    let round_trip = asked.elapsed();
+    let opened = asked.elapsed();
     let fd = wake::fd_of(&session);
+    let asked = Instant::now();
     let set_up = set_up_shell(&session, &mut channel, opts, &debug, &|limit| {
         wait_for_socket(&session, fd, limit)
     })?;
+    let round_trip = opened.min(asked.elapsed());
     // The login command can do anything, and nobody asked for it any more.
     stop_if_cancelled(opts.cancelled.as_deref())?;
     let _ = channel.write_all(&set_up.typed);
@@ -804,12 +806,11 @@ pub(super) fn run_io_loop<O: ShellOutput>(shell: OpenShell, io: &mut ShellIo<O>)
         mut channel,
         keepalive_interval,
         typed,
-        round_trip,
         place,
         ..
     } = shell;
     let mut unsent = shared::Unsent {
-        allowance: place.is_some().then(|| shared::Allowance::new(round_trip)),
+        allowance: place.is_some().then(shared::Allowance::new),
         ..Default::default()
     };
     // Input the server's side has not taken yet. Never waited for here: the
@@ -942,8 +943,8 @@ fn pump_shell<O: ShellOutput>(
             }
         }
         if !pending.is_empty() {
-            if let Some(allowance) = &mut unsent.allowance {
-                allowance.received(session, channel, pending.len());
+            if let Some((allowance, login)) = unsent.allowance.as_mut().zip(login) {
+                allowance.received(session, channel, pending.len(), login.round_trip());
             }
             if let Some(login) = login {
                 login.hear();

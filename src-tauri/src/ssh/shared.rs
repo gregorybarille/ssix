@@ -52,6 +52,7 @@ pub(super) struct Login {
     /// takes the answer to one channel's request for a failure of another's.
     opens: Mutex<()>,
     /// The shortest seen, to size what the server may send ahead by.
+    /// The shortest seen: the first answer after the login, for one, comes late.
     round_trip: Mutex<Duration>,
     /// When the server last sent anything, whoever read it.
     heard: Mutex<Instant>,
@@ -414,6 +415,15 @@ impl Login {
         }
     }
 
+    pub(super) fn round_trip(&self) -> Duration {
+        *lock(&self.round_trip)
+    }
+
+    fn measured(&self, round_trip: Duration) {
+        let mut shortest = lock(&self.round_trip);
+        *shortest = round_trip.min(*shortest);
+    }
+
     pub(super) fn hear(&self) {
         *lock(&self.heard) = Instant::now();
     }
@@ -446,11 +456,7 @@ impl Login {
         });
         let _turn = lock(&self.opens);
         let (place, mut channel, round_trip) = self.open_channel(place)?;
-        let round_trip = {
-            let mut shortest = lock(&self.round_trip);
-            *shortest = round_trip.min(*shortest);
-            *shortest
-        };
+        self.measured(round_trip);
         let set_up = set_up_shell(&self.session, &mut channel, opts, &debug, &|_| {
             self.wait_a_step()
         });
@@ -479,7 +485,7 @@ impl Login {
             keepalive_interval: opts.keepalive_interval,
             notice: set_up.notice,
             typed: set_up.typed,
-            round_trip,
+            round_trip: self.round_trip(),
             place: Some(place),
         })
     }
@@ -564,7 +570,6 @@ pub(super) struct Allowance {
     size: u32,
     got: u32,
     since: Instant,
-    round_trip: Duration,
     /// A growth half sent: libssh2 must be asked for the same again.
     owed: Option<u32>,
 }
@@ -576,26 +581,25 @@ impl Allowance {
     /// keystroke takes beside a terminal that prints without end.
     const SLACK: Duration = Duration::from_millis(40);
 
-    pub(super) fn new(round_trip: Duration) -> Self {
+    pub(super) fn new() -> Self {
         Self {
             size: Self::SMALLEST,
             got: 0,
             since: Instant::now(),
-            round_trip,
             owed: None,
         }
     }
 
     /// Count `bytes` read, and resize when a windowful has come.
-    fn count(&mut self, bytes: usize, now: Instant) {
+    fn count(&mut self, bytes: usize, now: Instant, round_trip: Duration) {
         self.got = self.got.saturating_add(bytes as u32);
         if self.got < self.size {
             return;
         }
         let took = now.saturating_duration_since(self.since);
-        if took < self.round_trip + Self::SLACK {
+        if took < round_trip + Self::SLACK {
             self.size = (self.size * 2).min(Self::LARGEST);
-        } else if took > self.round_trip + 2 * Self::SLACK {
+        } else if took > round_trip + 2 * Self::SLACK {
             self.size = (self.size / 2).max(Self::SMALLEST);
         }
         (self.got, self.since) = (0, now);
@@ -608,8 +612,9 @@ impl Allowance {
         session: &Session,
         channel: &mut ssh2::Channel,
         bytes: usize,
+        round_trip: Duration,
     ) {
-        self.count(bytes, Instant::now());
+        self.count(bytes, Instant::now(), round_trip);
         let open = channel.read_window().remaining;
         if self.size > Self::SMALLEST
             && open < self.size / 4 * 3
@@ -647,13 +652,19 @@ mod tests {
             (2_400_000, 256 * 1024),
             (40_000_000, Allowance::LARGEST),
         ] {
-            let mut allowance = Allowance::new(round_trip);
+            let mut allowance = Allowance::new();
             let mut now = Instant::now();
-            for _ in 0..40 {
+            for turn in 0..40 {
+                // The first terminal's was measured too long, until another opened.
+                let measured = if turn < 20 {
+                    2 * round_trip
+                } else {
+                    round_trip
+                };
                 let window = allowance.size;
                 let sending = Duration::from_secs_f64(f64::from(window) / f64::from(speed));
                 now += sending.max(round_trip);
-                allowance.count(window as usize, now);
+                allowance.count(window as usize, now, measured);
             }
             assert!(
                 (settles / 2..=settles).contains(&allowance.size),
