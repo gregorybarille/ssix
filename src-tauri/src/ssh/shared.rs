@@ -47,8 +47,9 @@ impl LoginKey {
 pub(super) struct Login {
     session: Session,
     pub(super) readers: SessionReaders,
-    /// Held while opening a channel: libssh2 keeps an open's progress in the
-    /// session, so a second one would take over the first's.
+    /// Held from asking for a channel until its shell runs. libssh2 keeps an open's
+    /// progress in the session, so a second one would take over the first's, and
+    /// takes the answer to one channel's request for a failure of another's.
     opens: Mutex<()>,
     /// The shortest seen, to size what the server may send ahead by.
     round_trip: Mutex<Duration>,
@@ -176,8 +177,6 @@ pub(super) struct Place {
     /// Whether its shell ran: only then does leaving make room for another.
     has_shell: Cell<bool>,
     left: Cell<bool>,
-    /// A packet of this terminal may be half sent.
-    half_sent: Cell<bool>,
 }
 
 impl Place {
@@ -186,7 +185,6 @@ impl Place {
             login,
             has_shell: Cell::new(false),
             left: Cell::new(false),
-            half_sent: Cell::new(false),
         }
     }
 
@@ -235,33 +233,60 @@ impl Place {
         self.set_room(Room::Never);
     }
 
-    /// Close this terminal's channel, leaving the session to the others if there
-    /// are any. Returns whether the server's close arrived, as [`close_channel`].
-    pub(super) fn close(&self, channel: &mut ssh2::Channel, unsent: &mut Unsent) -> bool {
+    /// Close this terminal's channel and give its place up, leaving the session to
+    /// the others if there are any. Returns what the shell exited with, where the
+    /// server said so in time.
+    ///
+    /// On a thread of its own, since nobody is to wait for a link that takes nothing,
+    /// and libssh2 knows a half-sent end of input by its address on the stack: only
+    /// the loop that began to close can go on with it.
+    pub(super) fn close(self, mut channel: ssh2::Channel, mut unsent: Unsent) -> Option<i32> {
+        let (tx, rx) = mpsc::channel();
+        thread::spawn(move || {
+            let closed = self.close_channel(&mut channel, &mut unsent);
+            let _ = tx.send(closed.then(|| exit_status(&channel)).flatten());
+            self.free(channel);
+        });
+        rx.recv_timeout(CLOSE_TIMEOUT).ok().flatten()
+    }
+
+    /// Whether the server's close arrived.
+    fn close_channel(&self, channel: &mut ssh2::Channel, unsent: &mut Unsent) -> bool {
+        let login = &self.login;
+        let fd = wake::fd_of(&login.session);
         if self.leave(true) {
-            return close_shell(channel, wake::fd_of(&self.login.session));
+            return close_shell(channel, fd);
         }
-        let closed = self.login.close(channel, unsent);
-        self.half_sent.set(closed == Closed::HalfSent);
-        closed == Closed::Yes
+        let blocked = || send_blocked_on_socket(&login.session);
+        let deadline = Instant::now() + CLOSE_TIMEOUT;
+        let mut begun = false;
+        loop {
+            begun = begun || !blocked() || unsent.push(channel);
+            if begun {
+                match channel.close().and_then(|()| channel.wait_close()) {
+                    Ok(()) => return true,
+                    Err(e) if is_eagain(&e) => {}
+                    Err(_) => return false,
+                }
+            }
+            // Never with a packet half sent, unless the others are gone too.
+            if Instant::now() >= deadline {
+                if !blocked() {
+                    return false;
+                }
+                if self.leave(true) {
+                    wake::shutdown(fd);
+                    return false;
+                }
+            }
+            login.wait_a_step();
+        }
     }
 
     /// The last thing a terminal does with its channel.
-    pub(super) fn free(self, mut channel: ssh2::Channel, mut unsent: Unsent) {
-        if !self.half_sent.get() {
-            return self.free_now(channel);
-        }
-        // The link takes nothing at the moment. Nobody is to wait for it.
-        thread::spawn(move || {
-            while !self.leave(true)
-                && self.login.close(&mut channel, &mut unsent) == Closed::HalfSent
-            {}
-            self.free_now(channel);
-        });
-    }
-
-    fn free_now(self, channel: ssh2::Channel) {
+    pub(super) fn free(self, channel: ssh2::Channel) {
         let login = Arc::clone(&self.login);
+        login.readers.wake_waiting(None);
         // The last to go shuts the socket, which the frees would wait for.
         drop(self);
         free_channel(&login.session, channel);
@@ -315,13 +340,6 @@ impl Unsent {
         let _ = channel.read(&mut [0; 4096]);
         false
     }
-}
-
-#[derive(PartialEq)]
-enum Closed {
-    Yes,
-    NoAnswer,
-    HalfSent,
 }
 
 /// Open a shell for `key` on a login that is open, or on a new one by `log_in`.
@@ -426,6 +444,7 @@ impl Login {
         debug.at(1, || {
             "Opening a session channel on the login that is open.".to_string()
         });
+        let _turn = lock(&self.opens);
         let (place, mut channel, round_trip) = self.open_channel(place)?;
         let round_trip = {
             let mut shortest = lock(&self.round_trip);
@@ -443,10 +462,10 @@ impl Login {
                 // Or a request is half sent, seconds later: the link is as good as gone.
                 place.lost();
                 wake::shutdown(wake::fd_of(&self.session));
+                place.free(channel);
             } else {
-                place.close(&mut channel, &mut Unsent::default());
+                place.close(channel, Unsent::default());
             }
-            place.free(channel, Unsent::default());
             return Err(if hung_up {
                 NotOpened::HungUp
             } else {
@@ -475,7 +494,6 @@ impl Login {
     }
 
     fn open_channel(&self, place: Place) -> Result<(Place, ssh2::Channel, Duration), NotOpened> {
-        let open = lock(&self.opens);
         // An open given up half way: the next would take its channel. And where a
         // terminal is sending much, a turn may be long in coming.
         if place.is_lost() || send_blocked_on_socket(&self.session) {
@@ -487,7 +505,6 @@ impl Login {
                 Err(e) if would_block(&e) && asked.elapsed() < SLOW_OPEN => self.wait_a_step(),
                 Err(e) if would_block(&e) => {
                     place.lost();
-                    drop(open);
                     Self::finish_asking(place);
                     return Err(NotOpened::Other);
                 }
@@ -512,35 +529,13 @@ impl Login {
                 match login.ask_for_a_channel() {
                     Err(e) if would_block(&e) => login.wait_a_step(),
                     Err(_) => break,
-                    Ok(mut channel) => {
-                        place.close(&mut channel, &mut Unsent::default());
-                        return place.free(channel, Unsent::default());
+                    Ok(channel) => {
+                        place.close(channel, Unsent::default());
+                        return;
                     }
                 }
             }
         });
-    }
-
-    /// [`close_channel`] among others, who are to have their packets meanwhile.
-    fn close(&self, channel: &mut ssh2::Channel, unsent: &mut Unsent) -> Closed {
-        let deadline = Instant::now() + CLOSE_TIMEOUT;
-        let blocked = || send_blocked_on_socket(&self.session);
-        while blocked() && !unsent.push(channel) {
-            if Instant::now() >= deadline {
-                return Closed::HalfSent;
-            }
-            self.wait_a_step();
-        }
-        let closed = loop {
-            match channel.close().and_then(|()| channel.wait_close()) {
-                Ok(()) => break Closed::Yes,
-                Err(e) if is_eagain(&e) && Instant::now() < deadline => self.wait_a_step(),
-                Err(e) if is_eagain(&e) && blocked() => break Closed::HalfSent,
-                Err(_) => break Closed::NoAnswer,
-            }
-        };
-        self.readers.wake_waiting(None);
-        closed
     }
 }
 

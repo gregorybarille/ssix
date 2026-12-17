@@ -28,9 +28,7 @@ impl crate::ssh::reconnect::Discard for OpenShell {
         match self.place {
             None => wake::shutdown(wake::fd_of(&self.session)),
             Some(place) => {
-                let mut channel = self.channel;
-                place.close(&mut channel, &mut shared::Unsent::default());
-                place.free(channel, shared::Unsent::default());
+                place.close(self.channel, shared::Unsent::default());
             }
         }
     }
@@ -772,9 +770,15 @@ pub(super) enum ShellEnd {
 
 /// A failed read or write means the connection died, unless the shell had
 /// already ended: then only its last goodbye was lost.
-pub(super) fn after_io_error(channel: &mut ssh2::Channel, reason: String) -> ShellEnd {
+pub(super) fn after_io_error(
+    channel: &mut ssh2::Channel,
+    shared: bool,
+    reason: String,
+) -> ShellEnd {
     if server_sent_eof(channel) {
-        close_channel(channel);
+        if !shared {
+            close_channel(channel);
+        }
         ShellEnd::Closed(None)
     } else {
         ShellEnd::Dropped(reason)
@@ -822,28 +826,25 @@ pub(super) fn run_io_loop<O: ShellOutput>(shell: OpenShell, io: &mut ShellIo<O>)
         place.as_ref(),
         io,
     );
-    if let Some(place) = place {
-        if matches!(end, ShellEnd::Dropped(_)) {
-            place.lost();
-        }
-        place.login.readers.wake_waiting(None);
-        place.free(channel, unsent);
+    let Some(place) = place else {
+        return end;
+    };
+    if matches!(end, ShellEnd::Dropped(_)) {
+        place.lost();
+        place.free(channel);
+        return end;
     }
-    end
+    let exited = server_sent_eof(&mut channel);
+    let status = place.close(channel, unsent);
+    ShellEnd::Closed(status.filter(|_| exited))
 }
 
-/// Close a shell that ended or is not wanted, and say what it exited with.
-fn end_shell(
-    channel: &mut ssh2::Channel,
-    fd: wake::Fd,
-    place: Option<&shared::Place>,
-    unsent: &mut shared::Unsent,
-) -> Option<i32> {
-    let closed = match place {
-        None => close_shell(channel, fd),
-        Some(place) => place.close(channel, unsent),
-    };
-    closed.then(|| exit_status(channel)).flatten()
+/// Close a shell that has its session for itself, and say what it exited with.
+/// A shared one is closed by [`run_io_loop`].
+fn end_shell(channel: &mut ssh2::Channel, fd: wake::Fd, shared: bool) -> Option<i32> {
+    (!shared && close_shell(channel, fd))
+        .then(|| exit_status(channel))
+        .flatten()
 }
 
 /// [`run_io_loop`], up to the end of the shell.
@@ -855,6 +856,7 @@ fn pump_shell<O: ShellOutput>(
     place: Option<&shared::Place>,
     io: &mut ShellIo<O>,
 ) -> ShellEnd {
+    let shared = place.is_some();
     let login = place.map(|place| &*place.login);
     // Where the others on this session wake this thread for what they took in.
     let seat = login.and_then(|login| {
@@ -913,7 +915,7 @@ fn pump_shell<O: ShellOutput>(
             .is_none_or(|allowance| allowance.settle(channel));
         if !may_read {
             if let Err(e) = take_in(channel) {
-                return after_io_error(channel, format!("SSH read error: {}", e));
+                return after_io_error(channel, shared, format!("SSH read error: {}", e));
             }
         }
         if !paused && may_read {
@@ -934,7 +936,7 @@ fn pump_shell<O: ShellOutput>(
                     Err(ref e) if e.kind() == io::ErrorKind::WouldBlock => break,
                     Err(e) => {
                         io.print(&pending);
-                        return after_io_error(channel, format!("SSH read error: {}", e));
+                        return after_io_error(channel, shared, format!("SSH read error: {}", e));
                     }
                 }
             }
@@ -958,7 +960,7 @@ fn pump_shell<O: ShellOutput>(
                     unsent.resize.wanted = io.pty_size;
                 }
                 Ok(SessionMsg::Disconnect) | Err(TryRecvError::Disconnected) => {
-                    end_shell(channel, fds[0], place, unsent);
+                    end_shell(channel, fds[0], shared);
                     return ShellEnd::Closed(None);
                 }
                 Ok(SessionMsg::Reconnect | SessionMsg::CancelReconnect) => {}
@@ -984,13 +986,13 @@ fn pump_shell<O: ShellOutput>(
                     watchdog.heard(Instant::now());
                 }
             }
-            Err(e) => return after_io_error(channel, format!("SSH write error: {}", e)),
+            Err(e) => return after_io_error(channel, shared, format!("SSH write error: {}", e)),
         }
 
         // libssh2 reports a lost connection as a failed read, so a read of 0
         // always comes from the server's own EOF or close.
         if eof || channel.eof() {
-            return ShellEnd::Closed(end_shell(channel, fds[0], place, unsent));
+            return ShellEnd::Closed(end_shell(channel, fds[0], shared));
         }
 
         // Before giving up on the connection, end it: while the socket still
@@ -1034,7 +1036,7 @@ fn pump_shell<O: ShellOutput>(
             // reading what is sent to it.
             if sending || send_blocked || paused {
                 if let Err(e) = take_in(channel) {
-                    return after_io_error(channel, format!("SSH read error: {}", e));
+                    return after_io_error(channel, shared, format!("SSH read error: {}", e));
                 }
                 if let Some(seat) = &seat {
                     seat.readers.wake_waiting(Some(seat.id));

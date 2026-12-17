@@ -17,6 +17,8 @@ struct Gate {
     open: Arc<Mutex<Vec<TcpStream>>>,
     /// Nothing the client sends goes through.
     held: Arc<AtomicBool>,
+    /// What the client sends goes through at about 200 KB a second.
+    slow: Arc<AtomicBool>,
     /// The next thing the client sends ends the connection.
     armed: Arc<AtomicBool>,
 }
@@ -33,10 +35,12 @@ impl Gate {
             made: Default::default(),
             open: Default::default(),
             held: Default::default(),
+            slow: Default::default(),
             armed: Default::default(),
         };
         let (made, open) = (Arc::clone(&gate.made), Arc::clone(&gate.open));
         let (held, armed) = (Arc::clone(&gate.held), Arc::clone(&gate.armed));
+        let slow = Arc::clone(&gate.slow);
         let server = server.addr();
         thread::spawn(move || {
             for client in listener.incoming().flatten() {
@@ -50,11 +54,15 @@ impl Gate {
                 });
                 let (mut from, mut to) = (client.try_clone().unwrap(), up);
                 let (held, armed) = (Arc::clone(&held), Arc::clone(&armed));
+                let slow = Arc::clone(&slow);
                 thread::spawn(move || {
                     let mut buf = [0; 4096];
                     while let Ok(n @ 1..) = from.read(&mut buf) {
                         while held.load(Ordering::SeqCst) {
                             thread::sleep(Duration::from_millis(5));
+                        }
+                        if slow.load(Ordering::SeqCst) {
+                            thread::sleep(Duration::from_millis(20));
                         }
                         if armed.swap(false, Ordering::SeqCst) || to.write_all(&buf[..n]).is_err() {
                             break;
@@ -257,6 +265,22 @@ fn live_a_lost_link_comes_back_as_one_login() {
     });
 }
 
+/// libssh2 takes the answer to one channel's request for a failure of another's.
+#[test]
+#[ignore]
+fn live_terminals_set_up_at_the_same_moment_do_not_mix_their_answers() {
+    live(|gate| {
+        let first = gate.shell();
+        for _ in 0..20 {
+            drop(gate.shells(7));
+            // For the server to let go of them.
+            thread::sleep(Duration::from_millis(200));
+        }
+        answers(&first, 990);
+        assert_eq!(gate.logins(), 1);
+    });
+}
+
 /// sshd takes 10 sessions on a connection unless told otherwise.
 #[test]
 #[ignore]
@@ -357,7 +381,36 @@ fn live_a_terminal_closed_in_the_middle_of_a_paste_leaves_the_others_working() {
             exit_of(pasting);
             answers(typing, 950);
         }
-        assert_eq!(gate.logins(), 2);
+        // The second pair may come while the first one's login is still closing.
+        assert!(gate.logins() <= 2);
+    });
+}
+
+/// libssh2 knows a half-sent end of input by its place on the stack: the close of a
+/// channel must be tried again from where it was begun, however long that takes.
+#[test]
+#[ignore]
+fn live_terminals_closed_on_a_full_link_leave_the_others_working() {
+    live(|gate| {
+        for mark in 970..976 {
+            let shells = gate.shells(6);
+            for shell in &shells {
+                shell.wait_for_prompt();
+            }
+            shells[0].send(b"stty -echo; cat >/dev/null\n");
+            thread::sleep(Duration::from_millis(500));
+            gate.slow.store(true, Ordering::SeqCst);
+            shells[0].send(&paste_of(1200 * 1024));
+            for shell in &shells[2..] {
+                thread::sleep(Duration::from_millis(130));
+                let _ = shell.handle.send(SessionMsg::Disconnect);
+            }
+            for shell in &shells[2..] {
+                exit_of(shell);
+            }
+            gate.slow.store(false, Ordering::SeqCst);
+            answers(&shells[1], mark);
+        }
     });
 }
 

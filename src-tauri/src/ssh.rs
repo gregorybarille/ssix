@@ -1460,7 +1460,8 @@ Pv4aLitteKRQNKvBk3xAE+aA==
             relay.set_mode(RELAY_CUT);
             let error = read_until_it_fails(&mut channel);
 
-            let ShellEnd::Dropped(reason) = after_io_error(&mut channel, error.to_string()) else {
+            let ShellEnd::Dropped(reason) = after_io_error(&mut channel, false, error.to_string())
+            else {
                 panic!("a lost connection counted as the shell ending");
             };
             assert!(!reason.is_empty());
@@ -1590,7 +1591,7 @@ Pv4aLitteKRQNKvBk3xAE+aA==
             assert!(!channel.eof(), "the output should still be masking EOF");
             assert!(
                 matches!(
-                    after_io_error(&mut channel, error.to_string()),
+                    after_io_error(&mut channel, false, error.to_string()),
                     ShellEnd::Closed(None)
                 ),
                 "the shell ended, so nothing should reconnect it"
