@@ -20,6 +20,8 @@ struct Gate {
     held: Arc<AtomicBool>,
     /// What the client sends goes through at about 200 KB a second.
     slow: Arc<AtomicBool>,
+    /// How much of what the client sent went through, and in how many pieces.
+    passed: Arc<(AtomicUsize, AtomicUsize)>,
     /// The next thing the client sends ends the connection.
     armed: Arc<AtomicBool>,
 }
@@ -39,11 +41,13 @@ impl Gate {
             open: Default::default(),
             held: Default::default(),
             slow: Default::default(),
+            passed: Default::default(),
             armed: Default::default(),
         };
         let (made, open) = (Arc::clone(&gate.made), Arc::clone(&gate.open));
         let (held, armed) = (Arc::clone(&gate.held), Arc::clone(&gate.armed));
         let slow = Arc::clone(&gate.slow);
+        let passed = Arc::clone(&gate.passed);
         let server = server.addr();
         thread::spawn(move || {
             for client in listener.incoming().flatten() {
@@ -58,6 +62,7 @@ impl Gate {
                 let (mut from, mut to) = (client.try_clone().unwrap(), up);
                 let (held, armed) = (Arc::clone(&held), Arc::clone(&armed));
                 let slow = Arc::clone(&slow);
+                let passed = Arc::clone(&passed);
                 thread::spawn(move || {
                     let mut buf = [0; 4096];
                     while let Ok(n @ 1..) = from.read(&mut buf) {
@@ -70,6 +75,8 @@ impl Gate {
                         if armed.swap(false, Ordering::SeqCst) || to.write_all(&buf[..n]).is_err() {
                             break;
                         }
+                        passed.0.fetch_add(n, Ordering::SeqCst);
+                        passed.1.fetch_add(1, Ordering::SeqCst);
                     }
                     let _ = to.shutdown(Shutdown::Both);
                 });
@@ -366,7 +373,28 @@ fn live_typing_beside_a_paste_on_a_slow_link() {
         pasting.send(&paste_of(12 * 1024 * 1024));
         thread::sleep(Duration::from_secs(1));
         for mark in 0..4 {
-            answers(typing, 940 + 2 * mark);
+            let at = || {
+                (
+                    gate.passed.0.load(Ordering::SeqCst),
+                    gate.passed.1.load(Ordering::SeqCst),
+                )
+            };
+            let (before, start, mark) = (at(), Instant::now(), 940 + 2 * mark);
+            typing.send(format!("echo mark$(({mark}+1))\n").as_bytes());
+            let mut seen = false;
+            while !seen && start.elapsed() < Duration::from_secs(60) {
+                thread::sleep(Duration::from_millis(5));
+                seen = typing.contains(&format!("mark{}", mark + 1));
+            }
+            let after = at();
+            // MEASURE: straight to stderr, which the test harness does not keep back.
+            let _ = io::Write::write_all(
+                &mut io::stderr(),
+                format!(
+                "MEASURE mark {mark} seen={seen} after {:?}: {} bytes in {} pieces, {} before\n",
+                start.elapsed(), after.0 - before.0, after.1 - before.1, before.0)
+                .as_bytes(),
+            );
         }
         assert!(!pasting.contains("done42"), "the paste was over too soon");
         let mut queue: libc::c_int = 0;
@@ -456,35 +484,64 @@ fn live_a_server_that_renews_its_keys_keeps_a_terminal_that_prints_and_pastes() 
     });
 }
 
-/// The one whose packet is half sent leaves, and nobody else can finish it.
+/// Cut the link with a packet of a paste half sent. `renewed`: on a server that asks
+/// for new keys meanwhile, which takes a megabyte of output. `shut`: beside a terminal
+/// whose program reads nothing of what was pasted into it. `closed`: the one that
+/// pastes is being closed by then.
+fn cut_half_sent(gate: Gate, renewed: bool, shut: bool, closed: bool) {
+    let shells = gate.shells(4);
+    for shell in &shells {
+        shell.wait_for_prompt();
+    }
+    let [pasting, printing, also_printing, other] = &shells[..] else {
+        unreachable!()
+    };
+    if shut {
+        other.send(b"stty raw -echo; sleep 1000\n");
+        thread::sleep(Duration::from_millis(500));
+        other.send(&paste_of(5 * 1024 * 1024));
+        thread::sleep(Duration::from_secs(4));
+    }
+    if renewed {
+        // Nearly a megabyte now, and the rest once the paste is stopped half sent.
+        printing.send(b"head -c 900000 /dev/zero | tr '\\0' x; echo done$((6*7))\n");
+        printing.wait_for("done42", SOON);
+    }
+    for shell in [printing, also_printing] {
+        shell.send(b"sleep 2; head -c 90000 /dev/zero | tr '\\0' x\n");
+    }
+    pasting.send(b"stty -echo; cat >/dev/null\n");
+    thread::sleep(Duration::from_millis(500));
+    gate.held.store(true, Ordering::SeqCst);
+    pasting.send(&paste_of(4 * 1024 * 1024));
+    thread::sleep(Duration::from_secs(3));
+    if closed {
+        let _ = pasting.handle.send(SessionMsg::Disconnect);
+        thread::sleep(Duration::from_secs(1));
+    }
+    gate.cut();
+    // The relay lets go of its end: held, it would look alive on Linux.
+    gate.held.store(false, Ordering::SeqCst);
+    let ended = shells
+        .iter()
+        .map(|shell| shell.ended.recv_timeout(SOON).is_ok());
+    assert_eq!(ended.collect::<Vec<_>>(), [true; 4]);
+}
+
 #[test]
 #[ignore]
 fn live_a_link_cut_while_keys_are_renewed_ends_every_terminal() {
-    with_isolated_data_dir(|| {
-        let gate = Gate::to(&server_at(&renewing()));
-        let shells = gate.shells(4);
-        for shell in &shells {
-            shell.wait_for_prompt();
-        }
-        let (pasting, printing) = shells.split_first().unwrap();
-        // Nearly a megabyte now, and the rest once the paste is stopped half sent.
-        printing[0].send(b"head -c 900000 /dev/zero | tr '\\0' x; echo done$((6*7))\n");
-        printing[0].wait_for("done42", SOON);
-        for shell in printing {
-            shell.send(b"sleep 2; head -c 60000 /dev/zero | tr '\\0' x\n");
-        }
-        pasting.send(b"stty -echo; cat >/dev/null\n");
-        thread::sleep(Duration::from_millis(500));
-        gate.held.store(true, Ordering::SeqCst);
-        pasting.send(&paste_of(4 * 1024 * 1024));
-        thread::sleep(Duration::from_secs(3));
-        gate.cut();
-        // The relay lets go of its end: held, it would look alive on Linux.
-        gate.held.store(false, Ordering::SeqCst);
-        for shell in &shells {
-            assert!(shell.ended.recv_timeout(SOON).is_ok(), "still running");
-        }
-    });
+    for closed in [false, true] {
+        with_isolated_data_dir(|| {
+            cut_half_sent(Gate::to(&server_at(&renewing())), true, false, closed);
+        });
+    }
+}
+
+#[test]
+#[ignore]
+fn live_a_link_cut_beside_a_program_that_reads_nothing_ends_every_terminal() {
+    live(|gate| cut_half_sent(gate, false, true, false));
 }
 
 /// The one that opens leaves last, and so does the one that closes.

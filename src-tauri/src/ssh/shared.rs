@@ -56,10 +56,9 @@ pub(super) struct Login {
     round_trip: Mutex<Duration>,
     /// When the server last sent anything, whoever read it.
     heard: Mutex<Instant>,
-    /// The link ended with a packet half sent, and whose it was has left. Nobody else
-    /// can finish it, and while keys are renewed libssh2 reads nothing before that: no
-    /// other terminal would ever see the end.
-    pub(super) jammed: AtomicBool,
+    /// A terminal saw the link end. The others may not: libssh2 can refuse to read
+    /// before something is sent.
+    pub(super) ended: AtomicBool,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -262,9 +261,7 @@ impl Place {
     /// This terminal saw the link end, and leaves.
     pub(super) fn link_ended(&self) {
         self.lost();
-        if send_blocked_on_socket(&self.login.session) {
-            self.login.jammed.store(true, Ordering::SeqCst);
-        }
+        self.login.ended.store(true, Ordering::SeqCst);
     }
 
     fn is_lost(&self) -> bool {
@@ -433,7 +430,6 @@ pub(super) fn open_shell_on_a_login(
         .and_then(|session| start_shell(session, target, opts))
         .map(|mut shell| {
             let login = Arc::new(Login::new(&shell));
-            wake::keep_send_queue_short(wake::fd_of(&login.session));
             lock(&LOGINS).open.push(Entry {
                 key,
                 login: Arc::clone(&login),
@@ -475,7 +471,7 @@ impl Login {
             opens: Mutex::new(()),
             round_trip: Mutex::new(shell.round_trip),
             heard: Mutex::new(Instant::now()),
-            jammed: AtomicBool::new(false),
+            ended: AtomicBool::new(false),
         }
     }
 
@@ -518,6 +514,7 @@ impl Login {
         debug.at(1, || {
             "Opening a session channel on the login that is open.".to_string()
         });
+        wake::keep_send_queue_short(wake::fd_of(&self.session));
         let _turn = lock(&self.opens);
         let (place, mut channel, round_trip) = self.open_channel(place)?;
         self.measured(round_trip);
@@ -530,7 +527,7 @@ impl Login {
             let hung_up = matches!(take_in(&mut channel), Err(ref e) if !is_channels_own(e));
             if hung_up || send_blocked_on_socket(&self.session) {
                 // Or a request is half sent, seconds later: the link is as good as gone.
-                place.lost();
+                place.link_ended();
                 wake::shutdown(wake::fd_of(&self.session));
                 place.free(channel);
             } else {

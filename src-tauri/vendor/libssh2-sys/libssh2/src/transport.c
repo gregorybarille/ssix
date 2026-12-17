@@ -977,9 +977,13 @@ static int transport_send_existing(LIBSSH2_SESSION *session,
     }
     else if(rc < 0) {
         /* nothing was sent */
-        if(rc != -EAGAIN)
+        if(rc != -EAGAIN) {
             /* send failure! */
+            /* SSIX: nobody can finish the packet, so nobody is to wait for it. */
+            p->ototal_num = 0;
+            p->olen = 0;
             return LIBSSH2_ERROR_SOCKET_SEND;
+        }
 
         session->socket_block_directions |= LIBSSH2_SESSION_BLOCK_OUTBOUND;
         return LIBSSH2_ERROR_EAGAIN;

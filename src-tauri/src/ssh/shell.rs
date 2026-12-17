@@ -1029,7 +1029,7 @@ fn pump_shell<O: ShellOutput>(
             }
         }
         // What had come before is printed by then.
-        if !active && login.is_some_and(|login| login.jammed.load(Ordering::SeqCst)) {
+        if !active && login.is_some_and(|login| login.ended.load(Ordering::SeqCst)) {
             return after_io_error(channel, shared, "The connection was lost.".to_string());
         }
         if !active {

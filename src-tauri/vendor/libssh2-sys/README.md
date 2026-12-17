@@ -14,6 +14,10 @@ in the code:
   pasted into: `live_a_server_that_renews_its_keys_keeps_every_terminal` and
   `live_a_server_that_renews_its_keys_keeps_a_terminal_that_prints_and_pastes`.
   OpenSSH renews them after about a gigabyte, or as its `RekeyLimit` says.
+- `libssh2/src/transport.c`, `transport_send_existing()`: a packet half sent when the
+  link ends is dropped. Only whoever began it could go on with it, and libssh2 refuses
+  all others until then, reads included while keys are renewed: the other channels
+  never saw the end, and kept a core busy. Not reported upstream.
 - `libssh2/src/channel.c`: a window adjust that could not go out at once is counted
   as what it says, not as what the next caller asks for, and reading asks for no
   more where the window has become wide enough. Otherwise the two sides count
@@ -22,8 +26,8 @@ in the code:
 
 ## When to drop it
 
-Kept only until a `libssh2-sys` release has both fixes. Upstream they are, both open
-on 2026-12-17:
+Kept only until a `libssh2-sys` release has the first and the last fix: without the
+second, a lost link takes longer to show. Upstream they are, both open on 2026-12-17:
 
 - the crash: https://github.com/libssh2/libssh2/pull/2754
 - the window count: https://github.com/libssh2/libssh2/pull/2763, which does not cover

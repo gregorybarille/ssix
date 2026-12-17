@@ -2394,10 +2394,12 @@ mod live {
         });
     }
 
-    /// A TCP relay to the server, to cut the connection under a session.
+    /// A TCP relay to the server, to cut the connection under a session, or to hold
+    /// what the client sends.
     struct Relay {
         port: u16,
         sockets: Arc<DashMap<u64, TcpStream>>,
+        held: Arc<AtomicBool>,
     }
 
     impl Relay {
@@ -2406,32 +2408,57 @@ mod live {
             let port = listener.local_addr().unwrap().port();
             let upstream = server.addr();
             let sockets: Arc<DashMap<u64, TcpStream>> = Arc::new(DashMap::new());
-            let held = Arc::clone(&sockets);
+            let open = Arc::clone(&sockets);
+            let held = Arc::new(AtomicBool::new(false));
+            let hold = Arc::clone(&held);
             thread::spawn(move || {
                 let mut next = 0;
                 for down in listener.incoming().flatten() {
                     let up = TcpStream::connect(&upstream).unwrap();
-                    for (mut from, mut to) in [
-                        (down.try_clone().unwrap(), up.try_clone().unwrap()),
-                        (up.try_clone().unwrap(), down.try_clone().unwrap()),
+                    for (mut from, mut to, held) in [
+                        (
+                            down.try_clone().unwrap(),
+                            up.try_clone().unwrap(),
+                            Arc::clone(&hold),
+                        ),
+                        (
+                            up.try_clone().unwrap(),
+                            down.try_clone().unwrap(),
+                            Default::default(),
+                        ),
                     ] {
                         thread::spawn(move || {
-                            let _ = io::copy(&mut from, &mut to);
+                            let mut buf = [0; 8192];
+                            while let Ok(n @ 1..) = from.read(&mut buf) {
+                                while held.load(Ordering::SeqCst) {
+                                    thread::sleep(Duration::from_millis(5));
+                                }
+                                if to.write_all(&buf[..n]).is_err() {
+                                    break;
+                                }
+                            }
                             let _ = to.shutdown(Shutdown::Both);
                         });
                     }
-                    held.insert(next, down);
-                    held.insert(next + 1, up);
+                    open.insert(next, down);
+                    open.insert(next + 1, up);
                     next += 2;
                 }
             });
-            Self { port, sockets }
+            Self {
+                port,
+                sockets,
+                held,
+            }
         }
 
         fn cut(&self) {
             for socket in self.sockets.iter() {
                 let _ = socket.shutdown(Shutdown::Both);
             }
+            // Held, a socket would look alive on Linux.
+            self.sockets.clear();
+            self.held.store(false, Ordering::SeqCst);
         }
 
         fn endpoint(&self, server: &Endpoint) -> Endpoint {
@@ -2467,6 +2494,71 @@ mod live {
             let reason = events.ended_with().unwrap().expect("a failure");
             assert!(reason.contains("Lost the connection"), "{}", reason);
             assert!(port_is_closed(port));
+        });
+    }
+
+    /// What one tunnel sends is stopped half sent when the link goes: only that one
+    /// could go on with it, and the others were refused until then.
+    #[test]
+    #[ignore]
+    fn live_a_busy_forward_notices_the_session_dying() {
+        with_isolated_data_dir(|| {
+            // Reads what it gets, or sends without end to one that begins with an S.
+            let far_end = TcpListener::bind("127.0.0.1:0").unwrap();
+            let far_port = far_end.local_addr().unwrap().port();
+            thread::spawn(move || {
+                for mut stream in far_end.incoming().flatten() {
+                    thread::spawn(move || {
+                        let mut first = [0];
+                        let _ = stream.read_exact(&mut first);
+                        if first == *b"S" {
+                            thread::sleep(Duration::from_millis(1500));
+                            while stream.write_all(&[7; 32 * 1024]).is_ok() {}
+                        } else {
+                            let _ = io::copy(&mut stream, &mut io::sink());
+                        }
+                    });
+                }
+            });
+            let remote_port = free_server_port();
+            let _back = start_remote_forward(
+                server(),
+                remote_port,
+                "127.0.0.1".to_string(),
+                far_port,
+                0,
+                Arc::new(Recorder::default()),
+            )
+            .unwrap();
+
+            let server = server();
+            let relay = Relay::to(&server);
+            let events = Arc::new(Recorder::default());
+            let port = free_port();
+            let _handle = start_port_forward(
+                relay.endpoint(&server),
+                loopback(port),
+                "127.0.0.1".to_string(),
+                remote_port,
+                0,
+                Arc::clone(&events),
+            )
+            .unwrap();
+            let mut sending = connect(port);
+            sending.write_all(b"x").unwrap();
+            for _ in 0..3 {
+                let mut receiving = connect(port);
+                receiving.write_all(b"S").unwrap();
+                thread::spawn(move || io::copy(&mut receiving, &mut io::sink()));
+            }
+            thread::sleep(Duration::from_millis(700));
+            relay.held.store(true, Ordering::SeqCst);
+            thread::spawn(move || while sending.write_all(&[8; 32 * 1024]).is_ok() {});
+            thread::sleep(Duration::from_secs(3));
+
+            relay.cut();
+
+            wait_for("the forward to end", SOON, || events.ended_with().is_some());
         });
     }
 
