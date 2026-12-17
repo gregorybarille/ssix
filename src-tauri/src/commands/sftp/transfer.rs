@@ -1700,6 +1700,11 @@ fn upload_plan(
                 run.finish_file();
             } else {
                 run.leave_out(file.size);
+                // Kept: no copy went on from what an earlier one left.
+                if let Some((key, stale)) = key.as_ref().zip(stale) {
+                    PARTIALS.remove_if(key, |_, partial| partial.staged == stale);
+                    let _ = sftp.unlink(Path::new(&stale));
+                }
             }
             answers.borrow_mut().same_for(&dir, &top);
             continue;
