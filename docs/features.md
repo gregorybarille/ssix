@@ -300,8 +300,8 @@ file, and lists the connections in it. Nothing is saved until **Import**.
   case), or the same kind going to the same host and port. A match starts on
   **Skip**; a new one on **Import**. **Keep both** adds it as `name (2)`,
   **Replace** writes it over the match, which keeps its id and its own
-  credentials. If those would then go to another server than now, the row says
-  which. Import of a name already taken, in any case, is reported, not
+  credentials. If one of those would then go to a server it does not go to now,
+  the row names both. Import of a name already taken, in any case, is reported, not
   saved, and two rows replacing the same connection replace it once.
 - A connection that runs something on this computer or reaches past it says
   so under its name: a proxy command, a login command, environment variables, extra SSH arguments, a

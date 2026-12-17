@@ -1584,7 +1584,8 @@ fn upload_plan(
 /// The name as a disk that folds it compares it: without case, and with `é` as
 /// one character or as `e` and an accent all the same, as on a Mac.
 fn folded(rel: &str) -> String {
-    rel.nfc().collect::<String>().to_lowercase()
+    // In this order: some letters have an accented form in lower case only.
+    rel.to_lowercase().nfc().collect()
 }
 
 /// Whether a server holds `a` and `b`, which `folded` takes for the same, as two
@@ -1602,8 +1603,10 @@ fn kept_apart(
 fn difference(a: &str, b: &str) -> &'static str {
     if a.to_lowercase() == b.to_lowercase() {
         "case"
-    } else {
+    } else if a.nfc().eq(b.nfc()) {
         "how its accents are stored"
+    } else {
+        "case and how its accents are stored"
     }
 }
 
@@ -4038,6 +4041,28 @@ mod tests {
             "how its accents are stored"
         );
         assert_eq!(difference("readme", "README"), "case");
+        assert_eq!(
+            difference("caf\u{e9}", "CAFE\u{301}"),
+            "case and how its accents are stored"
+        );
+    }
+
+    #[test]
+    fn names_that_differ_by_case_stay_twins_whatever_their_accents() {
+        // `H` with a line below has no one-character form, `h` has.
+        assert_eq!(folded("H\u{331}"), folded("h\u{331}"));
+        for c in '\0'..=char::MAX {
+            let decomposed: String = c.nfd().collect();
+            let upper = decomposed.to_uppercase();
+            for (a, b) in [
+                (c.to_string(), decomposed),
+                (upper.clone(), upper.to_lowercase()),
+            ] {
+                if a.to_lowercase() == b.to_lowercase() || a.nfc().eq(b.nfc()) {
+                    assert_eq!(folded(&a), folded(&b), "{}", a.escape_unicode());
+                }
+            }
+        }
     }
 
     #[test]

@@ -65,7 +65,7 @@ describe("Export and import of connections", () => {
     await dialog.waitForExist({ reverse: true, timeout: 10_000 });
   });
 
-  it("imports a new connection and skips the one already here by default", async () => {
+  it("imports a new connection, and skips by default the one already here and one that asks for the SSH agent", async () => {
     await click(sel.importConfigButton);
     await click(sel.importMenuJson);
     await (await browser.$(sel.importConnectionsDialog)).waitForExist({ timeout: 10_000 });
@@ -75,13 +75,15 @@ describe("Export and import of connections", () => {
         { name: "conn-30-web", host: TARGETS.a.host, port: TARGETS.a.sshPort, type: "direct", verbosity: 0 },
         // A host no other spec uses: a match by address would start it on Skip.
         { name: "conn-30-new", host: "conn-30-new.invalid", port: 2230, type: "direct", verbosity: 0, tags: ["team30"] },
+        { name: "conn-30-agent", host: "conn-30-agent.invalid", port: 2231, type: "direct", verbosity: 0, agent_forwarding: true },
       ]),
     );
     await click(sel.importConnectionsRead);
     await browser.waitUntil(async () => (await (await browser.$(sel.importConnectionsCount)).getText()).startsWith("1 of"), {
       timeout: 10_000,
-      timeoutMsg: "the match was not left out by default",
+      timeoutMsg: "the match and the one with agent forwarding were not left out by default",
     });
+    expect(await (await browser.$(sel.importConnectionsDialog)).getText()).toContain("use your SSH agent");
     await clickDialogFooterButton(sel.importConnectionsConfirm);
     const result = await browser.$(sel.importConnectionsResult);
     await browser.waitUntil(async () => /1 imported/i.test(await result.getText()), {
@@ -91,5 +93,6 @@ describe("Export and import of connections", () => {
     await browser.keys(["Escape"]);
     await (await browser.$(sel.connectionRowByName("conn-30-new"))).waitForExist({ timeout: 10_000 });
     expect(await browser.$$(sel.connectionRowByName("conn-30-web")).length).toBe(1);
+    expect(await browser.$$(sel.connectionRowByName("conn-30-agent")).length).toBe(0);
   });
 });

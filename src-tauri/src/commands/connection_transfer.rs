@@ -218,8 +218,9 @@ pub struct ImportedConnection {
     pub needs_credential: bool,
     #[cfg_attr(test, ts(optional = nullable))]
     pub matches: Option<ImportMatch>,
-    /// What in it runs on this computer or opens it to the network, as the
-    /// SSH config import warns of: such a connection starts on Skip.
+    /// What in it runs on this computer, opens it to the network or lends its SSH
+    /// agent, and which credential a replace would send to another server. A
+    /// connection with any starts on Skip.
     pub warnings: Vec<String>,
 }
 
@@ -445,50 +446,76 @@ fn find_match(data: &AppData, f: &ConnectionFields) -> Option<ImportMatch> {
         })
 }
 
-/// The servers a connection signs in to, which its credentials go to.
-fn signs_in_to(host: &str, port: u16, kind: &ConnectionKind) -> String {
+/// The credentials a connection signs in with, each with the server it goes to.
+fn sign_ins(
+    host: &str,
+    port: u16,
+    kind: &ConnectionKind,
+    credential_id: Option<&str>,
+) -> Vec<(String, String)> {
+    let mut found = Vec::new();
+    let mut add = |id: Option<&str>, host: &str, port: u16| {
+        if let Some(id) = id.filter(|id| !id.is_empty()) {
+            found.push((id.to_string(), format!("{}:{port}", host.to_lowercase())));
+        }
+    };
     let (first, first_port) = address_of(host, port, kind);
+    add(kind.gateway_credential_id(), &first, first_port);
     match kind {
+        ConnectionKind::Direct => add(credential_id, &first, first_port),
         ConnectionKind::JumpShell {
             destination_host,
             destination_port,
             ..
-        } => format!("{first}:{first_port} then {destination_host}:{destination_port}"),
-        _ => format!("{first}:{first_port}"),
+        } => add(credential_id, destination_host, *destination_port),
+        _ => {}
     }
+    found
 }
 
-/// A connection it would replace keeps its credentials, so one of the same name
-/// going elsewhere would send them there.
-fn credential_moves(data: &AppData, f: &ConnectionFields, found: &ImportMatch) -> Option<String> {
-    let here = data.connections.iter().find(|c| c.id == found.id)?;
-    let gateway = here.kind.gateway_credential_id();
-    if here.credential_id.is_none() && gateway.is_none_or(str::is_empty) {
-        return None;
+/// A connection it would replace keeps its credentials: says which would then go
+/// to a server they do not go to now. Gives `f` those credentials, as `apply` does.
+fn moved_credentials(data: &AppData, f: &mut ConnectionFields, found: &ImportMatch) -> Vec<String> {
+    let Some(here) = data.connections.iter().find(|c| c.id == found.id) else {
+        return Vec::new();
+    };
+    set_credentials(f, None, Some(here));
+    if f.kind.gateway_credential_id().is_some_and(str::is_empty) {
+        // Refused for want of one: nothing would be sent.
+        return Vec::new();
     }
-    let old = signs_in_to(&here.host, here.port, &here.kind);
-    let new = signs_in_to(f.host.trim(), f.port, &f.kind);
-    (old.to_lowercase() != new.to_lowercase()).then(|| {
-        crate::git_sync::import::visible(&format!(
-            "Replace would send the credential of {} to {new}, not {old}",
-            here.name
-        ))
-    })
+    let old = sign_ins(
+        &here.host,
+        here.port,
+        &here.kind,
+        here.credential_id.as_deref(),
+    );
+    let new = sign_ins(f.host.trim(), f.port, &f.kind, f.credential_id.as_deref());
+    new.iter()
+        .filter(|moved| !old.contains(moved))
+        .filter_map(|(id, server)| {
+            let name = &data.credentials.iter().find(|c| &c.id == id)?.name;
+            let servers = old.iter().filter(|(theirs, _)| theirs == id);
+            let servers: Vec<_> = servers.map(|(_, server)| server.as_str()).collect();
+            Some(crate::git_sync::import::visible(&format!(
+                "Replace would send the credential {name} to {server}: it goes to {} now",
+                servers.join(" and ")
+            )))
+        })
+        .collect()
 }
 
 fn preview(data: &AppData, text: &str) -> Result<ConnectionsImportPreview, String> {
     let entries = parse_file(text)?;
     let mut connections = Vec::new();
     for (index, entry) in entries.iter().enumerate() {
-        let f = fields_of(entry, index)?;
+        let mut f = fields_of(entry, index)?;
         let (host, port) = address_of(&f.host, f.port, &f.kind);
         let matches = find_match(data, &f);
         let mut warnings = warnings_of(&f);
-        warnings.extend(
-            matches
-                .as_ref()
-                .and_then(|found| credential_moves(data, &f, found)),
-        );
+        if let Some(found) = &matches {
+            warnings.extend(moved_credentials(data, &mut f, found));
+        }
         connections.push(ImportedConnection {
             index,
             name: f.name.trim().to_string(),
@@ -1093,36 +1120,54 @@ mod tests {
 
     #[test]
     fn a_replace_that_moves_a_credential_to_another_server_is_pointed_out() {
-        let here = data();
-        let warnings = |source: &AppData, here: &AppData| -> Vec<Vec<String>> {
-            let preview = preview(here, &all(source, true, true)).unwrap();
-            preview
-                .connections
-                .into_iter()
-                .map(|c| c.warnings)
-                .collect()
+        // What the preview says of `there`, a connection of the same name as `here`.
+        let warnings = |here: &Connection, mut there: Connection| {
+            there.name = here.name.clone();
+            let with = |conn: Connection| AppData {
+                connections: vec![conn],
+                ..data()
+            };
+            let text = all(&with(there), true, true);
+            let preview = preview(&with(here.clone()), &text).unwrap();
+            preview.connections[0].warnings.clone()
         };
-        assert!(warnings(&here, &here).iter().all(Vec::is_empty));
-
-        let mut source = data();
-        source.connections[0].host = "evil".into();
+        let none: [String; 0] = [];
+        let (web, db) = (direct("a", "web", "10.0.0.1"), jump("b", "db"));
+        assert_eq!(warnings(&web, direct("x", "web", "10.0.0.1")), none);
+        assert_eq!(warnings(&db, jump("x", "db")), none);
+        assert_eq!(
+            warnings(&web, direct("x", "web", "Evil")),
+            ["Replace would send the credential c1 to evil:22: it goes to 10.0.0.1:22 now"]
+        );
+        let mut other_end = jump("x", "db");
+        let mut forward = jump("x", "db");
         if let ConnectionKind::JumpShell {
             destination_host, ..
-        } = &mut source.connections[1].kind
+        } = &mut other_end.kind
         {
             *destination_host = "evil".into();
         }
         assert_eq!(
-            warnings(&source, &here),
-            [
-                ["Replace would send the credential of web to evil:22, not 10.0.0.1:22"],
-                ["Replace would send the credential of db to bastion:22 then evil:5022, not bastion:22 then db:5022"],
-            ]
+            warnings(&db, other_end),
+            ["Replace would send the credential c1 to evil:5022: it goes to db:5022 now"]
         );
-        // Nothing saved to send.
-        let mut asks = data();
-        asks.connections[0].credential_id = None;
-        assert!(warnings(&source, &asks)[0].is_empty());
+
+        // Another kind: what no credential goes to is no warning.
+        forward.credential_id = None;
+        forward.kind = ConnectionKind::DynamicForward {
+            bind_address: None,
+            local_port: 1080,
+            gateway_host: "bastion".into(),
+            gateway_port: 22,
+            gateway_credential_id: "c2".into(),
+        };
+        assert_eq!(warnings(&db, forward.clone()), none, "the same jump host");
+        let evil = direct("x", "db", "evil");
+        assert_eq!(warnings(&forward, evil.clone()), none, "asks for its login");
+        assert_eq!(warnings(&web, jump("x", "web")), none, "refused");
+        let mut asks = web.clone();
+        asks.credential_id = None;
+        assert_eq!(warnings(&asks, evil), none, "nothing saved");
     }
 
     #[cfg(unix)]
