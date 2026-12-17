@@ -29,6 +29,8 @@ every commit since the release before it.
   It stays on this computer, out of backups and Git Sync.
 - **Python and PowerShell snippets are checked** while you write them, as shell ones are: syntax
   errors in Python, what is left open in PowerShell.
+- **Suggestions as you type**: snippets and commands run before in the Run panel, saved hosts
+  and remote paths in a connection, saved usernames in a credential.
 - **Environment variables on a connection**, in its advanced options: set when a terminal opens
   and for commands run in the background. Nothing to change on the server: one that refuses them
   has them typed in the terminal instead. Not for passwords, which would be saved as plain text.

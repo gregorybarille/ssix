@@ -29,7 +29,7 @@ describe("ConnectionForm Advanced options fold", () => {
     expect(toggle()).toHaveAttribute("aria-expanded", "false");
     expect(proxy()).toBeNull();
     expect(screen.getByRole("textbox", { name: /connection name/i })).toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: /host \*/i })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: /host \*/i })).toBeInTheDocument();
     fireEvent.click(toggle());
     expect(toggle()).toHaveAttribute("aria-expanded", "true");
     expect(proxy()).toBeInTheDocument();
@@ -53,7 +53,7 @@ describe("ConnectionForm Advanced options fold", () => {
   it("opens itself and focuses the field when a refused save points inside it", async () => {
     const { onSubmit, toggle } = renderForm();
     fireEvent.change(screen.getByRole("textbox", { name: /connection name/i }), { target: { value: "lab" } });
-    fireEvent.change(screen.getByRole("textbox", { name: /host \*/i }), { target: { value: "10.0.0.5" } });
+    fireEvent.change(screen.getByRole("combobox", { name: /host \*/i }), { target: { value: "10.0.0.5" } });
     chooseSelectValue(screen.getByRole("combobox", { name: "Credential" }), "c1");
     fireEvent.click(toggle());
     fireEvent.change(proxy()!, { target: { value: "nc %Z" } });
@@ -70,7 +70,7 @@ describe("ConnectionForm Advanced options fold", () => {
   it("opens itself for a refused tag too, and marks the field", async () => {
     const { onSubmit, toggle } = renderForm();
     fireEvent.change(screen.getByRole("textbox", { name: /connection name/i }), { target: { value: "lab" } });
-    fireEvent.change(screen.getByRole("textbox", { name: /host \*/i }), { target: { value: "10.0.0.5" } });
+    fireEvent.change(screen.getByRole("combobox", { name: /host \*/i }), { target: { value: "10.0.0.5" } });
     chooseSelectValue(screen.getByRole("combobox", { name: "Credential" }), "c1");
     fireEvent.click(toggle());
     const tags = () => screen.getByRole("textbox", { name: "Tags" });

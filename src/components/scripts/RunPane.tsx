@@ -6,7 +6,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { missingVariables, VariableFields } from "@/components/snippets/VariableFields";
 import { useFieldErrors } from "@/hooks/useFieldErrors";
 import { errorMessage } from "@/lib/errors";
@@ -19,6 +18,7 @@ import { fillVariables, snippetVariables } from "@/services/snippets";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { useScriptsStore, type RunPanelRequest } from "@/store/useScriptsStore";
 import { useSnippetsStore } from "@/store/useSnippetsStore";
+import { CommandField } from "./CommandField";
 import { RunArea } from "./RunArea";
 import { ScriptPlatformChoice } from "./ScriptPlatformChoice";
 
@@ -128,14 +128,15 @@ export function RunPane({ runnable, hostsAsked, again, chosenWhere, onChooseWher
       ) : (
         <div className="space-y-2">
           <Label htmlFor="command-body">Command *</Label>
-          <Textarea
+          <CommandField
             id="command-body"
             autoFocus={!askSave}
             className="max-h-64 text-xs"
             spellCheck={false}
             placeholder={platform === "windows" ? "Get-Date" : "uptime"}
             value={text}
-            onChange={(e) => setCommand({ body: e.target.value })}
+            onChange={(body) => setCommand({ body })}
+            onPick={(body, platform) => setCommand(platform ? { body, platform } : { body })}
             aria-required="true"
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? "command-body-error" : undefined}

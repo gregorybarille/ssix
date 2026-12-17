@@ -66,6 +66,11 @@ connection being edited or cloned uses any of its options, and opens when a
 save is refused for a field inside it. Its fields stay in the page while it is
 closed, so nothing typed there is lost.
 
+**Suggestions.** While you type a host, a remote path or a username, the saved ones that
+hold what you typed are listed under the field (hosts and paths from your connections, jump
+hosts and targets included; usernames from your credentials). Click one, or reach it with the
+arrows and press Enter; Enter alone keeps what you typed.
+
 **Test**, between Cancel and the button that saves, signs in with what the form holds and disconnects at
 once, without saving. It runs the form's checks first (except the name,
 which a test does not need) and then reports, in a box just above the

@@ -327,6 +327,8 @@ export const sel = {
   runWhereResults: '[data-testid="run-where-results"]',
   runCloseOnSuccess: '[data-testid="run-close-on-success"]',
   commandBody: '[data-testid="command-body"]',
+  /** Under the command: a snippet, or a command run before. */
+  commandSuggestion: (command: string) => `[data-testid="command-suggestion"][data-name="${command}"]`,
   commandSaveSnippet: '[data-testid="command-save-snippet"]',
   commandSaveName: '[data-testid="command-save-name"]',
   commandSaveSubmit: '[data-testid="command-save-submit"]',

@@ -31,7 +31,8 @@ export const useRunHistoryStore = create<RunHistoryState>((set, get) => ({
 
   recordRun: async (run) => {
     await invoke("record_run", { run });
-    if (get().open) await get().fetchRuns();
+    // Also what the Run panel suggests.
+    await get().fetchRuns();
   },
 
   deleteRun: async (id) => {

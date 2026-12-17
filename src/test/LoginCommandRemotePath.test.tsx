@@ -16,7 +16,7 @@ describe("ConnectionForm startup fields", () => {
     openAdvancedOptions();
 
     expect(screen.getByRole("textbox", { name: /login command/i })).toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: /remote path/i })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: /remote path/i })).toBeInTheDocument();
   });
 
   it("loads login command and remote path from an existing connection", () => {

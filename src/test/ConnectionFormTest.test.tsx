@@ -40,7 +40,7 @@ describe("ConnectionForm Test", () => {
     renderForm();
     fireEvent.click(testButton());
     expect(await result()).toHaveTextContent("Please fix the highlighted fields");
-    expect(screen.getByRole("textbox", { name: /host \*/i })).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByRole("combobox", { name: /host \*/i })).toHaveAttribute("aria-invalid", "true");
     // A test saves nothing, so a missing name is no reason to refuse it.
     expect(screen.getByRole("textbox", { name: /connection name/i })).not.toHaveAttribute("aria-invalid", "true");
     expect(invoke).not.toHaveBeenCalled();
@@ -49,7 +49,7 @@ describe("ConnectionForm Test", () => {
   it("signs in with what the form holds, saves nothing and says how long it took", async () => {
     vi.mocked(invoke).mockResolvedValue({ elapsed_ms: 420 });
     const { onSubmit } = renderForm();
-    fireEvent.change(screen.getByRole("textbox", { name: /host \*/i }), { target: { value: "10.0.0.5" } });
+    fireEvent.change(screen.getByRole("combobox", { name: /host \*/i }), { target: { value: "10.0.0.5" } });
     chooseSelectValue(screen.getByRole("combobox", { name: "Credential" }), "c1");
     fireEvent.click(testButton());
     const shown = await result();
@@ -69,7 +69,7 @@ describe("ConnectionForm Test", () => {
     renderForm({ id: "p", name: "p", type: "direct", host: "h", port: 22, credential_id: "c1" } as Connection);
     fireEvent.click(testButton());
     await result();
-    fireEvent.change(screen.getByRole("textbox", { name: /host \*/i }), { target: { value: "other" } });
+    fireEvent.change(screen.getByRole("combobox", { name: /host \*/i }), { target: { value: "other" } });
     await waitFor(() => expect(screen.queryByTestId("connection-form-test-result")).toBeNull());
   });
 
@@ -92,7 +92,7 @@ describe("ConnectionForm Test", () => {
     renderForm({ id: "p", name: "p", type: "direct", host: "h", port: 22, credential_id: "c1" } as Connection);
     fireEvent.click(testButton());
     await waitFor(() => expect(testButton()).toBeDisabled());
-    fireEvent.change(screen.getByRole("textbox", { name: /host \*/i }), { target: { value: "other" } });
+    fireEvent.change(screen.getByRole("combobox", { name: /host \*/i }), { target: { value: "other" } });
     await act(async () => answer({ elapsed_ms: 420 }));
     expect(screen.queryByTestId("connection-form-test-result")).toBeNull();
     expect(testButton()).not.toBeDisabled();
