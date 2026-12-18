@@ -48,7 +48,7 @@ semver = "1"
 # password, and the OS keychain for the key (Secret Service over zbus on Linux,
 # no libdbus).
 aes-gcm = "0.10"
-argon2 = "0.5"
+argon2 = "0.6"
 keyring = "4.2"
 zeroize = "1"
 # Importing other clients' sessions (src/ssh_config/import/sources/). mRemoteNG
