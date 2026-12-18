@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { RunHistoryPanel } from "@/components/scripts/RunHistoryPanel";
 import { RunPanel } from "@/components/scripts/RunPanel";
 import { invoke } from "@/lib/tauri";
@@ -252,5 +252,76 @@ describe("RunHistoryPanel", () => {
     fireEvent.click(within(dialog).getByTestId("run-history-clear-dialog-confirm"));
     expect(await screen.findByText("Nothing ran yet")).toBeInTheDocument();
     expect(screen.getByTestId("run-history-clear")).toBeDisabled();
+  });
+
+  const listed = async (name: string) => {
+    renderInPanel(<RunHistoryPanel />);
+    return waitFor(() => {
+      const found = screen.getAllByTestId("run-history-row").find((r) => r.dataset.name === name);
+      expect(found).toBeDefined();
+      return found!;
+    });
+  };
+  const menuOf = (row: HTMLElement) => {
+    fireEvent.contextMenu(row);
+    return screen.getByRole("menu");
+  };
+
+  it("gives a row the detail page's actions in a menu, in their order and words", async () => {
+    snippets = [];
+    const login = await listed("login");
+    // Its snippet is gone once the snippets are read: it can be saved, not run.
+    await waitFor(() => expect(useSnippetsStore.getState().isLoading).toBe(false));
+    const items = () => within(screen.getByRole("menu")).getAllByRole("menuitem").map((item) => item.textContent);
+    await waitFor(() => {
+      fireEvent.contextMenu(login);
+      expect(items()).toEqual(["Save as snippet…", "Delete…"]);
+    });
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+
+    const uptime = screen.getAllByTestId("run-history-row")[0];
+    fireEvent.keyDown(uptime, { key: "F10", shiftKey: true });
+    expect(items()).toEqual(["Run again…", "Save as snippet…", "Delete…"]);
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    // The detail page's buttons say the same.
+    fireEvent.click(uptime);
+    await screen.findByTestId("run-history-command");
+    expect(screen.getByTestId("run-history-again")).toHaveAccessibleName("Run again…");
+    expect(screen.getByTestId("run-history-save")).toHaveAccessibleName("Save as snippet…");
+  });
+
+  it("runs a row again from its menu, read whole first", async () => {
+    const row = await listed("uptime");
+    fireEvent.click(within(menuOf(row)).getByText("Run again…"));
+    await waitFor(() => expect(useScriptsStore.getState().panel).toMatchObject({ hosts: ["a"], save: false }));
+    expect(mockInvoke).toHaveBeenCalledWith("get_run", { id: typed.id });
+    expect(useScriptsStore.getState().command.body).toBe("uptime");
+    expect(useRunHistoryStore.getState().open).toBe(false);
+  });
+
+  it("opens nothing when the run comes back after the list was left", async () => {
+    const answers: ((run: RunRecord) => void)[] = [];
+    const before = mockInvoke.getMockImplementation()!;
+    mockInvoke.mockImplementation((cmd, args) =>
+      cmd === "get_run" ? new Promise((done) => answers.push(done)) : before(cmd, args),
+    );
+    const row = await listed("uptime");
+    fireEvent.click(within(menuOf(row)).getByText("Run again…"));
+    await act(() => Promise.resolve());
+    fireEvent.click(row);
+    // The menu's read, not the page's.
+    await act(async () => answers[0](typed));
+    expect(useScriptsStore.getState().panel).toBeNull();
+  });
+
+  it("deletes a row from its menu or with the Delete key, after asking", async () => {
+    const row = await listed("uptime");
+    fireEvent.click(within(menuOf(row)).getByText("Delete…"));
+    fireEvent.click(await screen.findByTestId("run-history-delete-dialog-cancel"));
+    expect(runs).toHaveLength(2);
+    fireEvent.keyDown(screen.getAllByTestId("run-history-row")[0], { key: "Delete" });
+    fireEvent.click(await screen.findByTestId("run-history-delete-dialog-confirm"));
+    await waitFor(() => expect(screen.getAllByTestId("run-history-row")).toHaveLength(1));
+    expect(runs.map((r) => r.id)).toEqual([ofSnippet.id]);
   });
 });

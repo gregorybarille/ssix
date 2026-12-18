@@ -129,6 +129,27 @@ describe("BackupsList", () => {
     expect(screen.getByTestId("backup-delete")).toBeInTheDocument();
   });
 
+  it("offers Restore… and Delete… on a row's menu, as its buttons, and leaves out what cannot be done", async () => {
+    respond({
+      list_backups: () => ({
+        dir: "/d",
+        backups: [backup("ssix-backup-a.zip"), backup("ssix-backup-x.zip", { error: "Not a readable ZIP archive" })],
+      }),
+    });
+    render(<BackupsList />);
+    const [good, damaged] = await screen.findAllByTestId("backup-row");
+    expect(within(good).getByTestId("backup-restore")).toHaveTextContent("Restore…");
+    const items = () => within(screen.getByRole("menu")).getAllByRole("menuitem").map((item) => item.textContent);
+    fireEvent.contextMenu(good);
+    expect(items()).toEqual(["Restore…", "Delete…"]);
+    fireEvent.click(screen.getByTestId("backup-menu-delete"));
+    expect(await screen.findByTestId("backup-delete-dialog")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("backup-delete-dialog-cancel"));
+    // Shift+F10 on one of its buttons.
+    fireEvent.keyDown(within(damaged).getByTestId("backup-delete"), { key: "F10", shiftKey: true });
+    expect(items()).toEqual(["Delete…"]);
+  });
+
   it("shows what a restore would change before the confirm, secrets only by name", async () => {
     respond({
       list_backups: () => ({ dir: "/d", backups: [backup("ssix-backup-a.zip")] }),

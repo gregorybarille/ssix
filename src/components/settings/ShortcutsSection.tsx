@@ -46,11 +46,13 @@ export function ShortcutsSection() {
         </tbody>
       </table>
       <p className="text-xs text-muted-foreground" data-testid="settings-shortcuts-row-keys">
-        In the list of connections, a click selects one, <kbd className="font-mono">{mac ? "⌘" : "Ctrl"}</kbd>-click
+        In the lists of connections and of port forwards, a click selects one, <kbd className="font-mono">{mac ? "⌘" : "Ctrl"}</kbd>-click
         adds another, <kbd className="font-mono">{mac ? "⇧" : "Shift"}</kbd>-click selects up to a row,{" "}
         <kbd className="font-mono">{mac ? "⌘A" : "Ctrl+A"}</kbd> selects all, and a double-click or{" "}
         <kbd className="font-mono">{mac ? "↩" : "Enter"}</kbd> connects. On a connection row in focus, <kbd className="font-mono">{mac ? "⌘⌫" : "Delete"}</kbd> deletes it,
-        or the rows picked when it is one of them, after asking.
+        or the rows picked when it is one of them, after asking; on a credential, a snippet or a run in the Run
+        history, it asks to delete that one. On a folder, <kbd className="font-mono">F2</kbd> renames it and{" "}
+        <kbd className="font-mono">{mac ? "⌘⌫" : "Delete"}</kbd> asks to delete it.
       </p>
     </div>
   );

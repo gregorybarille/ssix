@@ -85,7 +85,7 @@ A connection's own login, which has no name, is called `Login of web-01`.
 
 ## Undo And Restore
 
-In a commit's ⋯ menu (or a right-click on it):
+In a commit's ⋯ menu (or a right-click on it). While a sync runs, neither can be done, and the ⋯ is greyed out:
 
 - **Undo…** takes back what that one commit changed and keeps what came after it. What
   was changed again since is a question, item by item: yours stays unless you pick

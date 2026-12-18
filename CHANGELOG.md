@@ -33,6 +33,12 @@ every commit since the release before it.
   output, Copy last command and Save output…, for the pane right-clicked. It used to
   paste at once; Paste is now the menu's. The menu key and `Shift+F10` open it too, so a
   program in the terminal no longer gets `Shift+F10`.
+- **More right-click menus, in the words of the buttons**: a snippet's menu runs it or
+  pastes it into the terminal; a run in Run history has Run again…, Save as snippet… and
+  Delete…; a backup has Restore… and Delete…; a highlighted word has Remove; and a
+  right-click on text selected outside a terminal offers Copy. `Delete` on a credential,
+  a snippet or a run in focus asks to delete it. A Git Sync commit's ⋯ is greyed out
+  while a sync runs, where it opened an empty menu.
 
 ## [2.2.0] - 2026-12-18
 

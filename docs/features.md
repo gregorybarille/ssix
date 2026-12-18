@@ -494,7 +494,7 @@ the master password they were saved under (see [secrets.md](secrets.md#backups))
   backups. Manual, "before restore", "before forget" and "before Git changes" backups stay until you
   delete them.
 - **Backup** takes a manual backup.
-- **Restore** first shows what it would change, beside the list: connections,
+- **Restore…** (on the row, or in its right-click menu with **Delete…**) first shows what it would change, beside the list: connections,
   credentials and snippets that come back, go or change (field by
   field, old → new), settings that change, credentials whose password,
   passphrase or key differs (named only: no secret value leaves the backend)
@@ -987,10 +987,12 @@ tabindex pattern (via the shared `useRovingFocus` hook in
 - On a connection, `↵` or a double-click **connects**, a click selects the row
   and `Space` adds it to the selection or takes it out (see
   [Selecting several connections](#selecting-several-connections)). On a
-  credential, `↵`, `Space` or a click opens the **Edit** form.
+  credential, `↵`, `Space` or a click opens the **Edit** form, and on a
+  snippet `↵` does.
 - `Delete` (`Cmd+Backspace` on macOS) on a connection row asks to delete
   it, or the rows picked when it is one of them; the delete can be undone
-  for a few seconds. On the row's own buttons the key is theirs. Settings ›
+  for a few seconds. On a credential, a snippet or a run in the Run history, it
+  asks to delete that one, as **Delete…** in its menu does. On the row's own buttons the key is theirs. Settings ›
   Shortcuts says so under its table, as this works on a focused row only.
 - The lists of connections, credentials and port forwards and the folder tree are at
   most 64rem wide, so a row's buttons stay near its name on a wide window. A row's spoken name gives its kind when it is not a
@@ -1018,7 +1020,8 @@ primitive is keyboard-navigable end-to-end:
   menu anchored to the bottom-left of the trigger element. This is the
   WCAG 2.1.1 keyboard-equivalent for the right-click gesture and is
   wired up on connection rows/tiles, credential, port forward and
-  snippet rows, terminal tabs, sidebar buttons, the folder tree and inside a
+  snippet rows, Run history rows, backups and highlighted words (from their
+  buttons), terminal tabs, sidebar buttons, the folder tree and inside a
   terminal.
 - `↑` / `↓` move between items, `Home` / `End` jump to ends, disabled
   items are skipped automatically.
@@ -1059,11 +1062,24 @@ Wired surfaces today:
   connection row: right-click, Shift+F10 or the row's `⋯` button
   (`useItemMenu` in `src/components/common/ItemMenu.tsx`, built, as the connection rows' menu is, on `useAnchoredMenu` in `src/components/common/AnchoredMenu.tsx`) open one menu. A credential's
   has Install public key… (SSH keys only), Edit… and Delete…; a forward's
-  Edit…, Clone… and Delete…; a snippet's Edit… and Delete….
+  Edit…, Clone… and Delete…; a snippet's Run…, Paste into terminal (none
+  with an interpreter; with no terminal open, left out; `…` when it has variables), Edit… and Delete….
   A forward's row keeps its Connect or Disconnect button beside the `⋯`; a
   double-click on a credential or a snippet edits it.
 - **Sidebar buttons** — Move up, Move down, Hide, Reset order (see
-  [Sidebar](#sidebar)).
+  [Sidebar](#sidebar)). Terminals and Settings have none: they do not move.
+- **Run history rows** — Run again…, Save as snippet… (where the run's page
+  has Save…), Delete…, the words of the run page's buttons.
+- **Backups** (Settings) — Restore…, Delete…, as the row's two buttons.
+- **Highlighted words** (Settings) — Remove, as the row's ✕.
+- **Git Sync history** — Undo…, Restore…; the `⋯` is greyed out while a sync runs.
+- **Selected text** — anywhere else, outside fields and terminals, a right-click
+  with text selected (in Logs, a run's results, Git Sync's lists, an error) opens
+  a menu with **Copy** (`useNoBrowserMenu` in `src/hooks/useNoBrowserMenu.tsx`).
+  It listens on the document, so an item's own menu, which stops the event,
+  always comes first. Not over a confirmation or the palette, which keep the
+  pointer, and not for the word a right-click itself selects (WebKit on macOS). With nothing selected a right-click there does nothing: the
+  browser's menu, whose Reload would end the sessions, never shows.
 - **Terminal tabs** — Duplicate tab (main window only: the tab's hosts again,
   in a new tab; a split comes back tiled), Move to new window (in a detached window, Move back to
   the main window), Browse files, which opens the tab's server in the

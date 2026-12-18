@@ -30,6 +30,17 @@ describe("CredentialList", () => {
     expect(onEdit).toHaveBeenCalledExactlyOnceWith(mockCredentials[0]);
   });
 
+  it("asks to delete the row in focus on Delete or Cmd+Backspace, not from one of its buttons", () => {
+    const onDelete = vi.fn();
+    render(<CredentialList credentials={mockCredentials} onEdit={vi.fn()} onDelete={onDelete} />);
+    fireEvent.keyDown(screen.getByTestId("credential-more-1"), { key: "Delete" });
+    expect(onDelete).not.toHaveBeenCalled();
+    fireEvent.keyDown(screen.getByTestId("credential-row-1"), { key: "Delete" });
+    expect(onDelete).toHaveBeenCalledExactlyOnceWith("1");
+    fireEvent.keyDown(screen.getByTestId("credential-row-2"), { key: "Backspace", metaKey: true });
+    expect(onDelete).toHaveBeenLastCalledWith("2");
+  });
+
   it("renders credentials", () => {
     render(
       <CredentialList

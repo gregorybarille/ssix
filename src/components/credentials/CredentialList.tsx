@@ -69,6 +69,7 @@ export function CredentialList({
       buttonClassName: ITEM_BUTTON,
       // The list is one tab stop: Shift+F10 on a row opens the same menu.
       buttonTabIndex: -1,
+      onDelete: (cred) => onDelete(cred.id),
     },
   );
 

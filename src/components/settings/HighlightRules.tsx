@@ -4,6 +4,7 @@ import type { ITheme } from "@xterm/xterm";
 import { DEFAULT_HIGHLIGHT_RULES, HIGHLIGHT_RULES_MAX, highlightWordError } from "@/lib/settingsValidation";
 import { terminalTheme } from "@/lib/terminalTheme";
 import { HIGHLIGHT_COLORS, type HighlightColor, type HighlightRule } from "@/types";
+import { ContextMenu, isContextMenuKey, useContextMenu } from "@/components/common/ContextMenu";
 import { FieldError, invalidAria } from "@/components/connections/ConnectionFormFields";
 import { Button } from "../ui/button";
 import { FieldLabel } from "../ui/field-help";
@@ -66,6 +67,13 @@ export function HighlightRules({ form, applySettings }: SettingsSectionProps) {
   // As most terminals show them; a connection's own scheme may differ.
   const swatches = terminalTheme(form.theme, form.terminal_color_scheme);
   const save = (next: HighlightRule[]) => applySettings({ highlight_rules: next });
+  const remove = (word: string) => {
+    setError(undefined);
+    save(rules.filter((rule) => rule.word !== word));
+  };
+  // A row's menu: the same Remove as its ✕.
+  const menu = useContextMenu();
+  const [menuFor, setMenuFor] = useState<string | null>(null);
 
   const add = () => {
     const problem = highlightWordError(word, rules);
@@ -99,6 +107,18 @@ export function HighlightRules({ form, applySettings }: SettingsSectionProps) {
               className="flex items-center gap-2"
               data-testid="settings-highlight-rule"
               data-name={rule.word}
+              onContextMenu={(e) => {
+                // Not from its open colour list, which React counts as inside.
+                if (!e.currentTarget.contains(e.target as Node)) return;
+                setMenuFor(rule.word);
+                menu.open(e);
+              }}
+              // Shift+F10 on its colour or its ✕.
+              onKeyDown={(e) => {
+                if (!e.currentTarget.contains(e.target as Node)) return;
+                if (isContextMenuKey(e)) setMenuFor(rule.word);
+                menu.onKeyDown(e);
+              }}
             >
               <span className="flex min-w-0 flex-1">
                 <span
@@ -125,16 +145,28 @@ export function HighlightRules({ form, applySettings }: SettingsSectionProps) {
                 aria-label={`Stop highlighting ${rule.word}`}
                 title="Remove"
                 data-testid="settings-highlight-remove"
-                onClick={() => {
-                  setError(undefined);
-                  save(rules.filter((_, i) => i !== index));
-                }}
+                onClick={() => remove(rule.word)}
               >
                 <X className="size-4" aria-hidden="true" />
               </Button>
             </li>
           ))}
         </ul>
+      )}
+      {menu.state && menuFor && (
+        <ContextMenu
+          position={menu.state}
+          onClose={menu.close}
+          ariaLabel={`Actions for ${menuFor}`}
+          items={[
+            {
+              label: "Remove",
+              icon: <X className="h-3.5 w-3.5" />,
+              onClick: () => remove(menuFor),
+              testId: "settings-highlight-menu-remove",
+            },
+          ]}
+        />
       )}
       <div className="flex items-center gap-2">
         <Input

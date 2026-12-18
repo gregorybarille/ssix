@@ -1,5 +1,5 @@
 import { type ComponentProps, type ReactNode } from "react";
-import { Braces } from "lucide-react";
+import { Braces, ClipboardPaste, Play } from "lucide-react";
 import type { LayoutMode, Script, Snippet } from "@/types";
 import { CHANGED_SINCE_SYNC, ChangedDot } from "@/components/common/ChangedDot";
 import { editDeleteItems } from "@/components/common/ItemActions";
@@ -18,6 +18,9 @@ import {
 } from "@/components/ui/item-list";
 import { useRovingFocus } from "@/hooks/useRovingFocus";
 import { cn } from "@/lib/utils";
+import { pasteSnippet } from "@/services/commands";
+import { hasLiveShell, snippetVariables } from "@/services/snippets";
+import { openRunPanel } from "@/store/useScriptsStore";
 import { useChangedSinceSync } from "@/store/useGitSyncStore";
 
 /**
@@ -41,13 +44,36 @@ interface SnippetListProps {
 
 export function SnippetList({ snippets, layout, onEdit, onDelete }: SnippetListProps) {
   const rowMenu = useItemMenu<SavedSnippet>(
-    (saved) => editDeleteItems("snippet", () => onEdit(saved), () => onDelete(saved)),
+    (saved) => [
+      {
+        label: "Run…",
+        icon: <Play className="h-3.5 w-3.5" />,
+        onClick: () => openRunPanel([], { pick: saved.item.id }),
+        testId: "snippet-row-run",
+      },
+      // One with an interpreter of its own runs only.
+      ...(saved.kind === "snippet"
+        ? [
+            {
+              // Its variables are asked first.
+              label: snippetVariables(saved.item.command).length > 0 ? "Paste into terminal…" : "Paste into terminal",
+              icon: <ClipboardPaste className="h-3.5 w-3.5" />,
+              disabled: !hasLiveShell(),
+              onClick: () => pasteSnippet(saved.item),
+              testId: "snippet-row-paste",
+            },
+          ]
+        : []),
+      { separator: true },
+      ...editDeleteItems("snippet", () => onEdit(saved), () => onDelete(saved)),
+    ],
     {
       keyOf: (saved) => saved.item.id,
       moreTestId: () => "snippet-row-more",
       buttonClassName: ITEM_BUTTON,
       // The list is one tab stop: Shift+F10 on a row opens the same menu.
       buttonTabIndex: -1,
+      onDelete,
     },
   );
   const isTile = layout === "tile";

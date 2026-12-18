@@ -1,3 +1,4 @@
+import type { Snippet } from "@/types";
 import { errorMessage } from "@/lib/errors";
 import { tokenize } from "@/lib/search";
 import { VIEWS } from "@/lib/views";
@@ -5,8 +6,7 @@ import { formatCombo, SHORTCUTS } from "@/hooks/useGlobalShortcuts";
 import { showToast } from "@/services/appToast";
 import { copyLast } from "@/services/copyLastOutput";
 import { pullFromGit } from "@/services/gitPull";
-import { fillVariables, pasteInTerminal, snippetVariables } from "@/services/snippets";
-import { isLiveShell } from "@/services/terminalRegistry";
+import { fillVariables, hasLiveShell, pasteInTerminal, snippetVariables } from "@/services/snippets";
 import { useDialogsStore } from "@/store/useDialogsStore";
 import { useGitSyncStore } from "@/store/useGitSyncStore";
 import { useRunHistoryStore } from "@/store/useRunHistoryStore";
@@ -92,12 +92,21 @@ function actions(): PaletteCommand[] {
 }
 
 /**
+ * Paste a snippet into the terminal last used; one with variables asks for them
+ * first, in the snippet palette. From `Mod+K` and a snippet's menu.
+ */
+export function pasteSnippet(snippet: Snippet): void {
+  if (snippetVariables(snippet.command).length > 0) useSnippetsStore.getState().openPalette(snippet.id);
+  else pasteInTerminal(fillVariables(snippet.command, new Map()));
+}
+
+/**
  * A snippet goes to the terminal last used, which waits for Enter; with none
  * open, or with an interpreter of its own, the Run panel asks for the hosts. Nothing runs from
  * the palette itself.
  */
 function saved(): PaletteCommand[] {
-  const hasShell = useTerminalsStore.getState().tabs.some((tab) => tab.panes.some(isLiveShell));
+  const hasShell = hasLiveShell();
   return [
     ...useSnippetsStore.getState().snippets.map((snippet) => ({
       id: snippet.id,
@@ -106,8 +115,7 @@ function saved(): PaletteCommand[] {
       detail: [snippet.command, ...snippet.tags ?? []].join(" "),
       run: () => {
         if (!hasShell) openRunPanel([], { pick: snippet.id });
-        else if (snippetVariables(snippet.command).length > 0) useSnippetsStore.getState().openPalette(snippet.id);
-        else pasteInTerminal(fillVariables(snippet.command, new Map()));
+        else pasteSnippet(snippet);
       },
     })),
     ...useScriptsStore.getState().scripts.map((script) => ({

@@ -207,7 +207,8 @@ function History({ history }: { history: GitSyncCommit[] }) {
                   {commit.author} · <time dateTime={commit.date}>{new Date(commit.date).toLocaleString()}</time>
                 </>
               }
-              actions={menu.moreButton(commit)}
+              // While a sync runs, nothing in it can be done.
+              actions={menu.moreButton(commit, busy)}
               data-testid="git-sync-commit"
               data-name={commit.subject}
             >

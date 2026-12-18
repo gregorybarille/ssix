@@ -11,7 +11,8 @@ import { Button } from "@/components/ui/button";
  * `itemsFor` builds it when it opens.
  *
  * Render `menu` once beside the rows; give each row `rowProps(item)` and a
- * `moreButton(item)`.
+ * `moreButton(item)`. With `onDelete`, Delete (or Cmd+Backspace) on a row in
+ * focus does what the menu's Delete… does.
  */
 export function useItemMenu<T extends { name: string }>(
   itemsFor: (item: T) => ContextMenuItem[],
@@ -20,6 +21,7 @@ export function useItemMenu<T extends { name: string }>(
     moreTestId,
     buttonClassName = "h-7 w-7",
     buttonTabIndex,
+    onDelete,
   }: {
     /** What tells the items apart (their id): new copies of the list keep the menu theirs. */
     keyOf: (item: T) => string;
@@ -29,6 +31,8 @@ export function useItemMenu<T extends { name: string }>(
     buttonClassName?: string;
     /** -1 in a list that is one tab stop: Shift+F10 on the row opens the same menu. */
     buttonTabIndex?: number;
+    /** The menu's Delete…, for the Delete key on a row in focus. */
+    onDelete?: (item: T) => void;
   },
 ) {
   const anchored = useAnchoredMenu<T>({ itemsFor, keyOf, labelFor: (item) => `Actions for ${item.name}` });
@@ -36,19 +40,26 @@ export function useItemMenu<T extends { name: string }>(
   const rowProps = (item: T) => ({
     onContextMenu: (e: React.MouseEvent) => anchored.openAtPointer(item, e),
     onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => {
-      if (!isContextMenuKey(e)) return;
-      e.preventDefault();
-      e.stopPropagation();
-      anchored.openUnder(item, e.currentTarget, false);
+      if (isContextMenuKey(e)) {
+        e.preventDefault();
+        e.stopPropagation();
+        anchored.openUnder(item, e.currentTarget, false);
+      } else if (onDelete && e.target === e.currentTarget && isDeleteKey(e)) {
+        e.preventDefault();
+        e.stopPropagation();
+        onDelete(item);
+      }
     },
   });
 
-  const moreButton = (item: T) => (
+  /** `disabled` when its menu would have nothing in it now. */
+  const moreButton = (item: T, disabled = false) => (
     <Button
       variant="ghost"
       size="icon"
       className={`${buttonClassName} shrink-0`}
       tabIndex={buttonTabIndex}
+      disabled={disabled}
       onMouseDown={(e) => anchored.pressButton(e.currentTarget)}
       onClick={(e) => {
         e.stopPropagation();
@@ -73,4 +84,9 @@ export function useItemMenu<T extends { name: string }>(
 
   // `openAtPointer` and `openUnder` for a list that decides first whose menu it is (`useSelectionMenu`).
   return { rowProps, moreButton, menu: anchored.menu, openAtPointer: anchored.openAtPointer, openUnder: anchored.openUnder };
+}
+
+/** Delete, or Cmd+Backspace on macOS (a Mac laptop has no Delete key): what deletes the item in focus. */
+export function isDeleteKey(e: Pick<KeyboardEvent, "key" | "metaKey">): boolean {
+  return e.key === "Delete" || (e.metaKey && e.key === "Backspace");
 }

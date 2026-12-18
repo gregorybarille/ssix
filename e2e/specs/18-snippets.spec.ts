@@ -350,6 +350,19 @@ describe("Snippets", () => {
     await waitForTerminalContains("away-9", 10_000);
   });
 
+  it("pastes from its menu in Snippets into the terminal, going to it", async () => {
+    await saveSnippet("snip-18-rowmenu", ["echo menu-$((4*4))"]);
+    await (await snippetRowButton("snip-18-rowmenu", sel.snippetRowPaste)).click();
+    await browser.waitUntil(async () => (await panesOnScreen()) === 1, {
+      timeout: 10_000,
+      timeoutMsg: "the terminal never came on screen",
+    });
+    await waitForTerminalContains("echo menu-$((4*4))", 10_000);
+    await expectNotInTerminal("menu-16");
+    await browser.keys(["Enter"]);
+    await waitForTerminalContains("menu-16", 10_000);
+  });
+
   it("drops the newline at the end of a saved snippet", async () => {
     await saveSnippet("snip-18-newline", ["echo newline-$((5*5))", ""]);
     expect(savedSnippets().find((s) => s.name === "snip-18-newline")?.command).toBe(

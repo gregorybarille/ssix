@@ -18,6 +18,7 @@ import {
   createPasswordCredential,
   navigateTo,
   openSettingsTab,
+  rightClick,
   textContentOf,
   waitForGone,
 } from "../helpers/flows.js";
@@ -59,6 +60,12 @@ describe("Backups", () => {
     await click(sel.backupRestoreConfirm);
     await waitForGone(sel.backupRestoreDialog);
     await (await browser.$(sel.backupRowByReason("before_restore"))).waitForExist({ timeout: 10_000 });
+    // A row's right-click menu has its buttons' Restore… and Delete….
+    await rightClick(sel.backupRowByReason("before_restore"));
+    await (await browser.$(sel.backupMenuRestore)).waitForExist({ timeout: 10_000 });
+    await click(sel.backupMenuDelete);
+    await click(sel.backupDeleteConfirm);
+    await waitForGone(sel.backupRowByReason("before_restore"));
 
     await navigateTo("credentials");
     await (await browser.$(sel.credentialRowByName("cred-11-kept"))).waitForExist({ timeout: 10_000 });
