@@ -40,7 +40,7 @@
 
 use crate::commands::ssh_keygen::unix_single_quote;
 use crate::models::{EnvVar, ScriptPlatform};
-use crate::ssh::{close_channel, env, is_eagain, shared, wake};
+use crate::ssh::{close_channel, env, is_eagain, shared, wake, SHARED_WAIT_STEP};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use serde::{Deserialize, Serialize};
@@ -649,6 +649,7 @@ fn pump(
         if beside.is_some() && (ending || stop.is_some()) && !half_sent(refused) {
             input = &[];
             eof_sent = true;
+            refused = false;
         }
 
         let may_begin = refused
@@ -668,6 +669,7 @@ fn pump(
                 Err(_) => {
                     input = &[];
                     eof_sent = true;
+                    refused = false;
                 }
             }
         }
@@ -768,6 +770,10 @@ fn pump(
             let wait = IDLE_WAIT.min(give_up.saturating_duration_since(now));
             match beside {
                 None => wake::wait_readable(&fds, wait),
+                // Only a packet half sent is left to go: the socket says when.
+                Some(_) if (ending || stop.is_some()) && half_sent(refused) => {
+                    super::transport::wait_for_socket(session, fds[0], SHARED_WAIT_STEP)
+                }
                 Some(beside) => beside
                     .place
                     .wait(beside.seat.as_ref(), channel, sending, wait),
@@ -1194,9 +1200,10 @@ pub(crate) mod live {
         assert!(r.cancelled, "{:?}", r);
         assert_eq!(r.exit_code, None, "{:?}", r);
         assert_eq!(lines(&r.stdout), "started\n", "{:?}", r);
-        // A stop that did not work takes the 5 s it is given, and 2 more to close.
+        // As on a login of its own: PowerShell takes seconds to stop a tree. That the
+        // processes are gone is checked below.
         assert!(
-            start.elapsed() < Duration::from_secs(11),
+            start.elapsed() < Duration::from_secs(12),
             "{:?}",
             start.elapsed()
         );
