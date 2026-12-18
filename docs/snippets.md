@@ -54,6 +54,7 @@ first list picks, and a past command of several lines or of 200 characters or mo
 | Good for | Commands that ask something, or go on (`top`, `sudo`, `tail -f`) | Comparing several hosts |
 | Chosen for you with | One host | Several hosts, or an interpreter |
 | Afterwards | The terminal stays open, to read and go on | The results stay until the next run, then in the [history](#run-history) |
+| Login | That of a terminal already open to the connection, else a new one | The same ([one login per server](session-resilience.md#one-login-per-server)) |
 
 - **Terminal, I press Enter** opens a terminal and types the command there without
   running it, to check or finish first. It is for one host and one line: a new shell runs

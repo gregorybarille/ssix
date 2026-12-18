@@ -264,6 +264,23 @@ pub(crate) fn connect_session(
     }
 }
 
+/// What a terminal of `conn` logs in with: the jump host if any, the target and the
+/// options. For what would use the login such a terminal has open.
+pub(crate) fn terminal_login(
+    data: &crate::models::AppData,
+    conn: &Connection,
+) -> Option<(Option<Endpoint>, Endpoint, ShellOptions)> {
+    let opts = shell_options(conn, &data.settings, false);
+    match &conn.kind {
+        ConnectionKind::Direct => Some((None, direct_target(data, conn, None).ok()?, opts)),
+        ConnectionKind::JumpShell { .. } => {
+            let (gateway, destination) = jump_endpoints(data, conn).ok()?;
+            Some((Some(gateway), destination, opts))
+        }
+        _ => None,
+    }
+}
+
 /// A shell connection's options, with its overrides applied over `settings`.
 /// `new_login` is for a terminal that is to have a login of its own.
 fn shell_options(conn: &Connection, settings: &AppSettings, new_login: bool) -> ShellOptions {

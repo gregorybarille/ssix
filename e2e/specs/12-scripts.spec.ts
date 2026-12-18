@@ -19,7 +19,8 @@
  * Then a command typed in the panel, with the shell working out part of what
  * it prints. On one host it runs in a terminal, which stays open, or closes on
  * a success when asked to, and never on a failure. It is then saved as a
- * snippet.
+ * snippet. With those terminals open, two commands run with Results must come
+ * from one connection: the login a terminal has open, not one each.
  *
  * The run history then lists those runs: one shows its output again, one in a
  * terminal has none, one is asked for again, one is deleted, then all are.
@@ -286,6 +287,30 @@ describe("Snippets run on hosts", () => {
       timeout: 30_000,
       timeoutMsg: "the terminal stayed after its command succeeded",
     });
+  });
+
+  it("runs with Results on the login a terminal has open", async () => {
+    // Terminals of conn-12-a are open from the tests above. Two runs on logins of
+    // their own would come from two ports.
+    const connectionOf = async (word: string) => {
+      await openRunPanel("conn-12-a");
+      await fill(inPanel(sel.commandBody), `echo ${word} $SSH_CONNECTION`);
+      await click(inPanel(sel.runWhereResults));
+      await click(inPanel(sel.scriptRun));
+      let out = "";
+      await browser.waitUntil(
+        async () => {
+          const card = await resultCard("conn-12-a", "success");
+          out = await textContentOf(await card.$(sel.scriptResultStdout));
+          return out.includes(`${word} `);
+        },
+        { timeout: 30_000, timeoutMsg: `no result said "${word}"` },
+      );
+      return out.trim().split(/\s+/).slice(1).join(" ");
+    };
+    const first = await connectionOf("first");
+    expect(first.split(" ").length).toBe(4);
+    expect(await connectionOf("second")).toBe(first);
   });
 
   it("suggests a command run before while one is typed", async () => {
