@@ -699,7 +699,19 @@ pub(crate) struct OnALogin {
     key: LoginKey,
     /// Its place in the line of those who send.
     id: u64,
+    /// A call of its own was given up while a packet was on its way: it may be
+    /// one of its own, half sent, which nobody else can finish.
+    half_sent: Cell<bool>,
 }
+
+/// How long the SFTP subsystem gets to start: the server starts a program for it,
+/// through the user's shell.
+const SLOW_SFTP: Duration = Duration::from_secs(10);
+
+/// How much longer than its own limit a call waits while a packet is on the socket.
+/// Whose it is cannot be told: a terminal's goes within a packet's time, and one of
+/// its own must not be left half sent. Past this the link is taken for gone.
+const HALF_SENT_GRACE: Duration = Duration::from_secs(60);
 
 /// [`OnALogin`] on the login terminals have open with `opts` to `target`, if there
 /// is one with room. Never makes one.
@@ -714,7 +726,12 @@ pub(crate) fn beside_terminals(
     let key = LoginKey::new(gateway, target, opts);
     let place = join_open(key)?;
     let id = place.login.readers.new_id();
-    Some(OnALogin { place, key, id })
+    Some(OnALogin {
+        place,
+        key,
+        id,
+        half_sent: Cell::new(false),
+    })
 }
 
 impl OnALogin {
@@ -722,8 +739,9 @@ impl OnALogin {
         &self.place.login.session
     }
 
-    /// Open the SFTP subsystem on a channel of its own, as a terminal opens its
-    /// shell. `None` when the server gave none: the caller logs in for itself.
+    /// Open the SFTP subsystem on a channel of its own. `None` when the server gave
+    /// none: the caller logs in for itself. A failure of the subsystem itself says
+    /// nothing about the login, which the terminals go on sharing.
     pub(crate) fn open_sftp(self) -> Option<(Self, ssh2::Sftp)> {
         let login = Arc::clone(&self.place.login);
         // As `Login::open_channel`: an open given up half way, the next would take.
@@ -736,7 +754,7 @@ impl OnALogin {
         let asked = Instant::now();
         let opened = loop {
             match login.session.sftp() {
-                Err(e) if would_block(&e) && asked.elapsed() < SLOW_OPEN => {
+                Err(e) if would_block(&e) && asked.elapsed() < SLOW_SFTP => {
                     login.wait_a_step(&asking)
                 }
                 Ok(sftp) => break Ok(sftp),
@@ -752,20 +770,20 @@ impl OnALogin {
                 Some((self, sftp))
             }
             Err(e) if would_block(&e) => {
+                // Left half way, the next open would take it up: no one joins this
+                // login any more, and with a packet of it half sent, it is gone.
                 self.place.lost();
-                Login::finish_asking(self.place);
-                None
-            }
-            Err(e) if is_channels_own(&e) => {
-                self.place.set_room(Room::Full);
+                self.place.gone_if_half_sent();
                 None
             }
             Err(_) => {
                 // A server that hangs up when asked for one more, as some devices
                 // do, is not asked again.
-                self.place.lost();
-                if heard {
-                    lock(&LOGINS).one_channel.push(self.key);
+                if wake::hung_up(wake::fd_of(&login.session)) {
+                    self.place.lost();
+                    if heard {
+                        lock(&LOGINS).one_channel.push(self.key);
+                    }
                 }
                 None
             }
@@ -775,7 +793,8 @@ impl OnALogin {
     /// Call `f` until libssh2 stops asking for it again, waiting on the login in
     /// between, for an answer another thread may take in. `sends`: `f` may send much,
     /// so it begins in turn with the terminals; once refused, it goes on first, as a
-    /// packet may be half sent. Past `deadline`, gives up with a time-out.
+    /// packet may be half sent. Past `deadline`, gives up with a time-out, unless a
+    /// packet is on the socket: then only after `HALF_SENT_GRACE` more.
     pub(crate) fn retry<T>(
         &self,
         deadline: Option<Instant>,
@@ -785,38 +804,63 @@ impl OnALogin {
         let login = &self.place.login;
         let asking = login.in_turn(self.id);
         let mut begun = false;
+        let mut refused = false;
         loop {
             if !sends || begun || login.turns.may_begin(self.id) {
                 match f() {
-                    Err(e) if is_eagain(&e) => begun = sends,
-                    done => return done,
+                    Err(e) if is_eagain(&e) => {
+                        begun = sends;
+                        refused = true;
+                    }
+                    Ok(done) => {
+                        // Whatever it had half sent went before this.
+                        self.half_sent.set(false);
+                        return Ok(done);
+                    }
+                    failed => return failed,
                 }
             }
-            if self.ended() {
-                return Err(ssh2::Error::new(
-                    ssh2::ErrorCode::Session(libssh2_sys::LIBSSH2_ERROR_SOCKET_DISCONNECT),
+            let gave_up = if self.ended() {
+                Some((
+                    libssh2_sys::LIBSSH2_ERROR_SOCKET_DISCONNECT,
                     "The connection was lost",
-                ));
-            }
-            if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
-                return Err(ssh2::Error::new(
-                    ssh2::ErrorCode::Session(libssh2_sys::LIBSSH2_ERROR_TIMEOUT),
+                ))
+            } else if let Some(deadline) = deadline.filter(|deadline| Instant::now() >= *deadline) {
+                let blocked = refused && send_blocked_on_socket(&login.session);
+                (!blocked || Instant::now() >= deadline + HALF_SENT_GRACE).then_some((
+                    libssh2_sys::LIBSSH2_ERROR_TIMEOUT,
                     "Timed out waiting for the server",
-                ));
+                ))
+            } else {
+                None
+            };
+            if let Some((code, message)) = gave_up {
+                if refused && send_blocked_on_socket(&login.session) {
+                    self.half_sent.set(true);
+                }
+                return Err(ssh2::Error::new(ssh2::ErrorCode::Session(code), message));
             }
             login.wait_a_step(&asking);
         }
     }
 
-    /// Whether the link is gone, as a terminal saw it.
+    /// Whether a terminal saw the link end.
     pub(crate) fn ended(&self) -> bool {
-        self.place.login.ended.load(Ordering::SeqCst) || self.place.is_lost()
+        self.place.login.ended.load(Ordering::SeqCst)
+    }
+
+    /// Whether a call of its own was given up with a packet that may be its own
+    /// half sent: then nothing more is to be sent on its channel.
+    pub(crate) fn may_have_left_half_sent(&self) -> bool {
+        self.half_sent.get()
     }
 
     /// Leave a packet of its own half sent only by ending the login: the next packet
-    /// of anyone would go out inside it.
+    /// of anyone would go out inside it. A packet of a terminal's is the terminal's.
     pub(crate) fn leave(self) {
-        self.place.gone_if_half_sent();
+        if self.half_sent.get() {
+            self.place.gone_if_half_sent();
+        }
     }
 }
 

@@ -259,8 +259,6 @@ pub(crate) fn connect_session(
     }
 }
 
-/// What a terminal of `conn` logs in with: the jump host if any, the target and the
-/// options. For what would use the login such a terminal has open.
 /// `user@host:port`, and the jump host it goes through.
 pub(crate) fn destination_label(gateway: Option<&Endpoint>, target: &Endpoint) -> String {
     let label = format!("{}@{}", target.username, target.addr());
@@ -270,6 +268,8 @@ pub(crate) fn destination_label(gateway: Option<&Endpoint>, target: &Endpoint) -
     }
 }
 
+/// What a terminal of `conn` logs in with: the jump host if any, the target and the
+/// options. For what would use the login such a terminal has open.
 pub(crate) fn terminal_login(
     data: &crate::models::AppData,
     conn: &Connection,

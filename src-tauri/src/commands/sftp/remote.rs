@@ -7,7 +7,7 @@
 //! file handle or the SFTP channel is closed the same way: `ssh2` would make the
 //! session blocking to close them, and hold every terminal meanwhile.
 
-use crate::ssh::OnALogin;
+use crate::ssh::{wake, OnALogin};
 use ssh2::{Error, ErrorCode, File, FileStat, OpenFlags, OpenType, RenameFlags, Session, Sftp};
 use std::cell::Cell;
 use std::io::{self, Read};
@@ -24,6 +24,9 @@ pub(crate) struct Remote {
     beside: Option<OnALogin>,
     /// The time limit of a call on a shared login, in ms, as `Session::timeout`.
     limit: Cell<u32>,
+    /// On a shared login, the session's own last error is anyone's: the code of
+    /// the last call of this one that failed for the session, until one succeeds.
+    failed: Cell<Option<i32>>,
 }
 
 impl Remote {
@@ -34,6 +37,7 @@ impl Remote {
             session: session.clone(),
             beside: None,
             limit: Cell::new(0),
+            failed: Cell::new(None),
         }
     }
 
@@ -45,6 +49,7 @@ impl Remote {
             session: on.session().clone(),
             beside: Some(on),
             limit: Cell::new(limit_ms),
+            failed: Cell::new(None),
         })
     }
 
@@ -90,7 +95,30 @@ impl Remote {
         let sftp = self.sftp()?;
         match &self.beside {
             None => f(sftp),
-            Some(on) => on.retry(self.deadline(), false, || f(sftp)),
+            Some(on) => self.noted(on.retry(self.deadline(), false, || f(sftp))),
+        }
+    }
+
+    fn noted<T>(&self, result: Result<T, Error>) -> Result<T, Error> {
+        match &result {
+            Ok(_) => self.failed.set(None),
+            Err(e) => {
+                if let ErrorCode::Session(code) = e.code() {
+                    self.failed.set(Some(code));
+                }
+            }
+        }
+        result
+    }
+
+    /// Send a keepalive when one is due. False when the session is gone.
+    pub(crate) fn send_keepalive(&self) -> bool {
+        match self.beside {
+            None => self.session.keepalive_send().is_ok(),
+            // Only on a socket with room, as the terminals do: never half sent.
+            Some(_) => {
+                crate::ssh::send_due_keepalive(&self.session, wake::fd_of(&self.session)).is_ok()
+            }
         }
     }
 
@@ -169,7 +197,7 @@ impl Remote {
         let sftp = self.sftp()?;
         match &self.beside {
             None => sftp.channel_write(buf),
-            Some(on) => on.retry(self.deadline(), true, || sftp.channel_write(buf)),
+            Some(on) => self.noted(on.retry(self.deadline(), true, || sftp.channel_write(buf))),
         }
     }
 
@@ -181,6 +209,11 @@ impl Remote {
     /// given up on. False when none could be opened: it is then of no more use.
     pub(crate) fn reopen(&mut self) -> bool {
         self.shut();
+        // A packet that may be its own half sent: nothing more goes on this login
+        // from here, and leaving it ends the login (`OnALogin::leave`).
+        if (self.beside.as_ref()).is_some_and(OnALogin::may_have_left_half_sent) {
+            return false;
+        }
         let opened = match self.beside.take() {
             None => self.session.sftp().ok(),
             Some(on) => on.open_sftp().map(|(on, sftp)| {
@@ -212,7 +245,8 @@ impl Remote {
 pub(crate) trait CallLimit {
     fn timeout(&self) -> u32;
     fn set_timeout(&self, ms: u32);
-    fn session(&self) -> &Session;
+    /// What the last call that failed for the session failed with.
+    fn last_error(&self) -> Option<Error>;
 }
 
 impl CallLimit for Session {
@@ -222,8 +256,8 @@ impl CallLimit for Session {
     fn set_timeout(&self, ms: u32) {
         Session::set_timeout(self, ms)
     }
-    fn session(&self) -> &Session {
-        self
+    fn last_error(&self) -> Option<Error> {
+        Error::last_session_error(self)
     }
 }
 
@@ -234,8 +268,12 @@ impl CallLimit for Remote {
     fn set_timeout(&self, ms: u32) {
         Remote::set_timeout(self, ms)
     }
-    fn session(&self) -> &Session {
-        Remote::session(self)
+    fn last_error(&self) -> Option<Error> {
+        match self.beside {
+            None => Error::last_session_error(&self.session),
+            Some(_) => (self.failed.get())
+                .map(|code| Error::new(ErrorCode::Session(code), "the last call failed")),
+        }
     }
 }
 

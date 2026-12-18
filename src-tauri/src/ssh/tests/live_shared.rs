@@ -1117,3 +1117,64 @@ fn live_a_link_cut_fails_files_at_once() {
         wait_for_no_login();
     });
 }
+
+/// Files closed while a terminal's paste is on its way leaves the login to the
+/// terminals: the packet half sent is the terminal's, not its own.
+#[test]
+#[ignore]
+fn live_files_closed_during_a_paste_leaves_the_terminals() {
+    live(|gate| {
+        let [pasting, typing] = &gate.shells(2)[..] else {
+            unreachable!()
+        };
+        pasting.wait_for_prompt();
+        typing.wait_for_prompt();
+        let files = files_beside(&gate).expect("an SFTP channel on the login");
+        files.realpath(std::path::Path::new(".")).unwrap();
+        pasting.send(b"stty -echo; cat >/dev/null\n");
+        thread::sleep(Duration::from_millis(500));
+        gate.held.store(true, Ordering::SeqCst);
+        pasting.send(&paste_of(1024 * 1024));
+        thread::sleep(Duration::from_millis(500));
+        thread::scope(|scope| {
+            // Past the 2 s its close is given: it waits for the paste's packet.
+            scope.spawn(|| {
+                thread::sleep(Duration::from_secs(3));
+                gate.held.store(false, Ordering::SeqCst);
+            });
+            drop(files);
+        });
+        answers(typing, 940);
+        answers(pasting, 945);
+    });
+}
+
+/// A write of Files past its time limit with a packet on its way waits for it rather
+/// than leave it half sent, which would hold every terminal up for good.
+#[test]
+#[ignore]
+fn live_files_waits_past_its_limit_for_a_packet_on_its_way() {
+    live(|gate| {
+        let shell = gate.shell();
+        shell.wait_for_prompt();
+        let on = crate::ssh::beside_terminals(None, &gate.endpoint, &sharing()).unwrap();
+        let files = crate::commands::sftp::Remote::beside(on, 1_000).unwrap();
+        gate.held.store(true, Ordering::SeqCst);
+        let big = vec![0u8; 1_200_000];
+        thread::scope(|scope| {
+            scope.spawn(|| {
+                thread::sleep(Duration::from_secs(3));
+                gate.held.store(false, Ordering::SeqCst);
+            });
+            // The write that meets the full link is past its limit when the hold ends.
+            let start = Instant::now();
+            let mut sent = 0;
+            while start.elapsed() < Duration::from_secs(2) {
+                sent += files
+                    .channel_write(&big[sent..])
+                    .expect("it waits for the link");
+            }
+        });
+        answers(&shell, 930);
+    });
+}

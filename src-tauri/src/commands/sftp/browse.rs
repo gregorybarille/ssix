@@ -202,9 +202,8 @@ pub(super) fn pass_over_a_timeout(session_id: &str) {
 }
 
 fn run_worker(mut browser: Browser, jobs: Receiver<Job>, session_id: String, keepalive: u16) {
-    // A terminal's login: they keep it alive, and it is theirs to end.
+    // A terminal's login: its keepalive is set already, and it is theirs to end.
     let shared = browser.sftp.is_shared();
-    let keepalive = if shared { 0 } else { keepalive };
     if !shared {
         browser.session.set_keepalive(false, u32::from(keepalive));
     }
@@ -214,7 +213,7 @@ fn run_worker(mut browser: Browser, jobs: Receiver<Job>, session_id: String, kee
             Some(tick) => match jobs.recv_timeout(tick) {
                 Ok(job) => job,
                 Err(RecvTimeoutError::Timeout) => {
-                    if browser.session.keepalive_send().is_err() {
+                    if !browser.sftp.send_keepalive() {
                         break;
                     }
                     continue;

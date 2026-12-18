@@ -586,7 +586,7 @@ fn open_session(item: &Queued) -> Result<TransferSession, Stop> {
 /// dead link each of those calls would wait out its whole limit. Any other
 /// failure leaves the link working, so tidying keeps the time it needs.
 pub(crate) fn limit_tidying(limit: &impl CallLimit) {
-    if ssh2::Error::last_session_error(limit.session()).is_some_and(|e| connection_failed(&e)) {
+    if limit.last_error().is_some_and(|e| connection_failed(&e)) {
         limit.set_timeout(TIDY_TIMEOUT_MS);
     }
 }
