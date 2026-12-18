@@ -168,6 +168,9 @@ every commit since the release before it.
   Snippets, Logs, Files, Git Sync and Settings no longer wait a third of a second the first time.
 - **A cleaner command palette**, and connect picker: a taller header the search field is part of,
   with no box around it, a rounded highlight, and more room at the bottom.
+- **A second terminal to a server opens at once**: it uses the login of the first, without logging in or
+  asking for a code again. Nothing is needed on the server. **Open with a new login** in a connection's
+  menu makes one anyway, and Settings › Sessions turns sharing off.
 - **Copies in the Files view start sooner and big uploads go faster.** A small file, and the
   save of an edited one, use the login the view already has, and the login made for a big
   copy is kept for the next. With 50 ms of delay to the server, a 300 KB upload took 0.8 s
@@ -306,6 +309,12 @@ every commit since the release before it.
 
 ### Fixed
 
+- **A crash when the server renewed its keys** (OpenSSH does after about a gigabyte) while a
+  terminal was printing and being pasted into.
+- **A busy port forward that loses its connection** says so at once. It could take most of a
+  minute, with the processor busy all along.
+- **A server that hangs up in the middle of a paste** ends the terminal at once. The terminal
+  could stay open, with the processor busy.
 - **On macOS, closing a form or Cmd/Ctrl+K could freeze SSIX for seconds** with several hundred connections.
 - **Output in many terminals off screen slowed the whole app**, down to a few frames a second with 30 of them.
 - SSIX no longer flashes white when it opens, nor dark first in the light theme. A terminal's new window neither.

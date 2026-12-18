@@ -186,6 +186,7 @@ changes, because the unsaved-changes baseline follows the fetched values.
 - GPU-accelerated rendering (xterm WebGL addon) when the WebView supports it, 10 000 lines of scrollback
 - right-click pastes into the terminal under the cursor only
 - keepalive, auto-reconnect in the same tab and session logs: see [Session resilience](session-resilience.md)
+- one login for the terminals of a connection, and **Open with a new login** in its menu: see [One login per server](session-resilience.md#one-login-per-server)
 - select all of a terminal, or save its output to a text file, from the tab's menu: see [Terminal UX](terminal-ux.md#copy-and-paste)
 - find in scrollback, clickable links, broadcast input, highlighted words, shell integration (Browse files at the shell's folder, jump between prompts, a long command's end), a look per connection, and terminals that keep their state across views: see [Terminal UX](terminal-ux.md)
 
@@ -635,7 +636,7 @@ shown at the top of the panel for the final state of the burst.
 - sidebar buttons shown or hidden (Appearance)
 - the color and the sound of a long command that ended unseen (Terminal; see [Terminal UX](terminal-ux.md#the-last-command))
 - highlighted words and colored timestamps (Terminal; see [Terminal UX](terminal-ux.md#highlighted-words))
-- keepalive, auto-reconnect and session logs (Sessions; see [Session resilience](session-resilience.md))
+- keepalive, auto-reconnect, one login per server and session logs (Sessions; see [Session resilience](session-resilience.md))
 - Files: show the Size column (on by default; see [Files (SFTP)](sftp.md))
 - Git Sync repository settings, and backups (Sync and backups)
 - where saved passwords are kept, and the master password (Security; see [Saved passwords](secrets.md))

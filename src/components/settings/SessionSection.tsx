@@ -94,6 +94,26 @@ export function SessionSection({
         <div className="flex items-start justify-between gap-4">
           <div className="space-y-1">
             <FieldLabel
+              htmlFor="share-logins"
+              className="cursor-pointer"
+              helpId="share-logins-description"
+              help="A second terminal to the same connection opens at once, without logging in or asking for a code again. Applies to terminals opened from now on. A connection that forwards your SSH agent always logs in for each."
+            >
+              Share one login per server
+            </FieldLabel>
+          </div>
+          <Switch
+            id="share-logins"
+            checked={form.share_logins}
+            onCheckedChange={(v) => applySettings({ share_logins: v })}
+            aria-describedby="share-logins-description"
+            data-testid="settings-share-logins"
+          />
+        </div>
+
+        <div className="flex items-start justify-between gap-4">
+          <div className="space-y-1">
+            <FieldLabel
               htmlFor="close-on-exit"
               className="cursor-pointer"
               helpId="close-on-exit-description"

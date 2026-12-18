@@ -101,6 +101,10 @@ keepalive_interval: number,
  */
 auto_reconnect: boolean, 
 /**
+ * Open a second terminal to the same place on the login of the first.
+ */
+share_logins: boolean, 
+/**
  * How many reconnect attempts before giving up.
  */
 reconnect_max_attempts: number, 

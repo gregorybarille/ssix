@@ -90,7 +90,13 @@ interface TerminalsState {
    */
   connect: (
     conn: Connection,
-    options?: { mode?: OpenMode; replaceSessionId?: string; remotePath?: string; run?: TerminalRun },
+    options?: {
+      mode?: OpenMode;
+      replaceSessionId?: string;
+      remotePath?: string;
+      newLogin?: boolean;
+      run?: TerminalRun;
+    },
   ) => Promise<void>;
 
   /** A long command ended in a session that was not on screen: its tab says so. */
@@ -316,6 +322,8 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
       if (replaceSessionId && !findPane(replaceSessionId)) return;
       const remotePath =
         options?.remotePath ?? (replaceSessionId ? findPane(replaceSessionId)?.remotePath : undefined);
+      const newLogin =
+        options?.newLogin ?? (replaceSessionId ? findPane(replaceSessionId)?.newLogin : undefined);
       const run = options?.run ?? (replaceSessionId ? findPane(replaceSessionId)?.run : undefined);
       const placeholderId =
         replaceSessionId ?? `failed-${conn.id}-${++placeholderSeq}`;
@@ -324,6 +332,7 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
         connectionName: conn.name,
         connection: conn,
         remotePath,
+        newLogin,
         run,
         retrying: true,
       };
@@ -402,6 +411,7 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
         const sessionId = await invoke<string>("ssh_connect", {
           connectionId: conn.id,
           remotePath: remotePath ?? null,
+          newLogin: newLogin ?? false,
           onOutput: channel,
           login,
         });
@@ -421,6 +431,7 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
             connectionName: conn.name,
             connection: conn,
             remotePath,
+            newLogin,
             closeOnSuccess: run?.closeOnSuccess,
           })),
         }));

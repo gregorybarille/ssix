@@ -161,7 +161,7 @@ it is out of date.
 - `e2e/` WebdriverIO end-to-end suite, and `e2e/screenshots/` the script that takes the screenshots
 - `scripts/` icons, licenses, release scripts and the Git Sync demo (`npm run git-demo`, see [Git Sync](git-sync.md#trying-it))
 - `packaging/arch/` the PKGBUILD template
-- `src-tauri/vendor/ssh2` the patched ssh2 crate
+- `src-tauri/vendor/ssh2` the patched ssh2 crate, `src-tauri/vendor/libssh2-sys` the patched libssh2
 
 ## Engineering Conventions
 
@@ -188,7 +188,8 @@ Backend:
   `SSIX_LIVE_USER`, `SSIX_LIVE_PASSWORD` and `SSIX_LIVE_PLATFORM`, then run
   `cargo test live_ -- --ignored --test-threads=1`; for POSIX, start
   `server-a` (`docker compose -f docker/docker-compose.yml up -d --wait server-a`)
-  and use `127.0.0.1:2201`, `usera`, `passa`, `posix`. The Windows server is
+  and use `127.0.0.1:2201`, `usera`, `passa`, `posix`, with `SSIX_LIVE_RENEWS=127.0.0.1:2206`
+  for the tests of a server that renews its keys. The Windows server is
   in `docker/README.md`.
 - Live tests that need another fixture do nothing unless its variable is set,
   since CI starts only one server: `SSIX_LIVE_KBDINT_SSH` (with

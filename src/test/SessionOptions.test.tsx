@@ -129,6 +129,7 @@ describe("SessionSection", () => {
     reconnect_max_attempts: 5,
     session_log_enabled: false,
     close_on_exit: false,
+    share_logins: true,
   } as AppSettings;
 
   function renderSection(overrides: Partial<AppSettings> = {}) {
@@ -149,6 +150,8 @@ describe("SessionSection", () => {
     expect(applySettings).toHaveBeenLastCalledWith({ session_log_enabled: true });
     fireEvent.click(screen.getByTestId("settings-close-on-exit"));
     expect(applySettings).toHaveBeenLastCalledWith({ close_on_exit: true });
+    fireEvent.click(screen.getByTestId("settings-share-logins"));
+    expect(applySettings).toHaveBeenLastCalledWith({ share_logins: false });
   });
 
   it("holds typed numbers in range and saves them on blur", () => {

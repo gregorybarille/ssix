@@ -10,25 +10,26 @@ services:
     # remote forwards (ssh -R), whose clients choose the address to bind. Its
     # live tests refuse keys and close logins on purpose, all from one address,
     # so sshd's per-source penalty is off: it would turn away the tests after
-    # them before their handshake, depending on the order they run in.
+    # them before their handshake, depending on the order they run in. The
+    # second sshd renews its keys every megabyte, where the default is about a
+    # gigabyte, for the live tests of that.
     command:
-      - /usr/sbin/sshd
-      - -D
-      - -e
-      - -o
-      - GatewayPorts=clientspecified
-      - -o
-      - PerSourcePenalties=no
+      - /bin/sh
+      - -c
+      - >-
+        /usr/sbin/sshd -p 2222 -E /dev/stderr -o PidFile=none -o PerSourcePenalties=no -o RekeyLimit=1M &&
+        exec /usr/sbin/sshd -D -e -o GatewayPorts=clientspecified -o PerSourcePenalties=no
     networks:
       - public
       - private_a
     ports:
       - "127.0.0.1:${SSIX_PORT_PREFIX:-220}1:22"
+      - "127.0.0.1:${SSIX_PORT_PREFIX:-220}6:2222"
     healthcheck:
       # busybox nc on alpine: -z probes the port without sending data.
       # Used by `docker compose up --wait` so CI / E2E doesn't race sshd
       # accepting connections before tests start.
-      test: ["CMD", "nc", "-z", "localhost", "22"]
+      test: ["CMD-SHELL", "nc -z localhost 22 && nc -z localhost 2222"]
       interval: 2s
       timeout: 2s
       retries: 15

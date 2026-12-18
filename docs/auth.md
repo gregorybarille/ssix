@@ -122,6 +122,8 @@ The server's questions appear in the pane that is connecting, one round at a
 time. A field the server marks as hidden shows dots and has no reveal button.
 Empty answers are allowed, since some servers only want Enter.
 
+- The terminals of a connection share one login, so a second one asks nothing
+  ([session resilience](session-resilience.md#one-login-per-server)).
 - Answers go to the server and nowhere else. They are not logged or saved, and
   are cleared from the form when sent.
 - A saved password never answers a prompt on its own. It could be the wrong
@@ -197,6 +199,7 @@ Windows.
 
   ```sh
   SSIX_LIVE_SSH=127.0.0.1:2201 SSIX_LIVE_USER=usera SSIX_LIVE_PASSWORD=passa \
+  SSIX_LIVE_RENEWS=127.0.0.1:2206 \
   SSIX_LIVE_PLATFORM=posix SSIX_LIVE_KBDINT_SSH=127.0.0.1:2205 \
   SSIX_LIVE_KBDINT_USER=usere SSIX_LIVE_KBDINT_PASSWORD=passe \
   cargo test live_ -- --ignored --test-threads=1

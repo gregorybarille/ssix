@@ -10,6 +10,7 @@ The `e2e-runner` service (profile `e2e`) runs the E2E suite (`npm run e2e`) and 
 Host machine
 │
 ├── [port 2201] ──► server-a (usera / passa)
+├── [port 2206] ──► server-a again, renewing its keys every megabyte (live tests)
 │                       │
 │                       └── private_a network ──► server-c (userc / passc)
 │
@@ -25,7 +26,7 @@ Host machine
 - **server-c** is reachable through **server-a** via the `private_a` internal network (for testing local forwards and jump host connections).
 - **server-d** is reachable through **server-b** via the `private_b` internal network.
 - All servers have `AllowTcpForwarding yes` in sshd, which local forwards and jump host connections need.
-- **server-a** also has `GatewayPorts clientspecified`, set by its `command:` in `docker-compose.yml`, so a remote forward can choose the address it binds on the server.
+- **server-a** also has `GatewayPorts clientspecified`, set by its `command:` in `docker-compose.yml`, so a remote forward can choose the address it binds on the server. A second sshd in it, published on port 2206, renews its keys every megabyte (`RekeyLimit 1M`), for the live tests of that.
 - **server-e** offers keyboard-interactive and refuses the password method. It is built from `Dockerfile.kbdint`, which runs Alpine's PAM build of sshd (`sshd.pam`); the other servers share `Dockerfile`. It has `PerSourcePenalties` off: its tests fail logins on purpose, all from one address, and the penalty would turn the tests after them away before their handshake. server-a has it off too (`docker-compose.yml`), for the same reason: its tests refuse keys and close logins on purpose.
 - Servers built from `Dockerfile` have `bash` installed, for tests that need a shell honouring bracketed paste, and `tmux`, for the "Keep with tmux" login command. Their login shell stays BusyBox `ash`.
 
@@ -154,7 +155,7 @@ COMPOSE_PROJECT_NAME=ssix-auth npm run e2e:teardown
   run in a project builds from cold.
 - `SSIX_PORT_PREFIX` moves the published ports: with `231`, server-a is on `2311`, server-b on
   `2312` and server-e on `2315`. It defaults to `220`, which gives the usual `2201`, `2202` and
-  `2205`.
+  `2205`, and `2206` for server-a's second sshd.
 - The dockerized runner reaches the servers by hostname on port 22, so it does not care about the
   prefix. `npm run e2e:wdio` on the host expects the default ports.
 - Keep the project name on the teardown too, or it removes the default project's fixtures.

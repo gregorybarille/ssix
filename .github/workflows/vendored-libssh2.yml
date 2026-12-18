@@ -1,0 +1,36 @@
+name: Vendored libssh2
+
+# Fails when libssh2-sys has a newer release than the patched copy in
+# src-tauri/vendor/libssh2-sys, whose README.md says what to do then.
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  newer-release:
+    name: Newer libssh2-sys release
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Compare with crates.io
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for pr in 2754 2763; do
+            gh api "repos/libssh2/libssh2/pulls/$pr" \
+              --jq '"libssh2 #\(.number) is \(.state)\(if .merged_at then " (merged)" else "" end): \(.title)"' \
+              || echo "libssh2 #$pr could not be read"
+          done
+          ours=$(sed -n 's/^version = "\(.*\)"$/\1/p' src-tauri/vendor/libssh2-sys/Cargo.toml | head -1)
+          latest=$(curl -fsS --retry 3 https://index.crates.io/li/bs/libssh2-sys \
+            | jq -rs 'map(select(.yanked | not)) | last.vers')
+          echo "libssh2-sys: ours $ours, latest $latest"
+          if [ "$ours" != "$latest" ]; then
+            echo "::error::libssh2-sys $latest is out. See src-tauri/vendor/libssh2-sys/README.md: drop the patched copy if it has both fixes, update it if not."
+            exit 1
+          fi

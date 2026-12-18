@@ -72,9 +72,11 @@ ed25519-dalek = "2"
 
 
 # ssh2 with its Windows panic on a file name that is not UTF-8 taken out: see
-# vendor/ssh2/README.md.
+# vendor/ssh2/README.md. And libssh2 with a crash taken out: see
+# vendor/libssh2-sys/README.md.
 [patch.crates-io]
 ssh2 = { path = "vendor/ssh2" }
+libssh2-sys = { path = "vendor/libssh2-sys" }
 
 # Argon2id at 64 MiB takes seconds unoptimised: keep `tauri dev` and the tests quick.
 [profile.dev.package.argon2]

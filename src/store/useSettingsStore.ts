@@ -51,6 +51,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   backup_keep: 10,
   keepalive_interval: 30,
   auto_reconnect: true,
+  share_logins: true,
   reconnect_max_attempts: 5,
   session_log_enabled: false,
   close_on_exit: false,

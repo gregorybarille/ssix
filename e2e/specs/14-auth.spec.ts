@@ -37,6 +37,7 @@ import {
   openCredentialEditor,
   pickOption,
   readTerminalText,
+  rowAction,
   saveConnectionForm,
   textContentOf,
   typeIntoTerminal,
@@ -336,6 +337,30 @@ describe("Keyboard-interactive login", () => {
 
     await answerAuthPrompt(TARGETS.e.password);
     await runInShell("server-e:~$", "echo ssix-14-otp-$((6*7))", "ssix-14-otp-42");
+  });
+
+  it("asks once for a server's terminals, and again for one opened with a new login", async () => {
+    /** The sshd process behind each shell that printed it: one per login. */
+    const logins = async () => [...(await readTerminalText()).matchAll(/login-(\d+)-/g)].map((m) => m[1]);
+    const printed = (count: number) =>
+      browser.waitUntil(async () => (await logins()).length === count, {
+        timeout: 30_000,
+        timeoutMsg: `${count} shells did not say which login they are on`,
+      });
+    await openPromptedShell("ssix-14-first");
+    await typeIntoTerminal("echo login-$PPID-\n");
+    await printed(1);
+    await openSplitWith("conn-14-e");
+    expect(await (await browser.$(sel.authPrompt)).isExisting()).toBe(false);
+    await (await browser.$$(sel.terminalContainer))[1].click();
+    await typeKeys("echo login-$PPID-\n");
+    await printed(2);
+    expect(new Set(await logins()).size).toBe(1);
+
+    await navigateTo("connections");
+    const row = await browser.$(sel.connectionRowByName("conn-14-e"));
+    await (await rowAction(row, sel.connectionRowOpenNewLogin)).click();
+    await waitForAuthPrompt();
   });
 
   it("closes the pane on Cancel, and the next attempt still works", async () => {

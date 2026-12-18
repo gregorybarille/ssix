@@ -8,6 +8,7 @@ import {
   Edit,
   FolderInput,
   FolderOpen,
+  KeyRound,
   SplitSquareHorizontal,
   SquareTerminal,
   Unplug,
@@ -24,6 +25,7 @@ import { groupMenuItems, runSelectionAction } from "@/services/groupActions";
 import { useConnectionSelectionStore } from "@/store/useConnectionSelectionStore";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { useDialogsStore } from "@/store/useDialogsStore";
+import { useSettingsStore } from "@/store/useSettingsStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import type { Connection, Credential } from "@/types";
 import { ContextMenu, isContextMenuKey, useContextMenu, type ContextMenuItem } from "@/components/common/ContextMenu";
@@ -88,6 +90,16 @@ function rowMenuItems(
       onClick: () => void openInNewWindow(conn).catch(() => {}),
       testId: `open-in-window-${conn.id}`,
     });
+    // Anything else opens on the login of the terminals it has.
+    if (useSettingsStore.getState().settings.share_logins && !conn.agent_forwarding) {
+      items.push({
+        label: "Open with a new login",
+        icon: <KeyRound className="h-3.5 w-3.5" />,
+        disabled: tabOf(conn.id) < 0,
+        onClick: () => void useTerminalsStore.getState().connect(conn, { newLogin: true }).catch(() => {}),
+        testId: `open-new-login-${conn.id}`,
+      });
+    }
   }
   if (onBrowse && onHost) {
     items.push({
