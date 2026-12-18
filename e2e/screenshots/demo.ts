@@ -18,6 +18,7 @@ import {
   navigateTo,
   waitForTerminalContains,
 } from "../helpers/flows.js";
+import { saveScreenshot } from "../helpers/screenshot.js";
 import { sel } from "../helpers/selectors.js";
 
 export const LIVE = "lab-server";
@@ -105,24 +106,11 @@ export async function addDemoData(): Promise<void> {
   await waitForAppReady();
 }
 
-/** Save a picture of the window at `file` (a full path ending in `.png`). */
+/** Save a picture of the window at `file` (a full path ending in `.png`), once it has settled. */
 export async function shoot(file: string): Promise<void> {
   // Let fonts, layout and the terminal's canvas settle.
   await browser.pause(800);
-  // The driver waits for a frame, and can wait for ever on a page with nothing moving:
-  // a pixel that turns, in the page's own color, keeps them coming.
-  await browser.execute(() => {
-    const pixel = document.body.appendChild(document.createElement("div"));
-    pixel.id = "keep-painting";
-    pixel.style.cssText = "position:fixed;left:0;bottom:0;width:1px;height:1px;background:var(--background)";
-    const turn = (angle: number) => {
-      pixel.style.transform = `rotate(${angle}deg)`;
-      if (pixel.isConnected) requestAnimationFrame(() => turn(angle + 90));
-    };
-    turn(0);
-  });
-  await browser.saveScreenshot(file);
-  await browser.execute(() => document.getElementById("keep-painting")?.remove());
+  await saveScreenshot(file);
 }
 
 export async function press(text: string): Promise<void> {

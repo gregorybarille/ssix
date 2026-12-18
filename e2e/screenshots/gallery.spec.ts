@@ -50,8 +50,12 @@ interface Shot {
   after?: () => Promise<unknown>;
 }
 
-const waitFor = async (selector: string, timeout = 10_000) =>
-  (await browser.$(selector)).waitForExist({ timeout });
+/** Until at least one element matches: a list has several. */
+const waitFor = (selector: string, timeout = 10_000) =>
+  browser.waitUntil(async () => (await browser.$$(selector).length) > 0, {
+    timeout,
+    timeoutMsg: `${selector} never showed`,
+  });
 const menuOpen = () => waitFor(sel.contextMenu);
 const inRunPanel = (selector: string) => `${sel.runPanel} ${selector}`;
 
@@ -167,7 +171,8 @@ const SHOTS: Shot[] = [
     name: "terminals-terminal-menu",
     take: async () => {
       await rightClick('[data-testid="terminal-pane"] .xterm-screen');
-      await waitFor(sel.terminalMenuCopy);
+      // Copy is there only with text selected, Paste only with something to paste.
+      await menuOpen();
     },
   },
   {
