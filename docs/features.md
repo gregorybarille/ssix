@@ -218,7 +218,7 @@ The terminal tab bar is a true WAI-ARIA tablist. With focus on a tab:
 
 ## Snippets
 
-Saved commands with `{{variable}}` prompts, to paste into a terminal or run on your hosts, and commands run once without saving them: see [Snippets](snippets.md).
+Saved commands with `{{variable}}` prompts, to paste into a terminal or run on your hosts, and commands run once without saving them: see [Snippets](snippets.md). Commands are suggested as you type, from the snippets and past runs, and every run with Results is kept in the [Run history](snippets.md#run-history), with its output, until you clear it. Shell, Python and PowerShell code is checked as you write it.
 
 ## Port Forwards
 
@@ -410,7 +410,7 @@ See [File Transfer](file-transfer.md) for behavior and limitations.
 
 ## Files
 
-See [Files (SFTP)](sftp.md) for the two-pane browser: transfers with progress and cancel, file operations and edit in place.
+See [Files (SFTP)](sftp.md) for the two-pane browser: transfers with progress and cancel, file operations and edit in place. With a terminal open to the connection, Files opens on its login and asks nothing again; a folder that exists can be merged with **Add missing** or **Replace changed**.
 
 ## Snippets with an interpreter
 
@@ -452,7 +452,7 @@ Its form has what it **runs on**, the **interpreter** and the code, up to 256 Ki
 - Each stream keeps the first 1 MiB of output; the card says when output
   was cut. One still running after 10 minutes is stopped the same way
   as a cancel.
-- The last run's results stay while you visit other views, until the app closes.
+- The last run's results stay while you visit other views; earlier runs are in the [Run history](snippets.md#run-history).
 - Each run is also logged (source `snippet`) in the Logs view, and a
   connection's verbosity adds its `ssh -v` lines there as for a shell.
 - They are saved in `data.json`, so Local Backups and Git Sync carry

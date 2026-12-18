@@ -108,6 +108,7 @@ Notes left by the review of 2026-12-16 (traced, not reproduced):
 - Widening the window after a wrapped command can give "no longer in the terminal" for **Copy last output** while it still shows: xterm drops the marker of a joined row. `lib/commandWatch.ts` `last`.
 - A run history file that cannot be parsed is not listed, though it counts for the limits; with no other run, **Clear…** is greyed out while the file stays on disk. Files are written whole, so it takes a damaged disk or a newer SSIX. `commands/run_history.rs` `list`.
 - The page sends each host's whole output (up to 1 MiB per stream) back for the history, which then cuts it. Cutting it in the page first would save the copy. `services/runHistory.ts` `keepRun`.
+- Flaky, not reproduced: `live_one_terminal_too_many_for_the_server_logs_in_anew` found 3 logins instead of 2 once on GitHub (release run of 2.2.0, passed on rerun). It opens 12 terminals at once beside the other live tests; an open the server does not answer within 3 s (`SLOW_OPEN`) on a loaded runner makes the next terminal log in anew, as designed. Look again if it recurs.
 
 ## Storage, import, sync and backups
 

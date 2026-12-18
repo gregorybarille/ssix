@@ -2,7 +2,7 @@
 
 [![Test](https://github.com/gregorybarille/ssix/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/gregorybarille/ssix/actions/workflows/test.yml)
 
-SSIX is a desktop SSH client built with Tauri, React, and Rust. It combines saved SSH connections, reusable credentials, tabbed and split terminals, port forwards, file browsing over SFTP and SCP transfers, diagnostics, screenshots, and Git-backed config sync in one app.
+SSIX is a desktop SSH client for macOS, Windows and Linux, built with Tauri, React and Rust. It combines saved SSH connections, reusable credentials, tabbed and split terminals, port forwards, file browsing over SFTP and SCP transfers, snippets run on many hosts, and Git-backed config sync in one app.
 
 **Documentation: <https://gregorybarille.github.io/ssix/>**
 
@@ -19,11 +19,14 @@ SSIX is a desktop SSH client built with Tauri, React, and Rust. It combines save
 - Direct SSH, jump host (`ssh -J`), and local, remote and dynamic forward (`ssh -L`, `-R`, `-D`) connections
 - Host aliases from `~/.ssh/config` work when connecting, and whole hosts can be imported from it
 - Saved credentials: password, key file, inline key, or the SSH agent (optionally one key from it); saved passwords encrypted with the system keychain or a master password
-- Terminal tabs and split panes, tabs in windows of their own, broadcast input, find, keepalive, auto-reconnect and session logs
-- Files view (SFTP) with transfers and edit in place, plus SCP upload/download
-- Snippets to paste or run on several hosts, and connection folders
-- SSH key generation and install, logs, screenshots, search, tags, and connection colors
-- Sanitized Git sync with diff, commit, and one-click sync, plus local backups
+- One login per server: a second terminal, a command run with Results and the Files view open on the login a terminal has open, with no new password or code
+- Terminal tabs and split panes, tabs in windows of their own, broadcast input, find, commands suggested as you type, a sign when a long command ends, keepalive, auto-reconnect and session logs
+- Environment variables per connection, without changing anything on the server
+- Files view (SFTP) with fast transfers, Add missing or Replace changed for folders, and edit in place, plus SCP upload/download
+- Snippets and one-off commands to paste or run on several hosts, with their results kept in a run history; shell, Python and PowerShell code checked as you write it
+- Connection folders, tags and colors, a command palette, several connections edited, exported or imported (JSON) at once, and undo of a delete
+- SSH key generation and install, logs and search
+- Git Sync: one button that sends your changes and brings in another computer's, with a history to undo or restore from; plus local backups
 
 ## Install
 
@@ -57,9 +60,9 @@ cd src-tauri && cargo test
 
 1. Create a credential or use inline auth in the connection form.
 2. Create a connection: direct, jump host, or a local, remote or dynamic forward.
-3. Connect from the Connections view.
-4. Optionally set a login command and remote path on the connection.
-5. Use the Files view for SFTP, `Transfer files…` for SCP, or `Git Sync` for sanitized config sync.
+3. Double-click it in the Connections view to connect, or press `Cmd/Ctrl+K` and type its name.
+4. Optionally set a login command, environment variables and a remote path on the connection.
+5. Use **Browse files** for SFTP, **Transfer files…** for SCP, **Run…** to run a command or snippet on several hosts, or **Git Sync** for sanitized config sync.
 
 ## Documentation
 
