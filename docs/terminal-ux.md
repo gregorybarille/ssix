@@ -49,7 +49,8 @@ terminal the keyboard, unless a side panel has it or you are typing somewhere el
 ## Find
 
 `Cmd+F` on macOS, or `Ctrl+Shift+F` on Linux and Windows, opens the find bar on the
-visible pane that last had the keyboard.
+visible pane that last had the keyboard. **Find…** in the terminal's menu (and in
+the command palette) does the same, for the pane right-clicked.
 
 | Key | Action |
 |---|---|
@@ -79,8 +80,11 @@ While the bar is open, moving between matches does not trigger
 | The terminal's menu | Right-click, the menu key or `Shift+F10` | Right-click, the menu key or `Shift+F10` |
 
 **A right-click inside a terminal** opens its menu, for that pane: **Copy** (with
-text selected), **Paste**, **Select all**, **Copy last output**, **Copy last
-command** and **Save output…**. The tab's right-click menu has the last four too,
+text selected), **Paste**, **Select all**, **Find…**, **Copy last output**, **Copy last
+command** and **Save output…**. In a split it starts with the buttons of the pane's
+header, **Maximize pane** (or **Show every pane**) and **Move to new window**, and
+ends with **Close pane**; a right-click on that header opens the same menu. The
+tab's right-click menu has Select all, the two Copy last and Save output… too,
 with the tab's own actions. Paste is left out of a shell that ended. A program in
 the terminal no longer gets `Shift+F10`: it opens the menu.
 
@@ -207,14 +211,15 @@ joins at one press.
   group goes on in it), and is forgotten when the list closes. Unticked down to
   one pane, the group ends, and the tab left stays ticked in the list, waiting.
   With several groups the list is headed by its group's number, a tab of another
-  group says which, and ticking it moves it over once the group is on. **All
-  tabs** puts every tab in this group, and **No tab** ends this group only.
+  group says which, and ticking it moves it over once the group is on. **Broadcast
+  in all tabs** puts every tab in this group, and **Stop broadcasting in this
+  group** ends this group only.
   **Start another group with this tab**, there while a group is on and the tab
   on screen is in none, turns the list to a group beside those: the one that tab
   was last in when it has ended, else a new one, this tab ticked and the others
   to tick. A split tab starts that group at once, between its own panes.
-- **New broadcast group…** in the menu of the arrow beside the tab bar's **+**, and **New group from
-  saved connections…** at the end of the arrow's list, open the connection
+- **New broadcast group…**, in the menu of the arrow beside the tab bar's **+**, at the
+  end of the arrow's list and in the command palette (`Mod+Shift+B`), opens the connection
   picker with a box to tick on each row (a click or `Enter` ticks; port forwards
   are left out; a tick stays while a search hides its row). **Broadcast**,
   once two or more are ticked, opens them **side by side in one
@@ -231,7 +236,7 @@ joins at one press.
   opens each in a tab that joins that group.
 - A tab's right-click menu has **Broadcast in this tab** (or **Stop broadcasting
   in this tab**), **Broadcast in all tabs**, **Broadcast to tag** each tag
-  of that tab's connections, and **Stop broadcast in every tab**, which ends
+  of that tab's connections, and **Stop broadcasting in all tabs**, which ends
   every group. **Broadcast in this tab** does what the button would, and names
   the group when there are several; it is left out where the button would open
   its list instead. All

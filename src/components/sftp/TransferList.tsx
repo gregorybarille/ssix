@@ -1,7 +1,9 @@
-import { memo } from "react";
+import { memo, useMemo, type MouseEvent } from "react";
 import { ArrowDown, ArrowUp, RotateCw, X } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { Button } from "../ui/button";
+import { useAnchoredMenu } from "../common/AnchoredMenu";
+import { isContextMenuKey, type ContextMenuItem } from "../common/ContextMenu";
 import { formatSize } from "@/lib/sftp";
 import { cn } from "@/lib/utils";
 import { useSftpStore, type Transfer } from "@/store/useSftpStore";
@@ -53,8 +55,41 @@ function statusText(transfer: Transfer): string {
   }
 }
 
+/** A row's buttons, as its menu lists them: what cannot be done now is left out. */
+function transferItems(transfer: Transfer): ContextMenuItem[] {
+  const { cancelTransfer, dismissTransfer, retryTransfer } = useSftpStore.getState();
+  return [
+    {
+      label: "Retry",
+      icon: <RotateCw className="h-3.5 w-3.5" />,
+      disabled: transfer.status !== "failed",
+      onClick: () => void retryTransfer(transfer.id),
+      testId: "files-transfer-menu-retry",
+    },
+    {
+      label: "Cancel",
+      icon: <X className="h-3.5 w-3.5" />,
+      disabled: transfer.status !== "running" || transfer.cancelling,
+      onClick: () => void cancelTransfer(transfer.id),
+      testId: "files-transfer-menu-cancel",
+    },
+    {
+      label: "Dismiss",
+      icon: <X className="h-3.5 w-3.5" />,
+      disabled: transfer.status === "running" || transfer.status === "conflict",
+      onClick: () => dismissTransfer(transfer.id),
+      testId: "files-transfer-menu-dismiss",
+    },
+  ];
+}
+
+interface RowMenu {
+  openAtPointer: (transfer: Transfer, event: MouseEvent) => void;
+  openUnder: (transfer: Transfer, element: HTMLElement, fromButton: boolean) => void;
+}
+
 // Memoized: with thousands of rows, each event only changes one of them.
-const TransferRow = memo(function TransferRow({ transfer }: { transfer: Transfer }) {
+const TransferRow = memo(function TransferRow({ transfer, menu }: { transfer: Transfer; menu: RowMenu }) {
   const { cancelTransfer, dismissTransfer, retryTransfer } = useSftpStore(
     useShallow((s) => ({
       cancelTransfer: s.cancelTransfer,
@@ -70,6 +105,14 @@ const TransferRow = memo(function TransferRow({ transfer }: { transfer: Transfer
       data-testid="files-transfer"
       data-name={transfer.name}
       data-status={transfer.status}
+      onContextMenu={(event) => menu.openAtPointer(transfer, event)}
+      // The row takes no focus: Shift+F10 on one of its buttons opens the row's menu.
+      onKeyDown={(event) => {
+        if (!isContextMenuKey(event)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        menu.openUnder(transfer, event.currentTarget, false);
+      }}
     >
       <Icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
       <div className="min-w-0 flex-1 space-y-1">
@@ -150,6 +193,15 @@ const TransferRow = memo(function TransferRow({ transfer }: { transfer: Transfer
 export function TransferList() {
   const transfers = useSftpStore((s) => s.transfers);
   const clearFinished = useSftpStore((s) => s.clearFinished);
+  const anchored = useAnchoredMenu<Transfer>({
+    // As it is now, not as it was when the menu opened.
+    itemsFor: (opened) => transferItems(transfers.find((t) => t.id === opened.id) ?? opened),
+    keyOf: (transfer) => transfer.id,
+    labelFor: (transfer) => `Actions for ${transfer.name}`,
+  });
+  const { openAtPointer, openUnder } = anchored;
+  // Its functions keep their identity, so the rows stay memoized.
+  const rowMenu = useMemo(() => ({ openAtPointer, openUnder }), [openAtPointer, openUnder]);
   if (transfers.length === 0) return null;
   const anyFinished = transfers.some((t) => t.status !== "running" && t.status !== "conflict");
   return (
@@ -174,9 +226,10 @@ export function TransferList() {
       </div>
       <ul className="space-y-1.5">
         {transfers.map((transfer) => (
-          <TransferRow key={transfer.id} transfer={transfer} />
+          <TransferRow key={transfer.id} transfer={transfer} menu={rowMenu} />
         ))}
       </ul>
+      {anchored.menu}
     </section>
   );
 }

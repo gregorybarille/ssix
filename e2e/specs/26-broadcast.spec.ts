@@ -182,7 +182,7 @@ describe("Typing into many tabs", () => {
     expect(await broadcasting(TAGGED_B)).toBe(false);
     await echoReaches(OTHER, "PICKED", [TAGGED_A, OTHER]);
 
-    // "No tab" ends it everywhere.
+    // "Stop broadcasting in this group" ends it everywhere: there is one group.
     await click(sel.broadcastPick);
     await click(sel.broadcastPickNone);
     await browser.keys(["Escape"]);

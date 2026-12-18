@@ -3,17 +3,20 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import type { Terminal as XTerm } from "@xterm/xterm";
 import { useTerminalMenu } from "@/components/terminal/TerminalMenu";
 import { registerTerminal, unregisterTerminal } from "@/services/terminalRegistry";
+import { useTerminalSearchStore } from "@/store/useTerminalSearchStore";
+import type { ContextMenuItem } from "@/components/common/ContextMenu";
 
 const copyLast = vi.fn();
 vi.mock("@/services/copyLastOutput", () => ({ copyLast: (...args: unknown[]) => copyLast(...args) }));
 vi.mock("@/services/saveTerminalOutput", () => ({ saveTerminalOutput: vi.fn() }));
 
-function Pane({ live = true }: { live?: boolean }) {
+function Pane({ live = true, header }: { live?: boolean; header?: { actions: ContextMenuItem[]; close: ContextMenuItem } }) {
   const menu = useTerminalMenu();
-  const pane = { sessionId: "s1", name: "web", live };
+  const pane = { sessionId: "s1", name: "web", live, header };
   return (
     <div onContextMenu={(e) => menu.onContextMenu(e, pane)} onKeyDown={(e) => menu.onKeyDown(e, pane)}>
       <div data-testid="header">web</div>
+      {header && <div data-testid="pane-header" data-pane-menu />}
       <div className="xterm">
         <textarea data-testid="input" />
       </div>
@@ -49,7 +52,56 @@ describe("the terminal's menu", () => {
     fireEvent.contextMenu(screen.getByTestId("input"));
     const items = screen.getAllByRole("menuitem").map((item) => item.textContent);
     // Nothing selected: Copy is left out, as anything that cannot be done now.
-    expect(items).toEqual(["Paste", "Select all", "Copy last output", "Copy last command", "Save output…"]);
+    expect(items).toEqual(["Paste", "Select all", "Find…", "Copy last output", "Copy last command", "Save output…"]);
+  });
+
+  it("in a split, starts with the pane header's buttons and ends with Close pane", () => {
+    const maximize = vi.fn();
+    const header = {
+      actions: [{ label: "Maximize pane", onClick: maximize }],
+      close: { label: "Close pane", onClick: vi.fn() },
+    };
+    render(<Pane header={header} />);
+    fireEvent.contextMenu(screen.getByTestId("input"));
+    const items = screen.getAllByRole("menuitem").map((item) => item.textContent);
+    expect(items).toEqual([
+      "Maximize pane",
+      "Paste",
+      "Select all",
+      "Find…",
+      "Copy last output",
+      "Copy last command",
+      "Save output…",
+      "Close pane",
+    ]);
+  });
+
+  it("opens the find bar on the pane right-clicked, as the palette's Find… does", async () => {
+    useTerminalSearchStore.setState({ sessionId: null });
+    render(<Pane />);
+    fireEvent.contextMenu(screen.getByTestId("input"));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Find…" }));
+    await vi.waitFor(() => expect(useTerminalSearchStore.getState().sessionId).toBe("s1"));
+  });
+
+  it("leaves the keyboard where it was when opened from the pane's header, as the header's buttons do", async () => {
+    render(
+      <>
+        <input data-testid="elsewhere" />
+        <Pane header={{ actions: [], close: { label: "Close pane", onClick: vi.fn() } }} />
+      </>,
+    );
+    registerTerminal("s1", {
+      hasSelection: () => false,
+      textarea: screen.getByTestId("input"),
+      focus: () => {},
+    } as unknown as XTerm);
+    const elsewhere = screen.getByTestId("elsewhere");
+    elsewhere.focus();
+    fireEvent.contextMenu(screen.getByTestId("pane-header"));
+    await vi.waitFor(() => expect(screen.getByRole("menu")).toContainElement(document.activeElement as HTMLElement));
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    await vi.waitFor(() => expect(elsewhere).toHaveFocus());
   });
 
   it("offers no Paste on a shell that ended", () => {
@@ -85,7 +137,7 @@ describe("the terminal's menu", () => {
     await vi.waitFor(() => expect(copyLast).toHaveBeenCalledWith("output", "s1"));
   });
 
-  it("opens from the menu key, and not from a pane's header", () => {
+  it("opens from the menu key, and not from an element outside the terminal", () => {
     render(<Pane />);
     fireEvent.contextMenu(screen.getByTestId("header"));
     expect(screen.queryByRole("menu")).toBeNull();

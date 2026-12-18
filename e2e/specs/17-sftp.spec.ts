@@ -139,8 +139,14 @@ async function rowHeight(side: Side, name: string): Promise<number> {
   );
 }
 
-async function makeFolder(side: Side, name: string): Promise<void> {
-  await click(sel.filesMkdir(side));
+async function makeFolder(side: Side, name: string, { fromMenu = false } = {}): Promise<void> {
+  if (fromMenu) {
+    // The folder's menu, a right-click beside the rows, has New folder… too.
+    await rightClick(sel.filesList(side));
+    await click(sel.filesFolderMenuMkdir);
+  } else {
+    await click(sel.filesMkdir(side));
+  }
   await fill(sel.filesNameInput, name);
   await click(sel.filesNameSubmit);
   await rowAppears(side, name);
@@ -298,7 +304,7 @@ describe("Files view (SFTP)", () => {
 
   it("creates, renames and changes the mode of a folder", async () => {
     await makeFolder("remote", REMOTE_DIR);
-    await makeFolder("remote", `${REMOTE_DIR}-old`);
+    await makeFolder("remote", `${REMOTE_DIR}-old`, { fromMenu: true });
 
     await pick("remote", `${REMOTE_DIR}-old`);
     const high = await rowHeight("remote", `${REMOTE_DIR}-old`);
@@ -828,7 +834,9 @@ describe("Files view (SFTP)", () => {
     await click(sel.filesConflictReplace);
     const again = await browser.$(sel.filesTransferRow("big-down.bin", "running"));
     await again.waitForExist({ timeout: 30_000 });
-    await click(sel.filesTransferCancel);
+    // From the row's menu this time: the same Cancel as its button.
+    await rightClick(sel.filesTransferRow("big-down.bin", "running"));
+    await click(sel.filesTransferMenuCancel);
     await waitForTransfer("big-down.bin", "cancelled");
     await clearTransfers();
     expectExactly(dir, ["big-down.bin"]);
@@ -896,10 +904,11 @@ describe("Files view (SFTP)", () => {
     await copyAndFinish("local", "conf.txt");
     await rowAppears("remote", "conf.txt");
 
-    // A double-click opens a file as the Edit button does.
+    // Enter opens a file as a double-click and the Edit button do.
     const file = await rowAppears("remote", "conf.txt");
     await file.scrollIntoView({ block: "center" });
-    await file.doubleClick();
+    await file.click();
+    await browser.keys(["Enter"]);
     const panel = await browser.$(sel.filesEditPanel);
     await panel.waitForExist({ timeout: 30_000 });
     tempPath = (await panel.getAttribute("data-temp-path")) ?? "";

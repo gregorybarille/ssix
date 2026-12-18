@@ -11,6 +11,11 @@ const hasShell = (pane: TerminalSession) =>
  * shell, otherwise through the question `<ClosePaneConfirm>` asks.
  */
 export function useTerminalCloseRequests() {
+  return terminalCloseRequests;
+}
+
+/** The same, outside React: for the shortcut table and the command palette. */
+export const terminalCloseRequests = (() => {
   /**
    * Show a confirmation before closing a live (non-failed) pane.
    * A failed pane, one still connecting, or one whose shell ended has no
@@ -57,4 +62,4 @@ export function useTerminalCloseRequests() {
   };
 
   return { closePane, closeTab, closeTabs };
-}
+})();

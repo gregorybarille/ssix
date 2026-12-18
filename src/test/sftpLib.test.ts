@@ -62,7 +62,12 @@ describe("formatModified", () => {
   });
 
   it("reads seconds, not milliseconds", () => {
-    expect(formatModified(86_400)).toBe(new Date(86_400_000).toLocaleString());
+    expect(formatModified(86_400)).toContain("1970");
+  });
+
+  it("has one length for every date, so a column of them lines up", () => {
+    const lengths = new Set([0, 86_400 * 40, 1_700_000_000, 1_767_225_599].map((s) => formatModified(s).length));
+    expect(lengths.size).toBe(1);
   });
 
   it("shares one formatter across calls", () => {

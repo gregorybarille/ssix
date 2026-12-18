@@ -71,13 +71,12 @@ export function onSearchResults(
 }
 
 /**
- * Open the find bar on the visible pane that last had focus. Does nothing
+ * Open the find bar on the pane given, else the visible one that last had focus. Does nothing
  * while a panel holds the keyboard, or when there is no such pane: see
  * `activeSessionId`. On a bar already open, takes the keyboard back to it.
  */
-export function openTerminalFind(): void {
+export function openTerminalFind(target: string | null = activeSessionId()): void {
   if (isPanelOpen()) return;
-  const target = activeSessionId();
   if (!target) return;
   const { sessionId: current, focusRequest } = useTerminalSearchStore.getState();
   if (current && current !== target) clearTerminalSearch(current);

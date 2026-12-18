@@ -121,9 +121,9 @@ describe("the broadcast toggle", () => {
     expect(ticks()).toEqual(["false", "false", "false"]);
     expect(groups()).toEqual([0, 0, 0]);
 
-    // "No tab" leaves no tick waiting behind it.
+    // "Stop broadcasting in this group" leaves no tick waiting behind it.
     await userEvent.click(items()[0]);
-    await userEvent.click(screen.getByRole("menuitem", { name: "No tab" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Stop broadcasting in this group" }));
     expect(ticks()).toEqual(["false", "false", "false"]);
   });
 
@@ -363,7 +363,7 @@ describe("the broadcast toggle", () => {
     await menu(0, "Broadcast to tag Prod", ["t1", "t2"]);
     await menu(2, "Broadcast in all tabs", ["t1", "t2", "t3", "t4"]);
     await menu(2, "Stop broadcasting in this tab", ["t1", "t2", "t4"]);
-    await menu(1, "Stop broadcast in every tab", []);
+    await menu(1, "Stop broadcasting in all tabs", []);
   });
 
   it("lists the open tabs beside it, to tick the ones that receive, and stays open meanwhile", async () => {
@@ -399,11 +399,11 @@ describe("the broadcast toggle", () => {
     await userEvent.click(items()[2]);
     expect(group()).toEqual(["t2"]);
 
-    await userEvent.click(within(menu).getByRole("menuitem", { name: "All tabs" }));
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Broadcast in all tabs" }));
     expect(group()).toEqual(["t1", "t2", "t3"]);
     // Still there to go on from with the arrows: greyed out, it would drop the keyboard.
-    expect(within(menu).getByRole("menuitem", { name: "All tabs" })).not.toHaveAttribute("aria-disabled");
-    await userEvent.click(within(menu).getByRole("menuitem", { name: "No tab" }));
+    expect(within(menu).getByRole("menuitem", { name: "Broadcast in all tabs" })).not.toHaveAttribute("aria-disabled");
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Stop broadcasting in this group" }));
     expect(group()).toEqual([]);
     expect(screen.getByRole("menu")).toBe(menu);
   });
@@ -424,13 +424,13 @@ describe("the broadcast toggle", () => {
     openList();
     // Outside a group there is none to add to.
     expect(screen.queryByRole("menuitem", { name: "Add saved connections to this group…" })).toBeNull();
-    await userEvent.click(screen.getByRole("menuitem", { name: "New group from saved connections…" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "New broadcast group…" }));
     expect(onNewTab).toHaveBeenCalledExactlyOnceWith("broadcast", undefined);
     // A detached window opens no connections: no such item there.
     view.rerender(<TerminalTabs {...callbacks} tabs={tabs} activeTabId="t1" onNewTab={undefined} />);
     openList();
-    expect(screen.getByRole("menuitem", { name: "No tab" })).toBeInTheDocument();
-    expect(screen.queryByRole("menuitem", { name: /saved connections/ })).toBeNull();
+    expect(screen.getByRole("menuitem", { name: "Stop broadcasting in this group" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: /saved connections|New broadcast group/ })).toBeNull();
   });
 
   it("tells two groups apart, and acts on the group of the tab on screen", async () => {
@@ -472,9 +472,9 @@ describe("the broadcast toggle", () => {
     expect(items().map((item) => item.getAttribute("aria-checked"))).toEqual(["false", "false", "true", "false"]);
     await userEvent.click(items()[3]);
     expect(groups()).toEqual([1, 0, 2, 2]);
-    // "No tab" ends this group, not the other, however often it is pressed.
-    await userEvent.click(screen.getByRole("menuitem", { name: "No tab" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "No tab" }));
+    // "Stop broadcasting in this group" ends this group, not the other, however often it is pressed.
+    await userEvent.click(screen.getByRole("menuitem", { name: "Stop broadcasting in this group" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Stop broadcasting in this group" }));
     expect(groups()).toEqual([1, 0, 0, 0]);
     expect(items().map((item) => item.getAttribute("aria-checked"))).toEqual(["false", "false", "false", "false"]);
     // Ticked again, two tabs are back in the group the list is about.

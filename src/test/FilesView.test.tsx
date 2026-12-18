@@ -678,6 +678,32 @@ describe("rows", () => {
     expect(calls("sftp_edit_open")).toHaveLength(1);
   });
 
+  it("opens a server file for editing on Enter, as a double-click does; a local file only gets picked", async () => {
+    answer({
+      sftp_edit_open: () => ({
+        edit_id: "e1",
+        name: "conf.txt",
+        remote_path: "/home/me/conf.txt",
+        temp_path: "/tmp/e1/conf.txt",
+        size: 4,
+      }),
+      sftp_edit_read: () => "text",
+    });
+    await show();
+    const local = row("local", "a.txt");
+    local.focus();
+    fireEvent.keyDown(local, { key: "Enter" });
+    expect(useSftpStore.getState().local.selected).toEqual(["/work/a.txt"]);
+    const conf = row("remote", "conf.txt");
+    conf.focus();
+    fireEvent.keyDown(conf, { key: "Enter" });
+    await waitFor(() =>
+      expect(calls("sftp_edit_open")).toEqual([
+        { connectionId: "c1", remotePath: "/home/me/conf.txt", sessionId: "s1" },
+      ]),
+    );
+  });
+
   it("offers Dismiss, not Retry, for a folder that refused to open", async () => {
     await show({ connect: false });
     answer({
@@ -755,8 +781,44 @@ describe("rows", () => {
     const menu = await screen.findByRole("menu", { name: "Actions for conf.txt" });
     expect(within(menu).getByRole("menuitem", { name: "Download" })).toBeInTheDocument();
     expect(within(menu).getByRole("menuitem", { name: "Edit" })).toBeInTheDocument();
-    fireEvent.click(within(menu).getByRole("menuitem", { name: "Delete" }));
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Delete…" }));
     expect(await screen.findByTestId("files-delete-confirm")).toHaveTextContent("Delete conf.txt?");
+  });
+
+  it("words a row's menu as the toolbar, the toolbar's buttons first and Delete… last", async () => {
+    await show();
+    fireEvent.contextMenu(row("remote", "conf.txt"));
+    const menu = await screen.findByRole("menu", { name: "Actions for conf.txt" });
+    expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "Download",
+      "Edit",
+      "Rename…",
+      "Permissions…",
+      "Delete…",
+    ]);
+    // What asks before it acts says so, on the toolbar too.
+    for (const name of ["New file…", "New folder…", "Rename…", "Permissions…", "Delete…"]) {
+      expect(pane("remote").getByRole("button", { name })).toBeInTheDocument();
+    }
+  });
+
+  it("opens the folder's menu beside the rows, with the pane's buttons for it", async () => {
+    await show();
+    fireEvent.contextMenu(screen.getByTestId("files-list-local"));
+    const menu = await screen.findByRole("menu", { name: "Actions for this folder on Local" });
+    expect([...menu.querySelectorAll('[role^="menuitem"]')].map((item) => item.textContent)).toEqual([
+      "Refresh",
+      "Show hidden files",
+      "New file…",
+      "New folder…",
+    ]);
+    // A setting, said as on or off, as the toolbar's pressed button is.
+    expect(within(menu).getByRole("menuitemcheckbox", { name: "Show hidden files" })).toHaveAttribute(
+      "aria-checked",
+      screen.getByTestId("files-hidden-local").getAttribute("aria-pressed"),
+    );
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "New folder…" }));
+    await waitFor(() => expect(useSftpStore.getState().dialog).toEqual({ kind: "mkdir", side: "local", dir: "/work" }));
   });
 
   it("gives a symlink no permissions action", async () => {
@@ -765,7 +827,7 @@ describe("rows", () => {
     expect(screen.getByTestId("files-chmod-local")).toBeDisabled();
     fireEvent.contextMenu(row("local", "link"));
     const menu = await screen.findByRole("menu");
-    expect(within(menu).queryByRole("menuitem", { name: "Permissions" })).toBeNull();
+    expect(within(menu).queryByRole("menuitem", { name: "Permissions…" })).toBeNull();
   });
 });
 
@@ -1646,6 +1708,22 @@ describe("transfers", () => {
     expect(screen.getByTestId("files-transfer")).toHaveAttribute("data-status", "cancelled");
     fireEvent.click(screen.getByTestId("files-transfer-dismiss"));
     expect(screen.queryByTestId("files-transfer")).not.toBeInTheDocument();
+  });
+
+  it("offers a row's buttons in its menu too, by right-click or Shift+F10", async () => {
+    const transfer = await uploading();
+    fireEvent.contextMenu(transfer);
+    let menu = within(await screen.findByRole("menu", { name: "Actions for a.txt" }));
+    expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Cancel"]);
+    fireEvent.click(menu.getByRole("menuitem", { name: "Cancel" }));
+    await waitFor(() => expect(calls("sftp_cancel_transfer")).toEqual([{ id: "t1" }]));
+    act(() => onEvent()({ type: "cancelled", id: "t1" }));
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    fireEvent.keyDown(screen.getByTestId("files-transfer-dismiss"), { key: "F10", shiftKey: true });
+    menu = within(await screen.findByRole("menu", { name: "Actions for a.txt" }));
+    expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Dismiss"]);
+    fireEvent.click(menu.getByRole("menuitem", { name: "Dismiss" }));
+    await waitFor(() => expect(screen.queryByTestId("files-transfer")).not.toBeInTheDocument());
   });
 
   it("keeps a full bar on a copy that is done, which a small file is at once", async () => {
@@ -2783,6 +2861,18 @@ describe("a server's files alone", () => {
     fireEvent.click(screen.getByTestId("files-upload-here"));
     await waitFor(() => expect(transfers()).toHaveLength(3));
     expect(transfers()[2]).toEqual({ direction: "upload", source: "/project", target_dir: "/home/me" });
+  });
+
+  it("names the upload buttons as the folder's menu does", async () => {
+    act(() => browseFiles(connections[0]));
+    renderInPanel(<FilesView />);
+    await waitFor(() => expect(row("remote", "site")).toBeInTheDocument());
+    expect(screen.getByTestId("files-upload-here")).toHaveAccessibleName("Upload files…");
+    expect(screen.getByTestId("files-upload-folder-here")).toHaveAccessibleName("Upload a folder…");
+    fireEvent.contextMenu(screen.getByTestId("files-list-remote"));
+    const menu = within(await screen.findByRole("menu"));
+    expect(menu.getByRole("menuitem", { name: "Upload files…" })).toBeInTheDocument();
+    expect(menu.getByRole("menuitem", { name: "Upload a folder…" })).toBeInTheDocument();
   });
 
   it("uploads a folder into the folder shown, asking for a folder", async () => {

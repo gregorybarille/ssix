@@ -54,7 +54,7 @@ describe("SHORTCUTS", () => {
   it("binds each combo once, none of them the ones App.tsx handles itself", () => {
     const app = readFileSync(resolve(__dirname, "../App.tsx"), "utf8");
     const own = [...app.matchAll(/"(mod\+[^"]+)"\s*:/g)].map((match) => match[1]);
-    expect(own).toEqual(expect.arrayContaining(["mod+n", "mod+w"]));
+    expect(own).toEqual(expect.arrayContaining(["mod+n"]));
     const combos = [...SHORTCUTS.map((s) => s.combo), ...own];
     expect(combos.filter((combo, i) => combos.indexOf(combo) !== i)).toEqual([]);
   });

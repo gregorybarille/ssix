@@ -147,6 +147,28 @@ describe("the header of a pane in a split", () => {
     expect(screen.queryByRole("button", { name: /Close pane/ })).toBeNull();
   });
 
+  it("opens the pane's menu on a right-click or Shift+F10, its buttons first in the words of their titles", async () => {
+    const onMove = vi.fn();
+    const moveTab = { label: "Move to new window", onMove };
+    useTerminalsStore.setState({ tabs: [tab("a", "b")], activeTabId: "t1" });
+    render(<TerminalTabs {...callbacks} tabs={[tab("a", "b")]} activeTabId="t1" moveTab={moveTab} />);
+    const header = screen.getAllByTestId("terminal-pane-header")[1];
+    fireEvent.contextMenu(within(header).getByText("b"));
+    const names = () => screen.getAllByRole("menuitem").map((item) => item.textContent);
+    // No terminal registered here: what it would hold is left out, the header's buttons stay.
+    expect(names()).toEqual(["Maximize pane", "Move to new window", "Close pane"]);
+    // The buttons it repeats, in the same words.
+    for (const name of ["Maximize pane b", "Move to new window: pane b", "Close pane b"]) {
+      expect(within(header).getByRole("button", { name })).toBeInTheDocument();
+    }
+    vi.mocked(callbacks.onClosePane).mockClear();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Close pane" }));
+    await vi.waitFor(() => expect(callbacks.onClosePane).toHaveBeenCalledExactlyOnceWith("t1", "b"));
+    // From the keyboard too, on one of its buttons.
+    fireEvent.keyDown(within(header).getByTestId("terminal-pane-maximize"), { key: "F10", shiftKey: true });
+    expect(screen.getByRole("menuitem", { name: "Maximize pane" })).toBeInTheDocument();
+  });
+
   it("gives the keyboard to its pane's terminal on a click of the name", () => {
     const focus = vi.fn();
     registerTerminal("b", { focus, textarea: null } as unknown as XTerm);
