@@ -158,7 +158,7 @@ it is out of date.
 - `src-tauri/` backend app
 - `docs/` product and engineering documentation, published as the [documentation site](https://gregorybarille.github.io/ssix/) (see "Documentation site" below)
 - `docker/` local SSH test environment
-- `e2e/` WebdriverIO end-to-end suite, and `e2e/screenshots/` the script that takes the screenshots
+- `e2e/` WebdriverIO end-to-end suite, and `e2e/screenshots/` the scripts that take the screenshots and the gallery of every view
 - `scripts/` icons, licenses, release scripts and the Git Sync demo (`npm run git-demo`, see [Git Sync](git-sync.md#trying-it))
 - `packaging/arch/` the PKGBUILD template
 - `src-tauri/vendor/ssh2` the patched ssh2 crate, `src-tauri/vendor/libssh2-sys` the patched libssh2
@@ -290,6 +290,29 @@ the real app with demo data: `npm run screenshots` runs
 `e2e/screenshots/capture.spec.ts` in the E2E container at twice the pixel
 density and writes them in place. Run it before a release when the UI changed,
 look at the pictures, and commit them. Needs Docker, like `npm run e2e`.
+
+### Gallery of every view
+
+`npm run screenshots:gallery` runs `e2e/screenshots/gallery.spec.ts`, with the
+same demo data (`e2e/screenshots/demo.ts`), and shoots every view in the dark
+theme and the light one: each sidebar view and its layouts, every Settings
+section, the side panels (connection, credential and snippet forms, the import
+panel, Run and its history), a right-click menu of each kind of item, a
+confirmation, the command palette and the empty lists. The pictures land in
+`e2e/gallery/` (git-ignored, emptied at each run), named
+`<NN>-<view>-<state>-<theme>.png`; open `e2e/gallery/index.html` to see dark
+and light side by side. A shot that fails is logged and the others go on; the
+run ends with the list of those not taken. It is not part of CI.
+
+What to look for, from one picture to the next:
+
+- columns and buttons line up, in a list and between lists (sizes, dates,
+  permissions in Files; the buttons of a row);
+- the same paddings around a view, a list box and a side panel;
+- the same header in every view: title, search, layout toggle and the add
+  button in the same places;
+- the same menu shape everywhere: item height, icons, separators, `…` on what asks first;
+- both themes readable: no text, border or icon that fades out in one of them.
 
 ## Documentation site
 
