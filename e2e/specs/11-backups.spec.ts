@@ -94,8 +94,8 @@ describe("Backups", () => {
       writeFileSync(secretsFile, secrets);
     }
 
-    const row = await browser.$(sel.backupRowByReason("manual"));
-    await row.waitForExist({ timeout: 10_000 });
+    // Newest first: the backup just taken, above the one of the test before.
+    const row = (await browser.$$(sel.backupRowByReason("manual")))[0];
     const restore = await row.$(sel.backupRestoreButton);
     await restore.scrollIntoView({ block: "center" });
     await restore.click();
