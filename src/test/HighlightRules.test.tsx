@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeAll } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HighlightRules } from "@/components/settings/HighlightRules";
 import { DEFAULT_HIGHLIGHT_RULES, HIGHLIGHT_RULES_MAX, highlightWordError } from "@/lib/settingsValidation";
@@ -83,6 +83,24 @@ describe("Settings › Highlighted words", () => {
     });
     await user.click(screen.getByRole("button", { name: "Stop highlighting error" }));
     expect(applySettings).toHaveBeenLastCalledWith({ highlight_rules: [{ word: "ok", color: "green" }] });
+  });
+
+  it("removes a word from its row's menu, as its ✕ does", () => {
+    const applySettings = setup([
+      { word: "error", color: "red" },
+      { word: "ok", color: "green" },
+    ]);
+    const [, ok] = screen.getAllByTestId("settings-highlight-rule");
+    fireEvent.contextMenu(ok);
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Remove"]);
+    fireEvent.click(screen.getByTestId("settings-highlight-menu-remove"));
+    // Not over its open colour list.
+    fireEvent.keyDown(screen.getAllByTestId("settings-highlight-rule-color")[0], { key: "Enter" });
+    fireEvent.contextMenu(screen.getByRole("option", { name: "Cyan" }));
+    expect(screen.queryByRole("menu")).toBeNull();
+    return waitFor(() =>
+      expect(applySettings).toHaveBeenLastCalledWith({ highlight_rules: [{ word: "error", color: "red" }] }),
+    );
   });
 
   it("adds back only the default words the list lacks", async () => {

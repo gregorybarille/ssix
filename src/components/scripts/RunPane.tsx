@@ -174,7 +174,7 @@ function SaveCommand({ command, ask }: { command: string; ask: boolean }) {
           disabled={command.trim() === ""}
           onClick={() => setAsking(true)}
           aria-label="Save as snippet…"
-          title="Save this command as a snippet"
+          title="Save as snippet…"
           data-testid="command-save-snippet"
         >
           <Bookmark className="h-4 w-4" aria-hidden="true" />

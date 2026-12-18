@@ -48,7 +48,7 @@ export function DetachedApp() {
 
   useApplySettings(settings);
   useCopyOnSelect();
-  useNoBrowserMenu();
+  const selectionMenu = useNoBrowserMenu();
 
   useEffect(() => {
     void useSettingsStore.getState().fetchSettings();
@@ -130,6 +130,7 @@ export function DetachedApp() {
       <CloseWindowGuard />
       {/* Where a saved output says where it went, or why it could not be saved. */}
       <AppToast />
+      {selectionMenu}
     </div>
   );
 }

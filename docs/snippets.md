@@ -5,15 +5,20 @@ Enter, or run it on one host or many.
 
 The **Snippets** view is where you keep them, as Credentials is for logins: a
 list or tiles, with a search of names, commands and tags, and a tag filter.
-**+ Snippet** adds one; a double-click, Enter or **Edit…** in its menu (`⋯` or a
-right-click) opens it in the side panel, and **Delete…** removes it.
+**+ Snippet** adds one; a double-click, Enter or **Edit…** in its menu (`⋯`, a
+right-click or Shift+F10) opens it in the side panel, and **Delete…** (or `Delete`,
+`Cmd+Backspace` on macOS, on the row in focus) removes it after asking. The menu also has
+**Run…**, which opens the Run panel with the snippet chosen, and **Paste into terminal**,
+which pastes it into the terminal last used (left out with no terminal open; it ends in
+`…` when the snippet has variables, which are asked first). A snippet with an
+interpreter is only run.
 
 You use them from elsewhere:
 
 | To | Do |
 |---|---|
-| Run one | **Run…** in the menu of a connection, a tag, a folder or a selection, then pick it |
-| Paste one | `Mod+Shift+S` in the terminal you are in, or **Run…** and **Terminal, I press Enter** for a new one |
+| Run one | **Run…** in its menu in Snippets, or in the menu of a connection, a tag, a folder or a selection, then pick it |
+| Paste one | `Mod+Shift+S` in the terminal you are in, **Paste into terminal** in its menu in Snippets, or **Run…** and **Terminal, I press Enter** for a new one |
 | Either | `Mod+K`, then type its name: pasted in the terminal last used, or the Run panel with none open |
 
 ## What it runs with
@@ -89,12 +94,16 @@ closes.
 and snippets, newest first, with when, where and how each went. A click shows what ran and
 what each host printed.
 
-- **Run…** opens the Run panel on the same command and hosts; nothing runs until you press
+A run's page has three buttons, and a run's row the same three in its menu (right-click,
+Shift+F10 or the Menu key), in the same words:
+
+- **Run…** (**Run again…**) opens the Run panel on the same command and hosts; nothing runs until you press
   **Run** there. Hosts that were deleted are left out. A snippet runs as it is saved now, not as
   it was then, and one that was deleted cannot run from here. A command you typed there and did
   not run is replaced only after asking.
-- **Save…** keeps a command as a snippet, a deleted one included. Not one with an interpreter.
-- **Delete…** removes one run, **Clear…** all of them. Deleting a snippet keeps its runs.
+- **Save…** (**Save as snippet…**) keeps a command as a snippet, a deleted one included. Not one with an interpreter.
+- **Delete…** removes one run (`Delete` on a row in focus asks too), **Clear…** all of them.
+  Deleting a snippet keeps its runs.
 
 | | |
 |---|---|

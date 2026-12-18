@@ -46,6 +46,7 @@ import {
   navigateTo,
   openRunPanel,
   pickOption,
+  rightClick,
   textContentOf,
   waitForGone,
   waitForTerminalContains,
@@ -361,6 +362,11 @@ describe("Snippets run on hosts", () => {
     await click(sel.runHistoryDelete);
     await click(sel.runHistoryDeleteConfirm);
     await browser.waitUntil(async () => (await rows()) === before - 1, { timeout: 10_000, timeoutMsg: "the run was not deleted" });
+    // A row's menu has the page's buttons.
+    await rightClick(sel.runHistoryRow);
+    await click(sel.runHistoryRowDelete);
+    await click(sel.runHistoryDeleteConfirm);
+    await browser.waitUntil(async () => (await rows()) === before - 2, { timeout: 10_000, timeoutMsg: "the run was not deleted from its menu" });
     await click(sel.runHistoryClear);
     await click(sel.runHistoryClearConfirm);
     await waitForGone(sel.runHistoryRow);

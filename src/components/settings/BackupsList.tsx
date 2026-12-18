@@ -1,11 +1,12 @@
 import React, { useEffect } from "react";
-import { History, Trash2 } from "lucide-react";
+import { History, RotateCcw, Trash2 } from "lucide-react";
 import { BackupInfo, BackupReason, RestoreDiff } from "@/types";
 import { useBackupsStore } from "@/store/useBackupsStore";
 import { errorMessage } from "@/lib/errors";
 import { formatSize } from "@/lib/sftp";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
+import { ContextMenu, isContextMenuKey, useContextMenu } from "@/components/common/ContextMenu";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { RestorePreview } from "./RestorePreview";
 
@@ -42,6 +43,9 @@ export function BackupsList() {
   const [previewing, setPreviewing] = React.useState<BackupInfo | null>(null);
   const [diff, setDiff] = React.useState<RestoreDiff | null>(null);
   const [diffError, setDiffError] = React.useState<string | null>(null);
+  // A row's menu: its two buttons, Restore… then Delete….
+  const menu = useContextMenu();
+  const [menuFor, setMenuFor] = React.useState<BackupInfo | null>(null);
   // The backup on screen now, for an answer that comes back after it was closed or replaced.
   const shown = React.useRef<BackupInfo | null>(null);
 
@@ -142,6 +146,15 @@ export function BackupsList() {
               data-testid="backup-row"
               data-name={backup.name}
               data-reason={backup.reason ?? ""}
+              onContextMenu={(e) => {
+                setMenuFor(backup);
+                menu.open(e);
+              }}
+              // Shift+F10 on its buttons.
+              onKeyDown={(e) => {
+                if (isContextMenuKey(e)) setMenuFor(backup);
+                menu.onKeyDown(e);
+              }}
             >
               <div className="min-w-0 space-y-0.5">
                 <div className="text-sm">{formatDate(backup.created_at)}</div>
@@ -162,9 +175,9 @@ export function BackupsList() {
                   disabled={!!backup.error}
                   onClick={() => setPreviewing(backup)}
                   data-testid="backup-restore"
-                  aria-label={`Restore the backup from ${formatDate(backup.created_at)}`}
+                  aria-label={`Restore the backup from ${formatDate(backup.created_at)}…`}
                 >
-                  Restore
+                  Restore…
                 </Button>
                 <Button
                   type="button"
@@ -173,8 +186,8 @@ export function BackupsList() {
                   className="h-7 w-7 text-destructive hover:text-destructive"
                   onClick={() => setDeleting(backup)}
                   data-testid="backup-delete"
-                  aria-label={`Delete the backup from ${formatDate(backup.created_at)}`}
-                  title="Delete"
+                  aria-label={`Delete the backup from ${formatDate(backup.created_at)}…`}
+                  title="Delete…"
                 >
                   <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                 </Button>
@@ -184,6 +197,30 @@ export function BackupsList() {
         </ul>
       )}
 
+      {menu.state && menuFor && (
+        <ContextMenu
+          position={menu.state}
+          onClose={menu.close}
+          ariaLabel={`Actions for the backup from ${formatDate(menuFor.created_at)}`}
+          items={[
+            {
+              label: "Restore…",
+              icon: <RotateCcw className="h-3.5 w-3.5" />,
+              disabled: !!menuFor.error,
+              onClick: () => setPreviewing(menuFor),
+              testId: "backup-menu-restore",
+            },
+            { separator: true },
+            {
+              label: "Delete…",
+              icon: <Trash2 className="h-3.5 w-3.5" />,
+              destructive: true,
+              onClick: () => setDeleting(menuFor),
+              testId: "backup-menu-delete",
+            },
+          ]}
+        />
+      )}
       <RestorePreview
         open={!!previewing}
         when={previewing ? formatDate(previewing.created_at) : ""}

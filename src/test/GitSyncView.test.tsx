@@ -251,6 +251,13 @@ describe("GitSyncView", () => {
     );
   });
 
+  it("greys a commit's ⋯ out during a sync, when its menu would be empty", () => {
+    invokeMock.mockResolvedValue([]);
+    useGitSyncStore.setState({ history: [commit(2), commit(1, true)], isLoading: true });
+    render(<GitSyncView />);
+    for (const more of screen.getAllByTestId("git-sync-commit-more")) expect(more).toBeDisabled();
+  });
+
   it("says why a commit could not be read", async () => {
     invokeMock.mockRejectedValue("This commit holds no snapshot");
     useGitSyncStore.setState({ history: [commit(1)] });

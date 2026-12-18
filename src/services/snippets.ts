@@ -4,7 +4,7 @@ import { useAuthPromptStore } from "@/store/useAuthPromptStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { useViewStore } from "@/store/useViewStore";
 import { showToast } from "./appToast";
-import { acceptsBracketedPaste, handKeyboardTo, inputSessionId, writeToSession } from "./terminalRegistry";
+import { acceptsBracketedPaste, handKeyboardTo, inputSessionId, isLiveShell, writeToSession } from "./terminalRegistry";
 
 /**
  * A `{{variable}}`: a name that starts with a letter or `_` and goes on with
@@ -150,6 +150,11 @@ export function pasteInTerminal(command: string): void {
     // Once it is on screen: a hidden terminal takes no focus.
     requestAnimationFrame(() => handKeyboardTo(plan.sessionId));
   });
+}
+
+/** Whether a snippet has a terminal to go to: a shell up in some tab. */
+export function hasLiveShell(): boolean {
+  return useTerminalsStore.getState().tabs.some((tab) => tab.panes.some(isLiveShell));
 }
 
 /** AND-matched tokens (from `tokenize` in `search.ts`) over name, command and tags. */

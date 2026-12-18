@@ -6,6 +6,7 @@ import { useScriptsStore } from "@/store/useScriptsStore";
 import { useGitSyncStore } from "@/store/useGitSyncStore";
 import { useSnippetsStore } from "@/store/useSnippetsStore";
 import { useSettingsStore } from "@/store/useSettingsStore";
+import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { useViewStore } from "@/store/useViewStore";
 import type { AppSettings, Script, Snippet, SnippetInput } from "@/types";
 import { chooseSelectValue } from "./radixSelect";
@@ -67,7 +68,7 @@ describe("SnippetsView", () => {
     expect(row("clean")).toHaveAccessibleName("clean, runs with python3 -");
   });
 
-  it("only manages them: nothing here runs or pastes one, or lists hosts", async () => {
+  it("has no button to run or paste one, and lists no hosts: that is in a row's menu", async () => {
     await renderView([tail], [clean]);
     for (const name of [/run/i, /paste/i, /command…/i, /script/i]) {
       expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
@@ -164,15 +165,47 @@ describe("SnippetsView", () => {
     expect(screen.getByTestId("snippet-form-name")).toHaveValue("");
   });
 
-  it("offers Edit… and Delete… in a row's menu, from its ⋯ or a right-click", async () => {
+  it("offers Run…, Edit… and Delete… in a row's menu, from its ⋯ or a right-click", async () => {
     await renderView([disk]);
     fireEvent.click(screen.getByRole("button", { name: "More actions for disk" }));
     expect(screen.getByRole("menu", { name: "Actions for disk" })).toBeInTheDocument();
-    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Edit…", "Delete…"]);
+    // No terminal is open: Paste is left out.
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Run…", "Edit…", "Delete…"]);
     fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     fireEvent.contextMenu(screen.getByTestId("snippet-row"));
     expect(screen.getByRole("menu", { name: "Actions for disk" })).toBeInTheDocument();
+  });
+
+  it("runs one from its menu in the Run panel, with it chosen", async () => {
+    await renderView([disk], [clean]);
+    await chooseFromItemMenu(screen.getByRole("button", { name: "More actions for clean" }), "snippet-row-run");
+    expect(useScriptsStore.getState().panel).toMatchObject({ hosts: [], pick: "p1" });
+  });
+
+  it("pastes one into the terminal from its menu, asking its variables first", async () => {
+    const pane = { sessionId: "x", connectionId: "c", connectionName: "web" };
+    useTerminalsStore.setState({ tabs: [{ id: "t", panes: [pane] }] as never, activeTabId: "t" });
+    onTestFinished(() => useTerminalsStore.setState({ tabs: [], activeTabId: null }));
+    await renderView([tail, disk], [clean]);
+    const items = (name: string) => {
+      fireEvent.contextMenu(row(name)!);
+      const shown = screen.getAllByRole("menuitem").map((item) => item.textContent);
+      fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+      return shown;
+    };
+    expect(items("disk")).toEqual(["Run…", "Paste into terminal", "Edit…", "Delete…"]);
+    expect(items("tail")).toEqual(["Run…", "Paste into terminal…", "Edit…", "Delete…"]);
+    // One for an interpreter is only run.
+    expect(items("clean")).toEqual(["Run…", "Edit…", "Delete…"]);
+    await chooseFromItemMenu(screen.getByRole("button", { name: "More actions for tail" }), "snippet-row-paste");
+    expect(useSnippetsStore.getState()).toMatchObject({ paletteOpen: true, palettePick: "s1" });
+  });
+
+  it("asks to delete the row in focus on the Delete key", async () => {
+    await renderView([disk]);
+    fireEvent.keyDown(row("disk")!, { key: "Delete" });
+    expect(await screen.findByTestId("snippet-delete-dialog")).toHaveTextContent("disk");
   });
 
   describe("the form", () => {

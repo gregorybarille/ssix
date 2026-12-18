@@ -50,7 +50,8 @@ export function ShortcutsSection() {
         adds another, <kbd className="font-mono">{mac ? "⇧" : "Shift"}</kbd>-click selects up to a row,{" "}
         <kbd className="font-mono">{mac ? "⌘A" : "Ctrl+A"}</kbd> selects all, and a double-click or{" "}
         <kbd className="font-mono">{mac ? "↩" : "Enter"}</kbd> connects. On a connection row in focus, <kbd className="font-mono">{mac ? "⌘⌫" : "Delete"}</kbd> deletes it,
-        or the rows picked when it is one of them, after asking.
+        or the rows picked when it is one of them, after asking; on a credential, a snippet or a run in the Run
+        history, it asks to delete that one.
       </p>
     </div>
   );

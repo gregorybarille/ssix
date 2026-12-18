@@ -534,5 +534,5 @@ applying the look. It also acts on the clipboard keys, which `clipboardKeyAction
 from xterm: xterm handles a key before the window's shortcut listener sees it.
 
 Copying a selection outside a terminal, and keeping the browser's own menu away from
-a right-click, are app hooks (`useCopyOnSelect`, `useNoBrowserMenu`), since they reach
-beyond one terminal. The terminal's menu is `TerminalMenu.tsx`.
+a right-click (with a Copy menu of its own for text selected outside a terminal), are
+app hooks (`useCopyOnSelect`, `useNoBrowserMenu`), since they reach beyond one terminal. The terminal's menu is `TerminalMenu.tsx`.

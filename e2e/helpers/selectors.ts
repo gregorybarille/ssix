@@ -308,6 +308,10 @@ export const sel = {
   backupRowByReason: (reason: string) => `[data-testid="backup-row"][data-reason="${reason}"]`,
   // Scoped under a backup row.
   backupRestoreButton: '[data-testid="backup-restore"]',
+  // Items of a backup row's right-click menu.
+  backupMenuRestore: '[data-testid="backup-menu-restore"]',
+  backupMenuDelete: '[data-testid="backup-menu-delete"]',
+  backupDeleteConfirm: '[data-testid="backup-delete-dialog-confirm"]',
   backupRestoreConfirm: '[data-testid="backup-restore-dialog-confirm"]',
   backupRestoreDialog: '[data-testid="backup-restore-dialog"]',
   restorePreview: '[data-testid="restore-preview"]',
@@ -330,6 +334,8 @@ export const sel = {
   runHistoryAgain: '[data-testid="run-history-again"]',
   runHistoryReplaceConfirm: '[data-testid="run-history-replace-dialog-confirm"]',
   runHistoryDelete: '[data-testid="run-history-delete"]',
+  // Items of a run history row's menu (right-click or Shift+F10 on the row).
+  runHistoryRowDelete: '[data-testid="run-history-row-delete"]',
   runHistoryDeleteConfirm: '[data-testid="run-history-delete-dialog-confirm"]',
   runHistoryClear: '[data-testid="run-history-clear"]',
   runHistoryClearConfirm: '[data-testid="run-history-clear-dialog-confirm"]',
@@ -657,6 +663,7 @@ export const sel = {
   snippetFormNameError: "#snippet-name-error",
   snippetRowByName: (name: string) => `[data-testid="snippet-row"][data-name="${name}"]`,
   // Scoped under a snippet row.
+  snippetRowPaste: '[data-testid="snippet-row-paste"]',
   snippetRowEdit: '[data-testid="snippet-row-edit"]',
   snippetRowDelete: '[data-testid="snippet-row-delete"]',
   snippetRowMore: '[data-testid="snippet-row-more"]',

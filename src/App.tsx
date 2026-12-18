@@ -198,7 +198,8 @@ function App() {
   useGitSyncChanges();
   useGitSyncPullOnStart();
 
-  useNoBrowserMenu();
+  // Copy, on a right-click in text selected outside fields and terminals.
+  const selectionMenu = useNoBrowserMenu();
 
   /* ---------------------------- Submit handlers ---------------------------- */
 
@@ -607,6 +608,7 @@ function App() {
         {/* What an action on several connections asks first (see `runGroupAction`). */}
         <TagActionConfirm />
         <TagColorDialog tag={colorTag} onClose={() => setColorTag(null)} />
+        {selectionMenu}
       </div>
     </PanelSlotProvider>
   );
