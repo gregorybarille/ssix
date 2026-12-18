@@ -2312,7 +2312,15 @@ pub(super) fn stage_upload(
                 &staged,
                 &e,
             ))),
-            _ => Ok(()),
+            Err(e) => {
+                log_local(
+                    "info",
+                    "sftp",
+                    format!("The server kept its own mode for an upload: {e}"),
+                );
+                Ok(())
+            }
+            Ok(()) => Ok(()),
         }
     };
     // A file to go on with is opened as it is; a new one must not be there yet.

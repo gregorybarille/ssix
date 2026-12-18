@@ -1851,6 +1851,8 @@ fn live_sftp_an_upload_cut_before_its_rename_is_finished_on_retry() {
         let by = id.to_string();
         *AFTER_STAGED.lock().unwrap() = Some(Box::new(move || end_other_sessions(&by)));
         let last = transfer(input());
+        // Unused if the upload failed before its end, it must not cut the next test's.
+        AFTER_STAGED.lock().unwrap().take();
         assert!(matches!(last, TransferEvent::Failed { .. }), "{:?}", last);
         let part = the_part_file(&remote_names(id, &dir.path));
         assert_eq!(remote_size(id, &dir.child(&part)), payload.len() as u64);
@@ -1858,8 +1860,8 @@ fn live_sftp_an_upload_cut_before_its_rename_is_finished_on_retry() {
         let (last, carried_on) = transfer_noting_part(id, &dir.path, &part, input());
         let (bytes, files, _) = assert_done(last);
         assert_eq!((bytes, files), (payload.len() as u64, 1));
-        assert!(carried_on, "the retry finishes the copy that was left");
-        assert_eq!(remote_names(id, &dir.path), ["big.bin"]);
+        assert!(carried_on);
+        assert_eq!(remote_names(id, &dir.path), ["big.bin"], "no second copy");
         let remote = sh(id, &format!("sha256sum {}", dir.child("big.bin")));
         assert!(remote.starts_with(&format!("{:x}", Sha256::digest(&payload))));
     });

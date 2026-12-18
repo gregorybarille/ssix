@@ -65,7 +65,7 @@ Text selected in a field that does not show as selected, a view that only update
 - Two machines that share an address, such as the same private IP behind two different jump hosts, are one `host:port` to SSIX, so the second is refused as a changed key. Do not trust back and forth: give each connection a **Host Key Alias** (Advanced), and each machine's key is recorded under its own name.
 - A port forward shows the fingerprint and **Trust** under its row. SCP, bulk SCP, the Files view, a snippet's result, Install key and the connection form's **Test** show them too; after trusting, run the action again.
 - Recorded keys live in `~/.ssix/known_hosts` (OpenSSH format). `ssh-keygen -R <host> -f ~/.ssix/known_hosts` removes an entry by hand; for a non-default port, or a host name of one or two characters, use `-R '[host]:port'` (`'[pi]:22'`). Hashed lines (`ssh-keygen -H`) are checked too, and their key types are asked for first like any recorded key's. A changed key where a hashed line is recorded cannot be trusted from the app: the error gives the `ssh-keygen -R` command that removes it, quoted for the system's shell.
-- "`known_hosts` is unreadable at line N" stops every connection, because a file SSIX cannot read whole is not one it can check keys against. Fix or delete that line.
+- "`known_hosts` is unreadable at line N" stops every connection, because a file SSIX cannot read whole is not one it can check keys against. A hashed line whose salt or hash is not plain, padded base64 counts as unreadable too. Fix or delete that line.
 
 ## A Port Forward Does Not Work
 

@@ -188,7 +188,7 @@ new ones finish; failed and cancelled ones stay until you dismiss or clear them.
   read-only file, or over one, is written with owner write and made read-only
   once it is whole, so it can be gone on with too. An upload cut after its last
   byte, while it was being put in place, is put in place by the retry without
-  copying it again. An upload's kept temporary file stays on the
+  copying it again, unless it was to be read-only: that one is copied again. An upload's kept temporary file stays on the
   server until a retry finishes it; one never retried has to be deleted by hand
   (show hidden files to see it). Uploads from the SCP dialog go on in the same
   way when the same upload is asked again; its downloads start over.

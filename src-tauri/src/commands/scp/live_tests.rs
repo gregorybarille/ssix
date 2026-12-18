@@ -698,7 +698,6 @@ fn live_scp_cut_connection_leaves_the_old_file_on_both_sides() {
     });
 }
 
-/// 100 MB on a 20 Mbit uplink failed at 15 s with "API timeout expired".
 /// A copy the link cut leaves its temporary file, which the same upload asked
 /// again goes on with rather than leave beside a second one.
 #[test]
@@ -723,6 +722,7 @@ fn live_scp_an_upload_cut_short_goes_on_when_asked_again() {
     });
 }
 
+/// 100 MB on a 20 Mbit uplink failed at 15 s with "API timeout expired".
 #[test]
 #[ignore]
 fn live_scp_slow_upload_outlasts_the_session_timeout() {

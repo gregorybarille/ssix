@@ -100,6 +100,19 @@ every commit since the release before it.
   form they asked for, and **a paste made then that could not be sent** says so.
 - **A failed pane too small for its message** (many panes stacked, or a long connection
   name in a narrow pane) scrolls to its top and left edge, where they were cut off.
+- **A host key recorded for a new host could make SSIX forget another one** in a
+  `known_hosts` holding hashed lines (`ssh-keygen -H`): of two hashed lines with the same
+  key, the second was rewritten as a copy of the first, so its host counted as new on
+  the next connection. Hashed lines are now kept as they are, and looking a host up among
+  1,000 of them takes milliseconds rather than most of a second, twice per connection.
+- **Retry goes on with a read-only file cut short** (a copy of a read-only file, or a
+  download over one) in the Files view, where it started over.
+- **An upload whose connection was lost while it was being put in place** is put in
+  place by Retry, where it copied the whole file again and left the first copy on the
+  server. One that was to be read-only is still copied again, without the leftover.
+- **The SCP dialog and bulk transfer remember an upload cut by a lost connection**: the
+  same upload asked again goes on from it, where it left its temporary files (up to 64
+  for a folder) on the server.
 
 ## [2.2.0] - 2026-12-18
 
@@ -410,19 +423,6 @@ every commit since the release before it.
 
 ### Fixed
 
-- **A host key recorded for a new host could make SSIX forget another one** in a
-  `known_hosts` holding hashed lines (`ssh-keygen -H`): of two hashed lines with the same
-  key, the second was rewritten as a copy of the first, so its host counted as new on
-  the next connection. Hashed lines are now kept as they are, and looking a host up among
-  1,000 of them takes milliseconds rather than most of a second, twice per connection.
-- **Retry goes on with a read-only file cut short** (a copy of a read-only file, or a
-  download over one) in the Files view, where it started over.
-- **An upload whose connection was lost while it was being put in place** is put in
-  place by Retry, where it copied the whole file again and left the first copy on the
-  server.
-- **The SCP dialog and bulk transfer remember an upload cut by a lost connection**: the
-  same upload asked again goes on from it, where it left its temporary files (up to 64
-  for a folder) on the server.
 - **A crash when the server renewed its keys** (OpenSSH does after about a gigabyte) while a
   terminal was printing and being pasted into.
 - **A busy port forward that loses its connection** says so at once. It could take most of a

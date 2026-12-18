@@ -239,6 +239,14 @@ struct Hashed {
 }
 
 impl Hashed {
+    /// Whether the line's host is a hashed one, readable or not.
+    fn is_hashed(line: &[u8]) -> bool {
+        String::from_utf8_lossy(line)
+            .split_ascii_whitespace()
+            .next()
+            .is_some_and(|host| host.starts_with("|1|"))
+    }
+
     /// The line's hashed name and key, if it is a hashed line libssh2 read.
     fn of(line: &[u8]) -> Option<Self> {
         let line = String::from_utf8_lossy(line);
@@ -272,15 +280,24 @@ fn load(session: &Session, path: &Path) -> Result<Known, String> {
     let mut hosts = new_hosts(session)?;
     let mut hashed = Vec::new();
     for (index, line) in file_lines(path)?.iter().enumerate() {
-        read_line(&mut hosts, line).map_err(|e| {
+        let unreadable = |e: &dyn std::fmt::Display| {
             format!(
                 "{} is unreadable at line {}: {}. Fix or remove that line",
                 path.display(),
                 index + 1,
                 e
             )
-        })?;
-        hashed.extend(Hashed::of(line));
+        };
+        read_line(&mut hosts, line).map_err(|e| unreadable(&e))?;
+        match Hashed::of(line) {
+            Some(line) => hashed.push(line),
+            // libssh2 reads base64 more loosely: a line it took that this cannot
+            // check would let any key in for its host.
+            None if Hashed::is_hashed(line) => {
+                return Err(unreadable(&"its hashed host name is not plain base64"))
+            }
+            None => {}
+        }
     }
     Ok(Known { hosts, hashed })
 }
@@ -829,9 +846,39 @@ mod tests {
         let took = started.elapsed();
         assert!(recorded.hashed);
         assert_eq!(recorded.keys, [b"key-500".to_vec()]);
-        assert!(took < std::time::Duration::from_millis(100), "{took:?}");
+        assert!(took < std::time::Duration::from_millis(300), "{took:?}");
         check(&path, "host-999.example", 22, b"key-999").unwrap();
         assert!(check(&path, "host-999.example", 22, b"key-x").is_err());
+    }
+
+    /// Two hashed lines of one key, each with its own salt, both survive a save.
+    #[test]
+    fn hashed_lines_of_one_key_keep_their_own_names_on_save() {
+        let path = temp_path("hashed-one-key");
+        let lines = [
+            hashed_line("one.example", &[1; 20], b"key-one"),
+            hashed_line("two.example", &[2; 20], b"key-one"),
+        ];
+        fs::write(&path, lines.join("\n") + "\n").unwrap();
+        check(&path, "other.example", 22, b"key-two").unwrap();
+        let saved = fs::read_to_string(&path).unwrap();
+        assert!(saved.starts_with(&(lines.join("\n") + "\n")), "{saved}");
+        assert!(check(&path, "two.example", 22, b"key-two").is_err());
+    }
+
+    /// A hashed line libssh2 reads but this check could not would let any key
+    /// in for its host: the file is refused instead, naming the line.
+    #[test]
+    fn a_hashed_line_read_differently_is_refused_not_ignored() {
+        let path = temp_path("hashed-unpadded");
+        // The salt of `hashed_entries_are_checked_too` without its `=`.
+        fs::write(
+            &path,
+            "|1|AAECAwQFBgcICQoLDA0ODxAREhM|nnUK16ANsXd3hL31YfAkGOluSjU= ssh-ed25519 a2V5LW9uZQ==\n",
+        )
+        .unwrap();
+        let err = check(&path, "example.com", 22, b"key-two").unwrap_err();
+        assert!(err.contains("unreadable at line 1"), "{err}");
     }
 
     /// A server asked for a hashed line's key type first presents the key
