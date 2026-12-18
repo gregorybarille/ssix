@@ -90,7 +90,6 @@ Notes left by the audit of 2026-12-07:
 - A paste kept while a moved terminal waited is not sent when no scrollback came, and nothing says so. `terminal/pasteGuard.ts` `keepUntilModes`.
 - A paste shaped exactly like an answer of xterm's (a color, a DECRQSS reply) that lands while the scrollback is being read (tens of ms for a full one) goes on as typed keys; in vim that is an edit one can undo. Keys kept for a shell that dropped and came back during the wait go to the new shell. `terminal/pasteGuard.ts` `ANSWER`.
 - Not reproduced, traced only: **Edit** on a failed pane in a detached window opens the connection form in the main window before the main window's unsaved-changes question is answered; the form then shows on the next visit to Connections. `App.tsx`.
-- After Cancel on a script run with hosts still waiting for their turn, each of them is still asked of the backend (which answers "cancelled" at once), 32 at a time. `store/useScriptsStore.ts` `runScript`.
 
 Notes left by the review of 2026-12-13:
 

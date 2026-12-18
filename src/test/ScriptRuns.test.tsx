@@ -258,6 +258,37 @@ describe("running a snippet that has an interpreter", () => {
     expect(statuses().every((status) => status === "success")).toBe(true);
   });
 
+  it("sends none of the hosts still waiting their turn after a cancel", async () => {
+    const finish: Record<string, (r: ScriptResult) => void> = {};
+    const cancelled = { ...ok(""), exit_code: null, cancelled: true, end: "cancelled" };
+    let cancelSent = false;
+    respond({
+      get_scripts: () => [script],
+      begin_script_run: () => 11,
+      cancel_script_run: () => (cancelSent = true),
+      // As the backend answers a host of a cancelled run.
+      run_script: (args) =>
+        cancelSent ? cancelled : new Promise((resolve) => (finish[args!.connectionId as string] = resolve)),
+    });
+    await useScriptsStore.getState().fetchScripts();
+    const steps = Array.from({ length: SCRIPT_HOSTS_AT_ONCE + 8 }, (_, i) => ({
+      connectionId: `h${i}`,
+      connectionName: `host ${i}`,
+      status: "pending" as const,
+    }));
+    const running = useScriptsStore.getState().runScript("s1", steps);
+    const started = () => mockInvoke.mock.calls.filter(([cmd]) => cmd === "run_script").length;
+    await waitFor(() => expect(started()).toBe(SCRIPT_HOSTS_AT_ONCE));
+
+    await useScriptsStore.getState().cancelRun();
+    for (let i = 0; i < SCRIPT_HOSTS_AT_ONCE; i++) finish[`h${i}`](cancelled);
+    const ended = await running;
+
+    expect(started()).toBe(SCRIPT_HOSTS_AT_ONCE);
+    expect(ended.map((s) => s.status)).toEqual(steps.map(() => "cancelled"));
+    expect(ended[SCRIPT_HOSTS_AT_ONCE].result).toMatchObject({ cancelled: true, end: "cancelled" });
+  });
+
   it("starts no host when the script is deleted before the run is numbered", async () => {
     let number!: (n: number) => void;
     respond({

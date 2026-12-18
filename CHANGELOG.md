@@ -80,6 +80,8 @@ every commit since the release before it.
 - **Import of an OpenSSH config** skips a `Host` name holding a text-direction override
   (U+202A–U+202E, U+2066–U+2069) or a line or paragraph separator (U+2028, U+2029), as it
   skips control characters: the row could read as something it is not.
+- **Cancel on a run over many hosts** marks the hosts still waiting their turn cancelled at
+  once, where each was still sent to the backend to be told so.
 
 ## [2.2.0] - 2026-12-18
 
