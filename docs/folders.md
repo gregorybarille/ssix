@@ -71,13 +71,13 @@ row's menu offers the other actions.
 | `F2` | Rename folder… (not **No folder**) | Nothing |
 | `Delete` (`Cmd+Backspace` on macOS) | Delete folder… (not **No folder**) | Delete…, or the rows picked when it is one of them |
 
-A folder's menu (right-click, `Shift+F10` or `Menu`) starts with the actions
-a tag's menu has, for the connections the tree shows in the folder and its
+A folder's menu (right-click, `Shift+F10` or `Menu`) starts with Rename
+folder…, as its buttons do, then the actions a tag's menu has, for the connections the tree shows in the folder and its
 subfolders: what a search leaves, and no port forwards, which the tree does not
 list (Connect…, Transfer files…, Open as a broadcast group…, Run…,
 Disconnect…, Copy SSH commands, Edit connections…, Delete
 connections…); their confirmation names the folder. Then come Expand or
-Collapse, Rename folder…, and Delete folder… apart at the end. Rows of the tree can be picked
+Collapse, and Delete folder… apart at the end. Rows of the tree can be picked
 for the bar of selected connections as in the list (see
 [Selecting Several Connections](features.md#selecting-several-connections)).
 

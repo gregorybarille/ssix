@@ -29,6 +29,10 @@ every commit since the release before it.
 
 ### Changed
 
+- **Menus follow their buttons.** A folder's menu starts with Rename folder…, as its buttons
+  do, with Delete folder… still last. A right-click anywhere in a port forward's row opens
+  its menu, its edges included (not on its error, whose selected text keeps the app's Copy). A
+  connection row's details triangle names itself on hover ("Details"), as its other buttons do.
 - **Menus and buttons line up**: a connection's menu starts with **Connect**, then
   Browse files, as its buttons; a port forward's menu in Port forwards has **Copy SSH
   command**, and its rows take the keyboard as Connections do (arrows, Enter, Space,

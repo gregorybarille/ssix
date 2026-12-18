@@ -18,6 +18,7 @@ import { ConnectionDetails } from "./RowDetailsTooltip";
 import { useOpenRowsStore } from "@/store/useOpenRowsStore";
 import { isOpenToNetwork } from "@/lib/bindAddress";
 import { Button } from "@/components/ui/button";
+import { Hint } from "@/components/ui/tooltip";
 
 import type { ConnectionRowActions } from "@/hooks/useConnectionRowMenu";
 
@@ -218,21 +219,23 @@ export const ConnectionRow = React.memo(function ConnectionRow({
     >
       {!tile && (
         // A disclosure triangle: its state is `aria-expanded`, and Right and Left on the row do the same.
-        <button
-          type="button"
-          className="-mx-1 flex size-(--item-button-glyph) shrink-0 box-content p-0.5 items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          aria-expanded={open}
-          aria-controls={open ? detailsId : undefined}
-          aria-label={`Details of ${conn.name}`}
-          tabIndex={actionTabIndex}
-          onClick={(e) => {
-            e.stopPropagation();
-            useOpenRowsStore.getState().toggle(conn.id);
-          }}
-          data-testid={`connection-expand-${conn.id}`}
-        >
-          <ChevronRight className={cn("size-full", open && "rotate-90")} aria-hidden="true" />
-        </button>
+        <Hint label="Details">
+          <button
+            type="button"
+            className="-mx-1 flex size-(--item-button-glyph) shrink-0 box-content p-0.5 items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            aria-expanded={open}
+            aria-controls={open ? detailsId : undefined}
+            aria-label={`Details of ${conn.name}`}
+            tabIndex={actionTabIndex}
+            onClick={(e) => {
+              e.stopPropagation();
+              useOpenRowsStore.getState().toggle(conn.id);
+            }}
+            data-testid={`connection-expand-${conn.id}`}
+          >
+            <ChevronRight className={cn("size-full", open && "rotate-90")} aria-hidden="true" />
+          </button>
+        </Hint>
       )}
       <ItemIcon
         // Its kind, which the row's name and its details (a tile's tooltip) say in words.

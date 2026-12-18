@@ -48,6 +48,7 @@ export const SPEC_SECONDS: Readonly<Record<string, number>> = {
   "30-connection-transfer.spec.ts": 8,
   "31-bulk-edit.spec.ts": 19,
   "32-bulk-create.spec.ts": 8,
+  "33-menus-sweep.spec.ts": 60,
 };
 
 /** What a spec with no time above is counted as. */
