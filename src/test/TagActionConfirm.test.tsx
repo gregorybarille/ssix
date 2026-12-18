@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TagActionConfirm } from "@/components/connections/TagActionConfirm";
 import { useDialogsStore, type TagActionKind } from "@/store/useDialogsStore";
 import { useUndoDeleteStore } from "@/store/useUndoDeleteStore";
+import { usePortForwardsStore } from "@/store/usePortForwardsStore";
 import { connectMany, openBroadcastSplit } from "@/services/bulk-actions";
 import { disconnectConnections } from "@/services/disconnect";
 import type { Connection } from "@/types";
@@ -48,12 +49,25 @@ describe("TagActionConfirm", () => {
 
   it("lists every host the action can use, all ticked, and leaves port forwards out", () => {
     render(<TagActionConfirm />);
-    open("connect", [shell("a"), shell("b"), tunnel]);
+    open("scp", [shell("a"), shell("b"), tunnel]);
     const hosts = screen.getByTestId("tag-action-hosts");
     expect(within(hosts).getAllByRole("checkbox")).toHaveLength(2);
     expect(within(hosts).getAllByRole("checkbox").every((c) => c.getAttribute("data-state") === "checked")).toBe(true);
     expect(screen.getByRole("dialog")).toHaveTextContent(/for 2 connections tagged prod/);
     expect(screen.getByRole("dialog")).toHaveTextContent(/several hosts at once/);
+    expect(screen.getByRole("dialog")).toHaveTextContent(/Port forwards take no part/);
+  });
+
+  it("connects port forwards too, except one already running", () => {
+    render(<TagActionConfirm />);
+    open("connect", [shell("a"), tunnel]);
+    expect(within(screen.getByTestId("tag-action-hosts")).getAllByRole("checkbox")).toHaveLength(2);
+    act(() => useDialogsStore.getState().setConfirmTagAction(null));
+    act(() => usePortForwardsStore.setState({ sessions: [{ sessionId: "s", connectionName: "tunnel", connection: tunnel }] as never }));
+    open("connect", [shell("a"), tunnel]);
+    expect(within(screen.getByTestId("tag-action-hosts")).getAllByRole("checkbox")).toHaveLength(1);
+    expect(screen.getByRole("dialog")).toHaveTextContent(/Port forwards already running are not listed/);
+    act(() => usePortForwardsStore.setState({ sessions: [] }));
   });
 
   it("names a folder's connections by their folder, without the note on other tags", () => {

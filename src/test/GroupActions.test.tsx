@@ -47,14 +47,22 @@ describe("the one list of group actions", () => {
     expect(plain.some((item) => "label" in item && item.label === "Color…")).toBe(false);
   });
 
-  it("greys out what needs a shell when the group holds only port forwards", () => {
-    const items = groupMenuItems([forward], vi.fn(), { testPrefix: "x" });
-    const state = Object.fromEntries(
-      items.flatMap((item) => ("label" in item ? [[item.label, !!item.disabled]] : [])),
-    );
-    expect(state["Connect…"]).toBe(true);
-    expect(state["Disconnect…"]).toBe(true);
-    expect(state["Delete connections…"]).toBe(false);
+  it("greys out what needs a shell when the group holds only port forwards, but they can connect", () => {
+    const state = () =>
+      Object.fromEntries(
+        groupMenuItems([forward], vi.fn(), { testPrefix: "x" }).flatMap((item) =>
+          "label" in item ? [[item.label, !!item.disabled]] : [],
+        ),
+      );
+    expect(state()["Connect…"]).toBe(false);
+    expect(state()["Transfer files…"]).toBe(true);
+    expect(state()["Disconnect…"]).toBe(true);
+    expect(state()["Delete connections…"]).toBe(false);
+    // Running already: nothing to connect.
+    usePortForwardsStore.setState({ sessions: [{ sessionId: "s", connectionName: "fwd", connection: forward }] as never });
+    expect(state()["Connect…"]).toBe(true);
+    expect(state()["Disconnect…"]).toBe(false);
+    usePortForwardsStore.setState({ sessions: [] });
   });
 
   it("offers Disconnect only while one of them is open, and a broadcast only to two hosts", () => {
@@ -129,10 +137,14 @@ describe("the rows picked", () => {
     act(() => useDialogsStore.getState().setConfirmTagAction(null));
     expect(onConnect).not.toHaveBeenCalled();
 
-    // A row outside the selection, and a forward, which a group leaves out, open alone.
-    fireEvent.click(screen.getByTestId("connect-button-c"));
+    // A port forward picked with them connects them all too.
     fireEvent.click(screen.getByTestId("connect-button-f"));
-    expect(onConnect.mock.calls.map(([c]) => c.id)).toEqual(["c", "f"]);
+    expect(asked()).toMatchObject(all);
+    act(() => useDialogsStore.getState().setConfirmTagAction(null));
+
+    // A row outside the selection opens alone.
+    fireEvent.click(screen.getByTestId("connect-button-c"));
+    expect(onConnect.mock.calls.map(([c]) => c.id)).toEqual(["c"]);
     expect(asked()).toBeNull();
   });
 

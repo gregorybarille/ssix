@@ -4,6 +4,7 @@ import { ConnectionList } from "@/components/connections/ConnectionList";
 import { useDialogsStore } from "@/store/useDialogsStore";
 import { useSettingsStore } from "@/store/useSettingsStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
+import { usePortForwardsStore } from "@/store/usePortForwardsStore";
 import type { Connection } from "@/types";
 import { invoke } from "@/lib/tauri";
 import { isOpen, refreshOpenElsewhere } from "@/services/disconnect";
@@ -264,5 +265,35 @@ describe("a connection's color", () => {
     list();
     const connect = within(screen.getByTestId("connection-row-c1")).getByRole("button", { name: /^Connect/ });
     expect(connect.className).not.toMatch(/green/);
+  });
+});
+
+describe("a port forward's row menu", () => {
+  const tunnel = {
+    id: "t1",
+    name: "tunnel",
+    host: "",
+    port: 22,
+    type: "port_forward",
+    gateway_host: "gw",
+    gateway_port: 22,
+    local_port: 8080,
+    destination_host: "x",
+    destination_port: 80,
+  } as Connection;
+
+  it("connects it, and leaves Connect out while it runs", async () => {
+    const onConnect = vi.fn();
+    render(<ConnectionList connections={[tunnel]} credentials={[]} onEdit={vi.fn()} onClone={vi.fn()} onDelete={vi.fn()} onConnect={onConnect} />);
+    fireEvent.contextMenu(screen.getByTestId("connection-row-t1"));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Connect" }));
+    await act(() => Promise.resolve());
+    expect(onConnect).toHaveBeenCalledWith(tunnel);
+
+    act(() => usePortForwardsStore.setState({ sessions: [{ sessionId: "s", connectionName: "tunnel", connection: tunnel }] as never }));
+    fireEvent.contextMenu(screen.getByTestId("connection-row-t1"));
+    expect(screen.queryByRole("menuitem", { name: "Connect" })).toBeNull();
+    expect(screen.getByRole("menuitem", { name: "Disconnect…" })).toBeEnabled();
+    act(() => usePortForwardsStore.setState({ sessions: [] }));
   });
 });

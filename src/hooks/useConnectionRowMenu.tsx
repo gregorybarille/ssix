@@ -9,6 +9,7 @@ import {
   FolderInput,
   FolderOpen,
   KeyRound,
+  Play,
   SplitSquareHorizontal,
   SquareTerminal,
   Unplug,
@@ -69,7 +70,8 @@ function rowMenuItems(
   credentials: Credential[],
   { onEdit, onDelete, onClone, onConnect, onScp, onBrowse, onRun, onMove }: ConnectionRowActions,
 ): ContextMenuItem[] {
-  // No Connect: the row itself (double-click, Enter) and its play button connect.
+  // No Connect on a host: the row itself (double-click, Enter) and its play button connect,
+  // and Open in split and the rest say where.
   const items: ContextMenuItem[] = [];
   const onHost = !isForwardConnection(conn);
   // Where to open it this once, when the default open mode is not wanted.
@@ -123,6 +125,16 @@ function rowMenuItems(
       icon: <SquareTerminal className="h-3.5 w-3.5" />,
       onClick: () => onRun(conn),
       testId: `run-command-${conn.id}`,
+    });
+  }
+  // A port forward has no tab to open it in: it starts, unless it runs.
+  if (onConnect && !onHost) {
+    items.push({
+      label: "Connect",
+      icon: <Play className="h-3.5 w-3.5" />,
+      disabled: isOpen(conn.id),
+      onClick: () => onConnect(conn),
+      testId: `row-menu-connect-${conn.id}`,
     });
   }
   // What it has open: a way to it, and a way to close it all. Left out while nothing is.
@@ -311,12 +323,11 @@ export function useStableRowActions(actions: ConnectionRowActions): ConnectionRo
       onEdit: (conn) => latest.current.onEdit(conn),
       onDelete: (id) => latest.current.onDelete(id),
       onClone: (conn) => latest.current.onClone(conn),
-      // On one of several rows picked, for all of them, as the menu and Delete are. Not on a
-      // port forward: connecting several leaves the forwards out.
+      // On one of several rows picked, for all of them, as the menu and Delete are.
       onConnect: hasConnect
         ? (conn) => {
             const { selected } = useConnectionSelectionStore.getState();
-            if (selected.size > 1 && selected.has(conn.id) && !isForwardConnection(conn)) runSelectionAction("connect");
+            if (selected.size > 1 && selected.has(conn.id)) runSelectionAction("connect");
             else latest.current.onConnect?.(conn);
           }
         : undefined,

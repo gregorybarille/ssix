@@ -70,6 +70,11 @@ refused port, an unknown name and an unreachable host all reply `0x05`.
 
 ## What The Row Shows
 
+A forward's right-click menu (or its **⋯**) has **Connect** while it is not
+running, **Disconnect…** while it is, then Edit…, Clone… and Delete…. Forwards
+are selected as connections are (click, Ctrl/Cmd-click, Shift-click, Ctrl/Cmd+A):
+with two or more, **Actions** beside the count has **Connect…** to start them all.
+
 | Status | Meaning |
 |---|---|
 | Not connected (grey) | Not running; a forward that was stopped comes back to this |

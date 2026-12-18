@@ -45,7 +45,7 @@ function RowActions({
 }) {
   const button = { variant: "ghost", size: "icon", tabIndex } as const;
   // As `useStableRowActions` decides it: the button says when it connects all the rows picked.
-  const several = useConnectionSelectionStore((s) => s.selected.size > 1 && s.selected.has(conn.id)) && !isForwardConnection(conn);
+  const several = useConnectionSelectionStore((s) => s.selected.size > 1 && s.selected.has(conn.id));
   return (
     <div className="flex items-center gap-1">
       {onConnect && (

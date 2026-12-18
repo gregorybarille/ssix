@@ -12,6 +12,7 @@ import {
 import type { Connection, ScpResult } from "@/types";
 import { invoke } from "@/lib/tauri";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
+import { usePortForwardsStore } from "@/store/usePortForwardsStore";
 
 vi.mock("@/lib/tauri", () => ({ invoke: vi.fn() }));
 
@@ -230,16 +231,19 @@ describe("runBulkScp", () => {
 });
 
 describe("connectMany", () => {
-  it("opens every host without waiting for the first to log in", async () => {
+  it("opens every host without waiting for the first to log in, and starts the port forwards not running", async () => {
     const connect = vi.fn((conn: Connection) =>
       conn.id === "1" ? new Promise<void>(() => {}) : Promise.resolve(),
     );
     useTerminalsStore.setState({ connect });
+    usePortForwardsStore.setState({ sessions: [{ sessionId: "s4", connectionName: "up", connection: portfwd("4", "up") }] as never });
 
-    const result = await connectMany([direct("1", "a"), direct("2", "b"), portfwd("3", "tun")]);
+    const result = await connectMany([direct("1", "a"), direct("2", "b"), portfwd("3", "tun"), portfwd("4", "up")]);
 
-    expect(result).toEqual({ started: 2, skipped: 1 });
-    expect(connect.mock.calls.map(([conn]) => conn.id)).toEqual(["1", "2"]);
+    // The one running already is left as it is.
+    expect(result).toEqual({ started: 3, skipped: 1 });
+    expect(connect.mock.calls.map(([conn]) => conn.id)).toEqual(["1", "2", "3"]);
+    usePortForwardsStore.setState({ sessions: [] });
   });
 });
 

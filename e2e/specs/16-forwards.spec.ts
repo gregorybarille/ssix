@@ -34,6 +34,7 @@ import {
   navigateTo,
   pickConnectionKind,
   pickOption,
+  rightClick,
   saveConnectionForm,
   textContentOf,
   typeIntoTerminal,
@@ -63,6 +64,8 @@ const SLOW_CLIENT_PORT = 23668;
 const FLOOD_PORT = 23669;
 const CROWDED_PORT = 23670;
 const REKEYED_SOCKS_PORT = 23671;
+/** Two forwards started together. */
+const PAIR_PORTS = [23682, 23683];
 
 const CMD_CONNECT = 1;
 const CMD_BIND = 2;
@@ -434,6 +437,49 @@ describe("Remote and dynamic forwards", () => {
     await stopForward("forward-16-local");
     await client.waitForClose(10_000);
     await waitUntilRefused("127.0.0.1", LOCAL_PORT, "The local port");
+  });
+
+  it("starts several forwards picked together, and one from its right-click menu", async () => {
+    const names = ["forward-16-pair-1", "forward-16-pair-2"];
+    for (const [i, name] of names.entries()) {
+      await createForward({
+        name,
+        kind: sel.connectionFormKindDynamicForward,
+        portField: sel.connectionFormSocksPort,
+        port: PAIR_PORTS[i],
+      });
+    }
+    await navigateTo("forwards");
+    // A click, then a Ctrl-click: these two alone.
+    for (const [i, name] of names.entries()) {
+      const main = await browser.$(sel.forwardMainByName(name));
+      await main.waitForExist({ timeout: 10_000 });
+      await browser.execute((el: HTMLElement, ctrl: boolean) => {
+        el.dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: ctrl, detail: 1 }));
+      }, main, i > 0);
+    }
+    const bar = await browser.$(sel.selectionBar);
+    await browser.waitUntil(async () => (await bar.getText()).includes("2 selected"), {
+      timeout: 10_000,
+      timeoutMsg: "the clicks did not pick the forwards",
+    });
+    await click(sel.selectionActions);
+    await click(sel.selectionMenuItem("connect"));
+    await clickDialogFooterButton(sel.confirmTagActionConfirm);
+    for (const name of names) await waitForStatus(name, "connected");
+    for (const port of PAIR_PORTS) expect(await canConnect("127.0.0.1", port)).toBe(true);
+
+    // Its menu: Disconnect… while it runs, Connect once it does not.
+    await rightClick(sel.forwardMainByName(names[0]));
+    expect(await (await browser.$(sel.forwardMenuConnect)).isExisting()).toBe(false);
+    await click(sel.forwardMenuDisconnect);
+    await clickDialogFooterButton(sel.confirmStopForwardConfirm);
+    await waitForStatus(names[0], "disconnected");
+    await rightClick(sel.forwardMainByName(names[0]));
+    await click(sel.forwardMenuConnect);
+    await waitForStatus(names[0], "connected");
+
+    for (const name of names) await stopForward(name);
   });
 
   it("reaches an SSH server named by an alias in ~/.ssh/config", async () => {

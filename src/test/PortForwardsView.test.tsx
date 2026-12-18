@@ -3,6 +3,8 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { chooseFromItemMenu } from "./itemMenu";
 import { renderInPanel } from "./panel";
 import { useDialogsStore } from "@/store/useDialogsStore";
+import { useConnectionSelectionStore } from "@/store/useConnectionSelectionStore";
+import { useConnectionsStore } from "@/store/useConnectionsStore";
 import userEvent from "@testing-library/user-event";
 import { PortForwardsView, ForwardSession } from "@/components/views/PortForwardsView";
 import { usePortForwardsStore } from "@/store/usePortForwardsStore";
@@ -543,17 +545,60 @@ describe("PortForwardsView", () => {
     expect(screen.getByText(/1 configured/i)).toBeInTheDocument();
   });
 
-  it("offers Edit…, Clone… and Delete… in a row's menu, from its ⋯ or a right-click", async () => {
+  it("offers Connect, Edit…, Clone… and Delete… in a row's menu, from its ⋯ or a right-click", async () => {
     const onEdit = vi.fn();
     const onClone = vi.fn();
     render(<PortForwardsView {...defaultProps} onEdit={onEdit} onClone={onClone} />);
     await chooseFromItemMenu(screen.getByTestId("forward-more-pf-1"), "forward-edit-pf-1");
     expect(onEdit).toHaveBeenCalledWith(portForwardConn);
     fireEvent.contextMenu(screen.getByTestId("forward-main-pf-1"));
-    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Edit…", "Clone…", "Delete…"]);
+    // Not running: Disconnect… is left out.
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Connect", "Edit…", "Clone…", "Delete…"]);
     fireEvent.click(screen.getByTestId("forward-clone-pf-1"));
     await act(() => Promise.resolve());
     expect(onClone).toHaveBeenCalledWith(portForwardConn);
+  });
+
+  it("connects from the row's menu, and once running offers Disconnect… instead, which asks", async () => {
+    const onConnect = vi.fn();
+    const { rerender } = render(<PortForwardsView {...defaultProps} onConnect={onConnect} />);
+    fireEvent.contextMenu(screen.getByTestId("forward-main-pf-1"));
+    fireEvent.click(screen.getByTestId("forward-connect-pf-1"));
+    await act(() => Promise.resolve());
+    expect(onConnect).toHaveBeenCalledWith(portForwardConn);
+
+    act(() =>
+      usePortForwardsStore.setState({ sessions: [{ sessionId: "s1", connectionName: "api-tunnel", connection: portForwardConn }] as never }),
+    );
+    rerender(<PortForwardsView {...defaultProps} onConnect={onConnect} />);
+    fireEvent.contextMenu(screen.getByTestId("forward-main-pf-1"));
+    expect(screen.queryByTestId("forward-connect-pf-1")).toBeNull();
+    fireEvent.click(screen.getByTestId("forward-disconnect-pf-1"));
+    await act(() => Promise.resolve());
+    expect(await screen.findByTestId("confirm-stop-forward")).toBeInTheDocument();
+  });
+
+  it("picks forwards as Connections does, and the Actions bar connects them", async () => {
+    const all = [portForwardConn, dynamicForwardConn as Connection, directConn];
+    useConnectionsStore.setState({ connections: all });
+    const view = render(<PortForwardsView {...defaultProps} connections={all} />);
+    fireEvent.click(screen.getByTestId("forward-main-pf-1"));
+    expect(screen.queryByTestId("connection-selection-bar")).toBeNull();
+    fireEvent.click(screen.getByTestId("forward-main-df-1"), { ctrlKey: true });
+    expect(screen.getByTestId("forward-row-df-1")).toHaveAttribute("data-selected", "true");
+    expect(screen.getByTestId("connection-selection-bar")).toHaveTextContent("2 selected");
+    fireEvent.click(screen.getByTestId("selection-actions"));
+    fireEvent.click(screen.getByTestId("selection-menu-connect"));
+    await act(() => Promise.resolve());
+    expect(useDialogsStore.getState().confirmTagAction).toMatchObject({ kind: "connect", selection: true });
+    expect(useDialogsStore.getState().confirmTagAction?.connections.map((c) => c.id)).toEqual(["pf-1", "df-1"]);
+    act(() => useDialogsStore.getState().setConfirmTagAction(null));
+    // Shift-click from the last picked: the range, here one row.
+    fireEvent.click(screen.getByTestId("forward-main-df-1"), { shiftKey: true });
+    expect([...useConnectionSelectionStore.getState().selected]).toEqual(["df-1"]);
+    // Leaving the view lets go of them.
+    view.unmount();
+    expect(useConnectionSelectionStore.getState().selected.size).toBe(0);
   });
 
   it("adds a forward from its header, only when it can", async () => {

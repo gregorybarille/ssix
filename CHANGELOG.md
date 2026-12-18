@@ -6,6 +6,14 @@ every commit since the release before it.
 
 ## [Unreleased]
 
+### Added
+
+- **Several port forwards at once**: in Port forwards, select them as in Connections
+  (click, Ctrl/Cmd-click, Shift-click) and use **Actions › Connect…**. Connect… in
+  Connections, a tag's or a folder's menu starts the forwards picked too.
+- **Connect in a port forward's right-click menu**, in Connections and Port forwards,
+  and **Disconnect…** in Port forwards.
+
 ### Changed
 
 - **A right-click inside a terminal opens a menu**: Copy, Paste, Select all, Copy last

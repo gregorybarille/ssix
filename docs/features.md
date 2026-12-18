@@ -322,7 +322,7 @@ file, and lists the connections in it. Nothing is saved until **Import**.
 ## Selecting Several Connections
 
 Connections are selected as files are in a file manager, in the list, the tiles
-and the folder tree:
+and the folder tree, and port forwards in their own view:
 
 | Do | What happens |
 |---|---|
@@ -336,11 +336,11 @@ and the folder tree:
 Selected rows are tinted. A **right-click** on one of several selected rows opens
 the menu for all of them; on another row, it selects that row and opens its menu.
 **Enter** or the play button on one of several selected rows connects to all of
-them, after the confirmation **Connect…** shows; on a port forward they open that
-forward alone. A double-click always connects to its one row.
+them, after the confirmation **Connect…** shows: hosts open a tab each, and port
+forwards not running start. A double-click always connects to its one row.
 
 With two or more selected, their count, **Actions** and **Clear** show beside the
-search box, where they do not push the list down; one alone has its row's own
+search box (beside the count in Port forwards), where they do not push the list down; one alone has its row's own
 buttons. **Actions** opens the menu every group of connections has, from the one
 list a tag's and a folder's menu use too (`GROUP_ACTIONS` in
 `src/services/groupActions.tsx`). A new search, another layout or leaving
@@ -942,7 +942,7 @@ hover reveal, so they work for keyboard and touch users too):
   confirmation) ends in "…".
 
 Browse files, Transfer files… and Run… are left out of a port forward's menu,
-since a forward has no shell. See [Running](snippets.md#running) for the last.
+since a forward has no shell; it has **Connect** instead, while it is not running. See [Running](snippets.md#running) for the last.
 
 A row whose connection has a terminal open shows a green dot on its
 icon ("open in a terminal" in its name for a screen reader). The icon
@@ -1228,7 +1228,8 @@ tag's name then shows above the list with how many connections are shown, and
 its actions, which are for those shown:
 
 - **Connect…** opens an SSH session, in its own tab, for every
-  host left ticked in its confirmation. Sessions start in the same
+  host left ticked in its confirmation, and starts the port forwards
+  ticked that are not running. Sessions start in the same
   order as the connections list; SSH handshakes still run in
   parallel server-side.
 - **Transfer…** opens the **bulk transfer panel** for the group:
@@ -1253,8 +1254,8 @@ its actions, which are for those shown:
   reaches every prod host even when some are also in `db`.
 - Tags are the same whatever their case: `Prod` and `prod` are one choice,
   labelled with the first spelling seen.
-- Port forwards take no part in sessions or transfers. With nothing else
-  shown, both buttons are greyed out.
+- Port forwards take no part in transfers or Run…; Connect… starts them. With
+  only forwards shown, **Transfer…** is greyed out.
 - The tag picked is forgotten on leaving Connections.
 
 ### Picking the hosts
@@ -1262,8 +1263,9 @@ its actions, which are for those shown:
 Every action on a tag's hosts asks first, as it acts on several hosts at
 once. The confirmation lists the hosts the action can use, each with a
 tick, all ticked when it opens: untick the ones to leave out. Port
-forwards take no part in sessions or transfers, so they are not listed
-there (the transfer panel still shows them as skipped); Disconnect and Delete list them. Confirm is greyed out with nothing ticked.
+forwards take no part in transfers or Run…, so they are not listed
+there (the transfer panel still shows them as skipped); Connect… lists those
+not running, and Disconnect and Delete list them all. Confirm is greyed out with nothing ticked.
 
 ### The tag's menu
 
