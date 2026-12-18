@@ -579,6 +579,17 @@ describe("PortForwardsView", () => {
     expect(await screen.findByTestId("confirm-stop-forward")).toBeInTheDocument();
   });
 
+  it("picks every forward with Ctrl+A from a button in the list", () => {
+    const all = [portForwardConn, dynamicForwardConn as Connection];
+    useConnectionsStore.setState({ connections: all });
+    render(<PortForwardsView {...defaultProps} connections={all} />);
+    const button = screen.getByTestId("connect-button-pf-1");
+    button.focus();
+    fireEvent.keyDown(button, { key: "a", ctrlKey: true });
+    expect([...useConnectionSelectionStore.getState().selected].sort()).toEqual(["df-1", "pf-1"]);
+    act(() => useConnectionSelectionStore.getState().clear());
+  });
+
   it("cancels a forward still connecting from its menu, without asking", async () => {
     const onCloseSession = vi.fn();
     usePortForwardsStore.setState({

@@ -342,8 +342,9 @@ forwards not running start. A double-click always connects to its one row.
 **Port forwards** are picked in their view with a click, Ctrl-click (Cmd-click)
 and Shift-click, and let go with Escape or a click on no row. **Actions** shows
 beside the count, and the play button of one of several picked starts them all,
-after the same confirmation. Its rows take no Space, Enter or Ctrl+A, and a
-right-click opens the menu of that row alone.
+after the same confirmation. Ctrl+A (Cmd+A) picks them all once a button in the
+list has the keyboard; its rows take no Space or Enter, and a right-click opens
+the menu of that row alone.
 
 With two or more selected, their count, **Actions** and **Clear** show beside the
 search box, where they do not push the list down; one alone has its row's own
@@ -1235,9 +1236,9 @@ its actions, which are for those shown:
 
 - **Connect…** opens an SSH session, in its own tab, for every
   host left ticked in its confirmation, and starts the port forwards
-  ticked that are not running. Sessions start in the same
-  order as the connections list; SSH handshakes still run in
-  parallel server-side.
+  ticked that are not running. The forwards start first, then the
+  hosts' sessions in the order of the connections list, so Terminals
+  is the view left on screen; SSH handshakes still run in parallel.
 - **Transfer…** opens the **bulk transfer panel** for the group:
   - **Upload** sends the same local file/directory to the same
     remote path on every host. Use absolute paths so per-host

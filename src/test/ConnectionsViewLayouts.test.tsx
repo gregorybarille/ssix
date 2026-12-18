@@ -6,6 +6,8 @@ import { useConnectionSelectionStore } from "@/store/useConnectionSelectionStore
 import { chooseSelectValue } from "./radixSelect";
 import { useSettingsStore } from "@/store/useSettingsStore";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
+import { usePortForwardsStore } from "@/store/usePortForwardsStore";
+import { TagBar } from "@/components/connections/TagFilter";
 import type { AppSettings, Connection, ConnectionLayout } from "@/types";
 
 /** These views read only the layouts. */
@@ -226,5 +228,26 @@ describe("the tag filter", () => {
     CONNECTIONS.splice(0, 3);
     renderView("list");
     expect(filter()).toBeDisabled();
+  });
+});
+
+describe("the tag bar's Connect…", () => {
+  const forward = (id: string) =>
+    ({ id, name: id, host: "h", port: 80, type: "port_forward", gateway_host: "g", gateway_port: 22, local_port: 9000, destination_host: "d", destination_port: 80, tags: ["prod"] }) as Connection;
+  const both = [forward("fa"), forward("fb")];
+
+  it("is greyed out once every forward of the tag runs, and back when they stop", () => {
+    usePortForwardsStore.setState({ sessions: [] });
+    render(<TagBar group={{ key: "prod", label: "prod", connections: both } as never} onAction={vi.fn()} />);
+    const connect = () => screen.getByTestId("tag-connect-all");
+    expect(connect()).toBeEnabled();
+    act(() =>
+      usePortForwardsStore.setState({
+        sessions: both.map((c) => ({ sessionId: `s-${c.id}`, connectionName: c.name, connection: c })) as never,
+      }),
+    );
+    expect(connect()).toBeDisabled();
+    act(() => usePortForwardsStore.setState({ sessions: [] }));
+    expect(connect()).toBeEnabled();
   });
 });

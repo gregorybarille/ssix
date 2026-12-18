@@ -72,8 +72,8 @@ refused port, an unknown name and an unreachable host all reply `0x05`.
 
 A forward's right-click menu (or its **⋯**) has **Connect** while it is not
 running, **Disconnect…** while it is (**Cancel** while it connects), then Edit…,
-Clone… and Delete…. Forwards are selected with a click, Ctrl-click (Cmd-click) or
-Shift-click: with two or more, **Actions** beside the count has **Connect…**, and
+Clone… and Delete…. Forwards are selected with a click, Ctrl-click (Cmd-click),
+Shift-click, or Ctrl+A (Cmd+A) once a button in the list has the keyboard: with two or more, **Actions** beside the count has **Connect…**, and
 the play button of one of them starts them all, after asking.
 
 | Status | Meaning |
