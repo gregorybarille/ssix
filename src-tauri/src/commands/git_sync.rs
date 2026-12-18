@@ -163,3 +163,15 @@ pub fn git_sync_prompt_answer(
 pub fn git_sync_prompt_cancel(id: String) {
     askpass::cancel(&id);
 }
+
+/// How many Git logins Git Sync remembers, for Settings › Git Sync.
+#[tauri::command]
+pub async fn git_sync_saved_logins() -> Result<usize, CommandError> {
+    blocking(crate::storage::keychain::git_login_count).await
+}
+
+/// Forget every Git login Git Sync remembers: git asks again.
+#[tauri::command]
+pub async fn git_sync_forget_logins() -> Result<(), CommandError> {
+    blocking(crate::storage::keychain::forget_git_logins).await
+}

@@ -210,6 +210,8 @@ pub fn run() {
             commands::git_sync::git_sync_create_branch,
             commands::git_sync::git_sync_prompt_answer,
             commands::git_sync::git_sync_prompt_cancel,
+            commands::git_sync::git_sync_saved_logins,
+            commands::git_sync::git_sync_forget_logins,
             commands::ssh::ssh_connect,
             commands::ssh::ssh_write,
             commands::ssh::ssh_output_ack,

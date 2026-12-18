@@ -406,7 +406,7 @@ describe("Git Sync", () => {
       await prompt("Username for");
       await (await browser.$(sel.gitSyncPromptInput)).setValue("alice");
       await click(sel.gitSyncPromptSubmit);
-      await prompt("Password for 'http://alice@127.0.0.1:");
+      await prompt("Password for 'http://127.0.0.1:");
       expect(await (await browser.$(sel.gitSyncPromptInput)).getAttribute("type")).toBe("password");
       await (await browser.$(sel.gitSyncPromptInput)).setValue("tok");
       await click(sel.gitSyncPromptRemember);
@@ -418,6 +418,21 @@ describe("Git Sync", () => {
       // The next Sync asks nothing.
       await syncUntil(/up to date/i);
       expect(await (await browser.$(sel.gitSyncPromptDialog)).isExisting()).toBe(false);
+
+      // Settings forgets it, after asking.
+      await openSettingsTab("sync");
+      const count = await browser.$(sel.settingsGitSyncLoginCount);
+      await browser.waitUntil(async () => (await count.getText()) === "1", {
+        timeout: 10_000,
+        timeoutMsg: "Settings does not count the remembered login",
+      });
+      await click(sel.settingsGitSyncForgetLogins);
+      await click(sel.settingsGitSyncForgetLoginsConfirm);
+      await browser.waitUntil(async () => (await count.getText()) === "0", {
+        timeout: 10_000,
+        timeoutMsg: "the remembered login was not forgotten",
+      });
+      await navigateTo("git-sync");
     } finally {
       execSync(`git remote set-url origin ${remote}`, { cwd: repo });
       server.close();

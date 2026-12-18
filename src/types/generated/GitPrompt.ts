@@ -5,7 +5,8 @@
  */
 export type GitPrompt = { id: string, 
 /**
- * As git or ssh asked it: "Password for 'https://alice@github.com': ".
+ * As git or ssh asked it, with no user or password in a URL:
+ * "Password for 'https://github.com': ".
  */
 prompt: string, 
 /**

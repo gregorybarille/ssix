@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { GIT_SYNC_PROMPT_EVENT } from "@/lib/events";
 import { invoke } from "@/lib/tauri";
 import type { GitPrompt, GitPromptEvent } from "@/types";
+import { useSecretsStore } from "./useSecretsStore";
 
 /** Longest answer the backend takes: `MAX_ANSWER_BYTES` in `src-tauri/src/git_sync/askpass.rs`. */
 export const MAX_GIT_ANSWER_BYTES = 16 * 1024;
@@ -35,6 +36,11 @@ export const useGitPromptStore = create<GitPromptState>((set, get) => ({
   receive: (event) =>
     set((state) => {
       if (event.kind === "closed") return { prompts: without(state.prompts, event.id) };
+      if (event.kind === "remembered") {
+        // As for a credential's password: offer a master password if they are kept unencrypted.
+        void useSecretsStore.getState().checkProtection();
+        return state;
+      }
       const { kind: _kind, ...prompt } = event;
       return { prompts: [...without(state.prompts, prompt.id), prompt] };
     }),

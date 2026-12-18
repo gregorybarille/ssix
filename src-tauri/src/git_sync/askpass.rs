@@ -72,7 +72,8 @@ pub(crate) const ANSWER_TIMEOUT: Duration = Duration::from_secs(300);
 #[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
 pub struct GitPrompt {
     pub id: String,
-    /// As git or ssh asked it: "Password for 'https://alice@github.com': ".
+    /// As git or ssh asked it, with no user or password in a URL:
+    /// "Password for 'https://github.com': ".
     pub prompt: String,
     /// The git command that asks, without credentials: "git fetch origin".
     pub command: String,
@@ -94,6 +95,8 @@ pub enum GitPromptEvent {
     Closed {
         id: String,
     },
+    /// A login was kept with the saved passwords: the app offers to protect them.
+    Remembered,
 }
 
 enum Reply {
@@ -136,6 +139,10 @@ static HELPER: Mutex<Option<PathBuf>> = Mutex::new(None);
 
 fn helper_program() -> Option<PathBuf> {
     let set = HELPER.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    // The unit tests' program is libtest, which nothing should run as a helper.
+    #[cfg(test)]
+    return set;
+    #[cfg(not(test))]
     set.or_else(|| std::env::current_exe().ok())
 }
 
@@ -245,22 +252,24 @@ impl Channel {
 
     /// What git is run with, so its questions come here. `None` when SSIX
     /// cannot name its own program: git then fails as it would without SSIX.
-    pub(crate) fn env(&self) -> Option<Vec<(&'static str, OsString)>> {
+    /// `core_askpass` says whether the repository's git config names a helper.
+    pub(crate) fn env(
+        &self,
+        core_askpass: impl FnOnce() -> bool,
+    ) -> Option<Vec<(&'static str, OsString)>> {
         let program = helper_program()?.into_os_string();
         let port = self.listener.local_addr().ok()?.port();
         let mut env = vec![
-            ("GIT_ASKPASS", program.clone()),
-            ("SSH_ASKPASS", program),
-            // OpenSSH 8.4 and later: ask through the helper even with no display.
-            ("SSH_ASKPASS_REQUIRE", "force".into()),
             (PORT_ENV, port.to_string().into()),
             (TOKEN_ENV, self.token.as_str().into()),
         ];
-        // An older ssh only asks the helper when there is a display. Not on
-        // macOS, whose ssh is newer, and where gpg's pinentry would see it.
-        if cfg!(all(unix, not(target_os = "macos"))) && std::env::var_os("DISPLAY").is_none() {
-            env.push(("DISPLAY", ":0".into()));
-        }
+        env.extend(helper_env(
+            program,
+            std::env::var_os("GIT_ASKPASS").is_some(),
+            std::env::var_os("SSH_ASKPASS").is_some(),
+            core_askpass,
+            std::env::var_os("DISPLAY").is_some(),
+        ));
         Some(env)
     }
 
@@ -324,6 +333,35 @@ impl Channel {
     }
 }
 
+/// Where git's and ssh's questions go: to `program` (SSIX), unless the user
+/// set a helper of their own, which then keeps answering what it answered.
+/// Git asks `GIT_ASKPASS`, then `core.askPass`, then `SSH_ASKPASS`, so with no
+/// helper of the user's SSIX only needs `SSH_ASKPASS`, and `core.askPass` is
+/// looked up only when the user's `SSH_ASKPASS` would come before SSIX.
+fn helper_env(
+    program: OsString,
+    user_git: bool,
+    user_ssh: bool,
+    core_askpass: impl FnOnce() -> bool,
+    display: bool,
+) -> Vec<(&'static str, OsString)> {
+    let mut env = Vec::new();
+    if !user_git && user_ssh && !core_askpass() {
+        env.push(("GIT_ASKPASS", program.clone()));
+    }
+    if !user_ssh {
+        env.push(("SSH_ASKPASS", program));
+        // OpenSSH 8.4 and later: ask through the helper even with no display.
+        env.push(("SSH_ASKPASS_REQUIRE", "force".into()));
+        // An older ssh only asks the helper when there is a display. Not on
+        // macOS, whose ssh is newer, and where gpg's pinentry would see it.
+        if cfg!(all(unix, not(target_os = "macos"))) && !display {
+            env.push(("DISPLAY", ":0".into()));
+        }
+    }
+    env
+}
+
 /// All of a helper's request, or `None` when it is longer than `limit` or does
 /// not end within `REQUEST_TIMEOUT` (a reader that trickles counts too).
 fn read_request(stream: &TcpStream, limit: usize) -> Option<Vec<u8>> {
@@ -367,7 +405,10 @@ pub(crate) enum Stop {
     Cancelled,
     TimedOut,
     /// Nobody to ask: no Sync or Pull the user started.
-    NotAsked(String),
+    NotAsked {
+        prompt: String,
+        login: bool,
+    },
 }
 
 /// Who shows a question to the user.
@@ -438,20 +479,25 @@ impl Session {
             return known.clone();
         }
         let (dir, args) = self.command.as_ref()?;
+        // As git reaches it: `insteadOf` applied, and a push to its `pushurl`.
+        let get_url = |arg: &str| -> Option<String> {
+            let ask = |cmd: &[&str]| {
+                super::git_within(dir, cmd, Duration::from_secs(10))
+                    .ok()
+                    .map(|out| out.stdout.trim().to_string())
+                    .filter(|url| url.contains("://"))
+            };
+            let pushes = args.first().is_some_and(|a| a == "push");
+            pushes
+                .then(|| ask(&["remote", "get-url", "--push", arg]))
+                .flatten()
+                .or_else(|| ask(&["ls-remote", "--get-url", arg]))
+        };
         let url = args
             .iter()
-            .find(|arg| arg.contains("://"))
-            .cloned()
-            .or_else(|| {
-                args.iter()
-                    .filter(|arg| !arg.starts_with('-') && !arg.contains([':', '/', '\\']))
-                    .find_map(|name| {
-                        let key = format!("remote.{name}.url");
-                        super::git_within(dir, &["config", "--get", &key], Duration::from_secs(10))
-                            .ok()
-                            .map(|out| out.stdout.trim().to_string())
-                    })
-            });
+            .skip(1)
+            .filter(|arg| !arg.starts_with('-'))
+            .find_map(|arg| get_url(arg));
         let origin = url.as_deref().and_then(origin_of);
         self.remote = Some(origin.clone());
         origin
@@ -469,13 +515,25 @@ impl Session {
         }
         let saved = keychain::change_git_logins(&save, &[]);
         drop(Zeroizing::new(save));
-        if let Err(e) = saved {
-            crate::logs::log_local(
+        match saved {
+            Ok(()) => {
+                if let Some(asker) = &self.asker {
+                    asker(GitPromptEvent::Remembered);
+                }
+            }
+            Err(e) => crate::logs::log_local(
                 "warn",
                 "git_sync",
                 format!("Could not remember the Git login: {e}"),
-            );
+            ),
         }
+    }
+
+    /// The server answered 403 to a command a remembered password logged in:
+    /// it is turned down as surely as with a 401 (a token without the scope).
+    pub(crate) fn forbidden(&mut self) {
+        let prefix = format!("{GIT_LOGIN_PREFIX}password:");
+        self.refused |= self.used_saved.iter().any(|key| key.starts_with(&prefix));
     }
 
     /// The server turned down a remembered login: forget it, so that the next
@@ -531,7 +589,10 @@ impl Session {
             }
         }
         let Some(asker) = self.asker.clone() else {
-            self.stop = Some(Stop::NotAsked(prompt.trim().to_string()));
+            self.stop = Some(Stop::NotAsked {
+                prompt: shown(prompt).trim().to_string(),
+                login: is_login(prompt),
+            });
             return None;
         };
         let remember_key = remember_key(prompt);
@@ -543,7 +604,7 @@ impl Session {
         PENDING.insert(id.clone(), sender);
         asker(GitPromptEvent::Ask(GitPrompt {
             id: id.clone(),
-            prompt: prompt.to_string(),
+            prompt: shown(prompt),
             command: command.to_string(),
             secret: is_secret(prompt),
             can_remember: remember_key.is_some(),
@@ -642,6 +703,19 @@ fn username_prompt_for(password_prompt: &str) -> Option<String> {
     let url = quoted_url(password_prompt, "Password")?;
     let without_user = super::without_url_credentials(url);
     (without_user != url).then(|| format!("Username for '{without_user}': "))
+}
+
+/// The question as the user sees it: the URL git names, without its user.
+fn shown(prompt: &str) -> String {
+    match quoted_url(prompt, "Username").or_else(|| quoted_url(prompt, "Password")) {
+        Some(url) => prompt.replacen(url, &super::without_url_credentials(url), 1),
+        None => prompt.to_string(),
+    }
+}
+
+/// A user name, password, token or passphrase, not ssh's yes/no about a host key.
+fn is_login(prompt: &str) -> bool {
+    !prompt.contains("(yes/no")
 }
 
 /// Typed hidden unless it is a user name or ssh's yes/no about a host key.
@@ -825,12 +899,45 @@ mod tests {
             // A hook, or an ssh server, asking in git's words during a push elsewhere.
             session.start_command(Path::new("."), &["push", "https://other.example/r.git"]);
             assert!(ask(&mut session, PASS_Q).is_none());
-            assert!(matches!(session.stop, Some(Stop::NotAsked(_))));
+            assert!(matches!(session.stop, Some(Stop::NotAsked { .. })));
             // Same host, other port: another origin.
             session.start_command(Path::new("."), &["fetch", "https://git.example:8443/r.git"]);
             assert!(ask(&mut session, PASS_Q).is_none());
             session.start_command(Path::new("."), &["fetch", "HTTPS://Git.Example/r.git"]);
             assert_eq!(ask(&mut session, PASS_Q).as_deref(), Some("tok"));
+        });
+    }
+
+    /// The remote as git reaches it: `insteadOf` applied, and a push to its `pushurl`.
+    #[test]
+    fn the_remote_of_a_named_remote_is_the_one_git_reaches() {
+        let Some(fx) = super::super::tests::Fixture::new(true) else {
+            return;
+        };
+        let run = |args: &[&str]| super::super::tests::run(&fx.repo, args);
+        run(&["config", "url.https://git.example/.insteadOf", "ex:"]);
+        run(&["remote", "set-url", "origin", "ex:r.git"]);
+        run(&[
+            "remote",
+            "set-url",
+            "--push",
+            "origin",
+            "https://push.example/r.git",
+        ]);
+        with_isolated_data_dir(|| {
+            keychain::change_git_logins(
+                &[(
+                    "git-login:password:https://alice@git.example".into(),
+                    "tok".into(),
+                )],
+                &[],
+            )
+            .unwrap();
+            let mut session = Session::new(None);
+            session.start_command(&fx.repo, &["fetch", "origin"]);
+            assert_eq!(ask(&mut session, PASS_Q).as_deref(), Some("tok"));
+            session.start_command(&fx.repo, &["push", "origin", "HEAD:main"]);
+            assert!(ask(&mut session, PASS_Q).is_none());
         });
     }
 
@@ -887,7 +994,22 @@ mod tests {
             let mut session = Session::new(None);
             session.start_command(Path::new("."), &FETCH);
             assert!(ask(&mut session, USER_Q).is_none());
-            assert!(matches!(&session.stop, Some(Stop::NotAsked(q)) if q == USER_Q.trim()));
+            assert!(
+                matches!(&session.stop, Some(Stop::NotAsked { prompt, login: true }) if prompt == USER_Q.trim())
+            );
+            // Named by its kind, and with no user in what is shown.
+            let host_key = "Are you sure you want to continue connecting (yes/no/[fingerprint])? ";
+            session.start_command(Path::new("."), &FETCH);
+            assert!(ask(&mut session, host_key).is_none());
+            assert!(matches!(
+                &session.stop,
+                Some(Stop::NotAsked { login: false, .. })
+            ));
+            session.start_command(Path::new("."), &FETCH);
+            assert!(ask(&mut session, PASS_Q).is_none());
+            assert!(
+                matches!(&session.stop, Some(Stop::NotAsked { prompt, .. }) if prompt == "Password for 'https://git.example':")
+            );
         });
     }
 
@@ -929,6 +1051,87 @@ mod tests {
             assert!(session.stop.is_none());
             assert_eq!(*ids.lock().unwrap(), [false, true]);
         });
+    }
+
+    #[test]
+    fn the_question_shown_has_no_user_in_its_url() {
+        assert_eq!(shown(PASS_Q), "Password for 'https://git.example': ");
+        assert_eq!(shown(USER_Q), USER_Q);
+        let passphrase = "Enter passphrase for key '/home/a/.ssh/id_ed25519': ";
+        assert_eq!(shown(passphrase), passphrase);
+    }
+
+    #[test]
+    fn a_login_kept_tells_the_app_which_offers_to_protect_it() {
+        with_isolated_data_dir(|| {
+            let remembered = Arc::new(Mutex::new(0));
+            let seen = remembered.clone();
+            let mut session = Session::new(Some(Arc::new(move |event| {
+                if matches!(event, GitPromptEvent::Remembered) {
+                    *seen.lock().unwrap() += 1;
+                }
+            })));
+            session.start_command(Path::new("."), &FETCH);
+            session.succeeded();
+            assert_eq!(*remembered.lock().unwrap(), 0, "nothing was kept");
+            session.to_save.push((
+                "git-login:password:https://alice@git.example".into(),
+                Zeroizing::new("tok".into()),
+            ));
+            session.succeeded();
+            assert_eq!(*remembered.lock().unwrap(), 1);
+        });
+    }
+
+    #[test]
+    fn a_403_forgets_only_a_remembered_password() {
+        let mut session = Session::new(None);
+        session.start_command(Path::new("."), &FETCH);
+        session.forbidden();
+        assert!(!session.forget_refused());
+        session
+            .used_saved
+            .push("git-login:user:https://git.example".into());
+        session.forbidden();
+        assert!(!session.refused);
+        session
+            .used_saved
+            .push("git-login:password:https://alice@git.example".into());
+        session.forbidden();
+        assert!(session.refused);
+    }
+
+    /// Which variables SSIX sets, from those the user set.
+    fn helper_vars(user_git: bool, user_ssh: bool, core: bool) -> Vec<&'static str> {
+        let asked = std::cell::Cell::new(false);
+        let vars: Vec<_> = helper_env(
+            "ssix".into(),
+            user_git,
+            user_ssh,
+            || {
+                asked.set(true);
+                core
+            },
+            true,
+        )
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
+        // The config is read only when the user's `SSH_ASKPASS` would come before SSIX.
+        assert_eq!(asked.get(), !user_git && user_ssh);
+        vars
+    }
+
+    #[test]
+    fn a_helper_the_user_set_is_left_in_place() {
+        let ours = ["SSH_ASKPASS", "SSH_ASKPASS_REQUIRE"];
+        // None of the user's: git falls back to `SSH_ASKPASS` after `core.askPass`.
+        assert_eq!(helper_vars(false, false, false), ours);
+        assert_eq!(helper_vars(true, false, false), ours);
+        // The user's `SSH_ASKPASS` stays; git asks SSIX unless the config names one.
+        assert_eq!(helper_vars(false, true, false), ["GIT_ASKPASS"]);
+        assert!(helper_vars(false, true, true).is_empty());
+        assert!(helper_vars(true, true, false).is_empty());
     }
 
     #[test]

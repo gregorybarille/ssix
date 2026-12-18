@@ -5,7 +5,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::{Arc, Mutex, Once};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use ssix_lib::git_askpass_testing::{self as askpass, GitPrompt, GitPromptEvent};
@@ -15,46 +15,57 @@ const SSIX: &str = env!("CARGO_BIN_EXE_ssix");
 const LOGIN: &str = "YWxpY2U6dG9r";
 const HEAD: &str = "1111111111111111111111111111111111111111";
 
-/// A folder git runs in, removed after the test.
-struct Repo(PathBuf);
+/// A folder git runs in, with the test's data folder and git config, all
+/// removed after the test. It holds the lock that runs the tests one at a
+/// time: they set the process's environment.
+struct Repo {
+    root: PathBuf,
+    repo: PathBuf,
+    _alone: std::sync::MutexGuard<'static, ()>,
+}
 
 impl Drop for Repo {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        let _ = std::fs::remove_dir_all(&self.root);
     }
 }
 
 impl std::ops::Deref for Repo {
     type Target = Path;
     fn deref(&self) -> &Path {
-        &self.0
+        &self.repo
     }
 }
 
 fn setup() -> Option<Repo> {
-    static ONCE: Once = Once::new();
-    ONCE.call_once(|| {
-        askpass::set_helper_program(PathBuf::from(SSIX));
-        // Remembered logins go to a folder of this run, never `~/.ssix`: there
-        // is no secrets file there, so they are written unencrypted, without
-        // the system keychain. Each test's server has its own port, so its own logins.
-        let data = std::env::temp_dir().join(format!("ssix-askpass-{}", std::process::id()));
-        std::fs::create_dir_all(&data).unwrap();
-        // Neither the system's nor the user's git config: a credential helper
-        // there (osxkeychain) would keep the test's login in the real keychain.
-        let global = data.join("gitconfig");
-        std::fs::write(&global, "").unwrap();
-        std::env::set_var("GIT_CONFIG_NOSYSTEM", "1");
-        std::env::set_var("GIT_CONFIG_GLOBAL", global);
-        std::env::set_var("SSIX_DATA_DIR", data);
-    });
+    static ALONE: Mutex<()> = Mutex::new(());
+    let alone = ALONE.lock().unwrap_or_else(|e| e.into_inner());
     if Command::new("git").arg("--version").output().is_err() {
         eprintln!("skipping: git is not installed");
         return None;
     }
-    let repo = std::env::temp_dir().join(format!("ssix-askpass-repo-{}", uuid()));
+    askpass::set_helper_program(PathBuf::from(SSIX));
+    let root = std::env::temp_dir().join(format!("ssix-askpass-{}", uuid()));
+    let (data, repo) = (root.join("data"), root.join("repo"));
+    std::fs::create_dir_all(&data).unwrap();
     std::fs::create_dir_all(&repo).unwrap();
-    Some(Repo(repo))
+    // Neither the system's nor the user's git config: a credential helper
+    // there (osxkeychain) would keep the test's login in the real keychain.
+    let global = root.join("gitconfig");
+    std::fs::write(&global, "").unwrap();
+    std::env::set_var("GIT_CONFIG_NOSYSTEM", "1");
+    std::env::set_var("GIT_CONFIG_GLOBAL", global);
+    // Nor a helper of the user's, which SSIX would leave in place.
+    std::env::remove_var("GIT_ASKPASS");
+    std::env::remove_var("SSH_ASKPASS");
+    // Remembered logins go to this folder, never `~/.ssix`: with no secrets
+    // file there, they are written unencrypted, without the system keychain.
+    std::env::set_var("SSIX_DATA_DIR", data);
+    Some(Repo {
+        root,
+        repo,
+        _alone: alone,
+    })
 }
 
 /// Unique within the run, which is one process.
@@ -69,7 +80,7 @@ fn uuid() -> String {
 }
 
 /// A dumb-HTTP remote at `/r.git` that answers 401 until it gets `alice:tok`,
-/// and 404 for any other path once it does.
+/// 403 at `/forbidden.git` once it does, and 404 for any other path.
 fn server() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!(
@@ -82,6 +93,7 @@ fn server() -> String {
             let mut reader = BufReader::new(stream.try_clone().unwrap());
             let mut authorized = false;
             let mut found = false;
+            let mut forbidden = false;
             loop {
                 let mut line = String::new();
                 if reader.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" {
@@ -90,11 +102,17 @@ fn server() -> String {
                 if line.starts_with("GET /r.git/") {
                     found = true;
                 }
+                if line.starts_with("GET /forbidden.git/") {
+                    forbidden = true;
+                }
                 if line.to_ascii_lowercase().starts_with("authorization:") {
                     authorized = line.trim_end().ends_with(&format!("Basic {LOGIN}"));
                 }
             }
-            let response = if authorized && !found {
+            let response = if authorized && forbidden {
+                "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                    .to_string()
+            } else if authorized && !found {
                 "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
                     .to_string()
             } else if authorized {
@@ -179,7 +197,8 @@ fn the_question_reaches_the_app_and_the_answer_logs_in() {
     assert!(!shown[0].secret);
     assert_eq!(
         shown[1].prompt,
-        format!("Password for 'http://alice@127.0.0.1:{port}': ")
+        // The user git names in the URL is left out, as everywhere SSIX shows a URL.
+        format!("Password for 'http://127.0.0.1:{port}': ")
     );
     assert!(shown[1].secret && shown[1].can_remember);
     assert!(shown[1].command.contains("ls-remote http://127.0.0.1"));
@@ -248,7 +267,7 @@ fn only_the_token_of_the_command_is_answered() {
     let (ask, shown) = user(Some(|_| Some("yes".to_string())));
     let right = askpass::git(
         &repo,
-        &["-c", "alias.q=!\"$GIT_ASKPASS\" 'Question? '", "q"],
+        &["-c", "alias.q=!\"$SSH_ASKPASS\" 'Question? '", "q"],
         Some(ask.clone()),
         Duration::from_secs(30),
     )
@@ -258,7 +277,7 @@ fn only_the_token_of_the_command_is_answered() {
         &repo,
         &[
             "-c",
-            "alias.q=!SSIX_GIT_ASKPASS_TOKEN=0000 \"$GIT_ASKPASS\" 'Question? '",
+            "alias.q=!SSIX_GIT_ASKPASS_TOKEN=0000 \"$SSH_ASKPASS\" 'Question? '",
             "q",
         ],
         Some(ask),
@@ -332,4 +351,75 @@ fn a_remembered_login_is_kept_when_git_fails_for_another_reason() {
     assert!(err.contains("failed"), "{err}");
     assert!(shown.lock().unwrap().is_empty());
     assert_eq!(askpass::remembered(&password_key).as_deref(), Some("tok"));
+}
+
+#[test]
+fn a_remembered_login_refused_with_403_is_forgotten_too() {
+    let Some(repo) = setup() else { return };
+    let url = server();
+    let (user_key, password_key) = keys(&url);
+    askpass::remember(&user_key, "alice");
+    askpass::remember(&password_key, "tok");
+    let (ask, shown) = user(Some(login));
+    let forbidden = url.replace("/r.git", "/forbidden.git");
+    let err = ls_remote(&repo, &forbidden, Some(ask), Duration::from_secs(30)).unwrap_err();
+    assert!(err.contains("403"), "{err}");
+    // Forgotten, and asked again once: the user may have a token with the scope.
+    assert!(askpass::remembered(&password_key).is_none());
+    assert_eq!(shown.lock().unwrap().len(), 2);
+}
+
+/// The user's own `core.askPass` answers, as it did before SSIX asked.
+#[cfg(unix)]
+#[test]
+fn the_users_own_askpass_keeps_answering() {
+    use std::os::unix::fs::PermissionsExt;
+    let Some(repo) = setup() else { return };
+    let url = server();
+    let script = repo.join("askpass.sh");
+    std::fs::write(
+        &script,
+        "#!/bin/sh\ncase \"$1\" in Username*) echo alice;; *) echo tok;; esac\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let core = format!("core.askPass={}", script.display());
+    let (ask, shown) = user(Some(|_| None));
+    let out = askpass::git(
+        &repo,
+        &["-c", &core, "ls-remote", &url],
+        Some(ask),
+        Duration::from_secs(30),
+    )
+    .unwrap();
+    assert!(out.contains("refs/heads/main"), "{out}");
+    assert!(shown.lock().unwrap().is_empty());
+}
+
+/// An `SSH_ASKPASS` of the user's stays for ssh, and git's own questions still
+/// come to SSIX when nothing else names a helper for them.
+#[cfg(unix)]
+#[test]
+fn the_users_ssh_askpass_is_kept_and_git_still_asks_ssix() {
+    let Some(repo) = setup() else { return };
+    let url = server();
+    std::env::set_var("SSH_ASKPASS", "/bin/false");
+    let (ask, shown) = user(Some(login));
+    let seen = askpass::git(
+        &repo,
+        &[
+            "-c",
+            "alias.env=!printf '%s|%s' \"$SSH_ASKPASS\" \"$GIT_ASKPASS\"",
+            "env",
+        ],
+        None,
+        Duration::from_secs(30),
+    );
+    let out = ls_remote(&repo, &url, Some(ask), Duration::from_secs(30));
+    std::env::remove_var("SSH_ASKPASS");
+    let (ssh, git) = seen.as_deref().unwrap().split_once('|').unwrap();
+    assert_eq!(ssh, "/bin/false");
+    assert_eq!(git, SSIX);
+    assert!(out.unwrap().contains("refs/heads/main"));
+    assert_eq!(shown.lock().unwrap().len(), 2);
 }

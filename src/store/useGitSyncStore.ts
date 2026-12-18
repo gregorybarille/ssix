@@ -71,6 +71,16 @@ interface GitSyncState {
   declineAtRisk: () => void;
 }
 
+/** How many Git logins Git Sync remembers; rejects while the saved passwords are locked. */
+export function savedGitLogins(): Promise<number> {
+  return invoke<number>("git_sync_saved_logins");
+}
+
+/** Forget every remembered Git login: git asks again. */
+export function forgetGitLogins(): Promise<void> {
+  return invoke("git_sync_forget_logins");
+}
+
 /** What is missing of the repository, remote and branch typed in Settings. Reads only. */
 export function checkGitSyncRepo(input: GitSyncRepoInput): Promise<GitSyncRepoCheck> {
   return invoke<GitSyncRepoCheck>("git_sync_check_repo", { input });

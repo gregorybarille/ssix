@@ -276,6 +276,9 @@ export const sel = {
   settingsGitSyncRepoPath: '[data-testid="settings-git-sync-repo-path"]',
   settingsGitSyncPullOnStart: '[data-testid="settings-git-sync-pull-on-start"]',
   settingsGitSyncCheck: '[data-testid="settings-git-sync-check"]',
+  settingsGitSyncForgetLogins: '[data-testid="settings-git-sync-forget-logins"]',
+  settingsGitSyncForgetLoginsConfirm: '[data-testid="settings-git-sync-forget-logins-dialog-confirm"]',
+  settingsGitSyncLoginCount: '[data-testid="settings-git-sync-login-count"]',
   settingsGitSyncCreateRepo: '[data-testid="settings-git-sync-create-repo"]',
   settingsSavedStatus: '[data-testid="settings-saved-status"]',
 

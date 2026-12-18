@@ -470,7 +470,7 @@ Its form has what it **runs on**, the **interpreter** and the code, up to 256 Ki
 - two computers that both committed are combined, with a question only for what both changed
 - a history where each commit shows what it changed, with **Undo…** and **Restore…**
 - asks before an action would lose a hand edit in `.ssix-sync/`, and only then
-- git's questions (a user name, a password or token, a key's passphrase) asked in a panel, with **Remember** for a password or token
+- git's questions (a user name, a password or token, a key's passphrase) asked in a panel, with **Remember** for a password or token, and **Forget…** for the remembered ones in Settings › Git Sync
 - sidebar pending indicator for local or remote changes
 
 See [Git Sync](git-sync.md) for details.

@@ -5,7 +5,9 @@ import { GitSyncPromptDialog } from "@/components/views/GitSyncPromptDialog";
 import { GIT_SYNC_PROMPT_EVENT } from "@/lib/events";
 import { invoke } from "@/lib/tauri";
 import { pullFromGit } from "@/services/gitPull";
+import { SavedLogins } from "@/components/settings/GitSyncSection";
 import { gitAnswerError, MAX_GIT_ANSWER_BYTES, useGitPromptStore } from "@/store/useGitPromptStore";
+import { useSecretsStore } from "@/store/useSecretsStore";
 import type { GitPrompt, GitPromptEvent } from "@/types";
 
 vi.mock("@/lib/tauri", () => ({ invoke: vi.fn(async () => undefined) }));
@@ -125,6 +127,48 @@ describe("GitSyncPromptDialog", () => {
     expect(screen.getByText("Username for 'https://git.example':")).toBeTruthy();
     act(() => useGitPromptStore.getState().receive({ kind: "closed", id: user.id }));
     expect(screen.getByText("Password for 'https://alice@git.example':")).toBeTruthy();
+  });
+});
+
+describe("a remembered login", () => {
+  it("offers to protect the saved passwords, as a credential's password does", () => {
+    const checkProtection = vi.fn(async () => {});
+    useSecretsStore.setState({ checkProtection });
+    act(() => useGitPromptStore.getState().receive({ kind: "remembered" }));
+    expect(checkProtection).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("SavedLogins", () => {
+  beforeEach(() => invokeMock.mockReset());
+
+  it("forgets the remembered logins after asking, and is off with none", async () => {
+    let count = 2;
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === "git_sync_saved_logins") return count;
+      if (command === "git_sync_forget_logins") count = 0;
+      return undefined;
+    });
+    render(<SavedLogins />);
+    const forget = screen.getByTestId("settings-git-sync-forget-logins");
+    await waitFor(() => expect(screen.getByTestId("settings-git-sync-login-count").textContent).toBe("2"));
+    expect(forget.hasAttribute("disabled")).toBe(false);
+    fireEvent.click(forget);
+    expect(invokeMock).not.toHaveBeenCalledWith("git_sync_forget_logins");
+    fireEvent.click(await screen.findByRole("button", { name: "Forget" }));
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("git_sync_forget_logins"));
+    await waitFor(() => expect(screen.getByTestId("settings-git-sync-login-count").textContent).toBe("0"));
+    expect(forget.hasAttribute("disabled")).toBe(true);
+  });
+
+  it("is off while the saved passwords are locked", async () => {
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === "git_sync_saved_logins") throw new Error("SECRETS_LOCKED: locked");
+      return undefined;
+    });
+    render(<SavedLogins />);
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("git_sync_saved_logins"));
+    expect(screen.getByTestId("settings-git-sync-forget-logins").hasAttribute("disabled")).toBe(true);
   });
 });
 

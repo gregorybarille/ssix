@@ -5,6 +5,11 @@ import { invoke } from "@/lib/tauri";
 import type { AppSettings, GitSyncRepoCheck } from "@/types";
 
 vi.mock("@/lib/tauri", () => ({ invoke: vi.fn() }));
+// The remembered logins below the check have their own tests (GitSyncPromptDialog.test.tsx).
+vi.mock("@/store/useGitSyncStore", async (original) => ({
+  ...(await original<typeof import("@/store/useGitSyncStore")>()),
+  savedGitLogins: vi.fn(async () => 0),
+}));
 const invokeMock = vi.mocked(invoke);
 
 const check = (patch: Partial<GitSyncRepoCheck>): GitSyncRepoCheck => ({

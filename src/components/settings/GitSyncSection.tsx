@@ -2,7 +2,8 @@ import React from "react";
 import { FieldError, invalidAria } from "@/components/connections/ConnectionFormFields";
 import { Button } from "../ui/button";
 import { errorMessage } from "@/lib/errors";
-import { checkGitSyncRepo, createGitSyncRepoPart } from "@/store/useGitSyncStore";
+import { ConfirmDialog } from "@/components/common/ConfirmDialog";
+import { checkGitSyncRepo, createGitSyncRepoPart, forgetGitLogins, savedGitLogins } from "@/store/useGitSyncStore";
 import type { GitSyncRepoCheck, GitSyncRepoInput } from "@/types";
 import { Label } from "../ui/label";
 import { CommitInput } from "../ui/number-input";
@@ -134,6 +135,62 @@ function RepoCheck({ input }: { input: GitSyncRepoInput | null }) {
   );
 }
 
+/**
+ * The Git logins Git Sync remembers, and Forget for all of them: a token the
+ * server turns down with 403 (no push scope, say) cannot be replaced otherwise.
+ * Unknown while the saved passwords are locked: then there is nothing to forget.
+ */
+export function SavedLogins() {
+  const [count, setCount] = React.useState(0);
+  const [confirming, setConfirming] = React.useState(false);
+  const read = React.useCallback(() => savedGitLogins().then(setCount, () => setCount(0)), []);
+  React.useEffect(() => {
+    void read();
+  }, [read]);
+  const plural = count === 1 ? "login" : "logins";
+  return (
+    <div className="flex items-center justify-between gap-4">
+      <FieldLabel
+        htmlFor="git-sync-forget-logins"
+        helpId="git-sync-forget-logins-desc"
+        help="The passwords and tokens you asked Git Sync to remember, kept with the saved passwords. Forget them to be asked again."
+      >
+        Remembered Git logins
+      </FieldLabel>
+      <div className="flex items-center gap-3">
+        <span className="text-sm text-muted-foreground" data-testid="settings-git-sync-login-count">
+          {count}
+        </span>
+        <Button
+          id="git-sync-forget-logins"
+          type="button"
+          variant="outline"
+          disabled={count === 0}
+          aria-describedby="git-sync-forget-logins-desc"
+          aria-label={`Forget the ${count} remembered Git ${plural}…`}
+          onClick={() => setConfirming(true)}
+          data-testid="settings-git-sync-forget-logins"
+        >
+          Forget…
+        </Button>
+      </div>
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title={`Forget ${count} Git ${plural}?`}
+        description="Git Sync asks for them again the next time the remote wants a login."
+        confirmLabel="Forget"
+        variant="destructive"
+        testId="settings-git-sync-forget-logins-dialog"
+        onConfirm={async () => {
+          await forgetGitLogins();
+          await read();
+        }}
+      />
+    </div>
+  );
+}
+
 /** The git checkout and remote the Git Sync view exports to. */
 export function GitSyncSection({
   form,
@@ -219,6 +276,8 @@ export function GitSyncSection({
           data-testid="settings-git-sync-pull-on-start"
         />
       </div>
+
+      <SavedLogins />
     </div>
   );
 }

@@ -1327,7 +1327,10 @@ fn git_once(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    if let Some(env) = channel.as_ref().and_then(askpass::Channel::env) {
+    if let Some(env) = channel
+        .as_ref()
+        .and_then(|channel| channel.env(|| config_names_askpass(repo_path)))
+    {
         cmd.envs(env);
     }
     session.start_command(repo_path, args);
@@ -1397,6 +1400,11 @@ fn git_once(
             stdout: text(stdout),
         });
     }
+    let stderr = text(stderr);
+    // curl's words, which git passes on untranslated: the server refused what it was sent.
+    if stderr.contains("The requested URL returned error: 403") {
+        session.forbidden();
+    }
     Err(match session.stop.take() {
         Some(askpass::Stop::Cancelled) => {
             format!("git {} stopped: the login was cancelled.", command())
@@ -1406,14 +1414,32 @@ fn git_once(
             command(),
             askpass::ANSWER_TIMEOUT.as_secs() / 60
         ),
-        Some(askpass::Stop::NotAsked(prompt)) => format!(
-            "git {} needs a login (git asks \"{}\"). SSIX asks for it only during an action \
-             you start: run a Sync from the Git Sync view.",
+        Some(askpass::Stop::NotAsked { prompt, login }) => format!(
+            "git {} needs {} (it asks \"{}\"). SSIX asks only during an action you start: \
+             run a Sync from the Git Sync view.",
             command(),
+            if login { "a login" } else { "an answer" },
             prompt
         ),
-        None => format!("git {} failed: {}", command(), text(stderr).trim()),
+        None => format!("git {} failed: {}", command(), stderr.trim()),
     })
+}
+
+/// Whether the repository's git config names its own `core.askPass`. Run
+/// apart from `git`, which would ask this again for its own command.
+fn config_names_askpass(repo_path: &Path) -> bool {
+    let mut cmd = Command::new("git");
+    cmd.args(["config", "--get", "core.askPass"])
+        .current_dir(repo_path)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(crate::ssh::proxy::CREATE_NO_WINDOW);
+    }
+    cmd.output()
+        .is_ok_and(|out| out.status.success() && !out.stdout.trim_ascii().is_empty())
 }
 
 fn read_in_background(
