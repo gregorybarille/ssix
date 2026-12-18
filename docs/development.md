@@ -179,6 +179,25 @@ Frontend:
 - Testing Library
 - Tauri APIs mocked centrally in `src/test/setup.ts`
 
+Menus and actions: `src/test/menusSweep.test.tsx` renders every view that lists
+items (Connections as a list, tiles and folders, Port forwards, Credentials,
+Snippets, the Run history, both Files panes, the transfers, Settings › Backups and
+highlighted words, the Git Sync history, terminal tabs and a split pane's header)
+with a few demo items, and checks the rules of "Menus and actions" in `AGENTS.md`
+on each item: a right-click, Shift+F10 and the Menu key open a menu, its ⋯ opens
+the same list, every button has a hint whose words are an item of that menu (a
+greyed one is left out of it), the buttons' actions come first in their order and
+Delete… last, apart, and Enter, Delete and F2 on the list's first item, focused, do
+what its menu's main action, Delete… and Rename… do (an item that takes no focus
+itself, as a transfer or a backup, is left out of that part). It also checks that no action is worded
+both with and without "…" across menus, buttons and the command palette. A new
+list is one entry of `VIEWS` there (how to show it, what finds its items, the menu
+item Enter does); a button that is no menu action goes in `NOT_MENU_ACTIONS`, with
+its reason. `e2e/specs/33-menus-sweep.spec.ts` right-clicks most of these lists in the
+real app (not the Run history, the transfers or the Git Sync history, which need
+more set up), checks Shift+F10, and reads each button's hint on hover; add the view
+to its `VIEWS` too.
+
 Backend:
 
 - Rust unit tests inside the relevant modules
@@ -256,7 +275,7 @@ End-to-end:
   artifact in CI.
 
   The suite has one spec per area (`e2e/specs/01-credentials-crud` to
-  `29-windows`). Selectors are centralised in `e2e/helpers/selectors.ts`.
+  `33-menus-sweep`). Selectors are centralised in `e2e/helpers/selectors.ts`.
 
 ## Adding A New Tauri Command
 

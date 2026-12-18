@@ -371,17 +371,28 @@ export const FolderTree = React.memo(function FolderTree({
   const folderMenu = useContextMenu();
   const [menuFolder, setMenuFolder] = React.useState<FolderTreeFolderRow | null>(null);
   const folderMenuItems = (row: FolderTreeFolderRow): ContextMenuItem[] => {
-    const items: ContextMenuItem[] = [];
+    const named = row.path !== NO_FOLDER;
     // What a tag's menu does for its hosts, for the folder's, subfolders included.
     // What the tree shows of it: no port forwards, and only what the search leaves.
     const inFolder = connectionsInFolder(shownShells, row.path);
-    items.push(
+    return [
+      // First as its button, the one beside its Delete folder…, which ends the menu.
+      ...(named
+        ? [
+            {
+              label: "Rename folder…",
+              icon: <Edit className="h-3.5 w-3.5" />,
+              onClick: () => setRenaming(row.path),
+            },
+            { separator: true as const },
+          ]
+        : []),
       ...groupMenuItems(
         inFolder,
         (action) =>
           runGroupAction(action, {
             // "in no folder" for the section of connections with none.
-            label: row.path === NO_FOLDER ? "" : row.path,
+            label: named ? row.path : "",
             connections: inFolder,
             folder: true,
           }),
@@ -394,23 +405,18 @@ export const FolderTree = React.memo(function FolderTree({
         disabled: row.count === 0,
         onClick: () => toggleFolder(row.path),
       },
-    );
-    if (row.path !== NO_FOLDER) {
-      items.push({ separator: true });
-      items.push({
-        label: "Rename folder…",
-        icon: <Edit className="h-3.5 w-3.5" />,
-        onClick: () => setRenaming(row.path),
-      });
-      items.push({ separator: true });
-      items.push({
-        label: "Delete folder…",
-        icon: <Trash2 className="h-3.5 w-3.5" />,
-        destructive: true,
-        onClick: () => setDeleting(row.path),
-      });
-    }
-    return items;
+      ...(named
+        ? [
+            { separator: true as const },
+            {
+              label: "Delete folder…",
+              icon: <Trash2 className="h-3.5 w-3.5" />,
+              destructive: true,
+              onClick: () => setDeleting(row.path),
+            },
+          ]
+        : []),
+    ];
   };
 
   // Not for the empty "No folder": nothing in its menu could be chosen.

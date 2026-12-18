@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, onTestFinished, vi } from "vitest";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { chooseFromItemMenu } from "./itemMenu";
 import { renderInPanel } from "./panel";
@@ -475,6 +475,15 @@ describe("PortForwardsView", () => {
     expect(screen.getByTestId("forward-error-df-1")).toHaveTextContent(
       "Last client error: to db:5432: connect failed",
     );
+    // Its text keeps the app's menu for a selection, which hears it on the document; the rest of the row opens the row's.
+    const heard = vi.fn();
+    document.addEventListener("contextmenu", heard);
+    onTestFinished(() => document.removeEventListener("contextmenu", heard));
+    fireEvent.contextMenu(screen.getByTestId("forward-error-df-1"));
+    expect(heard).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("menu")).toBeNull();
+    fireEvent.contextMenu(row);
+    expect(screen.getByRole("menu", { name: "Actions for socks" })).toBeInTheDocument();
   });
 
   it.each([

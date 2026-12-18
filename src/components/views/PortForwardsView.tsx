@@ -312,6 +312,11 @@ export function PortForwardsView({
                     )
                   }
                   role="listitem"
+                  onContextMenu={(e) => {
+                    // The menu is the row's, not its error's: text there keeps the app's Copy (`useNoBrowserMenu`).
+                    if ((e.target as Element).closest("[data-forward-error]")) return;
+                    selection.onRowContextMenu(conn.id, e, () => rowMenu.openAtPointer(conn, e));
+                  }}
                   className={cn(ITEM, isTile && TILE, selected.has(conn.id) && "bg-primary/10 hover:bg-primary/15")}
                   aria-label={`${conn.name}, ${statusLabel}${selected.has(conn.id) ? ", selected" : ""}`}
                   data-selected={selected.has(conn.id) || undefined}
@@ -323,7 +328,6 @@ export function PortForwardsView({
                   data-bytes-sent={session?.bytesSent ?? 0}
                   data-bytes-received={session?.bytesReceived ?? 0}
                 >
-                  {/* The menu is the row's, not its error's: text there keeps the system's Copy. */}
                   <div
                     className="flex items-center gap-3 cursor-default select-none"
                     data-testid={`forward-main-${conn.id}`}
@@ -334,7 +338,6 @@ export function PortForwardsView({
                     onDoubleClick={(e) => {
                       if (!(e.target as HTMLElement).closest("button")) onConnect(conn);
                     }}
-                    onContextMenu={(e) => selection.onRowContextMenu(conn.id, e, () => rowMenu.openAtPointer(conn, e))}
                   >
                     <ItemIcon
                       icon={CONNECTION_ICONS[conn.type]}
@@ -433,6 +436,7 @@ export function PortForwardsView({
                     <div
                       className={cn(ITEM_TEXT, "break-words pl-[calc(var(--item-icon)+0.75rem)] pt-1.5 compact-items:pt-0 compact-items:pb-1 text-destructive")}
                       data-testid={`forward-error-${conn.id}`}
+                      data-forward-error
                     >
                       {session.error ? (
                         <ConnectError
