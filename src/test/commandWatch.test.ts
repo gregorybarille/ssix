@@ -108,6 +108,24 @@ describe("the last command", () => {
     expect(last()).toEqual({ command: "ls", output: ["log"] });
   });
 
+  it("follows a prompt that is a path into a folder of the same name elsewhere", async () => {
+    open(80);
+    await write("~/src $ ");
+    await run("cd ~/proj/src", "", "~/proj/src $ ");
+    await run("ls", "a\r\n", "~/proj/src $ ");
+    await settle();
+    expect(last()).toEqual({ command: "ls", output: ["a"] });
+  });
+
+  it("has the next command after output with no line break behind a short prompt", async () => {
+    open(80);
+    await write("$ ");
+    await run("printf x", "x", "$ ");
+    await run("ls", "a\r\n", "$ ");
+    await settle();
+    expect(last()).toEqual({ command: "ls", output: ["a"] });
+  });
+
   it("learns a prompt it could not tell, from the next command on", async () => {
     open();
     await write(PROMPT);
@@ -410,6 +428,35 @@ describe("the last command", () => {
     expect(last()).toBe("unsure");
   });
 
+  it("has a command whose `!` the shell leaves alone, in single quotes or escaped", async () => {
+    open(80);
+    await write(PROMPT);
+    await run("awk '!seen[$0]++' f", "a\r\n");
+    expect(last()).toEqual({ command: "awk '!seen[$0]++' f", output: ["a"] });
+    await run("echo \\!x", "!x\r\n");
+    expect(last()).toEqual({ command: "echo \\!x", output: ["!x"] });
+    // In double quotes the shell still reads it.
+    await run('echo "!x"', "echo \"xyz\"\r\nxyz\r\n");
+    expect(last()).toBe("unsure");
+    await run(`echo "it's" !x`, "echo \"it's\" xyz\r\nit's xyz\r\n");
+    expect(last()).toBe("unsure");
+  });
+
+  it("is still the one before after a line typed, erased and entered empty", async () => {
+    open();
+    await write(PROMPT);
+    await run("ls", "a\r\n");
+    await type("xy");
+    for (const _ of "xy") {
+      watch().input("\x7f");
+      await write("\b \b");
+    }
+    watch().input("\r");
+    await write(`\r\n${PROMPT}`);
+    await settle();
+    expect(last()).toEqual({ command: "ls", output: ["a"] });
+  });
+
   it("learns the prompt of a host whose name ends in a digit", async () => {
     open();
     await write(PROMPT);
@@ -464,6 +511,22 @@ describe("the last command", () => {
     open(20);
     await write(PROMPT);
     await run("echo 0123456789 0123456789", "done\r\n");
+    expect(last()).toEqual({ command: "echo 0123456789 0123456789", output: ["done"] });
+  });
+
+  it("reads a command wrapped at a wide character as typed", async () => {
+    open(20);
+    await write(PROMPT);
+    // The fifth 漢 does not fit in the row's last cell, which stays empty.
+    await run("echo 漢字漢字漢字漢字", "x\r\n");
+    expect(last()).toEqual({ command: "echo 漢字漢字漢字漢字", output: ["x"] });
+  });
+
+  it("still has a wrapped command once the window is wider", async () => {
+    open(20);
+    await write(PROMPT);
+    await run("echo 0123456789 0123456789", "done\r\n");
+    term!.resize(60, 10);
     expect(last()).toEqual({ command: "echo 0123456789 0123456789", output: ["done"] });
   });
 

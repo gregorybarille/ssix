@@ -118,7 +118,9 @@ export function canEndWith(left: string, known: string): boolean {
   if (a.endsWith(b)) return true;
   const name = /[a-z][\w.@-]{2,}/i.exec(b)?.[0] ?? /[~/]/.exec(b)?.[0];
   if (!name || !a.includes(name) || SIGN.exec(a)?.[0] !== SIGN.exec(b)?.[0]) return false;
-  return a.slice(0, a.indexOf(name)) !== b.slice(0, b.indexOf(name));
+  const [x, y] = [a.slice(0, a.indexOf(name)), b.slice(0, b.indexOf(name))];
+  // Only the folder above changed, in a prompt that is a path: `~/src $ ` and `~/proj/src $ `.
+  return x !== y && !(x.endsWith("/") && y.endsWith("/"));
 }
 
 /**
@@ -128,6 +130,23 @@ export function canEndWith(left: string, known: string): boolean {
 function shellLike(prompt: string): boolean {
   if (!/\s$/.test(prompt) || /(^|[^\p{L}\d-])[\d.]+%\s*$/u.test(prompt) || /^[\w\s.>]*>\s*$/.test(prompt) || /[?:]\s*\S?\s*$/.test(prompt)) return false;
   return shapeOf(prompt) !== null || SIGN.test(prompt);
+}
+
+/**
+ * Whether the shell reads part of `command` as an earlier one: `^old^new` at its
+ * start, or a `!` with something behind it (`!!`, `!$`) outside single quotes
+ * and not escaped. `awk '!seen[$0]++'` runs as it is written.
+ */
+function recalls(command: string): boolean {
+  if (command.startsWith("^")) return true;
+  let quote = "";
+  for (let i = 0; i < command.length; i++) {
+    const c = command[i];
+    if (c === "\\" && quote !== "'") i++;
+    else if ((c === "'" || c === '"') && (quote === "" || quote === c)) quote = quote ? "" : c;
+    else if (c === "!" && quote !== "'" && /[^\s=("']/.test(command[i + 1] ?? " ")) return true;
+  }
+  return false;
 }
 
 /** The same, for a prompt with no space at its end: `router#`, `C:\\Users\\me>`. */
@@ -310,20 +329,31 @@ export class CommandWatch {
     return y;
   }
 
+  /**
+   * A row's text, as part of its line: a wide character (CJK) that did not fit at
+   * the row's end went to the next row, and left an empty cell there that nobody typed.
+   */
+  private rowText(y: number): string {
+    const row = this.row(y);
+    const text = row?.translateToString(false) ?? "";
+    const pushedOn = this.row(y + 1)?.isWrapped && this.row(y + 1)!.getCell(0)?.getWidth() === 2;
+    return pushedOn && !row!.getCell(this.term.cols - 1)?.getChars() ? text.slice(0, -1) : text;
+  }
+
   /** What is left of the cursor on its line, from at most `rows` rows up. */
   private leftOfCursor(rows = PROMPT_ROWS): string {
     const at = this.cursorRow;
     let text = this.row(at)?.translateToString(false, 0, this.buffer.cursorX) ?? "";
-    for (let y = at; y > 0 && at - y < rows && this.row(y)?.isWrapped; y--) text = (this.row(y - 1)?.translateToString(false) ?? "") + text;
+    for (let y = at; y > 0 && at - y < rows && this.row(y)?.isWrapped; y--) text = this.rowText(y - 1) + text;
     return text;
   }
 
   /** The line a row is part of, over all the rows it is wrapped on. */
   private lineAt(y: number): string {
     const first = this.firstRowOf(y);
-    let text = this.row(first)?.translateToString(false) ?? "";
+    let text = this.rowText(first);
     let next = first + 1;
-    for (; this.row(next)?.isWrapped; next++) text += this.row(next)!.translateToString(false);
+    for (; this.row(next)?.isWrapped; next++) text += this.rowText(next);
     text = text.trimEnd();
     // zsh can write at the right edge of the prompt's line (RPROMPT): not typed.
     return next === first + 1 && text.length >= this.term.cols - 1 ? text.replace(/\s{4,}\S.*$/, "") : text;
@@ -347,7 +377,8 @@ export class CommandWatch {
   }
 
   private enter(entry: Omit<Entered, "line">, offset: number): void {
-    const line = this.term.registerMarker(offset);
+    // On the line's first row: xterm drops a marker on a row that a wider window joins to the one above.
+    const line = this.term.registerMarker(this.firstRowOf(this.cursorRow + offset) - this.cursorRow);
     if (!line) return;
     // While a command runs, only what looks like a shell's prompt is one.
     // Nor is a pager's `:`, or what may be output and the prompt.
@@ -436,7 +467,8 @@ export class CommandWatch {
     this.expands = false;
     const latest = entered[entered.length - 1];
     // The last line entered at this prompt: one before it was in another shell (`sudo -i`).
-    const first = entered.filter((e) => samePrompt(e.prompt, prompt)).pop() ?? entered[0];
+    // Or behind output with no line break, at a prompt as short as `$ `.
+    const first = entered.filter((e) => samePrompt(e.prompt, prompt) || canEndWith(e.prompt, prompt)).pop() ?? entered[0];
     const after = entered.slice(entered.indexOf(first) + 1);
     const alone = !first.several && after.every((e, i) => this.isHidden(e, after[i - 1] ?? first));
     entered.forEach((e) => e !== first && e.line.dispose());
@@ -444,13 +476,15 @@ export class CommandWatch {
     const typedAt = first.prompt.trimEnd();
     const behind = line !== null && typedAt && line.startsWith(typedAt) ? line.slice(first.prompt.length) : null;
     const shown = behind?.trim() ?? null;
+    // A line typed and erased with backspaces is as empty as one never typed in.
+    const text = first.text ?? (first.byHand === "" ? "" : null);
     // Enter on an empty line prints nothing: what shows again is the prompt.
-    const sure = !unsure || (entered.length === 1 && first.text === "" && shown === "" && first.prompt === prompt);
+    const sure = !unsure || (entered.length === 1 && text === "" && shown === "" && first.prompt === prompt);
     if (sure) this.remember(prompt);
     // What was typed plainly must be what is read there.
-    const asTyped = first.text === null ? shown !== "" : first.text.trim() === shown;
+    const asTyped = text === null ? shown !== "" : text.trim() === shown;
     // `!!` and `^old^new` stay on the line, and the shell prints what it stands for.
-    const command = sure && alone && asTyped && !/^\^|![^\s=("']/.test(shown ?? "") ? shown : null;
+    const command = sure && alone && asTyped && !recalls(shown ?? "") ? shown : null;
     if (command === "" && entered.length === 1) {
       // Enter on an empty line: the last command is still the one before.
       first.line.dispose();

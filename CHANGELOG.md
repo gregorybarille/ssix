@@ -84,6 +84,11 @@ every commit since the release before it.
   once, where each was still sent to the backend to be told so.
 - **A command run in a new terminal that could not be typed** (the connection dropped as the
   shell opened) says so in a message, where only the Logs did.
+- **Copy last output and Copy last command** work in more cases: a command with a `!` in
+  single quotes (`awk '!seen[$0]++'`), after a line typed, erased and entered empty, a
+  command wrapped at a wide (CJK) character, a wrapped command after the window was made
+  wider, a prompt that is a path moving to a folder of the same name elsewhere, and the
+  command after output with no line break behind a short prompt such as `$ `.
 
 ## [2.2.0] - 2026-12-18
 
