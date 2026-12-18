@@ -814,6 +814,57 @@ fn live_a_link_cut_during_a_run_ends_it() {
     });
 }
 
+/// 2 MB of a script that does nothing, to keep its input on its way on a slow link.
+fn long_script(before: &str, after: &str) -> String {
+    format!(
+        "{before}{}{after}",
+        format!("#{}\n", "x".repeat(99)).repeat(20_000)
+    )
+}
+
+/// A script that ends before it read all its input, with a packet of it half sent:
+/// that packet goes out whole before the channel is let go, or no terminal could
+/// send again.
+#[test]
+#[ignore]
+fn live_a_script_that_ends_before_its_input_keeps_the_login() {
+    live(|gate| {
+        let typing = gate.shell();
+        typing.wait_for_prompt();
+        gate.slow.store(true, Ordering::SeqCst);
+        let ran = run_beside(
+            &gate,
+            &long_script("sleep 2\nexit 3\n", ""),
+            &|| false,
+            &|| None,
+        );
+        gate.slow.store(false, Ordering::SeqCst);
+        answers(&typing, 980);
+        let ran = ran.expect("a login was open").expect("it ran");
+        assert_eq!(ran.exit_code, Some(3), "{ran:?}");
+    });
+}
+
+/// A stop while the script's input is on its way waits for the packet of it that
+/// may be half sent, and leaves the terminals' login working.
+#[test]
+#[ignore]
+fn live_a_cancel_while_the_input_goes_keeps_the_login() {
+    live(|gate| {
+        let typing = gate.shell();
+        typing.wait_for_prompt();
+        gate.slow.store(true, Ordering::SeqCst);
+        let start = Instant::now();
+        let cancelled = || start.elapsed() > Duration::from_millis(1500);
+        let body = long_script("echo started\n", "sleep 30\n");
+        let ran = run_beside(&gate, &body, &cancelled, &|| None);
+        gate.slow.store(false, Ordering::SeqCst);
+        answers(&typing, 980);
+        let ran = ran.expect("a login was open").expect("it ran");
+        assert!(ran.cancelled, "{ran:?}");
+    });
+}
+
 /// A stop takes one more channel. Where the server has none left, it goes by a
 /// login of its own, and still ends the script.
 #[test]

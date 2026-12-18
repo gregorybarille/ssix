@@ -163,7 +163,12 @@ impl Logins {
 /// a command whose output is collected. `None` when no login is open with room: it
 /// is not worth making one that terminals would then share.
 pub(super) fn join_open(key: LoginKey) -> Option<Place> {
-    lock(&LOGINS).join(key)
+    let mut logins = lock(&LOGINS);
+    // A server that hangs up on a second channel.
+    if logins.one_channel.contains(&key) {
+        return None;
+    }
+    logins.join(key)
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -420,7 +425,21 @@ impl Place {
             }
             && step(&mut || channel.close().and_then(|()| channel.wait_close()));
         if !ran {
-            self.gone_if_half_sent();
+            // Closed before it is freed: the free would send the close itself, where a
+            // half-sent close is never finished. The server's close also comes after
+            // its last answers, so none is left for the next channel to take.
+            let deadline = Instant::now() + CLOSE_TIMEOUT;
+            let closed = loop {
+                match channel.close().and_then(|()| channel.wait_close()) {
+                    Err(e) if is_eagain(&e) && Instant::now() < deadline => {
+                        login.wait_a_step(&asking)
+                    }
+                    result => break result.is_ok(),
+                }
+            };
+            if !closed {
+                self.gone_if_half_sent();
+            }
         }
         login.readers.wake_waiting(None);
         free_channel(&login.session, channel);
@@ -815,7 +834,12 @@ impl Login {
         self.readers.wake_waiting(None);
         drop(asking);
         if !started {
-            return Err(self.not_set_up(place, channel));
+            // Not a full login: a server may refuse a command and take a shell.
+            return Err(if place.give_up(channel) {
+                NotOpened::HungUp
+            } else {
+                NotOpened::Other
+            });
         }
         place.has_shell.set(true);
         Ok((place, channel))

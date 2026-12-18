@@ -445,7 +445,9 @@ pub fn run(
     let closed = close_channel(&mut channel);
     session.set_blocking(true);
     let (stdout, stderr, stop) = pumped?;
-    let exit = closed.then(|| exit_of(&channel));
+    // The signal counts even when the close did not come in time; the status does not.
+    let (signal, status) = exit_of(&channel);
+    let exit = Some((signal, status.filter(|_| closed)));
     Ok(result(platform, started, stdout, stderr, stop, exit))
 }
 
@@ -635,9 +637,19 @@ fn pump(
     });
     // What was refused is offered again, whoever waits: it may be half sent.
     let mut refused = false;
+    // On a shared login, once the script is to end, nothing new is sent: only what
+    // may be half sent is finished, since only this call can finish it.
+    let mut ending = false;
+    // A refusal for a full window leaves nothing half sent; one with the socket full may.
+    let half_sent =
+        |refused: bool| beside.is_some() && refused && crate::ssh::send_blocked_on_socket(session);
 
     loop {
         let mut progressed = false;
+        if beside.is_some() && (ending || stop.is_some()) && !half_sent(refused) {
+            input = &[];
+            eof_sent = true;
+        }
 
         let may_begin = refused
             || turn
@@ -664,9 +676,13 @@ fn pump(
                 Ok(()) => {
                     eof_sent = true;
                     progressed = true;
+                    refused = false;
                 }
-                Err(e) if is_eagain(&e) => {}
-                Err(_) => eof_sent = true,
+                Err(e) if is_eagain(&e) => refused = true,
+                Err(_) => {
+                    eof_sent = true;
+                    refused = false;
+                }
             }
         }
         let sending = !input.is_empty() || !eof_sent;
@@ -682,7 +698,13 @@ fn pump(
             // anything that arrived with it.
             drain(channel, &mut stdout, &mut buf)?;
             drain(&mut channel.stderr(), &mut stderr, &mut buf)?;
-            return Ok((stdout, stderr, stop));
+            if !half_sent(refused) {
+                return Ok((stdout, stderr, stop));
+            }
+            if !ending {
+                ending = true;
+                give_up = give_up.min(Instant::now() + STOP_GRACE);
+            }
         }
         // A terminal saw the link end: with a packet of another half sent, the reads
         // here may never say so.
@@ -703,7 +725,10 @@ fn pump(
                 give_up = now + STOP_GRACE;
             }
         }
-        if stop.is_some() {
+        // A stop is a packet too: it would wait for one of this run half sent, which
+        // only this call can finish.
+        let held = half_sent(refused);
+        if stop.is_some() && !held {
             if !stop_sent {
                 let command = stop_command(
                     script.platform,
@@ -712,6 +737,10 @@ fn pump(
                     stdout.pid,
                 );
                 if let Some(command) = command {
+                    // The terminals are not to wait for this one's turn meanwhile.
+                    if let Some((login, id, _)) = turn.as_ref() {
+                        login.held_up(*id, false);
+                    }
                     match beside {
                         None => run_stop_command(session, &command),
                         // The server may give this login no channel for it.
@@ -731,6 +760,9 @@ fn pump(
             if now >= give_up {
                 return Ok((stdout, stderr, stop));
             }
+        } else if (stop.is_some() || ending) && now >= give_up + STOP_GRACE {
+            // Half sent for that long: the link is as good as gone.
+            return Err("The connection was lost.".to_string());
         }
         if !progressed {
             let wait = IDLE_WAIT.min(give_up.saturating_duration_since(now));
