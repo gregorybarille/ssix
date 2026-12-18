@@ -123,7 +123,7 @@ time. A field the server marks as hidden shows dots and has no reveal button.
 Empty answers are allowed, since some servers only want Enter.
 
 - The terminals of a connection share one login, so a second one asks nothing, and
-  neither does a command run with Results while one is open
+  neither does a command run with Results or the Files view while one is open
   ([session resilience](session-resilience.md#one-login-per-server)).
 - Answers go to the server and nowhere else. They are not logged or saved, and
   are cleared from the form when sent.

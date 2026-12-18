@@ -61,6 +61,7 @@ mod tunnel;
 pub(crate) use auth::*;
 pub use control::*;
 pub use output::*;
+pub(crate) use shared::{beside_terminals, OnALogin};
 pub use shell::*;
 pub(crate) use transport::*;
 pub(crate) use tunnel::*;

@@ -18,6 +18,7 @@ use super::transfer::{
     commit_upload, copy_stream, discard_upload, stage_upload, RemoteTarget, Stop, SyncAnswers,
     PANE_COPY_BYTES,
 };
+use super::Remote;
 use super::{
     call_error, check_remote_path, open_channel, path_string, refuse_forward, remote_name,
     safe_local_name, same_stamp, SESSION_LOST,
@@ -30,7 +31,7 @@ use crate::storage::data_dir;
 use dashmap::DashMap;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-use ssh2::{FileStat, Session, Sftp};
+use ssh2::{FileStat, Session};
 use std::fs;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -190,7 +191,7 @@ fn create_private_file(path: &Path) -> io::Result<fs::File> {
 
 /// A fresh SFTP channel, which keeps its session alive for as long as it lives,
 /// and that session, for its call limits.
-pub(super) fn open_sftp(connection_id: &str) -> Result<(Session, Sftp), String> {
+pub(super) fn open_sftp(connection_id: &str) -> Result<(Session, Remote), String> {
     let (data, conn) = find_connection(connection_id)?;
     refuse_forward(&conn, "Browsing files")?;
     let ssh = connect_session(&data, &conn, "Editing files")?;
@@ -286,7 +287,7 @@ pub(super) fn edit_open(connection_id: &str, remote_path: &str) -> Result<EditSe
 }
 
 fn copy_for_edit(
-    sftp: &Sftp,
+    sftp: &Remote,
     connection_id: &str,
     remote_path: &str,
 ) -> Result<EditSession, String> {
@@ -360,7 +361,7 @@ fn too_large(remote_path: &str) -> String {
     )
 }
 
-fn fetch_copy(sftp: &Sftp, remote_path: &str, copy: &Path) -> Result<(Digest256, u64), String> {
+fn fetch_copy(sftp: &Remote, remote_path: &str, copy: &Path) -> Result<(Digest256, u64), String> {
     let mut remote = sftp
         .open(Path::new(remote_path))
         .map_err(|e| call_error("Could not read", remote_path, &e))?;
@@ -597,7 +598,7 @@ fn changed_outcome(current: Option<&FileStat>) -> EditSaveOutcome {
 
 /// Size and time say a file changed; the hash says it did not when both
 /// happen to match, since SFTP times only have one-second resolution.
-fn remote_differs(sftp: &Sftp, rec: &EditRecord, current: &FileStat) -> Result<bool, String> {
+fn remote_differs(sftp: &Remote, rec: &EditRecord, current: &FileStat) -> Result<bool, String> {
     if !same_stamp(current, &rec.remote_stat) {
         return Ok(true);
     }
@@ -624,14 +625,7 @@ pub(super) fn edit_save(
         let connection_id = rec.connection_id.clone();
         let saved = with_idle_browser(pane, &connection_id, move |browser| {
             let answers = &mut browser.answers.borrow_mut();
-            let saved = save_over(
-                &browser.session,
-                &browser.sftp,
-                answers,
-                &edit_id,
-                &rec,
-                force,
-            );
+            let saved = save_over(&browser.sftp, answers, &edit_id, &rec, force);
             // What was cut short can leave its reply for the pane's next call.
             if saved.is_err() {
                 browser.stale_reply.set(true);
@@ -642,26 +636,18 @@ pub(super) fn edit_save(
             return saved;
         }
     }
-    let (session, sftp) = open_sftp(&rec.connection_id)?;
-    save_over(
-        &session,
-        &sftp,
-        &mut SyncAnswers::new(),
-        edit_id,
-        &rec,
-        force,
-    )
+    let (_session, sftp) = open_sftp(&rec.connection_id)?;
+    save_over(&sftp, &mut SyncAnswers::new(), edit_id, &rec, force)
 }
 
 fn save_over(
-    session: &Session,
-    sftp: &Sftp,
+    sftp: &Remote,
     answers: &mut SyncAnswers,
     edit_id: &str,
     rec: &EditRecord,
     force: bool,
 ) -> Result<EditSaveOutcome, String> {
-    let read_stat = |sftp: &Sftp| {
+    let read_stat = |sftp: &Remote| {
         missing_or(sftp.stat(Path::new(&rec.remote_path)))
             .map_err(|e| call_error("Could not read", &rec.remote_path, &e))
     };
@@ -690,7 +676,6 @@ fn save_over(
         hasher: Sha256::new(),
     };
     let staged = stage_upload(
-        session,
         sftp,
         &mut hashing,
         &target,
@@ -730,7 +715,7 @@ fn save_over(
         discard_upload(sftp, &staged);
         return Err("The edit was closed, so nothing was uploaded".to_string());
     }
-    commit_upload(session, sftp, &staged, &target).map_err(Stop::into_message)?;
+    commit_upload(sftp, &staged, &target).map_err(Stop::into_message)?;
 
     let saved = sftp
         .stat(Path::new(&rec.remote_path))

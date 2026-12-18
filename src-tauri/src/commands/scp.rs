@@ -23,6 +23,7 @@ use crate::commands::sftp::transfer::{
     copy_stream, download_unattended, file_mode, limit_tidying, local_target, upload_unattended,
     with_finish_limit, write_partial, Copied, Stop, CALL_TIMEOUT_MS,
 };
+use crate::commands::sftp::Remote;
 use crate::commands::sftp::{
     join_remote, refuse_forward, remote_parent, temp_name, transport_failed, SESSION_LOST,
 };
@@ -33,7 +34,7 @@ use crate::models::Connection;
 use dashmap::mapref::entry::Entry;
 use dashmap::DashMap;
 use serde::{Deserialize, Serialize};
-use ssh2::{Channel, Sftp};
+use ssh2::Channel;
 use std::fs;
 use std::io::{Read, Write};
 use std::path::Path;
@@ -244,7 +245,7 @@ fn legacy_copy(
 
 /// SFTP and legacy `scp` both read `~` as a plain name. Without SFTP nothing can
 /// ask where the login folder is, but a command on the server starts in it.
-fn expand_tilde(sftp: Option<&Sftp>, path: &str) -> Result<String, String> {
+fn expand_tilde(sftp: Option<&Remote>, path: &str) -> Result<String, String> {
     if path != "~" && !path.starts_with("~/") {
         return Ok(path.to_string());
     }
@@ -252,7 +253,7 @@ fn expand_tilde(sftp: Option<&Sftp>, path: &str) -> Result<String, String> {
     Ok(absolute_remote(&home, path))
 }
 
-fn remote_home(sftp: &Sftp) -> Result<String, String> {
+fn remote_home(sftp: &Remote) -> Result<String, String> {
     sftp.realpath(Path::new("."))
         .map_err(|e| format!("Failed to resolve remote home directory: {}", e))?
         .to_str()
@@ -288,7 +289,8 @@ fn scp_upload_sync(mut input: ScpUploadInput, copy: RunningCopy) -> Result<ScpRe
     };
     let local = Path::new(&input.local_path);
     // SFTP first: this is what OpenSSH's `scp` itself has done since 9.0.
-    let sftp = crate::ssh::first_request(&ssh.session, ssh2::Session::sftp);
+    let sftp = crate::ssh::first_request(&ssh.session, ssh2::Session::sftp)
+        .map(|sftp| Remote::own(&ssh.session, sftp));
     let base = input.remote_path.as_deref().or(conn.remote_path.as_deref());
     let target = upload_target(&ssh, sftp.as_ref(), local, base, input.recursive);
     let (remote, copied, ended) = match target {
@@ -296,8 +298,7 @@ fn scp_upload_sync(mut input: ScpUploadInput, copy: RunningCopy) -> Result<ScpRe
         Ok(target) => {
             let (copied, ended) = match &sftp {
                 Ok(sftp) => {
-                    let (copied, ended) =
-                        upload_unattended(&ssh.session, sftp, local, &target, &copy.stop);
+                    let (copied, ended) = upload_unattended(sftp, local, &target, &copy.stop);
                     (copied, ended.map_err(|stop| copy_failed(stop, &ssh)))
                 }
                 // No SFTP subsystem: some embedded sshd builds, or it is turned off.
@@ -321,7 +322,7 @@ fn scp_upload_sync(mut input: ScpUploadInput, copy: RunningCopy) -> Result<ScpRe
 /// Where an upload lands. A folder needs SFTP, and the folders above it.
 fn upload_target(
     ssh: &ConnectedSession,
-    sftp: Result<&Sftp, &ssh2::Error>,
+    sftp: Result<&Remote, &ssh2::Error>,
     local: &Path,
     base: Option<&str>,
     recursive: bool,
@@ -369,7 +370,8 @@ fn scp_download_sync(mut input: ScpDownloadInput, copy: RunningCopy) -> Result<S
             ended,
         );
     };
-    let sftp = crate::ssh::first_request(&ssh.session, ssh2::Session::sftp);
+    let sftp = crate::ssh::first_request(&ssh.session, ssh2::Session::sftp)
+        .map(|sftp| Remote::own(&ssh.session, sftp));
     let local = Path::new(&input.local_path);
     let requested = resolve_download_remote_path(&conn, &input.remote_path);
     let (remote_path, copied, ended) = match expand_tilde(sftp.as_ref().ok(), &requested) {
@@ -402,7 +404,7 @@ fn scp_download_sync(mut input: ScpDownloadInput, copy: RunningCopy) -> Result<S
 
 fn download_over_sftp(
     ssh: &ConnectedSession,
-    sftp: &Sftp,
+    sftp: &Remote,
     remote_path: &str,
     local: &Path,
     recursive: bool,
@@ -424,7 +426,7 @@ fn download_over_sftp(
     if let Err(error) = create_local_parent(local) {
         return refused(Stop::Failed(error));
     }
-    let (copied, ended) = download_unattended(&ssh.session, sftp, remote_path, local, &copy.stop);
+    let (copied, ended) = download_unattended(sftp, remote_path, local, &copy.stop);
     (copied, ended.map_err(|stop| copy_failed(stop, ssh)))
 }
 
@@ -608,7 +610,7 @@ fn run_remote(ssh: &ConnectedSession, command: &str) -> Result<(), String> {
 
 /// The folders above `remote_path`. The folder itself is left to the copy,
 /// which gives it the source's mode.
-fn ensure_remote_parents(sftp: &Sftp, remote_path: &str) -> Result<(), String> {
+fn ensure_remote_parents(sftp: &Remote, remote_path: &str) -> Result<(), String> {
     let mut dirs = directory_creation_sequence(remote_path, &remote_home(sftp)?);
     dirs.pop();
     for dir in dirs {

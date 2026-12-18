@@ -490,6 +490,13 @@ impl Sftp {
         }
     }
 
+    /// SSIX: whether the packet the session has half sent is one of this SFTP
+    /// channel's, which only a call on it can finish.
+    pub fn half_sent(&self) -> bool {
+        self.lock()
+            .is_ok_and(|locked| unsafe { raw::libssh2_sftp_half_sent(locked.raw) != 0 })
+    }
+
     // This method is used by the async ssh crate
     #[doc(hidden)]
     pub fn shutdown(&mut self) -> Result<(), Error> {
@@ -505,11 +512,20 @@ impl Sftp {
                             "We were holding an Arc<SftpInnerDropWrapper>, \
                                     so nobody could unset this (set on creation)",
                         );
-                        sftp_inner
+                        let rc = sftp_inner
                             .sess
                             .lock()
-                            .rc(unsafe { raw::libssh2_sftp_shutdown(sftp_inner.raw) })?;
-                        Ok(())
+                            .rc(unsafe { raw::libssh2_sftp_shutdown(sftp_inner.raw) });
+                        match rc {
+                            // SSIX patch: not done yet, on a session that does not block.
+                            // Kept, so that the caller can call again to go on.
+                            Err(e) if e.code() == ErrorCode::Session(raw::LIBSSH2_ERROR_EAGAIN) => {
+                                sftp_inner_wrapper.0 = Some(sftp_inner);
+                                self.inner = Some(Arc::new(sftp_inner_wrapper));
+                                Err(e)
+                            }
+                            rc => rc,
+                        }
                     }
                     Err(sftp_inner_arc) => {
                         // We are failing shutdown as there are files left open, keep this object usable

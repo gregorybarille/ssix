@@ -233,7 +233,7 @@ pub(crate) fn connect_session(
                 open_authenticated_session(&target, conn.verbosity, conn.extra_args.as_deref())?;
             Ok(ConnectedSession {
                 session,
-                destination_label: format!("{}@{}", target.username, target.addr()),
+                destination_label: destination_label(None, &target),
             })
         }
         ConnectionKind::JumpShell { .. } => {
@@ -246,12 +246,7 @@ pub(crate) fn connect_session(
             )?;
             Ok(ConnectedSession {
                 session,
-                destination_label: format!(
-                    "{}@{} via {}",
-                    destination.username,
-                    destination.addr(),
-                    gateway.addr()
-                ),
+                destination_label: destination_label(Some(&gateway), &destination),
             })
         }
         ConnectionKind::PortForward { .. }
@@ -261,6 +256,15 @@ pub(crate) fn connect_session(
             "{} is only available for direct and jump host connections",
             feature
         )),
+    }
+}
+
+/// `user@host:port`, and the jump host it goes through.
+pub(crate) fn destination_label(gateway: Option<&Endpoint>, target: &Endpoint) -> String {
+    let label = format!("{}@{}", target.username, target.addr());
+    match gateway {
+        None => label,
+        Some(gateway) => format!("{} via {}", label, gateway.addr()),
     }
 }
 

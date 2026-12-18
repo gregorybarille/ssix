@@ -1106,6 +1106,24 @@ static int sftp_shutdown(LIBSSH2_SFTP *sftp)
     return rc;
 }
 
+/* SSIX: whether the packet the session has half sent is this SFTP channel's. */
+LIBSSH2_API int libssh2_sftp_half_sent(LIBSSH2_SFTP *sftp)
+{
+    return sftp ? libssh2_channel_half_sent(sftp->channel) : 0;
+}
+
+/* SSIX: whether the packet the session has half sent is one of an SFTP start
+   left half way: its channel's open, or a packet of that channel. */
+LIBSSH2_API int libssh2_sftp_init_half_sent(LIBSSH2_SESSION *session)
+{
+    if(!session->packet.olen || session->sftpInit_state == ssh2_NB_state_idle)
+        return 0;
+    if(session->sftpInit_state == ssh2_NB_state_created)
+        return session->open_packet &&
+               session->packet.odata == session->open_packet;
+    return libssh2_channel_half_sent(session->sftpInit_channel);
+}
+
 /*
  * Shuts down the SFTP subsystem
  */

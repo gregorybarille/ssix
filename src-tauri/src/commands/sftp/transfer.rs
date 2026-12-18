@@ -25,6 +25,7 @@ use super::{
     call_error, check_remote_path, join_remote, open_channel, path_string, refuse_forward,
     remote_parent, safe_local_name, temp_name, validate_remote_name, MAX_DEPTH,
 };
+use super::{CallLimit, Remote};
 use crate::commands::blocking;
 use crate::commands::scripts::connect_unless_cancelled;
 use crate::commands::ssh::{find_connection, ConnectedSession};
@@ -33,7 +34,7 @@ use crate::logs::log_local;
 use crate::ssh::login_wait::connection_failed;
 use dashmap::{DashMap, DashSet};
 use serde::{Deserialize, Serialize};
-use ssh2::{FileStat, Session, Sftp};
+use ssh2::{FileStat, OpenFlags, OpenType};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs;
@@ -461,7 +462,7 @@ struct TransferSession {
     /// The pane it was made for, and serves: the connection may be edited to
     /// another server, and only a pane opened since is on that one.
     pane: Option<String>,
-    sftp: Sftp,
+    sftp: Remote,
     /// Kept with the channel they describe, for the transfers it serves next.
     answers: SyncAnswers,
     /// Keeps the session open for `sftp`; dropped after it.
@@ -551,7 +552,7 @@ pub(super) fn drop_kept(pane: &str) {
 /// The login kept for this transfer's pane, if its server still answers.
 fn take_kept(item: &Queued) -> Option<TransferSession> {
     let (session, since) = take_logins(|session, _| serves(session, item)).pop()?;
-    if still_answers(&session.ssh.session, &session.sftp) {
+    if still_answers(&session.sftp) {
         return Some(session);
     }
     close_aside(vec![(session, since)]);
@@ -584,23 +585,23 @@ fn open_session(item: &Queued) -> Result<TransferSession, Stop> {
 /// Call after a failure, before anything tidies up or a session closes: on a
 /// dead link each of those calls would wait out its whole limit. Any other
 /// failure leaves the link working, so tidying keeps the time it needs.
-pub(crate) fn limit_tidying(session: &Session) {
-    if ssh2::Error::last_session_error(session).is_some_and(|e| connection_failed(&e)) {
-        session.set_timeout(TIDY_TIMEOUT_MS);
+pub(crate) fn limit_tidying(limit: &impl CallLimit) {
+    if limit.last_error().is_some_and(|e| connection_failed(&e)) {
+        limit.set_timeout(TIDY_TIMEOUT_MS);
     }
 }
 
 /// Run a call that ends a file under the longer limit.
 pub(crate) fn with_finish_limit<T, E>(
-    session: &Session,
+    limit: &impl CallLimit,
     finish: impl FnOnce() -> Result<T, E>,
 ) -> Result<T, E> {
-    let usual = session.timeout();
-    session.set_timeout(FINISH_TIMEOUT_MS);
+    let usual = limit.timeout();
+    limit.set_timeout(FINISH_TIMEOUT_MS);
     let result = finish();
-    session.set_timeout(usual);
+    limit.set_timeout(usual);
     if result.is_err() {
-        limit_tidying(session);
+        limit_tidying(limit);
     }
     result
 }
@@ -709,13 +710,7 @@ fn copy_item(item: &Queued, previous: Option<TransferSession>) -> (Ended, Option
         Ok(session) => session,
         Err(stop) => return (run.end(Err(stop)), None),
     };
-    let outcome = copy_on(
-        &session.ssh.session,
-        &session.sftp,
-        &mut session.answers,
-        input,
-        &mut run,
-    );
+    let outcome = copy_on(&session.sftp, &mut session.answers, input, &mut run);
     let clean = ended_cleanly(&outcome);
     (run.end(outcome), clean.then_some(session))
 }
@@ -746,7 +741,7 @@ fn copy_over_pane(item: &Queued) -> Option<Ended> {
         }
         let mut run = Run::new(&id, &cancel, emit);
         let answers = &mut browser.answers.borrow_mut();
-        let outcome = copy_on(&browser.session, &browser.sftp, answers, &input, &mut run);
+        let outcome = copy_on(&browser.sftp, answers, &input, &mut run);
         if !ended_cleanly(&outcome) {
             browser.stale_reply.set(true);
         }
@@ -760,18 +755,17 @@ fn ended_cleanly(outcome: &Result<String, Stop>) -> bool {
 }
 
 fn copy_on(
-    session: &Session,
-    sftp: &Sftp,
+    sftp: &Remote,
     answers: &mut SyncAnswers,
     input: &TransferInput,
     run: &mut Run<'_>,
 ) -> Result<String, Stop> {
     let outcome = match input.direction {
-        TransferDirection::Upload => run_upload(session, sftp, answers, input, run),
-        TransferDirection::Download => run_download(session, sftp, input, run),
+        TransferDirection::Upload => run_upload(sftp, answers, input, run),
+        TransferDirection::Download => run_download(sftp, input, run),
     };
     if !ended_cleanly(&outcome) {
-        limit_tidying(session);
+        limit_tidying(sftp);
     }
     outcome
 }
@@ -1226,11 +1220,12 @@ fn readable_local(source: &Path) -> Result<bool, String> {
 }
 
 /// [`readable_local`] for a server path.
-fn readable_remote(sftp: &Sftp, source: &str) -> Result<bool, String> {
+fn readable_remote(sftp: &Remote, source: &str) -> Result<bool, String> {
     let unreadable = |e: ssh2::Error| call_error("Could not read", source, &e);
     let is_dir = sftp.stat(Path::new(source)).map_err(unreadable)?.is_dir();
     if is_dir {
-        sftp.opendir(Path::new(source)).map_err(unreadable)?;
+        sftp.open_and_close(Path::new(source), OpenFlags::READ, 0, OpenType::Dir)
+            .map_err(unreadable)?;
     }
     Ok(is_dir)
 }
@@ -1296,7 +1291,7 @@ fn walk_local(
     Ok(())
 }
 
-fn plan_remote(sftp: &Sftp, root: &str, cancel: &AtomicBool) -> Result<Plan, Stop> {
+fn plan_remote(sftp: &Remote, root: &str, cancel: &AtomicBool) -> Result<Plan, Stop> {
     let stat = sftp
         .stat(Path::new(root))
         .map_err(|e| call_error("Could not read", root, &e))?;
@@ -1319,7 +1314,7 @@ fn plan_remote(sftp: &Sftp, root: &str, cancel: &AtomicBool) -> Result<Plan, Sto
 }
 
 fn walk_remote(
-    sftp: &Sftp,
+    sftp: &Remote,
     dir: &str,
     rel: &str,
     plan: &mut Plan,
@@ -1419,8 +1414,7 @@ fn carry_out<'a, P>(
 // ---------------------------------------------------------------------
 
 fn run_upload(
-    session: &Session,
-    sftp: &Sftp,
+    sftp: &Remote,
     answers: &mut SyncAnswers,
     input: &TransferInput,
     run: &mut Run<'_>,
@@ -1460,7 +1454,6 @@ fn run_upload(
     let plan = plan_local(source, run.cancel)?;
 
     upload_plan(
-        session,
         sftp,
         answers,
         source,
@@ -1479,8 +1472,7 @@ fn run_upload(
 /// `free` says it was just looked at and free, which saves asking again.
 #[allow(clippy::too_many_arguments)]
 fn upload_plan(
-    session: &Session,
-    sftp: &Sftp,
+    sftp: &Remote,
     answers: &mut SyncAnswers,
     source: &Path,
     plan: Plan,
@@ -1587,7 +1579,6 @@ fn upload_plan(
         };
         let mut confirmed = staging.as_ref().map_or(0, |(_, _, staging)| staging.offset);
         let staged = stage_upload(
-            session,
             sftp,
             &mut file,
             &destination,
@@ -1601,7 +1592,7 @@ fn upload_plan(
         )
         .inspect_err(|stop| {
             if let (Stop::Failed(_), Some((key, from, staging))) = (stop, &staging) {
-                let calls = SessionCalls { session, sftp };
+                let calls = SessionCalls { sftp };
                 if left_for_retry(&calls, &staging.path) {
                     remember_partial(key, &staging.path, *from, confirmed, |old| {
                         let _ = calls.unlink(old);
@@ -1609,10 +1600,10 @@ fn upload_plan(
                 }
             }
         })?;
-        keep_times(session, sftp, &staged, &destination.path, times)?;
+        keep_times(sftp, &staged, &destination.path, times)?;
         if place_new {
-            let calls = SessionCalls { session, sftp };
-            match with_finish_limit(session, || place_new_file(&calls, &staged, &path)) {
+            let calls = SessionCalls { sftp };
+            match with_finish_limit(sftp, || place_new_file(&calls, &staged, &path)) {
                 Err(Stop::Conflict { .. }) if keep_existing => {
                     run.bytes_done = run.bytes_done.saturating_sub(size);
                     run.kept += 1;
@@ -1621,7 +1612,7 @@ fn upload_plan(
                 placed => placed?,
             }
         } else {
-            commit_upload(session, sftp, &staged, &destination)?;
+            commit_upload(sftp, &staged, &destination)?;
         }
         clashes.borrow_mut().record(rel);
         Ok(true)
@@ -1729,8 +1720,8 @@ fn upload_plan(
         let mut stop = None;
         let mut refused = false;
         // Any of these answers may be to a call that ends a file.
-        let usual = session.timeout();
-        session.set_timeout(FINISH_TIMEOUT_MS);
+        let usual = sftp.timeout();
+        sftp.set_timeout(FINISH_TIMEOUT_MS);
         let (outcome, rest) = pipeline::run_all(sftp, together, false, |ended| {
             // The first one stays: what was under way with it still ends after it.
             let mut note = |ended: Result<(), Stop>| stop = stop.take().or(ended.err());
@@ -1753,9 +1744,9 @@ fn upload_plan(
             // first refusal comes before more is sent.
             stop.is_none() && !refused
         });
-        session.set_timeout(usual);
+        sftp.set_timeout(usual);
         if let Err(e) = outcome {
-            limit_tidying(session);
+            limit_tidying(sftp);
             for file in rest {
                 // Its temporary file is for the next attempt to remove. It starts
                 // over: what arrived may have holes.
@@ -2020,7 +2011,7 @@ impl CaseClashes {
 /// Whether the server lists `rel` under `root` with this exact spelling, in
 /// every part: `docs/readme` is `Docs/readme` to a server that folds case,
 /// and only the listing above `docs` shows it.
-fn listed_exactly(sftp: &Sftp, root: &str, rel: &str) -> Result<bool, String> {
+fn listed_exactly(sftp: &Remote, root: &str, rel: &str) -> Result<bool, String> {
     for part in path_prefixes(rel) {
         let path = remote_under(root, part);
         let dir = remote_parent(&path).ok_or_else(|| format!("{} has no folder", path))?;
@@ -2079,8 +2070,7 @@ fn unattended(
 
 /// Upload `source` to exactly `target`, replacing what is there.
 pub(crate) fn upload_unattended(
-    session: &Session,
-    sftp: &Sftp,
+    sftp: &Remote,
     source: &Path,
     target: &str,
     cancel: &AtomicBool,
@@ -2089,7 +2079,6 @@ pub(crate) fn upload_unattended(
         let plan = plan_local(source, run.cancel)?;
         let answers = &mut SyncAnswers::new();
         upload_plan(
-            session,
             sftp,
             answers,
             source,
@@ -2105,8 +2094,7 @@ pub(crate) fn upload_unattended(
 
 /// Download `source` to exactly `target`, replacing what is there.
 pub(crate) fn download_unattended(
-    session: &Session,
-    sftp: &Sftp,
+    sftp: &Remote,
     source: &str,
     target: &Path,
     cancel: &AtomicBool,
@@ -2114,14 +2102,14 @@ pub(crate) fn download_unattended(
     unattended(cancel, |run| {
         let plan = plan_remote(sftp, source, run.cancel)?;
         let on_conflict = OnConflict::Replace;
-        download_plan(session, sftp, source, plan, target, run, on_conflict, None)
+        download_plan(sftp, source, plan, target, run, on_conflict, None)
     })
 }
 
 /// Make sure a folder is there, and say whether it had to be created, or
 /// `None` when something else is in the way. One that exists keeps its mode,
 /// as a replaced file does.
-fn ensure_remote_dir(sftp: &Sftp, path: &str, mode: Option<u32>) -> Result<Option<bool>, String> {
+fn ensure_remote_dir(sftp: &Remote, path: &str, mode: Option<u32>) -> Result<Option<bool>, String> {
     match missing_or(sftp.stat(Path::new(path)))
         .map_err(|e| call_error("Could not read", path, &e))?
     {
@@ -2134,7 +2122,7 @@ fn ensure_remote_dir(sftp: &Sftp, path: &str, mode: Option<u32>) -> Result<Optio
     }
 }
 
-fn seal_remote_dir(sftp: &Sftp, path: &str, source: u32) -> Result<(), String> {
+fn seal_remote_dir(sftp: &Remote, path: &str, source: u32) -> Result<(), String> {
     let created = sftp
         .stat(Path::new(path))
         .map_err(|e| call_error("Could not read", path, &e))?
@@ -2161,7 +2149,7 @@ pub(super) struct RemoteTarget {
 impl RemoteTarget {
     /// A symlink at `remote` is written through, as `scp` would: renaming
     /// over it would replace the link with a regular file.
-    pub(super) fn resolve(sftp: &Sftp, remote: &str) -> Result<Self, String> {
+    pub(super) fn resolve(sftp: &Remote, remote: &str) -> Result<Self, String> {
         let stat = missing_or(sftp.lstat(Path::new(remote)))
             .map_err(|e| call_error("Could not read", remote, &e))?;
         match stat {
@@ -2266,8 +2254,7 @@ fn sync_answer(
 /// offset, `source` must already be at it.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn stage_upload(
-    session: &Session,
-    sftp: &Sftp,
+    sftp: &Remote,
     source: &mut dyn Read,
     target: &RemoteTarget,
     answers: &mut SyncAnswers,
@@ -2320,7 +2307,7 @@ pub(super) fn stage_upload(
                 MAX_WINDOW_FAR_BYTES
             };
             copy_windowed(source, &mut remote, on_chunk, max)?;
-            with_finish_limit(session, || {
+            with_finish_limit(sftp, || {
                 // Durable before it can replace anything.
                 if syncs {
                     remote.fsync().map_err(|e| unfinished(&e))?;
@@ -2329,7 +2316,7 @@ pub(super) fn stage_upload(
             })
         });
     if let Err(stop) = written {
-        limit_tidying(session);
+        limit_tidying(sftp);
         drop(remote);
         let keep = matches!(stop, Stop::Failed(_)) && staging.is_some();
         if !keep {
@@ -2343,18 +2330,17 @@ pub(super) fn stage_upload(
 /// Put a staged file in place, keeping the replaced file's permissions and,
 /// where the server allows it, its owner.
 pub(super) fn commit_upload(
-    session: &Session,
-    sftp: &Sftp,
+    sftp: &Remote,
     staged: &str,
     target: &RemoteTarget,
 ) -> Result<(), Stop> {
     if let Err(error) = keep_attributes(sftp, staged, target) {
-        limit_tidying(session);
+        limit_tidying(sftp);
         discard_upload(sftp, staged);
         return Err(Stop::Failed(error));
     }
-    let calls = SessionCalls { session, sftp };
-    with_finish_limit(session, || place_staged(&calls, staged, &target.path)).map_err(Stop::Failed)
+    let calls = SessionCalls { sftp };
+    with_finish_limit(sftp, || place_staged(&calls, staged, &target.path)).map_err(Stop::Failed)
 }
 
 /// Replace `target` with `staged`, removing `staged` only if it is not the
@@ -2414,8 +2400,7 @@ fn source_times(meta: &fs::Metadata) -> Option<(u64, u64)> {
 /// rename keeps them). A server that refuses leaves the time of the copy:
 /// the file itself has arrived, so the upload goes on.
 fn keep_times(
-    session: &Session,
-    sftp: &Sftp,
+    sftp: &Remote,
     staged: &str,
     target: &str,
     times: Option<(u64, u64)>,
@@ -2432,7 +2417,7 @@ fn keep_times(
         mtime: Some(mtime),
     };
     times_kept(sftp.setstat(Path::new(staged), change)).map_err(|e| {
-        limit_tidying(session);
+        limit_tidying(sftp);
         discard_upload(sftp, staged);
         Stop::Failed(call_error("Could not finish writing", target, &e))
     })
@@ -2458,11 +2443,11 @@ fn times_kept(result: Result<(), ssh2::Error>) -> Result<(), ssh2::Error> {
 }
 
 /// Removes a staged file that will not be committed.
-pub(super) fn discard_upload(sftp: &Sftp, staged: &str) {
+pub(super) fn discard_upload(sftp: &Remote, staged: &str) {
     let _ = sftp.unlink(Path::new(staged));
 }
 
-fn keep_attributes(sftp: &Sftp, staged: &str, target: &RemoteTarget) -> Result<(), String> {
+fn keep_attributes(sftp: &Remote, staged: &str, target: &RemoteTarget) -> Result<(), String> {
     let Some(existing) = &target.existing else {
         return Ok(());
     };
@@ -2539,15 +2524,14 @@ trait ReplaceCalls {
 
 /// The real calls. A rename the link stopped is followed by more calls to undo it.
 struct SessionCalls<'a> {
-    session: &'a Session,
-    sftp: &'a Sftp,
+    sftp: &'a Remote,
 }
 
 impl ReplaceCalls for SessionCalls<'_> {
     fn rename(&self, from: &str, to: &str) -> Result<(), ssh2::Error> {
         let renamed = self.sftp.rename(Path::new(from), Path::new(to), None);
         if renamed.is_err() {
-            limit_tidying(self.session);
+            limit_tidying(self.sftp);
         }
         renamed
     }
@@ -2632,12 +2616,7 @@ fn replace_remote(
 // Download
 // ---------------------------------------------------------------------
 
-fn run_download(
-    session: &Session,
-    sftp: &Sftp,
-    input: &TransferInput,
-    run: &mut Run<'_>,
-) -> Result<String, Stop> {
+fn run_download(sftp: &Remote, input: &TransferInput, run: &mut Run<'_>) -> Result<String, Stop> {
     let name = remote_entry_name(&input.source)?;
     if !safe_local_name(name) {
         return Err(Stop::Failed(format!(
@@ -2670,7 +2649,6 @@ fn run_download(
     let plan = plan_remote(sftp, &input.source, run.cancel)?;
 
     download_plan(
-        session,
         sftp,
         &input.source,
         plan,
@@ -2831,7 +2809,7 @@ fn fingerprint(meta: &fs::Metadata) -> Option<Fingerprint> {
 /// is unchanged and the file is no longer than it, or else a new one, after
 /// removing a left file that cannot be gone on with.
 fn resume_upload(
-    sftp: &Sftp,
+    sftp: &Remote,
     key: &PartialKey,
     from: Fingerprint,
     target: &str,
@@ -2861,8 +2839,7 @@ fn resume_upload(
 
 #[allow(clippy::too_many_arguments)]
 fn download_plan(
-    session: &Session,
-    sftp: &Sftp,
+    sftp: &Remote,
     source: &str,
     plan: Plan,
     target: &Path,
@@ -2937,7 +2914,7 @@ fn download_plan(
         );
         // Closing `remote` is the tidying here, and the look at the link below.
         if copied.is_err() {
-            limit_tidying(session);
+            limit_tidying(sftp);
         }
         if let (Err(Stop::Failed(_)), Some((key, from, staging))) = (&copied, &staging) {
             // A failure on a live link, a full disk say, would only recur.

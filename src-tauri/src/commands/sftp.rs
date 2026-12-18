@@ -12,13 +12,15 @@
 
 use crate::models::Connection;
 use serde::Serialize;
-use ssh2::{ErrorCode, FileStat, Session, Sftp};
+use ssh2::{ErrorCode, FileStat, Session};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicU64;
 #[cfg(test)]
 use ts_rs::TS;
 
 pub mod browse;
+mod remote;
+pub(crate) use remote::{CallLimit, Remote};
 pub mod edit;
 mod pipeline;
 pub mod transfer;
@@ -103,9 +105,10 @@ pub(crate) fn refuse_forward(conn: &Connection, what: &str) -> Result<(), String
 }
 
 /// An SFTP channel on `session`, whose calls may each take `timeout_ms`.
-pub(crate) fn open_channel(session: &Session, timeout_ms: u32) -> Result<Sftp, String> {
+pub(crate) fn open_channel(session: &Session, timeout_ms: u32) -> Result<Remote, String> {
     session.set_timeout(timeout_ms);
     crate::ssh::first_request(session, Session::sftp)
+        .map(|sftp| Remote::own(session, sftp))
         .map_err(|e| format!("The server does not offer SFTP: {}", e.message()))
 }
 

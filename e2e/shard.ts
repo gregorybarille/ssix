@@ -29,7 +29,7 @@ export const SPEC_SECONDS: Readonly<Record<string, number>> = {
   "11-backups.spec.ts": 5,
   "12-scripts.spec.ts": 60,
   "13-load-errors.spec.ts": 4,
-  "14-auth.spec.ts": 145,
+  "14-auth.spec.ts": 150,
   "15-resilience.spec.ts": 188,
   "16-forwards.spec.ts": 91,
   "17-sftp.spec.ts": 103,

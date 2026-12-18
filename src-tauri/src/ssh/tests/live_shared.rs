@@ -21,6 +21,8 @@ struct Gate {
     held: Arc<AtomicBool>,
     /// What the client sends goes through at about 200 KB a second.
     slow: Arc<AtomicBool>,
+    /// What the server sends goes through at about 200 KB a second.
+    slow_down: Arc<AtomicBool>,
     /// How much of what the client sent went through.
     passed: Arc<AtomicUsize>,
     /// The next thing the client sends ends the connection.
@@ -42,12 +44,14 @@ impl Gate {
             open: Default::default(),
             held: Default::default(),
             slow: Default::default(),
+            slow_down: Default::default(),
             passed: Default::default(),
             armed: Default::default(),
         };
         let (made, open) = (Arc::clone(&gate.made), Arc::clone(&gate.open));
         let (held, armed) = (Arc::clone(&gate.held), Arc::clone(&gate.armed));
         let slow = Arc::clone(&gate.slow);
+        let slow_down = Arc::clone(&gate.slow_down);
         let passed = Arc::clone(&gate.passed);
         let server = server.addr();
         thread::spawn(move || {
@@ -56,8 +60,17 @@ impl Gate {
                 shrink_buffers(&client);
                 let up = TcpStream::connect(&server).unwrap();
                 let (mut from, mut to) = (up.try_clone().unwrap(), client.try_clone().unwrap());
+                let slow_down = Arc::clone(&slow_down);
                 thread::spawn(move || {
-                    let _ = io::copy(&mut from, &mut to);
+                    let mut buf = [0; 4096];
+                    while let Ok(n @ 1..) = from.read(&mut buf) {
+                        if slow_down.load(Ordering::SeqCst) {
+                            thread::sleep(Duration::from_millis(20));
+                        }
+                        if to.write_all(&buf[..n]).is_err() {
+                            break;
+                        }
+                    }
                     let _ = to.shutdown(Shutdown::Both);
                 });
                 let (mut from, mut to) = (client.try_clone().unwrap(), up);
@@ -653,8 +666,8 @@ fn live_a_terminal_closed_in_the_middle_of_a_paste_leaves_the_others_working() {
     });
 }
 
-/// libssh2 knows a half-sent end of input by its place on the stack: the close of a
-/// channel must be tried again from where it was begun, however long that takes.
+/// A half-sent end of input holds every channel up: the close of a channel must be
+/// tried again until it goes, however long that takes.
 #[test]
 #[ignore]
 fn live_terminals_closed_on_a_full_link_leave_the_others_working() {
@@ -962,4 +975,279 @@ fn a_jump_host_that_fails_is_named_to_every_terminal() {
         }
     });
     assert_eq!(made.load(Ordering::SeqCst), 1);
+}
+
+fn files_beside(gate: &Gate) -> Option<crate::commands::sftp::Remote> {
+    let on = crate::ssh::beside_terminals(None, &gate.endpoint, &sharing())?;
+    crate::commands::sftp::Remote::beside(on, 60_000)
+}
+
+/// A folder of its own in the login folder, for one test.
+fn files_dir(files: &crate::commands::sftp::Remote, name: &str) -> std::path::PathBuf {
+    let home = files.realpath(std::path::Path::new(".")).unwrap();
+    let dir = home.join(format!("ssix-{name}-{}", std::process::id()));
+    files.mkdir(&dir, 0o755).unwrap();
+    dir
+}
+
+/// The Files view on a terminal's login: no login of its own, its calls answer, and
+/// it leaves the terminal working when it goes.
+#[test]
+#[ignore]
+fn live_files_beside_a_terminal_use_its_login() {
+    live(|gate| {
+        let typing = gate.shell();
+        typing.wait_for_prompt();
+        let files = files_beside(&gate).expect("an SFTP channel on the login");
+        let dir = files_dir(&files, "files");
+        assert!(files.stat(&dir).unwrap().is_dir());
+        let file = dir.join("f");
+        typing.send(
+            format!(
+                "head -c 300000 /dev/zero > {}; echo wrote$((1+1))\n",
+                file.display()
+            )
+            .as_bytes(),
+        );
+        typing.wait_for("wrote2", SOON);
+        let mut read = Vec::new();
+        files.open(&file).unwrap().read_to_end(&mut read).unwrap();
+        assert_eq!(read.len(), 300_000);
+        files.rename(&file, &dir.join("g"), None).unwrap();
+        files.unlink(&dir.join("g")).unwrap();
+        files.rmdir(&dir).unwrap();
+        answers(&typing, 10);
+        assert_eq!(gate.logins(), 1);
+        drop(files);
+        answers(&typing, 20);
+    });
+}
+
+/// A read through Files on a slow link does not hold the terminal's echo up for long.
+#[test]
+#[ignore]
+fn live_typing_beside_a_files_download() {
+    live(|gate| {
+        let typing = gate.shell();
+        typing.wait_for_prompt();
+        let files = files_beside(&gate).expect("an SFTP channel on the login");
+        let dir = files_dir(&files, "download");
+        let file = dir.join("big");
+        typing.send(
+            format!(
+                "head -c 1000000 /dev/urandom > {}; echo made$((1+1))\n",
+                file.display()
+            )
+            .as_bytes(),
+        );
+        typing.wait_for("made2", SOON);
+        gate.slow_down.store(true, Ordering::SeqCst);
+        thread::scope(|scope| {
+            let file = &file;
+            let reading = scope.spawn(move || {
+                let mut read = Vec::new();
+                files.open(file).unwrap().read_to_end(&mut read).unwrap();
+                (files, read.len())
+            });
+            for mark in 0..4 {
+                let start = Instant::now();
+                answers(&typing, 970 + 2 * mark);
+                // 70 to 190 ms when measured, on a Mac.
+                assert!(
+                    start.elapsed() < Duration::from_secs(1),
+                    "{:?}",
+                    start.elapsed()
+                );
+            }
+            let (files, read) = reading.join().unwrap();
+            gate.slow_down.store(false, Ordering::SeqCst);
+            assert_eq!(read, 1_000_000);
+            files.unlink(file).unwrap();
+            files.rmdir(&dir).unwrap();
+        });
+        assert_eq!(gate.logins(), 1);
+    });
+}
+
+/// The login stays for Files when the terminal closes, and goes with it.
+#[test]
+#[ignore]
+fn live_a_terminal_closed_leaves_files_working() {
+    live(|gate| {
+        let shell = gate.shell();
+        shell.wait_for_prompt();
+        let files = files_beside(&gate).expect("an SFTP channel on the login");
+        shell.handle.send(SessionMsg::Disconnect).unwrap();
+        assert!(matches!(
+            shell.ended.recv_timeout(SOON),
+            Ok(ShellEnd::Closed(_))
+        ));
+        let dir = files_dir(&files, "closed");
+        files.rmdir(&dir).unwrap();
+        assert_eq!(shared::open_logins(), 1);
+        drop(files);
+        wait_for_no_login();
+        assert_eq!(gate.logins(), 1);
+    });
+}
+
+/// A lost link fails a Files call at once, as it ends the terminal.
+#[test]
+#[ignore]
+fn live_a_link_cut_fails_files_at_once() {
+    live(|gate| {
+        let shell = gate.shell();
+        shell.wait_for_prompt();
+        let files = files_beside(&gate).expect("an SFTP channel on the login");
+        let dir = files_dir(&files, "cut");
+        files.rmdir(&dir).unwrap();
+        gate.cut();
+        let start = Instant::now();
+        assert!(files.stat(&dir).is_err());
+        assert!(
+            start.elapsed() < Duration::from_secs(3),
+            "{:?}",
+            start.elapsed()
+        );
+        assert!(matches!(
+            shell.ended.recv_timeout(SOON),
+            Ok(ShellEnd::Dropped(_))
+        ));
+        drop(files);
+        wait_for_no_login();
+    });
+}
+
+/// Files closed while a terminal's paste is on its way leaves the login to the
+/// terminals: the packet half sent is the terminal's, not its own.
+#[test]
+#[ignore]
+fn live_files_closed_during_a_paste_leaves_the_terminals() {
+    live(|gate| {
+        let [pasting, typing] = &gate.shells(2)[..] else {
+            unreachable!()
+        };
+        pasting.wait_for_prompt();
+        typing.wait_for_prompt();
+        let files = files_beside(&gate).expect("an SFTP channel on the login");
+        files.realpath(std::path::Path::new(".")).unwrap();
+        pasting.send(b"stty -echo; cat >/dev/null\n");
+        thread::sleep(Duration::from_millis(500));
+        gate.held.store(true, Ordering::SeqCst);
+        pasting.send(&paste_of(1024 * 1024));
+        thread::sleep(Duration::from_millis(500));
+        thread::scope(|scope| {
+            // Past the 2 s its close is given: it waits for the paste's packet.
+            scope.spawn(|| {
+                thread::sleep(Duration::from_secs(3));
+                gate.held.store(false, Ordering::SeqCst);
+            });
+            drop(files);
+        });
+        answers(typing, 940);
+        answers(pasting, 945);
+    });
+}
+
+/// A write of Files past its time limit with a packet on its way waits for it rather
+/// than leave it half sent, which would hold every terminal up for good.
+#[test]
+#[ignore]
+fn live_files_waits_past_its_limit_for_a_packet_on_its_way() {
+    live(|gate| {
+        let shell = gate.shell();
+        shell.wait_for_prompt();
+        let on = crate::ssh::beside_terminals(None, &gate.endpoint, &sharing()).unwrap();
+        let files = crate::commands::sftp::Remote::beside(on, 1_000).unwrap();
+        gate.held.store(true, Ordering::SeqCst);
+        let big = vec![0u8; 1_200_000];
+        thread::scope(|scope| {
+            scope.spawn(|| {
+                thread::sleep(Duration::from_secs(3));
+                gate.held.store(false, Ordering::SeqCst);
+            });
+            // The write that meets the full link is past its limit when the hold ends.
+            let start = Instant::now();
+            let mut sent = 0;
+            while start.elapsed() < Duration::from_secs(2) {
+                sent += files
+                    .channel_write(&big[sent..])
+                    .expect("it waits for the link");
+            }
+        });
+        answers(&shell, 930);
+    });
+}
+
+/// A Files call the server never answers, given up while a terminal's paste is half
+/// sent, then Files closed: the packet on its way is the terminal's, and the login
+/// stays.
+#[test]
+#[ignore]
+fn live_files_given_up_beside_a_paste_leaves_the_login() {
+    live(|gate| {
+        let [pasting, typing] = &gate.shells(2)[..] else {
+            unreachable!()
+        };
+        pasting.wait_for_prompt();
+        typing.wait_for_prompt();
+        let fifo = "/tmp/ssix-live-files-fifo";
+        typing.send(format!("rm -f {fifo}; mkfifo {fifo}; echo mark{}\n", 800).as_bytes());
+        typing.wait_for("mark800", SOON);
+        pasting.send(b"stty -echo; cat >/dev/null\n");
+        thread::sleep(Duration::from_millis(500));
+        let on = crate::ssh::beside_terminals(None, &gate.endpoint, &sharing()).unwrap();
+        let files = crate::commands::sftp::Remote::beside(on, 3_000).unwrap();
+        files.realpath(std::path::Path::new(".")).unwrap();
+        thread::scope(|scope| {
+            let files = scope.spawn(move || {
+                // The server's SFTP waits on the pipe for a writer: no answer comes.
+                assert!(files.open(std::path::Path::new(fifo)).is_err());
+                drop(files);
+            });
+            thread::sleep(Duration::from_millis(500));
+            gate.held.store(true, Ordering::SeqCst);
+            pasting.send(&paste_of(1024 * 1024));
+            files.join().unwrap();
+        });
+        gate.held.store(false, Ordering::SeqCst);
+        answers(typing, 810);
+        answers(pasting, 815);
+        typing.send(format!("(echo x > {fifo} &); sleep 1; rm -f {fifo}\n").as_bytes());
+        answers(typing, 820);
+    });
+}
+
+/// An SFTP start given up while a terminal's paste is half sent leaves the login to
+/// the terminals.
+#[test]
+#[ignore]
+fn live_files_opened_slowly_beside_a_paste_leaves_the_login() {
+    live(|gate| {
+        let [pasting, typing] = &gate.shells(2)[..] else {
+            unreachable!()
+        };
+        pasting.wait_for_prompt();
+        typing.wait_for_prompt();
+        pasting.send(b"stty -echo; cat >/dev/null\n");
+        thread::sleep(Duration::from_millis(500));
+        gate.held.store(true, Ordering::SeqCst);
+        let on = crate::ssh::beside_terminals(None, &gate.endpoint, &sharing()).unwrap();
+        thread::scope(|scope| {
+            let start = Instant::now();
+            let opening = scope.spawn(|| crate::commands::sftp::Remote::beside(on, 3_000));
+            thread::sleep(Duration::from_millis(300));
+            pasting.send(&paste_of(1024 * 1024));
+            assert!(opening.join().unwrap().is_none());
+            // Given up at its own limit: the packet on its way is not its own.
+            assert!(
+                start.elapsed() < Duration::from_secs(15),
+                "{:?}",
+                start.elapsed()
+            );
+        });
+        gate.held.store(false, Ordering::SeqCst);
+        answers(typing, 830);
+        answers(pasting, 835);
+    });
 }

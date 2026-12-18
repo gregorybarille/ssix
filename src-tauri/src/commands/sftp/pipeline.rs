@@ -5,7 +5,8 @@
 //! returns, so libssh2 finds the channel as it left it. After a transport failure
 //! neither may use the channel again, as with any of libssh2's own calls.
 
-use ssh2::{Error, ErrorCode, FileStat, Sftp};
+use super::Remote;
+use ssh2::{Error, ErrorCode, FileStat};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{self, Read, Write};
 use std::path::PathBuf;
@@ -162,7 +163,7 @@ fn parse(kind: u8, body: &[u8]) -> Result<Reply, Error> {
 
 /// Requests on one SFTP channel, answered in any order.
 pub(super) struct Pipe<'a> {
-    sftp: &'a Sftp,
+    sftp: &'a Remote,
     out: Vec<u8>,
 }
 
@@ -173,7 +174,7 @@ static NEXT_ID: AtomicU32 = AtomicU32::new(0);
 const OURS: u32 = 1 << 31;
 
 impl<'a> Pipe<'a> {
-    pub(super) fn new(sftp: &'a Sftp) -> Self {
+    pub(super) fn new(sftp: &'a Remote) -> Self {
         Self {
             sftp,
             out: Vec::new(),
@@ -414,7 +415,12 @@ pub(super) struct Upload<'a> {
 
 impl<'a> Upload<'a> {
     /// A new file that must not be there yet or, with an offset, one to go on with.
-    pub(super) fn open(sftp: &'a Sftp, path: &str, mode: u32, offset: u64) -> Result<Self, Error> {
+    pub(super) fn open(
+        sftp: &'a Remote,
+        path: &str,
+        mode: u32,
+        offset: u64,
+    ) -> Result<Self, Error> {
         let mut pipe = Pipe::new(sftp);
         let asked = if offset > 0 {
             pipe.open_to_go_on(path)
@@ -495,7 +501,7 @@ pub(super) struct Download<'a> {
 
 impl<'a> Download<'a> {
     pub(super) fn open(
-        sftp: &'a Sftp,
+        sftp: &'a Remote,
         path: &str,
         size: u64,
         window: usize,
@@ -647,7 +653,7 @@ impl Listing {
 /// The real path of the folder `dir` and what it holds, without `.` and `..`.
 /// More batches are asked for at once the longer the folder turns out to be.
 pub(super) fn read_dir(
-    sftp: &Sftp,
+    sftp: &Remote,
     dir: &str,
 ) -> Result<(PathBuf, Vec<(PathBuf, FileStat)>), Error> {
     match read_dir_by(sftp, dir, MAX_READDIRS) {
@@ -658,7 +664,7 @@ pub(super) fn read_dir(
 }
 
 fn read_dir_by(
-    sftp: &Sftp,
+    sftp: &Remote,
     dir: &str,
     at_once: usize,
 ) -> Result<(PathBuf, Vec<(PathBuf, FileStat)>), Error> {
@@ -700,7 +706,7 @@ fn read_dir_by(
 /// Say what each path leads to, links followed; `None` for a refusal. Past `limit`
 /// it gives up with answers still to come: `sftp` must not be used again.
 pub(super) fn stat_all(
-    sftp: &Sftp,
+    sftp: &Remote,
     paths: &[String],
     limit: Duration,
     mut found: impl FnMut(&str, Option<FileStat>),
@@ -748,7 +754,7 @@ fn room_for(moved: usize, took: Duration) -> usize {
 /// Returns the files not started or, with an error, those it cut short. An error
 /// is the transport's: nothing more can be asked on this channel.
 pub(super) fn run_all<S: Steps>(
-    sftp: &Sftp,
+    sftp: &Remote,
     files: Vec<S>,
     abandon: bool,
     mut done: impl FnMut(S) -> bool,
