@@ -765,13 +765,14 @@ describe("Import from SSH config", () => {
   it("imports an mRemoteNG password only when asked, and signs in with it", async () => {
     const file = join(dir, "confCons.xml");
     const iterations = 1000;
+    // e2e19-agent already holds server-a as this user: another spelling of it.
     writeFileSync(
       file,
       [
         '<?xml version="1.0" encoding="utf-8"?>',
         `<mrng:Connections xmlns:mrng="http://mremoteng.org" Name="Connections" Export="false" EncryptionEngine="AES" BlockCipherMode="GCM" KdfIterations="${iterations}" FullFileEncryption="false" Protected="${mremotengEncrypt("ThisIsNotProtected", iterations)}" ConfVersion="2.6">`,
         `  <Node Name="e2e19-nrg-folder" Type="Container" Username="${TARGETS.a.user}" Protocol="SSH2">`,
-        `    <Node Name="e2e19-nrg" Type="Connection" Hostname="${sameServer}" Port="${TARGETS.a.sshPort}" Password="${mremotengEncrypt(TARGETS.a.password, iterations)}" InheritUsername="true" InheritProtocol="true" />`,
+        `    <Node Name="e2e19-nrg" Type="Connection" Hostname="${sameServer.toUpperCase()}" Port="${TARGETS.a.sshPort}" Password="${mremotengEncrypt(TARGETS.a.password, iterations)}" InheritUsername="true" InheritProtocol="true" />`,
         '    <Node Name="e2e19-nrg-vnc" Type="Connection" Hostname="10.19.2.2" Protocol="VNC" Port="5900" />',
         "  </Node>",
         "</mrng:Connections>",
