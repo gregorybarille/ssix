@@ -39,6 +39,7 @@ const preview: ImportPreview = {
   items,
   skipped: [],
   notices: [],
+  password_import: false,
 };
 
 describe("import rows re-render only when they change", () => {

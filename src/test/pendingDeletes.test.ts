@@ -19,6 +19,7 @@ const COMMANDS_THAT_DO_NOT_WAIT = new Set([
   "update_credential",
   "get_connections",
   "read_connections_export",
+  "import_default_path",
   "delete_connection",
   "list_backups",
   "preview_restore",

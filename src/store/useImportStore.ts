@@ -1,9 +1,17 @@
 import { create } from "zustand";
-import type { ImportPreview, ImportResult } from "@/types";
+import type { ImportPreview, ImportResult, ImportSource } from "@/types";
 import { invoke } from "@/lib/tauri";
 import { errorMessage } from "@/lib/errors";
 import { useConnectionsStore } from "./useConnectionsStore";
 import { useCredentialsStore } from "./useCredentialsStore";
+
+/** What a preview reads: a file of a program, and whether to take its passwords. */
+export interface ImportRequest {
+  /** Blank means the backend's default for the source. */
+  path: string;
+  source: ImportSource;
+  importPasswords: boolean;
+}
 
 interface ImportState {
   /** The last preview loaded. Dropped when the dialog closes. */
@@ -16,13 +24,15 @@ interface ImportState {
   isApplying: boolean;
   /** Why the last preview could not be loaded; apply failures go to the caller. */
   error: string | null;
-  /** Read the config at `path` (blank means `~/.ssh/config`); saves nothing. */
-  loadPreview: (path: string) => Promise<void>;
+  /** Read the sessions `request` names; saves nothing. */
+  loadPreview: (request: ImportRequest) => Promise<void>;
   /**
-   * Store the picked items of the preview of `path`. Rejects, saving nothing,
-   * when the config changed since the preview; then load it again.
+   * Store the picked items of the preview of `request`. Rejects, saving
+   * nothing, when the file changed since the preview; then load it again.
    */
-  applyImport: (path: string, keys: string[]) => Promise<ImportResult>;
+  applyImport: (request: ImportRequest, keys: string[]) => Promise<ImportResult>;
+  /** Where `source` keeps its sessions on this computer, if it is there. */
+  usualPath: (source: ImportSource) => Promise<string | null>;
   reset: () => void;
 }
 
@@ -41,12 +51,14 @@ export const useImportStore = create<ImportState>((set) => ({
   isApplying: false,
   error: null,
 
-  loadPreview: async (path) => {
+  loadPreview: async ({ path, source, importPasswords }) => {
     const load = ++latestLoad;
     set({ isLoading: true, error: null });
     try {
       const preview = await invoke<ImportPreview>("import_ssh_config_preview", {
         path: pathArgument(path),
+        source,
+        importPasswords,
       });
       if (load === latestLoad) set({ preview, isLoading: false });
     } catch (err) {
@@ -55,11 +67,11 @@ export const useImportStore = create<ImportState>((set) => ({
     }
   },
 
-  applyImport: async (path, keys) => {
+  applyImport: async ({ path, source, importPasswords }, keys) => {
     set({ isApplying: true });
     try {
       const result = await invoke<ImportResult>("import_ssh_config_apply", {
-        input: { path: pathArgument(path), keys },
+        input: { path: pathArgument(path), source, import_passwords: importPasswords, keys },
       });
       await Promise.all([
         useConnectionsStore.getState().fetchConnections(),
@@ -68,6 +80,15 @@ export const useImportStore = create<ImportState>((set) => ({
       return result;
     } finally {
       set({ isApplying: false });
+    }
+  },
+
+  usualPath: async (source) => {
+    try {
+      return await invoke<string | null>("import_default_path", { source });
+    } catch {
+      // Nothing found is the same as nowhere to look: the user picks the file.
+      return null;
     }
   },
 

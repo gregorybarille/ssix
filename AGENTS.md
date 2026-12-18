@@ -16,7 +16,7 @@
 > - `docs/session-resilience.md` — keepalive, auto-reconnect and session logs
 > - `docs/sftp.md` — Files view (SFTP): browsing, transfers, edit in place, and how it differs from SCP
 > - `docs/snippets.md` — snippets: what they run with, the Run panel, the run history, `{{variable}}` prompts and how a paste avoids running anything
-> - `docs/ssh-config-import.md` — import from `~/.ssh/config`: mapping, skips and dedupe
+> - `docs/import.md` — import from `~/.ssh/config` and other programs (MobaXterm, mRemoteNG, PuTTY…): mapping, skips, passwords and dedupe
 > - `docs/terminal-ux.md` — find, copy and paste, links, broadcast input, highlighted words, the last command (copied, or marked when it ends), suggested commands, shell integration, per-connection look, terminals off screen
 > - `docs/troubleshooting.md` — common failure modes and fixes
 > - `docs/windows.md` — more panes in a tab (layout tree), and detached windows

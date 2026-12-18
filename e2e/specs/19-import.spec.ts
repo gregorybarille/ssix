@@ -1,5 +1,5 @@
 /**
- * Spec 19: import from an OpenSSH config.
+ * Spec 19: import from an OpenSSH config, and from other programs' sessions.
  *
  * The spec writes its own config in a temp directory and types its path into
  * the panel, since the app and this process share a filesystem both here and
@@ -17,9 +17,13 @@
  *   - an unticked row leaving its name and credential name to the others;
  *   - a row that runs a command or opens a port starting unticked, saying why;
  *   - every row held back when part of the config was not applied;
- *   - unreadable files and hostile lines being reported.
+ *   - unreadable files and hostile lines being reported;
+ *   - MobaXterm sessions, with their folder, and an RDP session skipped;
+ *   - an mRemoteNG file whose password, imported on request, really signs in;
+ *   - a folder of Remmina files.
  */
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createCipheriv, pbkdf2Sync, randomBytes } from "node:crypto";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { waitForAppReady } from "../helpers/app.js";
@@ -44,6 +48,7 @@ import { agentPublicKey } from "../helpers/ssh-agent.js";
 interface StoredConnection {
   id: string;
   name: string;
+  folder?: string;
   host: string;
   port: number;
   type: string;
@@ -110,6 +115,37 @@ async function openImportOf(path: string): Promise<void> {
   await (await browser.$(sel.importDialog)).waitForExist({ timeout: 10_000 });
   await fill(sel.importPath, path);
   await click(sel.importLoad);
+}
+
+/** Open the panel on another program's sessions and read `path`. */
+async function openImportFrom(source: string, path: string): Promise<void> {
+  await navigateTo("connections");
+  await click(sel.importConfigButton);
+  await click(sel.importMenuSshConfig);
+  await (await browser.$(sel.importDialog)).waitForExist({ timeout: 10_000 });
+  await click(sel.importSource(source));
+  await browser.waitUntil(
+    async () =>
+      (await (await browser.$(sel.importSource(source))).getAttribute("aria-checked")) === "true",
+    { timeout: 10_000, timeoutMsg: `${source} was not chosen` },
+  );
+  await fill(sel.importPath, path);
+  await click(sel.importLoad);
+}
+
+/**
+ * A password as mRemoteNG 1.76+ writes it: base64 of salt, nonce, cipher text
+ * and tag, AES-256-GCM with a 16-byte nonce, the salt as associated data, and
+ * a key from PBKDF2-HMAC-SHA1 of the default master password "mR3m".
+ */
+function mremotengEncrypt(plain: string, iterations: number): string {
+  const salt = randomBytes(16);
+  const nonce = randomBytes(16);
+  const key = pbkdf2Sync("mR3m", salt, iterations, 32, "sha1");
+  const cipher = createCipheriv("aes-256-gcm", key, nonce);
+  cipher.setAAD(salt);
+  const text = Buffer.concat([cipher.update(plain, "utf8"), cipher.final()]);
+  return Buffer.concat([salt, nonce, text, cipher.getAuthTag()]).toString("base64");
 }
 
 async function waitForSkip(name: string): Promise<WebdriverIO.Element> {
@@ -685,5 +721,121 @@ describe("Import from SSH config", () => {
     expect(texts.some((text) => text.includes("include itself"))).toBe(true);
     expect(texts.some((text) => text.includes("Host line ignored"))).toBe(true);
     await closeImport();
+  });
+
+  it("imports MobaXterm sessions with their folder, and skips what is not SSH", async () => {
+    const moba = join(dir, "MobaXterm.ini");
+    const ssh = (host: string, port: number, user: string, key = "") =>
+      ` #109#0%${host}%${port}%${user}%%0%-1%%%%%0%0%0%${key}%%-1%0%0%0%%1080%%0%0%1#MobaFont%10%0%0%-1%15%236,236,236%30,30,30%180,180,192%0%-1%0%%xterm%-1%-1%_Std_Colors_0_%80%24%0%1%-1%<none>%%0%0%-1#0# #-1`;
+    writeFileSync(
+      moba,
+      [
+        "[Bookmarks]",
+        "SubRep=",
+        "ImgNum=42",
+        `e2e19-moba-top=${ssh("10.19.1.1", 22, "moba19")}`,
+        "e2e19-moba-rdp= #91#4%10.19.1.2%3389%Administrator%0%0%0%0%-1%0%0%-1#MobaFont#0# #-1",
+        "",
+        "[Bookmarks_1]",
+        "SubRep=Prod\\EU",
+        "ImgNum=41",
+        `e2e19-moba-web=${ssh("10.19.1.3", 2222, "deploy19", "/keys/e2e19-moba")}`,
+        "",
+      ].join("\r\n"),
+    );
+
+    await openImportFrom("mobaxterm", moba);
+    await waitForItem("e2e19-moba-top");
+    await waitForItem("e2e19-moba-web");
+    await expectSkip("e2e19-moba-rdp", "unsupported", "Not an SSH session");
+    expect((await noticeTexts()).some((text) => text.includes("password"))).toBe(true);
+    await confirmImport();
+    await closeImport();
+
+    const web = await connectionNamed("e2e19-moba-web");
+    expect(web.host).toBe("10.19.1.3");
+    expect(web.port).toBe(2222);
+    expect(web.folder).toBe("Prod/EU");
+    const key = await credentialOf(web.credential_id);
+    expect(key.username).toBe("deploy19");
+    expect(key.private_key_path).toBe("/keys/e2e19-moba");
+    expect((await connections()).map((c) => c.name)).not.toContain("e2e19-moba-rdp");
+  });
+
+  it("imports an mRemoteNG password only when asked, and signs in with it", async () => {
+    const file = join(dir, "confCons.xml");
+    const iterations = 1000;
+    writeFileSync(
+      file,
+      [
+        '<?xml version="1.0" encoding="utf-8"?>',
+        `<mrng:Connections xmlns:mrng="http://mremoteng.org" Name="Connections" Export="false" EncryptionEngine="AES" BlockCipherMode="GCM" KdfIterations="${iterations}" FullFileEncryption="false" Protected="${mremotengEncrypt("ThisIsNotProtected", iterations)}" ConfVersion="2.6">`,
+        `  <Node Name="e2e19-nrg-folder" Type="Container" Username="${TARGETS.a.user}" Protocol="SSH2">`,
+        `    <Node Name="e2e19-nrg" Type="Connection" Hostname="${sameServer}" Port="${TARGETS.a.sshPort}" Password="${mremotengEncrypt(TARGETS.a.password, iterations)}" InheritUsername="true" InheritProtocol="true" />`,
+        '    <Node Name="e2e19-nrg-vnc" Type="Connection" Hostname="10.19.2.2" Protocol="VNC" Port="5900" />',
+        "  </Node>",
+        "</mrng:Connections>",
+      ].join("\n"),
+    );
+
+    await openImportFrom("mremoteng", file);
+    await waitForItem("e2e19-nrg");
+    await expectSkip("e2e19-nrg-vnc", "unsupported", "Not an SSH session");
+    const passwords = await browser.$(sel.importPasswords);
+    await passwords.waitForExist({ timeout: 10_000 });
+    expect(await passwords.getAttribute("aria-checked")).toBe("false");
+    await passwords.click();
+    await browser.waitUntil(
+      async () => (await textContentOf(await waitForItem("e2e19-nrg"))).includes("password from the file"),
+      { timeout: 10_000, timeoutMsg: "the row never offered the password" },
+    );
+    await toggleOnIfUnticked("e2e19-nrg");
+    await confirmImport();
+    await closeImport();
+
+    const imported = await connectionNamed("e2e19-nrg");
+    expect(imported.folder).toBe("e2e19-nrg-folder");
+    // The password is the connection's own, as one typed in its form: no shared credential.
+    expect(imported.credential_id).toBeDefined();
+    expect((await credentials()).some((c) => c.id === imported.credential_id)).toBe(false);
+
+    await navigateTo("connections");
+    await connectToConnection("e2e19-nrg");
+    await waitForTerminalContains("server-a:~$", 30_000);
+    await closeAllTabs();
+    await navigateTo("connections");
+  });
+
+  it("reads a folder of Remmina files", async () => {
+    const remmina = join(dir, "remmina");
+    mkdirSync(remmina);
+    writeFileSync(
+      join(remmina, "1700000000000.remmina"),
+      [
+        "[remmina]",
+        "name=e2e19-remmina",
+        "protocol=SSH",
+        "server=10.19.3.1:2022",
+        "username=rem19",
+        "group=Lab",
+        "",
+      ].join("\n"),
+    );
+    writeFileSync(
+      join(remmina, "1700000000001.remmina"),
+      ["[remmina]", "name=e2e19-remmina-rdp", "protocol=RDP", "server=10.19.3.2", ""].join("\n"),
+    );
+
+    await openImportFrom("remmina", remmina);
+    await waitForItem("e2e19-remmina");
+    await expectSkip("e2e19-remmina-rdp", "unsupported", "Not an SSH session");
+    await confirmImport();
+    await closeImport();
+
+    const imported = await connectionNamed("e2e19-remmina");
+    expect(imported.host).toBe("10.19.3.1");
+    expect(imported.port).toBe(2022);
+    expect(imported.folder).toBe("Lab");
+    expect((await credentialOf(imported.credential_id)).username).toBe("rem19");
   });
 });

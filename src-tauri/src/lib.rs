@@ -286,6 +286,7 @@ pub fn run() {
             // roadmap:import
             commands::import_config::import_ssh_config_preview,
             commands::import_config::import_ssh_config_apply,
+            commands::import_config::import_default_path,
             // roadmap:terminal-ux
             // roadmap:folders
             commands::folders::move_connection_to_folder,

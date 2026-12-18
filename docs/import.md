@@ -1,15 +1,36 @@
-# Import from SSH config
+# Import connections
 
-The **Import** button in the Connections header turns the hosts of an OpenSSH
-client config into SSIX connections. It reads `~/.ssh/config` unless you name
-another file; PuTTY and MobaXterm sessions are not imported.
+The **Import** button in the Connections header turns hosts and sessions saved
+elsewhere into SSIX connections. At the top of the panel, choose where they come
+from:
 
-Reading the file saves nothing. The side panel shows what can be created and
-what is skipped, each with a reason and the `file:line` it came from. Rows start
-ticked unless the row says otherwise; above them, the panel counts the rows
-ticked, as in "3 of 5 ticked". Change the ticks and choose **Import**.
-Nothing else writes to your data, and what a row creates never depends on a row
-you left unticked.
+| Source | What it reads | Usual place, filled in when it is there |
+|---|---|---|
+| OpenSSH config | An OpenSSH client config | `~/.ssh/config` |
+| MobaXterm | `MobaXterm.ini`, or a `.mxtsessions` export | `%APPDATA%\MobaXterm\MobaXterm.ini`, `Documents\MobaXterm\MobaXterm.ini` |
+| mRemoteNG | `confCons.xml`, or any connection file it exported | `%APPDATA%\mRemoteNG\confCons.xml` |
+| PuTTY | The registry on Windows, a `.reg` export of it, or a folder of session files | `HKCU\Software\SimonTatham\PuTTY\Sessions`, `~/.config/putty/sessions`, `~/.putty/sessions` |
+| KiTTY | The registry on Windows, a `.reg` export, or the `Sessions` folder of a portable KiTTY | `HKCU\Software\9bis.com\KiTTY\Sessions` |
+| WinSCP | `WinSCP.ini`, the registry on Windows, or a `.reg` export | `%APPDATA%\WinSCP.ini`, then `HKCU\Software\Martin Prikryl\WinSCP 2\Sessions` |
+| SecureCRT | The `Sessions` folder of its configuration, or an XML file from Tools › Export Settings | `%APPDATA%\VanDyke\Config\Sessions`, `~/.vandyke/SecureCRT/Config/Sessions`, `~/Library/Application Support/VanDyke/SecureCRT/Config/Sessions` |
+| Remmina | A folder of `.remmina` files, or one of them | `~/.local/share/remmina`, its Flatpak folder, `~/.remmina` |
+| Tabby | `config.yaml` | `~/Library/Application Support/tabby`, `~/.config/tabby`, `%APPDATA%\tabby` |
+| Xshell | A folder of `.xsh` files, or one of them | `Documents\NetSarang Computer\<version>\Xshell\Sessions` |
+
+When the program keeps nothing in its usual place, the path stays empty: type
+it, or pick it with the buttons beside the field (a file, or a folder for the
+programs that keep one file per session). A registry key is typed as it is shown
+above, and is read on Windows only; elsewhere, export it with `regedit` and
+read the `.reg` file.
+
+Reading saves nothing. The side panel shows what can be created and what is
+skipped, each with a reason and the `file:line` (or file, or registry key) it
+came from. Rows start ticked unless the row says otherwise; above them, the
+panel counts the rows ticked, as in "3 of 5 ticked". Change the ticks and choose
+**Import**. Nothing else writes to your data, and what a row creates never
+depends on a row you left unticked. Every source goes through the same rules:
+[credentials](#credentials), [duplicates](#duplicates-and-name-clashes) and
+[forwards and jump hosts](#forwards-and-jump-hosts) below apply to all of them.
 
 ## Aliases when connecting
 
@@ -43,7 +64,7 @@ nothing, as `ssh` passes over a file it cannot open; one over 1 MiB is passed ov
 too, though `ssh` would read it. The file is never read for a forward's remote host or local
 target, because `ssh -L` does not read it for those either.
 
-## What is read
+## OpenSSH config: what is read
 
 An import of `~/.ssh/config`, or of a path that leads to it through a symlink or `..`, stores each host, jump host and forward's SSH server
 by its alias. Connecting looks the alias up in that file, so `HostName` applies
@@ -78,7 +99,7 @@ exception that `ssh -G` confirms: a later `ProxyCommand` still replaces
 `ProxyJump none`, so `ProxyJump none` above a `Host *` block with a `ProxyCommand`
 does not make a host direct. `ProxyCommand none` does.
 
-## What is skipped
+## OpenSSH config: what is skipped
 
 - **Wildcard and negated patterns** (`Host *`, `*.example.com`, `!prod`) only
   supply options. They are listed, never imported.
@@ -152,6 +173,62 @@ and the preview says so on the row:
 A host with several `IdentityFile` lines uses the first, since a credential holds
 one key. The rest are named in a note on the row.
 
+## Other programs
+
+Only SSH sessions are imported. Every other kind (RDP, VNC, Telnet, FTP,
+serial…) is listed as skipped, "Not an SSH session". A session in a folder goes
+into the folder of that name in SSIX. A session that sets no user signs in as
+asked: SSIX asks for the username and password when connecting, as a connection
+with **Ask at login** does. A key file is imported as its path, as from an SSH
+config; a PuTTY key (`.ppk`) is imported too, with a note that SSIX needs an
+OpenSSH key, which PuTTYgen can export. A jump host of one hop becomes a jump
+host connection; more hops, and a proxy (SOCKS, HTTP, a proxy command), skip the
+session with the reason.
+
+| Program | Read | Not read |
+|---|---|---|
+| MobaXterm | Host, port, user, private key, the command to run after login (as the connection's login command, so the row starts unticked until you have read it), one SSH gateway with its user and key; folders. MobaXterm keeps no format document, so the fields follow open-source converters (cited in `sources/mobaxterm.rs`) | Passwords; X11 forwarding (a note says so); sessions MobaXterm copied from PuTTY or SecureCRT (import those from their own program); a user typed as `[name]`, MobaXterm's saved credential, signs in as asked |
+| mRemoteNG | SSH1 and SSH2 nodes: host, port, user, password (see below), the panel as a tag, `SSHTunnelConnectionName` as a jump host; the folder tree, with inherited user, port, protocol and panel resolved as mRemoteNG does | A PuTTY session it names (a note says so); a file encrypted as a whole |
+| PuTTY, KiTTY | `HostName` (`user@host` too), `PortNumber`, `UserName`, `PublicKeyFile`, an SSH jump host (`ProxyMethod` 6, by host or saved session), `PortForwardings` as forward connections. "Default Settings" is not a session | Passwords (PuTTY keeps none); `RemoteCommand` (a note) |
+| WinSCP | SFTP and SCP sites (both SSH), with `HostName`, `PortNumber`, `UserName`, `PublicKeyFile` and the tunnel as a jump host; values a site leaves out come from its "Default Settings", as in WinSCP; `/` in a name makes folders | Passwords, which WinSCP only obfuscates; FTP, WebDAV and S3 sites |
+| SecureCRT | `Hostname`, `[SSH2] Port`, `Username`, `Identity Filename V2`; subfolders as folders | Passwords; a session that goes through another (`Firewall Name`) is skipped rather than imported without it |
+| Remmina | `server` (with its port), `username`, `ssh_privatekey`, the SSH tunnel as a jump host, `group` as the folder | Passwords, kept in the desktop's keyring |
+| Tabby | `ssh` profiles: host, port, user (`root` when unset, as in Tabby), key files, a jump host profile, forwarded ports; groups as folders | A config saved encrypted; keys in Tabby's vault; defaults set on a group or for all profiles |
+| Xshell | `Host`, `Port`, `UserName`; subfolders as folders | Passwords; `UserKey`, which names a key in Xshell's own store, not a file; a session with a proxy is skipped |
+
+One import reads at most 16 MiB in all, and a folder up to 5,000 files and 10
+levels deep, hidden files left out: past that, a notice says what was left. Text is read as UTF-8 or
+UTF-16 (with or without a byte order mark), and as Windows-1252 otherwise,
+which is what MobaXterm writes. XML is read without a DTD and expands no entity
+but XML's own, so an export cannot make SSIX fetch or read anything else.
+
+## Passwords
+
+Only mRemoteNG passwords can be imported, and only when you ask: when a file
+has some that SSIX can read, the panel shows **Import passwords**, unticked. Ticking it reads the
+file again; each row then signs in with a password of its own, saved encrypted
+in the secrets store like any password typed in SSIX (see [secrets](secrets.md)),
+and never in `data.json`. A connection that sets no user keeps no password,
+and one import decrypts at most ten million key-derivation rounds in all (ten
+thousand passwords at mRemoteNG's usual 1000): the rows past that say so. If
+the import fails, the passwords it wrote are taken back out.
+
+mRemoteNG (1.76 and later) encrypts each password with AES-256-GCM, a key
+derived from the master password with PBKDF2-HMAC-SHA1 over a random salt, and
+the salt as associated data; with no master password set, the key comes from
+the built-in password `mR3m`, which the file's `Protected` value confirms
+(mRemoteNG's `AeadCryptographyProvider.cs`, `Pkcs5S2KeyGenerator.cs` and
+`RootNodeInfo.cs`). SSIX decrypts only that case. A file protected by a master
+password of your own, by Windows (`KeyProtection`), written before mRemoteNG
+1.76 (`ConfVersion` under 2.6), or encrypted as a whole
+(`FullFileEncryption`) says so in a notice; for the last, clear "Encrypt
+complete connection file" in mRemoteNG's Options › Security and save again.
+
+Other programs keep their passwords encrypted with a master password or the
+desktop's keyring (MobaXterm, Remmina, Xshell, SecureCRT), or only obfuscated
+(WinSCP): they are not imported, and the panel says so. Those connections sign
+in with their key, the SSH agent, or ask.
+
 ## Credentials
 
 A key credential holds a username and an absolute path, with `~` and tokens
@@ -224,9 +301,14 @@ every host still ticks them.
 
 ## How it is built
 
-`src-tauri/src/ssh_config.rs` reads the file and answers "what applies to this
-host?". `src-tauri/src/ssh_config/import.rs` turns that into a plan, with
-`import_ssh_config_preview(path)` and `import_ssh_config_apply({ path, keys })`.
+`src-tauri/src/ssh_config.rs` reads an SSH config and answers "what applies to
+this host?". Each other program has its reader in
+`src-tauri/src/ssh_config/import/sources/`, which gives the sessions it found
+(`session.rs`), each cited to the program's source or to the tools its format is
+known from. `src-tauri/src/ssh_config/import.rs` turns either into a plan, with
+`import_ssh_config_preview(path, source, importPasswords)` and
+`import_ssh_config_apply({ path, source, import_passwords, keys })`;
+`import_default_path(source)` finds the usual place.
 Both run the plan on a copy of the data through the checks every saved connection
 passes (`check_connection`), so a preview cannot promise what a save would refuse.
 

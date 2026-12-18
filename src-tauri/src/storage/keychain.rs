@@ -171,6 +171,12 @@ fn entries_of(credential_id: &str, secrets: &CredentialSecrets) -> Vec<(String, 
     ]
 }
 
+/// How many secrets the file holds, for tests that check none is left behind.
+#[cfg(test)]
+pub(crate) fn secret_count() -> usize {
+    load_sealed().map_or(0, |(secrets, _)| secrets.len())
+}
+
 /// Read all secrets for a credential in one pass over the file.
 pub fn snapshot_for_credential(credential_id: &str) -> Result<CredentialSecrets, String> {
     with_secrets(|s| secrets_of(s, credential_id))

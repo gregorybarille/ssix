@@ -81,7 +81,7 @@ cd src-tauri && cargo test
 - [Terminal](docs/terminal-ux.md)
 - [Keepalive, reconnect and session logs](docs/session-resilience.md)
 - [Git Sync](docs/git-sync.md)
-- [Import from SSH config](docs/ssh-config-import.md)
+- [Import connections](docs/import.md)
 - [Troubleshooting](docs/troubleshooting.md)
 
 ## Storage

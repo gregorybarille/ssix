@@ -9,9 +9,13 @@ export type ImportCredentialPlan = {
  */
 role: string, name: string, username: string, 
 /**
- * The key's path; `null` means keys from the SSH agent.
+ * The key's path; `null` means keys from the SSH agent, or a password.
  */
 private_key_path: string | null, 
+/**
+ * A password from the file, saved for this connection only.
+ */
+password: boolean, 
 /**
  * Whether the credential exists already and will be shared.
  */

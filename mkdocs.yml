@@ -58,7 +58,7 @@ nav:
       - Keepalive and reconnect: session-resilience.md
       - Logging in: auth.md
       - Saved passwords: secrets.md
-      - Import from SSH config: ssh-config-import.md
+      - Import connections: import.md
       - Git Sync: git-sync.md
       - Troubleshooting: troubleshooting.md
   - Development:
