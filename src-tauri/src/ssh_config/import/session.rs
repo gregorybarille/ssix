@@ -137,17 +137,18 @@ pub(crate) fn plan_session(
     if name.is_empty() {
         return refuse(Refusal::invalid("The session has no name"));
     }
-    // A line break, an escape or a right-to-left override would hide what the row is.
+    // A line break, an escape or a direction override would hide what the row is.
+    // Direction marks alone (U+200E, U+200F, U+061C) are kept: real Hebrew and
+    // Arabic names hold them, and they reorder nothing around them.
     if name.chars().any(|c| {
         c.is_control()
-            || matches!(
-                c,
-                '\u{2028}' | '\u{2029}' | '\u{061C}' | '\u{200E}' | '\u{200F}'
-            )
+            || matches!(c, '\u{2028}' | '\u{2029}')
             || matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
     }) {
-        // `Refusal::skip` shows it without them.
-        let shown: String = name.chars().take(40).collect();
+        let shown: String = crate::ssh_config::import::shown_text(name)
+            .chars()
+            .take(40)
+            .collect();
         let refusal = Refusal::invalid("The name holds control or text-direction characters");
         return vec![Err(refusal.skip(&shown, &session.source))];
     }

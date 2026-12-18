@@ -308,6 +308,10 @@ impl Refusal {
         }
     }
 
+    pub(crate) fn category(&self) -> ImportSkipCategory {
+        self.category
+    }
+
     pub(crate) fn skip(self, name: &str, source: &Source) -> ImportSkip {
         ImportSkip {
             name: shown_text(name),

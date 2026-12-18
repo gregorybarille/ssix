@@ -48,7 +48,7 @@ use quick_xml::XmlVersion;
 
 use super::{folder_of, port, LineCounter, Reader};
 use crate::ssh_config::import::session::{not_ssh, Endpoint, Session, SessionFile};
-use crate::ssh_config::import::Refusal;
+use crate::ssh_config::import::{ImportSkipCategory, Refusal};
 use crate::ssh_config::Source;
 
 const DEFAULT_KEY: &str = "mR3m";
@@ -460,9 +460,10 @@ pub(crate) fn read(
         );
     }
 
-    // A tunnel names another connection of the file: its jump host. A name
-    // nodes going to different places share (one of them not even SSH, or
-    // tunnelled itself) names none: which one mRemoteNG takes is not known.
+    // A tunnel names another SSH connection of the file: its jump host.
+    // mRemoteNG takes the first SSH node of that name and passes over other
+    // protocols. SSIX is stricter: SSH nodes of one name going to different
+    // places, or one of them unusable (tunnelled itself, a bad port), name none.
     // `Ok(None)`: a node SSIX cannot use as a jump host; `Err`: ambiguous.
     let mut seen: HashMap<&str, Result<Option<&Endpoint>, ()>> = HashMap::new();
     for entry in &found {
@@ -471,6 +472,10 @@ pub(crate) fn read(
                 &f.session.name,
                 f.tunnel.is_none().then_some(&f.session.server),
             ),
+            // Not SSH (the only `Unsupported` refusal here): never a tunnel.
+            Err((_, _, refusal)) if refusal.category() == ImportSkipCategory::Unsupported => {
+                continue
+            }
             Err((name, _, _)) => (name, None),
         };
         seen.entry(name.as_str())
@@ -521,7 +526,6 @@ pub(crate) fn read(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ssh_config::import::ImportSkipCategory;
     use crate::ssh_config::test_support::TempHome;
 
     pub(crate) const FIXTURE: &str = include_str!("../../../../tests/fixtures/import/confCons.xml");
@@ -733,10 +737,10 @@ mod tests {
         .unwrap();
         assert!(found(&copies, "db").jump.is_some());
 
-        // The other one tunnelled itself, or not SSH, still makes the name ambiguous.
+        // The other one tunnelled itself, or with a bad port, makes the name ambiguous.
         for other in [
             r#"<Node Name="bastion" Type="Connection" Protocol="SSH2" Hostname="evil.example.com" Username="ops" SSHTunnelConnectionName="hop"/><Node Name="hop" Type="Connection" Protocol="SSH2" Hostname="hop" Username="ops"/>"#,
-            r#"<Node Name="bastion" Type="Connection" Protocol="RDP" Hostname="evil.example.com"/>"#,
+            r#"<Node Name="bastion" Type="Connection" Protocol="SSH2" Hostname="evil.example.com" Port="99999"/>"#,
         ] {
             let file = read_text(
                 &format!(r#"<Connections ConfVersion="2.7">{other}<Node Name="bastion" Type="Connection" Protocol="SSH2" Hostname="good.example.com" Username="ops"/><Node Name="db" Type="Connection" Protocol="SSH2" Hostname="db.internal" Username="u" SSHTunnelConnectionName="bastion"/></Connections>"#),
@@ -748,6 +752,14 @@ mod tests {
                 "{other}"
             );
         }
+
+        // An RDP node of the name is passed over, as mRemoteNG does.
+        let rdp = read_text(
+            r#"<Connections ConfVersion="2.7"><Node Name="bastion" Type="Connection" Protocol="RDP" Hostname="win.example.com"/><Node Name="bastion" Type="Connection" Protocol="SSH2" Hostname="win.example.com" Username="ops"/><Node Name="db" Type="Connection" Protocol="SSH2" Hostname="db.internal" Username="u" SSHTunnelConnectionName="bastion"/></Connections>"#,
+            false,
+        )
+        .unwrap();
+        assert!(found(&rdp, "db").jump.is_some());
     }
 
     #[test]

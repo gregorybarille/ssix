@@ -180,7 +180,7 @@ pub(crate) fn read(reader: &mut Reader, path: &Path) -> Result<SessionFile, Stri
     let shown = reader.shown(path);
     if too_deep(&text_in) {
         return Err(format!(
-            "{shown} is not a readable Tabby config: its lists nest more than {MAX_FLOW_DEPTH} deep"
+            "{shown} is not a readable Tabby config: its lists and maps nest more than {MAX_FLOW_DEPTH} deep"
         ));
     }
     let config: Value = serde_yaml::from_str(&text_in)
