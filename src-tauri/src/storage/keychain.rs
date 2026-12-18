@@ -139,7 +139,19 @@ fn private_key_key(credential_id: &str) -> String {
     format!("{}:private_key", credential_id)
 }
 
+/// An id SSIX never makes (it makes UUIDs), which would name a Git login's
+/// entry: a credential could then read, overwrite or delete it. One can only
+/// come from a hand edit, a pull or a restore, and has no secrets here.
+fn reserved(credential_id: &str) -> bool {
+    // "git-login" itself too: its entries would be "git-login:password"…
+    credential_id.starts_with(GIT_LOGIN_PREFIX)
+        || credential_id == GIT_LOGIN_PREFIX.trim_end_matches(':')
+}
+
 fn secrets_of(map: &HashMap<String, String>, credential_id: &str) -> CredentialSecrets {
+    if reserved(credential_id) {
+        return CredentialSecrets::default();
+    }
     CredentialSecrets {
         password: map.get(&password_key(credential_id)).cloned(),
         passphrase: map.get(&passphrase_key(credential_id)).cloned(),
@@ -147,9 +159,12 @@ fn secrets_of(map: &HashMap<String, String>, credential_id: &str) -> CredentialS
     }
 }
 
-/// The file's entries for one credential.
-fn entries_of(credential_id: &str, secrets: &CredentialSecrets) -> [(String, Option<String>); 3] {
-    [
+/// The file's entries for one credential: none for a `reserved` id.
+fn entries_of(credential_id: &str, secrets: &CredentialSecrets) -> Vec<(String, Option<String>)> {
+    if reserved(credential_id) {
+        return Vec::new();
+    }
+    vec![
         (password_key(credential_id), secrets.password.clone()),
         (passphrase_key(credential_id), secrets.passphrase.clone()),
         (private_key_key(credential_id), secrets.private_key.clone()),
@@ -168,6 +183,11 @@ pub fn replace_for_credential(
     credential_id: &str,
     secrets: &CredentialSecrets,
 ) -> Result<(), String> {
+    if reserved(credential_id) {
+        return Err(format!(
+            "A credential id may not start with \"{GIT_LOGIN_PREFIX}\": recreate this credential"
+        ));
+    }
     with_secrets_mut(|s| {
         for (key, value) in entries_of(credential_id, secrets) {
             match value {
@@ -248,12 +268,58 @@ pub(crate) fn take_inline_secrets(
     }
 }
 
-/// Keep only the entries of a credential `credentials` holds.
+/// Starts the key of a login Git Sync remembered (`git_sync::askpass`): no credential's.
+pub(crate) const GIT_LOGIN_PREFIX: &str = "git-login:";
+
+/// A remembered Git login, `None` when there is none or the secrets cannot be read (locked).
+pub(crate) fn git_login(key: &str) -> Option<String> {
+    with_secrets(|s| s.get(key).cloned()).ok().flatten()
+}
+
+/// Why a Git login cannot be remembered now, `None` when it can.
+pub(crate) fn git_logins_unavailable() -> Option<String> {
+    match with_secrets(|_| ()) {
+        Ok(()) => None,
+        Err(e) if e.starts_with(secret_store::LOCKED) => Some(
+            "Saved passwords are locked: unlock them in Settings › Security to remember a login."
+                .to_string(),
+        ),
+        Err(_) => Some("Saved passwords cannot be read here: see Settings › Security.".to_string()),
+    }
+}
+
+/// How many Git logins are remembered: their passwords, each with a user name or not.
+pub(crate) fn git_login_count() -> Result<usize, String> {
+    let passwords = format!("{GIT_LOGIN_PREFIX}password:");
+    with_secrets(|s| s.keys().filter(|k| k.starts_with(&passwords)).count())
+}
+
+/// Forget every remembered Git login, in one write.
+pub(crate) fn forget_git_logins() -> Result<(), String> {
+    with_secrets_mut(|s| s.retain(|key, _| !key.starts_with(GIT_LOGIN_PREFIX)))
+}
+
+/// Save Git logins (`set`) and remove others (`remove`), in one write.
+pub(crate) fn change_git_logins(set: &[(String, String)], remove: &[String]) -> Result<(), String> {
+    with_secrets_mut(|s| {
+        for key in remove {
+            s.remove(key);
+        }
+        for (key, value) in set {
+            s.insert(key.clone(), value.clone());
+        }
+    })
+}
+
+/// Keep only the entries of a credential `credentials` holds, and Git logins.
 pub(crate) fn retain_owned_secrets(
     secrets: &mut HashMap<String, String>,
     credentials: &[Credential],
 ) {
     secrets.retain(|key, _| {
+        if key.starts_with(GIT_LOGIN_PREFIX) {
+            return true;
+        }
         let id = key
             .strip_suffix(":passphrase")
             .or_else(|| key.strip_suffix(":private_key"))
@@ -265,13 +331,14 @@ pub(crate) fn retain_owned_secrets(
 /// Delete all secret entries associated with a credential ID. A failure is
 /// logged, and `drop_orphan_secrets` removes what is left at the next launch.
 pub fn delete_all_for_credential(credential_id: &str) {
-    let pk = password_key(credential_id);
-    let ppk = passphrase_key(credential_id);
-    let pkk = private_key_key(credential_id);
+    let keys = entries_of(credential_id, &CredentialSecrets::default());
+    if keys.is_empty() {
+        return;
+    }
     if let Err(e) = with_secrets_mut(|s| {
-        s.remove(&pk);
-        s.remove(&ppk);
-        s.remove(&pkk);
+        for (key, _) in &keys {
+            s.remove(key);
+        }
     }) {
         crate::logs::log_local(
             "warn",
@@ -1113,6 +1180,60 @@ mod tests {
             let e = replace_for_credential("c2", &pw("x")).unwrap_err();
             assert!(e.contains("refusing to save"), "{e}");
             assert_eq!(fs::read_to_string(secrets_path()).unwrap(), r#"{"c1":"pw"#);
+        });
+    }
+
+    /// A remembered Git login belongs to no credential: the cleanup at launch keeps it.
+    #[test]
+    fn git_logins_survive_the_orphan_cleanup() {
+        with_isolated_data_dir(|| {
+            let key = format!("{GIT_LOGIN_PREFIX}password:https://alice@git.example");
+            change_git_logins(
+                &[(key.clone(), "tok".into()), ("gone".into(), "pw".into())],
+                &[],
+            )
+            .unwrap();
+            drop_orphan_secrets(&[]).unwrap();
+            assert_eq!(git_login(&key).as_deref(), Some("tok"));
+            assert!(git_login("gone").is_none());
+            change_git_logins(&[], std::slice::from_ref(&key)).unwrap();
+            assert!(git_login(&key).is_none());
+        });
+    }
+
+    /// A credential whose id names a Git login's entry (from a pull, a restore
+    /// or a hand edit) can neither read, overwrite nor delete that login.
+    #[test]
+    fn a_credential_id_cannot_reach_a_git_login() {
+        with_isolated_data_dir(|| {
+            let key = format!("{GIT_LOGIN_PREFIX}password:https://alice@git.example");
+            change_git_logins(&[(key.clone(), "tok".into())], &[]).unwrap();
+            assert!(snapshot_for_credential(&key).unwrap().password.is_none());
+            let other = CredentialSecrets {
+                password: Some("attacker".into()),
+                ..CredentialSecrets::default()
+            };
+            assert!(replace_for_credential(&key, &other).is_err());
+            // Nor the id "git-login", whose entries would start "git-login:" too.
+            assert!(replace_for_credential("git-login", &other).is_err());
+            assert_eq!(git_login_count().unwrap(), 1);
+            delete_all_for_credential(&key);
+            assert_eq!(git_login(&key).as_deref(), Some("tok"));
+            let mut rows = vec![Credential {
+                id: key.clone(),
+                name: "synced".into(),
+                username: "u".into(),
+                kind: CredentialKind::Password {
+                    password: "inline".into(),
+                },
+                is_private: false,
+            }];
+            forget_git_logins().unwrap();
+            assert_eq!(git_login_count().unwrap(), 0);
+            change_git_logins(&[(key.clone(), "tok".into())], &[]).unwrap();
+            move_inline_secrets(&mut rows).unwrap();
+            assert_eq!(git_login(&key).as_deref(), Some("tok"));
+            assert_eq!(git_login_count().unwrap(), 1);
         });
     }
 }

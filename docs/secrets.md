@@ -2,7 +2,11 @@
 
 The passwords, key passphrases and inline private keys saved with credentials
 live in `~/.ssix/secrets.json` (or `$SSIX_DATA_DIR/secrets.json`), apart from
-`data.json`. The file is readable only by you (0600), and encrypted, so a copy
+`data.json`, with the Git logins Git Sync was asked to
+[remember](git-sync.md#logins) (keys starting `git-login:`, which belong to no
+credential: a credential whose id starts that way or is `git-login`, which SSIX never makes, gets
+no secrets). They are protected as the rest of the file is, and Settings › Git
+Sync forgets them. The file is readable only by you (0600), and encrypted, so a copy
 taken by another program, a backup tool or a stolen disk image does not give
 the secrets away.
 
@@ -69,7 +73,8 @@ and **Later** leaves it locked. While it is locked:
   a passphrase, work as usual. A key file in the older PEM format waits for the
   unlock: SSIX cannot tell whether it has a passphrase.
 - Git Sync export waits for the unlock too: it reads which key credentials
-  have a saved passphrase.
+  have a saved passphrase. A remembered Git login is not used, so git asks for
+  it, and **Remember** is off with the reason.
 
 A wrong password changes nothing. A lost one cannot be recovered:
 **Forget…** deletes the secrets file. The credentials and

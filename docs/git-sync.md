@@ -108,7 +108,8 @@ A switch in Settings › Git Sync, off by default. When SSIX opens, it fetches a
 fast-forwards the repository: the first steps of [Sync](#what-sync-does), with
 nothing exported, committed or pushed. A message says what came in, or why it
 could not be pulled (no network; commits on both computers, which **Sync** combines;
-a hand edit it would lose, which **Sync** asks about). With nothing to pull it says nothing.
+a hand edit it would lose, which **Sync** asks about; a [login](#logins) that is not
+remembered, which **Sync** asks for). With nothing to pull it says nothing.
 
 It updates the repository only. When another computer's changes came in with it,
 the message has **Review…**, which opens the list below; nothing comes into SSIX
@@ -181,7 +182,7 @@ otherwise.
 
 **With no remote** in the repository, steps 1, 2 and 5 are left out: Sync commits there, and says that nothing was sent. A remote named in Settings that the repository does not know, while it has others, is an error.
 
-SSIX has no terminal for git to ask in. Git is run with `GIT_TERMINAL_PROMPT=0` and no input, so a remote that needs a password fails with git's own message instead of waiting; use a credential helper, or an SSH key in the agent. Git and the `ssh` it starts also run without the terminal SSIX may have been started from, so an SSH key passphrase or a host key question fails at once there too. Any git command still running after ten minutes (a remote that stopped answering) is stopped, with the programs it started, and the step fails saying so.
+Git asks its questions in SSIX: see [Logins](#logins). Git and the `ssh` it starts run without the terminal SSIX may have been started from, so nothing waits at that terminal. Any git command still running after ten minutes (a remote that stopped answering) is stopped, with the programs it started, and the step fails saying so; the time you take to answer a question does not count.
 
 Writing the snapshot comes after the pull because a pull is refused when it would overwrite a changed snapshot, and writing first would hit that on every retry.
 
@@ -192,6 +193,78 @@ Sync commits `.ssix-sync/` and nothing else. Anything else you have staged stays
 A push that failed, or a commit made by hand, can leave commits here that the remote lacks while another computer sent its own. Sync joins the two with a merge commit. Nothing is decided by git for your data: the changes are compared [item by item](#bringing-in-another-computers-changes) from where the two histories parted, so both sides' changes are kept and only what both changed differently is a question. Two repositories begun apart and given the same remote are joined too; nothing is known to have been in common then, so nothing is removed.
 
 Other files in the repository are merged by git. If both sides changed the same lines of one, Sync puts everything back as it was and names the file: merge it yourself in the repository, then Sync again. It also stops, leaving them alone, when a merge of your own is under way or you have staged changes.
+
+## Logins
+
+A remote that wants a login asks for it in a panel: git's question as git asked
+it ("Username for 'https://github.com': ", "Password for 'https://github.com': ";
+a user name git puts in the URL is left out, as everywhere SSIX shows a URL,
+since a token is sometimes put there: the question does not say which user),
+one field, **Cancel** and **Send**. A password, token or passphrase is typed
+hidden. ssh's questions come the same way: a key's passphrase, a password, or
+whether to trust a host key it does not know (type `yes`). **Cancel** stops the
+git command, and the step fails with "the login was cancelled". A question
+nobody answers within five minutes fails the same way.
+
+Your own credential helper (`osxkeychain`, Git Credential Manager, `store`) is
+asked first, as git always does: a login it has is not asked for. Once git
+logs in with a login you typed, it hands it to that helper to keep, as it
+does from a terminal, whether or not you ticked **Remember**: `store` keeps it
+in `~/.git-credentials`, unencrypted. An answer
+typed during a Sync is used by every git command of that Sync, so its push does
+not ask again after its fetch.
+
+**Remember**, under a password or token for an HTTPS remote, keeps it with
+SSIX's [saved passwords](secrets.md), with the user name typed for it, once git
+accepted them. It is protected as they are: encrypted under the system keychain
+or a master password. Where the keychain is not used (macOS, whose default is a
+master password; or a system whose keychain does not work), until you choose a
+master password they are in a file only you can read, unencrypted, and in the
+backups: remembering a login offers a master password then, as saving a
+credential's password does. The next time git asks for that remote they are
+answered without asking, but only for a question about the remote that git
+command reaches (same scheme, host and port), never for one a hook or an ssh
+server asks in git's words. When the server turns it down (git tells its
+credential helpers to `erase` it; SSIX is one more of them, for that alone),
+the remembered login is forgotten and the command runs again once, which asks
+you. A 403 (a token without the scope for a push, say) does the same: git
+reports it in curl's words, "The requested URL returned error: 403", which are
+not translated. A 403 for another reason (a repository the account may not
+reach, a server's own rule) forgets it too. Any other failure (a repository not found, a hook, the network)
+keeps it. Settings › Git Sync shows how many logins are remembered, and
+**Forget…** forgets them all.
+While the saved passwords are locked, **Remember** is off and says why. A
+remembered login is keyed by the remote as git names it (`https://alice@github.com`),
+never with a password in it; a key's passphrase and ssh's questions are not
+remembered.
+
+Only a Sync, a Pull from Git or a **Create it on the remote** you started asks. The
+pull at start and the check in Settings run with nobody looking: they use a
+remembered login, and otherwise fail with "needs a login" ("needs an answer" for
+ssh's question about a host key), naming the question, and a hint to run a Sync
+from the Git Sync view.
+
+A helper of your own keeps answering what it answered. With `GIT_ASKPASS` set
+where SSIX was started, or `core.askPass` in git's config, it answers git's
+questions and SSIX asks ssh's. With `SSH_ASKPASS` set where SSIX was started
+(ksshaskpass with KWallet, say), it answers every question, git's included, as
+before: SSIX then sets nothing, so it neither asks in a panel nor uses a
+remembered login.
+
+How it works: git asks `GIT_ASKPASS`, then `core.askPass`, then `SSH_ASKPASS`.
+SSIX sets only `SSH_ASKPASS`, to its own program (with `SSH_ASKPASS_REQUIRE=force`,
+and on Linux `DISPLAY=:0` when there is none, for ssh before 8.4), unless you
+set one. ssh's "touch your
+security key" notice shows nothing in SSIX: touch the key. A question git no
+longer waits for (it ended) closes by itself. Started that way, SSIX opens no window: it hands the question to the
+app over a connection on 127.0.0.1, made for that one git command, with a random
+256-bit token only git's processes get in their environment, and prints the
+answer for git. A connection without the token gets nothing; a question longer
+than 4 KiB, or one not sent within five seconds, is refused; an answer is one
+line of at most 16 KiB. Answers are never logged. A program running as you
+that reads git's environment while it runs (a hook of the repository does) can
+ask through it: you see its question, and it gets the remembered login of the
+remote git is reaching, as it could from git's own helpers. Other users cannot.
 
 ## Hand Edits In The Folder
 
@@ -224,6 +297,7 @@ create it. Nothing is created without the button.
 | The remote does not have the branch, and the repository has a commit | **Create it on the remote**: pushes the current commit as that branch, the repository's pre-push hooks run as for Sync |
 | The remote does not have the branch, and there is no commit yet | Nothing: the first Sync creates it |
 | The remote does not answer within 20 seconds, or refuses | git's message |
+| The remote wants a login that is not [remembered](#logins) | "needs a login": run a Sync, which asks |
 
 The path must be a full one, from the root of the disk: `~/cfg` or `cfg` is
 refused rather than made a folder under wherever SSIX was started. A path

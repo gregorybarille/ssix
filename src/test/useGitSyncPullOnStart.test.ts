@@ -38,6 +38,8 @@ describe("useGitSyncPullOnStart", () => {
     useSettingsStore.setState({ loaded: false });
     useSettingsStore.setState({ loaded: true });
     expect(pulls()).toHaveLength(1);
+    // Nobody started it: git's questions are not asked.
+    expect(pulls()[0][1]).toEqual({ ask: false });
   });
 
   it("says nothing when there was nothing to pull", async () => {

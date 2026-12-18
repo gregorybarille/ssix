@@ -136,6 +136,8 @@ pub(crate) fn field_changes_within(
     let keys: BTreeSet<&String> = now.keys().chain(restored.keys()).collect();
     keys.into_iter()
         .filter(|key| now.get(*key) != restored.get(*key))
+        // A login Git Sync remembered belongs to no credential.
+        .filter(|key| !key.starts_with(crate::storage::keychain::GIT_LOGIN_PREFIX))
         .map(|key| {
             let secret = SECRET_FIELDS.contains(&key.as_str())
                 || now.get(key).is_some_and(holds_secret)
@@ -315,6 +317,8 @@ fn secrets_changed(
     now.keys()
         .chain(restored.keys())
         .filter(|key| now.get(*key) != restored.get(*key))
+        // A login Git Sync remembered belongs to no credential.
+        .filter(|key| !key.starts_with(crate::storage::keychain::GIT_LOGIN_PREFIX))
         .map(|key| {
             let id = credential_of(key);
             // Named as the restored data names it, else as now, else by id.

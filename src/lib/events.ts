@@ -18,3 +18,6 @@
  */
 
 export const forwardStatusEvent = (sessionId: string) => `ssix:forward:status:${sessionId}`;
+
+/** Git's questions during a Git Sync, and their end: `PROMPT_EVENT` in `src-tauri/src/git_sync/askpass.rs`. */
+export const GIT_SYNC_PROMPT_EVENT = "ssix:git-sync:prompt";

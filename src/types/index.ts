@@ -36,6 +36,8 @@ import type { FileEntry } from "./generated/FileEntry";
 import type { FileKind } from "./generated/FileKind";
 import type { FileListing } from "./generated/FileListing";
 import type { FolderSize } from "./generated/FolderSize";
+import type { GitPrompt } from "./generated/GitPrompt";
+import type { GitPromptEvent } from "./generated/GitPromptEvent";
 import type { GitSyncApplyInput } from "./generated/GitSyncApplyInput";
 import type { GitSyncCommit } from "./generated/GitSyncCommit";
 import type { GitSyncIncoming } from "./generated/GitSyncIncoming";
@@ -120,6 +122,8 @@ export type {
   FileKind,
   FileListing,
   FolderSize,
+  GitPrompt,
+  GitPromptEvent,
   GitSyncApplyInput,
   GitSyncCommit,
   GitSyncIncoming,

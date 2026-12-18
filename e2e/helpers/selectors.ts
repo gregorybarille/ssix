@@ -232,6 +232,13 @@ export const sel = {
   gitSyncDiscard: '[data-testid="git-sync-discard"]',
   gitSyncDiscardConfirm: '[data-testid="git-sync-discard-confirm"]',
   gitSyncDiscardCancel: '[data-testid="git-sync-discard-cancel"]',
+  gitSyncError: '[data-testid="git-sync-error"]',
+  gitSyncPromptDialog: '[data-testid="git-sync-prompt-dialog"]',
+  gitSyncPromptInput: '[data-testid="git-sync-prompt-input"]',
+  gitSyncPromptSubmit: '[data-testid="git-sync-prompt-submit"]',
+  gitSyncPromptError: '[data-testid="git-sync-prompt-error"]',
+  gitSyncPromptRemember: '[data-testid="git-sync-prompt-remember"]',
+  gitSyncPromptRememberReason: '[data-testid="git-sync-prompt-remember-reason"]',
 
   // Generate / install key dialogs
   generateKeyOpen: '[data-testid="generate-key-open"]',
@@ -269,6 +276,9 @@ export const sel = {
   settingsGitSyncRepoPath: '[data-testid="settings-git-sync-repo-path"]',
   settingsGitSyncPullOnStart: '[data-testid="settings-git-sync-pull-on-start"]',
   settingsGitSyncCheck: '[data-testid="settings-git-sync-check"]',
+  settingsGitSyncForgetLogins: '[data-testid="settings-git-sync-forget-logins"]',
+  settingsGitSyncForgetLoginsConfirm: '[data-testid="settings-git-sync-forget-logins-dialog-confirm"]',
+  settingsGitSyncLoginCount: '[data-testid="settings-git-sync-login-count"]',
   settingsGitSyncCreateRepo: '[data-testid="settings-git-sync-create-repo"]',
   settingsSavedStatus: '[data-testid="settings-saved-status"]',
 

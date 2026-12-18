@@ -23,7 +23,7 @@ export const SPEC_SECONDS: Readonly<Record<string, number>> = {
   "05-port-forward.spec.ts": 6,
   "06-scp.spec.ts": 23,
   "07-keygen-install.spec.ts": 15,
-  "08-git-sync.spec.ts": 19,
+  "08-git-sync.spec.ts": 25,
   "09-tag-groups.spec.ts": 21,
   "10-host-key.spec.ts": 17,
   "11-backups.spec.ts": 5,

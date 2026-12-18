@@ -38,9 +38,11 @@ pub async fn git_sync_create_repo(
 /// first commit there is nothing to push: the first Sync creates the branch.
 #[tauri::command]
 pub async fn git_sync_create_branch(
+    app: tauri::AppHandle,
     input: GitSyncRepoInput,
 ) -> Result<GitSyncRepoCheck, CommandError> {
     blocking(move || {
+        let _asking = askpass::Asking::in_app(app);
         let (path, remote, branch) = repo_input(&input)?;
         ensure_repo_exists(&path)?;
         let branch = match branch {
@@ -91,8 +93,15 @@ pub async fn git_sync_commit_changes(
 }
 
 #[tauri::command]
-pub async fn git_sync_run(input: GitSyncRunInput) -> Result<GitSyncRunResult, CommandError> {
-    blocking(move || git_sync_run_sync(input)).await
+pub async fn git_sync_run(
+    app: tauri::AppHandle,
+    input: GitSyncRunInput,
+) -> Result<GitSyncRunResult, CommandError> {
+    blocking(move || {
+        let _asking = askpass::Asking::in_app(app);
+        git_sync_run_sync(input)
+    })
+    .await
 }
 
 /// What was pulled and is not in SSIX yet, or what `past` would change, against
@@ -122,8 +131,47 @@ pub async fn git_sync_apply(
     Ok(backup)
 }
 
-/// The pull of a Sync, alone: what "Pull when SSIX starts" runs.
+/// The pull of a Sync, alone: what "Pull when SSIX starts" runs. `ask`: the user
+/// started it, so git's questions are asked; at start nobody is looking, and a
+/// question fails it with a hint instead.
 #[tauri::command]
-pub async fn git_sync_pull() -> Result<GitSyncRunResult, CommandError> {
-    blocking(git_sync_pull_sync).await
+pub async fn git_sync_pull(
+    app: tauri::AppHandle,
+    ask: Option<bool>,
+) -> Result<GitSyncRunResult, CommandError> {
+    blocking(move || {
+        let _asking = ask.unwrap_or(false).then(|| askpass::Asking::in_app(app));
+        git_sync_pull_sync()
+    })
+    .await
+}
+
+/// The user's answer to git's question `id`; with `remember`, kept with the saved
+/// passwords once git accepts it. Never logged.
+#[tauri::command]
+pub fn git_sync_prompt_answer(
+    id: String,
+    answer: String,
+    remember: bool,
+) -> Result<(), CommandError> {
+    Ok(askpass::answer(&id, answer, remember)?)
+}
+
+/// The user would not answer git's question `id`: the git command fails. A
+/// question already gone is not an error.
+#[tauri::command]
+pub fn git_sync_prompt_cancel(id: String) {
+    askpass::cancel(&id);
+}
+
+/// How many Git logins Git Sync remembers, for Settings › Git Sync.
+#[tauri::command]
+pub async fn git_sync_saved_logins() -> Result<usize, CommandError> {
+    blocking(crate::storage::keychain::git_login_count).await
+}
+
+/// Forget every Git login Git Sync remembers: git asks again.
+#[tauri::command]
+pub async fn git_sync_forget_logins() -> Result<(), CommandError> {
+    blocking(crate::storage::keychain::forget_git_logins).await
 }
