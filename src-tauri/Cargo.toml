@@ -1,6 +1,6 @@
 [package]
 name = "ssix"
-version = "2.1.0"
+version = "2.2.0"
 description = "SSIX SSH Client"
 authors = []
 edition = "2021"
