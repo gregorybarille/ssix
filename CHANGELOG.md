@@ -82,6 +82,8 @@ every commit since the release before it.
   skips control characters: the row could read as something it is not.
 - **Cancel on a run over many hosts** marks the hosts still waiting their turn cancelled at
   once, where each was still sent to the backend to be told so.
+- **A command run in a new terminal that could not be typed** (the connection dropped as the
+  shell opened) says so in a message, where only the Logs did.
 
 ## [2.2.0] - 2026-12-18
 

@@ -97,7 +97,6 @@ Notes left by the review of 2026-12-13:
 
 Notes left by the review of 2026-12-16 (traced, not reproduced):
 
-- A command run in a terminal whose session drops between the connect and the write is not sent, and only the Logs say so. `store/useTerminalsStore.ts`, the `ssh_write` after `ssh_connect`.
 - **Close the terminal if it succeeds** still counts after its command failed: typing `exit` later, with a last status of 0, closes the pane. Leaving it out once the user typed would break a command that asks for a `sudo` password. `terminal/endedShell.ts` `shellEnded`.
 - A long command's mark can come though its end was seen: when the tab is left within the 200 ms the prompt is given to settle, or when the shell setup says it ended and the prompt itself takes over a second to show. `terminal/commandWatch.ts`.
 - **Copy last output** copies nothing for a command with a `!` that the shell leaves alone (`awk '!seen[$0]++'`), nor after a line typed, erased and entered empty. On a connection slower than 200 ms, a key typed just before the prompt shows could cost the copied command its first letter (not reproduced). `lib/commandWatch.ts` `end`.

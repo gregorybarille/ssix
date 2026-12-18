@@ -96,6 +96,8 @@ interface TerminalsState {
       remotePath?: string;
       newLogin?: boolean;
       run?: TerminalRun;
+      /** The shell was there, but `run` could not be sent to it: the session dropped meanwhile. */
+      onRunNotSent?: (reason: string) => void;
     },
   ) => Promise<void>;
 
@@ -441,9 +443,10 @@ export const useTerminalsStore = create<TerminalsState>((set, get) => {
         appLog.info("ssh", `Connected to ${conn.name}`);
         if (run) {
           expectCommand(sessionId, run.text);
-          invoke("ssh_write", { sessionId, data: run.text }).catch((err) =>
-            appLog.error("ssh", `Could not run the command on ${conn.name}: ${errorMessage(err)}`),
-          );
+          invoke("ssh_write", { sessionId, data: run.text }).catch((err) => {
+            appLog.error("ssh", `Could not run the command on ${conn.name}: ${errorMessage(err)}`);
+            options?.onRunNotSent?.(errorMessage(err));
+          });
         }
       } catch (err) {
         if (cancelled.has(placeholderId)) {

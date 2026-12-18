@@ -85,6 +85,10 @@ async function runForResults({ runnable, hosts, command, platform }: RunRequest)
   if (steps.length > 0) await keepRun({ runnable, command, platform, steps });
 }
 
+/** Says the command never reached a new terminal on `host`: its session dropped as it opened. */
+const notSent = (host: Connection) => (reason: string) =>
+  showToast("error", `The command was not sent to ${host.name}: ${reason}`);
+
 /** Run it: a terminal tab per host, or the results in the store. Or only type it, in a new tab. */
 export function startRun(request: RunRequest): void {
   const { runnable, hosts, command, platform, where, closeOnSuccess } = request;
@@ -96,12 +100,12 @@ export function startRun(request: RunRequest): void {
     const typed = preparePaste(command, false);
     if ("error" in typed) return showToast("error", typed.error);
     holdEnterInNextTerminal();
-    for (const host of hosts) void useTerminalsStore.getState().connect(host, { mode: "tab", run: typed });
+    for (const host of hosts) void useTerminalsStore.getState().connect(host, { mode: "tab", run: typed, onRunNotSent: notSent(host) });
     return;
   }
   const close = closeOnSuccess && canCloseOnSuccess(command, platform);
   const run = { text: terminalInput(command, close), closeOnSuccess: close };
-  for (const host of hosts) void useTerminalsStore.getState().connect(host, { mode: "tab", run });
+  for (const host of hosts) void useTerminalsStore.getState().connect(host, { mode: "tab", run, onRunNotSent: notSent(host) });
   void keepRun({ runnable, command, platform, terminals: hosts });
   if (runnable.kind === "command") {
     showToast("success", "Keep this command?", {

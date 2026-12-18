@@ -9,7 +9,9 @@ import {
 } from "@/lib/terminalOutput";
 import { MAX_PANES } from "@/lib/paneLayout";
 import { recentConnectionIds } from "@/lib/recentConnections";
+import { startRun } from "@/services/run";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
+import { useToastStore } from "@/store/useToastStore";
 import { useAuthPromptStore } from "@/store/useAuthPromptStore";
 import type { Connection } from "@/types";
 
@@ -175,6 +177,21 @@ describe("a command to run in a new terminal", () => {
     await useTerminalsStore.getState().connect(conn, { mode: "tab", replaceSessionId: "session-1" });
     expect(calls("ssh_write")).toHaveLength(1);
     expect(pane()?.closeOnSuccess).toBeUndefined();
+  });
+
+  it("says so in a toast when the session dropped before it could be sent", async () => {
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === "ssh_connect") return "session-1";
+      if (command === "ssh_write") throw "Session not found";
+      return undefined;
+    });
+    startRun({ runnable: { kind: "command" }, hosts: [conn], command: "uptime", platform: "posix", where: "terminal", closeOnSuccess: false });
+    await vi.waitFor(() =>
+      expect(useToastStore.getState().toast).toMatchObject({
+        kind: "error",
+        message: "The command was not sent to web: Session not found",
+      }),
+    );
   });
 });
 
