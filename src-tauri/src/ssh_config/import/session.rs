@@ -325,16 +325,74 @@ mod tests {
     }
 
     #[test]
+    fn mremoteng_passwords_are_saved_in_one_write() {
+        with_isolated_data_dir(|| {
+            let f = Fixture::new();
+            let users: Vec<String> = (0..300).map(|i| format!("u{i}")).collect();
+            let users: Vec<&str> = users.iter().map(String::as_str).collect();
+            let path = f.home.0.join("confCons.xml");
+            // One round each, so the test budget of rounds decrypts them all.
+            std::fs::write(
+                &path,
+                crate::ssh_config::import::sources::mremoteng::with_passwords(&users, 1),
+            )
+            .unwrap();
+            let preview = f.preview(&path.to_string_lossy(), ImportSource::Mremoteng, true);
+            assert_eq!(preview.items.len(), 300);
+            let saves = || crate::storage::keychain::SAVES.with(|s| s.get());
+            let before = saves();
+            // 300 writes took 2.9 s in a debug build; one takes 80 ms.
+            f.apply_all(&preview, ImportSource::Mremoteng, true)
+                .unwrap();
+            assert_eq!(saves() - before, 1);
+            let stored = data();
+            assert_eq!(stored.connections.len(), 300);
+            for credential in &stored.credentials {
+                let secrets =
+                    crate::storage::keychain::snapshot_for_credential(&credential.id).unwrap();
+                assert_eq!(secrets.password.as_deref(), Some("pw"));
+            }
+            assert_eq!(crate::storage::keychain::secret_count(), 300);
+        });
+    }
+
+    #[test]
+    fn a_refused_row_leaves_no_imported_password_behind() {
+        with_isolated_data_dir(|| {
+            let f = Fixture::new();
+            let path = f.home.0.join("confCons.xml");
+            let file =
+                crate::ssh_config::import::sources::mremoteng::with_passwords(&["a", "b"], 1);
+            std::fs::write(&path, file).unwrap();
+            let path = path.to_string_lossy().into_owned();
+            let request = ImportRequest {
+                path: Some(&path),
+                source: ImportSource::Mremoteng,
+                import_passwords: true,
+            };
+            let (read, _, env) = super::super::read_source(&request, &f.env).unwrap();
+            let plan = read.plan(&AppData::default(), &env);
+            let saves = || crate::storage::keychain::SAVES.with(|s| s.get());
+            let before = saves();
+            // The first row again, last: its name is taken by then.
+            let rows = plan.items.iter().chain([&plan.items[0]]);
+            let error = crate::storage::with_data_mut(|data| {
+                super::super::store_items(data, rows, &env.home)
+            })
+            .unwrap_err();
+            assert!(error.contains("already exists"), "{error}");
+            assert_eq!(saves(), before, "the secrets file was written");
+            assert_eq!(crate::storage::keychain::secret_count(), 0);
+        });
+    }
+
+    #[test]
     fn aliases_and_folders_with_direction_characters_are_refused() {
         with_isolated_data_dir(|| {
             let f = Fixture::new();
             std::fs::create_dir_all(f.home.0.join(".ssh")).unwrap();
             let config = f.home.0.join(".ssh/config");
-            std::fs::write(
-                &config,
-                "Host rtl\u{202E}txt ok\n  HostName a\n  User u\n",
-            )
-            .unwrap();
+            std::fs::write(&config, "Host rtl\u{202E}txt ok\n  HostName a\n  User u\n").unwrap();
             let preview = f.preview(&config.to_string_lossy(), ImportSource::SshConfig, false);
             let names: Vec<&str> = preview.items.iter().map(|i| i.name.as_str()).collect();
             assert_eq!(names, ["ok"]);

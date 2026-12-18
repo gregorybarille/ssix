@@ -65,8 +65,16 @@ fn load_secrets() -> Result<HashMap<String, String>, String> {
     load_sealed().map(|(map, _)| map)
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Writes of the secrets file on this thread, for tests that count them.
+    pub(crate) static SAVES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// Write `secrets` under `seal`; the caller holds the secrets lock.
 pub(crate) fn save_secrets(secrets: &HashMap<String, String>, seal: &Seal) -> Result<(), String> {
+    #[cfg(test)]
+    SAVES.with(|saves| saves.set(saves.get() + 1));
     let path = secrets_path();
     let content = secret_store::seal(secrets, seal)?;
     // Route through `atomic_write` so `secrets.json` cannot
@@ -189,19 +197,28 @@ pub fn replace_for_credential(
     credential_id: &str,
     secrets: &CredentialSecrets,
 ) -> Result<(), String> {
-    if reserved(credential_id) {
+    replace_for_credentials(&[(credential_id, secrets)])
+}
+
+/// `replace_for_credential` for several credentials, in one write.
+pub(crate) fn replace_for_credentials(
+    credentials: &[(&str, &CredentialSecrets)],
+) -> Result<(), String> {
+    if credentials.iter().any(|(id, _)| reserved(id)) {
         return Err(format!(
             "A credential id may not start with \"{GIT_LOGIN_PREFIX}\": recreate this credential"
         ));
     }
     with_secrets_mut(|s| {
-        for (key, value) in entries_of(credential_id, secrets) {
-            match value {
-                Some(v) if !v.is_empty() => {
-                    s.insert(key, v);
-                }
-                _ => {
-                    s.remove(&key);
+        for (credential_id, secrets) in credentials {
+            for (key, value) in entries_of(credential_id, secrets) {
+                match value {
+                    Some(v) if !v.is_empty() => {
+                        s.insert(key, v);
+                    }
+                    _ => {
+                        s.remove(&key);
+                    }
                 }
             }
         }
@@ -337,19 +354,31 @@ pub(crate) fn retain_owned_secrets(
 /// Delete all secret entries associated with a credential ID. A failure is
 /// logged, and `drop_orphan_secrets` removes what is left at the next launch.
 pub fn delete_all_for_credential(credential_id: &str) {
-    let keys = entries_of(credential_id, &CredentialSecrets::default());
+    delete_all_for_credentials(&[credential_id]);
+}
+
+/// `delete_all_for_credential` for several credentials, in one write.
+pub(crate) fn delete_all_for_credentials(credential_ids: &[&str]) {
+    let keys: Vec<String> = credential_ids
+        .iter()
+        .flat_map(|id| entries_of(id, &CredentialSecrets::default()))
+        .map(|(key, _)| key)
+        .collect();
     if keys.is_empty() {
         return;
     }
     if let Err(e) = with_secrets_mut(|s| {
-        for (key, _) in &keys {
+        for key in &keys {
             s.remove(key);
         }
     }) {
         crate::logs::log_local(
             "warn",
             "secrets",
-            format!("Could not delete the secrets of credential {credential_id}: {e}"),
+            format!(
+                "Could not delete the secrets of credential {}: {e}",
+                credential_ids.join(", ")
+            ),
         );
     }
 }

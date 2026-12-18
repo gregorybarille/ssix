@@ -139,6 +139,26 @@ pub(crate) fn encrypt(
     base64::engine::general_purpose::STANDARD.encode(bytes)
 }
 
+/// A default-key file with a node for each of `users`, each with a password,
+/// encrypted with `iterations` rounds.
+#[cfg(test)]
+pub(crate) fn with_passwords(users: &[&str], iterations: u32) -> String {
+    let protected = encrypt(NOT_PROTECTED, DEFAULT_KEY, iterations, [1; 16], [2; 16]);
+    let nodes: String = users
+        .iter()
+        .enumerate()
+        .map(|(i, user)| {
+            let password = encrypt("pw", DEFAULT_KEY, iterations, [i as u8; 16], [3; 16]);
+            format!(
+                r#"<Node Name="n{i}" Type="Connection" Hostname="h{i}" Protocol="SSH2" Port="22" Username="{user}" Password="{password}" />"#
+            )
+        })
+        .collect();
+    format!(
+        r#"<Connections Name="Connections" EncryptionEngine="AES" BlockCipherMode="GCM" KdfIterations="{iterations}" FullFileEncryption="false" Protected="{protected}" ConfVersion="2.6">{nodes}</Connections>"#
+    )
+}
+
 /// What the root element says about the passwords.
 enum Passwords {
     /// The default key: they can be imported, with this many rounds.
@@ -554,22 +574,8 @@ mod tests {
             .unwrap_or_else(|| panic!("no session {name}: {:#?}", file.sessions))
     }
 
-    /// A default-key file with `passwords` nodes, each with a user and a password.
     fn with_passwords(users: &[&str]) -> String {
-        let protected = encrypt(NOT_PROTECTED, DEFAULT_KEY, 1000, [1; 16], [2; 16]);
-        let nodes: String = users
-            .iter()
-            .enumerate()
-            .map(|(i, user)| {
-                let password = encrypt("pw", DEFAULT_KEY, 1000, [i as u8; 16], [3; 16]);
-                format!(
-                    r#"<Node Name="n{i}" Type="Connection" Hostname="h{i}" Protocol="SSH2" Port="22" Username="{user}" Password="{password}" />"#
-                )
-            })
-            .collect();
-        format!(
-            r#"<Connections Name="Connections" EncryptionEngine="AES" BlockCipherMode="GCM" KdfIterations="1000" FullFileEncryption="false" Protected="{protected}" ConfVersion="2.6">{nodes}</Connections>"#
-        )
+        super::with_passwords(users, 1000)
     }
 
     #[test]
@@ -714,8 +720,11 @@ mod tests {
         let file = read_text(&text, true).unwrap();
         assert!(file.notices.is_empty(), "{:#?}", file.notices);
         assert_eq!(found(&file, "n0").password.as_deref(), Some("pw"));
-        let twofish = read_text(&with_passwords(&["u"]).replace("\"AES\"", "\"Twofish\""), true)
-            .unwrap();
+        let twofish = read_text(
+            &with_passwords(&["u"]).replace("\"AES\"", "\"Twofish\""),
+            true,
+        )
+        .unwrap();
         assert!(twofish
             .notices
             .iter()
