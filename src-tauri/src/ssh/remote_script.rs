@@ -40,12 +40,13 @@
 
 use crate::commands::ssh_keygen::unix_single_quote;
 use crate::models::{EnvVar, ScriptPlatform};
-use crate::ssh::{close_channel, env, is_eagain, wake};
+use crate::ssh::{close_channel, env, is_eagain, shared, wake};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 use ssh2::{Channel, Session};
 use std::io::{self, Read, Write};
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 #[cfg(test)]
 use ts_rs::TS;
@@ -425,49 +426,134 @@ pub fn run(
     let run_id = uuid::Uuid::new_v4().simple().to_string();
     let mut command = wrapped_command(platform, interpreter, env, &run_id);
     if platform == ScriptPlatform::Windows && default_shell_is_powershell(session) {
-        // `powershell -c` turns a program's non-zero exit status into 1.
-        command.push_str("; exit $LASTEXITCODE");
+        command.push_str(KEEP_EXIT_CODE);
     }
     channel
         .exec(&command)
         .map_err(|e| format!("Failed to start {}: {}", interpreter, e))?;
 
     session.set_blocking(false);
-    let input = script_input(platform, env, body);
-    let stdout = match platform {
-        ScriptPlatform::Posix => Capture::with_pid_marker(pid_marker(&run_id)),
-        ScriptPlatform::Windows => Capture::default(),
-    };
-    let pumped = pump(
-        session,
-        stdout,
-        &|group| stop_command(platform, interpreter, &run_id, group),
-        &mut channel,
-        input.as_bytes(),
-        started + timeout,
+    let script = Script {
+        platform,
+        interpreter,
+        run_id: &run_id,
+        input: &script_input(platform, env, body),
+        deadline: started + timeout,
         cancelled,
-    );
+    };
+    let pumped = pump(session, None, &script, &mut channel);
     let closed = close_channel(&mut channel);
     session.set_blocking(true);
-    let (mut stdout, mut stderr, stop) = pumped?;
+    let (stdout, stderr, stop) = pumped?;
+    let exit = closed.then(|| exit_of(&channel));
+    Ok(result(platform, started, stdout, stderr, stop, exit))
+}
 
-    let exit_signal = channel
-        .exit_signal()
-        .ok()
+/// `powershell -c` turns a program's non-zero exit status into 1.
+const KEEP_EXIT_CODE: &str = "; exit $LASTEXITCODE";
+
+/// [`run`] on the login that terminals have open to `target`, on a channel beside
+/// theirs: no login, and no prompt. `None` when there is no such login, or it did not
+/// start the command: the caller logs in for itself. A stop that the login has no
+/// channel for goes through `own_login`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn run_beside_terminals(
+    gateway: Option<&crate::ssh::Endpoint>,
+    target: &crate::ssh::Endpoint,
+    opts: &crate::ssh::ShellOptions,
+    platform: ScriptPlatform,
+    interpreter: &str,
+    env: &[EnvVar],
+    body: &str,
+    timeout: Duration,
+    cancelled: &dyn Fn() -> bool,
+    own_login: &dyn Fn() -> Option<Session>,
+) -> Option<Result<ScriptResult, String>> {
+    if !opts.shared() || cancelled() {
+        return None;
+    }
+    let started = Instant::now();
+    let key = shared::LoginKey::new(gateway, target, opts);
+    let place = shared::join_open(key)?;
+    let run_id = uuid::Uuid::new_v4().simple().to_string();
+    let mut command = wrapped_command(platform, interpreter, env, &run_id);
+    if platform == ScriptPlatform::Windows
+        && (place.run_short(SHELL_PROBE, STOP_GRACE)).is_some_and(|out| probe_says_powershell(&out))
+    {
+        command.push_str(KEEP_EXIT_CODE);
+    }
+    let (place, mut channel) = place.exec(key, &command)?;
+    let script = Script {
+        platform,
+        interpreter,
+        run_id: &run_id,
+        input: &script_input(platform, env, body),
+        deadline: started + timeout,
+        cancelled,
+    };
+    let beside = Beside {
+        place: &place,
+        seat: place.seat(&channel),
+        own_login,
+    };
+    let pumped = pump(place.login.session(), Some(&beside), &script, &mut channel);
+    // Before the channel is freed: the seat holds a handle to it.
+    drop(beside);
+    Some(match pumped {
+        Ok((stdout, stderr, stop)) => {
+            let exit = place.close_and(channel, shared::Unsent::default(), exit_of);
+            Ok(result(platform, started, stdout, stderr, stop, exit))
+        }
+        Err(e) => {
+            place.give_up(channel);
+            Err(e)
+        }
+    })
+}
+
+/// What a run on a login shared with terminals has beside its channel.
+struct Beside<'a> {
+    place: &'a shared::Place,
+    seat: Option<crate::ssh::TunnelSeat<'a>>,
+    own_login: &'a dyn Fn() -> Option<Session>,
+}
+
+/// What is run, and until when.
+struct Script<'a> {
+    platform: ScriptPlatform,
+    interpreter: &'a str,
+    run_id: &'a str,
+    input: &'a str,
+    deadline: Instant,
+    cancelled: &'a dyn Fn() -> bool,
+}
+
+/// The signal and the status a closed channel ended with. libssh2 reports 0 when no
+/// status arrived; it arrives before the close.
+fn exit_of(channel: &Channel) -> (Option<String>, Option<i32>) {
+    let signal = (channel.exit_signal().ok())
         .and_then(|s| s.exit_signal)
         .filter(|s| !s.is_empty());
-    // libssh2 reports 0 when no status arrived; it arrives before the close.
-    let exit_code = if stop.is_some() || exit_signal.is_some() || !closed {
-        None
-    } else {
-        channel.exit_status().ok()
-    };
+    (signal, channel.exit_status().ok())
+}
+
+/// `exit` is what [`exit_of`] found, for a channel that closed.
+fn result(
+    platform: ScriptPlatform,
+    started: Instant,
+    mut stdout: Capture,
+    mut stderr: Capture,
+    stop: Option<Stop>,
+    exit: Option<(Option<String>, Option<i32>)>,
+) -> ScriptResult {
+    let (exit_signal, exit_code) = exit.unwrap_or_default();
+    let exit_code = exit_code.filter(|_| stop.is_none() && exit_signal.is_none());
     let (mut stdout_text, mut stderr_text) = (stdout.text(), stderr.text());
     if platform == ScriptPlatform::Windows {
         stdout_text = strip_colours(&stdout_text);
         stderr_text = strip_colours(&stderr_text);
     }
-    Ok(ScriptResult {
+    ScriptResult {
         stdout: stdout_text,
         stderr: stderr_text,
         exit_code,
@@ -478,7 +564,7 @@ pub fn run(
         cancelled: stop == Some(Stop::Cancelled),
         end: String::new(),
     }
-    .with_end())
+    .with_end()
 }
 
 /// Whether a Windows server runs commands through PowerShell rather than
@@ -517,39 +603,54 @@ fn run_stop_command(session: &Session, command: &str) {
     session.set_blocking(false);
 }
 
-/// Feed `input` to the channel and collect both output streams, stdout
-/// into `stdout`, until the remote side sends EOF. At `deadline`, or once
-/// `cancelled` returns true, the script is stopped with `stop_command(pid)`,
-/// given the PID the POSIX wrapper printed (waiting for it if it has not
-/// arrived yet), and gets `STOP_GRACE` to exit.
+/// Feed the script to the channel and collect both output streams until the remote
+/// side sends EOF. At its deadline, or once it is cancelled, the script is stopped
+/// with its stop command, given the PID the POSIX wrapper printed (waiting for it if
+/// it has not arrived yet), and gets `STOP_GRACE` to exit. With `beside`, `session` is
+/// one that terminals use too: it is never made to block, and others read it.
 /// Returns stdout, stderr and why the run was stopped, if it was.
 fn pump(
     session: &Session,
-    mut stdout: Capture,
-    stop_command: &dyn Fn(Option<u32>) -> Option<String>,
+    beside: Option<&Beside>,
+    script: &Script,
     channel: &mut Channel,
-    mut input: &[u8],
-    deadline: Instant,
-    cancelled: &dyn Fn() -> bool,
 ) -> Result<(Capture, Capture, Option<Stop>), String> {
     let fds = [wake::fd_of(session)];
+    let mut stdout = match script.platform {
+        ScriptPlatform::Posix => Capture::with_pid_marker(pid_marker(script.run_id)),
+        ScriptPlatform::Windows => Capture::default(),
+    };
     let mut stderr = Capture::default();
     let mut buf = vec![0u8; 32 * 1024];
+    let mut input = script.input.as_bytes();
     let mut eof_sent = false;
     let mut stop = None;
     let mut stop_sent = false;
-    let mut give_up = deadline;
+    let mut give_up = script.deadline;
+    // The terminals send in turn, and so does this: its place in their line.
+    let turn = beside.map(|beside| {
+        let login = &beside.place.login;
+        let id = (beside.seat.as_ref()).map_or_else(|| login.readers.new_id(), |seat| seat.id);
+        (login, id, login.in_turn(id))
+    });
+    // What was refused is offered again, whoever waits: it may be half sent.
+    let mut refused = false;
 
     loop {
         let mut progressed = false;
 
-        if !input.is_empty() {
+        let may_begin = refused
+            || turn
+                .as_ref()
+                .is_none_or(|(login, id, _)| login.turns.may_begin(*id));
+        if !input.is_empty() && may_begin {
             match channel.write(input) {
                 Ok(n) => {
                     input = &input[n..];
                     progressed |= n > 0;
+                    refused = n == 0;
                 }
-                Err(e) if e.kind() == io::ErrorKind::WouldBlock => {}
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => refused = true,
                 // The interpreter exited or closed its input without
                 // reading all of it; what it printed still counts.
                 Err(_) => {
@@ -568,6 +669,10 @@ fn pump(
                 Err(_) => eof_sent = true,
             }
         }
+        let sending = !input.is_empty() || !eof_sent;
+        if let Some((login, id, _)) = turn.as_ref().filter(|_| may_begin) {
+            login.held_up(*id, sending && crate::ssh::send_blocked_on_socket(session));
+        }
 
         progressed |= drain(channel, &mut stdout, &mut buf)?;
         progressed |= drain(&mut channel.stderr(), &mut stderr, &mut buf)?;
@@ -579,11 +684,16 @@ fn pump(
             drain(&mut channel.stderr(), &mut stderr, &mut buf)?;
             return Ok((stdout, stderr, stop));
         }
+        // A terminal saw the link end: with a packet of another half sent, the reads
+        // here may never say so.
+        if beside.is_some_and(|beside| beside.place.login.ended.load(Ordering::SeqCst)) {
+            return Err("The connection was lost.".to_string());
+        }
         let now = Instant::now();
         if stop.is_none() {
-            stop = if cancelled() {
+            stop = if (script.cancelled)() {
                 Some(Stop::Cancelled)
-            } else if now >= deadline {
+            } else if now >= script.deadline {
                 Some(Stop::TimedOut)
             } else {
                 None
@@ -595,8 +705,24 @@ fn pump(
         }
         if stop.is_some() {
             if !stop_sent {
-                if let Some(command) = stop_command(stdout.pid) {
-                    run_stop_command(session, &command);
+                let command = stop_command(
+                    script.platform,
+                    script.interpreter,
+                    script.run_id,
+                    stdout.pid,
+                );
+                if let Some(command) = command {
+                    match beside {
+                        None => run_stop_command(session, &command),
+                        // The server may give this login no channel for it.
+                        Some(beside) => {
+                            if beside.place.run_short(&command, STOP_GRACE).is_none() {
+                                if let Some(own) = (beside.own_login)() {
+                                    run_stop_command(&own, &command);
+                                }
+                            }
+                        }
+                    }
                     stop_sent = true;
                     give_up = Instant::now() + STOP_GRACE;
                     continue;
@@ -607,7 +733,13 @@ fn pump(
             }
         }
         if !progressed {
-            wake::wait_readable(&fds, IDLE_WAIT.min(give_up.saturating_duration_since(now)));
+            let wait = IDLE_WAIT.min(give_up.saturating_duration_since(now));
+            match beside {
+                None => wake::wait_readable(&fds, wait),
+                Some(beside) => beside
+                    .place
+                    .wait(beside.seat.as_ref(), channel, sending, wait),
+            }
         }
     }
 }
@@ -928,6 +1060,48 @@ pub(crate) mod live {
             result.unwrap()
         }
 
+        /// Run `body` on the login of a terminal opened for it. `own_login` counts the
+        /// logins the run made for itself, which it should not need.
+        fn run_beside_a_terminal(
+            &self,
+            body: &str,
+            cancelled: &dyn Fn() -> bool,
+        ) -> (Option<ScriptResult>, usize) {
+            let opts = crate::ssh::ShellOptions {
+                share_login: true,
+                ..Default::default()
+            };
+            let own_logins = std::cell::Cell::new(0);
+            let mut result = None;
+            with_isolated_data_dir(|| {
+                let _terminal = crate::ssh::open_shell(&self.endpoint, &opts)
+                    .unwrap_or_else(|e| panic!("connect to {}: {}", self.endpoint.addr(), e));
+                let run_beside = |body: &str, cancelled: &dyn Fn() -> bool| {
+                    run_beside_terminals(
+                        None,
+                        &self.endpoint,
+                        &opts,
+                        self.platform,
+                        self.platform.default_interpreter(),
+                        &[],
+                        body,
+                        Duration::from_secs(60),
+                        cancelled,
+                        &|| {
+                            own_logins.set(own_logins.get() + 1);
+                            None
+                        },
+                    )
+                    .map(|ran| ran.unwrap_or_else(|e| panic!("run: {}", e)))
+                };
+                result = run_beside(body, cancelled);
+                // The login is still good for another.
+                let again = run_beside(self.pick("exit 4\n", "exit 4\n"), &|| false);
+                assert_eq!(again.and_then(|r| r.exit_code), Some(4));
+            });
+            (result, own_logins.get())
+        }
+
         /// Run `body`, which should end well within a minute.
         fn run_to_end(&self, body: &str) -> ScriptResult {
             self.run(body, Duration::from_secs(60), &|| false)
@@ -951,6 +1125,89 @@ pub(crate) mod live {
         assert_eq!(lines(&r.stderr), "to-stderr\n", "{:?}", r);
         assert_eq!(r.exit_code, Some(3), "{:?}", r);
         assert!(!r.cancelled && !r.timed_out && !r.truncated, "{:?}", r);
+    }
+
+    #[test]
+    #[ignore]
+    fn live_a_run_beside_a_terminal_uses_its_login() {
+        let t = Target::from_env();
+        let (r, own_logins) = t.run_beside_a_terminal(
+            t.pick(
+                "echo 'héllo ✓'\necho to-stderr >&2\nexit 3\n",
+                "Write-Output 'héllo ✓'\n[Console]::Error.WriteLine('to-stderr')\nexit 3\n",
+            ),
+            &|| false,
+        );
+        let r = r.expect("a login was open");
+        assert_eq!(lines(&r.stdout), "héllo ✓\n", "{:?}", r);
+        assert_eq!(lines(&r.stderr), "to-stderr\n", "{:?}", r);
+        assert_eq!(r.exit_code, Some(3), "{:?}", r);
+        assert_eq!(own_logins, 0);
+    }
+
+    /// Stop ends the command and what it started, not the terminal's login.
+    #[test]
+    #[ignore]
+    fn live_a_stop_beside_a_terminal_ends_the_script_only() {
+        let t = Target::from_env();
+        let start = Instant::now();
+        let (r, own_logins) = t.run_beside_a_terminal(
+            t.pick(
+                "echo started\nsleep 31\necho finished\n",
+                "Write-Output started\nping -n 31 127.0.0.1 | Out-Null\nWrite-Output finished\n",
+            ),
+            &|| start.elapsed() > Duration::from_secs(5),
+        );
+        let r = r.expect("a login was open");
+        assert!(r.cancelled, "{:?}", r);
+        assert_eq!(r.exit_code, None, "{:?}", r);
+        assert_eq!(lines(&r.stdout), "started\n", "{:?}", r);
+        // A stop that did not work takes the 5 s it is given, and 2 more to close.
+        assert!(
+            start.elapsed() < Duration::from_secs(11),
+            "{:?}",
+            start.elapsed()
+        );
+        assert_eq!(own_logins, 0);
+
+        let check = t.run_to_end(t.pick(
+            "ps | grep -q '[s]leep 31' && exit 1\nexit 0\n",
+            "if (Get-Process ping -ErrorAction SilentlyContinue) { exit 1 }\n\
+             if (Get-ChildItem $env:TEMP -Filter 'ssix-*.stop') { exit 2 }\nexit 0\n",
+        ));
+        assert_eq!(check.exit_code, Some(0), "{:?}", check);
+    }
+
+    /// With no terminal open, or sharing off, the run logs in for itself.
+    #[test]
+    #[ignore]
+    fn live_a_run_with_no_terminal_open_is_left_to_its_own_login() {
+        let t = Target::from_env();
+        let beside = |opts: &crate::ssh::ShellOptions| {
+            run_beside_terminals(
+                None,
+                &t.endpoint,
+                opts,
+                t.platform,
+                t.platform.default_interpreter(),
+                &[],
+                "exit 0\n",
+                Duration::from_secs(60),
+                &|| false,
+                &|| None,
+            )
+            .is_some()
+        };
+        let sharing = crate::ssh::ShellOptions {
+            share_login: true,
+            ..Default::default()
+        };
+        with_isolated_data_dir(|| {
+            assert!(!beside(&sharing));
+            let _terminal = crate::ssh::open_shell(&t.endpoint, &sharing).unwrap();
+            assert!(beside(&sharing));
+            assert!(!beside(&crate::ssh::ShellOptions::default()));
+        });
     }
 
     #[test]

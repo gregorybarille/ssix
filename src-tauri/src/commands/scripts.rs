@@ -10,7 +10,7 @@
 //! sees it is cancelled, and no other run does.
 
 use crate::commands::connections::normalize_tags;
-use crate::commands::ssh::{connect_session, find_connection, ConnectedSession};
+use crate::commands::ssh::{connect_session, find_connection, terminal_login, ConnectedSession};
 use crate::commands::{blocking, check_item_name};
 use crate::error::CommandError;
 use crate::logs::log_local;
@@ -304,7 +304,22 @@ fn run_on(
 ) -> Result<ScriptResult, String> {
     let name = conn.name.clone();
     let env = conn.env.clone();
-    let outcome =
+    // On the login a terminal has open to it, if there is one: no login, no prompt.
+    let beside = terminal_login(&data, &conn).and_then(|(gateway, target, opts)| {
+        remote_script::run_beside_terminals(
+            gateway.as_ref(),
+            &target,
+            &opts,
+            platform,
+            interpreter,
+            &env,
+            body,
+            RUN_TIMEOUT,
+            &|| is_cancelled(run),
+            &|| (connect_session(&data, &conn, feature).ok()).map(|ssh| ssh.session),
+        )
+    });
+    let outcome = beside.unwrap_or_else(|| {
         connect_unless_cancelled(data, conn, feature, &|| is_cancelled(run)).and_then(|ssh| {
             match ssh {
                 None => Ok(ScriptResult::cancelled_before_start()),
@@ -318,7 +333,8 @@ fn run_on(
                     &|| is_cancelled(run),
                 ),
             }
-        });
+        })
+    });
     match &outcome {
         Ok(result) => log_local(
             if result.exit_code == Some(0) {

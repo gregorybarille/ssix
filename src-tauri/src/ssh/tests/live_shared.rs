@@ -5,6 +5,7 @@ use super::live_io::{paste_of, shrink_buffers, LiveShell};
 use super::*;
 use crate::commands::sftp::live_tests::far_link_to;
 use crate::ssh::remote_script::live::Target;
+use crate::ssh::remote_script::{run_beside_terminals, ScriptResult};
 use crate::storage::test_support::with_isolated_data_dir;
 use std::sync::Mutex;
 
@@ -699,6 +700,150 @@ fn live_idle_terminals_on_one_login_cost_nothing() {
                 start.elapsed()
             );
         }
+    });
+}
+
+/// Run `body` beside the terminals behind `gate`, if a login is open there.
+fn run_beside(
+    gate: &Gate,
+    body: &str,
+    cancelled: &dyn Fn() -> bool,
+    own_login: &dyn Fn() -> Option<Session>,
+) -> Option<Result<ScriptResult, String>> {
+    let platform = crate::models::ScriptPlatform::Posix;
+    run_beside_terminals(
+        None,
+        &gate.endpoint,
+        &sharing(),
+        platform,
+        platform.default_interpreter(),
+        &[],
+        body,
+        Duration::from_secs(60),
+        cancelled,
+        own_login,
+    )
+}
+
+fn wait_for_no_login() {
+    let start = Instant::now();
+    while shared::open_logins() > 0 {
+        assert!(start.elapsed() < SOON, "a login is left");
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// A run that prints much does not hold up the terminal whose login it uses.
+#[test]
+#[ignore]
+fn live_typing_beside_a_run_that_prints() {
+    live(|gate| {
+        let typing = gate.shell();
+        typing.wait_for_prompt();
+        thread::scope(|scope| {
+            let running = scope.spawn(|| {
+                let body = "head -c 900000 /dev/zero | tr '\\0' x\n";
+                run_beside(&gate, body, &|| false, &|| None)
+            });
+            for mark in 0..4 {
+                let start = Instant::now();
+                answers(&typing, 970 + 2 * mark);
+                assert!(
+                    start.elapsed() < Duration::from_secs(2),
+                    "{:?}",
+                    start.elapsed()
+                );
+            }
+            let ran = running.join().unwrap().expect("a login was open").unwrap();
+            assert_eq!(ran.stdout.len(), 900_000);
+            assert_eq!(ran.exit_code, Some(0));
+        });
+        assert_eq!(gate.logins(), 1);
+    });
+}
+
+/// The login stays for the run, and goes with it.
+#[test]
+#[ignore]
+fn live_a_terminal_closed_during_a_run_leaves_it_running() {
+    live(|gate| {
+        let shell = gate.shell();
+        shell.wait_for_prompt();
+        thread::scope(|scope| {
+            let body = "sleep 2\necho done\nexit 6\n";
+            let running = scope.spawn(|| run_beside(&gate, body, &|| false, &|| None));
+            thread::sleep(Duration::from_millis(700));
+            shell.handle.send(SessionMsg::Disconnect).unwrap();
+            assert!(matches!(
+                shell.ended.recv_timeout(SOON),
+                Ok(ShellEnd::Closed(_))
+            ));
+            let ran = running.join().unwrap().expect("a login was open").unwrap();
+            assert_eq!((ran.stdout.as_str(), ran.exit_code), ("done\n", Some(6)));
+        });
+        assert_eq!(gate.logins(), 1);
+        wait_for_no_login();
+    });
+}
+
+/// A lost link ends the run at once, with the terminal.
+#[test]
+#[ignore]
+fn live_a_link_cut_during_a_run_ends_it() {
+    live(|gate| {
+        let shell = gate.shell();
+        shell.wait_for_prompt();
+        thread::scope(|scope| {
+            let running = scope.spawn(|| run_beside(&gate, "sleep 30\n", &|| false, &|| None));
+            thread::sleep(Duration::from_millis(700));
+            let start = Instant::now();
+            gate.cut();
+            let ran = running.join().unwrap().expect("a login was open");
+            assert!(ran.is_err(), "{ran:?}");
+            assert!(
+                start.elapsed() < Duration::from_secs(3),
+                "{:?}",
+                start.elapsed()
+            );
+        });
+        assert!(matches!(
+            shell.ended.recv_timeout(SOON),
+            Ok(ShellEnd::Dropped(_))
+        ));
+        wait_for_no_login();
+    });
+}
+
+/// A stop takes one more channel. Where the server has none left, it goes by a
+/// login of its own, and still ends the script.
+#[test]
+#[ignore]
+fn live_a_stop_on_a_login_with_no_channel_left_takes_its_own() {
+    live(|gate| {
+        // OpenSSH gives a login 10: nine terminals and the run.
+        let shells = gate.shells(9);
+        for shell in &shells {
+            shell.wait_for_prompt();
+        }
+        let start = Instant::now();
+        let own_logins = AtomicUsize::new(0);
+        let ran = run_beside(
+            &gate,
+            "echo started\nsleep 32\n",
+            &|| start.elapsed() > Duration::from_secs(2),
+            &|| {
+                own_logins.fetch_add(1, Ordering::SeqCst);
+                crate::ssh::open_authenticated_session(&gate.endpoint, 0, None).ok()
+            },
+        );
+        let ran = ran.expect("a login was open").unwrap();
+        assert!(ran.cancelled, "{ran:?}");
+        assert_eq!(own_logins.load(Ordering::SeqCst), 1);
+        assert_eq!(gate.logins(), 2);
+        let check = "ps | grep -q '[s]leep 32' && exit 1\nexit 0\n";
+        let check = run_beside(&gate, check, &|| false, &|| None);
+        assert_eq!(check.expect("room again").unwrap().exit_code, Some(0));
+        answers(&shells[0], 990);
     });
 }
 

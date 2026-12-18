@@ -97,7 +97,7 @@ export function SessionSection({
               htmlFor="share-logins"
               className="cursor-pointer"
               helpId="share-logins-description"
-              help="A second terminal to the same connection opens at once, without logging in or asking for a code again. Applies to terminals opened from now on. A connection that forwards your SSH agent always logs in for each."
+              help="A second terminal to the same connection opens at once, without logging in or asking for a code again, and so does a command run with Results. Applies to terminals opened from now on. A connection that forwards your SSH agent always logs in for each."
             >
               Share one login per server
             </FieldLabel>
