@@ -573,15 +573,31 @@ describe("PortForwardsView", () => {
     rerender(<PortForwardsView {...defaultProps} onConnect={onConnect} />);
     fireEvent.contextMenu(screen.getByTestId("forward-main-pf-1"));
     expect(screen.queryByTestId("forward-connect-pf-1")).toBeNull();
+    expect(screen.getByTestId("forward-disconnect-pf-1")).toHaveTextContent("Disconnect…");
     fireEvent.click(screen.getByTestId("forward-disconnect-pf-1"));
     await act(() => Promise.resolve());
     expect(await screen.findByTestId("confirm-stop-forward")).toBeInTheDocument();
   });
 
+  it("cancels a forward still connecting from its menu, without asking", async () => {
+    const onCloseSession = vi.fn();
+    usePortForwardsStore.setState({
+      sessions: [{ sessionId: "s1", connectionName: "api-tunnel", connection: portForwardConn, retrying: true }] as never,
+    });
+    render(<PortForwardsView {...defaultProps} onCloseSession={onCloseSession} />);
+    fireEvent.contextMenu(screen.getByTestId("forward-main-pf-1"));
+    expect(screen.getByTestId("forward-disconnect-pf-1")).toHaveTextContent("Cancel");
+    fireEvent.click(screen.getByTestId("forward-disconnect-pf-1"));
+    await act(() => Promise.resolve());
+    expect(onCloseSession).toHaveBeenCalledWith("s1");
+    expect(screen.queryByTestId("confirm-stop-forward")).toBeNull();
+  });
+
   it("picks forwards as Connections does, and the Actions bar connects them", async () => {
     const all = [portForwardConn, dynamicForwardConn as Connection, directConn];
     useConnectionsStore.setState({ connections: all });
-    const view = render(<PortForwardsView {...defaultProps} connections={all} />);
+    const onConnect = vi.fn();
+    const view = render(<PortForwardsView {...defaultProps} connections={all} onConnect={onConnect} />);
     fireEvent.click(screen.getByTestId("forward-main-pf-1"));
     expect(screen.queryByTestId("connection-selection-bar")).toBeNull();
     fireEvent.click(screen.getByTestId("forward-main-df-1"), { ctrlKey: true });
@@ -592,6 +608,12 @@ describe("PortForwardsView", () => {
     await act(() => Promise.resolve());
     expect(useDialogsStore.getState().confirmTagAction).toMatchObject({ kind: "connect", selection: true });
     expect(useDialogsStore.getState().confirmTagAction?.connections.map((c) => c.id)).toEqual(["pf-1", "df-1"]);
+    act(() => useDialogsStore.getState().setConfirmTagAction(null));
+    // The play button of one of them connects them all, after asking, as in Connections.
+    expect(screen.getByTestId("connect-button-pf-1")).toHaveAccessibleName("Connect to the selected connections…");
+    fireEvent.click(screen.getByTestId("connect-button-pf-1"));
+    expect(useDialogsStore.getState().confirmTagAction?.connections.map((c) => c.id)).toEqual(["pf-1", "df-1"]);
+    expect(onConnect).not.toHaveBeenCalled();
     act(() => useDialogsStore.getState().setConfirmTagAction(null));
     // Shift-click from the last picked: the range, here one row.
     fireEvent.click(screen.getByTestId("forward-main-df-1"), { shiftKey: true });

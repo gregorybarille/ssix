@@ -8,9 +8,11 @@ every commit since the release before it.
 
 ### Added
 
-- **Several port forwards at once**: in Port forwards, select them as in Connections
-  (click, Ctrl/Cmd-click, Shift-click) and use **Actions › Connect…**. Connect… in
-  Connections, a tag's or a folder's menu starts the forwards picked too.
+- **Several port forwards at once**: in Port forwards, select them with a click,
+  Ctrl/Cmd-click or Shift-click, and use **Actions › Connect…** or the play button.
+  Connect… on a tag, or on connections selected in Connections, starts the port
+  forwards not running too, where it used to leave them out and be greyed out with
+  forwards alone.
 - **Connect in a port forward's right-click menu**, in Connections and Port forwards,
   and **Disconnect…** in Port forwards.
 

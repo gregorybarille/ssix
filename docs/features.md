@@ -322,7 +322,7 @@ file, and lists the connections in it. Nothing is saved until **Import**.
 ## Selecting Several Connections
 
 Connections are selected as files are in a file manager, in the list, the tiles
-and the folder tree, and port forwards in their own view:
+and the folder tree:
 
 | Do | What happens |
 |---|---|
@@ -339,8 +339,14 @@ the menu for all of them; on another row, it selects that row and opens its menu
 them, after the confirmation **Connect…** shows: hosts open a tab each, and port
 forwards not running start. A double-click always connects to its one row.
 
+**Port forwards** are picked in their view with a click, Ctrl-click (Cmd-click)
+and Shift-click, and let go with Escape or a click on no row. **Actions** shows
+beside the count, and the play button of one of several picked starts them all,
+after the same confirmation. Its rows take no Space, Enter or Ctrl+A, and a
+right-click opens the menu of that row alone.
+
 With two or more selected, their count, **Actions** and **Clear** show beside the
-search box (beside the count in Port forwards), where they do not push the list down; one alone has its row's own
+search box, where they do not push the list down; one alone has its row's own
 buttons. **Actions** opens the menu every group of connections has, from the one
 list a tag's and a folder's menu use too (`GROUP_ACTIONS` in
 `src/services/groupActions.tsx`). A new search, another layout or leaving

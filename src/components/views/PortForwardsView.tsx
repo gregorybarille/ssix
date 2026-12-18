@@ -2,6 +2,7 @@ import { ChangedMark } from "@/components/common/ChangedDot";
 import { useEffect, useMemo, useState } from "react";
 import { BulkEditDialog, SelectionBar } from "@/components/connections/BulkEditDialog";
 import { selectionClick, selectionKey, useConnectionSelectionStore } from "@/store/useConnectionSelectionStore";
+import { runSelectionAction } from "@/services/groupActions";
 import { Connection, Credential, ForwardConnection, ItemSize, LayoutMode } from "@/types";
 import { formatSize } from "@/lib/sftp";
 import { KIND_LABELS, forwardEndpoint, isForwardConnection } from "@/lib/sshTerms";
@@ -117,6 +118,7 @@ export function PortForwardsView({
   const selected = useConnectionSelectionStore((s) => s.selected);
   useEffect(() => () => useConnectionSelectionStore.getState().clear(), []);
   const shownIds = forwardDefs.map((c) => c.id);
+  const several = (conn: ForwardConnection) => selected.size > 1 && selected.has(conn.id);
   // The row's menu: right-click, Shift+F10 or its ⋯.
   const rowMenu = useItemMenu<ForwardConnection>(
     (conn) => {
@@ -132,11 +134,11 @@ export function PortForwardsView({
           testId: `forward-connect-${conn.id}`,
         },
         {
-          label: "Disconnect…",
-          icon: <Square className="h-3.5 w-3.5" />,
+          // As its stop button: one still connecting is cancelled, without asking.
+          label: status === "connecting" ? "Cancel" : "Disconnect…",
+          icon: status === "connecting" ? <X className="h-3.5 w-3.5" /> : <Square className="h-3.5 w-3.5" />,
           disabled: !running,
           onClick: () => {
-            // As its stop button: one still connecting is cancelled without asking.
             if (session && status === "connecting") onCloseSession(session.sessionId);
             else setPendingClose(conn);
           },
@@ -385,10 +387,14 @@ export function PortForwardsView({
                           variant="ghost"
                           size="icon"
                           className={cn(ITEM_BUTTON, "hover:text-primary focus-visible:text-primary")}
-                          onClick={() => onConnect(conn)}
+                          onClick={() => {
+                            // On one of several picked, for all of them, as in Connections.
+                            if (several(conn)) runSelectionAction("connect");
+                            else onConnect(conn);
+                          }}
                           data-testid={`connect-button-${conn.id}`}
-                          aria-label={`Connect ${conn.name}`}
-                          title="Connect"
+                          aria-label={several(conn) ? "Connect to the selected connections…" : `Connect ${conn.name}`}
+                          title={several(conn) ? "Connect to all selected…" : "Connect"}
                         >
                           <Play className="h-3.5 w-3.5" aria-hidden="true" />
                         </Button>

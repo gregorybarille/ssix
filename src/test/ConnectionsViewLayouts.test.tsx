@@ -173,8 +173,8 @@ describe("the tag filter", () => {
     chooseSelectValue(filter(), "tag:prod");
     const ids = () => onTagAction.mock.lastCall![1].connections.map((c: Connection) => c.id);
     const connect = screen.getByTestId("tag-connect-all");
-    // The forward is no host to open a terminal on.
-    expect(connect).toHaveAccessibleName("Connect to 2 connections tagged Prod…");
+    // The forward counts: Connect starts it.
+    expect(connect).toHaveAccessibleName("Connect to 3 connections tagged Prod…");
     fireEvent.click(connect);
     expect(onTagAction.mock.lastCall![0]).toBe("connect");
     expect(ids()).toEqual(["web", "db", "socks"]);
@@ -198,14 +198,15 @@ describe("the tag filter", () => {
     expect(onTagAction.mock.lastCall![1].connections.map((c: Connection) => c.id)).toEqual(["web", "db"]);
   });
 
-  it("with only forwards shown, offers no terminal and no transfer, and still Delete", () => {
+  it("with only forwards shown, connects them but offers no transfer, and still Delete", () => {
     renderView("list");
     chooseSelectValue(filter(), "tag:prod");
     chooseSelectValue(screen.getByTestId("connections-type-filter"), "forward");
-    expect(screen.getByTestId("tag-connect-all")).toBeDisabled();
+    expect(screen.getByTestId("tag-connect-all")).toBeEnabled();
+    expect(screen.getByTestId("tag-connect-all")).toHaveAccessibleName(/^Connect to 1 connection tagged Prod/);
     expect(screen.getByTestId("tag-scp-all")).toBeDisabled();
     fireEvent.click(screen.getByTestId("tag-more"));
-    expect(screen.queryByTestId("tag-menu-connect")).toBeNull();
+    expect(screen.getByTestId("tag-menu-connect")).toBeEnabled();
     expect(screen.getByTestId("tag-menu-delete")).toBeEnabled();
   });
 

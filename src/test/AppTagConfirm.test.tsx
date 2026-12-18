@@ -31,9 +31,12 @@ const tunnel = {
 } as Connection;
 
 describe("the tag group's bulk confirm", () => {
-  it.each(["connect", "scp"] as const)(
-    "%s counts only the connections it acts on, not port forwards",
-    (kind) => {
+  it.each([
+    ["connect", 3],
+    ["scp", 2],
+  ] as const)(
+    "%s counts only the connections it acts on: Connect starts port forwards, a transfer leaves them out",
+    (kind, count) => {
       render(<App />);
       act(() =>
         useDialogsStore.getState().setConfirmTagAction({
@@ -43,7 +46,7 @@ describe("the tag group's bulk confirm", () => {
         }),
       );
       const dialog = screen.getByRole("dialog");
-      expect(dialog.textContent).toMatch(/for 2 connections tagged prod/);
+      expect(dialog.textContent).toMatch(new RegExp(`for ${count} connections tagged prod`));
     },
   );
 });

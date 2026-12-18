@@ -40,7 +40,11 @@ export function canConnect(conn: Connection): boolean {
 export async function connectMany(
   connections: Connection[],
 ): Promise<{ started: number; skipped: number }> {
-  const targets = connections.filter(canConnect);
+  // Forwards first: each start shows Port forwards, each host Terminals, and the last one shown stays.
+  const targets = [
+    ...connections.filter((c) => !isBulkActionable(c) && canConnect(c)),
+    ...connections.filter(isBulkActionable),
+  ];
   const skipped = connections.length - targets.length;
   const connect = useTerminalsStore.getState().connect;
   for (const conn of targets) {

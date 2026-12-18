@@ -471,6 +471,7 @@ describe("Remote and dynamic forwards", () => {
 
     // Its menu: Disconnect… while it runs, Connect once it does not.
     await rightClick(sel.forwardMainByName(names[0]));
+    await (await browser.$(sel.forwardMenuDisconnect)).waitForExist({ timeout: 10_000 });
     expect(await (await browser.$(sel.forwardMenuConnect)).isExisting()).toBe(false);
     await click(sel.forwardMenuDisconnect);
     await clickDialogFooterButton(sel.confirmStopForwardConfirm);

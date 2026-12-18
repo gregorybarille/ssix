@@ -240,9 +240,9 @@ describe("connectMany", () => {
 
     const result = await connectMany([direct("1", "a"), direct("2", "b"), portfwd("3", "tun"), portfwd("4", "up")]);
 
-    // The one running already is left as it is.
+    // The one running already is left as it is. Forwards first: the hosts' Terminals is the view left on screen.
     expect(result).toEqual({ started: 3, skipped: 1 });
-    expect(connect.mock.calls.map(([conn]) => conn.id)).toEqual(["1", "2", "3"]);
+    expect(connect.mock.calls.map(([conn]) => conn.id)).toEqual(["3", "1", "2"]);
     usePortForwardsStore.setState({ sessions: [] });
   });
 });
