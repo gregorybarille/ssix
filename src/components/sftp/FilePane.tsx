@@ -1,4 +1,5 @@
 import {
+  Fragment,
   memo,
   useEffect,
   useLayoutEffect,
@@ -53,6 +54,7 @@ import {
   formatModeOctal,
   formatModeSymbolic,
   formatModified,
+  MODIFIED_WIDTH,
   formatSize,
   mayOpenAsFolder,
   opensAsFolder,
@@ -219,6 +221,7 @@ const FileRow = memo(function FileRow({
   ...itemProps
 }: FileRowProps) {
   const Icon = entryIcon(entry);
+  const folder = opensAsFolder(entry);
   return (
     <div
       {...itemProps}
@@ -247,11 +250,18 @@ const FileRow = memo(function FileRow({
       onKeyDown={(e) => onRowKeyDown(e, entry)}
     >
       {/* The icon and the name drag the file; a press anywhere else in the row starts a rectangle. */}
-      <Icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" data-drag-handle />
+      <Icon
+        className={cn(
+          "h-3.5 w-3.5 shrink-0",
+          folder ? "fill-foreground/25 text-foreground" : "text-muted-foreground",
+        )}
+        aria-hidden="true"
+        data-drag-handle
+      />
       {editing === "rename" ? (
         <RowField kind="rename" side={side} entry={entry} focusRow={focusRow} />
       ) : (
-        <span className="min-w-0 flex-1 truncate" title={entry.name}>
+        <span className={cn("min-w-0 flex-1 truncate", folder && "font-semibold")} title={entry.name}>
           <span data-drag-handle>{entry.name}</span>
         </span>
       )}
@@ -261,16 +271,20 @@ const FileRow = memo(function FileRow({
           <RowField kind="chmod" side={side} entry={entry} focusRow={focusRow} />
         </span>
       ) : (
-        <span className="hidden font-mono text-muted-foreground-soft @xl:inline">
+        <span className={cn(PERMISSIONS_COLUMN, "font-mono text-muted-foreground-soft")} data-testid="file-mode">
           {formatModeSymbolic(entry.mode)}
         </span>
       )}
-      <span className="hidden whitespace-nowrap text-muted-foreground-soft @lg:inline">
+      <span
+        className={cn(MODIFIED_COLUMN, "whitespace-nowrap tabular-nums text-muted-foreground-soft")}
+        style={{ width: MODIFIED_WIDTH }}
+        data-testid="file-modified"
+      >
         {formatModified(entry.modified)}
       </span>
       {showSize && (
         <span
-          className="w-16 shrink-0 whitespace-nowrap text-right text-muted-foreground"
+          className={cn(SIZE_COLUMN, "whitespace-nowrap text-right tabular-nums text-muted-foreground")}
           title={
             folderSize
               ? `${folderSize.files} ${folderSize.files === 1 ? "file" : "files"}${
@@ -326,10 +340,15 @@ function ToolButton({ label, icon: Icon, testId, disabled, destructive, pressed,
   );
 }
 
+// A row's columns and their titles share these, so each value sits under its title.
+const PERMISSIONS_COLUMN = "hidden w-20 shrink-0 @xl:inline";
+const MODIFIED_COLUMN = "hidden shrink-0 @lg:inline";
+const SIZE_COLUMN = "w-16 shrink-0";
+
 const SORT_COLUMNS: { sort: FilesSort; label: string; className: string }[] = [
   { sort: "name", label: "Name", className: "min-w-0 flex-1 justify-start" },
-  { sort: "modified", label: "Modified", className: "hidden @lg:inline-flex" },
-  { sort: "size", label: "Size", className: "w-16 shrink-0 justify-end" },
+  { sort: "modified", label: "Modified", className: cn(MODIFIED_COLUMN, "@lg:inline-flex justify-start") },
+  { sort: "size", label: "Size", className: cn(SIZE_COLUMN, "justify-end") },
 ];
 
 /** Column titles that sort the rows; a second click on one reverses it. */
@@ -351,8 +370,10 @@ function SortHeader({ side }: { side: PaneSide }) {
         const active = column.sort === sort;
         const Arrow = descending ? ArrowDown : ArrowUp;
         return (
+          <Fragment key={column.sort}>
+          {/* Not a sort the pane offers: a title only. */}
+          {column.sort === "modified" && <span className={PERMISSIONS_COLUMN}>Permissions</span>}
           <button
-            key={column.sort}
             type="button"
             className={cn(
               "flex items-center gap-1 rounded px-0 py-0.5 hover:text-foreground",
@@ -367,11 +388,13 @@ function SortHeader({ side }: { side: PaneSide }) {
                 : `Sort by ${column.label.toLowerCase()}`
             }
             onClick={() => sortBy(column.sort)}
+            style={column.sort === "modified" ? { width: MODIFIED_WIDTH } : undefined}
             data-testid={`files-sort-${column.sort}-${side}`}
           >
             {column.label}
             {active && <Arrow className="h-3 w-3" aria-hidden="true" />}
           </button>
+          </Fragment>
         );
       })}
     </div>

@@ -23,14 +23,18 @@ export function formatSize(bytes: number): string {
 
 // What `toLocaleString` shows, from one formatter: it costs a new one per call,
 // and a long listing asks for thousands.
+// Two digits each, so every date has one length and a column of them lines up.
 const modifiedFormat = new Intl.DateTimeFormat(undefined, {
   year: "numeric",
-  month: "numeric",
-  day: "numeric",
-  hour: "numeric",
-  minute: "numeric",
-  second: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
 });
+
+/** The Modified column's width: the length of a date in this locale. */
+export const MODIFIED_WIDTH = `${modifiedFormat.format(Date.UTC(2026, 11, 28, 22, 59, 59)).length + 1}ch`;
 
 export function formatModified(seconds: number | null): string {
   // Past what a Date can hold (±8.64e15 ms), `format` throws.

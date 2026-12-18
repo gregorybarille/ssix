@@ -41,8 +41,11 @@ the sidebar, both panes show. Files dropped from the desktop still go up either 
 Drag the gap between the two panes, or focus it and use the arrow keys, to give one
 more room; neither goes narrower than 272 pixels, and a narrow pane's toolbar wraps.
 Double-click the gap, or press Enter on it, to put them back half and half. Where
-it was left is kept until the app quits. The Modified and mode columns show once a
-pane is wide enough, whatever the window's width.
+it was left is kept until the app quits. The Modified and Permissions columns show once a
+pane is wide enough, whatever the window's width. Every column has one width in every
+row, under its title, and a date always has two digits for its month, day and time, so
+values line up to be compared. A folder, or a link to one, has a filled icon and a bold
+name.
 
 ## What you can do
 

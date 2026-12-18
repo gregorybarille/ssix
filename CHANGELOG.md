@@ -29,6 +29,9 @@ every commit since the release before it.
   `F2` for Rename folder… and `Delete` for Delete folder…; a tag's bar opens its menu on
   a right-click; Transfer files… comes before Open as a broadcast group…; tooltips say
   what the menus say ("Disconnect…", "Rename folder…", "Transfer files…").
+- **Files: folders stand out and columns line up.** A folder has a filled icon and a bold
+  name. Permissions has its title, and Permissions, Modified and Size keep one width in
+  every row, with digits of one width and two-digit dates, so values can be compared.
 - **A right-click inside a terminal opens a menu**: Copy, Paste, Select all, Copy last
   output, Copy last command and Save output…, for the pane right-clicked. It used to
   paste at once; Paste is now the menu's. The menu key and `Shift+F10` open it too, so a
