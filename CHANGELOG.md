@@ -87,8 +87,7 @@ every commit since the release before it.
 - **Copy last output and Copy last command** work in more cases: a command with a `!` in
   single quotes (`awk '!seen[$0]++'`), after a line typed, erased and entered empty, a
   command wrapped at a wide (CJK) character, a wrapped command after the window was made
-  wider, a prompt that is a path moving to a folder of the same name elsewhere, and the
-  command after output with no line break behind a short prompt such as `$ `.
+  wider, and a prompt that is a path moving to a folder of the same name elsewhere.
 - **A terminal moved to another window keeps the scroll region** a program set (a status
   line kept in place, as in irssi or mutt), and the cursor where it was.
 - **An arrow typed while a terminal moves to another window** reaches `vim` or `less` in the

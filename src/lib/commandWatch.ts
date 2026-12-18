@@ -120,7 +120,7 @@ export function canEndWith(left: string, known: string): boolean {
   if (!name || !a.includes(name) || SIGN.exec(a)?.[0] !== SIGN.exec(b)?.[0]) return false;
   const [x, y] = [a.slice(0, a.indexOf(name)), b.slice(0, b.indexOf(name))];
   // Only the folder above changed, in a prompt that is a path: `~/src $ ` and `~/proj/src $ `.
-  return x !== y && !(x.endsWith("/") && y.endsWith("/"));
+  return x !== y && !(y.endsWith("/") && x.startsWith(y) && x.endsWith("/"));
 }
 
 /**
@@ -467,8 +467,7 @@ export class CommandWatch {
     this.expands = false;
     const latest = entered[entered.length - 1];
     // The last line entered at this prompt: one before it was in another shell (`sudo -i`).
-    // Or behind output with no line break, at a prompt as short as `$ `.
-    const first = entered.filter((e) => samePrompt(e.prompt, prompt) || canEndWith(e.prompt, prompt)).pop() ?? entered[0];
+    const first = entered.filter((e) => samePrompt(e.prompt, prompt)).pop() ?? entered[0];
     const after = entered.slice(entered.indexOf(first) + 1);
     const alone = !first.several && after.every((e, i) => this.isHidden(e, after[i - 1] ?? first));
     entered.forEach((e) => e !== first && e.line.dispose());
@@ -476,8 +475,9 @@ export class CommandWatch {
     const typedAt = first.prompt.trimEnd();
     const behind = line !== null && typedAt && line.startsWith(typedAt) ? line.slice(first.prompt.length) : null;
     const shown = behind?.trim() ?? null;
-    // A line typed and erased with backspaces is as empty as one never typed in.
-    const text = first.text ?? (first.byHand === "" ? "" : null);
+    // A line typed and erased with backspaces is as empty as one never typed in. Not
+    // one SSIX typed: `byHand` does not hold that text, so it can be empty with text on the line.
+    const text = first.text ?? (first.byHand === "" && !first.notTyped ? "" : null);
     // Enter on an empty line prints nothing: what shows again is the prompt.
     const sure = !unsure || (entered.length === 1 && text === "" && shown === "" && first.prompt === prompt);
     if (sure) this.remember(prompt);

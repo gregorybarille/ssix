@@ -117,13 +117,27 @@ describe("the last command", () => {
     expect(last()).toEqual({ command: "ls", output: ["a"] });
   });
 
-  it("has the next command after output with no line break behind a short prompt", async () => {
+  it.each([
+    // psql in a container's shell, whose prompt ends as the shell's does.
+    ["# ", [["psql -U postgres", "", "postgres=# "], ["select 1;", "1\r\n", "postgres=# "], ["\\q", "", "# "]]],
+    // ssh from a bare prompt to a host with no `@` in its own.
+    ["$ ", [["ssh other", "", "other:~$ "], ["uptime", "up\r\n", "other:~$ "], ["exit", "logout\r\n", "$ "]]],
+  ])("takes no line typed in a program whose prompt ends like the shell's %j for the command", async (shell, lines) => {
     open(80);
-    await write("$ ");
-    await run("printf x", "x", "$ ");
-    await run("ls", "a\r\n", "$ ");
+    await write(shell);
+    await run("ls", "a\r\n", shell);
+    for (const [command, output, prompt] of lines) await run(command, output, prompt);
     await settle();
-    expect(last()).toEqual({ command: "ls", output: ["a"] });
+    expect(last()).toBe("unsure");
+  });
+
+  it("learns no output with no line break as part of a path prompt", async () => {
+    open(80);
+    await write("/var/log $ ");
+    await run("cd /var/tmp && printf done", "done", "/var/tmp $ ");
+    await run("ls", "a\r\n", "/var/tmp $ ");
+    await settle();
+    expect(watch()["prompts"]).not.toContain("done/var/tmp $ ");
   });
 
   it("learns a prompt it could not tell, from the next command on", async () => {
@@ -644,6 +658,17 @@ describe("the last command", () => {
     await write(`\r\nhi\r\n${PROMPT}`);
     await settle();
     expect(last()).toEqual({ command: "echo hi", output: ["hi"] });
+    // Shortened with backspaces before Enter.
+    expectCommand("s1", "ls -la /tmp");
+    await write("ls -la /tmp");
+    for (let i = 0; i < 5; i++) {
+      watch().input("\x7f");
+      await write("\b \b");
+    }
+    watch().input("\r");
+    await write(`\r\ntotal 0\r\n${PROMPT}`);
+    await settle();
+    expect(last()).toEqual({ command: "ls -la", output: ["total 0"] });
   });
 
   it("gives up on what SSIX typed once something else is typed first", async () => {
