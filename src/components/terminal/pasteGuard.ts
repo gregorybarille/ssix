@@ -1,3 +1,4 @@
+import { showToast } from "@/services/appToast";
 import { stripControlChars } from "@/services/snippets";
 import { outputHeld, whenOutputReleased } from "@/lib/terminalOutput";
 import { type KeptInput, keptInput as kept, takesInput, writeToSession } from "@/services/terminalRegistry";
@@ -24,6 +25,12 @@ const KEY = /^(?:[\s\S]|\x1b(?:\[[0-?]*[ -/]*[@-~]|O[@-~]|[\s\S]?)|(?:\x1b[[O][A
 const ANSWER =
   /^\x1b(?:\]\d+(?:;\d+)?;rgb:[0-9a-f]{4}\/[0-9a-f]{4}\/[0-9a-f]{4}(?:\x1b\\|\x07)|P[01]\$r[\d;]*[ "]?[a-zA-Z]?\x1b\\)$/;
 
+/** Cursor keys (arrows, Home, End) in the form of a terminal without modes. */
+const CURSOR_KEYS = /^(?:\x1b\[[A-DHF])+$/;
+
+/** Keys kept before the modes were known, as xterm would send them now: `ESC O A` in application cursor mode (vim, less). */
+const inMode = (term: TerminalExtensionContext["term"], data: string) =>
+  term.modes.applicationCursorKeysMode && CURSOR_KEYS.test(data) ? data.replace(/\x1b\[/g, "\x1bO") : data;
 
 /**
  * Keep a moved terminal's input until xterm has parsed the scrollback, and so
@@ -42,7 +49,7 @@ function keepUntilModes(ctx: TerminalExtensionContext): KeptInput {
       kept.delete(ctx.sessionId);
       // The shell ended or dropped meanwhile: what was typed was for it.
       if (!takesInput(ctx.sessionId)) return;
-      // shortcut: a key kept keeps the form of a terminal without modes (an arrow in application cursor mode), to do better keep the key events.
+      let pasteLost = false;
       for (const { data, held, direct } of queue) {
         if (direct) {
           writeToSession(ctx.sessionId, data);
@@ -50,11 +57,13 @@ function keepUntilModes(ctx: TerminalExtensionContext): KeptInput {
         }
         // Since the release it may be xterm's own, or a paste it put brackets on.
         const asItIs = KEY.test(data) || (!held && (ANSWER.test(data) || BRACKETED_PASTE.test(data)));
-        if (asItIs) ctx.term.input(data);
+        if (asItIs) ctx.term.input(inMode(ctx.term, data));
         // Through xterm again, which puts the brackets on it now. With no
         // scrollback the modes stay unknown, and the paste is not sent.
         else if (withScrollback) ctx.term.paste(data);
+        else pasteLost = true;
       }
+      if (pasteLost) showToast("error", "A paste made while the terminal moved was not sent. Paste it again.");
     });
   });
   return queue;

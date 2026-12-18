@@ -105,8 +105,10 @@ Spec `29-windows` covers both; both are built.
   scrollback is kept and sent once it has come: until then the terminal does
   not know what the shell asked for (a paste would lose its brackets). A
   snippet or broadcast input sent to it meanwhile waits its turn behind them.
-  If the scrollback never comes, the keys are sent and a paste is not; if the
-  shell ended or dropped meanwhile, nothing kept is sent.
+  An arrow, Home or End typed then goes in the form the program asked for (as
+  `vim` and `less` read them). If the scrollback never comes, the keys are sent
+  and a paste is not, and a message says so; if the shell ended or dropped
+  meanwhile, nothing kept is sent.
 - Only a tab whose panes all show a live shell moves: the button is greyed out
   and the item left out while a pane connects, failed, reconnects, ended or asks a login question. A tab
   just moved in does not move on until its scrollback has come.

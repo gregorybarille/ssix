@@ -91,6 +91,8 @@ every commit since the release before it.
   command after output with no line break behind a short prompt such as `$ `.
 - **A terminal moved to another window keeps the scroll region** a program set (a status
   line kept in place, as in irssi or mutt), and the cursor where it was.
+- **An arrow typed while a terminal moves to another window** reaches `vim` or `less` in the
+  form they asked for, and **a paste made then that could not be sent** says so.
 
 ## [2.2.0] - 2026-12-18
 
