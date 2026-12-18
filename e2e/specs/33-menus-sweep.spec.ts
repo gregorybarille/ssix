@@ -27,12 +27,22 @@ import {
   openSettingsTab,
   pickConnectionKind,
   pickOption,
+  openFoldFor,
   reveal,
   saveConnectionForm,
   clickDialogFooterButton,
   waitForGone,
 } from "../helpers/flows.js";
 import { sel } from "../helpers/selectors.js";
+
+/** The first of several matches, once there is one: `$` refuses a selector that matches more. */
+async function firstOf(selector: string): Promise<WebdriverIO.Element> {
+  await browser.waitUntil(async () => (await browser.$$(selector)).length > 0, {
+    timeout: 30_000,
+    timeoutMsg: `nothing matches ${selector}`,
+  });
+  return (await browser.$$(selector))[0];
+}
 
 const PREFIX = "e2e33-";
 const CREDENTIAL = `${PREFIX}cred`;
@@ -111,7 +121,9 @@ const VIEWS: SweptView[] = [
     name: "Settings › Highlighted words",
     open: async () => {
       await openSettingsTab("terminal");
-      await reveal(sel.settingsHighlightRule);
+      // Several rules: the first one, brought into view.
+      await openFoldFor(sel.settingsHighlightWord);
+      await (await firstOf(sel.settingsHighlightRule)).scrollIntoView({ block: "center" });
     },
     items: sel.settingsHighlightRule,
     max: 2,
@@ -120,7 +132,8 @@ const VIEWS: SweptView[] = [
     name: "Settings › Backups",
     open: async () => {
       await openSettingsTab("sync");
-      await reveal(sel.backupRow);
+      await openFoldFor(sel.backupCreate);
+      await (await firstOf(sel.backupRow)).scrollIntoView({ block: "center" });
     },
     items: sel.backupRow,
     max: 2,
@@ -129,7 +142,7 @@ const VIEWS: SweptView[] = [
     name: "Files",
     open: async () => {
       await (await browser.$(sel.navFiles)).click();
-      await (await browser.$(`${sel.filesPane("remote")} [data-testid="file-row"]`)).waitForExist({ timeout: 30_000 });
+      await firstOf(`${sel.filesPane("remote")} [data-testid="file-row"]`);
     },
     items: '[data-testid="file-row"]',
     max: 4,
@@ -138,7 +151,7 @@ const VIEWS: SweptView[] = [
     name: "Terminal tabs and panes",
     open: async () => {
       await click(sel.navTerminals);
-      await (await browser.$(sel.terminalPaneHeader)).waitForExist({ timeout: 30_000 });
+      await firstOf(sel.terminalPaneHeader);
     },
     items: `[role="tab"][aria-label^="Terminal"], ${sel.terminalPaneHeader}`,
     mine: PREFIX,
@@ -340,7 +353,7 @@ describe("Menus sweep", () => {
     // A backup to list.
     await openSettingsTab("sync");
     await click(sel.backupCreate);
-    await (await browser.$(sel.backupRow)).waitForExist({ timeout: 10_000 });
+    await firstOf(sel.backupRow);
   });
 
   after(async () => {
@@ -367,7 +380,7 @@ describe("Menus sweep", () => {
       await showConnections(sel.layoutToggleList);
       await (await buttonInRow(row, sel.connectionRowMoreButton)).click();
       await (await browser.$(`${sel.contextMenu} ${sel.connectionRowOpenInSplit}`)).click();
-      await (await browser.$(sel.terminalPaneHeader)).waitForExist({ timeout: 30_000 });
+      await firstOf(sel.terminalPaneHeader);
     });
 
     for (const view of VIEWS.filter((v) => ["Files", "Terminal tabs and panes"].includes(v.name))) {
