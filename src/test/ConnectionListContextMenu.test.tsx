@@ -97,6 +97,21 @@ describe("ConnectionList right-click context menu", () => {
     act(() => useConnectionSelectionStore.getState().clear());
   });
 
+  it("leaves the picks of other rows alone when it connects an unpicked row", async () => {
+    const onConnect = vi.fn();
+    const api = { ...direct, id: "c3", name: "api" };
+    const db = { ...direct, id: "c4", name: "db" };
+    render(
+      <ConnectionList connections={[direct, api, db]} credentials={[cred]} onConnect={onConnect} onEdit={vi.fn()} onClone={vi.fn()} onDelete={vi.fn()} />,
+    );
+    act(() => useConnectionSelectionStore.getState().set(["c3", "c4"]));
+    fireEvent.click(screen.getByRole("button", { name: "More actions for web" }), { detail: 0 });
+    fireEvent.click(screen.getByTestId("row-menu-connect-c1"));
+    await waitFor(() => expect(onConnect).toHaveBeenCalledExactlyOnceWith(direct));
+    expect([...useConnectionSelectionStore.getState().selected]).toEqual(["c3", "c4"]);
+    act(() => useConnectionSelectionStore.getState().clear());
+  });
+
   it("leaves Connect out without a way to connect", () => {
     render(<ConnectionList connections={[direct]} credentials={[cred]} onEdit={vi.fn()} onClone={vi.fn()} onDelete={vi.fn()} />);
     fireEvent.contextMenu(screen.getByRole("listitem"));

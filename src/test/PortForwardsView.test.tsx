@@ -684,7 +684,7 @@ describe("PortForwardsView", () => {
       expect(screen.getByRole("menu", { name: "Actions for socks" })).toBeInTheDocument();
     });
 
-    it("is one tab stop: arrows move, Enter connects, Space picks, Delete asks, Shift+F10 opens the menu", async () => {
+    it("has one row in the tab order: arrows move, Enter connects, Space picks, Delete asks, Shift+F10 opens the menu", async () => {
       const onConnect = vi.fn();
       const onDelete = vi.fn();
       render(<PortForwardsView {...defaultProps} connections={all} onConnect={onConnect} onDelete={onDelete} />);

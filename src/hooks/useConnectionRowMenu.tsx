@@ -97,9 +97,10 @@ function rowMenuItems(
       icon: <Play className="h-3.5 w-3.5" />,
       disabled: !onHost && isOpen(conn.id),
       // This row alone, as the rest of its menu: from ⋯ on one of several picked, the
-      // stable onConnect would connect them all.
+      // stable onConnect would connect them all. Picks elsewhere are left alone.
       onClick: () => {
-        useConnectionSelectionStore.getState().set([conn.id]);
+        const selection = useConnectionSelectionStore.getState();
+        if (selection.selected.size > 1 && selection.selected.has(conn.id)) selection.set([conn.id]);
         onConnect(conn);
       },
       testId: `row-menu-connect-${conn.id}`,

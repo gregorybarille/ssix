@@ -980,8 +980,8 @@ tabindex pattern (via the shared `useRovingFocus` hook in
 `src/hooks/useRovingFocus.ts`):
 
 - Only one row is in the page tab order at a time. `Tab` enters the
-  list onto the current row; `Tab` again moves out of the list to the
-  next focusable element.
+  list onto the current row; `Tab` again goes through that row's buttons,
+  then out of the list.
 - `↑` / `↓` move the focused row, wrapping at the ends. `Home` / `End`
   jump to the first/last row. In tile layout `←` / `→` work as well.
 - On a connection, `↵` or a double-click **connects**, a click selects the row
