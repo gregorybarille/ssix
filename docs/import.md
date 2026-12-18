@@ -189,7 +189,7 @@ host connection; more hops, and a proxy (SOCKS, HTTP, a proxy command), skip the
 session with the reason, as does a jump host named by another session or profile
 that is not SSH or has a proxy of its own. A name, or a folder, with a line break, a control
 character or a text-direction override is skipped: it could make the row show
-something it is not. A tab in a name becomes a space; a direction mark alone
+something it is not. A tab in a name or a folder becomes a space; a direction mark alone
 (as Hebrew and Arabic names hold) is kept.
 
 | Program | Read | Not read |

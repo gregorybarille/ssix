@@ -147,7 +147,8 @@ pub(crate) fn plan_session(
         let refusal = Refusal::invalid("The name holds control or text-direction characters");
         return vec![Err(refusal.skip(&shown, &session.source))];
     }
-    if session.folder.as_deref().is_some_and(hides_text) {
+    let folder = session.folder.as_ref().map(|f| f.replace('\t', " "));
+    if folder.as_deref().is_some_and(hides_text) {
         return refuse(Refusal::invalid(
             "The folder holds control or text-direction characters",
         ));
@@ -222,7 +223,7 @@ pub(crate) fn plan_session(
         );
     }
     for row in rows.iter_mut().flatten() {
-        row.folder = session.folder.clone();
+        row.folder = folder.clone();
         row.tags = session.tags.clone();
     }
     if let Some(Ok(main)) = rows.first_mut() {
@@ -429,12 +430,15 @@ mod tests {
             let path = f.home.0.join("confCons.xml");
             std::fs::write(
                 &path,
-                r#"<Connections ConfVersion="2.7"><Node Name="web&#9;eu&#9;" Type="Connection" Protocol="SSH2" Hostname="a" Username="u"/></Connections>"#,
+                r#"<Connections ConfVersion="2.7"><Node Name="f&#9;g" Type="Container"><Node Name="web&#9;eu&#9;" Type="Connection" Protocol="SSH2" Hostname="a" Username="u"/></Node></Connections>"#,
             )
             .unwrap();
             let preview = f.preview(&path.to_string_lossy(), ImportSource::Mremoteng, false);
             let names: Vec<&str> = preview.items.iter().map(|i| i.name.as_str()).collect();
             assert_eq!(names, ["web eu"], "{:#?}", preview.skipped);
+            f.apply_all(&preview, ImportSource::Mremoteng, false)
+                .unwrap();
+            assert_eq!(stored("web eu").folder.as_deref(), Some("f g"));
         });
     }
 
