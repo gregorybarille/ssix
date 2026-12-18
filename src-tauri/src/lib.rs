@@ -13,6 +13,44 @@ mod window;
 
 use ssh::SshState;
 
+/// In the process git started to ask its question (`git_sync::askpass`): the exit code.
+pub use git_sync::askpass::ran_as_helper as ran_as_git_askpass;
+
+/// What `tests/git_askpass.rs` drives: Git Sync's git, answered through `ask`.
+#[doc(hidden)]
+pub mod git_askpass_testing {
+    pub use crate::git_sync::askpass::{
+        answer, cancel, set_helper_program, GitPrompt, GitPromptEvent,
+    };
+    use std::path::Path;
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    pub fn git(
+        repo: &Path,
+        args: &[&str],
+        ask: Option<Arc<dyn Fn(GitPromptEvent) + Send + Sync>>,
+        answer_timeout: Duration,
+    ) -> Result<String, String> {
+        use crate::git_sync::askpass::{Asking, Session};
+        let _asking = Asking::enter(Session::new(ask).with_answer_timeout(answer_timeout));
+        crate::git_sync::git(repo, args).map(|output| output.stdout)
+    }
+
+    /// Remember a Git login, as Remember does: `password:<url>` or `user:<url>`.
+    pub fn remember(key: &str, value: &str) {
+        let key = format!("{}{key}", crate::storage::keychain::GIT_LOGIN_PREFIX);
+        crate::storage::keychain::change_git_logins(&[(key, value.to_string())], &[]).unwrap();
+    }
+
+    pub fn remembered(key: &str) -> Option<String> {
+        crate::storage::keychain::git_login(&format!(
+            "{}{key}",
+            crate::storage::keychain::GIT_LOGIN_PREFIX
+        ))
+    }
+}
+
 /// The id of the macOS app menu's Quit, which asks the window to close.
 #[cfg(target_os = "macos")]
 const QUIT_MENU_ID: &str = "ssix-quit";
@@ -170,6 +208,8 @@ pub fn run() {
             commands::git_sync::git_sync_check_repo,
             commands::git_sync::git_sync_create_repo,
             commands::git_sync::git_sync_create_branch,
+            commands::git_sync::git_sync_prompt_answer,
+            commands::git_sync::git_sync_prompt_cancel,
             commands::ssh::ssh_connect,
             commands::ssh::ssh_write,
             commands::ssh::ssh_output_ack,

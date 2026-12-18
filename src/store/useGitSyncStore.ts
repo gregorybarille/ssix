@@ -56,8 +56,10 @@ interface GitSyncState {
   /**
    * The pull of a Sync alone. `pulled` says what it pulled, null when the
    * repository was up to date; `incoming` how many changes wait for an answer.
+   * `ask: false` (at start, when nobody is looking): git's questions are not
+   * asked, and a pull that needs a login fails with a hint.
    */
-  pull: () => Promise<{ pulled: string | null; incoming: number }>;
+  pull: (options?: { ask?: boolean }) => Promise<{ pulled: string | null; incoming: number }>;
   /** Show what was pulled and is not in SSIX yet; `then` runs once it is. */
   reviewIncoming: (then?: () => Promise<unknown>) => Promise<void>;
   /** Show what undoing a commit, or going back to it, would change here. */
@@ -208,8 +210,8 @@ export const useGitSyncStore = create<GitSyncState>((set, get) => ({
       await get().fetchStatus();
     }),
 
-  pull: async () => {
-    const result = await runAsyncRethrow(set, () => invoke<GitSyncRunResult>("git_sync_pull"));
+  pull: async ({ ask = true } = {}) => {
+    const result = await runAsyncRethrow(set, () => invoke<GitSyncRunResult>("git_sync_pull", { ask }));
     if (result.at_risk.length > 0) {
       throw new Error(`uncommitted edits in ${result.at_risk.join(", ")}. Sync asks about them.`);
     }

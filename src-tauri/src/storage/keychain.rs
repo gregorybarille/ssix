@@ -248,12 +248,47 @@ pub(crate) fn take_inline_secrets(
     }
 }
 
-/// Keep only the entries of a credential `credentials` holds.
+/// Starts the key of a login Git Sync remembered (`git_sync::askpass`): no credential's.
+pub(crate) const GIT_LOGIN_PREFIX: &str = "git-login:";
+
+/// A remembered Git login, `None` when there is none or the secrets cannot be read (locked).
+pub(crate) fn git_login(key: &str) -> Option<String> {
+    with_secrets(|s| s.get(key).cloned()).ok().flatten()
+}
+
+/// Why a Git login cannot be remembered now, `None` when it can.
+pub(crate) fn git_logins_unavailable() -> Option<String> {
+    match with_secrets(|_| ()) {
+        Ok(()) => None,
+        Err(e) if e.starts_with(secret_store::LOCKED) => Some(
+            "Saved passwords are locked: unlock them in Settings › Security to remember a login."
+                .to_string(),
+        ),
+        Err(_) => Some("Saved passwords cannot be read here: see Settings › Security.".to_string()),
+    }
+}
+
+/// Save Git logins (`set`) and remove others (`remove`), in one write.
+pub(crate) fn change_git_logins(set: &[(String, String)], remove: &[String]) -> Result<(), String> {
+    with_secrets_mut(|s| {
+        for key in remove {
+            s.remove(key);
+        }
+        for (key, value) in set {
+            s.insert(key.clone(), value.clone());
+        }
+    })
+}
+
+/// Keep only the entries of a credential `credentials` holds, and Git logins.
 pub(crate) fn retain_owned_secrets(
     secrets: &mut HashMap<String, String>,
     credentials: &[Credential],
 ) {
     secrets.retain(|key, _| {
+        if key.starts_with(GIT_LOGIN_PREFIX) {
+            return true;
+        }
         let id = key
             .strip_suffix(":passphrase")
             .or_else(|| key.strip_suffix(":private_key"))
@@ -1113,6 +1148,24 @@ mod tests {
             let e = replace_for_credential("c2", &pw("x")).unwrap_err();
             assert!(e.contains("refusing to save"), "{e}");
             assert_eq!(fs::read_to_string(secrets_path()).unwrap(), r#"{"c1":"pw"#);
+        });
+    }
+
+    /// A remembered Git login belongs to no credential: the cleanup at launch keeps it.
+    #[test]
+    fn git_logins_survive_the_orphan_cleanup() {
+        with_isolated_data_dir(|| {
+            let key = format!("{GIT_LOGIN_PREFIX}password:https://alice@git.example");
+            change_git_logins(
+                &[(key.clone(), "tok".into()), ("gone".into(), "pw".into())],
+                &[],
+            )
+            .unwrap();
+            drop_orphan_secrets(&[]).unwrap();
+            assert_eq!(git_login(&key).as_deref(), Some("tok"));
+            assert!(git_login("gone").is_none());
+            change_git_logins(&[], std::slice::from_ref(&key)).unwrap();
+            assert!(git_login(&key).is_none());
         });
     }
 }

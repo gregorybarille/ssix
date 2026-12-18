@@ -14,7 +14,7 @@ function review(): void {
  */
 export async function pullFromGit({ atStart = false } = {}): Promise<void> {
   try {
-    const { pulled, incoming } = await useGitSyncStore.getState().pull();
+    const { pulled, incoming } = await useGitSyncStore.getState().pull({ ask: !atStart });
     if (incoming > 0 && atStart) {
       showToast("success", `Git Sync: ${incoming} change${incoming === 1 ? "" : "s"} from another computer`, {
         label: "Review…",

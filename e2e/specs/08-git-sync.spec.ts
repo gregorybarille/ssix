@@ -5,13 +5,15 @@
  * leave the running app's settings store behind. Then: the first Sync into an
  * empty remote, what the page lists as changed, hand edits under `.ssix-sync/`
  * (Sync asks before it loses one), another computer's changes reviewed and
- * brought in, two computers that both committed, and Undo and Restore from the
- * history.
+ * brought in, two computers that both committed, Undo and Restore from the
+ * history, and a remote that wants a login.
  */
 import { execSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, sep } from "node:path";
 import { waitForAppReady } from "../helpers/app.js";
 import {
   click,
@@ -76,6 +78,34 @@ async function toggle(row: WebdriverIO.Element) {
 async function addConnection(name: string) {
   await createDirectConnection({ name, host: "server-a", port: 22, credentialName: "cred-gitsync" });
   await navigateTo("git-sync");
+}
+
+/**
+ * `root`, a bare repository, over dumb HTTP from this process, to `alice:tok`
+ * only: anyone else gets 401 with a Basic challenge, which makes git ask.
+ */
+function loginServer(root: string): Promise<{ url: string; close: () => void }> {
+  const login = `Basic ${Buffer.from("alice:tok").toString("base64")}`;
+  const server = createServer((req, res) => {
+    if (req.headers.authorization !== login) {
+      res.writeHead(401, { "WWW-Authenticate": 'Basic realm="e2e"' }).end();
+      return;
+    }
+    const path = join(root, decodeURIComponent(new URL(req.url ?? "/", "http://x").pathname));
+    if (!path.startsWith(join(root, sep)) || !existsSync(path) || statSync(path).isDirectory()) {
+      res.writeHead(404).end();
+      return;
+    }
+    res.writeHead(200, { "Content-Type": "application/octet-stream" }).end(readFileSync(path));
+  });
+  return new Promise((resolve) =>
+    server.listen(0, "127.0.0.1", () =>
+      resolve({
+        url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/`,
+        close: () => server.close(),
+      }),
+    ),
+  );
 }
 
 describe("Git Sync", () => {
@@ -343,6 +373,55 @@ describe("Git Sync", () => {
     await apply("added");
     await syncUntil(/pushed 1 commit/i);
     expect(names(snapshotAt(remote, "main")).sort()).toEqual(names(snapshotAt(remote, before)).sort());
+  });
+
+  it("asks for git's login in a panel, and remembers it when told to", async () => {
+    await waitForGitSyncIdle();
+    execSync("git update-server-info", { cwd: remote });
+    const server = await loginServer(remote);
+    execSync(`git remote set-url origin ${server.url}`, { cwd: repo });
+    const prompt = async (question: string) => {
+      const dialog = await browser.$(sel.gitSyncPromptDialog);
+      await dialog.waitForExist({ timeout: 30_000 });
+      await browser.waitUntil(async () => (await dialog.getText()).includes(question), {
+        timeout: 10_000,
+        timeoutMsg: `git did not ask "${question}"`,
+      });
+      return dialog;
+    };
+    try {
+      // Cancel: the Sync fails, saying so.
+      await click(sel.gitSyncRunButton);
+      const asked = await prompt("Username for 'http://127.0.0.1:");
+      await browser.keys("Escape");
+      await asked.waitForExist({ timeout: 10_000, reverse: true });
+      await browser.waitUntil(
+        async () => /login was cancelled/i.test(await (await browser.$(sel.gitSyncError)).getText()),
+        { timeout: 30_000, timeoutMsg: "the Sync did not say the login was cancelled" },
+      );
+      await waitForGitSyncIdle();
+
+      // Answered, and remembered.
+      await click(sel.gitSyncRunButton);
+      await prompt("Username for");
+      await (await browser.$(sel.gitSyncPromptInput)).setValue("alice");
+      await click(sel.gitSyncPromptSubmit);
+      await prompt("Password for 'http://alice@127.0.0.1:");
+      expect(await (await browser.$(sel.gitSyncPromptInput)).getAttribute("type")).toBe("password");
+      await (await browser.$(sel.gitSyncPromptInput)).setValue("tok");
+      await click(sel.gitSyncPromptRemember);
+      await click(sel.gitSyncPromptSubmit);
+      await (await browser.$(sel.gitSyncPromptDialog)).waitForExist({ timeout: 10_000, reverse: true });
+      await waitForGitSyncIdle();
+      expect(await (await browser.$(sel.gitSyncStatus)).getText()).toMatch(/up to date/i);
+
+      // The next Sync asks nothing.
+      await syncUntil(/up to date/i);
+      expect(await (await browser.$(sel.gitSyncPromptDialog)).isExisting()).toBe(false);
+    } finally {
+      execSync(`git remote set-url origin ${remote}`, { cwd: repo });
+      server.close();
+    }
   });
 
   it("Settings says a typed folder does not exist, and creates the repository", async () => {

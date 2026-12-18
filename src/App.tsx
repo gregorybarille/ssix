@@ -30,6 +30,7 @@ import { useSettingsStore } from "./store/useSettingsStore";
 import { useUpdateStore } from "./store/useUpdateStore";
 import { useSecretsStore } from "./store/useSecretsStore";
 import { SecretsDialogs } from "./components/secrets/SecretsDialogs";
+import { GitSyncPromptDialog } from "./components/views/GitSyncPromptDialog";
 import { useGitSyncStore } from "./store/useGitSyncStore";
 import { useViewStore } from "./store/useViewStore";
 import { useDialogsStore } from "./store/useDialogsStore";
@@ -573,6 +574,7 @@ function App() {
         <UndoDeleteToast />
         <CloseWindowGuard />
         <SecretsDialogs />
+        <GitSyncPromptDialog />
         <ClearTypedCommands />
 
         <ConfirmDialog

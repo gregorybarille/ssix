@@ -76,6 +76,8 @@ const COMMANDS_THAT_DO_NOT_WAIT = new Set([
   "clear_logs",
   "ssh_auth_answer",
   "ssh_auth_cancel",
+  "git_sync_prompt_answer",
+  "git_sync_prompt_cancel",
   "ssh_reconnect",
   "ssh_cancel_reconnect",
   "sftp_connect",

@@ -41,6 +41,8 @@ interface SingleFieldDialogProps {
   onClose: () => void;
   /** Where focus goes once it closed; see `DialogContent`. */
   onCloseAutoFocus?: (event: Event) => void;
+  /** Shown under the field: an option of the answer. */
+  children?: ReactNode;
 }
 
 /** Asks for the one value a change needs, and stays open if it is refused. */
@@ -57,6 +59,7 @@ export function SingleFieldDialog({
   onSubmit,
   onClose,
   onCloseAutoFocus,
+  children,
 }: SingleFieldDialogProps) {
   const [value, setValue] = useState(initial);
   const { fieldErrors, setFieldErrors, clearFieldError } = useFieldErrors<"value">();
@@ -129,6 +132,7 @@ export function SingleFieldDialog({
               </p>
             )}
           </div>
+          {children}
           <DialogFooter className="gap-2">
             <Button type="button" variant="outline" onClick={onClose} disabled={isSubmitting}>
               Cancel

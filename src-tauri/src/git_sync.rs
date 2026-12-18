@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 #[cfg(test)]
 use ts_rs::TS;
 
+pub(crate) mod askpass;
 pub(crate) mod import;
 
 pub(crate) const EXPORT_DIR: &str = ".ssix-sync";
@@ -1281,11 +1282,27 @@ const GIT_DEADLINE: Duration = Duration::from_secs(600);
 #[cfg(unix)]
 const GIT_STOP_GRACE: Duration = Duration::from_millis(500);
 
-fn git(repo_path: &Path, args: &[&str]) -> Result<GitOutput, String> {
+pub(crate) fn git(repo_path: &Path, args: &[&str]) -> Result<GitOutput, String> {
     git_within(repo_path, args, GIT_DEADLINE)
 }
 
 fn git_within(repo_path: &Path, args: &[&str], deadline: Duration) -> Result<GitOutput, String> {
+    askpass::in_session(|session| {
+        let result = git_once(repo_path, args, deadline, session);
+        // A remembered login git turned down is forgotten: once more, asking.
+        if result.is_err() && session.forget_refused() {
+            return git_once(repo_path, args, deadline, session);
+        }
+        result
+    })
+}
+
+fn git_once(
+    repo_path: &Path,
+    args: &[&str],
+    deadline: Duration,
+    session: &mut askpass::Session,
+) -> Result<GitOutput, String> {
     // For messages: an argument can be a remote URL holding a token.
     let command = || {
         args.iter()
@@ -1293,14 +1310,27 @@ fn git_within(repo_path: &Path, args: &[&str], deadline: Duration) -> Result<Git
             .collect::<Vec<_>>()
             .join(" ")
     };
+    // Without it git fails at a question, as it did before SSIX could answer.
+    let channel = askpass::Channel::open().ok();
     let mut cmd = Command::new("git");
+    // Before the command's own: one more credential helper, told of a refused login.
+    if let Some(helper) = channel
+        .as_ref()
+        .and_then(askpass::Channel::credential_helper)
+    {
+        cmd.arg("-c").arg(helper);
+    }
     cmd.args(args)
         .current_dir(repo_path)
-        // Nobody is at a terminal to type a user name: fail with git's message.
+        // Nobody is at a terminal: git and ssh ask through `askpass` instead.
         .env("GIT_TERMINAL_PROMPT", "0")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    if let Some(env) = channel.as_ref().and_then(askpass::Channel::env) {
+        cmd.envs(env);
+    }
+    session.start_command(repo_path, args);
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
@@ -1329,8 +1359,15 @@ fn git_within(repo_path: &Path, args: &[&str], deadline: Duration) -> Result<Git
     let stdout = read_in_background(child.stdout.take());
     let stderr = read_in_background(child.stderr.take());
 
-    let until = Instant::now() + deadline;
+    let mut until = Instant::now() + deadline;
+    let shown = format!("git {}", command());
     let status = loop {
+        if let Some(channel) = &channel {
+            // The user's time to answer is not git's.
+            until += channel.serve(session, &shown, &mut || {
+                matches!(child.try_wait(), Ok(None))
+            });
+        }
         match child.try_wait() {
             Ok(Some(status)) => break status,
             Ok(None) if Instant::now() < until => std::thread::sleep(Duration::from_millis(5)),
@@ -1340,8 +1377,7 @@ fn git_within(repo_path: &Path, args: &[&str], deadline: Duration) -> Result<Git
                 // started may still hold the pipes.
                 return Err(format!(
                     "git {} did not finish within {} seconds and was stopped. The remote may \
-                     not be answering, or git may be waiting for a password or passphrase \
-                     that SSIX cannot ask for.",
+                     not be answering.",
                     command(),
                     deadline.as_secs()
                 ));
@@ -1356,12 +1392,28 @@ fn git_within(repo_path: &Path, args: &[&str], deadline: Duration) -> Result<Git
         String::from_utf8_lossy(&reader.join().unwrap_or_default()).to_string()
     };
     if status.success() {
-        Ok(GitOutput {
+        session.succeeded();
+        return Ok(GitOutput {
             stdout: text(stdout),
-        })
-    } else {
-        Err(format!("git {} failed: {}", command(), text(stderr).trim()))
+        });
     }
+    Err(match session.stop.take() {
+        Some(askpass::Stop::Cancelled) => {
+            format!("git {} stopped: the login was cancelled.", command())
+        }
+        Some(askpass::Stop::TimedOut) => format!(
+            "git {} stopped: git's question was not answered within {} minutes.",
+            command(),
+            askpass::ANSWER_TIMEOUT.as_secs() / 60
+        ),
+        Some(askpass::Stop::NotAsked(prompt)) => format!(
+            "git {} needs a login (git asks \"{}\"). SSIX asks for it only during an action \
+             you start: run a Sync from the Git Sync view.",
+            command(),
+            prompt
+        ),
+        None => format!("git {} failed: {}", command(), text(stderr).trim()),
+    })
 }
 
 fn read_in_background(

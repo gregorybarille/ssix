@@ -288,7 +288,7 @@ export function GitSyncView() {
       <div className="flex-1 overflow-y-auto">
         <div className="space-y-6 px-6 py-4">
           {/* Urgent (a failed push, an unreachable remote): it interrupts. */}
-          {error && <ErrorBanner message={error} />}
+          {error && <ErrorBanner message={error} testId="git-sync-error" />}
           {/* Always mounted, so that a screen reader hears what comes into it. */}
           <div role="status" aria-live="polite" aria-atomic="true" className="empty:hidden" data-testid="git-sync-status">
             {actionOutput && (

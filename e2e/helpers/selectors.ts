@@ -232,6 +232,13 @@ export const sel = {
   gitSyncDiscard: '[data-testid="git-sync-discard"]',
   gitSyncDiscardConfirm: '[data-testid="git-sync-discard-confirm"]',
   gitSyncDiscardCancel: '[data-testid="git-sync-discard-cancel"]',
+  gitSyncError: '[data-testid="git-sync-error"]',
+  gitSyncPromptDialog: '[data-testid="git-sync-prompt-dialog"]',
+  gitSyncPromptInput: '[data-testid="git-sync-prompt-input"]',
+  gitSyncPromptSubmit: '[data-testid="git-sync-prompt-submit"]',
+  gitSyncPromptError: '[data-testid="git-sync-prompt-error"]',
+  gitSyncPromptRemember: '[data-testid="git-sync-prompt-remember"]',
+  gitSyncPromptRememberReason: '[data-testid="git-sync-prompt-remember-reason"]',
 
   // Generate / install key dialogs
   generateKeyOpen: '[data-testid="generate-key-open"]',

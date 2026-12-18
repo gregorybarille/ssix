@@ -19,6 +19,11 @@ every commit since the release before it.
   which now says the same.
 - **Connect in a port forward's right-click menu**, in Connections and Port forwards,
   and **Disconnect…** in Port forwards.
+- **Git Sync asks for a login.** A remote that wants a user name, a password or token,
+  or an SSH key's passphrase, asks in a panel during a Sync or a Pull, where it used to
+  fail with "terminal prompts disabled". **Remember** keeps a password or token with the
+  saved passwords, and forgets it if git turns it down later. The pull at start, with
+  nobody looking, uses a remembered login only and otherwise says to run a Sync.
 
 ### Changed
 
