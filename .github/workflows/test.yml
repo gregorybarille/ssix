@@ -29,10 +29,10 @@ jobs:
     name: Frontend Tests
     runs-on: ubuntu-26.04
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref }}
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: "26"
           cache: "npm"
@@ -45,7 +45,7 @@ jobs:
     name: Backend Tests
     runs-on: ubuntu-26.04
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref }}
       - name: Install Tauri system dependencies
@@ -102,7 +102,7 @@ jobs:
             filter: live_
             skip: --skip scp::live_tests
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref }}
       - name: Install Tauri system dependencies
@@ -143,7 +143,7 @@ jobs:
       SSIX_LIVE_PASSWORD: Remote-Run-2026!
       SSIX_LIVE_PLATFORM: windows
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref }}
       - name: Start a Windows OpenSSH server
@@ -197,10 +197,10 @@ jobs:
     name: Frontend Tests on Windows
     runs-on: windows-2022
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref }}
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: "26"
           cache: "npm"
@@ -211,7 +211,7 @@ jobs:
     name: Backend Dependency Audit
     runs-on: ubuntu-26.04
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref }}
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
