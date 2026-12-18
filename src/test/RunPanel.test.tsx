@@ -224,8 +224,8 @@ describe("RunPanel", () => {
       fireEvent.click(screen.getByTestId("run-where-terminal"));
       fireEvent.click(screen.getByTestId("script-run"));
       expect(connect.mock.calls.map(([host, options]) => [host.name, options])).toEqual([
-        ["web", { mode: "tab", run: { text: "uptime\r", closeOnSuccess: false } }],
-        ["db", { mode: "tab", run: { text: "uptime\r", closeOnSuccess: false } }],
+        ["web", { mode: "tab", run: { text: "uptime\r", closeOnSuccess: false }, onRunNotSent: expect.any(Function) }],
+        ["db", { mode: "tab", run: { text: "uptime\r", closeOnSuccess: false }, onRunNotSent: expect.any(Function) }],
       ]);
       expect(mockInvoke).not.toHaveBeenCalledWith("run_command", expect.anything());
       // The terminals are what to look at now; the command can still be kept.
@@ -260,6 +260,7 @@ describe("RunPanel", () => {
         mode: "tab",
         // No Enter: that is the user's.
         run: { text: "kubectl logs " },
+        onRunNotSent: expect.any(Function),
       });
       expect(useScriptsStore.getState().panel).toBeNull();
       expect(useToastStore.getState().toast).toBeNull();
@@ -292,6 +293,7 @@ describe("RunPanel", () => {
       expect(connect).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: "a" }), {
         mode: "tab",
         run: { text: "uptime && exit\r", closeOnSuccess: true },
+        onRunNotSent: expect.any(Function),
       });
     });
 
