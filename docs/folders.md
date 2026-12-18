@@ -39,7 +39,8 @@ does not know goes back to `list` the same way.
 Folders sort by name with numbers by value (`web2` before `web10`), above the
 **No folder** section. Each one counts the connections in it and its subfolders.
 Rows are the same `ConnectionRow` as in the list, with every action, test id and
-`data-name`, and each folder also has rename and delete buttons.
+`data-name`, and each folder also has **Rename folder…** and **Delete folder…**
+buttons, named as in its menu.
 
 Which folders are closed is remembered per viewer in `localStorage`
 (`ssix.folders.collapsed`), not in `data.json`, so it does not travel with Git
@@ -67,14 +68,16 @@ row's menu offers the other actions.
 | A letter | Jump to the next row starting with what was typed | Same |
 | `Space` right after a letter | Part of the word being typed, not an activation | Same |
 | `Shift+F10` / `Menu` | The folder's menu | The row's menu, with **Move to folder…** |
+| `F2` | Rename folder… (not **No folder**) | Nothing |
+| `Delete` (`Cmd+Backspace` on macOS) | Delete folder… (not **No folder**) | Delete…, or the rows picked when it is one of them |
 
 A folder's menu (right-click, `Shift+F10` or `Menu`) starts with the actions
 a tag's menu has, for the connections the tree shows in the folder and its
 subfolders: what a search leaves, and no port forwards, which the tree does not
-list (Connect…, Open as a broadcast group…, Transfer files…, Run…,
+list (Connect…, Transfer files…, Open as a broadcast group…, Run…,
 Disconnect…, Copy SSH commands, Edit connections…, Delete
 connections…); their confirmation names the folder. Then come Expand or
-Collapse, Rename folder… and Delete folder…. Rows of the tree can be picked
+Collapse, Rename folder…, and Delete folder… apart at the end. Rows of the tree can be picked
 for the bar of selected connections as in the list (see
 [Selecting Several Connections](features.md#selecting-several-connections)).
 

@@ -251,3 +251,36 @@ describe("the tag bar's Connect…", () => {
     expect(connect()).toBeEnabled();
   });
 });
+
+describe("a tag's bar, as its menu", () => {
+  const hosts = ["x", "y"].map((id) => ({ id, name: id, host: "h", port: 22, type: "direct", tags: ["prod"] }) as Connection);
+  const bar = () => render(<TagBar group={{ key: "prod", label: "prod", connections: hosts } as never} onAction={vi.fn()} />);
+
+  it("says Transfer files… on its Transfer button's tooltip, as the menu does", async () => {
+    bar();
+    const transfer = screen.getByTestId("tag-scp-all");
+    // One word on the button itself.
+    expect(transfer).toHaveTextContent(/^Transfer…$/);
+    fireEvent.pointerMove(transfer);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(/^Transfer files…$/);
+  });
+
+  it("opens the same menu on a right-click and Shift+F10, its buttons' actions first", () => {
+    bar();
+    fireEvent.contextMenu(screen.getByTestId("tag-bar"));
+    const items = () => screen.getAllByRole("menuitem").map((item) => item.textContent);
+    expect(items().slice(0, 2)).toEqual(["Connect…", "Transfer files…"]);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    fireEvent.keyDown(screen.getByTestId("tag-connect-all"), { key: "F10", shiftKey: true });
+    expect(screen.getByRole("menu", { name: "Actions for tag prod" })).toBeInTheDocument();
+  });
+
+  it("stays where it opened on a right-click inside it", () => {
+    bar();
+    fireEvent.contextMenu(screen.getByTestId("tag-bar"), { clientX: 20, clientY: 20 });
+    const left = screen.getByRole("menu").style.left;
+    fireEvent.contextMenu(screen.getAllByRole("menuitem")[0], { clientX: 300, clientY: 300 });
+    expect(screen.getByRole("menu").style.left).toBe(left);
+  });
+});

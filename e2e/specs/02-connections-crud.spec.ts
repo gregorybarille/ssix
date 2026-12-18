@@ -506,12 +506,12 @@ describe("Connections CRUD", () => {
     const row = await browser.$(sel.connectionRowByName("conn-02-inline-delete"));
     await row.waitForExist({ timeout: 10_000 });
     const deleteItem = await rowAction(row, sel.connectionRowDeleteButton);
-    // The row and its play button connect: the menu does not say it again.
+    // The menu starts with its buttons' action, as the play button says it.
     const items = await browser.execute(() =>
       [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].map((item) => item.textContent),
     );
+    expect(items[0]).toBe("Connect");
     expect(items).toContain("Edit…");
-    expect(items).not.toContain("Connect");
     await deleteItem.click();
     await clickDialogFooterButton(sel.confirmDeleteConnectionConfirm);
 

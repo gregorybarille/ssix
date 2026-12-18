@@ -419,10 +419,11 @@ describe("ConnectionList", () => {
       />
     );
     const menu = openRowMenu("prod-server");
-    // No Connect: the row and its play button do that.
+    // The row's buttons first, in their order: Connect, Browse files.
     expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
-      "Open in new window",
+      "Connect",
       "Browse files",
+      "Open in new window",
       "Transfer files…",
       "Copy SSH command",
       "Edit…",

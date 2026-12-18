@@ -22,6 +22,13 @@ every commit since the release before it.
 
 ### Changed
 
+- **Menus and buttons line up**: a connection's menu starts with **Connect**, then
+  Browse files, as its buttons; a port forward's menu in Port forwards has **Copy SSH
+  command**, and its rows take the keyboard as Connections do (arrows, Enter, Space,
+  Delete, `Shift+F10`, the group's menu on one of several picked); a folder row takes
+  `F2` for Rename folder… and `Delete` for Delete folder…; a tag's bar opens its menu on
+  a right-click; Transfer files… comes before Open as a broadcast group…; tooltips say
+  what the menus say ("Disconnect…", "Rename folder…", "Transfer files…").
 - **A right-click inside a terminal opens a menu**: Copy, Paste, Select all, Copy last
   output, Copy last command and Save output…, for the pane right-clicked. It used to
   paste at once; Paste is now the menu's. The menu key and `Shift+F10` open it too, so a

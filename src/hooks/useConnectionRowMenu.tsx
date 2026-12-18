@@ -53,6 +53,22 @@ export interface ConnectionRowActions {
   onMove?: (connection: Connection) => void;
 }
 
+/** "Copy SSH command", in a connection's menu wherever it is listed. */
+export function copySshCommandItem(conn: Connection, credentials: Credential[]): ContextMenuItem {
+  return {
+    label: "Copy SSH command",
+    icon: <Clipboard className="h-3.5 w-3.5" />,
+    onClick: () => {
+      const cmd = buildSshCommand(conn, credentials);
+      // Best-effort; clipboard is async but we don't need to wait.
+      navigator.clipboard?.writeText(cmd).catch(() => {
+        /* surfacing this would require a toast plumbed from App.tsx;
+           the menu has already closed by now. */
+      });
+    },
+  };
+}
+
 /** The first tab showing a live terminal of `connectionId`, or -1. */
 function tabOf(connectionId: string): number {
   return useTerminalsStore
@@ -61,8 +77,9 @@ function tabOf(connectionId: string): number {
 }
 
 /**
- * The row's menu, most used first: what to do on the host, then copying its
- * command, then changing the connection itself, and Delete apart at the end.
+ * The row's menu: what its buttons do, in their order, then the rest of what to
+ * do on the host, then copying its command, then changing the connection
+ * itself, and Delete apart at the end.
  * An item that asks more before acting (a form, a dialog, a question) ends in "…".
  */
 function rowMenuItems(
@@ -70,10 +87,33 @@ function rowMenuItems(
   credentials: Credential[],
   { onEdit, onDelete, onClone, onConnect, onScp, onBrowse, onRun, onMove }: ConnectionRowActions,
 ): ContextMenuItem[] {
-  // No Connect on a host: the row itself (double-click, Enter) and its play button connect,
-  // and Open in split and the rest say where.
   const items: ContextMenuItem[] = [];
   const onHost = !isForwardConnection(conn);
+  // The row's own buttons first, in their order: Connect (its play button, Enter and a
+  // double-click too), then Browse files. A port forward that runs has nothing to start.
+  if (onConnect) {
+    items.push({
+      label: "Connect",
+      icon: <Play className="h-3.5 w-3.5" />,
+      disabled: !onHost && isOpen(conn.id),
+      // This row alone, as the rest of its menu: from ⋯ on one of several picked, the
+      // stable onConnect would connect them all. Picks elsewhere are left alone.
+      onClick: () => {
+        const selection = useConnectionSelectionStore.getState();
+        if (selection.selected.size > 1 && selection.selected.has(conn.id)) selection.set([conn.id]);
+        onConnect(conn);
+      },
+      testId: `row-menu-connect-${conn.id}`,
+    });
+  }
+  if (onBrowse && onHost) {
+    items.push({
+      label: "Browse files",
+      icon: <FolderOpen className="h-3.5 w-3.5" />,
+      onClick: () => onBrowse(conn),
+      testId: `browse-files-${conn.id}`,
+    });
+  }
   // Where to open it this once, when the default open mode is not wanted.
   if (onConnect && onHost) {
     // As the + menu: beside the tab on screen, while it has room for one more.
@@ -103,14 +143,6 @@ function rowMenuItems(
       });
     }
   }
-  if (onBrowse && onHost) {
-    items.push({
-      label: "Browse files",
-      icon: <FolderOpen className="h-3.5 w-3.5" />,
-      onClick: () => onBrowse(conn),
-      testId: `browse-files-${conn.id}`,
-    });
-  }
   if (onScp && onHost) {
     items.push({
       label: "Transfer files…",
@@ -125,16 +157,6 @@ function rowMenuItems(
       icon: <SquareTerminal className="h-3.5 w-3.5" />,
       onClick: () => onRun(conn),
       testId: `run-command-${conn.id}`,
-    });
-  }
-  // A port forward has no tab to open it in: it starts, unless it runs.
-  if (onConnect && !onHost) {
-    items.push({
-      label: "Connect",
-      icon: <Play className="h-3.5 w-3.5" />,
-      disabled: isOpen(conn.id),
-      onClick: () => onConnect(conn),
-      testId: `row-menu-connect-${conn.id}`,
     });
   }
   // What it has open: a way to it, and a way to close it all. Left out while nothing is.
@@ -173,18 +195,7 @@ function rowMenuItems(
     testId: `disconnect-connection-${conn.id}`,
   });
   items.push({ separator: true });
-  items.push({
-    label: "Copy SSH command",
-    icon: <Clipboard className="h-3.5 w-3.5" />,
-    onClick: () => {
-      const cmd = buildSshCommand(conn, credentials);
-      // Best-effort; clipboard is async but we don't need to wait.
-      navigator.clipboard?.writeText(cmd).catch(() => {
-        /* surfacing this would require a toast plumbed from App.tsx;
-           the menu has already closed by now. */
-      });
-    },
-  });
+  items.push(copySshCommandItem(conn, credentials));
   items.push({ separator: true });
   items.push({
     label: "Edit…",
@@ -234,44 +245,18 @@ export function useConnectionRowMenu(credentials: Credential[], actions: Connect
       button && button.tabIndex < 0 ? button.closest<HTMLElement>("[data-roving-index]") : button,
   });
 
-  // On one of several rows picked, the menu is theirs. On another row, that row is picked
-  // first, so what the menu acts on is what is tinted.
-  const several = useContextMenu();
-  const picked = useConnectionSelectionStore((s) => s.selected);
-  const connections = useConnectionsStore((s) => s.connections);
-  const isForSeveral = (conn: Connection) => {
-    const { selected, set } = useConnectionSelectionStore.getState();
-    if (!selected.has(conn.id)) set([conn.id]);
-    return selected.size > 1 && selected.has(conn.id);
-  };
+  const selection = useSelectionMenu();
   const onRowContextMenu = useLatestCallback((conn: Connection, e: React.MouseEvent) =>
-    isForSeveral(conn) ? several.open(e) : anchored.openAtPointer(conn, e),
+    selection.onRowContextMenu(conn.id, e, () => anchored.openAtPointer(conn, e)),
   );
-  const onRowKeyDown = useLatestCallback(
-    (conn: Connection, e: React.KeyboardEvent<HTMLElement>) => {
-      // Keyboard alternative for the context menu (Shift+F10 or
-      // the ContextMenu key). The container-level roving-focus
-      // handler still runs on bubble for arrows / Home / End.
-      if (isContextMenuKey(e)) {
-        e.preventDefault();
-        e.stopPropagation();
-        if (isForSeveral(conn)) several.openAt(e.currentTarget);
-        else anchored.openUnder(conn, e.currentTarget, false);
-        return;
-      }
-      // Delete (or Cmd+Backspace on macOS) on the row itself, not on one of its buttons:
-      // the rows picked when this is one of them, else this one. Both ask first, and can be undone.
-      if (e.target !== e.currentTarget) return;
-      if (e.key !== "Delete" && !(e.metaKey && e.key === "Backspace")) return;
-      e.preventDefault();
-      e.stopPropagation();
-      const { selected } = useConnectionSelectionStore.getState();
-      if (selected.size > 1 && selected.has(conn.id)) {
-        runSelectionAction("delete");
-      } else {
-        actions.onDelete(conn.id);
-      }
-    },
+  // The container-level roving-focus handler still runs on bubble for arrows / Home / End.
+  const onRowKeyDown = useLatestCallback((conn: Connection, e: React.KeyboardEvent<HTMLElement>) =>
+    selection.onRowKeyDown(
+      conn.id,
+      e,
+      (row) => anchored.openUnder(conn, row, false),
+      () => actions.onDelete(conn.id),
+    ),
   );
   const onRowMenuButton = useLatestCallback(
     (conn: Connection, button: HTMLElement, phase: "press" | "click" | "key") => {
@@ -286,21 +271,63 @@ export function useConnectionRowMenu(credentials: Credential[], actions: Connect
     onRowKeyDown,
     onRowMenuButton,
     menuButtonOpenFor: anchored.openFor,
-    menu: several.state ? (
-      <ContextMenu
-        position={several.state}
-        onClose={several.close}
-        ariaLabel="Actions for the selected connections"
-        items={groupMenuItems(
-          connections.filter((c) => picked.has(c.id)),
-          runSelectionAction,
-          { testPrefix: "selection-menu" },
-        )}
-      />
-    ) : (
-      anchored.menu
-    ),
+    menu: selection.menu ?? anchored.menu,
   };
+}
+
+/**
+ * What a list whose rows can be picked (Connections, Port forwards) does with
+ * those picked. On one of several rows picked, a right-click, Shift+F10 or the
+ * Menu key opens their menu, and Delete asks to delete them all. On another row,
+ * that row is picked alone first and its own menu opens, so what the menu acts
+ * on is what is tinted. Render `menu` beside the rows.
+ */
+export function useSelectionMenu() {
+  const several = useContextMenu();
+  const picked = useConnectionSelectionStore((s) => s.selected);
+  const connections = useConnectionsStore((s) => s.connections);
+  const isForSeveral = (id: string) => {
+    const { selected, set } = useConnectionSelectionStore.getState();
+    if (!selected.has(id)) set([id]);
+    return selected.size > 1 && selected.has(id);
+  };
+  /** A right-click on the row with id `id`; `openOwn` opens the row's own menu. */
+  const onRowContextMenu = useLatestCallback((id: string, e: React.MouseEvent, openOwn: () => void) =>
+    isForSeveral(id) ? several.open(e) : openOwn(),
+  );
+  /** A key on the row: the menu keys, and Delete (or Cmd+Backspace on macOS) on the row itself. */
+  const onRowKeyDown = useLatestCallback(
+    (id: string, e: React.KeyboardEvent<HTMLElement>, openOwn: (row: HTMLElement) => void, deleteOwn: () => void) => {
+      if (isContextMenuKey(e)) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (isForSeveral(id)) several.openAt(e.currentTarget);
+        else openOwn(e.currentTarget);
+        return;
+      }
+      // Not on one of its buttons. Both ask first, and can be undone.
+      if (e.target !== e.currentTarget) return;
+      if (e.key !== "Delete" && !(e.metaKey && e.key === "Backspace")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const { selected } = useConnectionSelectionStore.getState();
+      if (selected.size > 1 && selected.has(id)) runSelectionAction("delete");
+      else deleteOwn();
+    },
+  );
+  const menu = several.state ? (
+    <ContextMenu
+      position={several.state}
+      onClose={several.close}
+      ariaLabel="Actions for the selected connections"
+      items={groupMenuItems(
+        connections.filter((c) => picked.has(c.id)),
+        runSelectionAction,
+        { testPrefix: "selection-menu" },
+      )}
+    />
+  ) : null;
+  return { onRowContextMenu, onRowKeyDown, menu };
 }
 
 /**

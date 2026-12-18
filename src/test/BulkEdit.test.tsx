@@ -83,8 +83,8 @@ describe("picking connections in the list", () => {
     fireEvent.click(screen.getByTestId("selection-actions"));
     expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
       "Connect…",
-      "Open as a broadcast group…",
       "Transfer files…",
+      "Open as a broadcast group…",
       "Run…",
       "Disconnect…",
       "Copy SSH commands",

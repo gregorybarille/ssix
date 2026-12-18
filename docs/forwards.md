@@ -70,11 +70,20 @@ refused port, an unknown name and an unreachable host all reply `0x05`.
 
 ## What The Row Shows
 
-A forward's right-click menu (or its **⋯**) has **Connect** while it is not
-running, **Disconnect…** while it is (**Cancel** while it connects), then Edit…,
-Clone… and Delete…. Forwards are selected with a click, Ctrl-click (Cmd-click),
-Shift-click, or Ctrl+A (Cmd+A) once a button in the list has the keyboard: with two or more, **Actions** beside the count has **Connect…**, and
-the play button of one of them starts them all, after asking.
+A forward's right-click menu (or its **⋯**, or `Shift+F10` / `Menu` on its row)
+has **Connect** while it is not running, **Disconnect…** while it is (**Cancel**
+while it connects), then Copy SSH command, Edit…, Clone… and Delete…: the menu
+the same forward has in Connections, without Move to folder…. The play button
+says **Connect** and the stop button **Disconnect…**, as the menu does.
+
+The rows take the keyboard as in Connections: `Tab` enters the list on one row,
+`↑` / `↓` (and `←` / `→` in tiles) move between forwards, `Enter` starts the one focused, `Space` picks it or lets
+it go, and `Delete` (`Cmd+Backspace` on macOS) asks to delete it. Forwards are
+also picked with a click, Ctrl-click (Cmd-click), Shift-click, or Ctrl+A
+(Cmd+A): with two or more, **Actions** beside the count has **Connect…**, and
+on one of them the play button and `Enter` start them all after asking, a
+right-click or `Shift+F10` opens the menu of them all, and `Delete` asks to
+delete them all. A right-click on a forward not picked picks it alone first.
 
 | Status | Meaning |
 |---|---|

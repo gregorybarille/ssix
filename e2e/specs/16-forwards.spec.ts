@@ -469,14 +469,24 @@ describe("Remote and dynamic forwards", () => {
     for (const name of names) await waitForStatus(name, "connected");
     for (const port of PAIR_PORTS) expect(await canConnect("127.0.0.1", port)).toBe(true);
 
-    // Its menu: Disconnect… while it runs, Connect once it does not.
+    // On one of the two picked, a right-click opens their menu, as in Connections.
+    await rightClick(sel.forwardMainByName(names[0]));
+    await (await browser.$(sel.selectionMenuItem("disconnect"))).waitForExist({ timeout: 10_000 });
+    await browser.keys(["Escape"]);
+    await (await browser.$(sel.selectionMenuItem("disconnect"))).waitForExist({ reverse: true, timeout: 10_000 });
+    // Picked alone, its own menu: Disconnect… while it runs, Connect once it does not.
+    await browser.execute((el: HTMLElement) => {
+      el.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    }, await browser.$(sel.forwardMainByName(names[0])));
     await rightClick(sel.forwardMainByName(names[0]));
     await (await browser.$(sel.forwardMenuDisconnect)).waitForExist({ timeout: 10_000 });
     expect(await (await browser.$(sel.forwardMenuConnect)).isExisting()).toBe(false);
     await click(sel.forwardMenuDisconnect);
     await clickDialogFooterButton(sel.confirmStopForwardConfirm);
     await waitForStatus(names[0], "disconnected");
-    await rightClick(sel.forwardMainByName(names[0]));
+    // From the keyboard too: Shift+F10 on the focused row.
+    await browser.execute((el: HTMLElement) => el.focus(), await browser.$(sel.forwardRowByName(names[0])));
+    await browser.keys(["Shift", "F10"]);
     await click(sel.forwardMenuConnect);
     await waitForStatus(names[0], "connected");
 

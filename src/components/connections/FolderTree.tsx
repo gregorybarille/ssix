@@ -158,8 +158,8 @@ const FolderRow = React.memo(function FolderRow({
             size="icon"
             className={ITEM_BUTTON}
             tabIndex={-1}
-            aria-label={`Rename folder ${row.path}`}
-            title="Rename"
+            aria-label={`Rename folder ${row.path}…`}
+            title="Rename folder…"
             data-testid="folder-rename"
             onClick={(e) => {
               e.stopPropagation();
@@ -173,8 +173,8 @@ const FolderRow = React.memo(function FolderRow({
             size="icon"
             className={cn(ITEM_BUTTON, "text-destructive hover:text-destructive")}
             tabIndex={-1}
-            aria-label={`Delete folder ${row.path}`}
-            title="Delete"
+            aria-label={`Delete folder ${row.path}…`}
+            title="Delete folder…"
             data-testid="folder-delete"
             onClick={(e) => {
               e.stopPropagation();
@@ -402,6 +402,7 @@ export const FolderTree = React.memo(function FolderTree({
         icon: <Edit className="h-3.5 w-3.5" />,
         onClick: () => setRenaming(row.path),
       });
+      items.push({ separator: true });
       items.push({
         label: "Delete folder…",
         icon: <Trash2 className="h-3.5 w-3.5" />,
@@ -431,11 +432,25 @@ export const FolderTree = React.memo(function FolderTree({
   );
   const onFolderKeyDown = useLatestCallback(
     (row: FolderTreeFolderRow, e: React.KeyboardEvent<HTMLElement>) => {
-      if (!isContextMenuKey(e)) return;
+      if (isContextMenuKey(e)) {
+        e.preventDefault();
+        e.stopPropagation();
+        const element = e.currentTarget;
+        openFolderMenu(row, () => folderMenu.openAt(element));
+        return;
+      }
+      // As its menu's Rename folder… and Delete folder…, which "No folder" has not.
+      if (row.path === NO_FOLDER || e.target !== e.currentTarget) return;
+      const open =
+        e.key === "F2"
+          ? setRenaming
+          : e.key === "Delete" || (e.metaKey && e.key === "Backspace")
+            ? setDeleting
+            : null;
+      if (!open) return;
       e.preventDefault();
       e.stopPropagation();
-      const element = e.currentTarget;
-      openFolderMenu(row, () => folderMenu.openAt(element));
+      open(row.path);
     },
   );
 

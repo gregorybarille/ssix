@@ -60,7 +60,7 @@ function RowActions({
             if (e.detail <= 1) onConnect(conn);
           }}
           aria-label={several ? "Connect to the selected connections…" : `Connect to ${conn.name}`}
-          title={several ? "Connect to all selected…" : "Connect"}
+          title={several ? "Connect…" : "Connect"}
           data-testid={`connect-button-${conn.id}`}
         >
           <Play className="h-3.5 w-3.5" aria-hidden="true" />

@@ -339,12 +339,9 @@ the menu for all of them; on another row, it selects that row and opens its menu
 them, after the confirmation **Connect…** shows: hosts open a tab each, and port
 forwards not running start. A double-click always connects to its one row.
 
-**Port forwards** are picked in their view with a click, Ctrl-click (Cmd-click)
-and Shift-click, and let go with Escape or a click on no row. **Actions** shows
-beside the count, and the play button of one of several picked starts them all,
-after the same confirmation. Ctrl+A (Cmd+A) picks them all once a button in the
-list has the keyboard; its rows take no Space or Enter, and a right-click opens
-the menu of that row alone.
+**Port forwards** are picked in their view the same way, with the same keys,
+the same right-click and the same **Actions** (see
+[Port forwards](forwards.md#what-the-row-shows)).
 
 With two or more selected, their count, **Actions** and **Clear** show beside the
 search box, where they do not push the list down; one alone has its row's own
@@ -365,7 +362,7 @@ has actions of its own, for all its connections shown.
   folder. An empty text clears that field. Every connection is checked as its
   form would check it; if one is refused nothing is saved, and the message names
   it.
-- The rest of the menu: Open as a broadcast group…, Transfer files…,
+- The rest of the menu: Transfer files…, Open as a broadcast group…,
   Run… and Copy SSH commands, as in
   [the tag's menu](#the-tags-menu).
 - Closing a folder lets go of the rows it hides.
@@ -938,14 +935,15 @@ hover reveal, so they work for keyboard and touch users too):
   up on every row.
 - **More actions** (`⋯`), which opens the row's menu under the button.
   It is the same menu as a right click or Shift+F10 on the row; a
-  second press on `⋯` closes it. Its items go from the host to the
-  connection itself:
+  second press on `⋯` closes it. Its items start with what the row's
+  buttons do, in their order, and go from the host to the connection itself:
+  - **Connect** and Browse files, as the row's buttons;
   - where to open it this once, whatever the default open mode: **Open in
     split** (beside the active terminal, while one is open) and **Open in new
     window** (a tab here, moved to a window of its own once its shell is live:
     a login question is answered here first; then the view it was opened
     from comes back);
-  - on the host: Browse files, Transfer files…, Run…, and while a terminal
+  - on the host: Transfer files…, Run…, and while a terminal
     of it is open **Go to its terminal**; while anything of it is open here (a terminal, a port
     forward, the Files view), **Disconnect…**, which lists what it has open
     and closes it all once confirmed, as a tag's Disconnect… does;
@@ -957,7 +955,7 @@ hover reveal, so they work for keyboard and touch users too):
   confirmation) ends in "…".
 
 Browse files, Transfer files… and Run… are left out of a port forward's menu,
-since a forward has no shell; it has **Connect** instead, while it is not running. See [Running](snippets.md#running) for the last.
+since a forward has no shell, and so is its Connect while it runs. See [Running](snippets.md#running) for the last.
 
 A row whose connection has a terminal open shows a green dot on its
 icon ("open in a terminal" in its name for a screen reader). The icon
@@ -977,13 +975,13 @@ says so when they are all there is. The words are a polite live region
 
 ### List Keyboard Navigation
 
-The connection list and the credential list both implement a roving
+The connection list, the port forwards and the credential list all implement a roving
 tabindex pattern (via the shared `useRovingFocus` hook in
 `src/hooks/useRovingFocus.ts`):
 
 - Only one row is in the page tab order at a time. `Tab` enters the
-  list onto the current row; `Tab` again moves out of the list to the
-  next focusable element.
+  list onto the current row; `Tab` again goes through that row's buttons,
+  then out of the list.
 - `↑` / `↓` move the focused row, wrapping at the ends. `Home` / `End`
   jump to the first/last row. In tile layout `←` / `→` work as well.
 - On a connection, `↵` or a double-click **connects**, a click selects the row
@@ -1285,14 +1283,16 @@ not running, and Disconnect and Delete list them all. Confirm is greyed out with
 ### The tag's menu
 
 The **⋯** button beside **Transfer…** has what a connection's menu offers,
-done for the tag's hosts:
+done for the tag's hosts; a right-click on the tag's bar, or `Shift+F10` on
+one of its buttons, opens it too. The bar's two buttons come first, in their
+order; **Transfer…** says **Transfer files…** in its tooltip, as the menu does.
 
 - **Connect…**, as the button.
+- **Transfer files…**, as the button.
 - **Open as a broadcast group…**: the hosts side by side in one tab, tiled,
   and what is typed in one goes to all of them, every one on screen (see
   [broadcast input](terminal-ux.md)). 8 hosts at most, as a tab holds 8 panes:
   with more ticked, the confirmation says how many to untick.
-- **Transfer files…**, as the button.
 - **Run…** opens the Run panel beside the list with the tag's hosts picked, to untick there (see
   [Running](snippets.md#running)).
 - **Disconnect…** closes everything the hosts left ticked have open, in one go:
