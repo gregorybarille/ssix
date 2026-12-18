@@ -220,7 +220,7 @@ export const ConnectionRow = React.memo(function ConnectionRow({
         // A disclosure triangle: its state is `aria-expanded`, and Right and Left on the row do the same.
         <button
           type="button"
-          className="-mx-1 flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="-mx-1 flex size-(--item-button-glyph) shrink-0 box-content p-0.5 items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           aria-expanded={open}
           aria-controls={open ? detailsId : undefined}
           aria-label={`Details of ${conn.name}`}
@@ -231,11 +231,11 @@ export const ConnectionRow = React.memo(function ConnectionRow({
           }}
           data-testid={`connection-expand-${conn.id}`}
         >
-          <ChevronRight className={cn("h-3.5 w-3.5", open && "rotate-90")} aria-hidden="true" />
+          <ChevronRight className={cn("size-full", open && "rotate-90")} aria-hidden="true" />
         </button>
       )}
       <ItemIcon
-        // Its kind, which the row's name and tooltip say in words.
+        // Its kind, which the row's name and its details (a tile's tooltip) say in words.
         icon={CONNECTION_ICONS[conn.type]}
         color={color}
         // A live terminal of it is open; the row's name says it in words.
@@ -293,7 +293,7 @@ export const ConnectionRow = React.memo(function ConnectionRow({
           credentials={credentials}
           // Under the name, past the triangle and the icon; text that can be selected and copied.
           className={cn(ITEM_TEXT, "basis-full select-text pb-1 pl-[calc(var(--item-icon)+2.25rem)]")}
-          data-testid={`connection-details-open-${conn.id}`}
+          data-testid={`connection-info-${conn.id}`}
         />
       )}
     </div>

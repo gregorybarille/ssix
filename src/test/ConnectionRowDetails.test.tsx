@@ -114,7 +114,7 @@ describe("a row's details", () => {
   } as Connection;
   const listOf = (conns: Connection[], onConnect = vi.fn()) =>
     render(<ConnectionList connections={conns} credentials={credentials} onConnect={onConnect} onEdit={vi.fn()} onDelete={vi.fn()} onClone={vi.fn()} />);
-  const shown = (id: string) => screen.queryByTestId(`connection-details-open-${id}`);
+  const shown = (id: string) => screen.queryByTestId(`connection-info-${id}`);
 
   it("opens and closes from its triangle, with everything set, and no tooltip on a row", () => {
     listOf([full]);
@@ -127,7 +127,7 @@ describe("a row's details", () => {
     expect(shown("full")!.textContent).toBe(
       "TypeDirectAddress10.0.0.1:22UserrootCredentialRoot loginTagsprodFoldereu/prodRemote folder/srv/app" +
         "Login commandsudo -iEnvironment variablesLANG, TOKENAgent forwardingOn" +
-        "Proxy commandnc %h %pKeepaliveOffAuto-reconnectOffSession logOn",
+        "KeepaliveOffAuto-reconnectOffSession logOnProxy commandnc %h %p",
     );
     // A value is never shown: it may be a secret.
     expect(shown("full")).not.toHaveTextContent("secret");
@@ -158,10 +158,25 @@ describe("a row's details", () => {
     expect(onConnect).toHaveBeenCalledTimes(1);
   });
 
-  it("has no triangle in a tile, which keeps the tooltip", () => {
+  it("has no triangle in a tile, where Right moves to the next tile", async () => {
     list("tile");
     expect(screen.queryByTestId("connection-expand-web")).toBeNull();
-    fireEvent.keyDown(row("web"), { key: "ArrowRight" });
+    act(() => row("web").focus());
+    await act(async () => void fireEvent.keyDown(row("web"), { key: "ArrowRight" }));
+    expect(document.activeElement).toBe(row("db"));
+  });
+
+  it("leaves Right with a modifier to others", () => {
+    listOf([web]);
+    fireEvent.keyDown(row("web"), { key: "ArrowRight", metaKey: true });
     expect(shown("web")).toBeNull();
+  });
+
+  it("says a session log or auto-reconnect turned off, and nothing a port forward does not use", () => {
+    expect(connectionDetails({ ...web, log_session: false, auto_reconnect: true }, credentials)).toEqual(
+      expect.arrayContaining([["Session log", "Off"], ["Auto-reconnect", "On"]]),
+    );
+    const labels = connectionDetails({ ...socks, folder: "x", keepalive_interval: 5, log_session: true } as Connection, credentials).map(([l]) => l);
+    expect(labels).toEqual(["Type", "Forward", "SSH server", "SSH server credential"]);
   });
 });

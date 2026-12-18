@@ -964,7 +964,7 @@ icon ("open in a terminal" in its name for a screen reader). The icon
 says the type (`src/lib/connectionIcons.ts`): a server for a direct connection, a route for a
 jump host, an arrow out of a line for a local forward, into one for a remote forward, a globe
 for a dynamic one. The form shows the same icons beside its Type and Kind choices, and so does
-Cmd/Ctrl+K. The tooltip says the type in words; Port forwards writes it on each row, since
+Cmd/Ctrl+K. A row's details (a tile's tooltip) say the type in words; Port forwards writes it on each row, since
 there it is what tells them apart. Rows end with their buttons: there is no arrow after them.
 
 ### Empty lists

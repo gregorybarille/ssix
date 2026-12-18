@@ -24,23 +24,26 @@ export function connectionDetails(conn: Connection, credentials: Credential[]): 
       [hopCredential, hopLogin && `${hopLogin.name} (${hopLogin.username})`],
     );
   }
-  lines.push(["Tags", conn.tags?.join(", ")], ["Folder", conn.folder]);
-  // What the form's other sections set; left out at their default.
+  lines.push(["Tags", conn.tags?.join(", ")]);
+  // What the form's other sections set; left out at their default. A port forward has
+  // no folder, and none of a terminal's settings.
   if (!isForwardConnection(conn)) {
     lines.push(
+      ["Folder", conn.folder],
       ["Remote folder", conn.remote_path],
       ["Login command", conn.login_command],
       // Names only: a value may be a secret, though the form says not to.
       ["Environment variables", conn.env?.map((v) => v.name).join(", ")],
       ["Agent forwarding", conn.agent_forwarding ? "On" : undefined],
+      // Unset follows the app's setting, and is left out; set, either way, is said.
+      ["Keepalive", conn.keepalive_interval == null ? undefined : conn.keepalive_interval === 0 ? "Off" : `Every ${conn.keepalive_interval} s`],
+      ["Auto-reconnect", onOff(conn.auto_reconnect)],
+      ["Session log", onOff(conn.log_session)],
     );
   }
-  lines.push(
-    ["Proxy command", conn.proxy_command],
-    ["Extra SSH arguments", conn.extra_args],
-    ["Keepalive", conn.keepalive_interval != null ? (conn.keepalive_interval === 0 ? "Off" : `Every ${conn.keepalive_interval} s`) : undefined],
-    ["Auto-reconnect", conn.auto_reconnect == null ? undefined : conn.auto_reconnect ? "On" : "Off"],
-    ["Session log", conn.log_session ? "On" : undefined],
-  );
+  lines.push(["Proxy command", conn.proxy_command], ["Extra SSH arguments", conn.extra_args]);
   return lines.filter((line): line is [string, string] => Boolean(line[1]));
 }
+
+/** A setting of the connection's own, or none: then the app's applies. */
+const onOff = (value?: boolean | null) => (value == null ? undefined : value ? "On" : "Off");

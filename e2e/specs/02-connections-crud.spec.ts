@@ -555,7 +555,9 @@ describe("Connections CRUD", () => {
     const tooltip = await browser.$(sel.connectionTooltip);
     await tooltip.waitForExist({ timeout: 10_000 });
     expect(await tooltip.getText()).toContain(`${TARGETS.a.host}:${TARGETS.a.sshPort}`);
-    await ensureConnectionRowsLayout();
+    // Back to the list: `ensureConnectionRowsLayout` takes the tiles for a list too.
+    await click(sel.layoutToggleList);
+    await (await (await browser.$(sel.connectionRowByName("conn-a"))).$(sel.connectionExpand)).waitForExist({ timeout: 10_000 });
 
     // Cmd/Ctrl+K follows the same switch.
     const inPalette = async () => {

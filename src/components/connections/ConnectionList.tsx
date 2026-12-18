@@ -79,7 +79,8 @@ export const ConnectionList = memo(function ConnectionList({
         }
         // A row's details, as a tree opens a folder: Right shows them, Left hides them.
         const id = (e.target as HTMLElement).dataset.connectionId;
-        if (!isTile && id && (e.key === "ArrowRight" || e.key === "ArrowLeft")) {
+        const plain = !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey;
+        if (!isTile && id && plain && (e.key === "ArrowRight" || e.key === "ArrowLeft")) {
           e.preventDefault();
           useOpenRowsStore.getState().toggle(id, e.key === "ArrowRight");
           return;

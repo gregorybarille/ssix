@@ -354,8 +354,9 @@ export const FolderTree = React.memo(function FolderTree({
   );
   const pressRow = useLatestCallback(
     (connection: Connection, e: React.PointerEvent<HTMLElement>) => {
-      // A press on one of the row's own buttons is that button's.
-      if ((e.target as HTMLElement).closest("button")) return;
+      // A press on one of the row's own buttons is that button's, and one in its open details
+      // selects their text.
+      if ((e.target as HTMLElement).closest("button, dl")) return;
       drag.startPress(
         e,
         () => connection.name,
