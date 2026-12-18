@@ -303,7 +303,7 @@ export function ContextMenu({
   return createPortal(menu, overlayHost());
 }
 
-export function isContextMenuKey(e: React.KeyboardEvent<HTMLElement>): boolean {
+export function isContextMenuKey(e: Pick<KeyboardEvent, "shiftKey" | "key">): boolean {
   // Shift+F10 is the WCAG/AAA keyboard shortcut for opening a context
   // menu and works across all desktop platforms. The ContextMenu key
   // (key === "ContextMenu") is the dedicated physical key on most

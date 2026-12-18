@@ -24,6 +24,13 @@ describe("windowKeys", () => {
     expect(windowKeys.onKey!(ctx, key(mod({ key: "Enter", shiftKey: true })))).toBe(false);
   });
 
+  it("keeps the menu keys from the terminal, for its menu, but not Shift+F10 with another key", () => {
+    expect(windowKeys.onKey!(ctx, key({ key: "ContextMenu" }))).toBe(false);
+    expect(windowKeys.onKey!(ctx, key({ key: "F10", shiftKey: true }))).toBe(false);
+    expect(windowKeys.onKey!(ctx, key({ key: "F10", shiftKey: true, ctrlKey: true }))).toBeUndefined();
+    expect(windowKeys.onKey!(ctx, key({ key: "F10" }))).toBeUndefined();
+  });
+
   it("leaves every other key to the terminal", () => {
     expect(windowKeys.onKey!(ctx, key({ key: "Tab" }))).toBeUndefined();
     expect(windowKeys.onKey!(ctx, key({ key: "e", ctrlKey: true }))).toBeUndefined();

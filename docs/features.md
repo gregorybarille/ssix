@@ -184,7 +184,7 @@ changes, because the unsaved-changes baseline follows the fetched values.
 - edit source connection from failure UI
 - a connection edited from a terminal opens in Connections; Cancel goes back to the terminals (not when the pane it closed was the last one), a save stays in Connections. From Port forwards the form opens beside its list instead; a forward saved as another kind goes to Connections, where it is listed
 - GPU-accelerated rendering (xterm WebGL addon) when the WebView supports it, 10 000 lines of scrollback
-- right-click pastes into the terminal under the cursor only
+- a right-click inside a terminal opens its menu: Copy, Paste, Select all, Copy last output, Copy last command and Save output…, for that pane
 - keepalive, auto-reconnect in the same tab and session logs: see [Session resilience](session-resilience.md)
 - one login for the terminals of a connection, and **Open with a new login** in its menu: see [One login per server](session-resilience.md#one-login-per-server)
 - select all of a terminal, or save its output to a text file, from the tab's menu: see [Terminal UX](terminal-ux.md#copy-and-paste)
@@ -1005,7 +1005,8 @@ primitive is keyboard-navigable end-to-end:
   menu anchored to the bottom-left of the trigger element. This is the
   WCAG 2.1.1 keyboard-equivalent for the right-click gesture and is
   wired up on connection rows/tiles, credential, port forward and
-  snippet rows, terminal tabs, sidebar buttons and the folder tree.
+  snippet rows, terminal tabs, sidebar buttons, the folder tree and inside a
+  terminal.
 - `↑` / `↓` move between items, `Home` / `End` jump to ends, disabled
   items are skipped automatically.
 - `↵` / `Space` activate the focused item; `Esc`, `Tab`, click-outside, or the
@@ -1159,7 +1160,9 @@ exceptions and work everywhere: they are useful from inside a terminal, and
 neither the shell nor a text field has a use for them: xterm sends nothing for
 `Ctrl+Shift+E`, `Ctrl+Shift+O`, `Ctrl+Shift+L` or `Ctrl+Shift+B`, and the terminal lets `Ctrl+Tab`,
 `Ctrl+Shift+Tab` and `Mod+Shift+Enter` through to the window rather than sending a Tab or a Return
-(`src/components/terminal/windowKeys.ts`). The split shortcuts do nothing with
+(`src/components/terminal/windowKeys.ts`). The menu key and `Shift+F10` (with no
+other key held) open the terminal's menu, so a program in the terminal no longer
+gets `Shift+F10`, as in GNOME Terminal. The split shortcuts do nothing with
 no tab open or a tab already full. From
 another view, next or previous tab first shows the tab that was on screen. To
 avoid swallowing those bindings,

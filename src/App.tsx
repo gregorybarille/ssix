@@ -22,7 +22,7 @@ import { useTerminalCloseRequests } from "./hooks/useTerminalCloseRequests";
 import { EDIT_CONNECTION_EVENT, moveTab, receiveMovedTabs } from "./services/windowMove";
 import { refreshOpenElsewhere } from "./services/disconnect";
 import { useLatestCallback } from "./hooks/useLatestCallback";
-import { useRightClickPaste } from "./hooks/useRightClickPaste";
+import { useNoBrowserMenu } from "./hooks/useNoBrowserMenu";
 import { ViewFallback } from "./components/app/ViewFallback";
 import { useConnectionsStore } from "./store/useConnectionsStore";
 import { useCredentialsStore } from "./store/useCredentialsStore";
@@ -198,7 +198,7 @@ function App() {
   useGitSyncChanges();
   useGitSyncPullOnStart();
 
-  useRightClickPaste();
+  useNoBrowserMenu();
 
   /* ---------------------------- Submit handlers ---------------------------- */
 

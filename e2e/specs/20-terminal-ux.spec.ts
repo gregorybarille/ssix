@@ -261,7 +261,7 @@ async function waitForSearchStatus(expected: RegExp): Promise<string> {
   return last;
 }
 
-/** A paste as a right-click makes one, with this text on the clipboard. */
+/** A paste as the terminal menu's Paste makes one, with this text on the clipboard. */
 const pasteInto = (id: string, text: string) =>
   browser.execute(
     (sessionId: string, pasted: string) => {
@@ -1029,6 +1029,51 @@ describe("Terminal UX", () => {
       expect(readFileSync(path, "utf8")).toBe("SAVE-ME-42\n");
       expect(statSync(path).mode & 0o777).toBe(0o600);
       rmSync(folder, { recursive: true, force: true });
+    });
+
+    it("copies and pastes from a right-click in the terminal, with the real clipboard", async () => {
+      await createConnectionA("conn-20-menu");
+      const id = await openShell("conn-20-menu");
+      await typeIn(id, "echo MENU-$((40+2))\n");
+      // The prompt back: until then the last command is still running, and nothing is copied.
+      await browser.waitUntil(async () => /\nMENU-42\n.*[$#]\s*$/.test(await textOf(id)), {
+        timeout: 30_000,
+        timeoutMsg: "The prompt never came back after the echo",
+      });
+
+      // Nothing selected: no Copy; the rest is there.
+      await rightClick(sel.terminalScreenOf(id));
+      await (await browser.$(sel.terminalMenuPaste)).waitForExist({ timeout: 10_000 });
+      expect(await (await browser.$(sel.terminalMenuCopy)).isExisting()).toBe(false);
+      for (const item of [sel.terminalMenuSelectAll, sel.terminalMenuCopyCommand, sel.terminalMenuSaveOutput]) {
+        expect(await (await browser.$(item)).isExisting()).toBe(true);
+      }
+      await click(sel.terminalMenuCopyOutput);
+      await browser.waitUntil(
+        async () => (await textContentOf(await browser.$(sel.appToast))).includes("echo MENU-"),
+        { timeout: 10_000, timeoutMsg: "no toast said what was copied" },
+      );
+
+      // A click is the user's: WebKitGTK lets the page read the clipboard on it.
+      await press("printf 'PASTED:%s\\n' ");
+      await rightClick(sel.terminalScreenOf(id));
+      await click(sel.terminalMenuPaste);
+      await waitForText(id, "printf 'PASTED:%s\\n' MENU-42");
+      await press("\n");
+      await waitForText(id, "\nPASTED:MENU-42");
+
+      await rightClick(sel.terminalScreenOf(id));
+      await click(sel.terminalMenuSelectAll);
+      await browser.waitUntil(async () => (await stateOf(id)).hasSelection, {
+        timeout: 10_000,
+        timeoutMsg: "Select all in the terminal's menu selected nothing",
+      });
+      await rightClick(sel.terminalScreenOf(id));
+      await click(sel.terminalMenuCopy);
+      await browser.waitUntil(async () => !(await stateOf(id)).hasSelection, {
+        timeout: 10_000,
+        timeoutMsg: "The selection stayed after Copy",
+      });
     });
 
     it("leaves Ctrl+V to the program", async () => {

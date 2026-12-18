@@ -121,7 +121,7 @@ Spec `29-windows` covers both; both are built.
   no Settings and no **+** menu: it opens no connections. Its tab menu has no
   **Browse files** (the Files view is in the main window), and **Edit** on a
   failed pane opens the form in the main window.
-- Broadcast, find, highlighted words, right-click paste, the `Mod+1`…`Mod+9`
+- Broadcast, find, highlighted words, the terminal's right-click menu, the `Mod+1`…`Mod+9`
   tab keys, next and previous tab, `Mod+W` and `Mod+Alt+Arrow` work in each window for its own tabs. Settings saved in
   the main window change the look of every window.
 - Closing a detached window asks, as closing its tabs does, and ends its

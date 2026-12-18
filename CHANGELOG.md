@@ -6,6 +6,13 @@ every commit since the release before it.
 
 ## [Unreleased]
 
+### Changed
+
+- **A right-click inside a terminal opens a menu**: Copy, Paste, Select all, Copy last
+  output, Copy last command and Save output…, for the pane right-clicked. It used to
+  paste at once; Paste is now the menu's. The menu key and `Shift+F10` open it too, so a
+  program in the terminal no longer gets `Shift+F10`.
+
 ## [2.2.0] - 2026-12-18
 
 ### Added
