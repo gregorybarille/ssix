@@ -635,7 +635,11 @@ export function FilePane({ side, title, picker, subtitle, placeholder, alone = f
       const entry = entries[index];
       if (!entry) return;
       if (mayOpenAsFolder(entry)) openFromKeyboard(entry.path, null);
-      else select(side, entry.path, "replace");
+      else {
+        // As a double-click: a file on the server opens to edit.
+        select(side, entry.path, "replace");
+        openEntry(entry);
+      }
     },
   });
   const { setFocusedIndex, focusItem } = roving;
@@ -728,6 +732,14 @@ export function FilePane({ side, title, picker, subtitle, placeholder, alone = f
       }
       return;
     }
+    // On no row (an empty folder, or ".."): the folder's menu.
+    if (!onRow && isContextMenuKey(event)) {
+      event.preventDefault();
+      event.stopPropagation();
+      setCtxEntry("folder");
+      ctx.openAt(event.target as HTMLElement);
+      return;
+    }
     if (event.key === "Backspace" && parent && !modified && !event.shiftKey) {
       event.preventDefault();
       openFromKeyboard(parent, path);
@@ -779,7 +791,8 @@ export function FilePane({ side, title, picker, subtitle, placeholder, alone = f
   });
 
   const ctx = useContextMenu();
-  const [ctxEntry, setCtxEntry] = useState<FileEntry | null>(null);
+  // A row's menu, or the open folder's (a right-click beside the rows).
+  const [ctxEntry, setCtxEntry] = useState<FileEntry | "folder" | null>(null);
   const openMenuFor = (entry: FileEntry) => {
     if (!selectedPaths.has(entry.path)) select(side, entry.path, "replace");
     setCtxEntry(entry);
@@ -796,12 +809,34 @@ export function FilePane({ side, title, picker, subtitle, placeholder, alone = f
         onClick: () => openEntry(entry),
       });
     }
+    // The toolbar's buttons for the rows picked, in its order; then the rest.
     items.push({
       label: copyVerb,
       icon: <CopyIcon className="h-3.5 w-3.5" />,
       disabled: !connected || (!alone && otherPath === ""),
       onClick: () => void copy(menuTargets(entry)),
     });
+    if (isRemote && editable(entry)) {
+      items.push({
+        label: "Edit",
+        icon: <SquarePen className="h-3.5 w-3.5" />,
+        disabled: !usable || editBusy,
+        onClick: () => void openEdit(entry),
+      });
+    }
+    items.push({
+      label: "Rename…",
+      icon: <TextCursorInput className="h-3.5 w-3.5" />,
+      disabled: !usable,
+      onClick: () => setDialog({ kind: "rename", side, entry }),
+    });
+    items.push({
+      label: "Permissions…",
+      icon: <ShieldCheck className="h-3.5 w-3.5" />,
+      disabled: !usable || !chmodAllowed(entry),
+      onClick: () => setDialog({ kind: "chmod", side, entry }),
+    });
+    items.push({ separator: true });
     if (alone && opensAsFolder(entry)) {
       items.push(
         {
@@ -828,29 +863,9 @@ export function FilePane({ side, title, picker, subtitle, placeholder, alone = f
         onClick: () => void measureFolders(side, folders.map((folder) => folder.path)),
       });
     }
-    if (isRemote && editable(entry)) {
-      items.push({
-        label: "Edit",
-        icon: <SquarePen className="h-3.5 w-3.5" />,
-        disabled: !usable || editBusy,
-        onClick: () => void openEdit(entry),
-      });
-    }
-    items.push({
-      label: "Rename",
-      icon: <TextCursorInput className="h-3.5 w-3.5" />,
-      disabled: !usable,
-      onClick: () => setDialog({ kind: "rename", side, entry }),
-    });
-    items.push({
-      label: "Permissions",
-      icon: <ShieldCheck className="h-3.5 w-3.5" />,
-      disabled: !usable || !chmodAllowed(entry),
-      onClick: () => setDialog({ kind: "chmod", side, entry }),
-    });
     items.push({ separator: true });
     items.push({
-      label: "Delete",
+      label: "Delete…",
       icon: <Trash2 className="h-3.5 w-3.5" />,
       destructive: true,
       disabled: !usable,
@@ -858,6 +873,56 @@ export function FilePane({ side, title, picker, subtitle, placeholder, alone = f
     });
     return items;
   };
+  /** The open folder's menu: the pane's own buttons for it, in their order. */
+  const folderItems = (): ContextMenuItem[] => [
+    {
+      label: "Refresh",
+      icon: <RefreshCw className="h-3.5 w-3.5" />,
+      disabled: !usable || !path,
+      onClick: () => void refresh(side),
+      testId: "files-folder-menu-refresh",
+    },
+    { separator: true },
+    ...(alone
+      ? [
+          {
+            label: "Upload files…",
+            icon: <ArrowUp className="h-3.5 w-3.5" />,
+            disabled: !connected || !path,
+            onClick: () => void uploadInto(path, false),
+            testId: "files-folder-menu-upload",
+          },
+          {
+            label: "Upload a folder…",
+            icon: <FolderUp className="h-3.5 w-3.5" />,
+            disabled: !connected || !path,
+            onClick: () => void uploadInto(path, true),
+            testId: "files-folder-menu-upload-folder",
+          },
+        ]
+      : []),
+    {
+      label: "Show hidden files",
+      icon: files.files_show_hidden ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />,
+      checked: files.files_show_hidden,
+      onClick: () => toggleHidden(side),
+      testId: "files-folder-menu-hidden",
+    },
+    {
+      label: "New file…",
+      icon: <FilePlus className="h-3.5 w-3.5" />,
+      disabled: !usable || !path,
+      onClick: () => setDialog({ kind: "mkfile", side, dir: path }),
+      testId: "files-folder-menu-mkfile",
+    },
+    {
+      label: "New folder…",
+      icon: <FolderPlus className="h-3.5 w-3.5" />,
+      disabled: !usable || !path,
+      onClick: () => setDialog({ kind: "mkdir", side, dir: path }),
+      testId: "files-folder-menu-mkdir",
+    },
+  ];
 
   const focusRow = useLatestCallback((name: string) => {
     const index = entries.findIndex((entry) => entry.name === name);
@@ -993,6 +1058,8 @@ export function FilePane({ side, title, picker, subtitle, placeholder, alone = f
             className="h-7 gap-1 text-xs"
             disabled={!connected || !path}
             onClick={() => void uploadInto(path, false)}
+            title="Upload files…"
+            aria-label="Upload files…"
             data-testid="files-upload-here"
           >
             <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1006,8 +1073,8 @@ export function FilePane({ side, title, picker, subtitle, placeholder, alone = f
             className="h-7 gap-1 text-xs"
             disabled={!connected || !path}
             onClick={() => void uploadInto(path, true)}
-            title="Upload a folder"
-            aria-label="Upload folder…"
+            title="Upload a folder…"
+            aria-label="Upload a folder…"
             data-testid="files-upload-folder-here"
           >
             <FolderUp className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1056,14 +1123,14 @@ export function FilePane({ side, title, picker, subtitle, placeholder, alone = f
             onClick={() => toggleHidden(side)}
           />
           <ToolButton
-            label="New file"
+            label="New file…"
             icon={FilePlus}
             testId={`files-mkfile-${side}`}
             disabled={!usable || !path}
             onClick={() => setDialog({ kind: "mkfile", side, dir: path })}
           />
           <ToolButton
-            label="New folder"
+            label="New folder…"
             icon={FolderPlus}
             testId={`files-mkdir-${side}`}
             disabled={!usable || !path}
@@ -1071,21 +1138,21 @@ export function FilePane({ side, title, picker, subtitle, placeholder, alone = f
           />
           {/* What acts on the rows picked: greyed out until some are. */}
           <ToolButton
-            label="Rename"
+            label="Rename…"
             icon={TextCursorInput}
             testId={`files-rename-${side}`}
             disabled={!usable || !single}
             onClick={() => single && setDialog({ kind: "rename", side, entry: single })}
           />
           <ToolButton
-            label="Permissions"
+            label="Permissions…"
             icon={ShieldCheck}
             testId={`files-chmod-${side}`}
             disabled={!usable || !single || !chmodAllowed(single)}
             onClick={() => single && setDialog({ kind: "chmod", side, entry: single })}
           />
           <ToolButton
-            label="Delete"
+            label="Delete…"
             icon={Trash2}
             testId={`files-delete-${side}`}
             destructive
@@ -1122,6 +1189,11 @@ export function FilePane({ side, title, picker, subtitle, placeholder, alone = f
           onPointerDownCapture={onListPointerDown}
           onPointerDown={(e) => !onDragHandle(e) && startBand(e)}
           onPointerMove={(e) => delete e.currentTarget.dataset.keys}
+          // A row opens its own menu; beside the rows, the folder's.
+          onContextMenu={(e) => {
+            setCtxEntry("folder");
+            ctx.open(e);
+          }}
           data-testid={`files-list-${side}`}
         >
           {parent && (
@@ -1211,8 +1283,8 @@ export function FilePane({ side, title, picker, subtitle, placeholder, alone = f
             ctx.close();
             setCtxEntry(null);
           }}
-          ariaLabel={`Actions for ${ctxEntry.name}`}
-          items={buildItems(ctxEntry)}
+          ariaLabel={ctxEntry === "folder" ? `Actions for this folder on ${title}` : `Actions for ${ctxEntry.name}`}
+          items={ctxEntry === "folder" ? folderItems() : buildItems(ctxEntry)}
         />
       )}
       {drag.chip && <DragChip chip={drag.chip} testId="files-drag-chip" />}

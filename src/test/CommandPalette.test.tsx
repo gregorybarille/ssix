@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { ConnectPicker } from "@/components/connections/ConnectPicker";
 import { useDialogsStore } from "@/store/useDialogsStore";
 import { useScriptsStore } from "@/store/useScriptsStore";
@@ -81,10 +81,34 @@ describe("the command palette", () => {
   it("leaves out what cannot be done now", () => {
     open();
     type(">");
-    expect(names()).not.toContain("Split right");
+    expect(names()).not.toContain("Split right…");
     expect(names()).not.toContain("Sync with Git");
     expect(names()).not.toContain("Go to Connections");
     expect(names()).not.toContain("Go to Terminals");
+  });
+
+  it("words terminal actions as their menus and buttons do, with their keys", () => {
+    const split = [
+      { id: "t", panes: [{ sessionId: "a", connectionName: "a" }, { sessionId: "b", connectionName: "b" }] },
+    ] as unknown as TerminalTab[];
+    useTerminalsStore.setState({ tabs: split, activeTabId: "t" });
+    useViewStore.setState({ view: "terminals" });
+    open();
+    type(">close tab");
+    expect(names()).toEqual(["Close tab"]);
+    expect(screen.getByRole("option")).toHaveTextContent(/Ctrl\+W|⌘W/);
+    type(">find");
+    expect(names()).toContain("Find…");
+    type(">broadcast group");
+    expect(names()).toEqual(["New broadcast group…"]);
+    // As the pane header's button says it, for what it would do now.
+    type(">pane");
+    expect(names()).toContain("Maximize pane");
+    cleanup();
+    useTerminalsStore.setState({ tabs: [{ ...split[0], maximizedPaneId: "b" }] });
+    open();
+    type(">every pane");
+    expect(names()).toEqual(["Show every pane"]);
   });
 
   it("offers them once they can be, with their keys", () => {
@@ -92,7 +116,7 @@ describe("the command palette", () => {
     useGitSyncStore.setState({ status: { ...useGitSyncStore.getState().status, configured: true } });
     open();
     type(">split right");
-    expect(names()).toEqual(["Split right"]);
+    expect(names()).toEqual(["Split right…"]);
     expect(screen.getByRole("option")).toHaveTextContent(/Ctrl\+Shift\+E|⇧⌘E/);
     type(">git");
     expect(names()).toEqual(expect.arrayContaining(["Sync with Git", "Pull from Git", "Go to Git Sync"]));

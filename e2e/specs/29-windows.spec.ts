@@ -170,6 +170,19 @@ describe("more panes in a tab", () => {
       timeoutMsg: "The split did not come back",
     });
     await waitForFocus(b);
+    // The header's right-click is the pane's menu, its buttons in the same words.
+    await rightClick(sel.terminalPaneHeaderOf(b));
+    await click(sel.terminalMenuMaximize);
+    await browser.waitUntil(async () => near((await boxOf(b)).left, boxA.left), {
+      timeout: 10_000,
+      timeoutMsg: "The pane was not maximized from its menu",
+    });
+    await rightClick(sel.terminalPaneHeaderOf(b));
+    await click(sel.terminalMenuMaximize);
+    await browser.waitUntil(async () => near((await boxOf(b)).left, boxB.left), {
+      timeout: 10_000,
+      timeoutMsg: "The split did not come back from the menu",
+    });
 
     // b ends: the left column takes the whole tab, a and c as they were.
     await press("exit\n");

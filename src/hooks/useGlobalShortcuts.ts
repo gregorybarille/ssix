@@ -9,6 +9,7 @@ import { useSnippetsStore } from "@/store/useSnippetsStore";
 // roadmap:terminal-ux
 import { copyLast } from "@/services/copyLastOutput";
 import { openTerminalFind } from "@/services/terminalSearch";
+import { terminalCloseRequests } from "@/hooks/useTerminalCloseRequests";
 
 /**
  * Map of normalized shortcut → handler. Keys use this format:
@@ -110,6 +111,8 @@ interface ShortcutEntry extends ShortcutBinding {
   description: string;
   /** Given, the command palette lists it too, while this says it can be done. */
   available?: () => boolean;
+  /** Its name in the palette where that follows the state, as its button's does. */
+  label?: () => string;
 }
 
 /**
@@ -149,31 +152,38 @@ export const SHORTCUTS: readonly ShortcutEntry[] = [
   // loses only a Tab it would take as a plain one.
   {
     combo: SPLIT_RIGHT_COMBO,
-    description: "Split right: open a connection beside the pane",
+    description: "Split right…: open a connection beside the pane",
     handler: () => split("split_right"),
     available: canSplit,
     allowInTypingSurface: true,
   },
   {
     combo: SPLIT_DOWN_COMBO,
-    description: "Split down: open a connection under the pane",
+    description: "Split down…: open a connection under the pane",
     handler: () => split("split_down"),
     available: canSplit,
     allowInTypingSurface: true,
   },
   {
     combo: BROADCAST_GROUP_COMBO,
-    description: "New broadcast group: pick the hosts to open side by side and type into at once",
+    description: "New broadcast group…: pick the hosts to open side by side and type into at once",
     handler: () => useDialogsStore.getState().openPicker("broadcast"),
     available: () => true,
     allowInTypingSurface: true,
   },
   {
     combo: MAXIMIZE_PANE_COMBO,
-    description: "Maximize the pane, or show its split again",
+    description: "Maximize pane, or show every pane again",
+    label: () => (tabOnScreen()?.maximizedPaneId ? "Show every pane" : "Maximize pane"),
     handler: toggleMaximized,
     available: () => onTerminals() && tabOnScreen()!.panes.length > 1,
     allowInTypingSurface: true,
+  },
+  {
+    combo: "mod+w",
+    description: "Close tab",
+    handler: () => onTerminals() && terminalCloseRequests.closeTab(tabOnScreen()!.id),
+    available: onTerminals,
   },
   {
     combo: NEXT_TAB_COMBO,
@@ -190,7 +200,7 @@ export const SHORTCUTS: readonly ShortcutEntry[] = [
   // roadmap:terminal-ux
   {
     combo: FIND_COMBO,
-    description: "Find in the visible terminal",
+    description: "Find…: in the visible terminal",
     handler: () => openTerminalFind(),
     available: onTerminals,
     // Its main use is from inside a terminal: `terminalSearch.ts` keeps the key
@@ -342,7 +352,6 @@ export function shortcutHelp(mac: boolean = isMac): ShortcutHelp[] {
   return [
     ...fromTable,
     { keys: formatCombo("mod+n", mac), description: "New connection", inTerminal: mac },
-    { keys: formatCombo("mod+w", mac), description: "Close the terminal tab", inTerminal: mac },
     { keys: formatCombo("mod+shift+p", mac), description: "Screenshot of the window, saved to the desktop", inTerminal: true },
     { keys: formatCombo(mac ? "mod+c" : "mod+shift+c", mac), description: "Copy the terminal's selection", inTerminal: true },
     { keys: formatCombo(mac ? "mod+v" : "mod+shift+v", mac), description: "Paste into the terminal", inTerminal: true },

@@ -480,6 +480,9 @@ export const sel = {
   terminalPaneHeader: '[data-testid="terminal-pane-header"]',
   terminalPaneClose: (sessionId: string) =>
     `[data-testid="terminal-pane"][data-session-id="${sessionId}"] [data-testid="terminal-pane-close"]`,
+  /** One pane's header: its right-click opens the pane's menu. */
+  terminalPaneHeaderOf: (sessionId: string) =>
+    `[data-testid="terminal-pane"][data-session-id="${sessionId}"] [data-testid="terminal-pane-header"]`,
   /** In a pane's header: shows that pane alone, and every pane again. */
   terminalPaneMaximize: (sessionId: string) =>
     `[data-testid="terminal-pane"][data-session-id="${sessionId}"] [data-testid="terminal-pane-maximize"]`,
@@ -574,9 +577,9 @@ export const sel = {
   filesHideLocal: '[data-testid="files-hide-local"]',
   /** Between the two panes: dragged, moved with the arrow keys, double-clicked for half and half. */
   filesSplitSeparator: '[data-testid="files-split-separator"]',
-  /** The server pane's Upload… button, shown when it is alone. */
+  /** The server pane's Upload… button ("Upload files…"), shown when it is alone. */
   filesUploadHere: '[data-testid="files-upload-here"]',
-  /** The server pane's Upload folder… button, shown when it is alone. */
+  /** The server pane's Folder… button ("Upload a folder…"), shown when it is alone. */
   filesUploadFolderHere: '[data-testid="files-upload-folder-here"]',
   /** The parent folder's row, at the top of the list. */
   filesUp: (side: "local" | "remote") => `[data-testid="files-up-${side}"]`,
@@ -587,6 +590,13 @@ export const sel = {
   /** The rectangle a drag over the rows draws; hidden when none is being dragged. */
   filesBand: (side: "local" | "remote") => `[data-testid="files-band-${side}"]`,
   filesMkdir: (side: "local" | "remote") => `[data-testid="files-mkdir-${side}"]`,
+  /** The open folder's menu, from a right-click beside the rows. */
+  filesFolderMenuRefresh: '[data-testid="files-folder-menu-refresh"]',
+  filesFolderMenuUpload: '[data-testid="files-folder-menu-upload"]',
+  filesFolderMenuUploadFolder: '[data-testid="files-folder-menu-upload-folder"]',
+  filesFolderMenuHidden: '[data-testid="files-folder-menu-hidden"]',
+  filesFolderMenuMkfile: '[data-testid="files-folder-menu-mkfile"]',
+  filesFolderMenuMkdir: '[data-testid="files-folder-menu-mkdir"]',
   filesMkfile: (side: "local" | "remote") => `[data-testid="files-mkfile-${side}"]`,
   filesRename: (side: "local" | "remote") => `[data-testid="files-rename-${side}"]`,
   filesChmod: (side: "local" | "remote") => `[data-testid="files-chmod-${side}"]`,
@@ -631,6 +641,10 @@ export const sel = {
   filesTransferRow: (name: string, status?: string) =>
     `[data-testid="files-transfer"][data-name="${name}"]${status ? `[data-status="${status}"]` : ""}`,
   filesTransferCancel: '[data-testid="files-transfer-cancel"]',
+  /** A transfer row's menu (right-click, or Shift+F10 on one of its buttons): its buttons again. */
+  filesTransferMenuRetry: '[data-testid="files-transfer-menu-retry"]',
+  filesTransferMenuCancel: '[data-testid="files-transfer-menu-cancel"]',
+  filesTransferMenuDismiss: '[data-testid="files-transfer-menu-dismiss"]',
   filesEditPanel: '[data-testid="files-edit-panel"]',
   filesEditSave: '[data-testid="files-edit-save"]',
   /** The edit panel's text box: the file's text, edited in the panel. */
@@ -764,6 +778,11 @@ export const sel = {
   terminalMenuCopyOutput: '[data-testid="terminal-menu-copy-output"]',
   terminalMenuCopyCommand: '[data-testid="terminal-menu-copy-command"]',
   terminalMenuSaveOutput: '[data-testid="terminal-menu-save-output"]',
+  terminalMenuFind: '[data-testid="terminal-menu-find"]',
+  /** In a split, the pane header's buttons in its menu: Maximize pane (or Show every pane), Move, Close pane. */
+  terminalMenuMaximize: '[data-testid="terminal-menu-maximize"]',
+  terminalMenuMove: '[data-testid="terminal-menu-move"]',
+  terminalMenuClosePane: '[data-testid="terminal-menu-close-pane"]',
   terminalTabBroadcastAll: '[data-testid="terminal-tab-broadcast-all"]',
   terminalTabBroadcastTag: '[data-testid="terminal-tab-broadcast-tag"]',
   terminalTabBroadcastStop: '[data-testid="terminal-tab-broadcast-stop"]',

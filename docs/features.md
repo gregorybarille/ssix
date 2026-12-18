@@ -171,20 +171,20 @@ changes, because the unsaved-changes baseline follows the fetched values.
 
 ## Terminals
 
-- tabbed shell sessions: **+** at the end of the tab bar opens a new tab (the Connect picker); the arrow beside it offers Split right, Split down and New broadcast group…
-- the tab on screen shows its close cross all the time, the others when the pointer is over them; `Delete` on a focused tab or `Mod+W` closes from the keyboard
+- tabbed shell sessions: **+** at the end of the tab bar opens a new tab (the Connect picker); the arrow beside it offers Split right…, Split down… and New broadcast group…
+- the tab on screen shows its close cross (**Close tab**, as in the tab's menu and the command palette) all the time, the others when the pointer is over them; `Delete` on a focused tab or `Mod+W` closes from the keyboard
 - split right and split down, up to 8 panes per tab: each split splits the pane the keyboard was last in, so splits nest (see [More panes](windows.md))
 - a split's divider keeps each pane at 15% of its split or more (less once more than 6 sit side by side)
 - `Mod+Alt+Arrow` moves the keyboard to the pane that way
 - When the tab bar runs out of room its tabs narrow before the bar scrolls: the name is cut with "…", down to a few letters, and shows in full when the pointer rests on the tab. When it does scroll, its scrollbar is a thin bar under the tabs, never over them
 - **Move to new window** (the window button at the right of the tab bar, or a tab's right-click menu) puts a tab of live shells in a window of its own without reconnecting, and **Move back to the main window** returns it; the window button in a pane's header moves that pane of a split alone (see [Detached windows](windows.md#l2b-detached-windows))
-- each pane of a split has a header with its connection's name, a window button that moves that pane alone to another window, and, set apart from it by a rule, a cross that closes that pane alone
+- each pane of a split has a header with its connection's name, **Maximize pane** (or **Show every pane**), a window button that moves that pane alone to another window, and, set apart from it by a rule, a cross that closes that pane alone (**Close pane**). A right-click on the header, or `Shift+F10` on one of its buttons, opens the pane's menu: those three, in the same words, with the terminal's own items between them
 - closing a pane gives its room to the other panes of its split, and the keyboard stays in the pane you were typing in, or goes to the tab's last pane with a shell, once any question about it is answered
 - retry failed sessions
 - edit source connection from failure UI
 - a connection edited from a terminal opens in Connections; Cancel goes back to the terminals (not when the pane it closed was the last one), a save stays in Connections. From Port forwards the form opens beside its list instead; a forward saved as another kind goes to Connections, where it is listed
 - GPU-accelerated rendering (xterm WebGL addon) when the WebView supports it, 10 000 lines of scrollback
-- a right-click inside a terminal opens its menu: Copy, Paste, Select all, Copy last output, Copy last command and Save output…, for that pane
+- a right-click inside a terminal opens its menu: Copy, Paste, Select all, Find…, Copy last output, Copy last command and Save output…, for that pane; in a split, the pane header's buttons too (Maximize pane first, Close pane last)
 - keepalive, auto-reconnect in the same tab and session logs: see [Session resilience](session-resilience.md)
 - one login for the terminals of a connection, and **Open with a new login** in its menu: see [One login per server](session-resilience.md#one-login-per-server)
 - select all of a terminal, or save its output to a text file, from the tab's menu: see [Terminal UX](terminal-ux.md#copy-and-paste)
@@ -1160,16 +1160,16 @@ the app runs them from (`shortcutHelp` in `src/hooks/useGlobalShortcuts.ts`).
 | `Mod+K`        | Open the Connect picker                                  |
 | `Mod+N`        | Open the New Connection form. Works from any view: it goes to Connections and opens the form there. |
 | `Mod+,`        | Open Settings                                            |
-| `Mod+W`        | Close the active terminal tab (with confirm if live)     |
+| `Mod+W`        | Close tab: the active terminal tab (with confirm if live); in the command palette too |
 | `Mod+1`…`Mod+9`| Switch to terminal tab N (the digit row, on any layout)   |
 | `Ctrl+Tab`, `Ctrl+Shift+Tab` (`Cmd+Shift+]`, `Cmd+Shift+[` on macOS) | Next and previous terminal tab, round the ends; works from inside a terminal |
-| `Mod+Shift+E`, `Mod+Shift+O` | Split right, split down: the Connect picker opens a connection beside or under the pane; works from inside a terminal |
-| `Mod+Shift+B` | New broadcast group: the Connect picker, to tick the hosts to open side by side and type into at once; works from inside a terminal |
-| `Mod+Shift+Enter` | Maximize the pane the keyboard is in, or show its split again: see [More panes](windows.md); works from inside a terminal |
+| `Mod+Shift+E`, `Mod+Shift+O` | Split right…, Split down…: the Connect picker opens a connection beside or under the pane; works from inside a terminal |
+| `Mod+Shift+B` | New broadcast group…: the Connect picker, to tick the hosts to open side by side and type into at once; works from inside a terminal |
+| `Mod+Shift+Enter` | Maximize pane (the one the keyboard is in), or Show every pane: see [More panes](windows.md); works from inside a terminal |
 | `Mod+Shift+S`  | Paste a snippet into the active terminal ([Snippets](snippets.md)) |
 | `Mod+Shift+P`  | Save a screenshot of the window to the desktop           |
 | `Mod+Z`        | Undo a delete of connections while its toast offers Undo, outside a text field, a terminal or a dialog |
-| `Cmd+F` on macOS, `Ctrl+Shift+F` elsewhere | Find in the visible terminal: see [Terminal UX](terminal-ux.md#find) |
+| `Cmd+F` on macOS, `Ctrl+Shift+F` elsewhere | Find…: in the visible terminal, as the terminal's menu does: see [Terminal UX](terminal-ux.md#find) |
 | `Cmd+C` on macOS, `Ctrl+Shift+C` elsewhere | Copy the terminal's selection: see [Terminal UX](terminal-ux.md#copy-and-paste) |
 | `Cmd+A` on macOS, `Ctrl+Shift+A` elsewhere | Select everything in the terminal, scrollback included. Plain `Ctrl+A` goes to the program |
 | `Cmd+V` on macOS, `Ctrl+Shift+V` elsewhere | Paste into the terminal. Plain `Ctrl+C` and `Ctrl+V` always go to the program |

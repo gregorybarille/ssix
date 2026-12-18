@@ -53,7 +53,7 @@ import { shellFolder } from "@/lib/shellMarks";
 import { browseTargets } from "@/lib/browseTargets";
 import { browseFiles } from "@/store/useSftpStore";
 import { tabMovable } from "@/services/windowMove";
-import { useTerminalMenu } from "./TerminalMenu";
+import { useTerminalMenu, type MenuPane } from "./TerminalMenu";
 import { Group, Panel, Separator as PanelSeparator } from "react-resizable-panels";
 import {
   broadcastAsks,
@@ -125,11 +125,12 @@ interface TerminalTabsProps {
   hidden?: boolean;
 }
 
-/** A pane as its terminal's menu names it. */
-const menuPane = (pane: TerminalSession) => ({
+/** A pane as its terminal's menu names it, with its header's buttons in a split. */
+const menuPane = (pane: TerminalSession, header?: MenuPane["header"]): MenuPane => ({
   sessionId: pane.sessionId,
   name: pane.connection?.name ?? pane.connectionName,
   live: isLiveShell(pane),
+  header,
 });
 
 /** The frame that says broadcast is on, around everything it reaches. */
@@ -239,6 +240,42 @@ const TabBody = React.memo(function TabBody({
     newestFirst.find(hasTerminal) ??
     newestFirst[0]
   )?.sessionId;
+  // A split pane's header buttons, as its menu has them too: the same words as their titles.
+  const maximizeLabel = maximized ? "Show every pane" : "Maximize pane";
+  const maximize = (pane: TerminalSession) => {
+    toggleMaximized(pane.sessionId);
+    focusSession(pane.sessionId);
+  };
+  const header = (pane: TerminalSession): MenuPane["header"] =>
+    tab.panes.length > 1
+      ? {
+          actions: [
+            {
+              label: maximizeLabel,
+              icon: maximized ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />,
+              onClick: () => maximize(pane),
+              testId: "terminal-menu-maximize",
+            },
+            ...(moveLabel
+              ? [
+                  {
+                    label: moveLabel,
+                    icon: <AppWindow className="h-3.5 w-3.5" />,
+                    disabled: !isLiveShell(pane),
+                    onClick: () => onMovePane(tab.id, pane.sessionId),
+                    testId: "terminal-menu-move",
+                  },
+                ]
+              : []),
+          ],
+          close: {
+            label: "Close pane",
+            icon: <X className="h-3.5 w-3.5" />,
+            onClick: () => onClosePane(tab.id, pane.sessionId),
+            testId: "terminal-menu-close-pane",
+          },
+        }
+      : undefined;
   return (
     <div
       ref={bodyRef}
@@ -269,14 +306,16 @@ const TabBody = React.memo(function TabBody({
           data-covered={(maximized && maximized !== pane.sessionId) || undefined}
           data-session-id={pane.sessionId}
           onFocus={() => focusPane(pane.sessionId)}
-          onContextMenu={(e) => terminalMenu.onContextMenu(e, menuPane(pane))}
-          onKeyDown={(e) => terminalMenu.onKeyDown(e, menuPane(pane))}
+          onContextMenu={(e) => terminalMenu.onContextMenu(e, menuPane(pane, header(pane)))}
+          onKeyDown={(e) => terminalMenu.onKeyDown(e, menuPane(pane, header(pane)))}
         >
           {/* A split names each pane and closes it on its own, as the tab bar does for tabs. */}
           {tab.panes.length > 1 && (
             <div
               className="flex h-6 shrink-0 items-center gap-1 border-b border-border bg-card pl-2 pr-0.5 text-xs text-muted-foreground"
               data-testid="terminal-pane-header"
+              // Its right-click opens the pane's menu (`useTerminalMenu`).
+              data-pane-menu
               // A press anywhere on it, a greyed-out button included, leaves the keyboard in
               // the pane being typed in; a click on the name gives it to this one.
               onMouseDown={(event) => event.preventDefault()}
@@ -299,12 +338,9 @@ const TabBody = React.memo(function TabBody({
                 size="icon-xs"
                 className="size-5"
                 aria-label={`${maximized ? "Show every pane, not only" : "Maximize pane"} ${pane.connectionName}`}
-                title={`${maximized ? "Show every pane" : "Maximize pane"} (${formatCombo(MAXIMIZE_PANE_COMBO)})`}
+                title={`${maximizeLabel} (${formatCombo(MAXIMIZE_PANE_COMBO)})`}
                 {...PRESS_KEEPS_FOCUS}
-                onClick={() => {
-                  toggleMaximized(pane.sessionId);
-                  focusSession(pane.sessionId);
-                }}
+                onClick={() => maximize(pane)}
                 data-testid="terminal-pane-maximize"
               >
                 {maximized ? <Minimize2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />}
@@ -601,7 +637,7 @@ export function TerminalTabs({
         };
       }),
       {
-        label: "Stop broadcast in every tab",
+        label: "Stop broadcasting in all tabs",
         icon: <X className="h-3.5 w-3.5" />,
         disabled: !tabs.some((t) => t.broadcast),
         onClick: () => setBroadcast([]),
@@ -908,6 +944,8 @@ export function TerminalTabs({
                */}
               <span
                 aria-hidden="true"
+                // As the menu's Close tab, with its key.
+                title={`Close tab (${formatCombo("mod+w")})`}
                 data-testid={`close-tab-${tab.id}`}
                 // Always there on the tab on screen, as a browser shows it; on the others on hover.
                 className={cn(
@@ -931,8 +969,8 @@ export function TerminalTabs({
             variant="ghost"
             size="icon"
             className="h-7 w-7 ml-1 shrink-0"
-            title="New tab"
-            aria-label="New tab"
+            title="New tab…"
+            aria-label="New tab…"
             onClick={() => onNewTab("tab")}
             data-testid="terminal-new-tab"
           >
@@ -960,7 +998,7 @@ export function TerminalTabs({
                 disabled={!activeTab || activeTab.panes.length >= MAX_PANES}
               >
                 <SplitSquareHorizontal aria-hidden="true" className="h-3.5 w-3.5 mr-2" />
-                Split right
+                Split right…
               </DropdownMenuItem>
               <DropdownMenuItem
                 onClick={() => onNewTab("split_down")}
@@ -968,7 +1006,7 @@ export function TerminalTabs({
                 disabled={!activeTab || activeTab.panes.length >= MAX_PANES}
               >
                 <SplitSquareVertical aria-hidden="true" className="h-3.5 w-3.5 mr-2" />
-                Split down
+                Split down…
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem

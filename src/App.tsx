@@ -352,10 +352,6 @@ function App() {
     ...TABLE_SHORTCUTS,
     // Only once the view changed: "Keep editing" leaves everything as it was.
     "mod+n": () => setView("connections", dialogs.openNewConnection),
-    "mod+w": () => {
-      if (view !== "terminals" || !activeTabId) return;
-      handleCloseTabRequest(activeTabId);
-    },
     // Here rather than in the table because the toast's timer lives in App.
     // xterm sends nothing for Ctrl+Shift+P, so a shell has no use for it.
     "mod+shift+p": {

@@ -23,6 +23,8 @@ export type ContextMenuItem =
       onClick: () => void;
       disabled?: boolean;
       destructive?: boolean;
+      /** A setting it turns on or off, as its toolbar button's pressed state: given, the item says whether it is on. */
+      checked?: boolean;
       testId?: string;
     };
 
@@ -271,7 +273,8 @@ export function ContextMenu({
               itemRefs.current[idx] = el;
             }}
             type="button"
-            role="menuitem"
+            role={item.checked === undefined ? "menuitem" : "menuitemcheckbox"}
+            aria-checked={item.checked}
             data-testid={item.testId}
             tabIndex={isFocused ? 0 : -1}
             disabled={item.disabled}

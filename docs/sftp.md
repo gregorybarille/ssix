@@ -13,15 +13,26 @@ failed login, a transfer in the list or a file being edited), and the list
 beside **Remote** then switches to another connection. **Disconnect** in the header ends
 the session.
 
-A pane's toolbar shows **Rename** (a text cursor), **Permissions** (a shield)
-and **Delete**, greyed out until a row is picked. Rename and Permissions are greyed out with more than one
-row picked, and Permissions also on a symlink or where the system has no
+A pane's toolbar shows **Rename…** (a text cursor), **Permissions…** (a shield)
+and **Delete…**, greyed out until a row is picked. Rename… and Permissions… are greyed out with more than one
+row picked, and Permissions… also on a symlink or where the system has no
 permission bits.
+
+A row's menu (right-click, or `Shift+F10`) has the toolbar's buttons for it in the
+toolbar's order, in the same words: Open (a folder), Download or Upload, Edit (a
+server file), Rename…, Permissions…; then Calculate size and, with the server's pane
+alone, the uploads into that folder; Delete… last. A right-click beside the rows
+(or `Shift+F10` on the **..** row or an empty folder) opens the folder's menu:
+**Refresh**, **Upload files…** and **Upload a folder…** (server pane alone),
+**Show hidden files** (ticked while they show), **New file…** and **New folder…**.
+**Calculate size** stays in the menu alone: the toolbar has no room for a button
+used that seldom.
 
 **Browse files** shows the server's pane alone, full width. Its row menu then
 offers **Download to…**, which asks for a folder on this computer, and on a
 folder **Upload files here…** and **Upload a folder here…**, which ask for what
-to send; the toolbar's **Upload…** and **Folder…** send into the folder
+to send into that folder; the toolbar's **Upload…** and **Folder…** (**Upload
+files…** and **Upload a folder…**, as the folder's menu says) send into the folder
 shown. **Local** (a laptop) beside the Remote pane's Refresh brings this
 computer's pane back, and the **✕** beside the Local pane's Refresh hides it again,
 as two-pane file managers do on the panes themselves. Leaving the view ends this: opened again from
@@ -58,7 +69,7 @@ From the keyboard, a pane's list works like a file manager's:
 | Shift with those | Stretches the selection |
 | Ctrl/Cmd with those | Moves without changing the selection |
 | Space | Adds the focused row to the selection, or takes it out |
-| Enter | Opens a folder; the focus stays in the list, on its first row |
+| Enter | What a double-click does: opens a folder, the focus staying in the list on its first row; on the server, opens a file to edit. A local file is only picked |
 | Backspace | Goes to the parent folder, with the focus on the folder just left |
 | Up on the first row | Reaches the **..** row; Enter on it goes to the parent folder, Down comes back. There F2, F5, F8 and Delete act on a selection made by hand, but not on the first row when Up left it selected alone. Enter or Space on it goes to the parent folder |
 | Letters | Jump to the next name starting with what is typed; a pause starts a new word |
@@ -72,11 +83,11 @@ From the keyboard, a pane's list works like a file manager's:
 | Select | Click, Ctrl/Cmd-click, Shift-click, the keyboard (below), or drag a rectangle over the rows | The rectangle starts anywhere in the list but on a name or its icon, and picks every row it touches; with Shift, Ctrl or Cmd held it adds them to the selection. Over no row it clears the selection. The list scrolls after a pointer taken past its top or bottom |
 | Upload, download | The pane's button, the row's menu (right-click or Shift+F10), or drag rows by a name or its icon onto the other pane | Drop on a folder row to copy into it. Escape cancels a drag. With the server's pane alone, **Download to…**, **Upload…** and **Folder…** ask where on this computer |
 | Upload from the desktop | Drop files on the server's pane | |
-| New folder, rename | Pane toolbar or row menu | A name is taken as typed, spaces at its ends included; a blank one is refused. A name the folder already shows is refused under the field (a change of case alone is left to the system). On Windows, the local pane also refuses what Windows cannot store (`\ : * ? " < > |`, a name ending in a dot or space, the device names `CON`, `PRN`, `AUX`, `NUL`, `COM0`–`COM9`, `LPT0`–`LPT9` (and `COM¹`–`COM³`, `LPT¹`–`LPT³`), `CONIN$`, `CONOUT$`, also with an extension (`nul.txt`) or a space before it (`CON .txt`)). On both sides a name cannot hold `/` or a control character, be `.` or `..`, or pass 255 bytes; on the server it also cannot have `.` or `..` between backslashes (`..\x`, which a Windows server reads as a path out of the folder). A new folder goes in the folder the dialog names, the one shown when it opened. Rename turns the row's name into a field, its name before the extension picked: Enter renames, Escape puts the name back, and so does leaving the field unchanged; leaving it changed keeps it open. A refusal shows under it. A name left unchanged renames nothing |
-| New file | Pane toolbar | An empty file, in the folder the dialog names, its name checked as a new folder's. A name already there is refused: an existing file is never emptied |
+| New folder, rename | Pane toolbar, the folder's menu (new folder) or row menu (rename) | A name is taken as typed, spaces at its ends included; a blank one is refused. A name the folder already shows is refused under the field (a change of case alone is left to the system). On Windows, the local pane also refuses what Windows cannot store (`\ : * ? " < > |`, a name ending in a dot or space, the device names `CON`, `PRN`, `AUX`, `NUL`, `COM0`–`COM9`, `LPT0`–`LPT9` (and `COM¹`–`COM³`, `LPT¹`–`LPT³`), `CONIN$`, `CONOUT$`, also with an extension (`nul.txt`) or a space before it (`CON .txt`)). On both sides a name cannot hold `/` or a control character, be `.` or `..`, or pass 255 bytes; on the server it also cannot have `.` or `..` between backslashes (`..\x`, which a Windows server reads as a path out of the folder). A new folder goes in the folder the dialog names, the one shown when it opened. Rename turns the row's name into a field, its name before the extension picked: Enter renames, Escape puts the name back, and so does leaving the field unchanged; leaving it changed keeps it open. A refusal shows under it. A name left unchanged renames nothing |
+| New file | Pane toolbar or the folder's menu | An empty file, in the folder the dialog names, its name checked as a new folder's. A name already there is refused: an existing file is never emptied |
 | Permissions | Pane toolbar or row menu | In the row, where its mode is: three or four octal digits, with a preview beside them; Enter applies, Escape puts it back. Not available on symlinks, or on systems with no permission bits. The row keeps its height while its name or mode is a field, so the rows under it do not move |
 | Delete | Pane toolbar or row menu | Always asks first |
-| Edit | The server pane's **Edit** button, the row menu, or a double-click on the file | See [Edit in place](#edit-in-place) |
+| Edit | The server pane's **Edit** button, the row menu, a double-click on the file, or Enter on it | See [Edit in place](#edit-in-place) |
 | Sort | Click a column title: Name, Modified or Size; again to reverse | Folders stay first. A row with no size or date goes last either way. Saved, and the same in both panes. The Modified title shows only in a wide pane, or while the rows are sorted by it. |
 | Filter | Type in the pane's **Filter** box | Shows the names that contain the text, in any case. Escape clears it, Down moves into the rows. Each pane has its own. It clears when another folder is opened, and comes back if that folder does not open |
 | Folder size | **Calculate size** in a folder's menu (several folders picked: all of them) | Adds up the files inside, one folder after another; the Size cell shows "…" meanwhile. Links are not followed. A "+" after the total means some folders inside could not be read, so it holds more (the cell's tooltip says how many). Not done for every folder by itself: on a server it walks the whole tree, and the pane waits for it. Opening another folder stops it and forgets the sizes; a refresh keeps them |
@@ -145,7 +156,9 @@ its own after them, with the steps below. `commands/sftp/pipeline.rs` sends thes
 the SFTP channel libssh2 opened, between libssh2's own calls.
 
 Files stream in chunks with progress shown as they go, as a bar and a percentage,
-and any transfer can be cancelled. A row keeps its bar once it has ended: full and
+and any transfer can be cancelled. A row's **Retry**, **Cancel** and **Dismiss**
+buttons are in its menu too (right-click, or `Shift+F10` on one of its buttons),
+whatever it can do now. A row keeps its bar once it has ended: full and
 green when done, red where it failed, grey where it was cancelled. So a small file,
 done before its bar could be seen moving, still shows one. The list keeps the last 200 finished transfers, dropping the oldest as
 new ones finish; failed and cancelled ones stay until you dismiss or clear them.

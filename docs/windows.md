@@ -25,7 +25,13 @@ Spec `29-windows` covers both; both are built.
   from the terminal under it, so a first split also changes the row count of
   the pane that stays. A click on the cross of another pane leaves the
   keyboard in the pane you were typing in, also after the question it asks.
-- **Maximize** (the two arrows in a pane's header, or `Mod+Shift+Enter`) shows
+  A right-click on the header, or `Shift+F10` on one of its buttons, opens the
+  pane's menu: **Maximize pane** (or **Show every pane**) and **Move to new
+  window** first, then the terminal's own items, **Close pane** last, in the
+  words of the buttons' titles. A right-click inside the pane's terminal opens
+  the same menu.
+- **Maximize pane** (the two arrows in a pane's header, its menu, `Mod+Shift+Enter`
+  or the command palette, which says **Show every pane** while one is) shows
   that pane alone over the whole tab. Its header then says how many panes are
   hidden; the same button or keys bring them back. The panes behind stay
   connected and keep their size, and in a broadcast group they still receive

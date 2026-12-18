@@ -65,9 +65,10 @@ function actions(): PaletteCommand[] {
           ),
         ]
       : []),
-    ...SHORTCUTS.flatMap(({ combo, description, available, handler }) => {
+    ...SHORTCUTS.flatMap(({ combo, description, available, handler, label: named }) => {
       if (!available?.()) return [];
-      const [label, detail = "Terminal"] = description.split(": ");
+      const [said, detail = "Terminal"] = description.split(": ");
+      const label = named?.() ?? said;
       // The key event is for handlers that read it; none of these does.
       return [action(combo, label, detail, () => handler(new KeyboardEvent("keydown")), combo)];
     }),

@@ -39,6 +39,15 @@ every commit since the release before it.
   right-click on text selected outside a terminal offers Copy. `Delete` on a credential,
   a snippet or a run in focus asks to delete it. A Git Sync commit's ⋯ is greyed out
   while a sync runs, where it opened an empty menu.
+- **Terminal and Files menus line up with their buttons**: a split pane's header has a
+  right-click menu (Maximize pane, Move to new window, Close pane), which the terminal's
+  menu offers in a split too, with Find…; the command palette has Close tab (`Mod+W`)
+  and says Maximize pane or Show every pane as the header does; broadcast says the same
+  words everywhere (Broadcast in all tabs, Stop broadcasting in all tabs or in this
+  group, New broadcast group…); Split right…, Split down… and New tab… say they ask. In Files, Rename…,
+  Permissions…, Delete…, New file… and New folder… say they ask, Enter on a server file
+  opens it to edit as a double-click does, a right-click beside the rows opens the
+  folder's menu, and a transfer's Retry, Cancel and Dismiss are in its right-click menu.
 
 ## [2.2.0] - 2026-12-18
 

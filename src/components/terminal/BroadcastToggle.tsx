@@ -200,7 +200,7 @@ function BroadcastControl({ tab, tabs, onPickSaved }: BroadcastToggleProps) {
             onClick={() => setBroadcast(tabs.map((t) => t.id), current)}
             data-testid="broadcast-pick-all"
           >
-            All tabs
+            Broadcast in all tabs
           </DropdownMenuItem>
           <DropdownMenuItem
             onSelect={(event) => event.preventDefault()}
@@ -210,7 +210,7 @@ function BroadcastControl({ tab, tabs, onPickSaved }: BroadcastToggleProps) {
             }}
             data-testid="broadcast-pick-none"
           >
-            No tab
+            Stop broadcasting in this group
           </DropdownMenuItem>
           {/* Stays while a group is on, whichever the list is about: the keyboard is on it once chosen. */}
           {!on && groups.length > 0 && (
@@ -238,7 +238,7 @@ function BroadcastControl({ tab, tabs, onPickSaved }: BroadcastToggleProps) {
                 disabled={savedShells < 2}
                 data-testid="broadcast-pick-saved"
               >
-                New group from saved connections…
+                New broadcast group…
               </DropdownMenuItem>
             </>
           )}
