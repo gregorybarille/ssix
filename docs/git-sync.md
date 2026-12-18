@@ -198,7 +198,8 @@ Other files in the repository are merged by git. If both sides changed the same 
 
 A remote that wants a login asks for it in a panel: git's question as git asked
 it ("Username for 'https://github.com': ", "Password for 'https://github.com': ";
-a user name git puts in the URL is left out, as everywhere SSIX shows a URL),
+a user name git puts in the URL is left out, as everywhere SSIX shows a URL,
+since a token is sometimes put there: the question does not say which user),
 one field, **Cancel** and **Send**. A password, token or passphrase is typed
 hidden. ssh's questions come the same way: a key's passphrase, a password, or
 whether to trust a host key it does not know (type `yes`). **Cancel** stops the
@@ -216,9 +217,11 @@ not ask again after its fetch.
 **Remember**, under a password or token for an HTTPS remote, keeps it with
 SSIX's [saved passwords](secrets.md), with the user name typed for it, once git
 accepted them. It is protected as they are: encrypted under the system keychain
-or a master password. On macOS, until you choose a master password, they are in
-a file only you can read, unencrypted, and in the backups: remembering a login
-offers a master password then, as saving a credential's password does. The next time git asks for that remote they are
+or a master password. Where the keychain is not used (macOS, whose default is a
+master password; or a system whose keychain does not work), until you choose a
+master password they are in a file only you can read, unencrypted, and in the
+backups: remembering a login offers a master password then, as saving a
+credential's password does. The next time git asks for that remote they are
 answered without asking, but only for a question about the remote that git
 command reaches (same scheme, host and port), never for one a hook or an ssh
 server asks in git's words. When the server turns it down (git tells its
@@ -226,7 +229,8 @@ credential helpers to `erase` it; SSIX is one more of them, for that alone),
 the remembered login is forgotten and the command runs again once, which asks
 you. A 403 (a token without the scope for a push, say) does the same: git
 reports it in curl's words, "The requested URL returned error: 403", which are
-not translated. Any other failure (a repository not found, a hook, the network)
+not translated. A 403 for another reason (a repository the account may not
+reach, a server's own rule) forgets it too. Any other failure (a repository not found, a hook, the network)
 keeps it. Settings › Git Sync shows how many logins are remembered, and
 **Forget…** forgets them all.
 While the saved passwords are locked, **Remember** is off and says why. A
@@ -240,16 +244,17 @@ remembered login, and otherwise fail with "needs a login" ("needs an answer" for
 ssh's question about a host key), naming the question, and a hint to run a Sync
 from the Git Sync view.
 
-A helper of your own keeps answering what it answered: `GIT_ASKPASS` set where
-SSIX was started, or `core.askPass` in git's config, for git's questions, and
-`SSH_ASKPASS` for ssh's (ksshaskpass with KWallet, say). SSIX then asks only what
-none of them would.
+A helper of your own keeps answering what it answered. With `GIT_ASKPASS` set
+where SSIX was started, or `core.askPass` in git's config, it answers git's
+questions and SSIX asks ssh's. With `SSH_ASKPASS` set where SSIX was started
+(ksshaskpass with KWallet, say), it answers every question, git's included, as
+before: SSIX then sets nothing, so it neither asks in a panel nor uses a
+remembered login.
 
 How it works: git asks `GIT_ASKPASS`, then `core.askPass`, then `SSH_ASKPASS`.
-SSIX sets `SSH_ASKPASS` to its own program (with `SSH_ASKPASS_REQUIRE=force`, and
-on Linux `DISPLAY=:0` when there is none, for ssh before 8.4), unless you set
-one; with your own `SSH_ASKPASS` and no `core.askPass`, it sets `GIT_ASKPASS` to
-its program instead, so that git's questions still come to SSIX. ssh's "touch your
+SSIX sets only `SSH_ASKPASS`, to its own program (with `SSH_ASKPASS_REQUIRE=force`,
+and on Linux `DISPLAY=:0` when there is none, for ssh before 8.4), unless you
+set one. ssh's "touch your
 security key" notice shows nothing in SSIX: touch the key. A question git no
 longer waits for (it ended) closes by itself. Started that way, SSIX opens no window: it hands the question to the
 app over a connection on 127.0.0.1, made for that one git command, with a random

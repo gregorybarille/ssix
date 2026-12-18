@@ -23,8 +23,8 @@ every commit since the release before it.
   or an SSH key's passphrase, asks in a panel during a Sync or a Pull, where it used to
   fail with "terminal prompts disabled". **Remember** keeps a password or token with the
   saved passwords, and forgets it if the server turns it down later (401 or 403);
-  Settings › Git Sync forgets them all. A helper of your own (`core.askPass`,
-  `SSH_ASKPASS`) keeps answering. The pull at start, with nobody looking, uses a
+  Settings › Git Sync forgets them all. A helper of your own (`GIT_ASKPASS`,
+  `core.askPass`, `SSH_ASKPASS`) keeps answering. The pull at start, with nobody looking, uses a
   remembered login only and otherwise says to run a Sync.
 
 ### Changed

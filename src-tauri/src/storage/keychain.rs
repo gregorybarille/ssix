@@ -143,7 +143,9 @@ fn private_key_key(credential_id: &str) -> String {
 /// entry: a credential could then read, overwrite or delete it. One can only
 /// come from a hand edit, a pull or a restore, and has no secrets here.
 fn reserved(credential_id: &str) -> bool {
+    // "git-login" itself too: its entries would be "git-login:password"…
     credential_id.starts_with(GIT_LOGIN_PREFIX)
+        || credential_id == GIT_LOGIN_PREFIX.trim_end_matches(':')
 }
 
 fn secrets_of(map: &HashMap<String, String>, credential_id: &str) -> CredentialSecrets {
@@ -183,7 +185,7 @@ pub fn replace_for_credential(
 ) -> Result<(), String> {
     if reserved(credential_id) {
         return Err(format!(
-            "A credential id may not start with \"{GIT_LOGIN_PREFIX}\": edit or recreate this credential"
+            "A credential id may not start with \"{GIT_LOGIN_PREFIX}\": recreate this credential"
         ));
     }
     with_secrets_mut(|s| {
@@ -1212,6 +1214,9 @@ mod tests {
                 ..CredentialSecrets::default()
             };
             assert!(replace_for_credential(&key, &other).is_err());
+            // Nor the id "git-login", whose entries would start "git-login:" too.
+            assert!(replace_for_credential("git-login", &other).is_err());
+            assert_eq!(git_login_count().unwrap(), 1);
             delete_all_for_credential(&key);
             assert_eq!(git_login(&key).as_deref(), Some("tok"));
             let mut rows = vec![Credential {

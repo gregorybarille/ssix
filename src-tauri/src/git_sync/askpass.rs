@@ -250,26 +250,44 @@ impl Channel {
         Ok(Self { listener, token })
     }
 
+    /// The channel for one git command, or `None` when the user set an
+    /// `SSH_ASKPASS` of their own (ksshaskpass with KWallet, say): git asks it
+    /// every question then, after their `GIT_ASKPASS` or `core.askPass`, as it
+    /// did before SSIX asked, and SSIX sets nothing (its port, token and
+    /// credential helper would serve nobody).
+    pub(crate) fn for_git() -> Option<Self> {
+        Self::unless_user_helper(std::env::var_os("SSH_ASKPASS").is_some())
+    }
+
+    fn unless_user_helper(user_ssh: bool) -> Option<Self> {
+        if user_ssh {
+            return None;
+        }
+        Self::open().ok()
+    }
+
     /// What git is run with, so its questions come here. `None` when SSIX
     /// cannot name its own program: git then fails as it would without SSIX.
-    /// `core_askpass` says whether the repository's git config names a helper.
-    pub(crate) fn env(
-        &self,
-        core_askpass: impl FnOnce() -> bool,
-    ) -> Option<Vec<(&'static str, OsString)>> {
-        let program = helper_program()?.into_os_string();
+    /// Git asks `GIT_ASKPASS`, then `core.askPass`, then `SSH_ASKPASS`: setting
+    /// only the last leaves a helper the user set for git's questions in place.
+    pub(crate) fn env(&self) -> Option<Vec<(&'static str, OsString)>> {
+        self.env_for(helper_program()?.into_os_string())
+    }
+
+    fn env_for(&self, program: OsString) -> Option<Vec<(&'static str, OsString)>> {
         let port = self.listener.local_addr().ok()?.port();
         let mut env = vec![
+            ("SSH_ASKPASS", program),
+            // OpenSSH 8.4 and later: ask through the helper even with no display.
+            ("SSH_ASKPASS_REQUIRE", "force".into()),
             (PORT_ENV, port.to_string().into()),
             (TOKEN_ENV, self.token.as_str().into()),
         ];
-        env.extend(helper_env(
-            program,
-            std::env::var_os("GIT_ASKPASS").is_some(),
-            std::env::var_os("SSH_ASKPASS").is_some(),
-            core_askpass,
-            std::env::var_os("DISPLAY").is_some(),
-        ));
+        // An older ssh only asks the helper when there is a display. Not on
+        // macOS, whose ssh is newer, and where gpg's pinentry would see it.
+        if cfg!(all(unix, not(target_os = "macos"))) && std::env::var_os("DISPLAY").is_none() {
+            env.push(("DISPLAY", ":0".into()));
+        }
         Some(env)
     }
 
@@ -331,35 +349,6 @@ impl Channel {
         let _ = (&stream).write_all(&reply);
         waited
     }
-}
-
-/// Where git's and ssh's questions go: to `program` (SSIX), unless the user
-/// set a helper of their own, which then keeps answering what it answered.
-/// Git asks `GIT_ASKPASS`, then `core.askPass`, then `SSH_ASKPASS`, so with no
-/// helper of the user's SSIX only needs `SSH_ASKPASS`, and `core.askPass` is
-/// looked up only when the user's `SSH_ASKPASS` would come before SSIX.
-fn helper_env(
-    program: OsString,
-    user_git: bool,
-    user_ssh: bool,
-    core_askpass: impl FnOnce() -> bool,
-    display: bool,
-) -> Vec<(&'static str, OsString)> {
-    let mut env = Vec::new();
-    if !user_git && user_ssh && !core_askpass() {
-        env.push(("GIT_ASKPASS", program.clone()));
-    }
-    if !user_ssh {
-        env.push(("SSH_ASKPASS", program));
-        // OpenSSH 8.4 and later: ask through the helper even with no display.
-        env.push(("SSH_ASKPASS_REQUIRE", "force".into()));
-        // An older ssh only asks the helper when there is a display. Not on
-        // macOS, whose ssh is newer, and where gpg's pinentry would see it.
-        if cfg!(all(unix, not(target_os = "macos"))) && !display {
-            env.push(("DISPLAY", ":0".into()));
-        }
-    }
-    env
 }
 
 /// All of a helper's request, or `None` when it is longer than `limit` or does
@@ -1101,37 +1090,16 @@ mod tests {
         assert!(session.refused);
     }
 
-    /// Which variables SSIX sets, from those the user set.
-    fn helper_vars(user_git: bool, user_ssh: bool, core: bool) -> Vec<&'static str> {
-        let asked = std::cell::Cell::new(false);
-        let vars: Vec<_> = helper_env(
-            "ssix".into(),
-            user_git,
-            user_ssh,
-            || {
-                asked.set(true);
-                core
-            },
-            true,
-        )
-        .into_iter()
-        .map(|(name, _)| name)
-        .collect();
-        // The config is read only when the user's `SSH_ASKPASS` would come before SSIX.
-        assert_eq!(asked.get(), !user_git && user_ssh);
-        vars
-    }
-
     #[test]
     fn a_helper_the_user_set_is_left_in_place() {
-        let ours = ["SSH_ASKPASS", "SSH_ASKPASS_REQUIRE"];
-        // None of the user's: git falls back to `SSH_ASKPASS` after `core.askPass`.
-        assert_eq!(helper_vars(false, false, false), ours);
-        assert_eq!(helper_vars(true, false, false), ours);
-        // The user's `SSH_ASKPASS` stays; git asks SSIX unless the config names one.
-        assert_eq!(helper_vars(false, true, false), ["GIT_ASKPASS"]);
-        assert!(helper_vars(false, true, true).is_empty());
-        assert!(helper_vars(true, true, false).is_empty());
+        // The user's `SSH_ASKPASS` answers everything: SSIX sets nothing.
+        assert!(Channel::unless_user_helper(true).is_none());
+        // Otherwise only `SSH_ASKPASS`, after any `GIT_ASKPASS` or `core.askPass` of the user's.
+        let channel = Channel::unless_user_helper(false).unwrap();
+        let env = channel.env_for("ssix".into()).unwrap();
+        let names: Vec<_> = env.iter().map(|(name, _)| *name).collect();
+        assert!(names.contains(&"SSH_ASKPASS"));
+        assert!(!names.contains(&"GIT_ASKPASS"));
     }
 
     #[test]

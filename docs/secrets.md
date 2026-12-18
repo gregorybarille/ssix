@@ -4,7 +4,7 @@ The passwords, key passphrases and inline private keys saved with credentials
 live in `~/.ssix/secrets.json` (or `$SSIX_DATA_DIR/secrets.json`), apart from
 `data.json`, with the Git logins Git Sync was asked to
 [remember](git-sync.md#logins) (keys starting `git-login:`, which belong to no
-credential: a credential whose id starts that way, which SSIX never makes, gets
+credential: a credential whose id starts that way or is `git-login`, which SSIX never makes, gets
 no secrets). They are protected as the rest of the file is, and Settings › Git
 Sync forgets them. The file is readable only by you (0600), and encrypted, so a copy
 taken by another program, a backup tool or a stolen disk image does not give

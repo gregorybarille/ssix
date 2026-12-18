@@ -1311,7 +1311,7 @@ fn git_once(
             .join(" ")
     };
     // Without it git fails at a question, as it did before SSIX could answer.
-    let channel = askpass::Channel::open().ok();
+    let channel = askpass::Channel::for_git();
     let mut cmd = Command::new("git");
     // Before the command's own: one more credential helper, told of a refused login.
     if let Some(helper) = channel
@@ -1327,10 +1327,7 @@ fn git_once(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    if let Some(env) = channel
-        .as_ref()
-        .and_then(|channel| channel.env(|| config_names_askpass(repo_path)))
-    {
+    if let Some(env) = channel.as_ref().and_then(askpass::Channel::env) {
         cmd.envs(env);
     }
     session.start_command(repo_path, args);
@@ -1423,23 +1420,6 @@ fn git_once(
         ),
         None => format!("git {} failed: {}", command(), stderr.trim()),
     })
-}
-
-/// Whether the repository's git config names its own `core.askPass`. Run
-/// apart from `git`, which would ask this again for its own command.
-fn config_names_askpass(repo_path: &Path) -> bool {
-    let mut cmd = Command::new("git");
-    cmd.args(["config", "--get", "core.askPass"])
-        .current_dir(repo_path)
-        .stdin(Stdio::null())
-        .stderr(Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(crate::ssh::proxy::CREATE_NO_WINDOW);
-    }
-    cmd.output()
-        .is_ok_and(|out| out.status.success() && !out.stdout.trim_ascii().is_empty())
 }
 
 fn read_in_background(

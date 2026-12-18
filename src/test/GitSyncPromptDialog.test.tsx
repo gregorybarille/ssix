@@ -8,7 +8,7 @@ import { pullFromGit } from "@/services/gitPull";
 import { SavedLogins } from "@/components/settings/GitSyncSection";
 import { gitAnswerError, MAX_GIT_ANSWER_BYTES, useGitPromptStore } from "@/store/useGitPromptStore";
 import { useSecretsStore } from "@/store/useSecretsStore";
-import type { GitPrompt, GitPromptEvent } from "@/types";
+import type { GitPrompt, GitPromptEvent, SecretsStatus } from "@/types";
 
 vi.mock("@/lib/tauri", () => ({ invoke: vi.fn(async () => undefined) }));
 const invokeMock = vi.mocked(invoke);
@@ -166,9 +166,18 @@ describe("SavedLogins", () => {
       if (command === "git_sync_saved_logins") throw new Error("SECRETS_LOCKED: locked");
       return undefined;
     });
+    act(() => useSecretsStore.setState({ status: { locked: true } as SecretsStatus }));
     render(<SavedLogins />);
     await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("git_sync_saved_logins"));
+    const count = screen.getByTestId("settings-git-sync-login-count");
+    // Not "0": the count is not known while locked.
+    expect(count.textContent).toBe("Unknown: the saved passwords are locked");
     expect(screen.getByTestId("settings-git-sync-forget-logins").hasAttribute("disabled")).toBe(true);
+    // Unlocked: read again.
+    invokeMock.mockImplementation(async (command: string) => (command === "git_sync_saved_logins" ? 3 : undefined));
+    act(() => useSecretsStore.setState({ status: { locked: false } as SecretsStatus }));
+    await waitFor(() => expect(count.textContent).toBe("3"));
+    expect(screen.getByTestId("settings-git-sync-forget-logins").hasAttribute("disabled")).toBe(false);
   });
 });
 

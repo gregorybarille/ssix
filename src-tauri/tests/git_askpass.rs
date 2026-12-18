@@ -369,13 +369,10 @@ fn a_remembered_login_refused_with_403_is_forgotten_too() {
     assert_eq!(shown.lock().unwrap().len(), 2);
 }
 
-/// The user's own `core.askPass` answers, as it did before SSIX asked.
+/// A helper of the user's that answers the test server's login.
 #[cfg(unix)]
-#[test]
-fn the_users_own_askpass_keeps_answering() {
+fn users_helper(repo: &Path) -> PathBuf {
     use std::os::unix::fs::PermissionsExt;
-    let Some(repo) = setup() else { return };
-    let url = server();
     let script = repo.join("askpass.sh");
     std::fs::write(
         &script,
@@ -383,7 +380,16 @@ fn the_users_own_askpass_keeps_answering() {
     )
     .unwrap();
     std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let core = format!("core.askPass={}", script.display());
+    script
+}
+
+/// The user's own `core.askPass` answers, as it did before SSIX asked.
+#[cfg(unix)]
+#[test]
+fn the_users_own_askpass_keeps_answering() {
+    let Some(repo) = setup() else { return };
+    let url = server();
+    let core = format!("core.askPass={}", users_helper(&repo).display());
     let (ask, shown) = user(Some(|_| None));
     let out = askpass::git(
         &repo,
@@ -396,20 +402,23 @@ fn the_users_own_askpass_keeps_answering() {
     assert!(shown.lock().unwrap().is_empty());
 }
 
-/// An `SSH_ASKPASS` of the user's stays for ssh, and git's own questions still
-/// come to SSIX when nothing else names a helper for them.
+/// An `SSH_ASKPASS` of the user's (ksshaskpass with KWallet, say) answers
+/// git's questions too, as it did before SSIX asked, and SSIX sets nothing:
+/// no helper, no port or token, no credential helper.
 #[cfg(unix)]
 #[test]
-fn the_users_ssh_askpass_is_kept_and_git_still_asks_ssix() {
+fn the_users_ssh_askpass_answers_everything() {
     let Some(repo) = setup() else { return };
     let url = server();
-    std::env::set_var("SSH_ASKPASS", "/bin/false");
-    let (ask, shown) = user(Some(login));
+    let helper = users_helper(&repo);
+    std::env::set_var("SSH_ASKPASS", &helper);
+    let (ask, shown) = user(Some(|_| None));
     let seen = askpass::git(
         &repo,
         &[
             "-c",
-            "alias.env=!printf '%s|%s' \"$SSH_ASKPASS\" \"$GIT_ASKPASS\"",
+            "alias.env=!printf '%s|%s|%s|%s' \"$SSH_ASKPASS\" \"$GIT_ASKPASS\" \
+             \"$SSIX_GIT_ASKPASS_PORT\" \"$(git config --get-all credential.helper)\"",
             "env",
         ],
         None,
@@ -417,9 +426,7 @@ fn the_users_ssh_askpass_is_kept_and_git_still_asks_ssix() {
     );
     let out = ls_remote(&repo, &url, Some(ask), Duration::from_secs(30));
     std::env::remove_var("SSH_ASKPASS");
-    let (ssh, git) = seen.as_deref().unwrap().split_once('|').unwrap();
-    assert_eq!(ssh, "/bin/false");
-    assert_eq!(git, SSIX);
+    assert_eq!(seen.unwrap(), format!("{}|||", helper.display()));
     assert!(out.unwrap().contains("refs/heads/main"));
-    assert_eq!(shown.lock().unwrap().len(), 2);
+    assert!(shown.lock().unwrap().is_empty());
 }

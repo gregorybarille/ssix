@@ -4,6 +4,7 @@ import { Button } from "../ui/button";
 import { errorMessage } from "@/lib/errors";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { checkGitSyncRepo, createGitSyncRepoPart, forgetGitLogins, savedGitLogins } from "@/store/useGitSyncStore";
+import { useSecretsStore } from "@/store/useSecretsStore";
 import type { GitSyncRepoCheck, GitSyncRepoInput } from "@/types";
 import { Label } from "../ui/label";
 import { CommitInput } from "../ui/number-input";
@@ -138,15 +139,17 @@ function RepoCheck({ input }: { input: GitSyncRepoInput | null }) {
 /**
  * The Git logins Git Sync remembers, and Forget for all of them: a token the
  * server turns down with 403 (no push scope, say) cannot be replaced otherwise.
- * Unknown while the saved passwords are locked: then there is nothing to forget.
+ * Unknown (`null`) while the saved passwords are locked, and read again when
+ * they are unlocked, locked or protected otherwise.
  */
 export function SavedLogins() {
-  const [count, setCount] = React.useState(0);
+  const [count, setCount] = React.useState<number | null>(null);
   const [confirming, setConfirming] = React.useState(false);
-  const read = React.useCallback(() => savedGitLogins().then(setCount, () => setCount(0)), []);
+  const secrets = useSecretsStore((s) => s.status);
+  const read = React.useCallback(() => savedGitLogins().then(setCount, () => setCount(null)), []);
   React.useEffect(() => {
     void read();
-  }, [read]);
+  }, [read, secrets]);
   const plural = count === 1 ? "login" : "logins";
   return (
     <div className="flex items-center justify-between gap-4">
@@ -159,13 +162,13 @@ export function SavedLogins() {
       </FieldLabel>
       <div className="flex items-center gap-3">
         <span className="text-sm text-muted-foreground" data-testid="settings-git-sync-login-count">
-          {count}
+          {count ?? (secrets?.locked ? "Unknown: the saved passwords are locked" : "Unknown")}
         </span>
         <Button
           id="git-sync-forget-logins"
           type="button"
           variant="outline"
-          disabled={count === 0}
+          disabled={!count}
           aria-describedby="git-sync-forget-logins-desc"
           aria-label={`Forget the ${count} remembered Git ${plural}…`}
           onClick={() => setConfirming(true)}
