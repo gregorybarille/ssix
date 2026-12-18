@@ -3,7 +3,8 @@ import { CredentialList } from "@/components/credentials/CredentialList";
 import { CredentialForm } from "@/components/credentials/CredentialForm";
 import { ViewOptionsMenu } from "@/components/common/ViewOptionsMenu";
 import { LayoutToggle } from "../ui/layout-toggle";
-import { Button, HEADER_BUTTON } from "../ui/button";
+import { Button, HEADER_BUTTON, HEADER_WORDS } from "../ui/button";
+import { VIEW_TITLE, ViewHeader } from "../ui/view-header";
 import { useShallow } from "zustand/react/shallow";
 import { useDialogsStore } from "@/store/useDialogsStore";
 import { useCredentialsStore } from "@/store/useCredentialsStore";
@@ -42,8 +43,8 @@ export function CredentialsView({
   );
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-6 py-4 border-b border-border">
-        <h1 className="text-lg font-semibold">Credentials</h1>
+      <ViewHeader>
+        <h1 className={VIEW_TITLE}>Credentials</h1>
         <div className="flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2">
           <LayoutToggle value={settings.credential_layout} onChange={onLayoutChange} />
           <ViewOptionsMenu onSizeChange={onItemSizeChange} />
@@ -51,14 +52,15 @@ export function CredentialsView({
             size="sm"
             className={HEADER_BUTTON}
             onClick={() => dialogs.openNewCredential()}
+            title="New credential"
             aria-label="New credential"
             data-testid="add-credential-button"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
-            Credential
+            <span className={HEADER_WORDS}>Credential</span>
           </Button>
         </div>
-      </div>
+      </ViewHeader>
       <div className="flex-1 overflow-y-auto px-6 py-4">
         {loadError && (
           <ErrorBanner

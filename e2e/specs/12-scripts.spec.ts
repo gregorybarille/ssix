@@ -250,6 +250,24 @@ describe("Snippets run on hosts", () => {
     await click(inPanel(sel.scriptRun));
     const card = await resultCard("conn-12-a", "success");
     expect(await textContentOf(await card.$(sel.scriptResultStdout))).toContain("hello-42");
+    // The run brought its results up: the Run row at the top of the panel, their heading under it.
+    const shown = await browser.execute(
+      (area: string, row: string, ran: string) => {
+        const panel = document.querySelector(area)!.getBoundingClientRect();
+        const runRow = document.querySelector(row)!.getBoundingClientRect();
+        const line = document.querySelector(ran)!.getBoundingClientRect();
+        return {
+          rowFromTop: Math.round(runRow.top - panel.top),
+          headingInSight: line.top >= panel.top && line.bottom <= panel.bottom,
+        };
+      },
+      inPanel(sel.scriptRunArea),
+      inPanel(sel.runRow),
+      inPanel(sel.commandRan),
+    );
+    expect(shown.headingInSight).toBe(true);
+    expect(shown.rowFromTop).toBeGreaterThanOrEqual(0);
+    expect(shown.rowFromTop).toBeLessThan(40);
   });
 
   it("runs it in a terminal that stays open, then saves it as a snippet", async () => {

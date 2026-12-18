@@ -9,7 +9,8 @@ import { KIND_LABELS, forwardEndpoint, isForwardConnection } from "@/lib/sshTerm
 import { CONNECTION_ICONS } from "@/lib/connectionIcons";
 import { OpenForwardBadge } from "@/components/connections/OpenForwardBadge";
 import { usePortForwardsStore } from "@/store/usePortForwardsStore";
-import { Button, HEADER_BUTTON } from "@/components/ui/button";
+import { Button, HEADER_BUTTON, HEADER_WORDS } from "@/components/ui/button";
+import { VIEW_TITLE, ViewHeader } from "@/components/ui/view-header";
 import { ITEM, ITEM_BUTTON, ITEM_NAME, ITEM_TEXT, ItemIcon, LIST_BOX, TILE, TILE_GRID } from "@/components/ui/item-list";
 import { ViewOptionsMenu } from "@/components/common/ViewOptionsMenu";
 import { LayoutToggle } from "@/components/ui/layout-toggle";
@@ -201,8 +202,8 @@ export function PortForwardsView({
   const tagColors = useTagColors();
   return (
     <div className="flex flex-col h-full min-h-0">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-6 py-4 border-b border-border">
-        <h1 className="text-lg font-semibold flex items-center gap-2">
+      <ViewHeader>
+        <h1 className={cn(VIEW_TITLE, "flex items-center gap-2")}>
           <Cable aria-hidden="true" className="h-5 w-5" />
           Port forwards
           <span className="font-mono text-xs font-normal text-muted-foreground-soft">ssh -L -R -D</span>
@@ -219,15 +220,16 @@ export function PortForwardsView({
               size="sm"
               className={HEADER_BUTTON}
               onClick={onNew}
+              title="New port forward"
               aria-label="New port forward"
               data-testid="add-forward-button"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
-              Forward
+              <span className={HEADER_WORDS}>Forward</span>
             </Button>
           )}
         </div>
-      </div>
+      </ViewHeader>
 
       <div
         className="flex-1 overflow-y-auto px-6 py-4"

@@ -6,6 +6,7 @@ import { listen } from "@tauri-apps/api/event";
 import { LogsView } from "@/components/views/LogsView";
 import { useFrontendLogsStore } from "@/lib/log";
 import { LogEntry } from "@/types";
+import { LIST_BOX } from "@/components/ui/item-list";
 
 const mockBackendEntries: LogEntry[] = [
   { seq: 0, ts: 1000000000000, level: "info", source: "ssh", message: "Connected to host" },
@@ -37,6 +38,20 @@ describe("LogsView", () => {
       expect(screen.getByText("Connected to host")).toBeInTheDocument();
       expect(screen.getByText("Failed to save data")).toBeInTheDocument();
     });
+  });
+
+  it("draws its rows in one box, a line between them, as every list does", async () => {
+    vi.mocked(invoke).mockResolvedValueOnce(mockBackendEntries);
+    render(<LogsView />);
+    await waitFor(() => expect(screen.getAllByTestId("log-entry")).toHaveLength(2));
+    const rows = screen.getAllByTestId("log-entry");
+    const box = rows[0].parentElement!;
+    expect(box).toHaveClass(...LIST_BOX.split(" "));
+    expect(rows[1].parentElement).toBe(box);
+    // The times line up: every digit is as wide.
+    expect(rows[0].firstElementChild).toHaveClass("tabular-nums");
+    // A word with no break point wraps in its column: the box clips what runs past it.
+    expect(rows[0].lastElementChild).toHaveClass("min-w-0");
   });
 
   it("greys Clear out while the tab has no line", async () => {

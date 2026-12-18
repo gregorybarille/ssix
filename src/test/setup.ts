@@ -19,6 +19,9 @@ if (typeof globalThis.ResizeObserver === "undefined") {
   } as unknown as typeof ResizeObserver;
 }
 
+// jsdom lays nothing out, so it has no scrollIntoView; a test that cares spies on this one.
+Element.prototype.scrollIntoView ??= () => {};
+
 // Tests run as if inside the desktop webview, which injects this bridge
 // object; `src/lib/runtime.ts` checks for it before any backend call.
 // `src/test/runtime.test.ts` removes it to cover the plain-browser path.

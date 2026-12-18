@@ -14,7 +14,8 @@ import {
 } from "lucide-react";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { useItemMenu } from "@/components/common/ItemMenu";
-import { Button, HEADER_BUTTON } from "@/components/ui/button";
+import { Button, HEADER_BUTTON, HEADER_WORDS } from "@/components/ui/button";
+import { VIEW_TITLE, ViewHeader } from "@/components/ui/view-header";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { CHANGE_LABELS, ChangedItems, groupByList, ItemChanges, LIST_LABELS } from "@/components/ui/item-changes";
 import { ITEM, ITEM_BUTTON, ITEM_NAME, ITEM_TEXT, ItemIcon, LIST_BOX } from "@/components/ui/item-list";
@@ -261,9 +262,9 @@ export function GitSyncView() {
 
   return (
     <div className="flex flex-col h-full min-h-0">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-6 py-4 border-b border-border">
+      <ViewHeader>
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
-          <h1 className="text-lg font-semibold">Git Sync</h1>
+          <h1 className={VIEW_TITLE}>Git Sync</h1>
           {status.configured && (
             <p className="min-w-0 truncate text-sm text-muted-foreground" title={status.repo_path ?? undefined} data-testid="git-sync-repo-path">
               {[folder, status.branch, status.remote ?? "no remote"].filter(Boolean).join(" · ")}
@@ -276,13 +277,14 @@ export function GitSyncView() {
           onClick={() => void runSync().catch(() => undefined)}
           disabled={isLoading || !status.configured}
           aria-busy={isLoading}
-          title="Receive the changes of your other computers and send yours"
+          title="Sync: receive the changes of your other computers and send yours"
+          aria-label="Sync"
           data-testid="git-sync-run"
         >
           <RefreshCw aria-hidden="true" className={cn("h-4 w-4", isLoading && "animate-spin")} />
-          Sync
+          <span className={HEADER_WORDS}>Sync</span>
         </Button>
-      </div>
+      </ViewHeader>
 
       {/* The space around is the inner box's: a pinned row header sits at the very top. */}
       <div className="flex-1 overflow-y-auto">

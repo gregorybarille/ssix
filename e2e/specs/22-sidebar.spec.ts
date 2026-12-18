@@ -267,6 +267,40 @@ describe("Sidebar order", () => {
     await navigateTo("connections");
   });
 
+  it("keeps every view's header on one line as narrow as beside a side panel", async () => {
+    const usual = await browser.getWindowSize();
+    try {
+      // The view as wide as beside a form in the default window (about 575 px): icons alone;
+      // then just wide enough for the buttons' words (40rem in the header), which must fit too.
+      for (const width of [640, 760]) {
+        await browser.setWindowSize(width, usual.height);
+        for (const nav of [...DEFAULT_TOP, ...DEFAULT_BOTTOM]) {
+          await click(`[data-testid="${nav}"]`);
+          await (await browser.$(sel.viewHeader)).waitForDisplayed({ timeout: 10_000 });
+          const header = await browser.execute((selector: string) => {
+            const box = [...document.querySelectorAll<HTMLElement>(selector)].find((h) => h.offsetWidth > 0)!;
+            const title = box.querySelector("h1")!;
+            const line = title.getBoundingClientRect();
+            return {
+              titleOneLine: title.scrollWidth <= title.clientWidth && line.height < 40,
+              offTheLine: [...box.querySelectorAll<HTMLElement>("button")]
+                .filter((button) => {
+                  const b = button.getBoundingClientRect();
+                  const middle = b.top + b.height / 2;
+                  return middle < line.top || middle > line.bottom || b.right > box.getBoundingClientRect().right;
+                })
+                .map((button) => button.getAttribute("aria-label") ?? button.textContent),
+            };
+          }, sel.viewHeader);
+          expect({ width, nav, ...header }).toEqual({ width, nav, titleOneLine: true, offTheLine: [] });
+        }
+      }
+    } finally {
+      await browser.setWindowSize(usual.width, usual.height);
+      await navigateTo("connections");
+    }
+  });
+
   it("puts Terminals first, above both groups, with no menu", async () => {
     await waitForServers(["a"]);
     await createPasswordCredential({

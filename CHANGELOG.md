@@ -34,6 +34,12 @@ every commit since the release before it.
 
 ### Changed
 
+- **View headers stay on one line** beside a side panel: the buttons with words, such as
+  Import, **+ Connection** and Clear, show their icon alone when the view is narrow, in
+  every view, where Connections and Port forwards went onto two lines.
+- **The Logs view draws its lines in one box**, a line between each, as every other list.
+- **Run in: Results brings the results up**: the Run panel scrolls to them when a run
+  starts, where they began under the bottom of the panel.
 - **Menus follow their buttons.** A folder's menu starts with Rename folder…, as its buttons
   do, with Delete folder… still last. A right-click anywhere in a port forward's row opens
   its menu, its edges included (not on its error, whose selected text keeps the app's Copy).

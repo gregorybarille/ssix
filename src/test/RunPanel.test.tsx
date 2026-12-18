@@ -1,6 +1,6 @@
 import { useToastStore } from "@/store/useToastStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, onTestFinished } from "vitest";
 import { act, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { RunPanel } from "@/components/scripts/RunPanel";
 import { invoke } from "@/lib/tauri";
@@ -167,6 +167,43 @@ describe("RunPanel", () => {
       expect(screen.getByTestId("command-ran")).toHaveTextContent("Results of uptime …");
       type("hostname");
       expect(screen.getByTestId("command-ran")).toHaveTextContent("Results of uptime …");
+    });
+
+    it("brings the Run row and the results up when a run starts, once: not as its output comes in, nor for a terminal", async () => {
+      const finish: Record<string, (r: ScriptResult) => void> = {};
+      respond({
+        get_scripts: () => [],
+        begin_script_run: () => 1,
+        run_command: (args) => new Promise((resolve) => (finish[args!.connectionId as string] = resolve)),
+      });
+      const scrolled = vi.fn();
+      const spy = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element, arg) {
+        scrolled(this, arg);
+      });
+      onTestFinished(() => spy.mockRestore());
+      openPanel({ hosts: ["a", "b"] });
+      type("uptime");
+      fireEvent.click(screen.getByTestId("run-where-results"));
+      fireEvent.click(screen.getByTestId("script-run"));
+      await screen.findAllByTestId("script-result");
+      // The Run row at the top of the panel, which is what scrolls: Cancel in sight, the results under it.
+      expect(scrolled).toHaveBeenCalledTimes(1);
+      expect(scrolled).toHaveBeenCalledWith(screen.getByTestId("run-row"), { block: "start" });
+      expect(screen.getByTestId("run-row").nextElementSibling).toBe(screen.getByTestId("run-results"));
+      expect(screen.getByTestId("run-results").firstElementChild).toBe(screen.getByTestId("command-ran"));
+
+      // The reader may have scrolled away: what comes in leaves the panel where it is.
+      await waitFor(() => expect(Object.keys(finish)).toHaveLength(2));
+      finish.a(ok("up\n"));
+      await waitFor(() => expect(screen.getAllByTestId("script-result")[0]).toHaveAttribute("data-status", "success"));
+      finish.b(ok("up\n"));
+      await waitFor(() => expect(useScriptsStore.getState().running).toBe(false));
+      expect(scrolled).toHaveBeenCalledTimes(1);
+
+      // A run in terminals leaves the panel: the old results do not move.
+      fireEvent.click(screen.getByTestId("run-where-terminal"));
+      fireEvent.click(screen.getByTestId("script-run"));
+      expect(scrolled).toHaveBeenCalledTimes(1);
     });
 
     it("gives every host the command as it was when the run started", async () => {

@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { FolderOpen, SquareTerminal, Unplug } from "lucide-react";
 import { Group, Panel, Separator, useGroupRef } from "react-resizable-panels";
-import { Button, HEADER_BUTTON_WHEN_ROOM } from "../ui/button";
-import { cn } from "@/lib/utils";
+import { Button, HEADER_BUTTON, HEADER_WORDS } from "../ui/button";
+import { VIEW_TITLE, ViewHeader } from "../ui/view-header";
 import { EmptyState } from "../ui/EmptyState";
 import { ErrorBanner } from "../ui/error-banner";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
@@ -204,8 +204,8 @@ export function FilesView() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="@container flex items-center gap-3 border-b border-border px-6 py-4">
-        <h1 className="text-lg font-semibold">Files</h1>
+      <ViewHeader>
+        <h1 className={VIEW_TITLE}>Files</h1>
         <div className="flex-1" />
         {/* Said, not shown: the Remote pane names the connection and its server. */}
         <span
@@ -218,42 +218,44 @@ export function FilesView() {
         </span>
         {/* A disabled button takes no hover or focus: the reason is said beside it. */}
         {connected && unshellable && (
-          <span className="text-xs text-destructive" data-testid="files-open-shell-refused">
+          // Takes what room is left and wraps there, so the buttons stay on the title's line.
+          <span className="min-w-0 flex-1 basis-0 text-right text-xs text-destructive" data-testid="files-open-shell-refused">
             No shell here: the folder name holds a control character
           </span>
         )}
-        <Button
-          variant="outline"
-          size="sm"
-          className={cn("shrink-0", HEADER_BUTTON_WHEN_ROOM)}
-          disabled={!connected || !remotePath || !connection || unshellable}
-          onClick={() => {
-            if (connection) {
-              void useTerminalsStore.getState().connect(connection, { mode: "tab", remotePath });
-            }
-          }}
-          title={`Opens a new terminal tab on ${connection?.name ?? "the server"}, in this folder. Terminals already open stay as they are.`}
-          aria-label="New terminal here"
-          data-testid="files-open-shell"
-        >
-          <SquareTerminal className="h-4 w-4" aria-hidden="true" />
-          Terminal
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          className={cn("shrink-0", HEADER_BUTTON_WHEN_ROOM)}
-          disabled={!connected && !connecting}
-          onClick={disconnect}
-          aria-label="Disconnect"
-          title="Disconnect"
-          data-testid="files-disconnect"
-        >
-          <Unplug className="h-4 w-4" aria-hidden="true" />
-          {/* The word goes when the header runs out of room, as "+ Connection" does. */}
-          <span className="@max-[33rem]:sr-only">Disconnect</span>
-        </Button>
-      </div>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            className={HEADER_BUTTON}
+            disabled={!connected || !remotePath || !connection || unshellable}
+            onClick={() => {
+              if (connection) {
+                void useTerminalsStore.getState().connect(connection, { mode: "tab", remotePath });
+              }
+            }}
+            title={`New terminal here: opens a new terminal tab on ${connection?.name ?? "the server"}, in this folder. Terminals already open stay as they are.`}
+            aria-label="New terminal here"
+            data-testid="files-open-shell"
+          >
+            <SquareTerminal className="h-4 w-4" aria-hidden="true" />
+            <span className={HEADER_WORDS}>Terminal</span>
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className={HEADER_BUTTON}
+            disabled={!connected && !connecting}
+            onClick={disconnect}
+            aria-label="Disconnect"
+            title="Disconnect"
+            data-testid="files-disconnect"
+          >
+            <Unplug className="h-4 w-4" aria-hidden="true" />
+            <span className={HEADER_WORDS}>Disconnect</span>
+          </Button>
+        </div>
+      </ViewHeader>
       {connectError && <ConnectFailure error={connectError} />}
       {editOpening && (
         <p className="mx-6 mt-2 text-xs text-muted-foreground" role="status">

@@ -7,7 +7,8 @@ import { ImportExportMenu } from "@/components/connections/ConnectionTransfer";
 import { SearchBar } from "@/components/common/SearchBar";
 import { ViewOptionsMenu } from "@/components/common/ViewOptionsMenu";
 import { LayoutToggle } from "../ui/layout-toggle";
-import { Button, HEADER_BUTTON_WHEN_ROOM } from "../ui/button";
+import { Button, HEADER_BUTTON, HEADER_WORDS } from "../ui/button";
+import { VIEW_TITLE, ViewHeader } from "../ui/view-header";
 import { TagBar, TagFilter } from "@/components/connections/TagFilter";
 import { BulkEditDialog, SelectionBar } from "@/components/connections/BulkEditDialog";
 import { useConnectionSelectionStore } from "@/store/useConnectionSelectionStore";
@@ -131,9 +132,8 @@ export function ConnectionsView({
 
   return (
     <>
-      {/* Beside a panel in a small window the buttons go under the title, and show icons only. */}
-      <div className="@container flex flex-wrap items-center justify-between gap-x-2 gap-y-2 px-6 py-4 border-b border-border">
-        <h1 className="text-lg font-semibold">Connections</h1>
+      <ViewHeader>
+        <h1 className={VIEW_TITLE}>Connections</h1>
         <div className="flex items-center gap-2">
           <LayoutToggle
             value={settings.connection_layout}
@@ -144,17 +144,17 @@ export function ConnectionsView({
           <ImportExportMenu />
           <Button
             size="sm"
-            className={HEADER_BUTTON_WHEN_ROOM}
+            className={HEADER_BUTTON}
             onClick={() => dialogs.openNewConnection()}
             title="New connection"
             aria-label="New connection"
             data-testid="add-connection-button"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
-            <span className="@max-[33rem]:sr-only">Connection</span>
+            <span className={HEADER_WORDS}>Connection</span>
           </Button>
         </div>
-      </div>
+      </ViewHeader>
       {loadError && (
         <div className="px-6 pt-3">
           <ErrorBanner

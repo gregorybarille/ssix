@@ -1,6 +1,6 @@
 import React from "react";
 import { ArrowDownUp, Clipboard, FileInput, FileOutput, FolderOpen, Import, Save } from "lucide-react";
-import { Button, HEADER_BUTTON_WHEN_ROOM } from "@/components/ui/button";
+import { Button, HEADER_BUTTON, HEADER_WORDS } from "@/components/ui/button";
 import { useTransferPanelStore } from "@/store/useTransferPanelStore";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -542,13 +542,13 @@ export function ImportExportMenu() {
           <Button
             size="sm"
             variant="outline"
-            className={HEADER_BUTTON_WHEN_ROOM}
+            className={HEADER_BUTTON}
             title="Import or export connections"
             aria-label="Import or export connections"
             data-testid="import-config-button"
           >
             <ArrowDownUp className="h-4 w-4" aria-hidden="true" />
-            <span className="@max-[33rem]:sr-only">Import</span>
+            <span className={HEADER_WORDS}>Import</span>
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">

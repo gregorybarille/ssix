@@ -121,10 +121,10 @@ A host can be an alias from `~/.ssh/config`: when connecting, SSIX uses the `Hos
 
 Connections can be filed in nested folders and shown as a tree: see [Folders](folders.md).
 
-In a narrow column, such as a small window with the side panel open, a view's header
-buttons wrap under its title, the Connections header shows Import and the add button
-as icons, and a connection row's actions go on a line of their own, so the name stays
-readable.
+In a narrow column, such as the default window with the side panel open, every view's
+header stays on one line: its buttons with words (**Import**, **+ Connection**, **Clear**…)
+show their icon alone, their words in their hover hint, and the title keeps its words. A
+connection row's actions go on a line of their own, so the name stays readable.
 
 ## Credentials
 

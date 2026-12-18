@@ -251,7 +251,7 @@ describe("FilesView", () => {
     expect(button).toHaveAccessibleName("New terminal here");
     fireEvent.pointerMove(button);
     expect(await screen.findByRole("tooltip")).toHaveTextContent(
-      /Opens a new terminal tab on .+, in this folder\. Terminals already open stay as they are\./,
+      /New terminal here: opens a new terminal tab on .+, in this folder\. Terminals already open stay as they are\./,
     );
     fireEvent.click(screen.getByTestId("files-open-shell"));
     expect(connect).toHaveBeenCalledExactlyOnceWith(

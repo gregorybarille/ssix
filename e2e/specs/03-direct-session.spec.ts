@@ -135,6 +135,23 @@ describe("Direct SSH session", () => {
     expect(lines.some((l) => l.includes("debug1:") && l.includes("kex: algorithm:"))).toBe(true);
     expect(lines.some((l) => l.includes("debug2:") && l.includes("cipher:"))).toBe(true);
     expect(lines.some((l) => l.includes("debug3:"))).toBe(false);
+
+    // In one box, as every list: no row outside it, its times in one column.
+    const layout = await browser.execute(
+      (list: string, entry: string) => {
+        const box = [...document.querySelectorAll<HTMLElement>(list)].find((b) => b.offsetWidth > 0)!;
+        const rows = [...box.querySelectorAll<HTMLElement>(entry)];
+        return {
+          bordered: getComputedStyle(box).borderTopStyle === "solid",
+          outside: [...document.querySelectorAll<HTMLElement>(entry)].filter((r) => r.offsetWidth > 0 && !box.contains(r)).length,
+          timeColumns: new Set(rows.map((r) => Math.round(r.children[0].getBoundingClientRect().left))).size,
+          messageColumns: new Set(rows.map((r) => Math.round(r.children[3].getBoundingClientRect().left))).size,
+        };
+      },
+      sel.logList,
+      sel.logEntry,
+    );
+    expect(layout).toEqual({ bordered: true, outside: 0, timeColumns: 1, messageColumns: 1 });
   });
 
   it("reaches the host through its proxy command", async () => {
