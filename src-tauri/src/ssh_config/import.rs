@@ -163,6 +163,8 @@ pub struct ImportItem {
     pub credentials: Vec<ImportCredentialPlan>,
     /// Shown in full: importing it means this command runs on connect.
     pub proxy_command: Option<String>,
+    /// Shown in full: importing it means this command runs on the host at each sign-in.
+    pub login_command: Option<String>,
     /// Defaults the import chose and details it had to drop.
     pub notes: Vec<String>,
     pub source: String,
@@ -1561,6 +1563,7 @@ impl Plan {
                     target: item.planned.summary,
                     credentials: item.credentials,
                     proxy_command: item.planned.proxy_command,
+                    login_command: item.planned.login_command,
                     notes: item.planned.notes,
                     preselected: item.preselected,
                 })

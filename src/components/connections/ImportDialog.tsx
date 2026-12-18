@@ -126,6 +126,12 @@ const ImportItemRow = React.memo(function ImportItemRow({
             <code className="font-mono text-foreground">{item.proxy_command}</code>
           </p>
         )}
+        {item.login_command && (
+          <p className="break-all text-xs text-muted-foreground">
+            Runs this command on the host at each sign-in:{" "}
+            <code className="whitespace-pre-wrap font-mono text-foreground">{item.login_command}</code>
+          </p>
+        )}
         {item.notes.map((note) => (
           <p key={note} className="text-xs text-muted-foreground">
             {note}
@@ -444,7 +450,7 @@ export function ImportDialog({ open, onOpenChange }: ImportDialogProps) {
     >
       <DialogContent className="overflow-hidden" data-testid="import-dialog">
         <DialogHeader>
-          <DialogTitle>Import from SSH config</DialogTitle>
+          <DialogTitle>Import connections</DialogTitle>
           <DialogDescription>
             Hosts of an OpenSSH config, or sessions saved by another program, become connections.
             Nothing is saved until you choose Import, and existing connections are never changed.

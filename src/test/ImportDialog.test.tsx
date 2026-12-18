@@ -37,6 +37,7 @@ const item = (name: string, overrides: Partial<ImportItem> = {}): ImportItem => 
     },
   ],
   proxy_command: null,
+  login_command: null,
   notes: [],
   source: "~/.ssh/config:1",
   preselected: true,
@@ -71,7 +72,7 @@ const PREVIEW: ImportPreview = {
       ],
       notes: ["The config sets no User: signs in as me, your login name, as ssh does"],
     }),
-    item("proxied", { proxy_command: "nc -X connect %h %p" }),
+    item("proxied", { proxy_command: "nc -X connect %h %p", login_command: "sudo -i" }),
   ],
   skipped: [
     { name: "*", category: "pattern", reason: "Supplies defaults", source: "~/.ssh/config:9" },
@@ -169,6 +170,14 @@ describe("ImportDialog", () => {
     const proxied = within(row("proxied"));
     expect(proxied.getByText(/Runs this local command/)).toBeInTheDocument();
     expect(proxied.getByText("nc -X connect %h %p")).toBeInTheDocument();
+  });
+
+  it("shows a login command in full, since it would run on the host", async () => {
+    backendWith();
+    await renderLoaded();
+    const logsIn = within(row("proxied"));
+    expect(logsIn.getByText(/Runs this command on the host/)).toBeInTheDocument();
+    expect(logsIn.getByText("sudo -i")).toBeInTheDocument();
   });
 
   it("lists every skip with its reason, name clashes first, and offers no tick for them", async () => {

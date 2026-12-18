@@ -28,6 +28,7 @@ const items: ImportItem[] = Array.from({ length: 100 }, (_, i) => ({
   target: `u@h${i}:22`,
   credentials: [],
   proxy_command: null,
+  login_command: null,
   notes: [],
   source: `config:${i}`,
   preselected: true,

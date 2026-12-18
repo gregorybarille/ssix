@@ -22,6 +22,10 @@ target: string, credentials: Array<ImportCredentialPlan>,
  */
 proxy_command: string | null, 
 /**
+ * Shown in full: importing it means this command runs on the host at each sign-in.
+ */
+login_command: string | null, 
+/**
  * Defaults the import chose and details it had to drop.
  */
 notes: Array<string>, source: string, 

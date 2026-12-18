@@ -325,6 +325,11 @@ mod tests {
             assert_eq!(item(&preview, "db; main").kind, "jump_shell");
             // It runs `uptime` at each login: read before it is ticked.
             assert!(!item(&preview, "db; main").preselected);
+            // Shown, so it can be read.
+            assert_eq!(
+                item(&preview, "db; main").login_command.as_deref(),
+                Some("uptime")
+            );
             assert!(item(&preview, "db; main")
                 .notes
                 .iter()
