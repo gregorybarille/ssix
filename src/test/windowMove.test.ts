@@ -67,6 +67,9 @@ function shown(sessionId: string): OutputSink {
   registerTerminal(sessionId, {
     write: (_data: string, done: () => void) => done(),
     loadAddon: () => {},
+    rows: 24,
+    buffer: { active: { cursorX: 0, cursorY: 0 } },
+    modes: { originMode: false },
   } as never);
   return sink;
 }

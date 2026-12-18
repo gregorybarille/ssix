@@ -99,7 +99,8 @@ Spec `29-windows` covers both; both are built.
   and item in that window, returns it, as a new tab at the end. The sessions stay
   connected, and the scrollback, the screen and the terminal's modes move with
   them (a program like `vim` or `top` keeps running; a program that asked for
-  mouse reports keeps getting them in the form it asked for).
+  mouse reports keeps getting them in the form it asked for, and one that keeps
+  a status line in place with a scroll region keeps it).
   What is typed or pasted in the moment the moved terminal waits for its
   scrollback is kept and sent once it has come: until then the terminal does
   not know what the shell asked for (a paste would lose its brackets). A
@@ -153,7 +154,8 @@ Spec `29-windows` covers both; both are built.
   what arrives (`OutputSink.hold`), and answers with the sessions it took
   (`ssix:tab:adopted`). For each, once `moved` has arrived, the source lets its
   terminal finish parsing, serializes it with `@xterm/addon-serialize` (plus
-  the mouse report encoding and a hidden cursor, which the addon leaves out) and
+  the mouse report encoding, a hidden cursor and the scroll region, which the
+  addon leaves out) and
   sends the text (`ssix:tab:scrollback`); the target writes it first, then the
   held output. The source acknowledges every byte its terminal took before it
   forgets the session (`handOverOutput`): left owed, each move would bring the

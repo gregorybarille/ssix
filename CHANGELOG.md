@@ -89,6 +89,8 @@ every commit since the release before it.
   command wrapped at a wide (CJK) character, a wrapped command after the window was made
   wider, a prompt that is a path moving to a folder of the same name elsewhere, and the
   command after output with no line break behind a short prompt such as `$ `.
+- **A terminal moved to another window keeps the scroll region** a program set (a status
+  line kept in place, as in irssi or mutt), and the cursor where it was.
 
 ## [2.2.0] - 2026-12-18
 

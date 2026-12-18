@@ -52,3 +52,36 @@ describe("xterm's classic mouse report", () => {
     expect(hidden()).toBe(true);
   });
 });
+
+describe("a terminal moved to another window", () => {
+  const core = (term: Terminal) =>
+    (term as unknown as { _core: { buffer: { scrollTop: number; scrollBottom: number; x: number; y: number } } })._core.buffer;
+  const moved = async (output: string) => {
+    const source = new Terminal({ cols: 80, rows: 24, allowProposedApi: true });
+    await new Promise<void>((done) => source.write(output, done));
+    const data = await serializeTerminal(source);
+    source.dispose();
+    const target = new Terminal({ cols: 80, rows: 24, allowProposedApi: true });
+    await new Promise<void>((done) => target.write(data, done));
+    return core(target);
+  };
+
+  it("keeps the scroll region a program set, and the cursor where it was", async () => {
+    // A status line kept at the top and the bottom, as irssi or mutt do; the cursor in the middle.
+    const buffer = await moved("top\x1b[2;23r\x1b[10;5Hhere");
+    expect([buffer.scrollTop, buffer.scrollBottom]).toEqual([1, 22]);
+    expect([buffer.x, buffer.y]).toEqual([8, 9]);
+  });
+
+  it("keeps the cursor in origin mode too", async () => {
+    const buffer = await moved("\x1b[5;20r\x1b[?6h\x1b[3;7H");
+    expect([buffer.scrollTop, buffer.scrollBottom]).toEqual([4, 19]);
+    expect([buffer.x, buffer.y]).toEqual([6, 6]);
+  });
+
+  it("sets no region where the program set none", async () => {
+    const buffer = await moved("a\r\nb");
+    expect([buffer.scrollTop, buffer.scrollBottom]).toEqual([0, 23]);
+    expect([buffer.x, buffer.y]).toEqual([1, 1]);
+  });
+});
