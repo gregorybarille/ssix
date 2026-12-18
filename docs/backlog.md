@@ -93,9 +93,9 @@ Notes left by the audit of 2026-12-07:
 - Not reproduced, traced only: **Edit** on a failed pane in a detached window opens the connection form in the main window before the main window's unsaved-changes question is answered; the form then shows on the next visit to Connections. `App.tsx`.
 - After Cancel on a script run with hosts still waiting for their turn, each of them is still asked of the backend (which answers "cancelled" at once), 32 at a time. `store/useScriptsStore.ts` `runScript`.
 
-Notes left by the review of 2026-12-13 (not reproduced):
+Notes left by the review of 2026-12-13:
 
-- A proxy command whose server stops reading (frozen, not closed) can outlive its session: the thread that ends it is blocked writing to the command's stdin, so it never sees the socket close. The command and its three threads stay until the command exits or the app quits (`stop_all`). Killing the command from the stdout thread, or from a watcher, when the session's side closes would end it; on Windows the blocked write has no portable way out. `ssh/proxy.rs` `pump`.
+- On Windows, a proxy command whose server stops reading (frozen, not closed) can outlive its session: the thread that ends it is blocked writing to the command's stdin, and a blocked pipe write has no portable way out there. The command and its three threads stay until the command exits or the app quits (`stop_all`). Fixed on macOS and Linux (`ssh/proxy.rs` `write_to_command`, `reset_on_close`); not run on Windows.
 
 Notes left by the review of 2026-12-16 (traced, not reproduced):
 

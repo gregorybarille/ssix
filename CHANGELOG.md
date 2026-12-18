@@ -67,6 +67,11 @@ every commit since the release before it.
   opens it to edit as a double-click does, a right-click beside the rows opens the
   folder's menu, and a transfer's Retry, Cancel and Dismiss are in its right-click menu.
 
+### Fixed
+
+- **A proxy command whose server froze** is ended with its session, on macOS and Linux.
+  It stayed, with three threads of SSIX, until it exited or SSIX quit.
+
 ## [2.2.0] - 2026-12-18
 
 ### Added

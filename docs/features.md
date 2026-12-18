@@ -103,7 +103,8 @@ and user, and `%%` to `%`; other tokens are refused when the connection is saved
 user containing anything but letters, digits and `. - _ : @`, or starting
 with `-`, is refused rather than pasted into the command. Lines the command prints on stderr
 appear in the Logs view (source `proxy`), and the command and whatever it
-started are stopped when the session closes. On macOS and Linux the reading of
+started are stopped when the session closes, on macOS and Linux also a command that
+has stopped reading (`nc` to a server that froze). On macOS and Linux the reading of
 stderr stops then too, even if something the command started (an `ssh` with
 `ControlPersist`, say) keeps the pipe open. On macOS the command's `PATH`
 ends with `/opt/homebrew/bin` and `/usr/local/bin`, which an app started
