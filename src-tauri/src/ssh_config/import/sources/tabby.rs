@@ -238,6 +238,18 @@ pub(crate) fn read(reader: &mut Reader, path: &Path) -> Result<SessionFile, Stri
     Ok(file)
 }
 
+/// The proxy a profile's options go through, if any.
+fn proxy_of(options: &Value) -> Option<&'static str> {
+    [
+        ("proxyCommand", "proxy command"),
+        ("socksProxyHost", "SOCKS proxy"),
+        ("httpProxyHost", "HTTP proxy"),
+    ]
+    .into_iter()
+    .find(|(key, _)| field(options, key).is_some())
+    .map(|(_, kind)| kind)
+}
+
 fn session(
     profile: &Value,
     name: &str,
@@ -246,16 +258,10 @@ fn session(
     by_id: &HashMap<String, &Value>,
 ) -> Result<Session, Refusal> {
     let options = profile.get("options").unwrap_or(&Value::Null);
-    for (key, kind) in [
-        ("proxyCommand", "proxy command"),
-        ("socksProxyHost", "SOCKS proxy"),
-        ("httpProxyHost", "HTTP proxy"),
-    ] {
-        if field(options, key).is_some() {
-            return Err(Refusal::unsupported(format!(
-                "It goes through a {kind}, which SSIX does not import"
-            )));
-        }
+    if let Some(kind) = proxy_of(options) {
+        return Err(Refusal::unsupported(format!(
+            "It goes through a {kind}, which SSIX does not import"
+        )));
     }
     let mut notes = Vec::new();
     let server = endpoint(options, &mut notes)?;
@@ -267,7 +273,18 @@ fn session(
                     "Its jump host is not a profile of this config",
                 ));
             };
+            let kind = field(jump, "type").unwrap_or_else(|| "unknown".to_string());
+            if kind != "ssh" {
+                return Err(Refusal::unsupported(format!(
+                    "Its jump host is not an SSH profile ({kind})"
+                )));
+            }
             let jump_options = jump.get("options").unwrap_or(&Value::Null);
+            if let Some(kind) = proxy_of(jump_options) {
+                return Err(Refusal::unsupported(format!(
+                    "Its jump host goes through a {kind}, which SSIX does not import"
+                )));
+            }
             if field(jump_options, "jumpHost").is_some() {
                 return Err(Refusal::unsupported(
                     "Its jump host goes through another: SSIX connects through one jump host",
@@ -348,6 +365,29 @@ mod tests {
         assert!(skips
             .iter()
             .any(|s| s.name == "socks" && s.reason.contains("SOCKS")));
+    }
+
+    #[test]
+    fn a_jump_profile_that_is_not_ssh_or_has_a_proxy_is_refused() {
+        let file = read_text(
+            "profiles:
+  - {type: telnet, name: t, id: t, options: {host: t.example.com}}
+  - {type: ssh, name: s, id: s, options: {host: s.example.com, user: me, socksProxyHost: p}}
+  - {type: ssh, name: a, options: {host: a, user: me, jumpHost: t}}
+  - {type: ssh, name: b, options: {host: b, user: me, jumpHost: s}}
+",
+        )
+        .unwrap();
+        let reason = |name: &str| {
+            file.sessions
+                .iter()
+                .filter_map(|s| s.as_ref().err())
+                .find(|s| s.name == name)
+                .map(|s| s.reason.clone())
+                .unwrap_or_else(|| panic!("{name} was not skipped"))
+        };
+        assert!(reason("a").contains("not an SSH"), "{}", reason("a"));
+        assert!(reason("b").contains("goes through"), "{}", reason("b"));
     }
 
     #[test]
