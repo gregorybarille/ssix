@@ -70,8 +70,8 @@ export function FailedTerminal({
     <div
       className={
         docked
-          ? "absolute inset-x-0 top-0 z-10 flex justify-center border-b border-border bg-card py-3 shadow-sm"
-          : "absolute inset-0 flex items-center justify-center bg-background"
+          ? "absolute inset-x-0 top-0 z-10 flex justify-center-safe border-b border-border bg-card py-3 shadow-sm"
+          : "absolute inset-0 flex items-center-safe justify-center-safe bg-background"
       }
       style={{ display: isVisible ? "flex" : "none" }}
       data-testid="failed-terminal"
@@ -85,7 +85,7 @@ export function FailedTerminal({
       data-reconnect-attempt={waiting?.attempt}
     >
       <div
-        className={`flex flex-col items-center max-w-md w-full mx-6 text-center ${docked ? "gap-2" : "gap-4"}`}
+        className={`flex flex-col items-center-safe max-w-md w-full mx-6 text-center ${docked ? "gap-2" : "gap-4"}`}
       >
         <AlertCircle
           aria-hidden="true"
@@ -149,7 +149,7 @@ export function FailedTerminal({
           )}
         </div>
         {/* One width for every action, as in a dialog footer. */}
-        <div className="flex gap-2 flex-wrap justify-center [&>button]:min-w-32">
+        <div className="flex gap-2 flex-wrap justify-center-safe [&>button]:min-w-32">
           {waiting && (
             <Button
               size="sm"

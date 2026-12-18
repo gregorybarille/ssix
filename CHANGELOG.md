@@ -93,6 +93,8 @@ every commit since the release before it.
   line kept in place, as in irssi or mutt), and the cursor where it was.
 - **An arrow typed while a terminal moves to another window** reaches `vim` or `less` in the
   form they asked for, and **a paste made then that could not be sent** says so.
+- **A failed pane too small for its message** (many panes stacked, or a long connection
+  name in a narrow pane) scrolls to its top and left edge, where they were cut off.
 
 ## [2.2.0] - 2026-12-18
 
