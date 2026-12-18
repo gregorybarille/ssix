@@ -137,6 +137,15 @@ pub(crate) fn plan_session(
     if name.is_empty() {
         return refuse(Refusal::invalid("The session has no name"));
     }
+    // A line break, an escape or a right-to-left override would hide what the row is.
+    if name
+        .chars()
+        .any(|c| c.is_control() || matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'))
+    {
+        let shown: String = name.chars().filter(|c| !c.is_control()).take(40).collect();
+        let refusal = Refusal::invalid("The name holds control or text-direction characters");
+        return vec![Err(refusal.skip(&shown, &session.source))];
+    }
     if name.chars().count() > MAX_NAME_CHARS {
         let shown: String = name.chars().take(40).collect();
         let refusal = Refusal::invalid(format!(
@@ -278,6 +287,28 @@ mod tests {
             };
             apply_sync(&input, &self.env)
         }
+    }
+
+    #[test]
+    fn names_with_control_or_direction_characters_are_refused() {
+        with_isolated_data_dir(|| {
+            let f = Fixture::new();
+            let path = f.home.0.join("confCons.xml");
+            std::fs::write(
+                &path,
+                r#"<Connections ConfVersion="2.7"><Node Name="nl&#10;name" Type="Connection" Protocol="SSH2" Hostname="a" Username="u"/><Node Name="rtl&#x202E;txt" Type="Connection" Protocol="SSH2" Hostname="b" Username="u"/><Node Name="esc&#27;[31m" Type="Connection" Protocol="SSH2" Hostname="c" Username="u"/><Node Name="fine" Type="Connection" Protocol="SSH2" Hostname="d" Username="u"/></Connections>"#,
+            )
+            .unwrap();
+            let preview = f.preview(&path.to_string_lossy(), ImportSource::Mremoteng, false);
+            let names: Vec<&str> = preview.items.iter().map(|i| i.name.as_str()).collect();
+            assert_eq!(names, ["fine"]);
+            let refused = preview
+                .skipped
+                .iter()
+                .filter(|s| s.reason.contains("text-direction"))
+                .count();
+            assert_eq!(refused, 3, "{:#?}", preview.skipped);
+        });
     }
 
     fn item<'a>(preview: &'a ImportPreview, name: &str) -> &'a ImportItem {

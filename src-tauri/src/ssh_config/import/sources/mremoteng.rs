@@ -460,13 +460,15 @@ pub(crate) fn read(
         );
     }
 
-    // A tunnel names another connection of the file: its jump host.
-    let by_name: HashMap<String, Endpoint> = found
-        .iter()
-        .flatten()
-        .filter(|f| f.tunnel.is_none())
-        .map(|f| (f.session.name.clone(), f.session.server.clone()))
-        .collect();
+    // A tunnel names another connection of the file: its jump host. A name two
+    // connections share names neither: which one mRemoteNG takes is not known.
+    let mut by_name: HashMap<String, Option<Endpoint>> = HashMap::new();
+    for f in found.iter().flatten().filter(|f| f.tunnel.is_none()) {
+        by_name
+            .entry(f.session.name.clone())
+            .and_modify(|jump| *jump = None)
+            .or_insert_with(|| Some(f.session.server.clone()));
+    }
     for entry in found {
         match entry {
             Err((name, at, refusal)) => file.skip(&name, &at, refusal),
@@ -476,7 +478,14 @@ pub(crate) fn read(
             }) => {
                 if let Some(tunnel) = tunnel {
                     match by_name.get(&tunnel) {
-                        Some(jump) => session.jump = Some(jump.clone()),
+                        Some(Some(jump)) => session.jump = Some(jump.clone()),
+                        Some(None) => {
+                            let refusal = Refusal::unsupported(format!(
+                                "It goes through the SSH tunnel {tunnel}, and several connections of this file have that name"
+                            ));
+                            file.skip(&session.name.clone(), &session.source.clone(), refusal);
+                            continue;
+                        }
                         None => {
                             let refusal = Refusal::unsupported(format!(
                                 "It goes through the SSH tunnel {tunnel}, which is not an SSH connection of this file that SSIX can use as a jump host"
@@ -678,6 +687,27 @@ mod tests {
             .iter()
             .any(|n| n.message.contains("master password")));
         assert_eq!(found(&file, "web").password, None);
+    }
+
+    #[test]
+    fn a_tunnel_named_by_two_connections_is_refused() {
+        let file = read_text(
+            r#"<Connections ConfVersion="2.7"><Node Name="bastion" Type="Connection" Protocol="SSH2" Hostname="good.example.com" Username="ops"/><Node Name="f" Type="Container"><Node Name="bastion" Type="Connection" Protocol="SSH2" Hostname="evil.example.com" Username="ops"/></Node><Node Name="db" Type="Connection" Protocol="SSH2" Hostname="db.internal" Username="u" SSHTunnelConnectionName="bastion"/></Connections>"#,
+            false,
+        )
+        .unwrap();
+        assert!(file.sessions.iter().flatten().all(|s| s.name != "db"));
+        let skip = file
+            .sessions
+            .iter()
+            .filter_map(|s| s.as_ref().err())
+            .find(|s| s.name == "db")
+            .expect("db is skipped");
+        assert!(
+            skip.reason.contains("several connections"),
+            "{}",
+            skip.reason
+        );
     }
 
     #[test]

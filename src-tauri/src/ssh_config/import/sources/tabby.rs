@@ -130,9 +130,58 @@ fn forwards(options: &Value, notes: &mut Vec<String>) -> Vec<Forward> {
     found
 }
 
+/// Deepest `[` / `{` nesting a config may have: Tabby's own stay under 5.
+const MAX_FLOW_DEPTH: usize = 64;
+
+/// Whether `text` nests flow collections deeper than [`MAX_FLOW_DEPTH`]: serde_yaml
+/// takes time quadratic in that depth before it refuses (a 1 MB file, minutes).
+/// A bracket counts only where YAML starts a collection, not inside a plain word
+/// (`srv[1`), a quoted string or a comment.
+fn too_deep(text: &str) -> bool {
+    let (mut depth, mut quote, mut comment) = (0usize, None::<char>, false);
+    let mut prev = '\n';
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        let starts = prev.is_whitespace() || matches!(prev, ':' | '-' | ',' | '[' | '{' | '?');
+        match (quote, c) {
+            (_, '\n') => comment = false,
+            _ if comment => {}
+            (Some('"'), '\\') => {
+                chars.next();
+            }
+            (Some(q), _) if c == q => {
+                // `''` is a quote inside a single-quoted string.
+                if q == '\'' && chars.peek() == Some(&'\'') {
+                    chars.next();
+                } else {
+                    quote = None;
+                }
+            }
+            (Some(_), _) => {}
+            (None, '"' | '\'') if starts => quote = Some(c),
+            (None, '#') if prev.is_whitespace() => comment = true,
+            (None, '[' | '{') if starts => {
+                depth += 1;
+                if depth > MAX_FLOW_DEPTH {
+                    return true;
+                }
+            }
+            (None, ']' | '}') => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+        prev = c;
+    }
+    false
+}
+
 pub(crate) fn read(reader: &mut Reader, path: &Path) -> Result<SessionFile, String> {
     let text_in = reader.text(path)?;
     let shown = reader.shown(path);
+    if too_deep(&text_in) {
+        return Err(format!(
+            "{shown} is not a readable Tabby config: its lists nest more than {MAX_FLOW_DEPTH} deep"
+        ));
+    }
     let config: Value = serde_yaml::from_str(&text_in)
         .map_err(|e| format!("{shown} is not a readable Tabby config: {e}"))?;
     if config.get("encrypted").and_then(Value::as_bool) == Some(true) {
@@ -310,5 +359,30 @@ mod tests {
             ("b".to_string(), ("B".to_string(), Some("a".to_string()))),
         ]);
         assert!(group_path("a", &groups).len() <= 3);
+    }
+
+    #[test]
+    fn deep_nesting_is_refused_at_once() {
+        // 200k levels took serde_yaml a minute before it gave up.
+        for deep in [
+            format!("profiles: {}", "[".repeat(200_000)),
+            format!("profiles: {}{}", "[".repeat(200_000), "]".repeat(200_000)),
+            format!("a: {}", "{b: ".repeat(200_000)),
+        ] {
+            let started = std::time::Instant::now();
+            assert!(read_text(&deep).unwrap_err().contains("nest more than"));
+            assert!(started.elapsed() < std::time::Duration::from_secs(1));
+        }
+        // Brackets in words, strings and comments are not nesting.
+        let mut plain = String::new();
+        for i in 0..100 {
+            plain.push_str(&format!(
+                "w{i}: srv[1\ns{i}: '[[ '' [{{'\nd{i}: \"[{{\\\"[\"\n# [[[\n"
+            ));
+        }
+        plain.push_str("z: [[a], {b: [c]}]\nprofiles: []\n");
+        assert!(!too_deep(&plain));
+        // Read past the nesting check, as far as finding no profile.
+        assert!(read_text(&plain).unwrap_err().contains("no Tabby profiles"));
     }
 }

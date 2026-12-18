@@ -112,4 +112,13 @@ Notes left by the review of 2026-12-16 (traced, not reproduced):
 
 ## Storage, import, sync and backups
 
+Notes left by the review of the import from other programs (2026-12-18):
+
+- Imported mRemoteNG passwords are saved one at a time, each a rewrite of the secrets file, under the data lock: 300 took 3.8 s in a debug build, and other saves wait. Writing them in one `with_secrets_mut` would fix it (and `forget_secrets` on a failed save). Measured, not felt: it takes hundreds of passwords. `ssh_config/import.rs` `CredentialBook::store`.
+- mRemoteNG 2.6+ with no `EncryptionEngine` or `BlockCipherMode` shows "encrypted with  , and SSIX reads only AES GCM". `sources/mremoteng.rs`.
+- A Tabby forward bound to an IPv6 address (`::`) becomes `:::1080` and is skipped as invalid: the address is not bracketed. `sources/tabby.rs`.
+- PuTTY and Tabby jump hosts named by a session or profile are not checked to be SSH themselves, nor to have no proxy of their own (read, not reproduced).
+- The Import panel refuses a registry key of another program with "Enter an absolute path…" rather than the backend's "SSIX reads only … from the registry", and does not take `HKEY_CURRENT_USER\…` for `HKCU\…`.
+- PuTTY's folder mode reads every file in the folder, of any extension, up to the 16 MiB limit; `walk` lists a whole folder before its count check.
+
 41. `update_credential`: a crash between the secrets write and the `data.json` write leaves new secrets under the old row. Not reproduced: it needs a crash failpoint. A fix would write old and new secrets together first, save `data.json`, then drop the old ones.
