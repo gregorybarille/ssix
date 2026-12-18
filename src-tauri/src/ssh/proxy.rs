@@ -613,8 +613,8 @@ mod tests {
         let mut full_since = std::time::Instant::now();
         while full_since.elapsed() < std::time::Duration::from_millis(500) {
             match (&sock).write(&chunk) {
-                Ok(_) => full_since = std::time::Instant::now(),
-                Err(_) => thread::sleep(std::time::Duration::from_millis(10)),
+                Ok(n) if n > 0 => full_since = std::time::Instant::now(),
+                _ => thread::sleep(std::time::Duration::from_millis(10)),
             }
         }
         drop(sock);

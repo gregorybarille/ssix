@@ -246,7 +246,8 @@ With logging on, what a session prints goes to a new file:
   network share, say) never holds up the terminal. A short stall is taken up;
   if the log falls 8 MB behind, logging stops for that session.
 - If a log cannot be created or written, the session carries on without it and
-  says so in the terminal and the Logs view.
+  says so in the Logs view at once, and in the terminal once, between two pieces
+  of the shell's output (with the next one).
 
 > **Warning: a log can capture secrets.** Your keystrokes are not logged, but
 > everything the remote prints is, and that includes anything it echoes: a

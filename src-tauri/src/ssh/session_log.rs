@@ -13,7 +13,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, Sender};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::thread;
 
 use crate::logs::now_ms;
@@ -218,7 +218,8 @@ impl LogEntry {
     }
 }
 
-/// What the log's own thread has to say.
+/// What the log has to say, for the Logs view. The terminal hears why it stopped
+/// from [`LogWriter::send`] instead.
 pub enum LogEvent {
     Opened(PathBuf),
     Stopped(String),
@@ -230,27 +231,38 @@ pub struct LogWriter {
     queue: Sender<LogEntry>,
     /// Bytes sent and not yet written.
     waiting: Arc<AtomicUsize>,
+    /// Why the log's thread stopped, until `send` hands it over.
+    stopped: Arc<Mutex<Option<String>>>,
+    report: Arc<dyn Fn(LogEvent) + Send + Sync>,
 }
 
 impl LogWriter {
-    /// `report` hears, on the log's thread, where the log went or why it stopped.
-    pub fn start(plan: SessionLogPlan, report: impl Fn(LogEvent) + Send + 'static) -> Self {
+    /// `report` hears where the log went, and why it stopped, for the Logs view.
+    pub fn start(plan: SessionLogPlan, report: impl Fn(LogEvent) + Send + Sync + 'static) -> Self {
         Self::start_with(move || SessionLog::create(&plan), report)
     }
 
     fn start_with<W: Write>(
         open: impl FnOnce() -> Result<SessionLog<W>, String> + Send + 'static,
-        report: impl Fn(LogEvent) + Send + 'static,
+        report: impl Fn(LogEvent) + Send + Sync + 'static,
     ) -> Self {
         let (queue, entries) = channel::<LogEntry>();
         let waiting = Arc::new(AtomicUsize::new(0));
         let written_out = waiting.clone();
+        let stopped = Arc::new(Mutex::new(None));
+        let report: Arc<dyn Fn(LogEvent) + Send + Sync> = Arc::new(report);
+        let (stop, tell) = (stopped.clone(), report.clone());
         thread::spawn(move || {
+            // Kept for `send` before `entries` goes, which is what makes it fail.
+            let stop_with = |reason: String| {
+                tell(LogEvent::Stopped(reason.clone()));
+                *stop.lock().unwrap_or_else(|e| e.into_inner()) = Some(reason);
+            };
             let mut log = match open() {
                 Ok(log) => log,
-                Err(e) => return report(LogEvent::Stopped(e)),
+                Err(e) => return stop_with(e),
             };
-            report(LogEvent::Opened(log.path().to_path_buf()));
+            tell(LogEvent::Opened(log.path().to_path_buf()));
             for entry in entries {
                 let len = entry.len();
                 let written = match entry {
@@ -259,26 +271,34 @@ impl LogWriter {
                 };
                 written_out.fetch_sub(len, Ordering::Relaxed);
                 if let Err(e) = written {
-                    let reason = format!("writing {} failed: {}", log.path().display(), e);
-                    return report(LogEvent::Stopped(reason));
+                    return stop_with(format!("writing {} failed: {}", log.path().display(), e));
                 }
             }
         });
-        Self { queue, waiting }
+        Self {
+            queue,
+            waiting,
+            stopped,
+            report,
+        }
     }
 
     /// Queue `entry` without waiting. `Err` once the log has stopped, with the
-    /// reason when nobody has given it yet.
+    /// reason for the terminal; the Logs view has heard it through `report`.
     pub fn send(&self, entry: LogEntry) -> Result<(), Option<String>> {
         let len = entry.len();
         if self.waiting.load(Ordering::Relaxed) + len > QUEUE_BYTES {
-            return Err(Some(
-                "the log folder is not keeping up, so logging stopped".to_string(),
-            ));
+            let reason = "the log folder is not keeping up, so logging stopped".to_string();
+            (self.report)(LogEvent::Stopped(reason.clone()));
+            return Err(Some(reason));
         }
         self.waiting.fetch_add(len, Ordering::Relaxed);
-        // Gone: the log's thread has said why.
-        self.queue.send(entry).map_err(|_| None)
+        self.queue.send(entry).map_err(|_| {
+            self.stopped
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .take()
+        })
     }
 }
 
@@ -525,16 +545,38 @@ mod tests {
             .expect("the output waited for the log");
         let reason = stopped.flatten().expect("a reason for the terminal");
         assert!(reason.contains("not keeping up"), "{reason}");
+        let logged = events.recv().unwrap().unwrap();
+        assert!(logged.contains("not keeping up"), "{logged}");
 
-        // The write fails at last: the log's thread says so, and nobody else does.
+        // The write fails at last: the Logs view hears it, and the terminal, told
+        // once already, sends no more (`AppOutput::write_log` lets the log go).
+        drop(writer);
         drop(release);
         let reason = events.recv().unwrap().unwrap();
         assert!(reason.contains("writing hung.log failed"), "{reason}");
-        let deadline = std::time::Instant::now() + Duration::from_secs(5);
-        while writer.send(LogEntry::Note("x".into())) != Err(None) {
-            assert!(std::time::Instant::now() < deadline);
-            thread::sleep(Duration::from_millis(10));
-        }
+    }
+
+    /// The terminal hears why from the session's own thread, between two pieces of
+    /// output: told from the log's thread, it could land inside an escape sequence.
+    #[test]
+    fn a_log_that_cannot_be_opened_says_why_through_the_next_output() {
+        let writer = LogWriter::start_with(
+            || Err::<SessionLog<Slow>, _>("Could not create x.log: denied".to_string()),
+            |_| {},
+        );
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let reason = loop {
+            match writer.send(LogEntry::Output(b"$ ".to_vec())) {
+                Ok(()) => {}
+                Err(reason) => break reason,
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the log never stopped"
+            );
+            thread::sleep(std::time::Duration::from_millis(10));
+        };
+        assert_eq!(reason.as_deref(), Some("Could not create x.log: denied"));
     }
 
     #[test]

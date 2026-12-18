@@ -71,6 +71,9 @@ every commit since the release before it.
 
 - **A proxy command whose server froze** is ended with its session, on macOS and Linux.
   It stayed, with three threads of SSIX, until it exited or SSIX quit.
+- **A session log that stops** says so once in the terminal, between two pieces of the
+  shell's output. A log folder that could not be opened could print its warning in the
+  middle of an escape sequence, and one that fell behind and then failed warned twice.
 
 ## [2.2.0] - 2026-12-18
 

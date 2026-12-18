@@ -472,20 +472,12 @@ pub(super) fn open_log(ctx: &SessionContext, plan: &SessionLogPlan) -> LogWriter
             "session_log",
             format!("session {}: logging to {}", ctx.session_id, path.display()),
         ),
-        LogEvent::Stopped(reason) => warn_log_stopped(&ctx, &reason),
+        LogEvent::Stopped(reason) => ctx.log(
+            "warn",
+            "session_log",
+            format!("session {}: {}", ctx.session_id, reason),
+        ),
     })
-}
-
-pub(super) fn warn_log_stopped(ctx: &SessionContext, reason: &str) {
-    ctx.log(
-        "warn",
-        "session_log",
-        format!("session {}: {}", ctx.session_id, reason),
-    );
-    ctx.send_output(
-        format!("\r\n\x1b[33m[SSIX] This session is not being logged: {reason}\x1b[0m\r\n")
-            .as_bytes(),
-    );
 }
 
 /// Where a shell's output and troubles go. A trait so that tests can run
@@ -542,8 +534,14 @@ impl AppOutput {
         let Some(log) = self.log.as_ref() else { return };
         if let Err(stopped) = log.send(entry) {
             self.log = None;
+            // From this thread, so that it never lands inside the shell's output.
             if let Some(reason) = stopped {
-                warn_log_stopped(&self.ctx, &reason);
+                self.ctx.send_output(
+                    format!(
+                        "\r\n\x1b[33m[SSIX] This session is not being logged: {reason}\x1b[0m\r\n"
+                    )
+                    .as_bytes(),
+                );
             }
         }
     }
