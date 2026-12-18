@@ -328,6 +328,7 @@ export const sel = {
   restorePreviewItem: (name: string, change: string) =>
     `[data-testid="restore-preview-item"][data-name="${name}"][data-change="${change}"]`,
   restorePreviewRestore: '[data-testid="restore-preview-restore"]',
+  restorePreviewSecretsUnreadable: '[data-testid="restore-preview-secrets-unreadable"]',
 
   // The Run panel. Host checkboxes and result cards carry
   // `data-name` (the connection's name); results also carry

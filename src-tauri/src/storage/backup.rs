@@ -355,7 +355,12 @@ fn read_verified(path: &Path) -> Result<Files, String> {
             "data.json" => serde_json::from_slice::<crate::models::AppData>(bytes)
                 .map(|_| ())
                 .map_err(|e| e.to_string()),
-            "secrets.json" => crate::storage::secret_store::check_shape(bytes),
+            // A damaged one (as the copy before a restore keeps it) leaves the
+            // secrets saved now in place; the rest of the backup still restores.
+            "secrets.json" => match crate::storage::secret_store::check_shape(bytes) {
+                Err(e) if e.starts_with(crate::storage::secret_store::UNREADABLE) => Ok(()),
+                checked => checked,
+            },
             _ => std::str::from_utf8(bytes)
                 .map(|_| ())
                 .map_err(|e| e.to_string()),
@@ -460,6 +465,11 @@ fn restored_secrets(files: &Files, password: Option<&str>) -> Result<RestoredSec
         Err(e) if e.starts_with(crate::storage::secret_store::BACKUP_LOCKED) => {
             Ok(RestoredSecrets::KeepLive {
                 need_password: true,
+            })
+        }
+        Err(e) if e.starts_with(crate::storage::secret_store::UNREADABLE) => {
+            Ok(RestoredSecrets::KeepLive {
+                need_password: false,
             })
         }
         Err(e) => Err(e),
@@ -1584,6 +1594,37 @@ mod tests {
             }
         });
     }
+    /// The copy a restore takes first keeps a damaged secrets file as it was: the
+    /// rest of it can still be restored, keeping the secrets saved now.
+    #[test]
+    fn a_backup_with_damaged_secrets_restores_the_rest() {
+        with_isolated_data_dir(|| {
+            write_live("data.json", &data_json(15));
+            set_live_secret("theirs");
+            let backup = create(BackupReason::Manual).unwrap();
+            for torn in [
+                r#"{"c1":"pw"#,
+                r#"{"ssix_secrets":1,"store":"keychain","nonce":"!!","data":"x"}"#,
+            ] {
+                write_live("data.json", &data_json(13));
+                write_live("secrets.json", torn);
+                let safety = restore(&backup.name, None, false).unwrap().unwrap();
+                set_live_secret("mine");
+                let diff = preview(&safety.name, None).unwrap();
+                assert!(
+                    diff.secrets_unreadable && !diff.secrets_need_password,
+                    "{diff:?}"
+                );
+                for keep_secrets in [false, true] {
+                    restore(&safety.name, None, keep_secrets).unwrap();
+                    assert_eq!(crate::storage::load_data().unwrap().settings.font_size, 13);
+                    assert_eq!(live_secret("c1").as_deref(), Some("mine"));
+                    write_live("data.json", &data_json(15));
+                }
+            }
+        });
+    }
+
     #[test]
     fn a_restore_leaves_a_newer_versions_secrets_alone() {
         with_isolated_data_dir(|| {

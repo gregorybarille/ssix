@@ -74,6 +74,9 @@ every commit since the release before it.
 - **A session log that stops** says so once in the terminal, between two pieces of the
   shell's output. A log folder that could not be opened could print its warning in the
   middle of an escape sequence, and one that fell behind and then failed warned twice.
+- **A backup whose passwords file is damaged can be restored.** The copy taken before a
+  restore keeps a damaged file as it was, and could then be neither previewed nor
+  restored; now the rest of it restores, keeping the passwords saved now, as the preview says.
 
 ## [2.2.0] - 2026-12-18
 

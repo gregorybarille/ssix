@@ -48,7 +48,6 @@ Notes left by the audit of 2026-12-04:
 
 Notes left by the secret store reviews of 2026-12-07 (not reproduced, traced only):
 
-- A backup whose own secrets do not open (a damaged entry) cannot be restored at all: the preview stops on it (`storage/backup.rs` `preview`), so the page never gets to offer "keep the secrets saved now". Since 2026-12-15 `restore` itself no longer reads the backup's secrets when asked to keep the live ones; what is missing is a preview that reports them as unreadable.
 - On macOS, restoring an unencrypted backup over a damaged live file writes the backup's secrets unencrypted (they were unencrypted in the backup); the next start offers a master password again.
 
 
