@@ -59,6 +59,8 @@ sha1 = "0.10"
 pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
 quick-xml = "0.42"
 serde_yaml = "0.9"
+# The parser under serde_yaml, for its events: Tabby import checks nesting before serde_yaml reads it.
+unsafe-libyaml = "0.2.11"
 
 # Moving a window by its title bar on macOS (window/drag.rs); already in Tauri's tree.
 [target.'cfg(target_os = "macos")'.dependencies]

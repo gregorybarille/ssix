@@ -130,48 +130,49 @@ fn forwards(options: &Value, notes: &mut Vec<String>) -> Vec<Forward> {
     found
 }
 
-/// Deepest `[` / `{` nesting a config may have: Tabby's own stay under 5.
+/// Deepest nesting of lists and maps a config may have: Tabby's own stay under 10.
 const MAX_FLOW_DEPTH: usize = 64;
 
-/// Whether `text` nests flow collections deeper than [`MAX_FLOW_DEPTH`]: serde_yaml
+/// Whether `text` nests lists or maps deeper than [`MAX_FLOW_DEPTH`]: serde_yaml
 /// takes time quadratic in that depth before it refuses (a 1 MB file, minutes).
-/// A bracket counts only where YAML starts a collection, not inside a plain word
-/// (`srv[1`), a quoted string or a comment.
+/// Counted from the events of libyaml, the parser serde_yaml itself runs, so
+/// nothing a string or a comment holds can hide nesting from it; it stops at
+/// the first level too many, and leaves a broken file to serde_yaml's message.
 fn too_deep(text: &str) -> bool {
-    let (mut depth, mut quote, mut comment) = (0usize, None::<char>, false);
-    let mut prev = '\n';
-    let mut chars = text.chars().peekable();
-    while let Some(c) = chars.next() {
-        let starts = prev.is_whitespace() || matches!(prev, ':' | '-' | ',' | '[' | '{' | '?');
-        match (quote, c) {
-            (_, '\n') => comment = false,
-            _ if comment => {}
-            (Some('"'), '\\') => {
-                chars.next();
-            }
-            (Some(q), _) if c == q => {
-                // `''` is a quote inside a single-quoted string.
-                if q == '\'' && chars.peek() == Some(&'\'') {
-                    chars.next();
-                } else {
-                    quote = None;
-                }
-            }
-            (Some(_), _) => {}
-            (None, '"' | '\'') if starts => quote = Some(c),
-            (None, '#') if prev.is_whitespace() => comment = true,
-            (None, '[' | '{') if starts => {
-                depth += 1;
-                if depth > MAX_FLOW_DEPTH {
-                    return true;
-                }
-            }
-            (None, ']' | '}') => depth = depth.saturating_sub(1),
-            _ => {}
+    use std::mem::MaybeUninit;
+    use unsafe_libyaml::*;
+    // SAFETY: the parser and event are initialized by libyaml before use and
+    // deleted once each; `text` outlives the parser that reads it.
+    unsafe {
+        let mut parser = MaybeUninit::<yaml_parser_t>::uninit();
+        if !yaml_parser_initialize(parser.as_mut_ptr()).ok {
+            return true;
         }
-        prev = c;
+        let parser = parser.as_mut_ptr();
+        yaml_parser_set_input_string(parser, text.as_ptr(), text.len() as _);
+        let mut event = MaybeUninit::<yaml_event_t>::uninit();
+        let mut depth = 0usize;
+        let deep = loop {
+            if !yaml_parser_parse(parser, event.as_mut_ptr()).ok {
+                break false;
+            }
+            let kind = (*event.as_ptr()).type_;
+            yaml_event_delete(event.as_mut_ptr());
+            match kind {
+                YAML_SEQUENCE_START_EVENT | YAML_MAPPING_START_EVENT => {
+                    depth += 1;
+                    if depth > MAX_FLOW_DEPTH {
+                        break true;
+                    }
+                }
+                YAML_SEQUENCE_END_EVENT | YAML_MAPPING_END_EVENT => depth -= 1,
+                YAML_STREAM_END_EVENT => break false,
+                _ => {}
+            }
+        };
+        yaml_parser_delete(parser);
+        deep
     }
-    false
 }
 
 pub(crate) fn read(reader: &mut Reader, path: &Path) -> Result<SessionFile, String> {
@@ -368,11 +369,19 @@ mod tests {
             format!("profiles: {}", "[".repeat(200_000)),
             format!("profiles: {}{}", "[".repeat(200_000), "]".repeat(200_000)),
             format!("a: {}", "{b: ".repeat(200_000)),
+            // A quote YAML reads as text, or a `]` in a string, hides nothing.
+            format!("x: a \"\ny: {}\nz: \"", "[".repeat(200_000)),
+            format!("y: {}", "[\"]\", ".repeat(200_000)),
+            format!("y: {}", "[&a ".repeat(200_000)),
         ] {
             let started = std::time::Instant::now();
             assert!(read_text(&deep).unwrap_err().contains("nest more than"));
             assert!(started.elapsed() < std::time::Duration::from_secs(1));
         }
+        // A `:"` YAML takes as text ends the file at once.
+        let started = std::time::Instant::now();
+        assert!(read_text(&format!("x:\"\ny: {}\nz: \"", "[".repeat(200_000))).is_err());
+        assert!(started.elapsed() < std::time::Duration::from_secs(1));
         // Brackets in words, strings and comments are not nesting.
         let mut plain = String::new();
         for i in 0..100 {

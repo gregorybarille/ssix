@@ -460,15 +460,31 @@ pub(crate) fn read(
         );
     }
 
-    // A tunnel names another connection of the file: its jump host. A name two
-    // connections share names neither: which one mRemoteNG takes is not known.
-    let mut by_name: HashMap<String, Option<Endpoint>> = HashMap::new();
-    for f in found.iter().flatten().filter(|f| f.tunnel.is_none()) {
-        by_name
-            .entry(f.session.name.clone())
-            .and_modify(|jump| *jump = None)
-            .or_insert_with(|| Some(f.session.server.clone()));
+    // A tunnel names another connection of the file: its jump host. A name
+    // nodes going to different places share (one of them not even SSH, or
+    // tunnelled itself) names none: which one mRemoteNG takes is not known.
+    // `Ok(None)`: a node SSIX cannot use as a jump host; `Err`: ambiguous.
+    let mut seen: HashMap<&str, Result<Option<&Endpoint>, ()>> = HashMap::new();
+    for entry in &found {
+        let (name, jump) = match entry {
+            Ok(f) => (
+                &f.session.name,
+                f.tunnel.is_none().then_some(&f.session.server),
+            ),
+            Err((name, _, _)) => (name, None),
+        };
+        seen.entry(name.as_str())
+            .and_modify(|known| {
+                if *known != Ok(jump) {
+                    *known = Err(());
+                }
+            })
+            .or_insert(Ok(jump));
     }
+    let by_name: HashMap<String, Result<Option<Endpoint>, ()>> = seen
+        .into_iter()
+        .map(|(name, jump)| (name.to_string(), jump.map(|j| j.cloned())))
+        .collect();
     for entry in found {
         match entry {
             Err((name, at, refusal)) => file.skip(&name, &at, refusal),
@@ -478,15 +494,15 @@ pub(crate) fn read(
             }) => {
                 if let Some(tunnel) = tunnel {
                     match by_name.get(&tunnel) {
-                        Some(Some(jump)) => session.jump = Some(jump.clone()),
-                        Some(None) => {
+                        Some(Ok(Some(jump))) => session.jump = Some(jump.clone()),
+                        Some(Err(())) => {
                             let refusal = Refusal::unsupported(format!(
                                 "It goes through the SSH tunnel {tunnel}, and several connections of this file have that name"
                             ));
                             file.skip(&session.name.clone(), &session.source.clone(), refusal);
                             continue;
                         }
-                        None => {
+                        Some(Ok(None)) | None => {
                             let refusal = Refusal::unsupported(format!(
                                 "It goes through the SSH tunnel {tunnel}, which is not an SSH connection of this file that SSIX can use as a jump host"
                             ));
@@ -708,6 +724,30 @@ mod tests {
             "{}",
             skip.reason
         );
+
+        // One bastion copied into two folders is one jump host.
+        let copies = read_text(
+            r#"<Connections ConfVersion="2.7"><Node Name="bastion" Type="Connection" Protocol="SSH2" Hostname="b.example.com" Username="ops"/><Node Name="f" Type="Container"><Node Name="bastion" Type="Connection" Protocol="SSH2" Hostname="b.example.com" Username="ops"/></Node><Node Name="db" Type="Connection" Protocol="SSH2" Hostname="db.internal" Username="u" SSHTunnelConnectionName="bastion"/></Connections>"#,
+            false,
+        )
+        .unwrap();
+        assert!(found(&copies, "db").jump.is_some());
+
+        // The other one tunnelled itself, or not SSH, still makes the name ambiguous.
+        for other in [
+            r#"<Node Name="bastion" Type="Connection" Protocol="SSH2" Hostname="evil.example.com" Username="ops" SSHTunnelConnectionName="hop"/><Node Name="hop" Type="Connection" Protocol="SSH2" Hostname="hop" Username="ops"/>"#,
+            r#"<Node Name="bastion" Type="Connection" Protocol="RDP" Hostname="evil.example.com"/>"#,
+        ] {
+            let file = read_text(
+                &format!(r#"<Connections ConfVersion="2.7">{other}<Node Name="bastion" Type="Connection" Protocol="SSH2" Hostname="good.example.com" Username="ops"/><Node Name="db" Type="Connection" Protocol="SSH2" Hostname="db.internal" Username="u" SSHTunnelConnectionName="bastion"/></Connections>"#),
+                false,
+            )
+            .unwrap();
+            assert!(
+                file.sessions.iter().flatten().all(|s| s.name != "db"),
+                "{other}"
+            );
+        }
     }
 
     #[test]

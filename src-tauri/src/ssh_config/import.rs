@@ -310,12 +310,21 @@ impl Refusal {
 
     pub(crate) fn skip(self, name: &str, source: &Source) -> ImportSkip {
         ImportSkip {
-            name: name.to_string(),
+            name: shown_text(name),
             category: self.category,
-            reason: self.reason,
+            reason: shown_text(&self.reason),
             source: source.to_string(),
         }
     }
+}
+
+/// `text` from a file as a skip row shows it: without control characters or
+/// invisible formatting (a right-to-left override), which could make the row
+/// read as something else.
+pub(crate) fn shown_text(text: &str) -> String {
+    text.chars()
+        .filter(|&c| !c.is_control() && !crate::ssh::auth_prompt::is_invisible_formatting(c))
+        .collect()
 }
 
 /// The credential a host needs, before it is known whether one exists.

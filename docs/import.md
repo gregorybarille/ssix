@@ -189,7 +189,7 @@ text-direction mark is skipped: it could make the row show something it is not.
 | Program | Read | Not read |
 |---|---|---|
 | MobaXterm | Host, port, user, private key, the command to run after login (as the connection's login command, so the row starts unticked until you have read it), one SSH gateway with its user and key; folders. MobaXterm keeps no format document, so the fields follow open-source converters (cited in `sources/mobaxterm.rs`) | Passwords; X11 forwarding (a note says so); sessions MobaXterm copied from PuTTY or SecureCRT (import those from their own program); a user typed as `[name]`, MobaXterm's saved credential, signs in as asked |
-| mRemoteNG | SSH1 and SSH2 nodes: host, port, user, password (see below), the panel as a tag, `SSHTunnelConnectionName` as a jump host (skipped when several connections have the name it gives); the folder tree, with inherited user, port, protocol and panel resolved as mRemoteNG does | A PuTTY session it names (a note says so); a file encrypted as a whole |
+| mRemoteNG | SSH1 and SSH2 nodes: host, port, user, password (see below), the panel as a tag, `SSHTunnelConnectionName` as a jump host (skipped when nodes going to different places have the name it gives); the folder tree, with inherited user, port, protocol and panel resolved as mRemoteNG does | A PuTTY session it names (a note says so); a file encrypted as a whole |
 | PuTTY, KiTTY | `HostName` (`user@host` too), `PortNumber`, `UserName`, `PublicKeyFile`, an SSH jump host (`ProxyMethod` 6, by host or saved session), `PortForwardings` as forward connections. "Default Settings" is not a session | Passwords (PuTTY keeps none); `RemoteCommand` (a note) |
 | WinSCP | SFTP and SCP sites (both SSH), with `HostName`, `PortNumber`, `UserName`, `PublicKeyFile` and the tunnel as a jump host; values a site leaves out come from its "Default Settings", as in WinSCP; `/` in a name makes folders | Passwords, which WinSCP only obfuscates; FTP, WebDAV and S3 sites |
 | SecureCRT | `Hostname`, `[SSH2] Port`, `Username`, `Identity Filename V2`; subfolders as folders | Passwords; a session that goes through another (`Firewall Name`) is skipped rather than imported without it |
@@ -202,7 +202,8 @@ levels deep, hidden files left out: past that, a notice says what was left. Text
 UTF-16 (with or without a byte order mark), and as Windows-1252 otherwise,
 which is what MobaXterm writes. XML is read without a DTD and expands no entity
 but XML's own, so an export cannot make SSIX fetch or read anything else. A
-Tabby config whose lists nest more than 64 deep is refused before it is read.
+Tabby config whose lists and maps nest more than 64 deep is refused before it is
+read. A name skipped shows without control characters or text-direction marks.
 
 ## Passwords
 

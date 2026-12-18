@@ -284,7 +284,7 @@ enum AuthEvent<'a> {
 /// anything themselves: Unicode's format category (bidi overrides and isolates,
 /// zero-width characters, tag characters) and the line and paragraph separators.
 /// Text that needs a joiner to look right still reads without it.
-fn is_invisible_formatting(c: char) -> bool {
+pub(crate) fn is_invisible_formatting(c: char) -> bool {
     matches!(
         c as u32,
         0xAD | 0x600..=0x605

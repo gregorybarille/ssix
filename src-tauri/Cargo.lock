@@ -4912,6 +4912,7 @@ dependencies = [
  "tauri-plugin-shell",
  "ts-rs",
  "unicode-normalization",
+ "unsafe-libyaml",
  "ureq",
  "uuid",
  "winreg",
