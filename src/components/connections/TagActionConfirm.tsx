@@ -6,7 +6,7 @@ import { useUndoDeleteStore } from "@/store/useUndoDeleteStore";
 import { usePortForwardsStore } from "@/store/usePortForwardsStore";
 import { useSftpStore } from "@/store/useSftpStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
-import { broadcastSplitProblem, connectMany, isBulkActionable, openBroadcastSplit } from "@/services/bulk-actions";
+import { broadcastSplitProblem, canConnect, connectMany, isBulkActionable, openBroadcastSplit } from "@/services/bulk-actions";
 import { describeOpen, disconnectConnections, openHere } from "@/services/disconnect";
 import { endpointSubtitle } from "@/lib/sshTerms";
 import type { Connection } from "@/types";
@@ -53,8 +53,9 @@ const TEXT: Record<TagActionKind, KindText> = {
   },
 };
 
-/** The actions that open sessions or transfers: port forwards take no part in them. */
+/** The actions that open sessions or transfers: port forwards take no part in them, but Connect starts them. */
 function actsOn(kind: TagActionKind, conn: Connection): boolean {
+  if (kind === "connect") return canConnect(conn);
   return kind === "delete" || kind === "disconnect" || isBulkActionable(conn);
 }
 
@@ -161,7 +162,10 @@ export function TagActionConfirm() {
                 </span>
                 <span className="block mt-1">
                   This acts on several hosts at once. Untick the ones to leave out.
-                  {skipped > 0 && ` Port forwards take no part and are not listed.`}
+                  {skipped > 0 &&
+                    (kind === "connect"
+                      ? ` Port forwards already running are not listed.`
+                      : ` Port forwards take no part and are not listed.`)}
                 </span>
               </>
             )}

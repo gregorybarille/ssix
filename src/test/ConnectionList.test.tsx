@@ -465,8 +465,8 @@ describe("ConnectionList", () => {
     const menu = screen.getByRole("menu", { name: "Actions for api-tunnel" });
     expect(menu).not.toBe(firstMenu);
     await act(() => Promise.resolve());
-    // A tunnel has nothing to do on a host: its menu starts at Copy SSH command.
-    expect(document.activeElement).toHaveTextContent("Copy SSH command");
+    // A tunnel has nothing to do on a host: its menu starts at Connect, which starts it.
+    expect(document.activeElement).toHaveTextContent("Connect");
 
     fireEvent.keyDown(menu, { key: "Escape" });
     await act(() => Promise.resolve());

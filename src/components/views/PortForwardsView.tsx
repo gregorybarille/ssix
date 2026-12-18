@@ -1,5 +1,8 @@
 import { ChangedMark } from "@/components/common/ChangedDot";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { BulkEditDialog, SelectionBar } from "@/components/connections/BulkEditDialog";
+import { selectionClick, selectionKey, useConnectionSelectionStore } from "@/store/useConnectionSelectionStore";
+import { runSelectionAction } from "@/services/groupActions";
 import { Connection, Credential, ForwardConnection, ItemSize, LayoutMode } from "@/types";
 import { formatSize } from "@/lib/sftp";
 import { KIND_LABELS, forwardEndpoint, isForwardConnection } from "@/lib/sshTerms";
@@ -90,40 +93,6 @@ export function PortForwardsView({
    * same standard that gates "close live terminal pane" applies here.
    */
   const [pendingClose, setPendingClose] = useState<ForwardConnection | null>(null);
-  // Edit…, Clone… and Delete… in the row's menu: right-click, Shift+F10 or its ⋯.
-  const rowMenu = useItemMenu<ForwardConnection>(
-    (conn) => [
-      {
-        label: "Edit…",
-        icon: <Pencil className="h-3.5 w-3.5" />,
-        onClick: () => onEdit(conn),
-        testId: `forward-edit-${conn.id}`,
-      },
-      {
-        label: "Clone…",
-        icon: <Copy className="h-3.5 w-3.5" />,
-        onClick: () => onClone(conn),
-        testId: `forward-clone-${conn.id}`,
-      },
-      { separator: true },
-      {
-        label: "Delete…",
-        icon: <Trash2 className="h-3.5 w-3.5" />,
-        destructive: true,
-        onClick: () => onDelete(conn.id),
-        testId: `forward-delete-${conn.id}`,
-      },
-    ],
-    {
-      keyOf: (conn) => conn.id,
-      moreTestId: (conn) => `forward-more-${conn.id}`,
-      buttonClassName: ITEM_BUTTON,
-    },
-  );
-
-  const getCredentialName = (id?: string) =>
-    id ? credentials.find((c) => c.id === id)?.name ?? "Unknown credential" : "No credential";
-
   const latestSessionByConnectionId = useMemo(() => {
     const map = new Map<string, ForwardSession>();
     // `sessions` is append-ordered in the port forwards store, so the last entry
@@ -145,6 +114,70 @@ export function PortForwardsView({
     return "connected";
   };
 
+  // Picked as in Connections: a click, Ctrl/Cmd-click, Shift-click; the Actions bar acts on them.
+  const selected = useConnectionSelectionStore((s) => s.selected);
+  useEffect(() => () => useConnectionSelectionStore.getState().clear(), []);
+  const shownIds = forwardDefs.map((c) => c.id);
+  const several = (conn: ForwardConnection) => selected.size > 1 && selected.has(conn.id);
+  // The row's menu: right-click, Shift+F10 or its ⋯.
+  const rowMenu = useItemMenu<ForwardConnection>(
+    (conn) => {
+      const session = getLatestSession(conn);
+      const status = getStatus(session);
+      const running = status === "connected" || status === "connecting";
+      return [
+        {
+          label: "Connect",
+          icon: <Play className="h-3.5 w-3.5" />,
+          disabled: running,
+          onClick: () => onConnect(conn),
+          testId: `forward-connect-${conn.id}`,
+        },
+        {
+          // As its stop button: one still connecting is cancelled, without asking.
+          label: status === "connecting" ? "Cancel" : "Disconnect…",
+          icon: status === "connecting" ? <X className="h-3.5 w-3.5" /> : <Square className="h-3.5 w-3.5" />,
+          disabled: !running,
+          onClick: () => {
+            if (session && status === "connecting") onCloseSession(session.sessionId);
+            else setPendingClose(conn);
+          },
+          testId: `forward-disconnect-${conn.id}`,
+        },
+        { separator: true },
+        {
+          label: "Edit…",
+          icon: <Pencil className="h-3.5 w-3.5" />,
+          onClick: () => onEdit(conn),
+          testId: `forward-edit-${conn.id}`,
+        },
+        {
+          label: "Clone…",
+          icon: <Copy className="h-3.5 w-3.5" />,
+          onClick: () => onClone(conn),
+          testId: `forward-clone-${conn.id}`,
+        },
+        { separator: true },
+        {
+          label: "Delete…",
+          icon: <Trash2 className="h-3.5 w-3.5" />,
+          destructive: true,
+          onClick: () => onDelete(conn.id),
+          testId: `forward-delete-${conn.id}`,
+        },
+      ];
+    },
+    {
+      keyOf: (conn) => conn.id,
+      moreTestId: (conn) => `forward-more-${conn.id}`,
+      buttonClassName: ITEM_BUTTON,
+    },
+  );
+
+  const getCredentialName = (id?: string) =>
+    id ? credentials.find((c) => c.id === id)?.name ?? "Unknown credential" : "No credential";
+
+
   const isTile = layout === "tile";
   const tagColors = useTagColors();
   return (
@@ -156,6 +189,7 @@ export function PortForwardsView({
           <span className="font-mono text-xs font-normal text-muted-foreground-soft">ssh -L -R -D</span>
         </h1>
         <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">
+          <SelectionBar />
           <span className="text-xs text-muted-foreground">
             {forwardDefs.length} configured
           </span>
@@ -176,7 +210,16 @@ export function PortForwardsView({
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-6 py-4">
+      <div
+        className="flex-1 overflow-y-auto px-6 py-4"
+        // A click on no row lets go of those picked, as in Connections.
+        onClick={(e) => {
+          const target = e.target as HTMLElement;
+          if (e.currentTarget.contains(target) && !target.closest('[role="listitem"]')) {
+            useConnectionSelectionStore.getState().clear();
+          }
+        }}
+      >
         {forwardDefs.length === 0 ? (
           <EmptyState
             icon={Cable}
@@ -184,7 +227,17 @@ export function PortForwardsView({
             hint="A local, remote or dynamic forward, started and stopped from here."
           />
         ) : (
-          <div className={isTile ? TILE_GRID : LIST_BOX} role="list" aria-label="Port forwards">
+          <div
+            className={isTile ? TILE_GRID : LIST_BOX}
+            role="list"
+            aria-label="Port forwards"
+            onKeyDown={(e) => {
+              if (selectionKey(e, shownIds)) {
+                e.preventDefault();
+                e.stopPropagation();
+              }
+            }}
+          >
             {forwardDefs.map((conn) => {
               const session = getLatestSession(conn);
               const status = getStatus(session);
@@ -228,8 +281,9 @@ export function PortForwardsView({
                 <div
                   key={conn.id}
                   role="listitem"
-                  className={cn(ITEM, isTile && TILE)}
-                  aria-label={`${conn.name}, ${statusLabel}`}
+                  className={cn(ITEM, isTile && TILE, selected.has(conn.id) && "bg-primary/10 hover:bg-primary/15")}
+                  aria-label={`${conn.name}, ${statusLabel}${selected.has(conn.id) ? ", selected" : ""}`}
+                  data-selected={selected.has(conn.id) || undefined}
                   data-testid={`forward-row-${conn.id}`}
                   data-name={conn.name}
                   data-status={status}
@@ -243,6 +297,9 @@ export function PortForwardsView({
                     className="flex items-center gap-3 cursor-default select-none"
                     data-testid={`forward-main-${conn.id}`}
                     // As in Connections. One that runs already stays as it is.
+                    onClick={(e) => {
+                      if (!(e.target as HTMLElement).closest("button")) selectionClick(e, conn.id, shownIds);
+                    }}
                     onDoubleClick={(e) => {
                       if (!(e.target as HTMLElement).closest("button")) onConnect(conn);
                     }}
@@ -330,10 +387,14 @@ export function PortForwardsView({
                           variant="ghost"
                           size="icon"
                           className={cn(ITEM_BUTTON, "hover:text-primary focus-visible:text-primary")}
-                          onClick={() => onConnect(conn)}
+                          onClick={() => {
+                            // On one of several picked, for all of them, as in Connections.
+                            if (several(conn)) runSelectionAction("connect");
+                            else onConnect(conn);
+                          }}
                           data-testid={`connect-button-${conn.id}`}
-                          aria-label={`Connect ${conn.name}`}
-                          title="Connect"
+                          aria-label={several(conn) ? "Connect to the selected connections…" : `Connect ${conn.name}`}
+                          title={several(conn) ? "Connect to all selected…" : "Connect"}
                         >
                           <Play className="h-3.5 w-3.5" aria-hidden="true" />
                         </Button>
@@ -366,6 +427,7 @@ export function PortForwardsView({
 
       {rowMenu.menu}
       {form && <ConnectionFormPanel credentials={credentials} {...form} />}
+      <BulkEditDialog />
       <ConfirmDialog
         open={pendingClose !== null}
         onOpenChange={(open) => {

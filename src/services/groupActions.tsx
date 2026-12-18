@@ -10,7 +10,7 @@ import {
   Unplug,
 } from "lucide-react";
 import type { ContextMenuItem } from "@/components/common/ContextMenu";
-import { isBulkActionable } from "@/services/bulk-actions";
+import { canConnect, isBulkActionable } from "@/services/bulk-actions";
 import { isOpen } from "@/services/disconnect";
 import { buildSshCommand } from "@/lib/ssh-command";
 import type { TagMenuAction } from "@/lib/tags";
@@ -42,7 +42,8 @@ interface GroupActionDef {
  * these words. Color is a tag's own and only a tag's menu shows it.
  */
 export const GROUP_ACTIONS: readonly GroupActionDef[] = [
-  { action: "connect", label: "Connect…", Icon: Play, needsShell: true },
+  // Port forwards too: those not running start.
+  { action: "connect", label: "Connect…", Icon: Play },
   { action: "broadcast", label: "Open as a broadcast group…", Icon: Radio, needsShell: true },
   { action: "scp", label: "Transfer files…", Icon: ArrowUpDown, needsShell: true },
   { action: "command", label: "Run…", Icon: SquareTerminal, needsShell: true },
@@ -75,6 +76,7 @@ export function groupMenuItems(
     const disabled =
       connections.length === 0 ||
       (def.needsShell && shells === 0) ||
+      (def.action === "connect" && !connections.some(canConnect)) ||
       // One host is no group to type into.
       (def.action === "broadcast" && shells < 2) ||
       (def.action === "disconnect" && !connections.some((c) => isOpen(c.id))) ||

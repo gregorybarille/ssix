@@ -6,6 +6,8 @@ import { useConnectionSelectionStore } from "@/store/useConnectionSelectionStore
 import { chooseSelectValue } from "./radixSelect";
 import { useSettingsStore } from "@/store/useSettingsStore";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
+import { usePortForwardsStore } from "@/store/usePortForwardsStore";
+import { TagBar } from "@/components/connections/TagFilter";
 import type { AppSettings, Connection, ConnectionLayout } from "@/types";
 
 /** These views read only the layouts. */
@@ -173,8 +175,8 @@ describe("the tag filter", () => {
     chooseSelectValue(filter(), "tag:prod");
     const ids = () => onTagAction.mock.lastCall![1].connections.map((c: Connection) => c.id);
     const connect = screen.getByTestId("tag-connect-all");
-    // The forward is no host to open a terminal on.
-    expect(connect).toHaveAccessibleName("Connect to 2 connections tagged Prod…");
+    // The forward counts: Connect starts it.
+    expect(connect).toHaveAccessibleName("Connect to 3 connections tagged Prod…");
     fireEvent.click(connect);
     expect(onTagAction.mock.lastCall![0]).toBe("connect");
     expect(ids()).toEqual(["web", "db", "socks"]);
@@ -198,14 +200,15 @@ describe("the tag filter", () => {
     expect(onTagAction.mock.lastCall![1].connections.map((c: Connection) => c.id)).toEqual(["web", "db"]);
   });
 
-  it("with only forwards shown, offers no terminal and no transfer, and still Delete", () => {
+  it("with only forwards shown, connects them but offers no transfer, and still Delete", () => {
     renderView("list");
     chooseSelectValue(filter(), "tag:prod");
     chooseSelectValue(screen.getByTestId("connections-type-filter"), "forward");
-    expect(screen.getByTestId("tag-connect-all")).toBeDisabled();
+    expect(screen.getByTestId("tag-connect-all")).toBeEnabled();
+    expect(screen.getByTestId("tag-connect-all")).toHaveAccessibleName(/^Connect to 1 connection tagged Prod/);
     expect(screen.getByTestId("tag-scp-all")).toBeDisabled();
     fireEvent.click(screen.getByTestId("tag-more"));
-    expect(screen.queryByTestId("tag-menu-connect")).toBeNull();
+    expect(screen.getByTestId("tag-menu-connect")).toBeEnabled();
     expect(screen.getByTestId("tag-menu-delete")).toBeEnabled();
   });
 
@@ -225,5 +228,26 @@ describe("the tag filter", () => {
     CONNECTIONS.splice(0, 3);
     renderView("list");
     expect(filter()).toBeDisabled();
+  });
+});
+
+describe("the tag bar's Connect…", () => {
+  const forward = (id: string) =>
+    ({ id, name: id, host: "h", port: 80, type: "port_forward", gateway_host: "g", gateway_port: 22, local_port: 9000, destination_host: "d", destination_port: 80, tags: ["prod"] }) as Connection;
+  const both = [forward("fa"), forward("fb")];
+
+  it("is greyed out once every forward of the tag runs, and back when they stop", () => {
+    usePortForwardsStore.setState({ sessions: [] });
+    render(<TagBar group={{ key: "prod", label: "prod", connections: both } as never} onAction={vi.fn()} />);
+    const connect = () => screen.getByTestId("tag-connect-all");
+    expect(connect()).toBeEnabled();
+    act(() =>
+      usePortForwardsStore.setState({
+        sessions: both.map((c) => ({ sessionId: `s-${c.id}`, connectionName: c.name, connection: c })) as never,
+      }),
+    );
+    expect(connect()).toBeDisabled();
+    act(() => usePortForwardsStore.setState({ sessions: [] }));
+    expect(connect()).toBeEnabled();
   });
 });

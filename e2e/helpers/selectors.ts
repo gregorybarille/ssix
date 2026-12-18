@@ -197,6 +197,11 @@ export const sel = {
   forwardRowByName: (name: string) =>
     `[data-testid^="forward-row-"][data-name="${name}"]`,
   forwardStartButton: (id: string) => `[data-testid="connect-button-${id}"]`,
+  /** A forward row's name and status: a click picks it, a right-click opens its menu. */
+  forwardMainByName: (name: string) => `[data-testid^="forward-row-"][data-name="${name}"] [data-testid^="forward-main-"]`,
+  /** In a forward row's menu, while it is stopped, and while it runs. */
+  forwardMenuConnect: '[data-testid^="forward-connect-"]',
+  forwardMenuDisconnect: '[data-testid^="forward-disconnect-"]',
   forwardStopButton: (id: string) => `[data-testid="forward-stop-${id}"]`,
   forwardStatus: (id: string) => `[data-testid="forward-status-${id}"]`,
   // Within a forward's row, in its details, when its SSH server's key changed.

@@ -5,6 +5,7 @@ import { freeBroadcastGroup, MAX_PANES } from "@/lib/paneLayout";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { suffixedLocalDownloadPath } from "@/lib/tags";
 import { isForwardConnection } from "@/lib/sshTerms";
+import { isOpen } from "@/services/disconnect";
 import type { StepStatus } from "@/lib/scripts";
 
 export type { StepStatus };
@@ -17,6 +18,11 @@ export type { StepStatus };
  */
 export function isBulkActionable(conn: Connection): boolean {
   return !isForwardConnection(conn);
+}
+
+/** What Connect does something with: a host opens one more tab, a port forward starts unless it runs. */
+export function canConnect(conn: Connection): boolean {
+  return isBulkActionable(conn) || !isOpen(conn.id);
 }
 
 /**
@@ -34,7 +40,11 @@ export function isBulkActionable(conn: Connection): boolean {
 export async function connectMany(
   connections: Connection[],
 ): Promise<{ started: number; skipped: number }> {
-  const targets = connections.filter(isBulkActionable);
+  // Forwards first: each start shows Port forwards, each host Terminals, and the last one shown stays.
+  const targets = [
+    ...connections.filter((c) => !isBulkActionable(c) && canConnect(c)),
+    ...connections.filter(isBulkActionable),
+  ];
   const skipped = connections.length - targets.length;
   const connect = useTerminalsStore.getState().connect;
   for (const conn of targets) {
@@ -51,7 +61,7 @@ export async function connectMany(
  */
 export async function connectAsBroadcastGroup(connections: Connection[], group: number): Promise<void> {
   const before = new Set(useTerminalsStore.getState().tabs.map((t) => t.id));
-  await connectMany(connections);
+  await connectMany(connections.filter(isBulkActionable));
   const { tabs, setBroadcast } = useTerminalsStore.getState();
   setBroadcast(
     tabs.filter((t) => !before.has(t.id) || t.broadcast === group).map((t) => t.id),

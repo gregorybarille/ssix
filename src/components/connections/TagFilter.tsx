@@ -6,7 +6,8 @@ import { useTagColors } from "@/hooks/useTagColors";
 import { colorCss, tagColorName } from "@/lib/colors";
 import { cn } from "@/lib/utils";
 import { UNTAGGED_KEY, type TagGroup, type TagMenuAction } from "@/lib/tags";
-import { isBulkActionable } from "@/services/bulk-actions";
+import { canConnect, isBulkActionable } from "@/services/bulk-actions";
+import { usePortForwardsStore } from "@/store/usePortForwardsStore";
 import { groupMenuItems } from "@/services/groupActions";
 
 const ALL = "all";
@@ -80,7 +81,10 @@ export function TagBar({
   const tagColors = useTagColors();
   const shells = group.connections.filter(isBulkActionable).length;
   const untagged = group.key === UNTAGGED_KEY;
-  const whom = `${shells} connection${shells === 1 ? "" : "s"} ${untagged ? "with no tag" : `tagged ${group.label}`}`;
+  // Hosts, and the port forwards not running: a number, so a forward's traffic redraws nothing.
+  const connectable = usePortForwardsStore(() => group.connections.filter(canConnect).length);
+  const tagged = untagged ? "with no tag" : `tagged ${group.label}`;
+  const whom = `${shells} connection${shells === 1 ? "" : "s"} ${tagged}`;
   return (
     <div
       className={cn("flex flex-wrap items-center gap-2 pb-2", className)}
@@ -102,8 +106,8 @@ export function TagBar({
         variant="outline"
         className="min-w-28"
         onClick={() => onAction("connect", group)}
-        disabled={shells === 0}
-        aria-label={`Connect to ${whom}…`}
+        disabled={connectable === 0}
+        aria-label={`Connect to ${connectable} connection${connectable === 1 ? "" : "s"} ${tagged}…`}
         data-testid="tag-connect-all"
       >
         <Play aria-hidden="true" />
