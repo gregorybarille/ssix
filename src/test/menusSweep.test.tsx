@@ -398,6 +398,13 @@ const NOT_MENU_ACTIONS: { selector: string; reason: string }[] = [
   { selector: '[role="checkbox"]', reason: "picks the row for the selection's Actions, which is no action on the row" },
 ];
 
+/**
+ * Icon buttons named by their `aria-label` alone. A connection row's disclosure triangle:
+ * a hint per row costs about a fifth of a 1000-row list's render (AGENTS.md, Button hints),
+ * and its state is said by `aria-expanded` and the turned triangle.
+ */
+const NO_HINT = '[data-testid^="connection-expand-"]';
+
 /** Labels that may appear both with and without "…", because they are two actions. */
 const TWO_ACTIONS: Record<string, string> = {
   Connect: "Connect opens one connection; Connect… opens several, and asks how first",
@@ -596,7 +603,7 @@ describe("menus sweep", () => {
         const hint = hintOf(button);
         if (iconOnly(button) && !button.getAttribute("aria-label") && button.tagName === "BUTTON")
           problems.push(`${at}: an icon-only button has no aria-label`);
-        if (iconOnly(button) && !hint) problems.push(`${at}: the icon-only button "${button.getAttribute("aria-label")}" has no title`);
+        if (iconOnly(button) && !hint && !button.matches(NO_HINT)) problems.push(`${at}: the icon-only button "${button.getAttribute("aria-label")}" has no title`);
         if (isMore(button) || allowed(button)) continue;
         const label = hint ? wordsOf(hint) : (button.textContent ?? "").trim();
         if (!label) continue;
