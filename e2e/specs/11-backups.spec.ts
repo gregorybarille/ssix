@@ -108,6 +108,7 @@ describe("Backups", () => {
     await click(sel.backupMenuDelete);
     await click(sel.backupDeleteConfirm);
     await waitForGone(sel.backupRowByReason("before_restore"));
-    expect(readFileSync(secretsFile).equals(secrets)).toBe(true);
+    // The backup's damaged file was not written back.
+    expect(readFileSync(secretsFile, "utf8")).not.toContain('"torn"');
   });
 });

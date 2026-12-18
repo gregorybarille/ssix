@@ -71,9 +71,9 @@ every commit since the release before it.
 
 - **A proxy command whose server froze** is ended with its session, on macOS and Linux.
   It stayed, with three threads of SSIX, until it exited or SSIX quit.
-- **A session log that stops** says so once in the terminal, between two pieces of the
-  shell's output. A log folder that could not be opened could print its warning in the
-  middle of an escape sequence, and one that fell behind and then failed warned twice.
+- **A session log that stops** says so once in the terminal, with the shell's next output.
+  A log folder that could not be opened printed its warning from another thread, which
+  could cut into the shell's output, and one that fell behind and then failed warned twice.
 - **A backup whose passwords file is damaged can be restored.** The copy taken before a
   restore keeps a damaged file as it was, and could then be neither previewed nor
   restored; now the rest of it restores, keeping the passwords saved now, as the preview says.
