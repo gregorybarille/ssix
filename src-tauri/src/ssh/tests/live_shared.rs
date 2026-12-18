@@ -1234,10 +1234,17 @@ fn live_files_opened_slowly_beside_a_paste_leaves_the_login() {
         gate.held.store(true, Ordering::SeqCst);
         let on = crate::ssh::beside_terminals(None, &gate.endpoint, &sharing()).unwrap();
         thread::scope(|scope| {
+            let start = Instant::now();
             let opening = scope.spawn(|| crate::commands::sftp::Remote::beside(on, 3_000));
             thread::sleep(Duration::from_millis(300));
             pasting.send(&paste_of(1024 * 1024));
             assert!(opening.join().unwrap().is_none());
+            // Given up at its own limit: the packet on its way is not its own.
+            assert!(
+                start.elapsed() < Duration::from_secs(15),
+                "{:?}",
+                start.elapsed()
+            );
         });
         gate.held.store(false, Ordering::SeqCst);
         answers(typing, 830);

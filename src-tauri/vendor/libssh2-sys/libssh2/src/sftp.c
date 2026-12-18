@@ -1106,9 +1106,6 @@ static int sftp_shutdown(LIBSSH2_SFTP *sftp)
     return rc;
 }
 
-/*
- * Shuts down the SFTP subsystem
- */
 /* SSIX: whether the packet the session has half sent is this SFTP channel's. */
 LIBSSH2_API int libssh2_sftp_half_sent(LIBSSH2_SFTP *sftp)
 {
@@ -1127,6 +1124,9 @@ LIBSSH2_API int libssh2_sftp_init_half_sent(LIBSSH2_SESSION *session)
     return libssh2_channel_half_sent(session->sftpInit_channel);
 }
 
+/*
+ * Shuts down the SFTP subsystem
+ */
 int libssh2_sftp_shutdown(LIBSSH2_SFTP *sftp)
 {
     int rc;

@@ -25,8 +25,9 @@ in the code:
 - `libssh2/src/channel.c`, `sftp.c`, `libssh2_priv.h` and the two headers:
   `libssh2_channel_half_sent`, `libssh2_sftp_half_sent` and
   `libssh2_sftp_init_half_sent` say whether the packet the session has half sent
-  is one of a channel's (every packet of a channel's own goes from a buffer kept with
-  it), of an SFTP channel's, or of an SFTP start. The end of input is now kept with
+  is one of a channel's (every packet an SFTP channel sends goes from a buffer kept
+  with it; a terminal's environment, X11 request and signal do not, and are not
+  known), of an SFTP channel's, or of an SFTP start. The end of input is now kept with
   its channel, not on the stack, so it is known too, and any later call on the
   channel finishes it. The Files view on a login terminals share ends that login
   only for a packet of its own: `live_files_closed_during_a_paste_leaves_the_terminals`,

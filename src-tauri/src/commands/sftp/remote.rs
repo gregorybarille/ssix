@@ -243,6 +243,12 @@ impl Remote {
         let Some(on) = &self.beside else {
             return drop(sftp);
         };
+        // A packet of its own half sent: libssh2 refuses the shutdown's own until it
+        // goes, and only the call it was would finish it.
+        if sftp.half_sent() {
+            self.left_half_sent.set(true);
+            return std::mem::forget(sftp);
+        }
         // `Drop` would make the session block for it: shut down a step at a time.
         let deadline = Instant::now() + SHUTDOWN_TIME;
         let sftp = RefCell::new(sftp);

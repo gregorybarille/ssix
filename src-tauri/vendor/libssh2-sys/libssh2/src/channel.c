@@ -2707,15 +2707,10 @@ int ssh2_channel_free(LIBSSH2_CHANNEL *channel)
     return 0;
 }
 
-/*
- * Make sure a channel is closed, then remove the channel from the session
- * and free its resource(s)
- *
- * Returns 0 on success, negative on failure
- */
 /* SSIX: whether the packet the session has half sent is one of `channel`'s, which
-   only a call on that channel can finish. Every packet of a channel's own is sent
-   from a buffer kept with it. */
+   only a call on that channel can finish. Every packet an SFTP channel sends goes
+   from a buffer kept with it; a terminal's environment, X11 request and signal do
+   not, and are not known here. */
 LIBSSH2_API int libssh2_channel_half_sent(LIBSSH2_CHANNEL *channel)
 {
     const struct transportpacket *p;
@@ -2732,6 +2727,12 @@ LIBSSH2_API int libssh2_channel_half_sent(LIBSSH2_CHANNEL *channel)
            (channel->process_packet && p->odata == channel->process_packet);
 }
 
+/*
+ * Make sure a channel is closed, then remove the channel from the session
+ * and free its resource(s)
+ *
+ * Returns 0 on success, negative on failure
+ */
 int libssh2_channel_free(LIBSSH2_CHANNEL *channel)
 {
     int rc;
