@@ -331,6 +331,18 @@ pub(crate) fn shown_text(text: &str) -> String {
         .collect()
 }
 
+/// Whether a name from a file holds what would hide what the row is: a line
+/// break, an escape or a direction override. Direction marks alone (U+200E,
+/// U+200F, U+061C) are kept: real Hebrew and Arabic names hold them, and they
+/// reorder nothing around them.
+pub(crate) fn hides_text(text: &str) -> bool {
+    text.chars().any(|c| {
+        c.is_control()
+            || matches!(c, '\u{2028}' | '\u{2029}')
+            || matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
+    })
+}
+
 /// The credential a host needs, before it is known whether one exists.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize)]
 pub(crate) struct CredentialSpec {
@@ -1267,6 +1279,10 @@ pub(crate) fn plan_alias(
             "The name is longer than {MAX_NAME_CHARS} characters"
         ));
         return vec![Err(refusal.skip(&format!("{shown}…"), at))];
+    }
+    if hides_text(alias) {
+        let refusal = Refusal::invalid("The name holds control or text-direction characters");
+        return vec![Err(refusal.skip(alias, at))];
     }
     let resolved = config.resolve(alias);
     if !resolved.named {

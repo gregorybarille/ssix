@@ -103,15 +103,21 @@ fn forwards(options: &Value, notes: &mut Vec<String>) -> Vec<Forward> {
         .into_iter()
         .flatten()
     {
-        let listen = format!(
-            "{}:{}",
+        // An IPv6 address goes in brackets, as `ssh -L` takes it.
+        let end = |host: String, port: &str| {
+            let port = field(forward, port).unwrap_or_default();
+            match host.contains(':') && !host.starts_with('[') {
+                true => format!("[{host}]:{port}"),
+                false => format!("{host}:{port}"),
+            }
+        };
+        let listen = end(
             field(forward, "host").unwrap_or_else(|| "127.0.0.1".to_string()),
-            field(forward, "port").unwrap_or_default()
+            "port",
         );
-        let target = format!(
-            "{}:{}",
+        let target = end(
             field(forward, "targetAddress").unwrap_or_default(),
-            field(forward, "targetPort").unwrap_or_default()
+            "targetPort",
         );
         let (flavor, args) = match field(forward, "type").as_deref() {
             Some("Local") => (ForwardFlavor::Local, vec![listen, target]),
@@ -342,6 +348,20 @@ mod tests {
         assert!(skips
             .iter()
             .any(|s| s.name == "socks" && s.reason.contains("SOCKS")));
+    }
+
+    #[test]
+    fn an_ipv6_forward_address_is_bracketed() {
+        let file = read_text(
+            "profiles:\n  - type: ssh\n    name: v6\n    options:\n      host: h\n      forwardedPorts:\n        - type: Dynamic\n          host: '::'\n          port: 1080\n        - type: Local\n          host: 127.0.0.1\n          port: 8080\n          targetAddress: '::1'\n          targetPort: 80\n",
+        )
+        .unwrap();
+        let v6 = file.sessions.iter().flatten().next().unwrap();
+        assert_eq!(v6.forwards[0].args, vec!["[::]:1080".to_string()]);
+        assert_eq!(v6.forwards[1].args[1], "[::1]:80");
+        for arg in v6.forwards.iter().flat_map(|f| &f.args) {
+            assert!(crate::ssh_config::parse_forward_end(arg).is_ok(), "{arg}");
+        }
     }
 
     #[test]

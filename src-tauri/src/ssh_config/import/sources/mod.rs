@@ -119,7 +119,10 @@ impl<'a> Reader<'a> {
                 );
                 continue;
             };
-            let mut entries: Vec<_> = entries.flatten().collect();
+            // Listed no further than the walk can visit: past it, no name
+            // order is kept, and the notice below says the folder was cut.
+            let left = (MAX_FILES * 4 + 1).saturating_sub(visited);
+            let mut entries: Vec<_> = entries.flatten().take(left).collect();
             entries.sort_by_key(|entry| entry.file_name());
             let mut folders = Vec::new();
             for entry in entries {

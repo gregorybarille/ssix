@@ -9,7 +9,7 @@ use super::{
     forward_connection, main_connection, ForwardFlavor, ImportNotice, ImportSkip,
     ImportSkipCategory, PlannedConnection, Refusal, Route, ServerPlan,
 };
-use super::{CredentialSpec, ImportEnv, DEFAULT_SSH_PORT};
+use super::{hides_text, CredentialSpec, ImportEnv, DEFAULT_SSH_PORT};
 use crate::commands::connections::MAX_NAME_CHARS;
 use crate::ssh_config::{valid_host, Source, Value};
 
@@ -132,25 +132,25 @@ pub(crate) fn plan_session(
     _env: &ImportEnv,
     session: &Session,
 ) -> Vec<Result<PlannedConnection, ImportSkip>> {
-    let name = session.name.trim();
+    // A tab is only spacing: a space shows the same name.
+    let spaced = session.name.replace('\t', " ");
+    let name = spaced.trim();
     let refuse = |refusal: Refusal| vec![Err(refusal.skip(name, &session.source))];
     if name.is_empty() {
         return refuse(Refusal::invalid("The session has no name"));
     }
-    // A line break, an escape or a direction override would hide what the row is.
-    // Direction marks alone (U+200E, U+200F, U+061C) are kept: real Hebrew and
-    // Arabic names hold them, and they reorder nothing around them.
-    if name.chars().any(|c| {
-        c.is_control()
-            || matches!(c, '\u{2028}' | '\u{2029}')
-            || matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
-    }) {
+    if hides_text(name) {
         let shown: String = crate::ssh_config::import::shown_text(name)
             .chars()
             .take(40)
             .collect();
         let refusal = Refusal::invalid("The name holds control or text-direction characters");
         return vec![Err(refusal.skip(&shown, &session.source))];
+    }
+    if session.folder.as_deref().is_some_and(hides_text) {
+        return refuse(Refusal::invalid(
+            "The folder holds control or text-direction characters",
+        ));
     }
     if name.chars().count() > MAX_NAME_CHARS {
         let shown: String = name.chars().take(40).collect();
@@ -321,6 +321,62 @@ mod tests {
                 "{:#?}",
                 preview.skipped
             );
+        });
+    }
+
+    #[test]
+    fn aliases_and_folders_with_direction_characters_are_refused() {
+        with_isolated_data_dir(|| {
+            let f = Fixture::new();
+            std::fs::create_dir_all(f.home.0.join(".ssh")).unwrap();
+            let config = f.home.0.join(".ssh/config");
+            std::fs::write(
+                &config,
+                "Host rtl\u{202E}txt ok\n  HostName a\n  User u\n",
+            )
+            .unwrap();
+            let preview = f.preview(&config.to_string_lossy(), ImportSource::SshConfig, false);
+            let names: Vec<&str> = preview.items.iter().map(|i| i.name.as_str()).collect();
+            assert_eq!(names, ["ok"]);
+            assert!(preview
+                .skipped
+                .iter()
+                .any(|s| s.name == "rtltxt" && s.reason.contains("text-direction")));
+
+            let path = f.home.0.join("confCons.xml");
+            std::fs::write(
+                &path,
+                r#"<Connections ConfVersion="2.7"><Node Name="dir&#x202E;txt" Type="Container"><Node Name="a" Type="Connection" Protocol="SSH2" Hostname="a" Username="u"/></Node><Node Name="d&#x200F;ir" Type="Container"><Node Name="b" Type="Connection" Protocol="SSH2" Hostname="b" Username="u"/></Node></Connections>"#,
+            )
+            .unwrap();
+            let preview = f.preview(&path.to_string_lossy(), ImportSource::Mremoteng, false);
+            let names: Vec<&str> = preview.items.iter().map(|i| i.name.as_str()).collect();
+            // A direction mark alone is kept, as in a name.
+            assert_eq!(names, ["b"]);
+            assert!(
+                preview
+                    .skipped
+                    .iter()
+                    .any(|s| s.name == "a" && s.reason.contains("folder holds")),
+                "{:#?}",
+                preview.skipped
+            );
+        });
+    }
+
+    #[test]
+    fn a_tab_in_a_name_becomes_a_space() {
+        with_isolated_data_dir(|| {
+            let f = Fixture::new();
+            let path = f.home.0.join("confCons.xml");
+            std::fs::write(
+                &path,
+                r#"<Connections ConfVersion="2.7"><Node Name="web&#9;eu&#9;" Type="Connection" Protocol="SSH2" Hostname="a" Username="u"/></Connections>"#,
+            )
+            .unwrap();
+            let preview = f.preview(&path.to_string_lossy(), ImportSource::Mremoteng, false);
+            let names: Vec<&str> = preview.items.iter().map(|i| i.name.as_str()).collect();
+            assert_eq!(names, ["web eu"], "{:#?}", preview.skipped);
         });
     }
 

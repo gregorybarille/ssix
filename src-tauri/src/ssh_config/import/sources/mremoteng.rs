@@ -160,13 +160,18 @@ fn passwords_of(root: &HashMap<String, String>) -> Passwords {
             "This file's key is protected by Windows for one user on one computer: its passwords cannot be imported".to_string(),
         );
     }
-    if !attr("EncryptionEngine").eq_ignore_ascii_case("AES")
-        || !attr("BlockCipherMode").eq_ignore_ascii_case("GCM")
-    {
+    // Missing or blank is mRemoteNG's default (GetAttributeAsEnum).
+    let or_default = |name: &str, default: &'static str| match attr(name).trim() {
+        "" => default,
+        _ => attr(name),
+    };
+    let (engine, mode) = (
+        or_default("EncryptionEngine", "AES"),
+        or_default("BlockCipherMode", "GCM"),
+    );
+    if !engine.eq_ignore_ascii_case("AES") || !mode.eq_ignore_ascii_case("GCM") {
         return Passwords::Unreadable(format!(
-            "The passwords are encrypted with {} {}, and SSIX reads only AES GCM, mRemoteNG's default",
-            attr("EncryptionEngine"),
-            attr("BlockCipherMode")
+            "The passwords are encrypted with {engine} {mode}, and SSIX reads only AES GCM, mRemoteNG's default"
         ));
     }
     let iterations = match attr("KdfIterations") {
@@ -696,6 +701,25 @@ mod tests {
             .any(|n| n.contains("password")));
         let with = read_text(FIXTURE, true).unwrap();
         assert_eq!(found(&with, "web").password.as_deref(), Some("hunter2"));
+    }
+
+    /// mRemoteNG reads a missing or blank `EncryptionEngine` and
+    /// `BlockCipherMode` as their defaults, AES and GCM (MR
+    /// XmlExtensions.cs `GetAttributeAsEnum`).
+    #[test]
+    fn a_file_naming_no_cipher_is_read_as_aes_gcm() {
+        let text = with_passwords(&["u"])
+            .replace(r#"EncryptionEngine="AES" "#, "")
+            .replace(r#"BlockCipherMode="GCM""#, r#"BlockCipherMode=" ""#);
+        let file = read_text(&text, true).unwrap();
+        assert!(file.notices.is_empty(), "{:#?}", file.notices);
+        assert_eq!(found(&file, "n0").password.as_deref(), Some("pw"));
+        let twofish = read_text(&with_passwords(&["u"]).replace("\"AES\"", "\"Twofish\""), true)
+            .unwrap();
+        assert!(twofish
+            .notices
+            .iter()
+            .any(|n| n.message.contains("encrypted with Twofish GCM")));
     }
 
     #[test]
