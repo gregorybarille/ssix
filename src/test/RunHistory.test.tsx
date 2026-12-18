@@ -98,6 +98,21 @@ describe("keeping a run", () => {
     expect(JSON.stringify(run)).not.toContain("hunter2");
   });
 
+  it("sends no more of each stream than the history keeps, and no half of a character", async () => {
+    const KEPT = 128 * 1024;
+    const long = "x".repeat(KEPT - 1) + "😀" + "y".repeat(1024 * 1024);
+    const before = mockInvoke.getMockImplementation()!;
+    mockInvoke.mockImplementation((cmd, args) =>
+      cmd === "run_command" ? Promise.resolve(result({ stdout: long, stderr: "short" })) : before(cmd, args),
+    );
+    startRun({ ...request, runnable: { kind: "command" }, hosts: [web], command: "cat big", where: "results" });
+    const [run] = await recorded();
+    const kept = (run as RunRecord).hosts[0].result!;
+    expect(kept.stdout).toBe("x".repeat(KEPT - 1));
+    expect(kept.stderr).toBe("short");
+    expect(kept.truncated).toBe(true);
+  });
+
   it("keeps a run in a terminal without output", async () => {
     useTerminalsStore.setState({ connect: vi.fn().mockResolvedValue(undefined) });
     startRun({ ...request, runnable: { kind: "command" }, hosts: [web], command: "top", where: "terminal" });
