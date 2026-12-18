@@ -1005,7 +1005,8 @@ primitive is keyboard-navigable end-to-end:
   menu anchored to the bottom-left of the trigger element. This is the
   WCAG 2.1.1 keyboard-equivalent for the right-click gesture and is
   wired up on connection rows/tiles, credential, port forward and
-  snippet rows, terminal tabs, sidebar buttons and the folder tree.
+  snippet rows, terminal tabs, sidebar buttons, the folder tree and inside a
+  terminal.
 - `↑` / `↓` move between items, `Home` / `End` jump to ends, disabled
   items are skipped automatically.
 - `↵` / `Space` activate the focused item; `Esc`, `Tab`, click-outside, or the
@@ -1159,7 +1160,9 @@ exceptions and work everywhere: they are useful from inside a terminal, and
 neither the shell nor a text field has a use for them: xterm sends nothing for
 `Ctrl+Shift+E`, `Ctrl+Shift+O`, `Ctrl+Shift+L` or `Ctrl+Shift+B`, and the terminal lets `Ctrl+Tab`,
 `Ctrl+Shift+Tab` and `Mod+Shift+Enter` through to the window rather than sending a Tab or a Return
-(`src/components/terminal/windowKeys.ts`). The split shortcuts do nothing with
+(`src/components/terminal/windowKeys.ts`). The menu key and `Shift+F10` (with no
+other key held) open the terminal's menu, so a program in the terminal no longer
+gets `Shift+F10`, as in GNOME Terminal. The split shortcuts do nothing with
 no tab open or a tab already full. From
 another view, next or previous tab first shows the tab that was on screen. To
 avoid swallowing those bindings,

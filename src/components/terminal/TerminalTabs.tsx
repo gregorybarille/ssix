@@ -125,13 +125,14 @@ interface TerminalTabsProps {
   hidden?: boolean;
 }
 
-/** The frame that says broadcast is on, around everything it reaches. */
 /** A pane as its terminal's menu names it. */
 const menuPane = (pane: TerminalSession) => ({
   sessionId: pane.sessionId,
   name: pane.connection?.name ?? pane.connectionName,
+  live: isLiveShell(pane),
 });
 
+/** The frame that says broadcast is on, around everything it reaches. */
 function BroadcastFrame() {
   return (
     <div

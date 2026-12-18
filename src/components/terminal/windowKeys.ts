@@ -32,7 +32,8 @@ export const windowKeys: TerminalExtension = {
   id: "window-keys",
   onKey(_ctx, event) {
     if (WINDOW_COMBOS.has(normalizeEvent(event) ?? "")) return false;
-    // It opens the terminal's menu (`TerminalMenu.tsx`), on the way up from xterm.
-    if (isContextMenuKey(event)) return false;
+    // It opens the terminal's menu (`TerminalMenu.tsx`), on the way up from xterm. Shift+F10
+    // with no other key only: a program still gets Ctrl+Shift+F10 and the rest.
+    if (isContextMenuKey(event) && !event.ctrlKey && !event.altKey && !event.metaKey) return false;
   },
 };

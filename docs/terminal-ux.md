@@ -76,12 +76,13 @@ While the bar is open, moving between matches does not trigger
 | Copy the selection | `Cmd+C` | `Ctrl+Shift+C` |
 | Select all, scrollback included | `Cmd+A` | `Ctrl+Shift+A` |
 | Paste | `Cmd+V` | `Ctrl+Shift+V` |
-| The terminal's menu | Right-click, or the menu key | Right-click, or the menu key (`Shift+F10`) |
+| The terminal's menu | Right-click, the menu key or `Shift+F10` | Right-click, the menu key or `Shift+F10` |
 
 **A right-click inside a terminal** opens its menu, for that pane: **Copy** (with
 text selected), **Paste**, **Select all**, **Copy last output**, **Copy last
 command** and **Save output…**. The tab's right-click menu has the last four too,
-with the tab's own actions.
+with the tab's own actions. Paste is left out of a shell that ended. A program in
+the terminal no longer gets `Shift+F10`: it opens the menu.
 
 A tab's right-click menu has the same **Select all**, and **Save output…**, which
 writes everything the terminal holds (its scrollback, up to 10 000 lines, and the

@@ -8,9 +8,9 @@ const copyLast = vi.fn();
 vi.mock("@/services/copyLastOutput", () => ({ copyLast: (...args: unknown[]) => copyLast(...args) }));
 vi.mock("@/services/saveTerminalOutput", () => ({ saveTerminalOutput: vi.fn() }));
 
-function Pane() {
+function Pane({ live = true }: { live?: boolean }) {
   const menu = useTerminalMenu();
-  const pane = { sessionId: "s1", name: "web" };
+  const pane = { sessionId: "s1", name: "web", live };
   return (
     <div onContextMenu={(e) => menu.onContextMenu(e, pane)} onKeyDown={(e) => menu.onKeyDown(e, pane)}>
       <div data-testid="header">web</div>
@@ -50,6 +50,12 @@ describe("the terminal's menu", () => {
     const items = screen.getAllByRole("menuitem").map((item) => item.textContent);
     // Nothing selected: Copy is left out, as anything that cannot be done now.
     expect(items).toEqual(["Paste", "Select all", "Copy last output", "Copy last command", "Save output…"]);
+  });
+
+  it("offers no Paste on a shell that ended", () => {
+    render(<Pane live={false} />);
+    fireEvent.contextMenu(screen.getByTestId("input"));
+    expect(screen.queryByRole("menuitem", { name: "Paste" })).toBeNull();
   });
 
   it("copies the selection, and clears it", async () => {

@@ -8,6 +8,8 @@ import { focusSession, registeredTerminal, selectAllIn } from "@/services/termin
 interface Pane {
   sessionId: string;
   name: string;
+  /** A shell that takes input: an ended or dropped one has nothing to paste into. */
+  live: boolean;
 }
 
 /** Only the terminal itself opens it: a pane's header has buttons of its own. */
@@ -55,6 +57,7 @@ export function useTerminalMenu() {
     {
       label: "Paste",
       icon: <ClipboardPaste className="h-3.5 w-3.5" />,
+      disabled: !at.live,
       onClick: () => {
         navigator.clipboard
           .readText()

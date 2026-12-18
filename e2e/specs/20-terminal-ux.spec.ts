@@ -261,7 +261,7 @@ async function waitForSearchStatus(expected: RegExp): Promise<string> {
   return last;
 }
 
-/** A paste as a right-click makes one, with this text on the clipboard. */
+/** A paste as the terminal menu's Paste makes one, with this text on the clipboard. */
 const pasteInto = (id: string, text: string) =>
   browser.execute(
     (sessionId: string, pasted: string) => {
@@ -1035,7 +1035,11 @@ describe("Terminal UX", () => {
       await createConnectionA("conn-20-menu");
       const id = await openShell("conn-20-menu");
       await typeIn(id, "echo MENU-$((40+2))\n");
-      await waitForText(id, "\nMENU-42");
+      // The prompt back: until then the last command is still running, and nothing is copied.
+      await browser.waitUntil(async () => /\nMENU-42\n.*[$#]\s*$/.test(await textOf(id)), {
+        timeout: 30_000,
+        timeoutMsg: "The prompt never came back after the echo",
+      });
 
       // Nothing selected: no Copy; the rest is there.
       await rightClick(sel.terminalScreenOf(id));
