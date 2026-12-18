@@ -147,6 +147,8 @@ fn local_names(dir: &Path) -> Vec<String> {
 /// The bad link a test wants, per direction of a relayed connection.
 #[derive(Clone, Copy)]
 enum Link {
+    /// Everything passes.
+    Clear,
     /// At most this many bytes a second.
     Slow(usize),
     /// Full speed for this many bytes, then at most this many a second.
@@ -189,12 +191,21 @@ fn pump(mut from: TcpStream, mut to: TcpStream, link: Link) {
 
 /// A saved connection to the live server through a relay with this link.
 fn connection_over(connection_id: &str, link: Link) -> String {
+    connection_over_each(connection_id, move |_| link)
+}
+
+/// As `connection_over`, with the link `link_of` gives each login by its number.
+fn connection_over_each(
+    connection_id: &str,
+    link_of: impl Fn(usize) -> Link + Send + 'static,
+) -> String {
     let (_, live) = find_connection(connection_id).unwrap();
     let server = format!("{}:{}", live.host, live.port);
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     thread::spawn(move || {
-        for client in listener.incoming() {
+        for (n, client) in listener.incoming().enumerate() {
+            let link = link_of(n);
             let client = client.unwrap();
             let upstream = TcpStream::connect(&server).unwrap();
             let (client_out, upstream_out) =
@@ -688,6 +699,30 @@ fn live_scp_cut_connection_leaves_the_old_file_on_both_sides() {
 }
 
 /// 100 MB on a 20 Mbit uplink failed at 15 s with "API timeout expired".
+/// A copy the link cut leaves its temporary file, which the same upload asked
+/// again goes on with rather than leave beside a second one.
+#[test]
+#[ignore]
+fn live_scp_an_upload_cut_short_goes_on_when_asked_again() {
+    with_connection(|id| {
+        let local = TempDir::new("scp-cut-again");
+        let remote = RemoteDir::new(id);
+        let cut_once = connection_over_each(id, |n| match n {
+            0 => Link::CutAfter(2 * MIB),
+            _ => Link::Clear,
+        });
+        let source = local.0.join("big.bin");
+        let bytes = payload(8 * MIB);
+        write_local(&source, &bytes, 0o644);
+        assert!(upload(&cut_once, &source, &remote.path).is_err());
+        assert!(has_temp_file(&remote_names(id, &remote.path)));
+
+        upload(&cut_once, &source, &remote.path).unwrap();
+        assert_eq!(remote_names(id, &remote.path), ["big.bin"]);
+        assert!(read_remote(id, &remote.child("big.bin")) == bytes);
+    });
+}
+
 #[test]
 #[ignore]
 fn live_scp_slow_upload_outlasts_the_session_timeout() {

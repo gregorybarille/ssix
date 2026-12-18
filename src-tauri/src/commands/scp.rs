@@ -298,7 +298,8 @@ fn scp_upload_sync(mut input: ScpUploadInput, copy: RunningCopy) -> Result<ScpRe
         Ok(target) => {
             let (copied, ended) = match &sftp {
                 Ok(sftp) => {
-                    let (copied, ended) = upload_unattended(sftp, local, &target, &copy.stop);
+                    let (copied, ended) =
+                        upload_unattended(sftp, &input.connection_id, local, &target, &copy.stop);
                     (copied, ended.map_err(|stop| copy_failed(stop, &ssh)))
                 }
                 // No SFTP subsystem: some embedded sshd builds, or it is turned off.

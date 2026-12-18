@@ -20,8 +20,8 @@ use super::edit::{
 };
 use super::transfer::{
     commit_upload, limit_tidying, sftp_cancel_transfer, stage_upload, start_transfer, Emit,
-    OnConflict, RemoteTarget, Stop, TransferDirection, TransferEvent, TransferInput, LOGINS,
-    MAX_ACTIVE,
+    OnConflict, RemoteTarget, Stop, TransferDirection, TransferEvent, TransferInput, AFTER_STAGED,
+    LOGINS, MAX_ACTIVE,
 };
 use super::FileKind;
 use crate::commands::ssh::{connect_session, find_connection};
@@ -1792,12 +1792,12 @@ fn live_sftp_a_failed_upload_goes_on_from_where_it_stopped() {
     });
 }
 
-/// A read-only source gives a temporary file the server will not open again
-/// to go on with: the retry starts over rather than fail on it.
+/// A read-only source is staged writable, so its cut copy can be gone on with,
+/// and takes the source's mode once it is whole.
 #[cfg(unix)]
 #[test]
 #[ignore]
-fn live_sftp_a_read_only_upload_cut_short_starts_over_on_retry() {
+fn live_sftp_a_read_only_upload_cut_short_goes_on_on_retry() {
     use std::os::unix::fs::PermissionsExt;
     with_connection(|id| {
         let dir = RemoteDir::new(id);
@@ -1819,7 +1819,46 @@ fn live_sftp_a_read_only_upload_cut_short_starts_over_on_retry() {
         let (last, carried_on) = transfer_noting_part(id, &dir.path, &part, input());
         let (bytes, files, _) = assert_done(last);
         assert_eq!((bytes, files), (payload.len() as u64, 1));
-        assert!(!carried_on, "a read-only cut copy is not gone on with");
+        assert!(carried_on, "a read-only cut copy is gone on with");
+        assert_eq!(remote_names(id, &dir.path), ["big.bin"]);
+        let remote = sh(id, &format!("sha256sum {}", dir.child("big.bin")));
+        assert!(remote.starts_with(&format!("{:x}", Sha256::digest(&payload))));
+        assert_eq!(
+            sh(id, &format!("stat -c %a {}", dir.child("big.bin"))).trim(),
+            "444"
+        );
+    });
+}
+
+/// A link lost once the file is whole under its temporary name, before it takes
+/// its own, leaves that file for the retry to finish rather than a second copy.
+#[test]
+#[ignore]
+fn live_sftp_an_upload_cut_before_its_rename_is_finished_on_retry() {
+    with_connection(|id| {
+        let dir = RemoteDir::new(id);
+        let local = TempDir::new("live-cut-last-step");
+        let source = local.0.join("big.bin");
+        let payload = patterned(&source, 3 * 1024 * 1024);
+        let input = || TransferInput {
+            connection_id: id.to_string(),
+            direction: TransferDirection::Upload,
+            source: source.to_str().unwrap().to_string(),
+            target_dir: dir.path.clone(),
+            on_conflict: OnConflict::Ask,
+        };
+
+        let by = id.to_string();
+        *AFTER_STAGED.lock().unwrap() = Some(Box::new(move || end_other_sessions(&by)));
+        let last = transfer(input());
+        assert!(matches!(last, TransferEvent::Failed { .. }), "{:?}", last);
+        let part = the_part_file(&remote_names(id, &dir.path));
+        assert_eq!(remote_size(id, &dir.child(&part)), payload.len() as u64);
+
+        let (last, carried_on) = transfer_noting_part(id, &dir.path, &part, input());
+        let (bytes, files, _) = assert_done(last);
+        assert_eq!((bytes, files), (payload.len() as u64, 1));
+        assert!(carried_on, "the retry finishes the copy that was left");
         assert_eq!(remote_names(id, &dir.path), ["big.bin"]);
         let remote = sh(id, &format!("sha256sum {}", dir.child("big.bin")));
         assert!(remote.starts_with(&format!("{:x}", Sha256::digest(&payload))));

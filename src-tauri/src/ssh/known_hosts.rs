@@ -97,8 +97,8 @@ fn prefer_recorded_key_types_in(
 ) -> Result<Option<String>, String> {
     let recorded = {
         let _guard = KNOWN_HOSTS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let hosts = load(session, path)?;
-        recorded_keys(&hosts, &name_on_record(&hosts, host, port)?)?.keys
+        let known = load(session, path)?;
+        recorded_keys(&known, &name_on_record(&known, host, port)?)?.keys
     };
     let supported = checkable(
         session
@@ -175,10 +175,10 @@ fn entry_name(host: &str, port: u16) -> String {
 /// The name to look `host:port` up by. A hashed line holds the plain name
 /// whatever its length, and libssh2 reads it, so a short name recorded that way
 /// (`ssh-keygen -H`) is still found under it.
-fn name_on_record(hosts: &ssh2::KnownHosts, host: &str, port: u16) -> Result<String, String> {
+fn name_on_record(known: &Known, host: &str, port: u16) -> Result<String, String> {
     let name = entry_name(host, port);
     let host = host.to_ascii_lowercase();
-    if name != host && port == 22 && recorded_keys(hosts, &host)?.hashed {
+    if name != host && port == 22 && recorded_keys(known, &host)?.hashed {
         return Ok(host);
     }
     Ok(name)
@@ -223,10 +223,54 @@ fn read_line(hosts: &mut ssh2::KnownHosts, line: &[u8]) -> Result<(), ssh2::Erro
     Ok(())
 }
 
+/// The file as libssh2 reads it, and its hashed lines, whose names libssh2 does
+/// not give back.
+struct Known {
+    hosts: ssh2::KnownHosts,
+    hashed: Vec<Hashed>,
+}
+
+/// A hashed line (`ssh-keygen -H`): `|1|<salt>|<HMAC-SHA1 of the name>`, then its key.
+struct Hashed {
+    salt: Vec<u8>,
+    hash: Vec<u8>,
+    /// Base64, as `ssh2::Host::key` gives it.
+    key: String,
+}
+
+impl Hashed {
+    /// The line's hashed name and key, if it is a hashed line libssh2 read.
+    fn of(line: &[u8]) -> Option<Self> {
+        let line = String::from_utf8_lossy(line);
+        let mut fields = line.split_ascii_whitespace();
+        let (salt, hash) = fields.next()?.strip_prefix("|1|")?.split_once('|')?;
+        let key = fields.nth(1)?.to_string();
+        let decode = |text| base64::engine::general_purpose::STANDARD.decode(text).ok();
+        Some(Self {
+            salt: decode(salt)?,
+            hash: decode(hash)?,
+            key,
+        })
+    }
+
+    /// Whether this line is `name`'s, as libssh2's check compares it: hashing
+    /// here once per line, where that check hashes the name for every hashed
+    /// line each time it is asked (1,000 lines took 0.8 s).
+    fn names(&self, name: &str) -> bool {
+        use pbkdf2::hmac::{Hmac, Mac};
+        let Ok(mut mac) = Hmac::<sha1::Sha1>::new_from_slice(&self.salt) else {
+            return false;
+        };
+        mac.update(name.as_bytes());
+        mac.verify_slice(&self.hash).is_ok()
+    }
+}
+
 /// Read line by line, so a line libssh2 refuses can be named: one bad line
 /// fails the whole file.
-fn load(session: &Session, path: &Path) -> Result<ssh2::KnownHosts, String> {
+fn load(session: &Session, path: &Path) -> Result<Known, String> {
     let mut hosts = new_hosts(session)?;
+    let mut hashed = Vec::new();
     for (index, line) in file_lines(path)?.iter().enumerate() {
         read_line(&mut hosts, line).map_err(|e| {
             format!(
@@ -236,8 +280,9 @@ fn load(session: &Session, path: &Path) -> Result<ssh2::KnownHosts, String> {
                 e
             )
         })?;
+        hashed.extend(Hashed::of(line));
     }
-    Ok(hosts)
+    Ok(Known { hosts, hashed })
 }
 
 /// Write `hosts` over `path`. Each entry takes the place of the line it was
@@ -277,7 +322,12 @@ fn persist(session: &Session, hosts: &ssh2::KnownHosts, path: &Path) -> Result<(
                     if name.as_deref() == entry.name() && key == entry.key())
             });
             if let Some((_, _, written)) = slot.and_then(Option::take) {
-                content.extend_from_slice(written.as_bytes());
+                // A hashed line as it was: libssh2 writes every hashed line of
+                // one key as the first, which would lose the names of the others.
+                match entry.name() {
+                    None => content.extend_from_slice(&line),
+                    Some(_) => content.extend_from_slice(written.as_bytes()),
+                }
                 content.push(b'\n');
             }
         }
@@ -303,9 +353,9 @@ pub(crate) fn check_and_record(
     let trusted = TRUSTED_FINGERPRINTS
         .remove(&entry_name(host, port))
         .map(|(_, fp)| fp);
-    let mut hosts = load(session, path)?;
-    let name = name_on_record(&hosts, host, port)?;
-    let refusal = match (lookup(&hosts, &name, key)?, trusted) {
+    let mut known = load(session, path)?;
+    let name = name_on_record(&known, host, port)?;
+    let refusal = match (lookup(&known, &name, key)?, trusted) {
         (Lookup::Match, _) => return Ok(()),
         // Trusting replaces entries by name, which a hashed line hides, so
         // the user is told how to remove it instead.
@@ -322,7 +372,7 @@ pub(crate) fn check_and_record(
             ))
         }
         (_, Some(trusted)) if trusted == fingerprint => {
-            remove_entries(&hosts, &name)?;
+            remove_entries(&known.hosts, &name)?;
             crate::logs::log_local(
                 "warn",
                 "ssh",
@@ -359,10 +409,11 @@ pub(crate) fn check_and_record(
             fingerprint
         ));
     }
-    hosts
+    known
+        .hosts
         .add(&name, key, "", format)
         .map_err(|e| format!("known_hosts add failed: {}", e))?;
-    persist(session, &hosts, path)?;
+    persist(session, &known.hosts, path)?;
     // A name the file cannot give back (a comma in it, say) would be a first use
     // every time, with any key accepted: no connection is better than that.
     if !matches!(lookup(&load(session, path)?, &name, key)?, Lookup::Match) {
@@ -405,42 +456,33 @@ struct Recorded {
 /// The key blobs of the entries named `name`, whatever its case. libssh2's own check
 /// would fall back from `[host]:port` to the plain host entry, and trusting a key
 /// replaces exact names only, so it could report a change that never clears.
-/// A hashed line names no host, so its key counts when libssh2, which reads
-/// hashed names and without a port compares this exact name only, finds it
-/// recorded for `name`.
-fn recorded_keys(hosts: &ssh2::KnownHosts, name: &str) -> Result<Recorded, String> {
-    let decode = |entry: &ssh2::Host| {
+/// A hashed line names no host, so its key counts when its hash is of exactly
+/// `name`, as libssh2 compares it without a port.
+fn recorded_keys(known: &Known, name: &str) -> Result<Recorded, String> {
+    let decode = |key: &str| {
         base64::engine::general_purpose::STANDARD
-            .decode(entry.key())
+            .decode(key)
             .map_err(|e| format!("known_hosts entry for {} is not base64: {}", name, e))
     };
-    let entries = hosts
-        .hosts()
-        .map_err(|e| format!("known_hosts iteration failed: {}", e))?;
-    // One pass first: most hosts have no hashed line, and each check hashes
-    // the name once per hashed line. A NUL cannot be in the file, nor passed.
-    let named_hashed = !name.contains('\0')
-        && entries.iter().any(|entry| entry.name().is_none())
-        // No recorded key is one byte long: this only asks whether `name` is there.
-        && !matches!(hosts.check(name, &[0]), ssh2::CheckResult::NotFound);
     let mut recorded = Recorded {
         keys: Vec::new(),
         hashed: false,
     };
-    for entry in &entries {
-        match entry.name() {
-            Some(entry_name) if entry_name.eq_ignore_ascii_case(name) => {
-                recorded.keys.push(decode(entry)?)
-            }
-            None if named_hashed => {
-                let key = decode(entry)?;
-                if matches!(hosts.check(name, &key), ssh2::CheckResult::Match) {
-                    recorded.keys.push(key);
-                    recorded.hashed = true;
-                }
-            }
-            _ => {}
+    for entry in known
+        .hosts
+        .hosts()
+        .map_err(|e| format!("known_hosts iteration failed: {}", e))?
+    {
+        if entry
+            .name()
+            .is_some_and(|entry_name| entry_name.eq_ignore_ascii_case(name))
+        {
+            recorded.keys.push(decode(entry.key())?);
         }
+    }
+    for line in known.hashed.iter().filter(|line| line.names(name)) {
+        recorded.keys.push(decode(&line.key)?);
+        recorded.hashed = true;
     }
     Ok(recorded)
 }
@@ -448,11 +490,11 @@ fn recorded_keys(hosts: &ssh2::KnownHosts, name: &str) -> Result<Recorded, Strin
 /// Compare `key` against the entries named exactly `name`. libssh2's own check
 /// compares raw bytes against whatever key is stored, which tells nothing about
 /// the key's type, so the type is read from the key itself.
-fn lookup(hosts: &ssh2::KnownHosts, name: &str, key: &[u8]) -> Result<Lookup, String> {
+fn lookup(known: &Known, name: &str, key: &[u8]) -> Result<Lookup, String> {
     let Recorded {
         keys: recorded,
         hashed,
-    } = recorded_keys(hosts, name)?;
+    } = recorded_keys(known, name)?;
     if recorded.is_empty() {
         return Ok(Lookup::Unknown);
     }
@@ -749,6 +791,47 @@ mod tests {
         assert_eq!(fs::read_to_string(&path).unwrap().lines().count(), 3);
         // Saving that kept the hashed lines working.
         check(&path, "example.com", 22, b"key-one").unwrap();
+        // So did the second line of the same key: it still names its own host.
+        assert!(check(&path, "example.com", 2222, b"key-two").is_err());
+    }
+
+    /// A line as `ssh-keygen -H` writes it, for `name` with this salt.
+    fn hashed_line(name: &str, salt: &[u8], key: &[u8]) -> String {
+        use pbkdf2::hmac::{Hmac, Mac};
+        let mut mac = Hmac::<sha1::Sha1>::new_from_slice(salt).unwrap();
+        mac.update(name.as_bytes());
+        let b64 = |bytes: &[u8]| base64::engine::general_purpose::STANDARD.encode(bytes);
+        let hash = mac.finalize().into_bytes();
+        format!("|1|{}|{} ssh-ed25519 {}", b64(salt), b64(&hash), b64(key))
+    }
+
+    /// A copied file of many hashed lines: each name is hashed once per line,
+    /// not once per line for every line (1,000 of them took 0.8 s, twice per
+    /// connection).
+    #[test]
+    fn many_hashed_lines_are_looked_up_quickly() {
+        let path = temp_path("hashed-many");
+        let lines: Vec<String> = (0..1000u32)
+            .map(|n| {
+                let salt: Vec<u8> = (0..20).map(|i| (n as u8) ^ i).collect();
+                hashed_line(
+                    &format!("host-{n}.example"),
+                    &salt,
+                    format!("key-{n}").as_bytes(),
+                )
+            })
+            .collect();
+        fs::write(&path, lines.join("\n") + "\n").unwrap();
+        let session = Session::new().unwrap();
+        let known = load(&session, &path).unwrap();
+        let started = std::time::Instant::now();
+        let recorded = recorded_keys(&known, "host-500.example").unwrap();
+        let took = started.elapsed();
+        assert!(recorded.hashed);
+        assert_eq!(recorded.keys, [b"key-500".to_vec()]);
+        assert!(took < std::time::Duration::from_millis(100), "{took:?}");
+        check(&path, "host-999.example", 22, b"key-999").unwrap();
+        assert!(check(&path, "host-999.example", 22, b"key-x").is_err());
     }
 
     /// A server asked for a hashed line's key type first presents the key
@@ -953,9 +1036,10 @@ mod tests {
         );
         // Files written by earlier versions can hold several types for a host.
         let session = Session::new().unwrap();
-        let mut hosts = load(&session, &path).unwrap();
+        let mut known = load(&session, &path).unwrap();
         for key in [&rsa, &ecdsa] {
-            hosts
+            known
+                .hosts
                 .add(
                     &entry_name(host, 2222),
                     key,
@@ -964,10 +1048,11 @@ mod tests {
                 )
                 .unwrap();
         }
-        hosts
+        known
+            .hosts
             .add(host, &rsa, "", KnownHostKeyFormat::Ed25519)
             .unwrap();
-        persist(&session, &hosts, &path).unwrap();
+        persist(&session, &known.hosts, &path).unwrap();
         // Both still match: a key only has to equal one recorded key.
         check(&path, host, 2222, &rsa).unwrap();
         check(&path, host, 2222, &ecdsa).unwrap();

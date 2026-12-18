@@ -153,6 +153,11 @@ pub(super) struct Staging {
 #[cfg(test)]
 pub(super) static LOGINS: AtomicUsize = AtomicUsize::new(0);
 
+/// Runs once, when an upload's file has arrived whole under its temporary name,
+/// for a live test.
+#[cfg(test)]
+pub(super) static AFTER_STAGED: Mutex<Option<Box<dyn FnOnce() + Send>>> = Mutex::new(None);
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[cfg_attr(test, derive(TS))]
 #[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
@@ -1600,19 +1605,33 @@ fn upload_plan(
                 }
             }
         })?;
-        keep_times(sftp, &staged, &destination.path, times)?;
-        if place_new {
-            let calls = SessionCalls { sftp };
-            match with_finish_limit(sftp, || place_new_file(&calls, &staged, &path)) {
-                Err(Stop::Conflict { .. }) if keep_existing => {
-                    run.bytes_done = run.bytes_done.saturating_sub(size);
-                    run.kept += 1;
-                    return Ok(false);
-                }
-                placed => placed?,
+        #[cfg(test)]
+        if let Some(hook) = AFTER_STAGED.lock().unwrap().take() {
+            hook();
+        }
+        let calls = SessionCalls { sftp };
+        let placed = keep_times(sftp, &staged, &destination.path, times).and_then(|()| {
+            if place_new {
+                with_finish_limit(sftp, || place_new_file(&calls, &staged, &path))
+            } else {
+                commit_upload(sftp, &staged, &destination)
             }
-        } else {
-            commit_upload(sftp, &staged, &destination)?;
+        });
+        // Whole under its temporary name when the link went: the retry renames it.
+        if let (Err(Stop::Failed(_)), Some((key, from, _))) = (&placed, &staging) {
+            if matches!(calls.existing(&staged), Err(e) if super::transport_failed(&e)) {
+                remember_partial(key, &staged, *from, from.size, |old| {
+                    let _ = calls.unlink(old);
+                });
+            }
+        }
+        match placed {
+            Err(Stop::Conflict { .. }) if keep_existing => {
+                run.bytes_done = run.bytes_done.saturating_sub(size);
+                run.kept += 1;
+                return Ok(false);
+            }
+            placed => placed?,
         }
         clashes.borrow_mut().record(rel);
         Ok(true)
@@ -2068,9 +2087,11 @@ fn unattended(
     (copied, ended)
 }
 
-/// Upload `source` to exactly `target`, replacing what is there.
+/// Upload `source` to exactly `target`, replacing what is there. A copy the
+/// link cut is gone on with by the next upload of it over `connection_id`.
 pub(crate) fn upload_unattended(
     sftp: &Remote,
+    connection_id: &str,
     source: &Path,
     target: &str,
     cancel: &AtomicBool,
@@ -2087,7 +2108,7 @@ pub(crate) fn upload_unattended(
             run,
             OnConflict::Replace,
             false,
-            None,
+            Some(connection_id),
         )
     })
 }
@@ -2268,9 +2289,31 @@ pub(super) fn stage_upload(
     let offset = staging.map_or(0, |s| s.offset);
     // A new file takes the source's mode. One replacing another gets the
     // old file's mode in `commit_upload`, and stays private until then.
-    let open_mode = match &target.existing {
+    let final_mode = match &target.existing {
         Some(_) => 0o600,
         None => mode.unwrap_or(0o644) & 0o777,
+    };
+    // Owner write while it is written, so a cut copy can be opened again to go
+    // on with; a read-only source's mode is set once the file is whole, through
+    // the server's umask as at its creation.
+    let open_mode = final_mode | 0o200;
+    let set_mode = |perm| {
+        let perm = FileStat {
+            size: None,
+            uid: None,
+            gid: None,
+            perm: Some(perm),
+            atime: None,
+            mtime: None,
+        };
+        match sftp.setstat(Path::new(&staged), perm) {
+            Err(e) if super::transport_failed(&e) => Err(Stop::Failed(call_error(
+                "Could not set the mode of",
+                &staged,
+                &e,
+            ))),
+            _ => Ok(()),
+        }
     };
     // A file to go on with is opened as it is; a new one must not be there yet.
     let mut remote = Upload::open(sftp, &staged, open_mode, offset)
@@ -2278,23 +2321,7 @@ pub(super) fn stage_upload(
     // Made private for a file it was to replace, which has gone since the cut:
     // it takes the mode a new file gets, as `commit_upload` has nothing to copy.
     if offset > 0 && target.existing.is_none() {
-        let perm = FileStat {
-            size: None,
-            uid: None,
-            gid: None,
-            perm: Some(open_mode),
-            atime: None,
-            mtime: None,
-        };
-        if let Err(e) = sftp.setstat(Path::new(&staged), perm) {
-            if super::transport_failed(&e) {
-                return Err(Stop::Failed(call_error(
-                    "Could not set the mode of",
-                    &staged,
-                    &e,
-                )));
-            }
-        }
+        set_mode(open_mode)?;
     }
     let unfinished =
         |e: &ssh2::Error| Stop::Failed(call_error("Could not finish writing", &target.path, e));
@@ -2314,6 +2341,14 @@ pub(super) fn stage_upload(
                 }
                 remote.close().map_err(|e| unfinished(&e))
             })
+        })
+        .and_then(|()| {
+            if final_mode == open_mode {
+                return Ok(());
+            }
+            // What the server's umask left of it, without the owner write added.
+            let made = sftp.lstat(Path::new(&staged)).map_err(|e| unfinished(&e))?;
+            set_mode(made.perm.map_or(final_mode, |perm| perm & 0o777 & !0o200))
         });
     if let Err(stop) = written {
         limit_tidying(sftp);
@@ -2704,7 +2739,7 @@ fn resume_download(key: &PartialKey, from: Fingerprint, target: &Path) -> Result
         from,
         local_path_string(&dir.join(temp_name()))?,
         |staged| {
-            // Read-only (its source is, or the file it replaces): it cannot be
+            // Staged with owner write; one made read-only since cannot be
             // opened to go on with, so the copy starts over.
             Ok(fs::symlink_metadata(staged)
                 .ok()
@@ -2821,8 +2856,8 @@ fn resume_upload(
         from,
         join_remote(&dir, &temp_name()),
         |staged| match sftp.lstat(Path::new(staged)) {
-            // Without owner write (its source has none) it cannot be opened to
-            // go on with: the copy starts over.
+            // Staged with owner write; without it since, it cannot be opened
+            // to go on with: the copy starts over.
             Ok(stat) => Ok(Some(stat)
                 .filter(|stat| stat.is_file() && stat.perm.is_none_or(|p| p & 0o200 != 0))
                 .and_then(|stat| stat.size)),
@@ -3316,13 +3351,13 @@ where
     } else {
         options.write(true).create_new(true);
     }
+    // Owner write while it is written, so a cut copy can be opened again;
+    // `fill_and_rename` takes it away once the file is whole.
     #[cfg(unix)]
     if let Some(mode) = mode {
         use std::os::unix::fs::OpenOptionsExt;
-        options.mode(mode & 0o777);
+        options.mode((mode | 0o200) & 0o777);
     }
-    #[cfg(not(unix))]
-    let _ = mode;
     let file = options
         .open(&staged)
         .map_err(|e| format!("Could not write in {}: {}", dir.display(), e))?;
@@ -3354,7 +3389,7 @@ where
             .map_err(|e| format!("Could not go on writing {}: {}", staged.display(), e))?;
     }
 
-    if let Ok(existing) = fs::metadata(target) {
+    let kept = fs::metadata(target).ok().map(|existing| {
         #[cfg_attr(not(unix), allow(unused_mut))]
         let mut kept = existing.permissions();
         // Not setuid, setgid or sticky: new content does not inherit those.
@@ -3363,7 +3398,10 @@ where
             use std::os::unix::fs::PermissionsExt;
             kept.set_mode(kept.mode() & 0o777);
         }
-        fs::set_permissions(staged, kept).map_err(|e| {
+        kept
+    });
+    if let Some(kept) = &kept {
+        fs::set_permissions(staged, owner_write(kept, true)).map_err(|e| {
             format!(
                 "Could not keep the permissions of {}: {}",
                 target.display(),
@@ -3376,7 +3414,8 @@ where
         #[cfg(unix)]
         if let Some(mode) = mode {
             use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(staged, fs::Permissions::from_mode(mode & 0o777)).map_err(|e| {
+            let perm = fs::Permissions::from_mode((mode | 0o200) & 0o777);
+            fs::set_permissions(staged, perm).map_err(|e| {
                 format!(
                     "Could not set the permissions of {}: {}",
                     target.display(),
@@ -3393,11 +3432,58 @@ where
     }
     flush_file(&file)
         .map_err(|e| format!("Could not finish writing {}: {}", target.display(), e))?;
+    // Read-only again, as the file it replaces or its source is.
+    let end_with = match kept {
+        Some(kept) => (!owner_writes(&kept)).then_some(kept),
+        #[cfg(unix)]
+        None if mode.is_some_and(|mode| mode & 0o200 == 0) => file
+            .metadata()
+            .ok()
+            .map(|made| owner_write(&made.permissions(), false)),
+        None => None,
+    };
+    if let Some(perm) = end_with {
+        fs::set_permissions(staged, perm).map_err(|e| {
+            format!(
+                "Could not set the permissions of {}: {}",
+                target.display(),
+                e
+            )
+        })?;
+    }
     // Windows cannot rename a file that is open.
     drop(file);
     fs::rename(staged, target)
         .map_err(|e| format!("Could not write {}: {}", target.display(), e))?;
     Ok(())
+}
+
+/// Whether the owner may write to a file with `perm`.
+fn owner_writes(perm: &fs::Permissions) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        perm.mode() & 0o200 != 0
+    }
+    #[cfg(not(unix))]
+    !perm.readonly()
+}
+
+/// `perm` with the owner's write given or taken away, and nothing else changed.
+fn owner_write(perm: &fs::Permissions, on: bool) -> fs::Permissions {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = perm.mode() & 0o7777;
+        fs::Permissions::from_mode(if on { mode | 0o200 } else { mode & !0o200 })
+    }
+    #[cfg(not(unix))]
+    {
+        // Windows' read-only attribute, which is all `readonly` is there.
+        let mut perm = perm.clone();
+        perm.set_readonly(!on);
+        perm
+    }
 }
 
 #[cfg(test)]
@@ -3503,48 +3589,54 @@ mod tests {
         assert!(!PARTIALS.contains_key(&k));
     }
 
-    /// A read-only source gives a read-only temporary file, which cannot be
-    /// opened to go on with: the retry starts over rather than fail on it.
+    /// A read-only source, or a read-only file being replaced, still gives a
+    /// temporary file that can be opened again: the retry goes on with it, and
+    /// the file ends read-only.
     #[cfg(unix)]
     #[test]
-    fn a_read_only_file_cut_short_starts_over_on_retry() {
+    fn a_read_only_file_cut_short_goes_on_on_retry() {
         use std::os::unix::fs::PermissionsExt;
-        let tmp = TempDir::new("resume-read-only");
-        let target = tmp.0.join("big");
-        let from = Fingerprint { size: 10, mtime: 7 };
-        let k = key(&local_path_string(&target).unwrap());
+        for replacing in [false, true] {
+            let tmp = TempDir::new("resume-read-only");
+            let target = tmp.0.join("big");
+            if replacing {
+                fs::write(&target, "old").unwrap();
+                fs::set_permissions(&target, fs::Permissions::from_mode(0o444)).unwrap();
+            }
+            let from = Fingerprint { size: 10, mtime: 7 };
+            let k = key(&local_path_string(&target).unwrap());
 
-        let first = resume_download(&k, from, &target).unwrap();
-        let failed = stage_and_rename(&target, Some(0o444), None, Some(&first), |file| {
-            file.write_all(b"01234").unwrap();
-            Err(Stop::Failed("link lost".to_string()))
-        });
-        assert!(failed.is_err());
-        if fs::OpenOptions::new().write(true).open(&first.path).is_ok() {
-            return; // root writes to anything
+            let first = resume_download(&k, from, &target).unwrap();
+            let failed = stage_and_rename(&target, Some(0o444), None, Some(&first), |file| {
+                file.write_all(b"01234").unwrap();
+                Err(Stop::Failed("link lost".to_string()))
+            });
+            assert!(failed.is_err());
+            PARTIALS.insert(
+                k.clone(),
+                Partial {
+                    staged: first.path.clone(),
+                    from,
+                    sound: u64::MAX,
+                },
+            );
+
+            let second = resume_download(&k, from, &target).unwrap();
+            assert_eq!(
+                (second.path.as_str(), second.offset),
+                (first.path.as_str(), 5)
+            );
+            stage_and_rename(&target, Some(0o444), None, Some(&second), |file| {
+                file.write_all(b"56789")
+                    .map_err(|e| Stop::Failed(e.to_string()))
+            })
+            .unwrap();
+            assert_eq!(fs::read(&target).unwrap(), b"0123456789");
+            assert_eq!(
+                fs::metadata(&target).unwrap().permissions().mode() & 0o777,
+                0o444
+            );
         }
-        PARTIALS.insert(
-            k.clone(),
-            Partial {
-                staged: first.path.clone(),
-                from,
-                sound: u64::MAX,
-            },
-        );
-
-        let second = resume_download(&k, from, &target).unwrap();
-        assert_eq!(second.offset, 0);
-        assert!(!Path::new(&first.path).exists());
-        stage_and_rename(&target, Some(0o444), None, Some(&second), |file| {
-            file.write_all(b"0123456789")
-                .map_err(|e| Stop::Failed(e.to_string()))
-        })
-        .unwrap();
-        assert_eq!(fs::read(&target).unwrap(), b"0123456789");
-        assert_eq!(
-            fs::metadata(&target).unwrap().permissions().mode() & 0o777,
-            0o444
-        );
     }
 
     #[test]
