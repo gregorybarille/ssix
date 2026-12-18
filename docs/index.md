@@ -25,11 +25,14 @@ see [Building and testing](development.md).
 - Direct SSH, jump host (`ssh -J`), and local, remote and dynamic forwards (`ssh -L`, `-R`, `-D`)
 - Host aliases from `~/.ssh/config` when connecting, and whole hosts imported from it
 - Saved credentials: password, key file, inline key, or the SSH agent; passwords encrypted with the system keychain or a master password
-- Terminal tabs and split panes, tabs in windows of their own, broadcast input, find, keepalive, auto-reconnect and session logs
-- A Files view over SFTP with transfers and edit in place, plus SCP upload and download
-- Snippets, scripts run on many hosts at once, and connection folders
-- SSH key generation and install, tags and colors, logs
-- Sanitized Git sync with diff and commit, plus local backups
+- One login per server: a second terminal, a command run with Results and the Files view open on the login a terminal has open, with no new password or code
+- Terminal tabs and split panes, tabs in windows of their own, broadcast input, find, commands suggested as you type, a sign when a long command ends, keepalive, auto-reconnect and session logs
+- Environment variables per connection, without changing anything on the server
+- A Files view over SFTP with fast transfers, Add missing or Replace changed for folders, and edit in place, plus SCP upload and download
+- Snippets and one-off commands run on many hosts at once, with a run history; shell, Python and PowerShell code checked as you write it
+- Connection folders, tags and colors, a command palette, and several connections edited, exported or imported at once
+- SSH key generation and install, logs
+- Git Sync: one button that sends your changes and brings in another computer's, with a history to undo or restore from; plus local backups
 
 ## Where to start
 
