@@ -536,6 +536,9 @@ struct _LIBSSH2_CHANNEL {
     /* State variables used in libssh2_channel_close() */
     ssh2_NB_states close_state;
     unsigned char close_packet[5];
+    /* SSIX: the end of input is kept with the channel, not on the stack, so that
+       a half-sent one is known as the channel's and any later call finishes it */
+    unsigned char eof_packet[5];
 
     /* State variables used in channel_wait_eof() */
     ssh2_NB_states wait_eof_state;

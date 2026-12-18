@@ -928,6 +928,12 @@ impl Session {
         }
     }
 
+    /// SSIX: whether the packet the session has half sent is one of an SFTP start
+    /// left half way, by [`Session::sftp`].
+    pub fn sftp_half_sent(&self) -> bool {
+        unsafe { raw::libssh2_sftp_init_half_sent(self.inner().raw) != 0 }
+    }
+
     /// Open a channel and initialize the SFTP subsystem.
     ///
     /// Although the SFTP subsystem operates over the same type of channel as

@@ -9,7 +9,7 @@
 
 use crate::ssh::{wake, OnALogin};
 use ssh2::{Error, ErrorCode, File, FileStat, OpenFlags, OpenType, RenameFlags, Session, Sftp};
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -27,6 +27,8 @@ pub(crate) struct Remote {
     /// On a shared login, the session's own last error is anyone's: the code of
     /// the last call of this one that failed for the session, until one succeeds.
     failed: Cell<Option<i32>>,
+    /// Shut with a packet of its own half sent: the login is to end when it goes.
+    left_half_sent: Cell<bool>,
 }
 
 impl Remote {
@@ -38,6 +40,7 @@ impl Remote {
             beside: None,
             limit: Cell::new(0),
             failed: Cell::new(None),
+            left_half_sent: Cell::new(false),
         }
     }
 
@@ -50,6 +53,7 @@ impl Remote {
             beside: Some(on),
             limit: Cell::new(limit_ms),
             failed: Cell::new(None),
+            left_half_sent: Cell::new(false),
         })
     }
 
@@ -95,18 +99,20 @@ impl Remote {
         let sftp = self.sftp()?;
         match &self.beside {
             None => f(sftp),
-            Some(on) => self.noted(on.retry(self.deadline(), false, || f(sftp))),
+            Some(on) => {
+                self.noted(on.retry(self.deadline(), false, || sftp.half_sent(), || f(sftp)))
+            }
         }
     }
 
     fn noted<T>(&self, result: Result<T, Error>) -> Result<T, Error> {
         match &result {
+            Err(e) => match e.code() {
+                ErrorCode::Session(code) => self.failed.set(Some(code)),
+                // An answer: the session works.
+                ErrorCode::SFTP(_) => self.failed.set(None),
+            },
             Ok(_) => self.failed.set(None),
-            Err(e) => {
-                if let ErrorCode::Session(code) = e.code() {
-                    self.failed.set(Some(code));
-                }
-            }
         }
         result
     }
@@ -197,7 +203,12 @@ impl Remote {
         let sftp = self.sftp()?;
         match &self.beside {
             None => sftp.channel_write(buf),
-            Some(on) => self.noted(on.retry(self.deadline(), true, || sftp.channel_write(buf))),
+            Some(on) => self.noted(on.retry(
+                self.deadline(),
+                true,
+                || sftp.half_sent(),
+                || sftp.channel_write(buf),
+            )),
         }
     }
 
@@ -209,9 +220,9 @@ impl Remote {
     /// given up on. False when none could be opened: it is then of no more use.
     pub(crate) fn reopen(&mut self) -> bool {
         self.shut();
-        // A packet that may be its own half sent: nothing more goes on this login
-        // from here, and leaving it ends the login (`OnALogin::leave`).
-        if (self.beside.as_ref()).is_some_and(OnALogin::may_have_left_half_sent) {
+        // A packet of its own half sent: nothing more goes on this login from here,
+        // and leaving it ends the login (`OnALogin::leave`).
+        if self.left_half_sent.get() {
             return false;
         }
         let opened = match self.beside.take() {
@@ -226,7 +237,7 @@ impl Remote {
     }
 
     fn shut(&mut self) {
-        let Some(mut sftp) = self.sftp.take() else {
+        let Some(sftp) = self.sftp.take() else {
             return;
         };
         let Some(on) = &self.beside else {
@@ -234,7 +245,15 @@ impl Remote {
         };
         // `Drop` would make the session block for it: shut down a step at a time.
         let deadline = Instant::now() + SHUTDOWN_TIME;
-        let _ = on.retry(Some(deadline), false, || sftp.shutdown());
+        let sftp = RefCell::new(sftp);
+        let _ = on.retry(
+            Some(deadline),
+            false,
+            || sftp.borrow().half_sent(),
+            || sftp.borrow_mut().shutdown(),
+        );
+        let sftp = sftp.into_inner();
+        self.left_half_sent.set(sftp.half_sent());
         // Shut, or never to be: either way not for `Drop`.
         std::mem::forget(sftp);
     }
@@ -281,7 +300,7 @@ impl Drop for Remote {
     fn drop(&mut self) {
         self.shut();
         if let Some(on) = self.beside.take() {
-            on.leave();
+            on.leave(self.left_half_sent.get());
         }
     }
 }
@@ -300,16 +319,20 @@ impl Read for Reading<'_> {
             return file.read(buf);
         };
         let mut failed = None;
-        let read = on.retry(self.remote.deadline(), false, || match file.read(buf) {
-            Err(e) if e.kind() == io::ErrorKind::WouldBlock => Err(Error::new(
-                ErrorCode::Session(libssh2_sys::LIBSSH2_ERROR_EAGAIN),
-                "would block",
-            )),
-            Err(e) => {
-                failed = Some(e);
-                Ok(0)
+        let sftp = self.remote.sftp.as_ref();
+        let half_sent = || sftp.is_some_and(Sftp::half_sent);
+        let read = on.retry(self.remote.deadline(), false, half_sent, || {
+            match file.read(buf) {
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => Err(Error::new(
+                    ErrorCode::Session(libssh2_sys::LIBSSH2_ERROR_EAGAIN),
+                    "would block",
+                )),
+                Err(e) => {
+                    failed = Some(e);
+                    Ok(0)
+                }
+                Ok(n) => Ok(n),
             }
-            Ok(n) => Ok(n),
         });
         match (failed, read) {
             (Some(e), _) => Err(e),

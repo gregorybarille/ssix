@@ -14,6 +14,10 @@ The source of `ssh2` 0.9.6 from crates.io, used through `[patch.crates-io]` in
   that does not block. It used to forget the SFTP session then, half shut down. SSIX
   shuts the Files view's SFTP down this way on a login that terminals share, which
   must never block (`Drop` makes the session blocking for the shutdown).
+- `src/sftp.rs` and `src/session.rs`: `Sftp::half_sent` and `Session::sftp_half_sent`
+  say whether the packet the session has half sent is the SFTP channel's, or one of
+  an SFTP start left half way (the libssh2 patch below in `libssh2-sys`). On a
+  shared login only what is its own may end the login when given up.
 - `src/sftp.rs`: `Sftp::channel_write` and `Sftp::channel_read` reach the channel
   the SFTP subsystem runs on, for `commands/sftp/pipeline.rs`, which sends many
   requests without waiting for each answer.

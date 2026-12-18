@@ -569,8 +569,8 @@ fn live_a_resize_on_a_full_socket_goes_out_later_and_jams_nothing() {
 }
 
 /// A client leaving while the socket is full: the channel's EOF has to be retried
-/// by the call that started it. libssh2 knows a half-sent packet by its address,
-/// and the EOF's is on the stack.
+/// until it goes. libssh2 knows a half-sent packet by its address, and refuses
+/// every other until then.
 #[test]
 #[ignore]
 fn live_a_tunnel_ending_on_a_full_socket_leaves_the_session_usable() {

@@ -413,6 +413,8 @@ extern "C" {
     pub fn libssh2_channel_wait_closed(chan: *mut LIBSSH2_CHANNEL) -> c_int;
     pub fn libssh2_channel_wait_eof(chan: *mut LIBSSH2_CHANNEL) -> c_int;
     pub fn libssh2_channel_eof(chan: *mut LIBSSH2_CHANNEL) -> c_int;
+    // SSIX: whether the packet half sent is the channel's.
+    pub fn libssh2_channel_half_sent(chan: *mut LIBSSH2_CHANNEL) -> c_int;
     pub fn libssh2_channel_process_startup(
         chan: *mut LIBSSH2_CHANNEL,
         req: *const c_char,
@@ -665,6 +667,9 @@ extern "C" {
     // sftp
     pub fn libssh2_sftp_init(sess: *mut LIBSSH2_SESSION) -> *mut LIBSSH2_SFTP;
     pub fn libssh2_sftp_shutdown(sftp: *mut LIBSSH2_SFTP) -> c_int;
+    // SSIX: whether the packet half sent is the SFTP channel's, or its start's.
+    pub fn libssh2_sftp_half_sent(sftp: *mut LIBSSH2_SFTP) -> c_int;
+    pub fn libssh2_sftp_init_half_sent(session: *mut LIBSSH2_SESSION) -> c_int;
     pub fn libssh2_sftp_last_error(sftp: *mut LIBSSH2_SFTP) -> c_ulong;
     pub fn libssh2_sftp_open_ex(
         sftp: *mut LIBSSH2_SFTP,

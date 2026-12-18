@@ -666,8 +666,8 @@ fn live_a_terminal_closed_in_the_middle_of_a_paste_leaves_the_others_working() {
     });
 }
 
-/// libssh2 knows a half-sent end of input by its place on the stack: the close of a
-/// channel must be tried again from where it was begun, however long that takes.
+/// A half-sent end of input holds every channel up: the close of a channel must be
+/// tried again until it goes, however long that takes.
 #[test]
 #[ignore]
 fn live_terminals_closed_on_a_full_link_leave_the_others_working() {
@@ -1176,5 +1176,71 @@ fn live_files_waits_past_its_limit_for_a_packet_on_its_way() {
             }
         });
         answers(&shell, 930);
+    });
+}
+
+/// A Files call the server never answers, given up while a terminal's paste is half
+/// sent, then Files closed: the packet on its way is the terminal's, and the login
+/// stays.
+#[test]
+#[ignore]
+fn live_files_given_up_beside_a_paste_leaves_the_login() {
+    live(|gate| {
+        let [pasting, typing] = &gate.shells(2)[..] else {
+            unreachable!()
+        };
+        pasting.wait_for_prompt();
+        typing.wait_for_prompt();
+        let fifo = "/tmp/ssix-live-files-fifo";
+        typing.send(format!("rm -f {fifo}; mkfifo {fifo}; echo mark{}\n", 800).as_bytes());
+        typing.wait_for("mark800", SOON);
+        pasting.send(b"stty -echo; cat >/dev/null\n");
+        thread::sleep(Duration::from_millis(500));
+        let on = crate::ssh::beside_terminals(None, &gate.endpoint, &sharing()).unwrap();
+        let files = crate::commands::sftp::Remote::beside(on, 3_000).unwrap();
+        files.realpath(std::path::Path::new(".")).unwrap();
+        thread::scope(|scope| {
+            let files = scope.spawn(move || {
+                // The server's SFTP waits on the pipe for a writer: no answer comes.
+                assert!(files.open(std::path::Path::new(fifo)).is_err());
+                drop(files);
+            });
+            thread::sleep(Duration::from_millis(500));
+            gate.held.store(true, Ordering::SeqCst);
+            pasting.send(&paste_of(1024 * 1024));
+            files.join().unwrap();
+        });
+        gate.held.store(false, Ordering::SeqCst);
+        answers(typing, 810);
+        answers(pasting, 815);
+        typing.send(format!("(echo x > {fifo} &); sleep 1; rm -f {fifo}\n").as_bytes());
+        answers(typing, 820);
+    });
+}
+
+/// An SFTP start given up while a terminal's paste is half sent leaves the login to
+/// the terminals.
+#[test]
+#[ignore]
+fn live_files_opened_slowly_beside_a_paste_leaves_the_login() {
+    live(|gate| {
+        let [pasting, typing] = &gate.shells(2)[..] else {
+            unreachable!()
+        };
+        pasting.wait_for_prompt();
+        typing.wait_for_prompt();
+        pasting.send(b"stty -echo; cat >/dev/null\n");
+        thread::sleep(Duration::from_millis(500));
+        gate.held.store(true, Ordering::SeqCst);
+        let on = crate::ssh::beside_terminals(None, &gate.endpoint, &sharing()).unwrap();
+        thread::scope(|scope| {
+            let opening = scope.spawn(|| crate::commands::sftp::Remote::beside(on, 3_000));
+            thread::sleep(Duration::from_millis(300));
+            pasting.send(&paste_of(1024 * 1024));
+            assert!(opening.join().unwrap().is_none());
+        });
+        gate.held.store(false, Ordering::SeqCst);
+        answers(typing, 830);
+        answers(pasting, 835);
     });
 }

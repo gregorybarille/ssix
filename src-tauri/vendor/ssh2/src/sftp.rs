@@ -490,6 +490,13 @@ impl Sftp {
         }
     }
 
+    /// SSIX: whether the packet the session has half sent is one of this SFTP
+    /// channel's, which only a call on it can finish.
+    pub fn half_sent(&self) -> bool {
+        self.lock()
+            .is_ok_and(|locked| unsafe { raw::libssh2_sftp_half_sent(locked.raw) != 0 })
+    }
+
     // This method is used by the async ssh crate
     #[doc(hidden)]
     pub fn shutdown(&mut self) -> Result<(), Error> {

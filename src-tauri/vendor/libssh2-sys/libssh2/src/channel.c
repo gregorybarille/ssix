@@ -2325,7 +2325,8 @@ ssize_t libssh2_channel_write_ex(LIBSSH2_CHANNEL *channel, int stream_id,
 static int channel_send_eof(LIBSSH2_CHANNEL *channel)
 {
     LIBSSH2_SESSION *session = channel->session;
-    unsigned char packet[5]; /* packet_type(1) + channelno(4) */
+    /* SSIX: packet_type(1) + channelno(4), kept with the channel */
+    unsigned char *packet = channel->eof_packet;
     int rc;
 
     ssh2_deb((session, LIBSSH2_TRACE_CONN, "Sending EOF on channel %u/%u",
@@ -2712,6 +2713,25 @@ int ssh2_channel_free(LIBSSH2_CHANNEL *channel)
  *
  * Returns 0 on success, negative on failure
  */
+/* SSIX: whether the packet the session has half sent is one of `channel`'s, which
+   only a call on that channel can finish. Every packet of a channel's own is sent
+   from a buffer kept with it. */
+LIBSSH2_API int libssh2_channel_half_sent(LIBSSH2_CHANNEL *channel)
+{
+    const struct transportpacket *p;
+    uintptr_t start, at;
+
+    if(!channel)
+        return 0;
+    p = &channel->session->packet;
+    if(!p->olen)
+        return 0;
+    start = (uintptr_t)channel;
+    at = (uintptr_t)p->odata;
+    return (at >= start && at < start + sizeof(*channel)) ||
+           (channel->process_packet && p->odata == channel->process_packet);
+}
+
 int libssh2_channel_free(LIBSSH2_CHANNEL *channel)
 {
     int rc;
