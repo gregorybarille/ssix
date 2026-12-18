@@ -22,21 +22,26 @@ export function useNoBrowserMenu(): ReactNode {
     // What was selected before the right button went down: WebKit on macOS selects
     // the word under it, which is no selection of the user's.
     let beforePress = "";
+    // A Ctrl+click is macOS's right-click.
     const onPress = (e: MouseEvent) => {
-      if (e.button === 2) beforePress = selectedText();
+      if (e.button === 2 || (e.button === 0 && e.ctrlKey)) beforePress = selectedText();
     };
     const handler = (e: MouseEvent) => {
       const target = e.target as Element;
       if (target.closest("input, textarea, [contenteditable]")) return;
       const handled = e.defaultPrevented;
       e.preventDefault();
-      // A modal question or the palette keeps the pointer and the focus: a menu outside it could not be used.
-      if (handled || target.closest('.xterm, [aria-modal="true"], [data-kind="palette"]')) return;
+      // Read once: the keys that open a menu press no button, so the next one starts afresh.
+      const pressed = beforePress;
+      beforePress = "";
+      // A confirmation or the palette keeps the pointer and the focus: a menu outside it could not be used.
+      if (handled || target.closest('.xterm, [data-kind="palette"]')) return;
+      if (document.querySelector('[data-kind="confirm"][data-state="open"]')) return;
       const selection = window.getSelection();
       const text = selectedText();
       const anchor = selection?.anchorNode;
       const inTerminal = (anchor instanceof Element ? anchor : anchor?.parentElement)?.closest(".xterm");
-      if (text.trim() !== "" && text === beforePress && !inTerminal) setCopy({ x: e.clientX, y: e.clientY, text });
+      if (text.trim() !== "" && text === pressed && !inTerminal) setCopy({ x: e.clientX, y: e.clientY, text });
     };
     document.addEventListener("mousedown", onPress, true);
     document.addEventListener("contextmenu", handler);

@@ -351,8 +351,8 @@ describe("Snippets", () => {
   });
 
   it("pastes from its menu in Snippets into the terminal, going to it", async () => {
-    await saveSnippet("snip-18-menu", ["echo menu-$((4*4))"]);
-    await (await snippetRowButton("snip-18-menu", sel.snippetRowPaste)).click();
+    await saveSnippet("snip-18-rowmenu", ["echo menu-$((4*4))"]);
+    await (await snippetRowButton("snip-18-rowmenu", sel.snippetRowPaste)).click();
     await browser.waitUntil(async () => (await panesOnScreen()) === 1, {
       timeout: 10_000,
       timeoutMsg: "the terminal never came on screen",

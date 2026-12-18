@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useNoBrowserMenu } from "@/hooks/useNoBrowserMenu";
+import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 
 function Window() {
   const menu = useNoBrowserMenu();
@@ -17,9 +18,6 @@ function Window() {
         <span data-testid="terminal">a terminal</span>
       </div>
       <input data-testid="field" defaultValue="typed" />
-      <div aria-modal="true">
-        <span data-testid="modal">a question</span>
-      </div>
       {menu}
     </>
   );
@@ -63,13 +61,40 @@ describe("the menu of selected text", () => {
   it("never shows where an item has its own menu, or a terminal", () => {
     render(<Window />);
     select("text");
-    for (const testId of ["item", "handled", "terminal", "modal"]) {
+    for (const testId of ["item", "handled", "terminal"]) {
       rightClick(testId);
       expect(screen.queryByRole("menu")).toBeNull();
     }
     // Text selected inside a terminal is its own menu's.
     select("terminal");
     rightClick("text");
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("never shows over a confirmation, which keeps the pointer", () => {
+    render(
+      <>
+        <Window />
+        <ConfirmDialog open onOpenChange={() => {}} title="Delete this run?" description="Delete it from the history?" confirmLabel="Delete" onConfirm={() => {}} />
+      </>,
+    );
+    const question = screen.getByText("Delete it from the history?");
+    window.getSelection()!.selectAllChildren(question);
+    question.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 2 }));
+    act(() => void question.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
+    expect(screen.queryByRole("menu", { hidden: true })).toBeNull();
+  });
+
+  it("opens on macOS's Ctrl+click, and not on a menu key after it", () => {
+    render(<Window />);
+    select("text");
+    const target = screen.getByTestId("text");
+    target.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0, ctrlKey: true }));
+    act(() => void target.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
+    expect(screen.getByRole("menu", { name: "Selected text" })).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: "Escape" });
+    // Shift+F10 presses no button: what the last press saw is not this one's.
+    act(() => void target.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
     expect(screen.queryByRole("menu")).toBeNull();
   });
 
