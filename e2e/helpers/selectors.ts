@@ -725,6 +725,8 @@ export const sel = {
   importConnectionsAction: (index: number) => `[data-testid="import-connections-action-${index}"]`,
   importDialog: '[data-testid="import-dialog"]',
   importPath: '[data-testid="import-path"]',
+  importSource: (source: string) => `[data-testid="import-source-${source}"]`,
+  importPasswords: '[data-testid="import-passwords"]',
   importLoad: '[data-testid="import-load"]',
   importPathError: '[data-testid="import-path-error"]',
   importFiles: '[data-testid="import-files"]',

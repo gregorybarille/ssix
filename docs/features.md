@@ -98,7 +98,7 @@ command instead of a TCP connection, like `ProxyCommand` in
 `ssh_config`. SSIX runs the command (`/bin/sh -c` on macOS and Linux,
 `cmd.exe /S /C` on Windows) and speaks SSH over its stdin and stdout.
 `%h`, `%p` and `%r` expand to the hop's host (after any
-[`~/.ssh/config` alias](ssh-config-import.md#aliases-when-connecting)), port
+[`~/.ssh/config` alias](import.md#aliases-when-connecting)), port
 and user, and `%%` to `%`; other tokens are refused when the connection is saved. A host or
 user containing anything but letters, digits and `. - _ : @`, or starting
 with `-`, is refused rather than pasted into the command. Lines the command prints on stderr
@@ -116,7 +116,7 @@ distribution needs `nc` (`netcat-openbsd` on Debian and Ubuntu). SCP and
 port forwards use the proxy too; the copied `ssh` command carries it as
 `-o ProxyCommand=…`. Quitting SSIX ends the proxy commands still running.
 
-A host can be an alias from `~/.ssh/config`: when connecting, SSIX uses the `HostName` that applies to it, as `ssh` does. Whole hosts, with their port, user, key and forwards, can be imported: see [Import from SSH config](ssh-config-import.md).
+A host can be an alias from `~/.ssh/config`: when connecting, SSIX uses the `HostName` that applies to it, as `ssh` does. Whole hosts, with their port, user, key and forwards, can be imported: see [Import connections](import.md).
 
 Connections can be filed in nested folders and shown as a tree: see [Folders](folders.md).
 
@@ -280,8 +280,9 @@ servers that share most of their settings, as a row of servers does.
 ## Export And Import
 
 The Connections header's **Import** menu holds three things: import from an
-SSH config file ([SSH config import](ssh-config-import.md)), import from an
-SSIX export, and export.
+SSH config file or another program: MobaXterm, mRemoteNG, PuTTY, KiTTY, WinSCP,
+SecureCRT, Remmina, Tabby or Xshell ([Import connections](import.md)), import
+from an SSIX export, and export.
 
 **Export connections…** lists every connection, all ticked. Untick the ones to
 leave out, choose whether their **tags** (with the colors of those tags) and

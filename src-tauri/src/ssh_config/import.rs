@@ -1,4 +1,7 @@
-//! Import connections from an OpenSSH client config (`~/.ssh/config`).
+//! Import connections from an OpenSSH client config (`~/.ssh/config`), or the
+//! saved sessions of another client (see `sources`: MobaXterm, mRemoteNG,
+//! PuTTY and the rest). A source only turns its file into candidates; the plan
+//! below, its dedupe, credentials and checks are the same for every source.
 //!
 //! Two commands with one plan between them. `import_ssh_config_preview`
 //! reads the file and reports what would be created and what is skipped,
@@ -8,7 +11,7 @@
 //! for anything the backend did not plan, and a config edited after the
 //! preview is refused instead of importing what the user never saw.
 //!
-//! The rules for mapping a host (see also `docs/ssh-config-import.md`):
+//! The rules for mapping a host (see also `docs/import.md`):
 //!
 //! - Each literal name on a `Host` line is one connection, named after it.
 //!   Of two aliases that end up at the same place, the later one starts
@@ -40,13 +43,19 @@ use crate::commands::connections::{
 };
 use crate::commands::credentials::validate_credential_fields;
 use crate::forwards::listen_addr;
+use crate::models::CredentialSecrets;
 use crate::models::{AppData, Connection, ConnectionKind, Credential, CredentialKind};
 use crate::ssh_config::{
     display_path, expand_host_name, expand_tilde, expand_tokens, is_unix_socket, jump_value,
     parse_forward_end, parse_jump_hop, parse_port, uses_expansion, valid_host, HostEntry,
     ParsedConfig, Proxy, ResolvedHost, Source, Value, MAX_FORWARDS_PER_HOST,
 };
-use crate::storage::{load_data, with_data_mut};
+use crate::storage::{keychain, load_data, with_data_mut_undoable};
+
+pub(crate) mod session;
+pub(crate) mod sources;
+
+use session::{plan_session, SessionFile};
 
 #[cfg(test)]
 use ts_rs::TS;
@@ -69,8 +78,29 @@ pub(crate) const MAX_SKIPS: usize = 2000;
 pub(crate) const UNAPPLIED_NOTE: &str = "Part of this config was not applied (see Passed over), so this may not be what ssh does for this host. Check it before ticking it";
 pub(crate) const PROXY_COMMAND_NOTE: &str =
     "This command runs on your computer every time you connect, so this row starts unticked. Read it before ticking it";
+pub(crate) const LOGIN_COMMAND_NOTE: &str =
+    "This command runs on the host every time you sign in, so this row starts unticked. Read it before ticking it";
 pub(crate) const STALE_PREVIEW: &str =
     "The config or your connections changed since this preview. Review it again before importing.";
+
+/// The program whose saved sessions an import reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(test, derive(TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[serde(rename_all = "snake_case")]
+pub enum ImportSource {
+    #[default]
+    SshConfig,
+    Mobaxterm,
+    Mremoteng,
+    Putty,
+    Kitty,
+    Winscp,
+    Securecrt,
+    Remmina,
+    Tabby,
+    Xshell,
+}
 
 /// Why an entry of the config is not offered for import.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -102,8 +132,10 @@ pub struct ImportCredentialPlan {
     pub role: String,
     pub name: String,
     pub username: String,
-    /// The key's path; `null` means keys from the SSH agent.
+    /// The key's path; `null` means keys from the SSH agent, or a password.
     pub private_key_path: Option<String>,
+    /// A password from the file, saved for this connection only.
+    pub password: bool,
     /// Whether the credential exists already and will be shared.
     pub exists: bool,
 }
@@ -131,6 +163,8 @@ pub struct ImportItem {
     pub credentials: Vec<ImportCredentialPlan>,
     /// Shown in full: importing it means this command runs on connect.
     pub proxy_command: Option<String>,
+    /// Shown in full: importing it means this command runs on the host at each sign-in.
+    pub login_command: Option<String>,
     /// Defaults the import chose and details it had to drop.
     pub notes: Vec<String>,
     pub source: String,
@@ -168,6 +202,9 @@ pub struct ImportPreview {
     pub items: Vec<ImportItem>,
     pub skipped: Vec<ImportSkip>,
     pub notices: Vec<ImportNotice>,
+    /// Whether the file holds passwords SSIX can import (mRemoteNG with its
+    /// default key): the panel then offers to.
+    pub password_import: bool,
 }
 
 /// What an import stored, by name.
@@ -179,11 +216,16 @@ pub struct ImportResult {
     pub credentials: Vec<String>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Deserialize)]
 pub struct ImportApplyInput {
     /// The file the preview read; absent means `~/.ssh/config`.
     #[serde(default)]
     pub path: Option<String>,
+    #[serde(default)]
+    pub source: ImportSource,
+    /// Whether the preview was asked to import passwords.
+    #[serde(default)]
+    pub import_passwords: bool,
     /// `ImportItem::key` of every item to create.
     pub keys: Vec<String>,
 }
@@ -191,7 +233,7 @@ pub struct ImportApplyInput {
 /// What the mapping needs from the machine it runs on.
 #[derive(Clone)]
 pub(crate) struct ImportEnv {
-    home: PathBuf,
+    pub(crate) home: PathBuf,
     /// What `ssh` uses when the config sets no `User`.
     local_user: Option<String>,
     /// The file connecting reads, `~/.ssh/config` (`ssh_config::host_name_of`).
@@ -252,36 +294,63 @@ pub(crate) struct Refusal {
 }
 
 impl Refusal {
-    fn invalid(reason: impl Into<String>) -> Self {
+    pub(crate) fn invalid(reason: impl Into<String>) -> Self {
         Self {
             category: ImportSkipCategory::Invalid,
             reason: reason.into(),
         }
     }
 
-    fn unsupported(reason: impl Into<String>) -> Self {
+    pub(crate) fn unsupported(reason: impl Into<String>) -> Self {
         Self {
             category: ImportSkipCategory::Unsupported,
             reason: reason.into(),
         }
     }
 
-    fn skip(self, name: &str, source: &Source) -> ImportSkip {
+    pub(crate) fn category(&self) -> ImportSkipCategory {
+        self.category
+    }
+
+    pub(crate) fn skip(self, name: &str, source: &Source) -> ImportSkip {
         ImportSkip {
-            name: name.to_string(),
+            name: shown_text(name),
             category: self.category,
-            reason: self.reason,
+            reason: shown_text(&self.reason),
             source: source.to_string(),
         }
     }
 }
 
+/// `text` from a file as a skip row shows it: without control characters or
+/// invisible formatting (a right-to-left override), which could make the row
+/// read as something else.
+pub(crate) fn shown_text(text: &str) -> String {
+    text.chars()
+        .filter(|&c| !c.is_control() && !crate::ssh::auth_prompt::is_invisible_formatting(c))
+        .collect()
+}
+
 /// The credential a host needs, before it is known whether one exists.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize)]
 pub(crate) struct CredentialSpec {
-    username: String,
-    /// `None` means keys from the SSH agent.
-    key_path: Option<String>,
+    pub(crate) username: String,
+    /// `None` means keys from the SSH agent, unless there is a password.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) key_path: Option<String>,
+    /// A password from the file. Serialized only as `by_hand`, which is how a
+    /// stored password credential answers (`connection_signature`), so the
+    /// password itself never reaches a row's key.
+    #[serde(
+        rename = "by_hand",
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "present"
+    )]
+    pub(crate) password: Option<String>,
+}
+
+fn present<S: serde::Serializer>(_: &Option<String>, serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.serialize_bool(true)
 }
 
 impl CredentialSpec {
@@ -301,6 +370,12 @@ impl CredentialSpec {
     }
 
     fn kind(&self) -> CredentialKind {
+        if self.password.is_some() {
+            // The password itself goes to the secrets store (`CredentialBook::store`).
+            return CredentialKind::Password {
+                password: String::new(),
+            };
+        }
         match &self.key_path {
             Some(path) => CredentialKind::SshKey {
                 private_key_path: Some(path.clone()),
@@ -333,6 +408,7 @@ impl CredentialSpec {
         Some(Self {
             username: credential.username.clone(),
             key_path,
+            password: None,
         })
     }
 }
@@ -347,6 +423,9 @@ pub(crate) struct CredentialBook {
     taken: HashSet<String>,
     /// Per base name, the number to try next.
     next_number: HashMap<String, usize>,
+    /// Credentials whose password `store` wrote to the secrets store, to take
+    /// back if the import is not saved.
+    written_secrets: Vec<String>,
 }
 
 impl CredentialBook {
@@ -379,6 +458,9 @@ impl CredentialBook {
 
     /// The name `spec` goes by, given what is in the book so far.
     fn name_for(&self, spec: &CredentialSpec) -> String {
+        if spec.password.is_some() {
+            return "This connection's password".to_string();
+        }
         match self.shareable.get(spec) {
             Some((_, name)) => name.clone(),
             None => self.free_name(&spec.default_name()),
@@ -388,14 +470,20 @@ impl CredentialBook {
     /// The credential `spec` needs, unless a shareable one exists. Only a path
     /// and a username go in: there is nothing for the secrets file.
     fn draft(&self, spec: &CredentialSpec) -> Result<Credential, String> {
-        let name = self.name_for(spec);
-        validate_credential_fields(&name, &spec.username, false)?;
+        // A password belongs to its connection, as the form's inline one does.
+        let is_private = spec.password.is_some();
+        let name = if is_private {
+            format!("inline-{}", Uuid::new_v4())
+        } else {
+            self.name_for(spec)
+        };
+        validate_credential_fields(&name, &spec.username, is_private)?;
         Ok(Credential {
             id: Uuid::new_v4().to_string(),
             name,
             username: spec.username.clone(),
             kind: spec.kind(),
-            is_private: false,
+            is_private,
         })
     }
 
@@ -406,6 +494,17 @@ impl CredentialBook {
             return Ok(id.clone());
         }
         let credential = self.draft(spec)?;
+        if let Some(password) = &spec.password {
+            let secrets = CredentialSecrets {
+                password: Some(password.clone()),
+                ..CredentialSecrets::default()
+            };
+            keychain::replace_for_credential(&credential.id, &secrets)?;
+            self.written_secrets.push(credential.id.clone());
+            let id = credential.id.clone();
+            data.credentials.push(credential);
+            return Ok(id);
+        }
         let base = spec.default_name();
         if credential.name != base {
             *self.next_number.entry(base).or_insert(2) += 1;
@@ -423,14 +522,14 @@ impl CredentialBook {
 #[derive(Debug, Clone)]
 pub(crate) struct ServerPlan {
     /// What the connection stores: see [`ImportEnv::store_alias`].
-    host: String,
+    pub(crate) host: String,
     /// The `HostName` it stands for, as `ssh` would use it.
-    host_name: String,
-    port: u16,
-    credential: CredentialSpec,
+    pub(crate) host_name: String,
+    pub(crate) port: u16,
+    pub(crate) credential: CredentialSpec,
     /// `HostKeyAlias`: the name its host key is recorded under.
-    host_key_alias: Option<String>,
-    notes: Vec<String>,
+    pub(crate) host_key_alias: Option<String>,
+    pub(crate) notes: Vec<String>,
 }
 
 impl ServerPlan {
@@ -609,7 +708,11 @@ pub(crate) fn server_plan(
         },
         host_name: host,
         port,
-        credential: CredentialSpec { username, key_path },
+        credential: CredentialSpec {
+            username,
+            key_path,
+            password: None,
+        },
         host_key_alias,
         notes,
     })
@@ -707,13 +810,14 @@ pub(crate) fn route(
 /// rather than resolved.
 #[derive(Debug, Clone)]
 pub(crate) struct PlannedConnection {
-    name: String,
-    source: Source,
+    pub(crate) name: String,
+    pub(crate) source: Source,
     host: String,
     port: u16,
     /// `gateway_credential_id` stays blank until the credential exists.
     kind: ConnectionKind,
-    target_credential: Option<CredentialSpec>,
+    /// `None` on a direct connection: it asks for the login when it opens.
+    pub(crate) target_credential: Option<CredentialSpec>,
     gateway_credential: Option<CredentialSpec>,
     proxy_command: Option<String>,
     /// The `HostKeyAlias` of the server it signs in to first or last: the
@@ -721,8 +825,13 @@ pub(crate) struct PlannedConnection {
     host_key_alias: Option<String>,
     /// A forward listening where other machines may reach it.
     open_bind: bool,
-    summary: String,
-    notes: Vec<String>,
+    pub(crate) summary: String,
+    pub(crate) notes: Vec<String>,
+    /// What another client's session adds: an SSH config has none of these.
+    pub(crate) folder: Option<String>,
+    pub(crate) tags: Vec<String>,
+    /// Run on the host after login.
+    pub(crate) login_command: Option<String>,
 }
 
 impl PlannedConnection {
@@ -739,6 +848,9 @@ impl PlannedConnection {
             "gateway": self.gateway_credential,
             "proxy": self.proxy_command,
             "host_key_alias": self.host_key_alias,
+            "folder": self.folder,
+            "tags": self.tags,
+            "login_command": self.login_command,
         });
         crate::storage::backup::sha256_hex(contents.to_string().as_bytes())
     }
@@ -791,12 +903,15 @@ impl PlannedConnection {
             verbosity: 0,
             extra_args: None,
             proxy_command: self.proxy_command.clone(),
-            login_command: None,
+            login_command: self.login_command.clone(),
             remote_path: None,
-            tags: Vec::new(),
+            tags: self.tags.clone(),
             color: None,
             advanced: ConnectionAdvanced {
                 host_key_alias: self.host_key_alias.clone(),
+                folder: self.folder.clone(),
+                ask_login: self.target_credential.is_none()
+                    && matches!(self.kind, ConnectionKind::Direct),
                 ..ConnectionAdvanced::default()
             },
         }
@@ -888,6 +1003,9 @@ pub(crate) fn main_connection(
         open_bind: false,
         summary: server.address(),
         notes: server.notes.clone(),
+        folder: None,
+        tags: Vec::new(),
+        login_command: None,
     };
     match route {
         Route::Direct => {}
@@ -1128,6 +1246,9 @@ pub(crate) fn forward_connection(
         open_bind,
         summary: format!("{summary} on {}", server.address()),
         notes,
+        folder: None,
+        tags: Vec::new(),
+        login_command: None,
     })
 }
 
@@ -1373,7 +1494,7 @@ impl Plan {
         for (spec, role) in planned.credentials_by_role() {
             let name = book.name_for(spec);
             let exists = book.shareable.contains_key(spec);
-            if !exists {
+            if !exists && spec.password.is_none() {
                 let first = self
                     .new_credentials
                     .entry(name.clone())
@@ -1389,6 +1510,7 @@ impl Plan {
                 name,
                 username: spec.username.clone(),
                 private_key_path: spec.key_path.clone(),
+                password: spec.password.is_some(),
                 exists,
             });
         }
@@ -1403,9 +1525,15 @@ impl Plan {
         if planned.proxy_command.is_some() {
             planned.notes.push(PROXY_COMMAND_NOTE.to_string());
         }
+        if planned.login_command.is_some() {
+            planned.notes.push(LOGIN_COMMAND_NOTE.to_string());
+        }
         known.add(planned.name.trim(), destination, false);
         // A copied config must not run a command or open a port on the default.
-        let preselected = twin.is_none() && planned.proxy_command.is_none() && !planned.open_bind;
+        let preselected = twin.is_none()
+            && planned.proxy_command.is_none()
+            && planned.login_command.is_none()
+            && !planned.open_bind;
         self.items.push(PlanItem {
             key: planned.key(),
             planned,
@@ -1414,7 +1542,13 @@ impl Plan {
         });
     }
 
-    fn into_preview(self, config: &ParsedConfig, path: String) -> ImportPreview {
+    fn into_preview(
+        self,
+        files: Vec<String>,
+        read_notices: Vec<ImportNotice>,
+        path: String,
+        password_import: bool,
+    ) -> ImportPreview {
         let skips_left_out = (self.skips_left_out > 0).then(|| ImportNotice {
             message: format!(
                 "{} more skipped entries are not listed: only the first {MAX_SKIPS} are",
@@ -1422,19 +1556,15 @@ impl Plan {
             ),
             source: path.clone(),
         });
-        let notices = config
-            .notices
-            .iter()
-            .map(|notice| ImportNotice {
-                message: notice.message.clone(),
-                source: notice.source.to_string(),
-            })
+        let notices = read_notices
+            .into_iter()
             .chain(self.notices)
             .chain(skips_left_out)
             .collect();
         ImportPreview {
             path,
-            files: config.files.clone(),
+            files,
+            password_import,
             items: self
                 .items
                 .into_iter()
@@ -1446,6 +1576,7 @@ impl Plan {
                     target: item.planned.summary,
                     credentials: item.credentials,
                     proxy_command: item.planned.proxy_command,
+                    login_command: item.planned.login_command,
                     notes: item.planned.notes,
                     preselected: item.preselected,
                 })
@@ -1459,10 +1590,7 @@ impl Plan {
 /// Decide what importing `config` over `data` would do. Pure: nothing here
 /// depends on which rows the user will tick, and every check runs on a copy.
 pub(crate) fn build_plan(config: &ParsedConfig, data: &AppData, env: &ImportEnv) -> Plan {
-    let mut scratch = data.clone();
-    let book = CredentialBook::of(&data.credentials, &env.home);
-    let mut known = KnownConnections::of(data, &env.home);
-    let mut plan = Plan::default();
+    let mut planner = Planner::new(data, env);
     let mut hosts = 0;
     for entry in config.host_entries() {
         match entry {
@@ -1472,7 +1600,7 @@ pub(crate) fn build_plan(config: &ParsedConfig, data: &AppData, env: &ImportEnv)
                 } else {
                     "A pattern, not a single host: it supplies options to the hosts it matches"
                 };
-                plan.skip(ImportSkip {
+                planner.plan.skip(ImportSkip {
                     name: pattern,
                     category: ImportSkipCategory::Pattern,
                     reason: reason.to_string(),
@@ -1481,23 +1609,22 @@ pub(crate) fn build_plan(config: &ParsedConfig, data: &AppData, env: &ImportEnv)
             }
             HostEntry::Alias { name, at } => {
                 if hosts >= MAX_HOSTS || config.resolve_steps() >= MAX_RESOLVE_STEPS {
-                    plan.report_limit(format!("Hosts after the first {hosts} were not read"), &at);
+                    let message = format!("Hosts after the first {hosts} were not read");
+                    planner.plan.report_limit(message, &at);
                     continue;
                 }
-                if plan.items.len() >= MAX_ROWS {
-                    plan.report_row_limit(&at);
+                if planner.plan.items.len() >= MAX_ROWS {
+                    planner.plan.report_row_limit(&at);
                     continue;
                 }
                 hosts += 1;
-                for outcome in plan_alias(config, env, &name, &at, &mut plan) {
-                    match outcome {
-                        Ok(planned) => plan.admit(planned, &mut scratch, &book, &mut known),
-                        Err(skip) => plan.skip(skip),
-                    }
+                for outcome in plan_alias(config, env, &name, &at, &mut planner.plan) {
+                    planner.offer(outcome);
                 }
             }
         }
     }
+    let mut plan = planner.plan;
     if config.unapplied {
         for item in &mut plan.items {
             item.preselected = false;
@@ -1507,32 +1634,164 @@ pub(crate) fn build_plan(config: &ParsedConfig, data: &AppData, env: &ImportEnv)
     plan
 }
 
-/// The file, what it says, how to name it, and the environment for it.
-pub(crate) fn read_config(
-    path: Option<&str>,
-    env: &ImportEnv,
-) -> Result<(ParsedConfig, String, ImportEnv), String> {
-    let path = config_path(path, &env.home)?;
-    let config = ParsedConfig::read(&path, &env.home)?;
-    Ok((config, display_path(&path, &env.home), env.for_file(&path)))
+/// What the rows are worked out against: the stored data, and the rows so far.
+struct Planner {
+    plan: Plan,
+    scratch: AppData,
+    book: CredentialBook,
+    known: KnownConnections,
 }
 
-pub(crate) fn preview_sync(path: Option<&str>, env: &ImportEnv) -> Result<ImportPreview, String> {
-    let (config, shown, env) = read_config(path, env)?;
+impl Planner {
+    fn new(data: &AppData, env: &ImportEnv) -> Self {
+        Self {
+            plan: Plan::default(),
+            scratch: data.clone(),
+            book: CredentialBook::of(&data.credentials, &env.home),
+            known: KnownConnections::of(data, &env.home),
+        }
+    }
+
+    fn offer(&mut self, outcome: Result<PlannedConnection, ImportSkip>) {
+        match outcome {
+            Ok(planned) => self
+                .plan
+                .admit(planned, &mut self.scratch, &self.book, &mut self.known),
+            Err(skip) => self.plan.skip(skip),
+        }
+    }
+}
+
+/// `build_plan` for another client's sessions.
+pub(crate) fn build_session_plan(read: &SessionFile, data: &AppData, env: &ImportEnv) -> Plan {
+    let mut planner = Planner::new(data, env);
+    let mut sessions = 0;
+    for entry in &read.sessions {
+        let session = match entry {
+            Ok(session) => session,
+            Err(skip) => {
+                planner.plan.skip(skip.clone());
+                continue;
+            }
+        };
+        if sessions >= MAX_HOSTS {
+            let message = format!("Sessions after the first {MAX_HOSTS} were not read");
+            planner.plan.report_limit(message, &session.source);
+            break;
+        }
+        if planner.plan.items.len() >= MAX_ROWS {
+            planner.plan.report_row_limit(&session.source);
+            break;
+        }
+        sessions += 1;
+        for outcome in plan_session(env, session) {
+            planner.offer(outcome);
+        }
+    }
+    planner.plan
+}
+
+/// What an import read: an SSH config, or another client's sessions.
+pub(crate) enum Read {
+    SshConfig(ParsedConfig),
+    Sessions(SessionFile),
+}
+
+impl Read {
+    fn plan(&self, data: &AppData, env: &ImportEnv) -> Plan {
+        match self {
+            Read::SshConfig(config) => build_plan(config, data, env),
+            Read::Sessions(read) => build_session_plan(read, data, env),
+        }
+    }
+}
+
+/// What the preview asks for: a file of a source, and whether to take its passwords.
+#[derive(Debug, Default, Clone)]
+pub(crate) struct ImportRequest<'a> {
+    pub(crate) path: Option<&'a str>,
+    pub(crate) source: ImportSource,
+    pub(crate) import_passwords: bool,
+}
+
+/// The file, what it says, how to name it, and the environment for it.
+pub(crate) fn read_source(
+    request: &ImportRequest,
+    env: &ImportEnv,
+) -> Result<(Read, String, ImportEnv), String> {
+    if request.source == ImportSource::SshConfig {
+        let path = config_path(request.path, &env.home)?;
+        let config = ParsedConfig::read(&path, &env.home)?;
+        return Ok((
+            Read::SshConfig(config),
+            display_path(&path, &env.home),
+            env.for_file(&path),
+        ));
+    }
+    let (read, shown) = sources::read(request, &env.home)?;
+    Ok((Read::Sessions(read), shown, env.clone()))
+}
+
+pub(crate) fn default_path_sync(source: ImportSource, env: &ImportEnv) -> Option<String> {
+    sources::default_path(source, &env.home)
+}
+
+pub(crate) fn preview_sync(
+    request: &ImportRequest,
+    env: &ImportEnv,
+) -> Result<ImportPreview, String> {
+    let (read, shown, env) = read_source(request, env)?;
     let data = load_data()?;
-    Ok(build_plan(&config, &data, &env).into_preview(&config, shown))
+    let plan = read.plan(&data, &env);
+    Ok(match read {
+        Read::SshConfig(config) => {
+            let notices = config
+                .notices
+                .iter()
+                .map(|notice| ImportNotice {
+                    message: notice.message.clone(),
+                    source: notice.source.to_string(),
+                })
+                .collect();
+            plan.into_preview(config.files.clone(), notices, shown, false)
+        }
+        Read::Sessions(read) => {
+            plan.into_preview(read.files, read.notices, shown, read.password_import)
+        }
+    })
 }
 
 /// Store `items` in `data`, or say why one cannot be. The caller's transaction
-/// is what keeps the rows before a refused one from being saved.
+/// is what keeps the rows before a refused one from being saved; the passwords
+/// written to the secrets store are taken back here, or by the undo returned.
 pub(crate) fn store_items<'a>(
     data: &mut AppData,
     items: impl Iterator<Item = &'a PlanItem>,
     home: &Path,
-) -> Result<ImportResult, String> {
+) -> Result<(ImportResult, Vec<String>), String> {
     // Names come from what is really stored, in the order of the rows
     // ticked: a row left unticked reserves nothing.
     let mut book = CredentialBook::of(&data.credentials, home);
+    match store_each(data, items, &mut book) {
+        Ok(result) => Ok((result, book.written_secrets)),
+        Err(why) => {
+            forget_secrets(&book.written_secrets);
+            Err(why)
+        }
+    }
+}
+
+fn forget_secrets(ids: &[String]) {
+    for id in ids {
+        keychain::delete_all_for_credential(id);
+    }
+}
+
+fn store_each<'a>(
+    data: &mut AppData,
+    items: impl Iterator<Item = &'a PlanItem>,
+    book: &mut CredentialBook,
+) -> Result<ImportResult, String> {
     let mut result = ImportResult::default();
     for item in items {
         let credentials_before = data.credentials.len();
@@ -1545,9 +1804,11 @@ pub(crate) fn store_items<'a>(
         result
             .connections
             .push(insert_new_connection(data, fields).name);
+        // A password of the connection's own is no credential the user sees.
         result.credentials.extend(
             data.credentials[credentials_before..]
                 .iter()
+                .filter(|credential| !credential.is_private)
                 .map(|credential| credential.name.clone()),
         );
     }
@@ -1562,22 +1823,28 @@ pub(crate) fn apply_sync(
         return Err("Choose at least one host to import".to_string());
     }
     // Read before taking the data lock: an include may be slow to open.
-    let (config, _, env) = read_config(input.path.as_deref(), env)?;
+    let request = ImportRequest {
+        path: input.path.as_deref(),
+        source: input.source,
+        import_passwords: input.import_passwords,
+    };
+    let (read, _, env) = read_source(&request, env)?;
     let selected: HashSet<&str> = input.keys.iter().map(String::as_str).collect();
     // One transaction: anything refused below saves nothing at all.
-    with_data_mut(|data| {
-        let plan = build_plan(&config, data, &env);
+    with_data_mut_undoable(|data| {
+        let plan = read.plan(data, &env);
         let planned: HashSet<&str> = plan.items.iter().map(|item| item.key.as_str()).collect();
         if !selected.is_subset(&planned) {
             return Err(STALE_PREVIEW.to_string());
         }
-        store_items(
+        let (result, written) = store_items(
             data,
             plan.items
                 .iter()
                 .filter(|item| selected.contains(item.key.as_str())),
             &env.home,
-        )
+        )?;
+        Ok((result, move || forget_secrets(&written)))
     })
 }
 
@@ -1585,6 +1852,7 @@ pub(crate) fn apply_sync(
 mod tests {
     use super::*;
     use crate::ssh_config::test_support::TempHome;
+    use crate::storage::with_data_mut;
 
     #[test]
     fn a_loopback_bind_address_is_not_open_to_the_network_in_either_spelling() {
@@ -1649,7 +1917,14 @@ mod tests {
 
         fn preview(&self, text: &str) -> ImportPreview {
             let path = self.write_config(text);
-            preview_sync(Some(&path), &self.env).unwrap()
+            preview_sync(
+                &ImportRequest {
+                    path: Some(&path),
+                    ..ImportRequest::default()
+                },
+                &self.env,
+            )
+            .unwrap()
         }
 
         fn apply_all(&self, preview: &ImportPreview) -> ImportResult {
@@ -1668,6 +1943,7 @@ mod tests {
                 &ImportApplyInput {
                     path: Some(path),
                     keys,
+                    ..ImportApplyInput::default()
                 },
                 &self.env,
             )
@@ -1755,7 +2031,7 @@ mod tests {
     #[test]
     fn a_missing_config_is_a_clear_error() {
         in_data_dir(|f| {
-            let error = preview_sync(None, &f.env).unwrap_err();
+            let error = preview_sync(&ImportRequest::default(), &f.env).unwrap_err();
             assert!(error.contains("~/.ssh/config does not exist"), "{error}");
         });
     }
@@ -2823,12 +3099,20 @@ mod tests {
             }
             for path in paths {
                 let path = path.to_string_lossy().into_owned();
-                let preview = preview_sync(Some(&path), &f.env).unwrap();
+                let preview = preview_sync(
+                    &ImportRequest {
+                        path: Some(&path),
+                        ..ImportRequest::default()
+                    },
+                    &f.env,
+                )
+                .unwrap();
                 let keys = vec![item(&preview, "web").key.clone()];
                 apply_sync(
                     &ImportApplyInput {
                         path: Some(path.clone()),
                         keys,
+                        ..ImportApplyInput::default()
                     },
                     &f.env,
                 )
@@ -3342,6 +3626,7 @@ mod tests {
                     kind: CredentialSpec {
                         username: "deploy".to_string(),
                         key_path: Some(f.key_path(".ssh/id_web")),
+                        password: None,
                     }
                     .kind(),
                     is_private: false,
@@ -3372,6 +3657,7 @@ mod tests {
                     kind: CredentialSpec {
                         username: "deploy".to_string(),
                         key_path: Some(f.key_path(".ssh/id_web")),
+                        password: None,
                     }
                     .kind(),
                     is_private: true,

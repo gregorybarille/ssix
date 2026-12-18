@@ -20,7 +20,7 @@ the previous attempt has given back its port, rather than failing to bind.
 Deleting a connection stops its forward first.
 
 The SSH server can be an alias from `~/.ssh/config`, as for any connection (see
-[Aliases when connecting](ssh-config-import.md#aliases-when-connecting)).
+[Aliases when connecting](import.md#aliases-when-connecting)).
 
 ## Where A Forward Listens
 

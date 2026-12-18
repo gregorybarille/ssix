@@ -1,5 +1,5 @@
 import React from "react";
-import { FolderOpen } from "lucide-react";
+import { FileSearch, FolderOpen } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,15 +14,23 @@ import {
 } from "@/components/ui/dialog";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { FieldError, invalidAria } from "./ConnectionFormFields";
+import { FieldLabel } from "@/components/ui/field-help";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { useLatestCallback } from "@/hooks/useLatestCallback";
-import { pickFile } from "@/lib/dialog";
+import { pickFile, pickPaths } from "@/lib/dialog";
 import { errorMessage } from "@/lib/errors";
 import { submitWithoutReset } from "@/lib/formSubmit";
-import { configPathError } from "@/lib/formRules";
+import {
+  IMPORT_SOURCE_ORDER,
+  IMPORT_SOURCES,
+  importPathError,
+  type PickKind,
+} from "@/lib/importSources";
 import { KIND_LABELS } from "@/lib/sshTerms";
-import { useImportStore } from "@/store/useImportStore";
+import { cn } from "@/lib/utils";
+import { useImportStore, type ImportRequest } from "@/store/useImportStore";
 import type {
   ImportCredentialPlan,
   ImportItem,
@@ -30,6 +38,7 @@ import type {
   ImportResult,
   ImportSkip,
   ImportSkipCategory,
+  ImportSource,
 } from "@/types";
 
 const DEFAULT_CONFIG_PATH = "~/.ssh/config";
@@ -66,6 +75,9 @@ function resultMessage(result: ImportResult): string {
 }
 
 function credentialLine(credential: ImportCredentialPlan): string {
+  if (credential.password) {
+    return `${credential.role}: ${credential.username}, with the password from the file, for this connection only`;
+  }
   const auth = credential.private_key_path ?? "keys from the SSH agent";
   const origin = credential.exists ? "existing" : "new";
   return `${credential.role}: ${credential.name} (${origin}), ${auth}`;
@@ -112,6 +124,12 @@ const ImportItemRow = React.memo(function ImportItemRow({
           <p className="break-all text-xs text-muted-foreground">
             Runs this local command on connect:{" "}
             <code className="font-mono text-foreground">{item.proxy_command}</code>
+          </p>
+        )}
+        {item.login_command && (
+          <p className="break-all text-xs text-muted-foreground">
+            Runs this command on the host at each sign-in:{" "}
+            <code className="whitespace-pre-wrap font-mono text-foreground">{item.login_command}</code>
           </p>
         )}
         {item.notes.map((note) => (
@@ -244,52 +262,140 @@ interface ImportDialogProps {
   onOpenChange: (open: boolean) => void;
 }
 
+/** What a Browse button says it picks. */
+function browseLabel(source: ImportSource, kind: PickKind): string {
+  if (source === "ssh_config") return "Browse for an SSH config file";
+  return `Browse for a ${IMPORT_SOURCES[source].label} ${kind}`;
+}
+
+/** The source choice, as chips: one program at a time. */
+function SourceChoice({
+  value,
+  disabled,
+  onChange,
+}: {
+  value: ImportSource;
+  disabled: boolean;
+  onChange: (source: ImportSource) => void;
+}) {
+  return (
+    <div className="space-y-2">
+      <Label id="import-source-label">Import from</Label>
+      <RadioGroup
+        aria-labelledby="import-source-label"
+        value={value}
+        onValueChange={(next) => onChange(next as ImportSource)}
+        className="flex flex-wrap gap-2"
+        disabled={disabled}
+        data-testid="import-source"
+      >
+        {IMPORT_SOURCE_ORDER.map((source) => (
+          <RadioGroupItem
+            key={source}
+            value={source}
+            className={cn(
+              "rounded-md border px-3 py-1 text-sm transition-colors",
+              "data-[state=checked]:border-primary data-[state=checked]:bg-accent",
+              "data-[state=unchecked]:border-input data-[state=unchecked]:text-muted-foreground data-[state=unchecked]:hover:text-foreground",
+            )}
+            data-testid={`import-source-${source}`}
+          >
+            {IMPORT_SOURCES[source].label}
+          </RadioGroupItem>
+        ))}
+      </RadioGroup>
+    </div>
+  );
+}
+
 /**
- * Preview of an import from an OpenSSH config, in the side panel: what would
- * be created, what was skipped and why. Reading the file writes nothing; only
- * the Import button stores anything, and only the rows left ticked.
+ * Preview of an import from an OpenSSH config or another program's saved
+ * sessions, in the side panel: what would be created, what was skipped and
+ * why. Reading the file writes nothing; only the Import button stores
+ * anything, and only the rows left ticked.
  */
 export function ImportDialog({ open, onOpenChange }: ImportDialogProps) {
-  const { preview, isLoading, isApplying, error, loadPreview, applyImport, reset } = useImportStore(
-    useShallow((s) => ({
-      preview: s.preview,
-      isLoading: s.isLoading,
-      isApplying: s.isApplying,
-      error: s.error,
-      loadPreview: s.loadPreview,
-      applyImport: s.applyImport,
-      reset: s.reset,
-    })),
-  );
+  const { preview, isLoading, isApplying, error, loadPreview, applyImport, usualPath, reset } =
+    useImportStore(
+      useShallow((s) => ({
+        preview: s.preview,
+        isLoading: s.isLoading,
+        isApplying: s.isApplying,
+        error: s.error,
+        loadPreview: s.loadPreview,
+        applyImport: s.applyImport,
+        usualPath: s.usualPath,
+        reset: s.reset,
+      })),
+    );
+  const [source, setSource] = React.useState<ImportSource>("ssh_config");
   const [path, setPath] = React.useState(DEFAULT_CONFIG_PATH);
   const [pathError, setPathError] = React.useState<string>();
+  const [importPasswords, setImportPasswords] = React.useState(false);
   // Only what the user changed: every other row keeps the backend's default,
   // and a preview loaded again keeps these.
   const [ticks, setTicks] = React.useState<ReadonlyMap<string, boolean>>(new Map());
   const [applyError, setApplyError] = React.useState<string | null>(null);
   const [result, setResult] = React.useState<ImportResult | null>(null);
-  // Moves on when the panel closes: an import still running when it does has
-  // nothing to say to whatever is on screen when it ends.
+  // Moves on when the panel closes, or another source is chosen: an answer
+  // still running then has nothing to say to whatever is on screen when it ends.
   const session = React.useRef(0);
+  // Typed or picked since the source was chosen: the usual path, found later, leaves it alone.
+  const pathChosen = React.useRef(false);
+  const info = IMPORT_SOURCES[source];
 
   React.useEffect(() => {
     if (!open) return;
+    setSource("ssh_config");
     setPath(DEFAULT_CONFIG_PATH);
     setPathError(undefined);
+    setImportPasswords(false);
     setTicks(new Map());
     setApplyError(null);
     setResult(null);
-    void loadPreview(DEFAULT_CONFIG_PATH);
+    void loadPreview({ path: DEFAULT_CONFIG_PATH, source: "ssh_config", importPasswords: false });
     return () => {
       session.current += 1;
       reset();
     };
   }, [open, loadPreview, reset]);
 
-  const load = (nextPath: string) => {
+  const load = (request: Partial<ImportRequest> = {}) => {
     setApplyError(null);
     setResult(null);
-    void loadPreview(nextPath);
+    void loadPreview({ path, source, importPasswords, ...request });
+  };
+
+  const chooseSource = async (next: ImportSource) => {
+    const asked = ++session.current;
+    pathChosen.current = false;
+    setSource(next);
+    setPathError(undefined);
+    setImportPasswords(false);
+    setTicks(new Map());
+    setApplyError(null);
+    setResult(null);
+    reset();
+    const usual = next === "ssh_config" ? DEFAULT_CONFIG_PATH : await usualPath(next);
+    if (asked !== session.current || pathChosen.current) return;
+    setPath(usual ?? "");
+    if (usual) void loadPreview({ path: usual, source: next, importPasswords: false });
+  };
+
+  const browse = async (kind: PickKind) => {
+    const asked = session.current;
+    const title = browseLabel(source, kind).replace("Browse for", "Select");
+    const chosen =
+      kind === "folder"
+        ? ((await pickPaths({ title, directory: true }))[0] ?? null)
+        : await pickFile({ title });
+    // Another source chosen meanwhile: this pick was for the one before.
+    if (chosen && asked === session.current) {
+      pathChosen.current = true;
+      setPath(chosen);
+      setPathError(undefined);
+      load({ path: chosen });
+    }
   };
 
   const isPicked = (item: ImportItem) => ticks.get(item.key) ?? item.preselected;
@@ -313,10 +419,10 @@ export function ImportDialog({ open, onOpenChange }: ImportDialogProps) {
     setApplyError(null);
     setResult(null);
     // The file on screen, even if the path box has been edited since.
-    const shownPath = preview.path;
+    const shown: ImportRequest = { path: preview.path, source, importPasswords };
     try {
       const imported = await applyImport(
-        shownPath,
+        shown,
         picked.map((item) => item.key),
       );
       if (started !== session.current) return;
@@ -327,8 +433,12 @@ export function ImportDialog({ open, onOpenChange }: ImportDialogProps) {
     }
     // Either way the preview is out of date: what was imported now shows as
     // already imported, and a refused import shows what changed.
-    await loadPreview(shownPath);
+    await loadPreview(shown);
   };
+
+  const pathLabel =
+    source === "ssh_config" ? "Config file" : info.pick.length > 1 ? "File or folder" : "File";
+  const where = info.registryKey ? `${info.where} ${info.registryKey}` : info.where;
 
   return (
     <Dialog
@@ -340,52 +450,62 @@ export function ImportDialog({ open, onOpenChange }: ImportDialogProps) {
     >
       <DialogContent className="overflow-hidden" data-testid="import-dialog">
         <DialogHeader>
-          <DialogTitle>Import from SSH config</DialogTitle>
+          <DialogTitle>Import connections</DialogTitle>
           <DialogDescription>
-            Hosts from an OpenSSH config file become connections. Nothing is saved until you
-            choose Import, and existing connections are never changed.
+            Hosts of an OpenSSH config, or sessions saved by another program, become connections.
+            Nothing is saved until you choose Import, and existing connections are never changed.
           </DialogDescription>
         </DialogHeader>
+        <SourceChoice
+          value={source}
+          disabled={isApplying}
+          onChange={(next) => void chooseSource(next)}
+        />
         <form
           className="space-y-2"
           onSubmit={submitWithoutReset(() => {
-            const problem = configPathError(path);
+            const problem = importPathError(path, source);
             setPathError(problem);
-            if (!problem) load(path);
+            if (!problem) load();
           })}
         >
-          <Label htmlFor="import-path">Config file</Label>
+          <FieldLabel htmlFor="import-path" help={where} helpId="import-path-help">
+            {pathLabel}
+          </FieldLabel>
           <div className="flex gap-2">
             <Input
               id="import-path"
               value={path}
               onChange={(event) => {
+                pathChosen.current = true;
                 setPath(event.target.value);
                 setPathError(undefined);
               }}
-              placeholder={DEFAULT_CONFIG_PATH}
+              placeholder={source === "ssh_config" ? DEFAULT_CONFIG_PATH : info.registryKey}
+              className="placeholder:text-placeholder"
               spellCheck={false}
               data-testid="import-path"
               {...invalidAria(pathError, "import-path-error")}
             />
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              aria-label="Browse for an SSH config file"
-              title="Browse for an SSH config file"
-              disabled={isApplying}
-              onClick={async () => {
-                const chosen = await pickFile({ title: "Select an SSH config file" });
-                if (chosen) {
-                  setPath(chosen);
-                  setPathError(undefined);
-                  load(chosen);
-                }
-              }}
-            >
-              <FolderOpen className="h-4 w-4" aria-hidden="true" />
-            </Button>
+            {info.pick.map((kind) => (
+              <Button
+                key={kind}
+                type="button"
+                variant="outline"
+                size="icon"
+                aria-label={browseLabel(source, kind)}
+                title={browseLabel(source, kind)}
+                disabled={isApplying}
+                onClick={() => void browse(kind)}
+                data-testid={`import-browse-${kind}`}
+              >
+                {kind === "folder" ? (
+                  <FolderOpen className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <FileSearch className="h-4 w-4" aria-hidden="true" />
+                )}
+              </Button>
+            ))}
             <Button
               type="submit"
               variant="outline"
@@ -397,12 +517,34 @@ export function ImportDialog({ open, onOpenChange }: ImportDialogProps) {
           </div>
           <FieldError id="import-path-error" message={pathError} testId="import-path-error" />
         </form>
+        {(preview?.password_import || importPasswords) && (
+          <div className="flex items-center gap-2">
+            <Checkbox
+              id="import-passwords"
+              checked={importPasswords}
+              disabled={isLoading || isApplying}
+              onCheckedChange={(value) => {
+                const next = value === true;
+                setImportPasswords(next);
+                load({ path: preview?.path ?? path, importPasswords: next });
+              }}
+              data-testid="import-passwords"
+            />
+            <FieldLabel
+              htmlFor="import-passwords"
+              help="Each password is saved encrypted, like any password in SSIX, in a credential of its connection's own."
+              helpId="import-passwords-help"
+            >
+              Import passwords
+            </FieldLabel>
+          </div>
+        )}
 
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto" data-testid="import-preview">
           {error && (
             <ErrorBanner
-              message={`Could not read the config: ${error}`}
-              onRetry={() => load(path)}
+              message={`Could not read it: ${error}`}
+              onRetry={() => load()}
               testId="import-load-error"
             />
           )}
@@ -419,7 +561,7 @@ export function ImportDialog({ open, onOpenChange }: ImportDialogProps) {
           )}
           {isLoading && !preview && (
             <p role="status" className="text-sm text-muted-foreground">
-              Reading the config…
+              Reading…
             </p>
           )}
           {preview && (

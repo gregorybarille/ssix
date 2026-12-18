@@ -137,8 +137,9 @@ another name.
   refreshes when a folder changes.
 - **Backups** hold the whole file, so a restore brings folders back, repaired on
   load if needed.
-- **Import from SSH config** creates connections in no folder, and a host that
-  already exists keeps the folder it has.
+- **Import** from an SSH config creates connections in no folder; from another
+  program (MobaXterm, mRemoteNG, PuTTY…), its folders become SSIX folders. A host
+  that already exists keeps the folder it has.
 
 ## Known limits
 

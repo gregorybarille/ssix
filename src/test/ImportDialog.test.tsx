@@ -11,7 +11,7 @@ import { ImportDialog } from "@/components/connections/ImportDialog";
 import { ImportExportMenu } from "@/components/connections/ConnectionTransfer";
 import { ConnectionsView } from "@/components/views/ConnectionsView";
 import { invoke } from "@/lib/tauri";
-import { pickFile } from "@/lib/dialog";
+import { pickFile, pickPaths } from "@/lib/dialog";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { useCredentialsStore } from "@/store/useCredentialsStore";
 import { useImportStore } from "@/store/useImportStore";
@@ -19,7 +19,7 @@ import { renderInPanel } from "./panel";
 import type { AppSettings, ImportItem, ImportPreview, ImportResult } from "@/types";
 
 vi.mock("@/lib/tauri", () => ({ invoke: vi.fn() }));
-vi.mock("@/lib/dialog", () => ({ pickFile: vi.fn() }));
+vi.mock("@/lib/dialog", () => ({ pickFile: vi.fn(), pickPaths: vi.fn() }));
 
 const item = (name: string, overrides: Partial<ImportItem> = {}): ImportItem => ({
   key: `key-${name}`,
@@ -32,10 +32,12 @@ const item = (name: string, overrides: Partial<ImportItem> = {}): ImportItem => 
       name: "deploy@id",
       username: "deploy",
       private_key_path: "/home/u/.ssh/id",
+      password: false,
       exists: false,
     },
   ],
   proxy_command: null,
+  login_command: null,
   notes: [],
   source: "~/.ssh/config:1",
   preselected: true,
@@ -56,6 +58,7 @@ const PREVIEW: ImportPreview = {
           name: "ops (agent)",
           username: "ops",
           private_key_path: null,
+          password: false,
           exists: true,
         },
         {
@@ -63,12 +66,13 @@ const PREVIEW: ImportPreview = {
           name: "deploy@id",
           username: "app",
           private_key_path: "/home/u/.ssh/id",
+          password: false,
           exists: false,
         },
       ],
       notes: ["The config sets no User: signs in as me, your login name, as ssh does"],
     }),
-    item("proxied", { proxy_command: "nc -X connect %h %p" }),
+    item("proxied", { proxy_command: "nc -X connect %h %p", login_command: "sudo -i" }),
   ],
   skipped: [
     { name: "*", category: "pattern", reason: "Supplies defaults", source: "~/.ssh/config:9" },
@@ -81,6 +85,7 @@ const PREVIEW: ImportPreview = {
     { name: "two", category: "unsupported", reason: "2 hops", source: "~/.ssh/config:6" },
   ],
   notices: [{ message: "Match block skipped", source: "~/.ssh/config:7" }],
+  password_import: false,
 };
 
 const RESULT: ImportResult = { connections: ["web"], credentials: ["deploy@id"] };
@@ -138,7 +143,7 @@ describe("ImportDialog", () => {
     backendWith();
     await renderLoaded();
     expect(calls("import_ssh_config_preview")).toEqual([
-      ["import_ssh_config_preview", { path: "~/.ssh/config" }],
+      ["import_ssh_config_preview", { path: "~/.ssh/config", source: "ssh_config", importPasswords: false }],
     ]);
     expect(calls("import_ssh_config_apply")).toEqual([]);
   });
@@ -165,6 +170,14 @@ describe("ImportDialog", () => {
     const proxied = within(row("proxied"));
     expect(proxied.getByText(/Runs this local command/)).toBeInTheDocument();
     expect(proxied.getByText("nc -X connect %h %p")).toBeInTheDocument();
+  });
+
+  it("shows a login command in full, since it would run on the host", async () => {
+    backendWith();
+    await renderLoaded();
+    const logsIn = within(row("proxied"));
+    expect(logsIn.getByText(/Runs this command on the host/)).toBeInTheDocument();
+    expect(logsIn.getByText("sudo -i")).toBeInTheDocument();
   });
 
   it("lists every skip with its reason, name clashes first, and offers no tick for them", async () => {
@@ -202,7 +215,7 @@ describe("ImportDialog", () => {
     expect(calls("import_ssh_config_apply")).toEqual([
       [
         "import_ssh_config_apply",
-        { input: { path: "~/.ssh/config", keys: ["key-web", "key-proxied"] } },
+        { input: { path: "~/.ssh/config", source: "ssh_config", import_passwords: false, keys: ["key-web", "key-proxied"] } },
       ],
     ]);
   });
@@ -232,7 +245,7 @@ describe("ImportDialog", () => {
 
     await screen.findByTestId("import-result");
     expect(calls("import_ssh_config_apply")).toEqual([
-      ["import_ssh_config_apply", { input: { path: "~/.ssh/config", keys: ["key-prod-alt"] } }],
+      ["import_ssh_config_apply", { input: { path: "~/.ssh/config", source: "ssh_config", import_passwords: false, keys: ["key-prod-alt"] } }],
     ]);
   });
 
@@ -258,7 +271,7 @@ describe("ImportDialog", () => {
     await user.click(screen.getByTestId("import-confirm"));
     await screen.findByTestId("import-result");
     expect(calls("import_ssh_config_apply")).toEqual([
-      ["import_ssh_config_apply", { input: { path: "~/.ssh/config", keys: ["key-db"] } }],
+      ["import_ssh_config_apply", { input: { path: "~/.ssh/config", source: "ssh_config", import_passwords: false, keys: ["key-db"] } }],
     ]);
   });
 
@@ -382,7 +395,7 @@ describe("ImportDialog", () => {
     await user.clear(input);
     await user.type(input, "/work/config{Enter}");
     await waitFor(() =>
-      expect(calls("import_ssh_config_preview").at(-1)?.[1]).toEqual({ path: "/work/config" }),
+      expect(calls("import_ssh_config_preview").at(-1)?.[1]).toEqual({ path: "/work/config", source: "ssh_config", importPasswords: false }),
     );
     await waitFor(() => expect(useImportStore.getState().preview?.path).toBe("/work/config"));
 
@@ -420,7 +433,7 @@ describe("ImportDialog", () => {
     await user.clear(screen.getByTestId("import-path"));
     await user.click(screen.getByTestId("import-load"));
     await waitFor(() =>
-      expect(calls("import_ssh_config_preview").at(-1)?.[1]).toEqual({ path: null }),
+      expect(calls("import_ssh_config_preview").at(-1)?.[1]).toEqual({ path: null, source: "ssh_config", importPasswords: false }),
     );
   });
 
@@ -431,7 +444,7 @@ describe("ImportDialog", () => {
     await renderLoaded();
     await user.click(screen.getByRole("button", { name: /browse/i }));
     await waitFor(() =>
-      expect(calls("import_ssh_config_preview").at(-1)?.[1]).toEqual({ path: "/picked/config" }),
+      expect(calls("import_ssh_config_preview").at(-1)?.[1]).toEqual({ path: "/picked/config", source: "ssh_config", importPasswords: false }),
     );
     expect(screen.getByTestId("import-path")).toHaveValue("/picked/config");
   });
@@ -723,5 +736,235 @@ describe("ImportDialog", () => {
     await user.click(screen.getByTestId("import-config-button"));
     await user.click(await screen.findByTestId("import-menu-ssh-config"));
     expect(await screen.findByTestId("import-dialog")).toBeInTheDocument();
+  });
+
+  describe("another program", () => {
+    const MOBA: ImportPreview = {
+      ...PREVIEW,
+      path: "C:\\Users\\me\\AppData\\Roaming\\MobaXterm\\MobaXterm.ini",
+      files: ["MobaXterm.ini"],
+      items: [item("moba-web", { source: "MobaXterm.ini:7" })],
+      skipped: [],
+      notices: [],
+    };
+
+    function backendFor(usual: string | null, previews: Partial<Record<string, ImportPreview>>) {
+      mockBackend({
+        import_ssh_config_preview: (args) =>
+          previews[(args as { source: string }).source] ?? PREVIEW,
+        import_ssh_config_apply: () => RESULT,
+        import_default_path: () => usual,
+        get_connections: () => [],
+        get_credentials: () => [],
+      });
+    }
+
+    it("offers every program, with the OpenSSH config chosen", async () => {
+      backendWith();
+      await renderLoaded();
+      const group = screen.getByRole("radiogroup", { name: "Import from" });
+      const names = within(group)
+        .getAllByRole("radio")
+        .map((radio) => radio.textContent);
+      expect(names).toEqual([
+        "OpenSSH config",
+        "MobaXterm",
+        "mRemoteNG",
+        "PuTTY",
+        "KiTTY",
+        "WinSCP",
+        "SecureCRT",
+        "Remmina",
+        "Tabby",
+        "Xshell",
+      ]);
+      expect(screen.getByTestId("import-source-ssh_config")).toBeChecked();
+    });
+
+    it("prefills the usual file of the program chosen and reads it", async () => {
+      const user = userEvent.setup();
+      backendFor(MOBA.path, { mobaxterm: MOBA });
+      await renderLoaded();
+      await user.click(screen.getByTestId("import-source-mobaxterm"));
+      await waitFor(() => expect(screen.getByTestId("import-path")).toHaveValue(MOBA.path));
+      expect(calls("import_default_path")).toEqual([
+        ["import_default_path", { source: "mobaxterm" }],
+      ]);
+      await waitFor(() =>
+        expect(calls("import_ssh_config_preview").at(-1)?.[1]).toEqual({
+          path: MOBA.path,
+          source: "mobaxterm",
+          importPasswords: false,
+        }),
+      );
+      expect(await screen.findByText("moba-web")).toBeInTheDocument();
+      expect(screen.queryByTestId("import-passwords")).not.toBeInTheDocument();
+      await user.click(screen.getByTestId("import-confirm"));
+      expect(calls("import_ssh_config_apply")).toEqual([
+        [
+          "import_ssh_config_apply",
+          {
+            input: {
+              path: MOBA.path,
+              source: "mobaxterm",
+              import_passwords: false,
+              keys: ["key-moba-web"],
+            },
+          },
+        ],
+      ]);
+    });
+
+    it("asks for the file when the program keeps none in its usual place", async () => {
+      const user = userEvent.setup();
+      backendFor(null, {});
+      await renderLoaded();
+      const reads = calls("import_ssh_config_preview").length;
+      await user.click(screen.getByTestId("import-source-xshell"));
+      await waitFor(() => expect(screen.getByTestId("import-path")).toHaveValue(""));
+      expect(screen.queryByTestId("import-item")).not.toBeInTheDocument();
+      expect(calls("import_ssh_config_preview")).toHaveLength(reads);
+      await user.click(screen.getByTestId("import-load"));
+      expect(screen.getByTestId("import-path")).toHaveAccessibleDescription(
+        "Choose the file or folder to read",
+      );
+      expect(calls("import_ssh_config_preview")).toHaveLength(reads);
+    });
+
+    it("keeps a path typed while the usual one is still being looked for", async () => {
+      const user = userEvent.setup();
+      let answer: (path: string | null) => void = () => {};
+      mockBackend({
+        import_ssh_config_preview: () => PREVIEW,
+        import_default_path: () => new Promise((resolve) => (answer = resolve)),
+        get_connections: () => [],
+        get_credentials: () => [],
+      });
+      await renderLoaded();
+      await user.click(screen.getByTestId("import-source-remmina"));
+      await waitFor(() => expect(calls("import_default_path")).toHaveLength(1));
+      await user.clear(screen.getByTestId("import-path"));
+      await user.type(screen.getByTestId("import-path"), "/mine");
+      answer("~/.local/share/remmina");
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(screen.getByTestId("import-path")).toHaveValue("/mine");
+    });
+
+    it("picks a folder for a program that keeps one file per session", async () => {
+      const user = userEvent.setup();
+      backendFor(null, {});
+      vi.mocked(pickPaths).mockResolvedValue(["/home/me/Sessions"]);
+      await renderLoaded();
+      await user.click(screen.getByTestId("import-source-securecrt"));
+      await user.click(screen.getByRole("button", { name: "Browse for a SecureCRT folder" }));
+      expect(vi.mocked(pickPaths)).toHaveBeenCalledWith(
+        expect.objectContaining({ directory: true }),
+      );
+      await waitFor(() =>
+        expect(calls("import_ssh_config_preview").at(-1)?.[1]).toEqual({
+          path: "/home/me/Sessions",
+          source: "securecrt",
+          importPasswords: false,
+        }),
+      );
+    });
+
+    it("refuses a registry key off Windows, under the field", async () => {
+      const user = userEvent.setup();
+      backendFor(null, {});
+      await renderLoaded();
+      await user.click(screen.getByTestId("import-source-putty"));
+      const reads = calls("import_ssh_config_preview").length;
+      await user.type(
+        screen.getByTestId("import-path"),
+        "HKCU\\Software\\SimonTatham\\PuTTY\\Sessions",
+      );
+      await user.click(screen.getByTestId("import-load"));
+      expect(screen.getByTestId("import-path")).toHaveAccessibleDescription(
+        "The registry is read on Windows only: export the key with regedit and choose the .reg file",
+      );
+      expect(calls("import_ssh_config_preview")).toHaveLength(reads);
+    });
+
+    it("takes a program's registry key as it is, on Windows", async () => {
+      vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Windows NT 10.0)");
+      const user = userEvent.setup();
+      backendFor(null, {});
+      await renderLoaded();
+      await user.click(screen.getByTestId("import-source-putty"));
+      const input = screen.getByTestId("import-path");
+      await user.type(input, "HKCU\\Software\\SimonTatham\\PuTTY\\Sessions");
+      await user.click(screen.getByTestId("import-load"));
+      await waitFor(() =>
+        expect(calls("import_ssh_config_preview").at(-1)?.[1]).toEqual({
+          path: "HKCU\\Software\\SimonTatham\\PuTTY\\Sessions",
+          source: "putty",
+          importPasswords: false,
+        }),
+      );
+    });
+
+    it("offers mRemoteNG passwords unticked, and reads the file again with them", async () => {
+      const user = userEvent.setup();
+      const path = "/home/me/confCons.xml";
+      const withoutPasswords = {
+        ...MOBA,
+        path,
+        items: [item("nrg-web")],
+        password_import: true,
+      };
+      const withPasswords = {
+        ...withoutPasswords,
+        items: [
+          item("nrg-web", {
+            key: "key-nrg-web-password",
+            credentials: [
+              {
+                role: "Credential",
+                name: "This connection's password",
+                username: "deploy",
+                private_key_path: null,
+                password: true,
+                exists: false,
+              },
+            ],
+          }),
+        ],
+      };
+      mockBackend({
+        import_ssh_config_preview: (args) =>
+          (args as { importPasswords: boolean }).importPasswords ? withPasswords : withoutPasswords,
+        import_ssh_config_apply: () => RESULT,
+        import_default_path: () => path,
+        get_connections: () => [],
+        get_credentials: () => [],
+      });
+      await renderLoaded();
+      await user.click(screen.getByTestId("import-source-mremoteng"));
+      const passwords = await screen.findByTestId("import-passwords");
+      expect(passwords).not.toBeChecked();
+      await user.click(passwords);
+      await waitFor(() =>
+        expect(calls("import_ssh_config_preview").at(-1)?.[1]).toEqual({
+          path,
+          source: "mremoteng",
+          importPasswords: true,
+        }),
+      );
+      expect(
+        await screen.findByText(
+          "Credential: deploy, with the password from the file, for this connection only",
+        ),
+      ).toBeInTheDocument();
+      await user.click(screen.getByTestId("import-confirm"));
+      expect(calls("import_ssh_config_apply").at(-1)?.[1]).toEqual({
+        input: {
+          path,
+          source: "mremoteng",
+          import_passwords: true,
+          keys: ["key-nrg-web-password"],
+        },
+      });
+    });
   });
 });

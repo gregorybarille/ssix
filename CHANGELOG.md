@@ -8,6 +8,11 @@ every commit since the release before it.
 
 ### Added
 
+- **Import from other programs**: the import panel reads the SSH sessions of MobaXterm,
+  mRemoteNG, PuTTY, KiTTY, WinSCP, SecureCRT, Remmina, Tabby and Xshell, besides an
+  OpenSSH config, with their folders, keys and jump hosts, and lists what it skips and
+  why. mRemoteNG passwords saved without a master password can be imported on request,
+  into the encrypted passwords; other programs' passwords are not read.
 - **Several port forwards at once**: in Port forwards, select them with a click,
   Ctrl/Cmd-click or Shift-click, and use **Actions › Connect…** or the play button.
   Connect… on a tag, a folder, or connections selected in Connections, starts the port

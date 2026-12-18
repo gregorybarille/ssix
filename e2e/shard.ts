@@ -34,7 +34,7 @@ export const SPEC_SECONDS: Readonly<Record<string, number>> = {
   "16-forwards.spec.ts": 100,
   "17-sftp.spec.ts": 103,
   "18-snippets.spec.ts": 66,
-  "19-import.spec.ts": 30,
+  "19-import.spec.ts": 45,
   "20-terminal-ux.spec.ts": 325,
   "21-folders.spec.ts": 40,
   "22-sidebar.spec.ts": 31,

@@ -1,0 +1,51 @@
+version: 5
+groups:
+  - id: 1f0c7a3e-0000-4000-8000-000000000001
+    name: Prod
+  - id: 1f0c7a3e-0000-4000-8000-000000000002
+    name: EU
+    parentGroupId: 1f0c7a3e-0000-4000-8000-000000000001
+profiles:
+  - type: ssh
+    name: web
+    id: ssh:custom:web:0001
+    group: 1f0c7a3e-0000-4000-8000-000000000002
+    options:
+      host: web.example.com
+      port: 2222
+      user: deploy
+      privateKeys:
+        - file:///home/me/.ssh/id_web
+      forwardedPorts:
+        - type: Local
+          host: 127.0.0.1
+          port: 8080
+          targetAddress: localhost
+          targetPort: 80
+        - type: Dynamic
+          host: 127.0.0.1
+          port: 1080
+  - type: ssh
+    name: bastion
+    id: ssh:custom:bastion:0002
+    options:
+      host: bastion.example.com
+      user: ops
+  - type: ssh
+    name: db
+    id: ssh:custom:db:0003
+    group: Old group name
+    options:
+      host: db.internal
+      jumpHost: ssh:custom:bastion:0002
+  - type: local
+    name: shell
+    id: local:custom:shell:0004
+    options:
+      command: /bin/zsh
+  - type: ssh
+    name: socks
+    id: ssh:custom:socks:0005
+    options:
+      host: s.example.com
+      socksProxyHost: proxy.example.com

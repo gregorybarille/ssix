@@ -56,6 +56,7 @@ import type { ImportNotice } from "./generated/ImportNotice";
 import type { ImportPreview } from "./generated/ImportPreview";
 import type { ImportResult } from "./generated/ImportResult";
 import type { ImportSkip } from "./generated/ImportSkip";
+import type { ImportSource } from "./generated/ImportSource";
 import type { ImportSkipCategory } from "./generated/ImportSkipCategory";
 import type { ImportedConnection } from "./generated/ImportedConnection";
 import type { ItemChange } from "./generated/ItemChange";
@@ -142,6 +143,7 @@ export type {
   ImportPreview,
   ImportResult,
   ImportSkip,
+  ImportSource,
   ImportSkipCategory,
   ImportedConnection,
   ItemChange,

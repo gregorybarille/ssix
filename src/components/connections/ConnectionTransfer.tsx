@@ -554,7 +554,7 @@ export function ImportExportMenu() {
         <DropdownMenuContent align="end">
           <DropdownMenuItem onSelect={() => setOpen("config")} data-testid="import-menu-ssh-config">
             <Import className="h-3.5 w-3.5" aria-hidden="true" />
-            From an SSH config file…
+            From an SSH config or another program…
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => setOpen("json")} data-testid="import-menu-json">
             <FileInput className="h-3.5 w-3.5" aria-hidden="true" />

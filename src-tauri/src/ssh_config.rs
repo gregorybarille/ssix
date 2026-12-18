@@ -65,8 +65,9 @@ const MAX_NOTICES: usize = 200;
 /// of its loop: it allocates, which a plain comparison does not.
 const WILDCARD_SETUP_STEPS: usize = 16;
 
-/// A line of a config file, shown as `~/.ssh/config:12`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// A line of a config file, shown as `~/.ssh/config:12`. Line 0 is a place
+/// with no line of its own (a registry key, a YAML entry): shown as `file`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Source {
     pub file: String,
     pub line: usize,
@@ -74,7 +75,10 @@ pub struct Source {
 
 impl fmt::Display for Source {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}:{}", self.file, self.line)
+        match self.line {
+            0 => write!(f, "{}", self.file),
+            line => write!(f, "{}:{line}", self.file),
+        }
     }
 }
 

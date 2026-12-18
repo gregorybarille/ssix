@@ -7,4 +7,9 @@ export type ImportPreview = { path: string,
 /**
  * Every file read, the config first.
  */
-files: Array<string>, items: Array<ImportItem>, skipped: Array<ImportSkip>, notices: Array<ImportNotice>, };
+files: Array<string>, items: Array<ImportItem>, skipped: Array<ImportSkip>, notices: Array<ImportNotice>, 
+/**
+ * Whether the file holds passwords SSIX can import (mRemoteNG with its
+ * default key): the panel then offers to.
+ */
+password_import: boolean, };

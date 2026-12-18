@@ -51,6 +51,16 @@ aes-gcm = "0.10"
 argon2 = "0.5"
 keyring = "4.2"
 zeroize = "1"
+# Importing other clients' sessions (src/ssh_config/import/sources/). mRemoteNG
+# encrypts passwords with PBKDF2-HMAC-SHA1: pbkdf2 and hmac are already in
+# ssh-key's tree, sha1 is the one crate added. quick-xml (no DTD, no external
+# entities) and serde_yaml are already in the tree through plist and shuck.
+sha1 = "0.10"
+pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
+quick-xml = "0.42"
+serde_yaml = "0.9"
+# The parser under serde_yaml, for its events: Tabby import checks nesting before serde_yaml reads it.
+unsafe-libyaml = "0.2.11"
 
 # Moving a window by its title bar on macOS (window/drag.rs); already in Tauri's tree.
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -61,6 +71,10 @@ block2 = "0.6"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
+
+# PuTTY, KiTTY and WinSCP sessions in the registry; already in tauri-build's tree.
+[target.'cfg(windows)'.dependencies]
+winreg = "0.56"
 
 [dev-dependencies]
 # Only `#[cfg_attr(test, derive(TS))]` uses it: `cargo test` writes the
