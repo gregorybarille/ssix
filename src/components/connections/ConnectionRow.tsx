@@ -292,7 +292,7 @@ export const ConnectionRow = React.memo(function ConnectionRow({
           conn={conn}
           credentials={credentials}
           // Under the name, past the triangle and the icon; text that can be selected and copied.
-          className={cn(ITEM_TEXT, "basis-full select-text pb-1 pl-[calc(var(--item-icon)+2.25rem)]")}
+          className={cn(ITEM_TEXT, "basis-full select-text pb-1 pl-[calc(var(--item-icon)+var(--item-button-glyph)+1.25rem)]")}
           data-testid={`connection-info-${conn.id}`}
         />
       )}

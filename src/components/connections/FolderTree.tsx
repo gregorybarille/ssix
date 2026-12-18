@@ -317,8 +317,11 @@ export const FolderTree = React.memo(function FolderTree({
 
     if (e.key === "ArrowRight") {
       e.preventDefault();
-      // A connection opens on its details, as a folder on what it holds.
-      if (row.kind !== "folder") return useOpenRowsStore.getState().toggle(row.connection.id, true);
+      // A connection opens on its details, as a folder on what it holds; with a modifier, it is left to others.
+      if (row.kind !== "folder") {
+        if (!e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) useOpenRowsStore.getState().toggle(row.connection.id, true);
+        return;
+      }
       if (row.count === 0) return;
       if (row.open) moveFocusTo(index + 1);
       else toggleFolder(row.path);

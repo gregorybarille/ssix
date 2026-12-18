@@ -39,9 +39,11 @@ export function connectionDetails(conn: Connection, credentials: Credential[]): 
       ["Keepalive", conn.keepalive_interval == null ? undefined : conn.keepalive_interval === 0 ? "Off" : `Every ${conn.keepalive_interval} s`],
       ["Auto-reconnect", onOff(conn.auto_reconnect)],
       ["Session log", onOff(conn.log_session)],
+      ["Extra SSH arguments", conn.extra_args],
     );
   }
-  lines.push(["Proxy command", conn.proxy_command], ["Extra SSH arguments", conn.extra_args]);
+  // A forward reaches its SSH server through it too.
+  lines.push(["Proxy command", conn.proxy_command]);
   return lines.filter((line): line is [string, string] => Boolean(line[1]));
 }
 

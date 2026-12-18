@@ -395,6 +395,12 @@ describe("keyboard", () => {
     expect(focusedLabel()).toBe("prod, 3 connections");
   });
 
+  it("leaves Right with a modifier on a connection to others", () => {
+    show();
+    fireEvent.keyDown(connectionRow("top")!, { key: "ArrowRight", metaKey: true });
+    expect(within(connectionRow("top")!).queryAllByRole("definition")).toHaveLength(0);
+  });
+
   const ticked = () => [...useConnectionSelectionStore.getState().selected];
   afterEach(() => useConnectionSelectionStore.getState().clear());
 

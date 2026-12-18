@@ -176,7 +176,7 @@ describe("a row's details", () => {
     expect(connectionDetails({ ...web, log_session: false, auto_reconnect: true }, credentials)).toEqual(
       expect.arrayContaining([["Session log", "Off"], ["Auto-reconnect", "On"]]),
     );
-    const labels = connectionDetails({ ...socks, folder: "x", keepalive_interval: 5, log_session: true } as Connection, credentials).map(([l]) => l);
+    const labels = connectionDetails({ ...socks, folder: "x", keepalive_interval: 5, log_session: true, extra_args: "-v" } as Connection, credentials).map(([l]) => l);
     expect(labels).toEqual(["Type", "Forward", "SSH server", "SSH server credential"]);
   });
 });
