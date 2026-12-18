@@ -9,6 +9,7 @@ import { loadCollapsedFolders } from "@/lib/folders";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { useConnectionSelectionStore } from "@/store/useConnectionSelectionStore";
 import { useDialogsStore } from "@/store/useDialogsStore";
+import { useOpenRowsStore } from "@/store/useOpenRowsStore";
 import type { Connection } from "@/types";
 import { renderInPanel } from "./panel";
 import { withPointerCoordinates } from "./pointerEvents";
@@ -327,7 +328,7 @@ describe("keyboard", () => {
     const buttons = within(row)
       .getAllByRole("button")
       .map((button) => button.getAttribute("aria-label"));
-    expect(buttons).toEqual(["Connect to top", "Browse files on top", "More actions for top"]);
+    expect(buttons).toEqual(["Details of top", "Connect to top", "Browse files on top", "More actions for top"]);
     fireEvent.contextMenu(row);
     const rowMenu = screen.getByRole("menu", { name: "Actions for top" });
     for (const name of ["Browse files", "Transfer files…", "Clone…", "Edit…", "Delete…"]) {
@@ -380,13 +381,24 @@ describe("keyboard", () => {
     expect(focusedLabel()).toBe("prod, 3 connections");
   });
 
-  it("moves from a connection to its folder with Left, and Right does nothing", async () => {
+  it("opens a connection's details with Right, closes them with Left, then moves to its folder", async () => {
     show();
+    const details = () => within(connectionRow("top")!).queryAllByRole("definition").length > 0;
     focus(connectionRow("top")!);
     await act(() => press("ArrowRight"));
     expect(focusedLabel()).toBe("top, tagged blue");
+    expect(details()).toBe(true);
+    await act(() => press("ArrowLeft"));
+    expect(focusedLabel()).toBe("top, tagged blue");
+    expect(details()).toBe(false);
     await act(() => press("ArrowLeft"));
     expect(focusedLabel()).toBe("prod, 3 connections");
+  });
+
+  it("leaves Right with a modifier on a connection to others", () => {
+    show();
+    fireEvent.keyDown(connectionRow("top")!, { key: "ArrowRight", metaKey: true });
+    expect(within(connectionRow("top")!).queryAllByRole("definition")).toHaveLength(0);
   });
 
   const ticked = () => [...useConnectionSelectionStore.getState().selected];
@@ -1287,5 +1299,27 @@ describe("delete", () => {
     await user.click(screen.getByTestId("folder-delete-dialog-cancel"));
     expect(screen.queryByTestId("folder-delete-dialog")).not.toBeInTheDocument();
     expect(invokeMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("a connection's open details in the tree", () => {
+  withPointerCoordinates();
+
+  it("select their text: a press there starts no drag", () => {
+    const conns: Connection[] = [
+      { id: "a", name: "a", host: "a.x", port: 22, type: "direct", folder: "f1" },
+      { id: "b", name: "b", host: "b.x", port: 22, type: "direct", folder: "f2" },
+    ];
+    act(() => useConnectionsStore.setState({ connections: conns, error: null, isLoading: false }));
+    render(<FolderTree connections={conns} credentials={[]} query="" onEdit={vi.fn()} onDelete={vi.fn()} onClone={vi.fn()} onConnect={vi.fn()} />);
+    act(() => useOpenRowsStore.getState().toggle("a", true));
+    const details = screen.getByTestId("connection-info-a");
+    fireEvent.pointerDown(details, { button: 0, clientX: 0, clientY: 0 });
+    const select = new Event("selectstart", { bubbles: true, cancelable: true });
+    details.dispatchEvent(select);
+    expect(select.defaultPrevented).toBe(false);
+    fireEvent.pointerMove(window, { clientX: 50, clientY: 50, buttons: 1 });
+    expect(screen.queryByTestId("folder-drag-chip")).toBeNull();
+    fireEvent.pointerUp(window, { clientX: 50, clientY: 50 });
   });
 });

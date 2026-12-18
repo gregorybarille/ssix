@@ -13,6 +13,10 @@ every commit since the release before it.
   Connect… on a tag, a folder, or connections selected in Connections, starts the port
   forwards not running too, where it used to leave them out and be greyed out with
   forwards alone.
+- **A connection row opens on its details** again, with the triangle at its start or the
+  Right arrow: everything about it, its folder, remote folder, login command, environment
+  variable names, proxy command and session settings included. A tile keeps the tooltip,
+  which now says the same.
 - **Connect in a port forward's right-click menu**, in Connections and Port forwards,
   and **Disconnect…** in Port forwards.
 

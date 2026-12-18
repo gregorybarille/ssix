@@ -39,7 +39,7 @@ import { selectionClick, selectionKey, useConnectionSelectionStore } from "@/sto
 import type { Connection, Credential } from "@/types";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { ConnectionRow } from "./ConnectionRow";
-import { RowDetailsTooltip } from "./RowDetailsTooltip";
+import { useOpenRowsStore } from "@/store/useOpenRowsStore";
 import {
   useConnectionRowMenu,
   useStableRowActions,
@@ -317,13 +317,20 @@ export const FolderTree = React.memo(function FolderTree({
 
     if (e.key === "ArrowRight") {
       e.preventDefault();
-      if (row.kind !== "folder" || row.count === 0) return;
+      // A connection opens on its details, as a folder on what it holds; with a modifier, it is left to others.
+      if (row.kind !== "folder") {
+        if (!e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) useOpenRowsStore.getState().toggle(row.connection.id, true);
+        return;
+      }
+      if (row.count === 0) return;
       if (row.open) moveFocusTo(index + 1);
       else toggleFolder(row.path);
     } else if (e.key === "ArrowLeft") {
       e.preventDefault();
       if (row.kind === "folder" && row.open && row.count > 0) {
         toggleFolder(row.path);
+      } else if (row.kind !== "folder" && useOpenRowsStore.getState().open.has(row.connection.id)) {
+        useOpenRowsStore.getState().toggle(row.connection.id, false);
       } else if (row.parentKey !== null) {
         moveFocusTo(rows.findIndex((other) => other.key === row.parentKey));
       }
@@ -350,8 +357,9 @@ export const FolderTree = React.memo(function FolderTree({
   );
   const pressRow = useLatestCallback(
     (connection: Connection, e: React.PointerEvent<HTMLElement>) => {
-      // A press on one of the row's own buttons is that button's.
-      if ((e.target as HTMLElement).closest("button")) return;
+      // A press on one of the row's own buttons is that button's, and one in its open details
+      // selects their text.
+      if ((e.target as HTMLElement).closest("button, dl")) return;
       drag.startPress(
         e,
         () => connection.name,
@@ -543,8 +551,7 @@ export const FolderTree = React.memo(function FolderTree({
           hint={type === "all" && tag === null ? "Try another search" : "Try another search or filter"}
         />
       ) : (
-        <RowDetailsTooltip connections={shells} credentials={credentials}>
-          <div
+        <div
             // New rows for another size, as in ConnectionList.
             key={itemSize}
             role="tree"
@@ -556,7 +563,6 @@ export const FolderTree = React.memo(function FolderTree({
           >
             {rowElements}
           </div>
-        </RowDetailsTooltip>
       )}
       {drag.chip && <DragChip chip={drag.chip} testId="folder-drag-chip" />}
       {rowMenu}

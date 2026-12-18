@@ -2,16 +2,36 @@ import * as React from "react";
 import { createPortal } from "react-dom";
 import { connectionDetails } from "@/lib/connectionDetails";
 import { overlayHost } from "@/lib/overlayHost";
+import { cn } from "@/lib/utils";
 import type { Connection, Credential } from "@/types";
+
+/** What `connectionDetails` says, label beside value: an open row and a tile's tooltip show it. */
+export function ConnectionDetails({
+  conn,
+  credentials,
+  className,
+  ...props
+}: { conn: Connection; credentials: Credential[] } & React.ComponentProps<"dl">) {
+  return (
+    <dl className={cn("grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5", className)} {...props}>
+      {connectionDetails(conn, credentials).map(([label, value]) => (
+        <React.Fragment key={label}>
+          <dt className="text-muted-foreground">{label}</dt>
+          <dd className="wrap-anywhere">{value}</dd>
+        </React.Fragment>
+      ))}
+    </dl>
+  );
+}
 
 /** Long enough that a pointer on its way to a row opens none. */
 const DELAY_MS = 500;
-/** Room kept for the tooltip under a row; with less, it goes above. */
-const HEIGHT = 190;
+/** Room kept for the tooltip under a tile; with less, it goes above. Every detail set is about 16 lines. */
+const HEIGHT = 330;
 const WIDTH = 384;
 
 /**
- * Wraps a list of `ConnectionRow`s: what a row leaves out, when the pointer
+ * Wraps the tiles of `ConnectionRow`s: what a tile leaves out, when the pointer
  * rests on it or the keyboard focuses it. One tooltip for the list, not one a
  * row, which would double the first render of a long list. The list is not
  * drawn again when it shows. Screen readers get the same words from the row's
@@ -83,14 +103,7 @@ export function RowDetailsTooltip({
             }}
           >
             <p className="mb-1 font-medium wrap-anywhere">{conn.name}</p>
-            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
-              {connectionDetails(conn, credentials).map(([label, value]) => (
-                <React.Fragment key={label}>
-                  <dt className="text-muted-foreground">{label}</dt>
-                  <dd className="wrap-anywhere">{value}</dd>
-                </React.Fragment>
-              ))}
-            </dl>
+            <ConnectionDetails conn={conn} credentials={credentials} />
           </div>,
           overlayHost(),
         )}

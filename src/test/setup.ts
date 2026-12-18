@@ -3,6 +3,8 @@
 // package, so the generic jest-dom entry (which augments Jest's
 // `Matchers`) no longer types the DOM matchers.
 import "@testing-library/jest-dom/vitest";
+import { afterEach } from "vitest";
+import { useOpenRowsStore } from "@/store/useOpenRowsStore";
 
 // jsdom does not implement ResizeObserver, but several
 // Radix primitives (Checkbox via useSize, Select, etc.) construct one
@@ -63,3 +65,6 @@ const __windowMocks = {
 vi.mock("@tauri-apps/api/window", () => ({
   getCurrentWindow: () => __windowMocks,
 }));
+
+// Rows opened on their details are a store of the module: one test's must not open another's.
+afterEach(() => useOpenRowsStore.setState({ open: new Set() }));

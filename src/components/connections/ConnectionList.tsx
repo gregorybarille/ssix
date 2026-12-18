@@ -9,6 +9,7 @@ import { useFirstScreen } from "@/hooks/useFirstScreen";
 import { useRovingFocus } from "@/hooks/useRovingFocus";
 import { ConnectionRow } from "./ConnectionRow";
 import { RowDetailsTooltip } from "./RowDetailsTooltip";
+import { useOpenRowsStore } from "@/store/useOpenRowsStore";
 import {
   useConnectionRowMenu,
   useStableRowActions,
@@ -61,45 +62,62 @@ export const ConnectionList = memo(function ConnectionList({
     );
   }
 
+  const rows = (
+    <div
+      // New rows for another layout or size: `contain-intrinsic-size: auto` remembers a row's last
+      // size, and one off screen would stay as high as it was.
+      key={`${isTile ? "grid" : "rows"} ${itemSize}`}
+      className={isTile ? TILE_GRID : LIST_BOX}
+      data-testid={isTile ? "connection-grid" : "connection-list-rows"}
+      role="list"
+      aria-label="Connections"
+      onKeyDown={(e) => {
+        if (selectionKey(e, connections.map((c) => c.id))) {
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        }
+        // A row's details, as a tree opens a folder: Right shows them, Left hides them.
+        const id = (e.target as HTMLElement).dataset.connectionId;
+        const plain = !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey;
+        if (!isTile && id && plain && (e.key === "ArrowRight" || e.key === "ArrowLeft")) {
+          e.preventDefault();
+          useOpenRowsStore.getState().toggle(id, e.key === "ArrowRight");
+          return;
+        }
+        roving.onKeyDown(e);
+      }}
+    >
+      {shown.map((conn, index) => (
+        <ConnectionRow
+          key={conn.id}
+          {...roving.getItemProps(index)}
+          onRowContextMenu={onRowContextMenu}
+          onRowKeyDown={onRowKeyDown}
+          onRowMenuButton={onRowMenuButton}
+          menuOpen={menuButtonOpenFor === conn.id}
+          conn={conn}
+          credentials={credentials}
+          tile={isTile}
+          actions={actions}
+          onActivate={activateRow}
+          selected={selected.has(conn.id)}
+          onSelectClick={selectClick}
+        />
+      ))}
+    </div>
+  );
+
   return (
     <>
-      <RowDetailsTooltip connections={connections} credentials={credentials}>
-        <div
-          // New rows for another layout or size: `contain-intrinsic-size: auto` remembers a row's last
-          // size, and one off screen would stay as high as it was.
-          key={`${isTile ? "grid" : "rows"} ${itemSize}`}
-          className={isTile ? TILE_GRID : LIST_BOX}
-          data-testid={isTile ? "connection-grid" : "connection-list-rows"}
-          role="list"
-          aria-label="Connections"
-          onKeyDown={(e) => {
-            if (selectionKey(e, connections.map((c) => c.id))) {
-              e.preventDefault();
-              e.stopPropagation();
-              return;
-            }
-            roving.onKeyDown(e);
-          }}
-        >
-          {shown.map((conn, index) => (
-            <ConnectionRow
-              key={conn.id}
-              {...roving.getItemProps(index)}
-              onRowContextMenu={onRowContextMenu}
-              onRowKeyDown={onRowKeyDown}
-              onRowMenuButton={onRowMenuButton}
-              menuOpen={menuButtonOpenFor === conn.id}
-              conn={conn}
-              credentials={credentials}
-              tile={isTile}
-              actions={actions}
-              onActivate={activateRow}
-              selected={selected.has(conn.id)}
-              onSelectClick={selectClick}
-            />
-          ))}
-        </div>
-      </RowDetailsTooltip>
+      {/* A row opens on its details; a tile, which cannot, has them in a tooltip. */}
+      {isTile ? (
+        <RowDetailsTooltip connections={connections} credentials={credentials}>
+          {rows}
+        </RowDetailsTooltip>
+      ) : (
+        rows
+      )}
       {menu}
     </>
   );

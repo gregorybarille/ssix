@@ -376,6 +376,9 @@ export const sel = {
   showAddresses: '[data-testid="show-addresses"]',
   connectionDetails: '[data-testid^="connection-details-"]',
   connectionTooltip: '[data-testid="connection-tooltip"]',
+  // Scoped under a connection row: its details' triangle, and the details it opens.
+  connectionExpand: '[data-testid^="connection-expand-"]',
+  connectionDetailsOpen: '[data-testid^="connection-info-"]',
   itemSizeOption: (size: "compact" | "normal" | "large") => `[data-testid="item-size-${size}"]`,
   forwardMain: '[data-testid^="forward-main-"]',
 

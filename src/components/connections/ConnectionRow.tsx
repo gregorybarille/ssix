@@ -1,5 +1,5 @@
 import React from "react";
-import { CircleCheck, Ellipsis, FolderOpen, Play } from "lucide-react";
+import { ChevronRight, CircleCheck, Ellipsis, FolderOpen, Play } from "lucide-react";
 import { CONNECTION_ICONS } from "@/lib/connectionIcons";
 import { KIND_LABELS, endpointSubtitle, isForwardConnection } from "@/lib/sshTerms";
 import { connectionDetails } from "@/lib/connectionDetails";
@@ -14,6 +14,8 @@ import { CHANGED_SINCE_SYNC, ChangedDot } from "@/components/common/ChangedDot";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import type { Connection, Credential } from "@/types";
 import { OpenForwardBadge } from "./OpenForwardBadge";
+import { ConnectionDetails } from "./RowDetailsTooltip";
+import { useOpenRowsStore } from "@/store/useOpenRowsStore";
 import { isOpenToNetwork } from "@/lib/bindAddress";
 import { Button } from "@/components/ui/button";
 
@@ -171,6 +173,9 @@ export const ConnectionRow = React.memo(function ConnectionRow({
   const color = colorCss(colorName);
   const showAddress = useSettingsStore((s) => s.settings.show_addresses);
   const tags = conn.tags?.join(", ");
+  // A row opens on its details; a tile has the tooltip instead (`RowDetailsTooltip`).
+  const open = useOpenRowsStore((s) => !tile && s.open.has(conn.id));
+  const detailsId = `connection-details-list-${conn.id}`;
   return (
     <div
       role="listitem"
@@ -203,15 +208,34 @@ export const ConnectionRow = React.memo(function ConnectionRow({
       // Not from a row's button, whose click stops there but whose double-click does not,
       // nor while picking several.
       onDoubleClick={(e) => {
-        if ((e.target as HTMLElement).closest("button")) return;
+        // Nor from its details, where a double-click selects a word to copy.
+        if ((e.target as HTMLElement).closest("button, dl")) return;
         if (!e.shiftKey && !e.ctrlKey && !e.metaKey) onActivate(conn);
       }}
       onContextMenu={(e) => onRowContextMenu(conn, e)}
       onKeyDown={(e) => onRowKeyDown(conn, e)}
       onPointerDown={onRowPointerDown && ((e) => onRowPointerDown(conn, e))}
     >
+      {!tile && (
+        // A disclosure triangle: its state is `aria-expanded`, and Right and Left on the row do the same.
+        <button
+          type="button"
+          className="-mx-1 flex size-(--item-button-glyph) shrink-0 box-content p-0.5 items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          aria-expanded={open}
+          aria-controls={open ? detailsId : undefined}
+          aria-label={`Details of ${conn.name}`}
+          tabIndex={actionTabIndex}
+          onClick={(e) => {
+            e.stopPropagation();
+            useOpenRowsStore.getState().toggle(conn.id);
+          }}
+          data-testid={`connection-expand-${conn.id}`}
+        >
+          <ChevronRight className={cn("size-full", open && "rotate-90")} aria-hidden="true" />
+        </button>
+      )}
       <ItemIcon
-        // Its kind, which the row's name and tooltip say in words.
+        // Its kind, which the row's name and its details (a tile's tooltip) say in words.
         icon={CONNECTION_ICONS[conn.type]}
         color={color}
         // A live terminal of it is open; the row's name says it in words.
@@ -262,6 +286,16 @@ export const ConnectionRow = React.memo(function ConnectionRow({
           tabIndex={actionTabIndex}
         />
       </div>
+      {open && (
+        <ConnectionDetails
+          id={detailsId}
+          conn={conn}
+          credentials={credentials}
+          // Under the name, past the triangle and the icon; text that can be selected and copied.
+          className={cn(ITEM_TEXT, "basis-full select-text pb-1 pl-[calc(var(--item-icon)+var(--item-button-glyph)+1.25rem)]")}
+          data-testid={`connection-info-${conn.id}`}
+        />
+      )}
     </div>
   );
 });

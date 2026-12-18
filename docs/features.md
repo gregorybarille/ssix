@@ -916,9 +916,17 @@ forward from another, and so do the forms.
 
 Every connection tile has the same size: its name, then its address and tags, on one line
 each. The list layout shows every tag. The address leaves port
-22 out. Rest the pointer on a row or tile, or reach it with the keyboard, and a tooltip says
-all of it: type, address with port, user, credential, jump host or SSH server, and tags. It is
-one tooltip for the list (`RowDetailsTooltip`), not one a row.
+22 out.
+
+**A row opens on its details** with the triangle at its start, or with **Right** on the
+focused row (**Left** closes them; in the folder layout, Left again goes to the folder). They
+are all of it: type, address with port, user, credential, jump host or SSH server, tags,
+folder, and what the form's other sections set, left out at their default: remote folder,
+login command, the names of its environment variables (never their values), agent
+forwarding, proxy command, extra SSH arguments, keepalive, auto-reconnect and session log.
+The text can be selected and copied; a double-click there selects a word and does not
+connect. **A tile** cannot open: rest the pointer on it, or reach it with the keyboard, and a
+tooltip says the same. It is one tooltip for the grid (`RowDetailsTooltip`), not one a tile.
 
 Each connection row and tile shows its buttons, always visible (no
 hover reveal, so they work for keyboard and touch users too):
@@ -956,7 +964,7 @@ icon ("open in a terminal" in its name for a screen reader). The icon
 says the type (`src/lib/connectionIcons.ts`): a server for a direct connection, a route for a
 jump host, an arrow out of a line for a local forward, into one for a remote forward, a globe
 for a dynamic one. The form shows the same icons beside its Type and Kind choices, and so does
-Cmd/Ctrl+K. The tooltip says the type in words; Port forwards writes it on each row, since
+Cmd/Ctrl+K. A row's details (a tile's tooltip) say the type in words; Port forwards writes it on each row, since
 there it is what tells them apart. Rows end with their buttons: there is no arrow after them.
 
 ### Empty lists
