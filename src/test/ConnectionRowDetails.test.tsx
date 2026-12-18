@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ConnectionList } from "@/components/connections/ConnectionList";
 import { connectionDetails } from "@/lib/connectionDetails";
@@ -52,10 +52,10 @@ describe("a connection's line", () => {
   });
 });
 
-describe("a row's tooltip", () => {
+describe("a tile's tooltip", () => {
   it("says everything after a rest on the row, with the addresses off too", () => {
     showAddresses(false);
-    list();
+    list("tile");
     fireEvent.pointerOver(row("db"));
     wait(499);
     expect(tooltip()).toBeNull();
@@ -68,7 +68,7 @@ describe("a row's tooltip", () => {
   });
 
   it("stays away from the row's buttons, and goes with a press, a scroll or a key", () => {
-    list();
+    list("tile");
     fireEvent.pointerOver(screen.getByTestId("connect-button-web"));
     wait();
     expect(tooltip()).toBeNull();
@@ -87,7 +87,7 @@ describe("a row's tooltip", () => {
   });
 
   it("follows the keyboard, and is said to a screen reader", async () => {
-    list();
+    list("tile");
     act(() => row("web").focus());
     // The list moves the focus just after the key.
     await act(async () => void fireEvent.keyDown(row("web"), { key: "ArrowDown" }));
@@ -103,5 +103,65 @@ describe("a row's tooltip", () => {
       ["SSH server", "bastion:22"],
       ["SSH server credential", "Bastion (hop)"],
     ]);
+  });
+});
+
+describe("a row's details", () => {
+  const full = {
+    ...web, id: "full", name: "full", folder: "eu/prod", remote_path: "/srv/app", login_command: "sudo -i",
+    env: [{ name: "LANG", value: "C" }, { name: "TOKEN", value: "secret" }], agent_forwarding: true,
+    proxy_command: "nc %h %p", keepalive_interval: 0, auto_reconnect: false, log_session: true,
+  } as Connection;
+  const listOf = (conns: Connection[], onConnect = vi.fn()) =>
+    render(<ConnectionList connections={conns} credentials={credentials} onConnect={onConnect} onEdit={vi.fn()} onDelete={vi.fn()} onClone={vi.fn()} />);
+  const shown = (id: string) => screen.queryByTestId(`connection-details-open-${id}`);
+
+  it("opens and closes from its triangle, with everything set, and no tooltip on a row", () => {
+    listOf([full]);
+    const triangle = screen.getByTestId("connection-expand-full");
+    expect(triangle).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(triangle);
+    expect(triangle).toHaveAttribute("aria-expanded", "true");
+    // The triangle does not pick the row.
+    expect(row("full")).not.toHaveAttribute("data-selected");
+    expect(shown("full")!.textContent).toBe(
+      "TypeDirectAddress10.0.0.1:22UserrootCredentialRoot loginTagsprodFoldereu/prodRemote folder/srv/app" +
+        "Login commandsudo -iEnvironment variablesLANG, TOKENAgent forwardingOn" +
+        "Proxy commandnc %h %pKeepaliveOffAuto-reconnectOffSession logOn",
+    );
+    // A value is never shown: it may be a secret.
+    expect(shown("full")).not.toHaveTextContent("secret");
+    fireEvent.pointerOver(row("full"));
+    wait();
+    expect(tooltip()).toBeNull();
+    fireEvent.click(triangle);
+    expect(shown("full")).toBeNull();
+  });
+
+  it("opens with Right and closes with Left on the row", () => {
+    listOf([web, db]);
+    act(() => row("web").focus());
+    fireEvent.keyDown(row("web"), { key: "ArrowRight" });
+    expect(shown("web")).not.toBeNull();
+    expect(shown("db")).toBeNull();
+    fireEvent.keyDown(row("web"), { key: "ArrowLeft" });
+    expect(shown("web")).toBeNull();
+  });
+
+  it("does not connect on a double-click in its details, which selects a word", () => {
+    const onConnect = vi.fn();
+    listOf([web], onConnect);
+    fireEvent.click(screen.getByTestId("connection-expand-web"));
+    fireEvent.doubleClick(within(shown("web")!).getByText("10.0.0.1:22"));
+    expect(onConnect).not.toHaveBeenCalled();
+    fireEvent.doubleClick(row("web"));
+    expect(onConnect).toHaveBeenCalledTimes(1);
+  });
+
+  it("has no triangle in a tile, which keeps the tooltip", () => {
+    list("tile");
+    expect(screen.queryByTestId("connection-expand-web")).toBeNull();
+    fireEvent.keyDown(row("web"), { key: "ArrowRight" });
+    expect(shown("web")).toBeNull();
   });
 });

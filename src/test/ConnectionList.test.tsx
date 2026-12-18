@@ -360,7 +360,7 @@ describe("ConnectionList", () => {
   // A row shows Connect, what it is for; everything else is in its menu,
   // opened by "More actions", by a right click or by Shift+F10.
 
-  it.each([undefined, "tile"] as const)("shows Connect, Browse files and the menu button only (%s)", (layout) => {
+  it.each([undefined, "tile"] as const)("shows Connect, Browse files and the menu button only, and a row its details' triangle (%s)", (layout) => {
     render(
       <ConnectionList
         connections={[mockConnections[0]]}
@@ -376,6 +376,7 @@ describe("ConnectionList", () => {
     );
     const row = screen.getByTestId("connection-row-1");
     expect(within(row).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual([
+      ...(layout === "tile" ? [] : ["Details of prod-server"]),
       "Connect to prod-server",
       "Browse files on prod-server",
       "More actions for prod-server",

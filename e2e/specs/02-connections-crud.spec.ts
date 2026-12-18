@@ -523,7 +523,7 @@ describe("Connections CRUD", () => {
     );
   });
 
-  it("hides the addresses, which the tooltip still says", async () => {
+  it("hides the addresses, which an open row and a tile's tooltip still say", async () => {
     await ensureConnectionRowsLayout();
     const row = await browser.$(sel.connectionRowByName("conn-a"));
     // The port shows unless it is 22, which it is in Docker and not in CI.
@@ -538,10 +538,24 @@ describe("Connections CRUD", () => {
     await toggle();
     await (await row.$(sel.connectionDetails)).waitForExist({ timeout: 10_000, reverse: true });
 
-    await row.moveTo();
+    // A row opens on its details, and closes again.
+    const triangle = await row.$(sel.connectionExpand);
+    await triangle.click();
+    const details = await row.$(sel.connectionDetailsOpen);
+    await details.waitForExist({ timeout: 10_000 });
+    expect(await details.getText()).toContain(`${TARGETS.a.host}:${TARGETS.a.sshPort}`);
+    await triangle.click();
+    await details.waitForExist({ timeout: 10_000, reverse: true });
+
+    // A tile has the tooltip instead.
+    await click(sel.layoutToggleTile);
+    const tile = await browser.$(sel.connectionRowByName("conn-a"));
+    expect(await (await tile.$(sel.connectionExpand)).isExisting()).toBe(false);
+    await tile.moveTo();
     const tooltip = await browser.$(sel.connectionTooltip);
     await tooltip.waitForExist({ timeout: 10_000 });
     expect(await tooltip.getText()).toContain(`${TARGETS.a.host}:${TARGETS.a.sshPort}`);
+    await ensureConnectionRowsLayout();
 
     // Cmd/Ctrl+K follows the same switch.
     const inPalette = async () => {
@@ -556,7 +570,8 @@ describe("Connections CRUD", () => {
     expect(await inPalette()).toBe("conn-a");
 
     await toggle();
-    await (await row.$(sel.connectionDetails)).waitForExist({ timeout: 10_000 });
+    // Looked up again: the list was drawn anew for the tiles and back.
+    await (await (await browser.$(sel.connectionRowByName("conn-a"))).$(sel.connectionDetails)).waitForExist({ timeout: 10_000 });
     expect(await inPalette()).toContain(TARGETS.a.host);
   });
 

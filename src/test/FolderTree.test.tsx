@@ -327,7 +327,7 @@ describe("keyboard", () => {
     const buttons = within(row)
       .getAllByRole("button")
       .map((button) => button.getAttribute("aria-label"));
-    expect(buttons).toEqual(["Connect to top", "Browse files on top", "More actions for top"]);
+    expect(buttons).toEqual(["Details of top", "Connect to top", "Browse files on top", "More actions for top"]);
     fireEvent.contextMenu(row);
     const rowMenu = screen.getByRole("menu", { name: "Actions for top" });
     for (const name of ["Browse files", "Transfer files…", "Clone…", "Edit…", "Delete…"]) {
@@ -380,11 +380,16 @@ describe("keyboard", () => {
     expect(focusedLabel()).toBe("prod, 3 connections");
   });
 
-  it("moves from a connection to its folder with Left, and Right does nothing", async () => {
+  it("opens a connection's details with Right, closes them with Left, then moves to its folder", async () => {
     show();
+    const details = () => within(connectionRow("top")!).queryAllByRole("definition").length > 0;
     focus(connectionRow("top")!);
     await act(() => press("ArrowRight"));
     expect(focusedLabel()).toBe("top, tagged blue");
+    expect(details()).toBe(true);
+    await act(() => press("ArrowLeft"));
+    expect(focusedLabel()).toBe("top, tagged blue");
+    expect(details()).toBe(false);
     await act(() => press("ArrowLeft"));
     expect(focusedLabel()).toBe("prod, 3 connections");
   });

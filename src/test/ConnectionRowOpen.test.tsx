@@ -145,7 +145,9 @@ describe("a row", () => {
     const row = screen.getByTestId("connection-row-c3");
     expect(row.querySelector("[data-item-icon] svg.lucide-route")).not.toBeNull();
     expect(row).not.toHaveTextContent(/jump/i);
-    expect(row.querySelector("svg.lucide-chevron-right")).toBeNull();
+    // Its only chevron is the details' triangle, first, not a mark at its end.
+    expect(row.querySelectorAll("svg.lucide-chevron-right")).toHaveLength(1);
+    expect(row.firstElementChild).toHaveAttribute("aria-expanded", "false");
   });
 
   it("names its kind for a screen reader", () => {

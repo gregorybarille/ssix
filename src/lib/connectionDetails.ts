@@ -1,7 +1,10 @@
 import { KIND_LABELS, forwardEndpoint, hopTerms, isForwardConnection } from "@/lib/sshTerms";
 import type { Connection, Credential } from "@/types";
 
-/** All of where a connection goes and as whom, in labeled lines: what its row leaves out. */
+/**
+ * All of where a connection goes, as whom and how, in labeled lines: what its row
+ * leaves out. An expanded row shows them, and a tile's tooltip.
+ */
 export function connectionDetails(conn: Connection, credentials: Credential[]): [label: string, value: string][] {
   const credential = (id?: string | null) => credentials.find((c) => c.id === id);
   const own = credential(conn.credential_id);
@@ -21,6 +24,23 @@ export function connectionDetails(conn: Connection, credentials: Credential[]): 
       [hopCredential, hopLogin && `${hopLogin.name} (${hopLogin.username})`],
     );
   }
-  lines.push(["Tags", conn.tags?.join(", ")]);
+  lines.push(["Tags", conn.tags?.join(", ")], ["Folder", conn.folder]);
+  // What the form's other sections set; left out at their default.
+  if (!isForwardConnection(conn)) {
+    lines.push(
+      ["Remote folder", conn.remote_path],
+      ["Login command", conn.login_command],
+      // Names only: a value may be a secret, though the form says not to.
+      ["Environment variables", conn.env?.map((v) => v.name).join(", ")],
+      ["Agent forwarding", conn.agent_forwarding ? "On" : undefined],
+    );
+  }
+  lines.push(
+    ["Proxy command", conn.proxy_command],
+    ["Extra SSH arguments", conn.extra_args],
+    ["Keepalive", conn.keepalive_interval != null ? (conn.keepalive_interval === 0 ? "Off" : `Every ${conn.keepalive_interval} s`) : undefined],
+    ["Auto-reconnect", conn.auto_reconnect == null ? undefined : conn.auto_reconnect ? "On" : "Off"],
+    ["Session log", conn.log_session ? "On" : undefined],
+  );
   return lines.filter((line): line is [string, string] => Boolean(line[1]));
 }
