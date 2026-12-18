@@ -19,6 +19,7 @@ import { resolveBinaryPath } from "./helpers/app.js";
 import { setupTestDataDir, cleanupTestDataDir } from "./helpers/data-dir.js";
 import { fetchBackendLogs, formatBackendLogs } from "./helpers/backend-logs.js";
 import { startTestAgent, stopTestAgent } from "./helpers/ssh-agent.js";
+import { saveScreenshot } from "./helpers/screenshot.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, "..");
@@ -124,7 +125,11 @@ export const config: WebdriverIO.Config = {
     if (error) {
       const safe = `${test.parent}-${test.title}`.replace(/[^a-z0-9-_]/gi, "_");
       try {
-        await browser.saveScreenshot(join(ARTIFACTS, `${safe}.png`));
+        // Bounded: a picture that never comes must not hold the next test.
+        await Promise.race([
+          saveScreenshot(join(ARTIFACTS, `${safe}.png`)).catch(() => {}),
+          new Promise((resolve) => setTimeout(resolve, 15_000)),
+        ]);
       } catch {
         // best effort
       }
