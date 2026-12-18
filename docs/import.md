@@ -20,8 +20,10 @@ from:
 When the program keeps nothing in its usual place, the path stays empty: type
 it, or pick it with the buttons beside the field (a file, or a folder for the
 programs that keep one file per session). A registry key is typed as it is shown
-above, and is read on Windows only; elsewhere, export it with `regedit` and
-read the `.reg` file.
+above (`HKEY_CURRENT_USER\` works for `HKCU\`), and is read on Windows only;
+elsewhere, export it with `regedit` and read the `.reg` file. Another key, such
+as KiTTY's while PuTTY is picked, is refused under the field with the key that
+program is read from.
 
 Reading saves nothing. The side panel shows what can be created and what is
 skipped, each with a reason and the `file:line` (or file, or registry key) it
@@ -118,7 +120,8 @@ does not make a host direct. `ProxyCommand none` does.
   The preview expands the command with this host's real values to find out.
 - **Bad values**: a port that is not 1 to 65535, a host name or `HostKeyAlias` holding shell
   characters or starting with `-`, a line over 4096 bytes, an unbalanced quote,
-  control characters, or text that is not UTF-8. An unreadable line takes the
+  control characters, or text that is not UTF-8; a `Host` name with a
+  text-direction override, as for other programs (below). An unreadable line takes the
   place of the option it holds, so the host is skipped instead of quietly
   connecting on a default.
 - **A relative `IdentityFile`**, which depends on the directory `ssh` runs in,
@@ -183,8 +186,11 @@ with **Ask at login** does. A key file is imported as its path, as from an SSH
 config; a PuTTY key (`.ppk`) is imported too, with a note that SSIX needs an
 OpenSSH key, which PuTTYgen can export. A jump host of one hop becomes a jump
 host connection; more hops, and a proxy (SOCKS, HTTP, a proxy command), skip the
-session with the reason. A name with a line break, a control character or a
-text-direction mark is skipped: it could make the row show something it is not.
+session with the reason, as does a jump host named by another session or profile
+that is not SSH or has a proxy of its own. A name, or a folder, with a line break, a control
+character or a text-direction override is skipped: it could make the row show
+something it is not. A tab in a name becomes a space; a direction mark alone
+(as Hebrew and Arabic names hold) is kept.
 
 | Program | Read | Not read |
 |---|---|---|
@@ -213,15 +219,17 @@ file again; each row then signs in with a password of its own, saved encrypted
 in the secrets store like any password typed in SSIX (see [secrets](secrets.md)),
 and never in `data.json`. A connection that sets no user keeps no password,
 and one import decrypts at most ten million key-derivation rounds in all (ten
-thousand passwords at mRemoteNG's usual 1000): the rows past that say so. If
-the import fails, the passwords it wrote are taken back out.
+thousand passwords at mRemoteNG's usual 1000): the rows past that say so. The
+passwords are written to the secrets store together, once every row is stored;
+if saving the connections then fails, they are taken back out.
 
 mRemoteNG (1.76 and later) encrypts each password with AES-256-GCM, a key
 derived from the master password with PBKDF2-HMAC-SHA1 over a random salt, and
 the salt as associated data; with no master password set, the key comes from
 the built-in password `mR3m`, which the file's `Protected` value confirms
 (mRemoteNG's `AeadCryptographyProvider.cs`, `Pkcs5S2KeyGenerator.cs` and
-`RootNodeInfo.cs`). SSIX decrypts only that case. A file protected by a master
+`RootNodeInfo.cs`). SSIX decrypts only that case. A file that names no cipher
+(`EncryptionEngine`, `BlockCipherMode`) is read as AES-GCM, as mRemoteNG reads it. A file protected by a master
 password of your own, by Windows (`KeyProtection`), written before mRemoteNG
 1.76 (`ConfVersion` under 2.6), or encrypted as a whole
 (`FullFileEncryption`) says so in a notice; for the last, clear "Encrypt
