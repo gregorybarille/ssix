@@ -220,8 +220,7 @@ const CP1252_HIGH: [char; 32] = [
 /// and the checks then refuse the value it is in.
 pub(crate) fn decode(bytes: &[u8]) -> String {
     let utf16 = |rest: &[u8], little: bool| {
-        let units = rest.chunks_exact(2).map(|pair| {
-            let pair = [pair[0], pair[1]];
+        let units = rest.as_chunks::<2>().0.iter().map(|&pair| {
             if little {
                 u16::from_le_bytes(pair)
             } else {
