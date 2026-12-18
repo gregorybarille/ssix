@@ -122,7 +122,10 @@ fn sharing() -> ShellOptions {
 
 /// The server's other port, where it renews its keys every megabyte.
 fn renewing() -> String {
-    std::env::var("SSIX_LIVE_RENEWS").expect("SSIX_LIVE_RENEWS is host:port")
+    std::env::var("SSIX_LIVE_RENEWS").expect(
+        "SSIX_LIVE_RENEWS is not set: the host:port of a server that renews its keys every \
+         megabyte, 127.0.0.1:2206 for `server-a`",
+    )
 }
 
 /// The live server, reached at `addr`.

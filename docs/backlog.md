@@ -15,6 +15,8 @@ Gone through again on 2026-12-15, after the architecture refactors: every name a
 
 Small notes left by the fixes of 2026-12-02:
 
+- Not reproduced, read only: a port forward whose server hangs up without resetting the connection, with a tunnel's packet half sent, may go unnoticed until the keepalive, as a terminal did. A terminal now asks the socket (`wake::hung_up`); tunnels do not.
+- The send queue kept short for typing on a shared login (64 KB) stays short once the other terminals have gone: a paste on a far link is then slower than on a login never shared, until the next login.
 - When a hung log write later fails, the terminal can show two warnings; a failed log open is reported from the log thread, so its warning can land inside shell output; log entries still queued when the app quits are lost.
 - A `known_hosts` line another process added between load and save, and that libssh2 refuses, is kept on save and then blocks connections with "unreadable at line N" (only when the cross-instance lock could not be had). Reproduced on 2026-12-03 and left by judgement: such a line can only be a hand edit (another SSIX writes what libssh2 wrote), it blocks the next load whether or not this save runs, and dropping it would throw that edit away. The error names the line.
 - A session's log stops once it falls 8 MB behind its output (a slow but working network share under very fast output), where before the terminal slowed down instead.

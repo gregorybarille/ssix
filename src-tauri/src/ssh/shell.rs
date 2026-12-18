@@ -1055,6 +1055,11 @@ fn pump_shell<O: ShellOutput>(
         // more, and with a packet half sent libssh2 may read nothing that would say
         // so: what waits on the socket would count as a sign of life for ever.
         let gone = hung_up && send_blocked && !paused;
+        if !active && gone {
+            // The shell's goodbye may have come with the hang-up: then it ended, and
+            // nothing is to reconnect it.
+            let _ = take_in(channel);
+        }
         if !active && (gone || login.is_some_and(|login| login.ended.load(Ordering::SeqCst))) {
             return after_io_error(channel, shared, "The connection was lost.".to_string());
         }

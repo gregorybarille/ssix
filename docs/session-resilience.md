@@ -55,7 +55,7 @@ instead of 0.5. Nothing is needed on the server.
 - **Typing beside a terminal that prints without end** stays quick: what the server may send
   ahead follows the speed of the link, instead of the 2 MB of a login of its own.
 - **Typing beside a big paste** on a slow link waits for at most 64 KB of it, or twice that
-  on Linux, from the second terminal on: one alone on its login pastes at full speed. The terminals
+  on Linux, once a second terminal has joined: one that was always alone on its login pastes at full speed. The terminals
   send in turn, one packet each, so the paste lets the key through. Through a jump host more of
   the paste can be on its way.
 - **A server that hangs up while a paste is half sent** ends the terminal at once, shared or

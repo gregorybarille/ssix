@@ -592,15 +592,18 @@ impl Login {
         debug.at(1, || {
             "Opening a session channel on the login that is open.".to_string()
         });
-        wake::keep_send_queue_short(wake::fd_of(&self.session));
         let _turn = lock(&self.opens);
         let asking = self.asking();
         let (place, mut channel, round_trip) = self.open_channel(place)?;
+        // Now that it is shared. It stays short when this one has gone again.
+        wake::keep_send_queue_short(wake::fd_of(&self.session));
         self.measured(round_trip);
         let set_up = set_up_shell(&self.session, &mut channel, opts, &debug, &|_| {
             self.wait_a_step(&asking)
         });
         self.readers.wake_waiting(None);
+        // Before a close that can take seconds: nobody is to wait behind this one.
+        drop(asking);
         let Ok(set_up) = set_up else {
             place.set_room(Room::Full);
             let hung_up = matches!(take_in(&mut channel), Err(ref e) if !is_channels_own(e));

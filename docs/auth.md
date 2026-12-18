@@ -199,6 +199,7 @@ Windows.
 
   ```sh
   SSIX_LIVE_SSH=127.0.0.1:2201 SSIX_LIVE_USER=usera SSIX_LIVE_PASSWORD=passa \
+  SSIX_LIVE_RENEWS=127.0.0.1:2206 \
   SSIX_LIVE_PLATFORM=posix SSIX_LIVE_KBDINT_SSH=127.0.0.1:2205 \
   SSIX_LIVE_KBDINT_USER=usere SSIX_LIVE_KBDINT_PASSWORD=passe \
   cargo test live_ -- --ignored --test-threads=1

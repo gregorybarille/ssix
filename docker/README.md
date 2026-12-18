@@ -10,6 +10,7 @@ The `e2e-runner` service (profile `e2e`) runs the E2E suite (`npm run e2e`) and 
 Host machine
 │
 ├── [port 2201] ──► server-a (usera / passa)
+├── [port 2206] ──► server-a again, renewing its keys every megabyte (live tests)
 │                       │
 │                       └── private_a network ──► server-c (userc / passc)
 │
@@ -154,7 +155,7 @@ COMPOSE_PROJECT_NAME=ssix-auth npm run e2e:teardown
   run in a project builds from cold.
 - `SSIX_PORT_PREFIX` moves the published ports: with `231`, server-a is on `2311`, server-b on
   `2312` and server-e on `2315`. It defaults to `220`, which gives the usual `2201`, `2202` and
-  `2205`.
+  `2205`, and `2206` for server-a's second sshd.
 - The dockerized runner reaches the servers by hostname on port 22, so it does not care about the
   prefix. `npm run e2e:wdio` on the host expects the default ports.
 - Keep the project name on the teardown too, or it removes the default project's fixtures.

@@ -385,6 +385,36 @@ fn live_take_in_reads_what_a_read_held_up_by_a_half_sent_packet_cannot() {
     });
 }
 
+/// The shell's goodbye comes with the end of the connection, behind output the read
+/// cannot get past: it asks for more window first, which a half-sent paste holds up.
+#[test]
+#[ignore]
+fn live_a_goodbye_behind_a_half_sent_paste_counts_as_closed() {
+    let target = Target::from_env();
+    with_isolated_data_dir(|| {
+        let relay = Relay::start(&target.endpoint);
+        let shell = LiveShell::start(shell_through(&relay, &target, 0));
+        shell.wait_for_prompt();
+        // The first lot leaves the window just above where libssh2 asks for more, so
+        // that the second, small enough to wait in the relay whole, takes it below.
+        shell.send(
+            b"stty -echo; head -c 430000 /dev/zero | tr '\\0' x; echo; echo mid$((6*7)); \
+              sleep 2; head -c 100000 /dev/zero | tr '\\0' x; exit\n",
+        );
+        shell.wait_for("mid42", Duration::from_secs(10));
+        fill_session_socket(&relay, shell.fd);
+        relay.set_mode(RELAY_FROZEN);
+        shell.send(&paste_of(256 * 1024));
+        thread::sleep(Duration::from_secs(3));
+        relay.set_mode(RELAY_LAST_WORDS);
+        match shell.ended.recv_timeout(Duration::from_secs(20)) {
+            Ok(ShellEnd::Closed(_)) => {}
+            Ok(ShellEnd::Dropped(reason)) => panic!("counted as a lost connection: {reason}"),
+            Err(_) => panic!("never ended; {} bytes printed", shell.total()),
+        }
+    });
+}
+
 /// With nothing moving at all, the keepalive watchdog is what ends the wait.
 #[test]
 #[ignore]

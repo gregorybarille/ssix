@@ -17,7 +17,7 @@ services:
       - /bin/sh
       - -c
       - >-
-        /usr/sbin/sshd -p 2222 -o PidFile=none -o PerSourcePenalties=no -o RekeyLimit=1M &&
+        /usr/sbin/sshd -p 2222 -E /dev/stderr -o PidFile=none -o PerSourcePenalties=no -o RekeyLimit=1M &&
         exec /usr/sbin/sshd -D -e -o GatewayPorts=clientspecified -o PerSourcePenalties=no
     networks:
       - public
@@ -29,7 +29,7 @@ services:
       # busybox nc on alpine: -z probes the port without sending data.
       # Used by `docker compose up --wait` so CI / E2E doesn't race sshd
       # accepting connections before tests start.
-      test: ["CMD", "nc", "-z", "localhost", "22"]
+      test: ["CMD-SHELL", "nc -z localhost 22 && nc -z localhost 2222"]
       interval: 2s
       timeout: 2s
       retries: 15
