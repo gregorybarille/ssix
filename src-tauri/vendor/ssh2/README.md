@@ -10,6 +10,10 @@ The source of `ssh2` 0.9.6 from crates.io, used through `[patch.crates-io]` in
   so `Path::to_str` answers `None`, as it does on Unix.
 - `src/lib.rs` exports `mkpath` as `server_path` so SSIX's tests can run it on
   every platform.
+- `src/sftp.rs`: `Sftp::shutdown` can be called again after `EAGAIN`, on a session
+  that does not block. It used to forget the SFTP session then, half shut down. SSIX
+  shuts the Files view's SFTP down this way on a login that terminals share, which
+  must never block (`Drop` makes the session blocking for the shutdown).
 - `src/sftp.rs`: `Sftp::channel_write` and `Sftp::channel_read` reach the channel
   the SFTP subsystem runs on, for `commands/sftp/pipeline.rs`, which sends many
   requests without waiting for each answer.

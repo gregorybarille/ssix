@@ -45,8 +45,10 @@ instead of 0.5. Nothing is needed on the server.
   login, no code asked again. **Stop** ends that command only, and a terminal closed meanwhile
   leaves it running. With no terminal open, or on a server that takes no more on that login,
   it logs in on its own as before.
-- **Which do not.** A connection that forwards the SSH agent, port forwards and the Files view
-  each log in on their own. **Open with a new login**, in the
+- **The Files view** browses on it too, and copies small files and saves edits on it. Copies
+  of bigger files log in on their own, so that they do not hold up typing.
+- **Which do not.** A connection that forwards the SSH agent and port forwards each log in on
+  their own. **Open with a new login**, in the
   menu of a connection with a terminal open, does so for one terminal and its reconnects:
   after a change of the user's groups, say, which the server reads at login. Settings ›
   Sessions turns sharing off.

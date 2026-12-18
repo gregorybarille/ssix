@@ -25,6 +25,7 @@ import { fetchBackendLogs } from "../helpers/backend-logs.js";
 import { currentTestDataDir } from "../helpers/data-dir.js";
 import { TARGETS, waitForServers } from "../helpers/docker.js";
 import {
+  buttonInRow,
   closeAllTabs,
   click,
   clickDialogFooterButton,
@@ -361,6 +362,24 @@ describe("Keyboard-interactive login", () => {
     const row = await browser.$(sel.connectionRowByName("conn-14-e"));
     await (await rowAction(row, sel.connectionRowOpenNewLogin)).click();
     await waitForAuthPrompt();
+  });
+
+  it("browses files on the login a terminal has open, asking nothing again", async () => {
+    await connectToConnection("conn-14-e");
+    await waitForAuthPrompt();
+    await answerAuthPrompt(TARGETS.e.password);
+    await runInShell("server-e:~$", "echo ssix-14-files-$((6*7))", "ssix-14-files-42");
+
+    await navigateTo("connections");
+    const row = await browser.$(sel.connectionRowByName("conn-14-e"));
+    await (await buttonInRow(row, sel.connectionBrowse)).click();
+    const status = await browser.$(sel.filesStatus);
+    await browser.waitUntil(async () => (await status.getAttribute("data-state")) === "connected", {
+      timeout: 30_000,
+      timeoutMsg: "The Files view never connected",
+    });
+    expect(await (await browser.$(sel.authPrompt)).isExisting()).toBe(false);
+    await click(sel.filesDisconnect);
   });
 
   it("closes the pane on Cancel, and the next attempt still works", async () => {

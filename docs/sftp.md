@@ -106,12 +106,18 @@ jump host connections alike, so host keys are checked the same way. A changed
 key refuses the connection and the view offers **Trust**, which
 accepts only the fingerprint shown.
 
-Only a terminal pane can answer a server's keyboard-interactive questions, so
-the view refuses such a server with a message saying so. Use a key or the agent
+With a terminal open to the connection, the view browses on that terminal's
+login ([one login per server](session-resilience.md#one-login-per-server)): it opens
+at once and asks nothing, one-time codes included. Copies other than small files
+still log in on their own, so that a long one does not hold up typing.
+
+Otherwise it logs in for itself. Only a terminal pane can answer a server's
+keyboard-interactive questions, so the view then refuses such a server with a
+message saying so: open a terminal to it first, or use a key or the agent
 ([auth.md](auth.md)).
 
-The browsing session uses the connection's keepalive interval, or the app's
-default. If it is lost, the view connects again to the same folder; should the new
+A browsing session of its own uses the connection's keepalive interval, or the app's
+default; on a terminal's login the terminal keeps it alive. If it is lost, the view connects again to the same folder; should the new
 session be lost too, it stops and shows the error with a **Retry** button.
 
 Opening a file for editing uses the browsing session, so it does not log in again;

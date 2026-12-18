@@ -173,6 +173,8 @@ every commit since the release before it.
   menu makes one anyway, and Settings › Sessions turns sharing off.
 - **A command run with Results uses the login a terminal has open** to that connection: it
   starts at once, and a one-time code is not asked again. **Stop** ends that command only.
+- **The Files view uses the login a terminal has open** to that connection: it opens at once,
+  and a server that asks a one-time code at every login can now be browsed.
 - **Copies in the Files view start sooner and big uploads go faster.** A small file, and the
   save of an edited one, use the login the view already has, and the login made for a big
   copy is kept for the next. With 50 ms of delay to the server, a 300 KB upload took 0.8 s

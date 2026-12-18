@@ -7,18 +7,20 @@
 
 use super::pipeline;
 use super::transfer::{drop_kept, SyncAnswers, CALL_TIMEOUT_MS};
+use super::Remote;
 use super::{
     call_error, check_remote_path, is_local_root, is_not_found, join_remote, open_channel,
     path_string, permission_bits, refuse_forward, remote_name, remote_parent, transport_failed,
     validate_name, validate_remote_name, FileEntry, FileKind, FileListing, MAX_DEPTH, SESSION_LOST,
 };
 use crate::commands::blocking;
-use crate::commands::ssh::{connect_session, find_connection};
+use crate::commands::ssh::{connect_session, destination_label, find_connection, terminal_login};
 use crate::error::CommandError;
 use crate::logs::log_local;
+use crate::models::{AppData, Connection};
 use dashmap::DashMap;
 use serde::{Deserialize, Serialize};
-use ssh2::{FileStat, OpenFlags, OpenType, Session, Sftp};
+use ssh2::{FileStat, OpenFlags, OpenType, Session};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::fs;
@@ -69,7 +71,7 @@ pub enum PaneTarget {
 
 pub(super) struct Browser {
     pub(super) session: Session,
-    pub(super) sftp: Sftp,
+    pub(super) sftp: Remote,
     /// The saved connection this session is to.
     pub(super) connection_id: String,
     /// The login folder, which `~` and relative paths resolve against.
@@ -147,7 +149,7 @@ where
         (pane.sender.clone(), JobCount(pane.jobs.clone()))
     };
     let done = run_job(&sender, count, move |browser| {
-        if !still_answers(&browser.session, &browser.sftp) {
+        if !still_answers(&browser.sftp) {
             browser.stale_reply.set(true);
             return Ok(None);
         }
@@ -158,11 +160,11 @@ where
 
 /// Whether a session left alone for a while still works, for the price of one
 /// round trip. `sftp` must not be used again when it does not: see `stale_reply`.
-pub(super) fn still_answers(session: &Session, sftp: &Sftp) -> bool {
-    let usual = session.timeout();
-    session.set_timeout(STILL_THERE_MS);
+pub(super) fn still_answers(sftp: &Remote) -> bool {
+    let usual = sftp.timeout();
+    sftp.set_timeout(STILL_THERE_MS);
     let answered = sftp.realpath(Path::new(".")).is_ok();
-    session.set_timeout(usual);
+    sftp.set_timeout(usual);
     answered
 }
 
@@ -200,7 +202,12 @@ pub(super) fn pass_over_a_timeout(session_id: &str) {
 }
 
 fn run_worker(mut browser: Browser, jobs: Receiver<Job>, session_id: String, keepalive: u16) {
-    browser.session.set_keepalive(false, u32::from(keepalive));
+    // A terminal's login: they keep it alive, and it is theirs to end.
+    let shared = browser.sftp.is_shared();
+    let keepalive = if shared { 0 } else { keepalive };
+    if !shared {
+        browser.session.set_keepalive(false, u32::from(keepalive));
+    }
     let tick = (keepalive > 0).then(|| Duration::from_secs(u64::from(keepalive)));
     loop {
         let job = match tick {
@@ -225,15 +232,12 @@ fn run_worker(mut browser: Browser, jobs: Receiver<Job>, session_id: String, kee
         if browser.stale_reply.take() {
             // The session is sound, and ending it would only bring the user
             // back to the folder whose link timed out.
-            match browser.session.sftp() {
-                Ok(fresh) => {
-                    browser.session.set_timeout(CALL_TIMEOUT_MS);
-                    browser.sftp = fresh;
-                    // What they say of a reply is about the old channel.
-                    browser.answers = RefCell::default();
-                }
-                Err(_) => break,
+            if !browser.sftp.reopen() {
+                break;
             }
+            browser.sftp.set_timeout(CALL_TIMEOUT_MS);
+            // What they say of a reply is about the old channel.
+            browser.answers = RefCell::default();
         }
     }
     SESSIONS.remove(&session_id);
@@ -241,7 +245,9 @@ fn run_worker(mut browser: Browser, jobs: Receiver<Job>, session_id: String, kee
     drop_kept(&session_id);
     let Browser { session, sftp, .. } = browser;
     drop(sftp);
-    let _ = session.disconnect(None, "Files view closed", None);
+    if !shared {
+        let _ = session.disconnect(None, "Files view closed", None);
+    }
 }
 
 /// Open the session behind a remote pane.
@@ -253,17 +259,17 @@ pub async fn sftp_connect(connection_id: String) -> Result<SftpSessionInfo, Comm
 pub(super) fn sftp_connect_sync(connection_id: &str) -> Result<SftpSessionInfo, String> {
     let (data, conn) = find_connection(connection_id)?;
     refuse_forward(&conn, "Browsing files")?;
-    let ssh = connect_session(&data, &conn, "Browsing files")?;
-    let sftp = open_channel(&ssh.session, CALL_TIMEOUT_MS)?;
+    let (sftp, label) = match beside_terminals(&data, &conn) {
+        Some(found) => found,
+        None => {
+            let ssh = connect_session(&data, &conn, "Browsing files")?;
+            let sftp = open_channel(&ssh.session, CALL_TIMEOUT_MS)?;
+            (sftp, ssh.destination_label)
+        }
+    };
     let home = sftp
         .realpath(Path::new("."))
-        .map_err(|e| {
-            call_error(
-                "Could not find the login folder of",
-                &ssh.destination_label,
-                &e,
-            )
-        })
+        .map_err(|e| call_error("Could not find the login folder of", &label, &e))
         .and_then(path_string)?;
     let start_path = start_folder(&sftp, &home, conn.remote_path.as_deref())?;
 
@@ -281,7 +287,7 @@ pub(super) fn sftp_connect_sync(connection_id: &str) -> Result<SftpSessionInfo, 
         .keepalive_interval
         .unwrap_or(data.settings.keepalive_interval);
     let browser = Browser {
-        session: ssh.session,
+        session: sftp.session().clone(),
         sftp,
         connection_id: connection_id.to_string(),
         home,
@@ -295,19 +301,28 @@ pub(super) fn sftp_connect_sync(connection_id: &str) -> Result<SftpSessionInfo, 
     log_local(
         "info",
         "sftp",
-        format!("Browsing {} ({})", ssh.destination_label, conn.name),
+        format!("Browsing {} ({})", label, conn.name),
     );
     Ok(SftpSessionInfo {
         session_id,
         start_path,
-        label: ssh.destination_label,
+        label,
     })
+}
+
+/// The login a terminal has open to `conn`, where there is one: no login, and no
+/// code asked again.
+fn beside_terminals(data: &AppData, conn: &Connection) -> Option<(Remote, String)> {
+    let (gateway, target, opts) = terminal_login(data, conn)?;
+    let on = crate::ssh::beside_terminals(gateway.as_ref(), &target, &opts)?;
+    let sftp = Remote::beside(on, CALL_TIMEOUT_MS)?;
+    Some((sftp, destination_label(gateway.as_ref(), &target)))
 }
 
 /// A stored `remote_path` that is not a folder (any more) is no reason to
 /// refuse the session: the pane opens on the login folder instead. A call
 /// the connection failed under is: the session is not usable after it.
-fn start_folder(sftp: &Sftp, home: &str, remote_path: Option<&str>) -> Result<String, String> {
+fn start_folder(sftp: &Remote, home: &str, remote_path: Option<&str>) -> Result<String, String> {
     let Some(path) = remote_path.map(str::trim).filter(|path| !path.is_empty()) else {
         return Ok(home.to_string());
     };
@@ -354,7 +369,7 @@ pub fn sftp_local_home() -> Result<String, CommandError> {
 pub async fn sftp_list(target: PaneTarget, path: String) -> Result<FileListing, CommandError> {
     blocking(move || match target {
         PaneTarget::Remote { session_id } => with_browser(&session_id, move |b| {
-            list_remote(&b.session, &b.sftp, &b.home, &path, &b.stale_reply)
+            list_remote(&b.sftp, &b.home, &path, &b.stale_reply)
         }),
         PaneTarget::Local => list_local(&path),
     })
@@ -545,7 +560,7 @@ fn size_local(
 }
 
 fn size_remote(
-    sftp: &Sftp,
+    sftp: &Remote,
     dir: &str,
     size: &mut FolderSize,
     cancel: &AtomicBool,
@@ -647,7 +662,7 @@ pub(crate) fn absolute_remote(home: &str, path: &str) -> String {
 /// does not join them to the folder, so a name a server made up (`../x`,
 /// `/etc/passwd`) can be seen for what it is.
 pub(super) fn read_remote_dir(
-    sftp: &Sftp,
+    sftp: &Remote,
     dir: &str,
 ) -> Result<Vec<(PathBuf, FileStat)>, ssh2::Error> {
     pipeline::read_dir(sftp, dir).map(|(_, entries)| entries)
@@ -669,8 +684,7 @@ fn remote_kind(stat: &FileStat) -> FileKind {
 /// A link lookup that times out sets `stale_reply`: the listing still shows,
 /// and the caller must not use `sftp` again.
 pub(super) fn list_remote(
-    session: &Session,
-    sftp: &Sftp,
+    sftp: &Remote,
     home: &str,
     path: &str,
     stale_reply: &Cell<bool>,
@@ -709,13 +723,13 @@ pub(super) fn list_remote(
         .collect();
     let mut leads_to_dir = HashMap::new();
     if (1..=LINK_LOOKUP_LIMIT).contains(&links.len()) {
-        let usual = session.timeout();
-        session.set_timeout(LINK_LOOKUP_BUDGET.as_millis() as u32);
+        let usual = sftp.timeout();
+        sftp.set_timeout(LINK_LOOKUP_BUDGET.as_millis() as u32);
         // One that timed out says the rest may too.
         let looked = pipeline::stat_all(sftp, &links, LINK_LOOKUP_BUDGET, |path, target| {
             leads_to_dir.insert(path.to_string(), target.is_some_and(|t| t.is_dir()));
         });
-        session.set_timeout(usual);
+        sftp.set_timeout(usual);
         if looked.is_err() {
             stale_reply.set(true);
         }
@@ -743,7 +757,7 @@ fn look_up_link_targets(entries: &mut [FileEntry], is_dir: impl Fn(&str) -> Opti
 
 /// Whether something has this name. A failed connection is an error, not a
 /// "no": passing it over would leave libssh2 with a stale reply.
-fn remote_exists(sftp: &Sftp, path: &str) -> Result<bool, String> {
+fn remote_exists(sftp: &Remote, path: &str) -> Result<bool, String> {
     match sftp.lstat(Path::new(path)) {
         Ok(_) => Ok(true),
         Err(e) if transport_failed(&e) => Err(call_error("Could not read", path, &e)),
@@ -751,7 +765,7 @@ fn remote_exists(sftp: &Sftp, path: &str) -> Result<bool, String> {
     }
 }
 
-fn mkdir_remote(sftp: &Sftp, dir: &str, name: &str) -> Result<String, String> {
+fn mkdir_remote(sftp: &Remote, dir: &str, name: &str) -> Result<String, String> {
     check_remote_path(dir)?;
     validate_remote_name(name)?;
     let path = join_remote(dir, name);
@@ -763,7 +777,7 @@ fn mkdir_remote(sftp: &Sftp, dir: &str, name: &str) -> Result<String, String> {
     Ok(path)
 }
 
-fn new_file_remote(sftp: &Sftp, dir: &str, name: &str) -> Result<String, String> {
+fn new_file_remote(sftp: &Remote, dir: &str, name: &str) -> Result<String, String> {
     check_remote_path(dir)?;
     validate_remote_name(name)?;
     let path = join_remote(dir, name);
@@ -771,7 +785,7 @@ fn new_file_remote(sftp: &Sftp, dir: &str, name: &str) -> Result<String, String>
         return Err(format!("{} already exists", name));
     }
     // Exclusive: a file that appeared since the check is never emptied.
-    sftp.open_mode(
+    sftp.open_and_close(
         Path::new(&path),
         OpenFlags::WRITE | OpenFlags::CREATE | OpenFlags::EXCLUSIVE,
         0o644,
@@ -781,7 +795,7 @@ fn new_file_remote(sftp: &Sftp, dir: &str, name: &str) -> Result<String, String>
     Ok(path)
 }
 
-fn rename_remote(sftp: &Sftp, path: &str, new_name: &str) -> Result<String, String> {
+fn rename_remote(sftp: &Remote, path: &str, new_name: &str) -> Result<String, String> {
     check_remote_path(path)?;
     validate_remote_name(new_name)?;
     let dir = remote_parent(path).ok_or_else(|| "The root cannot be renamed".to_string())?;
@@ -803,7 +817,7 @@ fn rename_remote(sftp: &Sftp, path: &str, new_name: &str) -> Result<String, Stri
     Ok(target)
 }
 
-fn delete_remote(sftp: &Sftp, home: &str, path: &str) -> Result<(), String> {
+fn delete_remote(sftp: &Remote, home: &str, path: &str) -> Result<(), String> {
     check_remote_path(path)?;
     let target = path.trim_end_matches('/');
     if target.is_empty() {
@@ -826,7 +840,7 @@ fn holds_remote_home(target: &str, home: &str) -> bool {
 
 /// `target` with the symlinks above it resolved. `target` itself is not
 /// followed: a link is removed, and what it points to stays.
-fn above_resolved(sftp: &Sftp, target: &str) -> Result<String, String> {
+fn above_resolved(sftp: &Remote, target: &str) -> Result<String, String> {
     let (Some(parent), Some(name)) = (remote_parent(target), remote_name(target)) else {
         return Ok(target.to_string());
     };
@@ -840,7 +854,7 @@ fn above_resolved(sftp: &Sftp, target: &str) -> Result<String, String> {
 /// Depth first, with an `lstat` of its own for every entry rather than
 /// trusting the attributes `readdir` sent: a server that reports a symlink's
 /// target there must not get its target's contents deleted.
-pub(super) fn delete_remote_tree(sftp: &Sftp, path: &str, depth: usize) -> Result<(), String> {
+pub(super) fn delete_remote_tree(sftp: &Remote, path: &str, depth: usize) -> Result<(), String> {
     if depth > MAX_DEPTH {
         return Err(format!("{} is nested too deeply to delete", path));
     }
@@ -866,7 +880,7 @@ pub(super) fn delete_remote_tree(sftp: &Sftp, path: &str, depth: usize) -> Resul
         .map_err(|e| call_error("Could not delete", path, &e))
 }
 
-fn chmod_remote(sftp: &Sftp, path: &str, mode: u32) -> Result<(), String> {
+fn chmod_remote(sftp: &Remote, path: &str, mode: u32) -> Result<(), String> {
     check_remote_path(path)?;
     let stat = sftp
         .lstat(Path::new(path))

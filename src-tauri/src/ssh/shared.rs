@@ -691,6 +691,135 @@ impl Drop for Asking<'_> {
     }
 }
 
+/// A place on the login terminals have open, for work that has no terminal and
+/// opens a channel of its own, such as the Files view's SFTP. It never makes the
+/// session blocking: [`Self::retry`] is how it waits for an answer.
+pub(crate) struct OnALogin {
+    place: Place,
+    key: LoginKey,
+    /// Its place in the line of those who send.
+    id: u64,
+}
+
+/// [`OnALogin`] on the login terminals have open with `opts` to `target`, if there
+/// is one with room. Never makes one.
+pub(crate) fn beside_terminals(
+    gateway: Option<&Endpoint>,
+    target: &Endpoint,
+    opts: &ShellOptions,
+) -> Option<OnALogin> {
+    if !opts.shared() {
+        return None;
+    }
+    let key = LoginKey::new(gateway, target, opts);
+    let place = join_open(key)?;
+    let id = place.login.readers.new_id();
+    Some(OnALogin { place, key, id })
+}
+
+impl OnALogin {
+    pub(crate) fn session(&self) -> &Session {
+        &self.place.login.session
+    }
+
+    /// Open the SFTP subsystem on a channel of its own, as a terminal opens its
+    /// shell. `None` when the server gave none: the caller logs in for itself.
+    pub(crate) fn open_sftp(self) -> Option<(Self, ssh2::Sftp)> {
+        let login = Arc::clone(&self.place.login);
+        // As `Login::open_channel`: an open given up half way, the next would take.
+        if self.place.is_lost() || send_blocked_on_socket(&login.session) {
+            return None;
+        }
+        let heard = login.last_heard().elapsed() < JUST_HEARD;
+        let opens = lock(&login.opens);
+        let asking = login.asking();
+        let asked = Instant::now();
+        let opened = loop {
+            match login.session.sftp() {
+                Err(e) if would_block(&e) && asked.elapsed() < SLOW_OPEN => {
+                    login.wait_a_step(&asking)
+                }
+                Ok(sftp) => break Ok(sftp),
+                Err(e) => break Err(e),
+            }
+        };
+        login.readers.wake_waiting(None);
+        drop(asking);
+        drop(opens);
+        match opened {
+            Ok(sftp) => {
+                self.place.has_shell.set(true);
+                Some((self, sftp))
+            }
+            Err(e) if would_block(&e) => {
+                self.place.lost();
+                Login::finish_asking(self.place);
+                None
+            }
+            Err(e) if is_channels_own(&e) => {
+                self.place.set_room(Room::Full);
+                None
+            }
+            Err(_) => {
+                // A server that hangs up when asked for one more, as some devices
+                // do, is not asked again.
+                self.place.lost();
+                if heard {
+                    lock(&LOGINS).one_channel.push(self.key);
+                }
+                None
+            }
+        }
+    }
+
+    /// Call `f` until libssh2 stops asking for it again, waiting on the login in
+    /// between, for an answer another thread may take in. `sends`: `f` may send much,
+    /// so it begins in turn with the terminals; once refused, it goes on first, as a
+    /// packet may be half sent. Past `deadline`, gives up with a time-out.
+    pub(crate) fn retry<T>(
+        &self,
+        deadline: Option<Instant>,
+        sends: bool,
+        mut f: impl FnMut() -> Result<T, ssh2::Error>,
+    ) -> Result<T, ssh2::Error> {
+        let login = &self.place.login;
+        let asking = login.in_turn(self.id);
+        let mut begun = false;
+        loop {
+            if !sends || begun || login.turns.may_begin(self.id) {
+                match f() {
+                    Err(e) if is_eagain(&e) => begun = sends,
+                    done => return done,
+                }
+            }
+            if self.ended() {
+                return Err(ssh2::Error::new(
+                    ssh2::ErrorCode::Session(libssh2_sys::LIBSSH2_ERROR_SOCKET_DISCONNECT),
+                    "The connection was lost",
+                ));
+            }
+            if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+                return Err(ssh2::Error::new(
+                    ssh2::ErrorCode::Session(libssh2_sys::LIBSSH2_ERROR_TIMEOUT),
+                    "Timed out waiting for the server",
+                ));
+            }
+            login.wait_a_step(&asking);
+        }
+    }
+
+    /// Whether the link is gone, as a terminal saw it.
+    pub(crate) fn ended(&self) -> bool {
+        self.place.login.ended.load(Ordering::SeqCst) || self.place.is_lost()
+    }
+
+    /// Leave a packet of its own half sent only by ending the login: the next packet
+    /// of anyone would go out inside it.
+    pub(crate) fn leave(self) {
+        self.place.gone_if_half_sent();
+    }
+}
+
 /// Why a login has no shell for one more terminal.
 enum NotOpened {
     /// It went with the attempt.

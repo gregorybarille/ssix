@@ -1366,7 +1366,6 @@ fn live_sftp_tidying_after_other_failures_keeps_its_limit() {
         };
         let mut source = (&[1u8; 1024][..]).chain(Unreadable);
         let result = stage_upload(
-            &session,
             &sftp,
             &mut source,
             &target,
@@ -1608,7 +1607,7 @@ fn live_sftp_a_replaced_file_keeps_its_group_when_its_owner_cannot_be_kept() {
         }
         let gid: u32 = other.parse().unwrap();
         let dir = RemoteDir::new(id);
-        let (session, sftp) = open_sftp(id).unwrap();
+        let (_session, sftp) = open_sftp(id).unwrap();
         let target = RemoteTarget {
             path: dir.child("f"),
             existing: Some(ssh2::FileStat {
@@ -1621,7 +1620,6 @@ fn live_sftp_a_replaced_file_keeps_its_group_when_its_owner_cannot_be_kept() {
             }),
         };
         let staged = stage_upload(
-            &session,
             &sftp,
             &mut &b"new"[..],
             &target,
@@ -1631,7 +1629,7 @@ fn live_sftp_a_replaced_file_keeps_its_group_when_its_owner_cannot_be_kept() {
             None,
         )
         .unwrap();
-        commit_upload(&session, &sftp, &staged, &target).unwrap();
+        commit_upload(&sftp, &staged, &target).unwrap();
         let stat = sftp.stat(Path::new(&dir.child("f"))).unwrap();
         assert_eq!(stat.gid, Some(gid));
         assert_eq!(stat.perm.unwrap() & 0o7777, 0o660);

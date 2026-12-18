@@ -233,7 +233,7 @@ pub(crate) fn connect_session(
                 open_authenticated_session(&target, conn.verbosity, conn.extra_args.as_deref())?;
             Ok(ConnectedSession {
                 session,
-                destination_label: format!("{}@{}", target.username, target.addr()),
+                destination_label: destination_label(None, &target),
             })
         }
         ConnectionKind::JumpShell { .. } => {
@@ -246,12 +246,7 @@ pub(crate) fn connect_session(
             )?;
             Ok(ConnectedSession {
                 session,
-                destination_label: format!(
-                    "{}@{} via {}",
-                    destination.username,
-                    destination.addr(),
-                    gateway.addr()
-                ),
+                destination_label: destination_label(Some(&gateway), &destination),
             })
         }
         ConnectionKind::PortForward { .. }
@@ -266,6 +261,15 @@ pub(crate) fn connect_session(
 
 /// What a terminal of `conn` logs in with: the jump host if any, the target and the
 /// options. For what would use the login such a terminal has open.
+/// `user@host:port`, and the jump host it goes through.
+pub(crate) fn destination_label(gateway: Option<&Endpoint>, target: &Endpoint) -> String {
+    let label = format!("{}@{}", target.username, target.addr());
+    match gateway {
+        None => label,
+        Some(gateway) => format!("{} via {}", label, gateway.addr()),
+    }
+}
+
 pub(crate) fn terminal_login(
     data: &crate::models::AppData,
     conn: &Connection,
