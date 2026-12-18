@@ -199,13 +199,12 @@ describe("Editing and deleting several connections", () => {
     await (await (await row()).$(sel.connectionRowOpenMark)).waitForExist({ reverse: true, timeout: 10_000 });
   });
 
-  it("opens a connection beside the current terminal from its row menu", async () => {
+  it("connects from its row menu, then opens it beside the current terminal", async () => {
     await navigateTo("connections");
     await ensureConnectionRowsLayout();
     const row = () => browser.$(sel.connectionRowByName("conn-31-c"));
-    // WebDriver does not scroll for a double-click.
-    await (await row()).scrollIntoView({ block: "center" });
-    await (await row()).doubleClick();
+    // Connect, first in the menu, as the row's play button.
+    await (await rowAction(await row(), sel.connectionRowMenuConnect)).click();
     await (await browser.$(sel.terminalTabByName("conn-31-c"))).waitForExist({ timeout: 10_000 });
     const panes = await browser.$$(sel.terminalPane).length;
 

@@ -1,5 +1,5 @@
 import { ArrowUpDown, Ellipsis, Play, Tag } from "lucide-react";
-import { ContextMenu, useContextMenu } from "@/components/common/ContextMenu";
+import { ContextMenu, isContextMenuKey, useContextMenu } from "@/components/common/ContextMenu";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useTagColors } from "@/hooks/useTagColors";
@@ -93,6 +93,14 @@ export function TagBar({
       data-testid="tag-bar"
       data-tag={untagged ? "" : group.label}
       data-color={untagged ? undefined : tagColorName(group.label, tagColors)}
+      // The tag's menu, as its ⋯ opens it: a right-click, Shift+F10 or the Menu key.
+      // Not from the menu itself, which is portaled but bubbles here in React.
+      onContextMenu={(e) => e.currentTarget.contains(e.target as Node) && menu.open(e)}
+      onKeyDown={(e) => {
+        if (!isContextMenuKey(e) || !e.currentTarget.contains(e.target as Node)) return;
+        e.preventDefault();
+        menu.openAt(e.target as HTMLElement);
+      }}
     >
       <span className="mr-auto flex min-w-0 items-center gap-2 text-sm">
         <TagDot group={group} />
@@ -120,6 +128,8 @@ export function TagBar({
         onClick={() => onAction("scp", group)}
         disabled={shells === 0}
         aria-label={`Transfer files to ${whom}…`}
+        // One word on the button, as AGENTS.md's Wording asks; the tooltip says it as the menu does.
+        title="Transfer files…"
         data-testid="tag-scp-all"
       >
         <ArrowUpDown aria-hidden="true" />

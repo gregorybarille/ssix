@@ -55,6 +55,8 @@ export const sel = {
   connectionRowCloneButton: '[data-testid^="clone-connection-"]',
   connectionRowDeleteButton: '[data-testid^="delete-connection-"]',
   connectionRowGoToTerminal: '[data-testid^="go-to-terminal-"]',
+  /** First in a row's menu, as its play button: Connect. */
+  connectionRowMenuConnect: '[data-testid^="row-menu-connect-"]',
   connectionRowDisconnect: '[data-testid^="disconnect-connection-"]',
   connectionRowOpenMark: '[data-testid^="connection-open-"]',
   connectionRowOpenInSplit: '[data-testid^="open-in-split-"]',

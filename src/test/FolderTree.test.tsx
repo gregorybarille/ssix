@@ -234,8 +234,9 @@ describe("rows keep what rows have elsewhere", () => {
     const menu = screen.getByRole("menu", { name: "Actions for top" });
     // In the menu's order: the host first, then the copy, then the connection itself.
     expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
-      "Open in new window",
+      "Connect",
       "Browse files",
+      "Open in new window",
       "Transfer files…",
       "Copy SSH command",
       "Edit…",
@@ -322,7 +323,7 @@ describe("keyboard", () => {
     expect(screen.getByTestId("connect-button-top")).toBeInTheDocument();
   });
 
-  it("offers everything a row's buttons do in its menu, but Connect, which Enter does", () => {
+  it("offers everything a row's buttons do in its menu, first and in their order", () => {
     show();
     const row = connectionRow("top")!;
     const buttons = within(row)
@@ -331,11 +332,11 @@ describe("keyboard", () => {
     expect(buttons).toEqual(["Details of top", "Connect to top", "Browse files on top", "More actions for top"]);
     fireEvent.contextMenu(row);
     const rowMenu = screen.getByRole("menu", { name: "Actions for top" });
-    for (const name of ["Browse files", "Transfer files…", "Clone…", "Edit…", "Delete…"]) {
-      expect(within(rowMenu).getByRole("menuitem", { name })).toBeInTheDocument();
+    const items = within(rowMenu).getAllByRole("menuitem").map((item) => item.textContent);
+    expect(items.slice(0, 2)).toEqual(["Connect", "Browse files"]);
+    for (const name of ["Transfer files…", "Clone…", "Edit…", "Delete…"]) {
+      expect(items).toContain(name);
     }
-    // Connect is the row's own action (Enter), so the menu does not repeat it.
-    expect(within(rowMenu).queryByRole("menuitem", { name: "Connect" })).toBeNull();
     fireEvent.keyDown(document, { key: "Escape" });
 
     const folder = folderRow("prod")!;
@@ -513,6 +514,39 @@ describe("keyboard", () => {
     expect(within(menu).getByRole("menuitem", { name: "Rename folder…" })).toBeInTheDocument();
     expect(within(menu).getByRole("menuitem", { name: "Delete folder…" })).toBeInTheDocument();
     expect(within(menu).getByRole("menuitem", { name: "Collapse" })).toBeInTheDocument();
+  });
+
+  it("renames a folder with F2 and deletes it with Delete, as its menu does, not on No folder", async () => {
+    show();
+    focus(folderRow("prod/eu")!);
+    await act(() => press("F2"));
+    expect(await screen.findByTestId("folder-rename-input")).toHaveValue("prod/eu");
+    fireEvent.keyDown(screen.getByTestId("folder-rename-input"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByTestId("folder-rename-input")).toBeNull());
+
+    focus(folderRow("prod/eu")!);
+    await act(() => press("Delete"));
+    const dialog = await screen.findByTestId("folder-delete-dialog");
+    expect(dialog).toHaveTextContent("prod/eu");
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByTestId("folder-delete-dialog")).toBeNull());
+
+    focus(noFolderRow()!);
+    await act(() => press("F2"));
+    await act(() => press("Delete"));
+    expect(screen.queryByTestId("folder-rename-input")).toBeNull();
+    expect(screen.queryByTestId("folder-delete-dialog")).toBeNull();
+  });
+
+  it("names its buttons as its menu does", async () => {
+    show();
+    for (const name of ["Rename folder…", "Delete folder…"]) {
+      const button = within(folderRow("prod")!).getByRole("button", { name: `${name.slice(0, -1)} prod…` });
+      fireEvent.pointerMove(button);
+      expect(await screen.findByRole("tooltip")).toHaveTextContent(name);
+      fireEvent.pointerLeave(button);
+      await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+    }
   });
 
   describe("the folder menu", () => {
@@ -1065,7 +1099,7 @@ describe("dragging", () => {
 
 describe("rename", () => {
   const open = async (user: ReturnType<typeof userEvent.setup>, path: string) => {
-    await user.click(within(folderRow(path)!).getByRole("button", { name: `Rename folder ${path}` }));
+    await user.click(within(folderRow(path)!).getByRole("button", { name: `Rename folder ${path}…` }));
     return screen.findByTestId("folder-rename-input");
   };
 
@@ -1208,7 +1242,7 @@ describe("rename", () => {
 
 describe("delete", () => {
   const open = async (user: ReturnType<typeof userEvent.setup>, path: string) => {
-    await user.click(within(folderRow(path)!).getByRole("button", { name: `Delete folder ${path}` }));
+    await user.click(within(folderRow(path)!).getByRole("button", { name: `Delete folder ${path}…` }));
     return screen.findByTestId("folder-delete-dialog");
   };
 

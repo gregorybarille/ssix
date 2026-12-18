@@ -17,6 +17,8 @@ import { Hint } from "@/components/ui/tooltip";
 import { useTagColors } from "@/hooks/useTagColors";
 import { colorCss, connectionColorName } from "@/lib/colors";
 import { useItemMenu } from "@/components/common/ItemMenu";
+import { copySshCommandItem, useSelectionMenu } from "@/hooks/useConnectionRowMenu";
+import { useRovingFocus } from "@/hooks/useRovingFocus";
 import { ConnectionFormPanel, type ConnectionFormHandlers } from "@/components/connections/ConnectionFormPanel";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
@@ -119,6 +121,10 @@ export function PortForwardsView({
   useEffect(() => () => useConnectionSelectionStore.getState().clear(), []);
   const shownIds = forwardDefs.map((c) => c.id);
   const several = (conn: ForwardConnection) => selected.size > 1 && selected.has(conn.id);
+  // The play button and Enter: on one of several picked, for all of them, as in Connections.
+  const connectRow = (conn: ForwardConnection) => (several(conn) ? runSelectionAction("connect") : onConnect(conn));
+  // As in Connections: on one of several picked, their menu and their Delete.
+  const selection = useSelectionMenu();
   // The row's menu: right-click, Shift+F10 or its ⋯.
   const rowMenu = useItemMenu<ForwardConnection>(
     (conn) => {
@@ -144,6 +150,8 @@ export function PortForwardsView({
           },
           testId: `forward-disconnect-${conn.id}`,
         },
+        { separator: true },
+        copySshCommandItem(conn, credentials),
         { separator: true },
         {
           label: "Edit…",
@@ -179,6 +187,17 @@ export function PortForwardsView({
 
 
   const isTile = layout === "tile";
+  // Roving focus, as in Connections: arrows move, Enter connects, Space picks.
+  const roving = useRovingFocus({
+    itemCount: forwardDefs.length,
+    onActivate: (index, key) => {
+      const conn = forwardDefs[index];
+      if (!conn) return;
+      if (key === " ") useConnectionSelectionStore.getState().toggle(conn.id);
+      else connectRow(conn);
+    },
+    orientation: isTile ? "grid" : "vertical",
+  });
   const tagColors = useTagColors();
   return (
     <div className="flex flex-col h-full min-h-0">
@@ -235,10 +254,12 @@ export function PortForwardsView({
               if (selectionKey(e, shownIds)) {
                 e.preventDefault();
                 e.stopPropagation();
+                return;
               }
+              roving.onKeyDown(e);
             }}
           >
-            {forwardDefs.map((conn) => {
+            {forwardDefs.map((conn, index) => {
               const session = getLatestSession(conn);
               const status = getStatus(session);
               const statusLabel =
@@ -280,6 +301,16 @@ export function PortForwardsView({
               return (
                 <div
                   key={conn.id}
+                  {...roving.getItemProps(index)}
+                  // Shift+F10 or the Menu key, and Delete; arrows, Enter and Space go on to the list.
+                  onKeyDown={(e) =>
+                    selection.onRowKeyDown(
+                      conn.id,
+                      e,
+                      (row) => rowMenu.openUnder(conn, row, false),
+                      () => onDelete(conn.id),
+                    )
+                  }
                   role="listitem"
                   className={cn(ITEM, isTile && TILE, selected.has(conn.id) && "bg-primary/10 hover:bg-primary/15")}
                   aria-label={`${conn.name}, ${statusLabel}${selected.has(conn.id) ? ", selected" : ""}`}
@@ -303,7 +334,7 @@ export function PortForwardsView({
                     onDoubleClick={(e) => {
                       if (!(e.target as HTMLElement).closest("button")) onConnect(conn);
                     }}
-                    {...rowMenu.rowProps(conn)}
+                    onContextMenu={(e) => selection.onRowContextMenu(conn.id, e, () => rowMenu.openAtPointer(conn, e))}
                   >
                     <ItemIcon
                       icon={CONNECTION_ICONS[conn.type]}
@@ -372,9 +403,9 @@ export function PortForwardsView({
                           aria-label={
                             status === "connecting"
                               ? `Cancel connecting ${conn.name}`
-                              : `Disconnect ${conn.name}`
+                              : `Disconnect ${conn.name}…`
                           }
-                          title={status === "connecting" ? "Cancel" : "Disconnect"}
+                          title={status === "connecting" ? "Cancel" : "Disconnect…"}
                         >
                           {status === "connecting" ? (
                             <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -387,14 +418,10 @@ export function PortForwardsView({
                           variant="ghost"
                           size="icon"
                           className={cn(ITEM_BUTTON, "hover:text-primary focus-visible:text-primary")}
-                          onClick={() => {
-                            // On one of several picked, for all of them, as in Connections.
-                            if (several(conn)) runSelectionAction("connect");
-                            else onConnect(conn);
-                          }}
+                          onClick={() => connectRow(conn)}
                           data-testid={`connect-button-${conn.id}`}
-                          aria-label={several(conn) ? "Connect to the selected connections…" : `Connect ${conn.name}`}
-                          title={several(conn) ? "Connect to all selected…" : "Connect"}
+                          aria-label={several(conn) ? "Connect to the selected connections…" : `Connect to ${conn.name}`}
+                          title={several(conn) ? "Connect…" : "Connect"}
                         >
                           <Play className="h-3.5 w-3.5" aria-hidden="true" />
                         </Button>
@@ -425,7 +452,7 @@ export function PortForwardsView({
         )}
       </div>
 
-      {rowMenu.menu}
+      {selection.menu ?? rowMenu.menu}
       {form && <ConnectionFormPanel credentials={credentials} {...form} />}
       <BulkEditDialog />
       <ConfirmDialog

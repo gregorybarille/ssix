@@ -1,4 +1,4 @@
-import { beforeEach, describe, it, expect, vi } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { chooseFromItemMenu } from "./itemMenu";
 import { renderInPanel } from "./panel";
@@ -163,7 +163,7 @@ describe("PortForwardsView", () => {
     // identifies which tunnel it disconnects (title alone is unreliable
     // across AT and not announced on touch).
     const closeBtn = screen.getByRole("button", {
-      name: "Disconnect api-tunnel",
+      name: "Disconnect api-tunnel…",
     });
     await user.click(closeBtn);
 
@@ -196,7 +196,7 @@ describe("PortForwardsView", () => {
 
     expect(screen.getByRole("img", { name: "api-tunnel: Connecting" }).querySelector(".animate-spin")).not.toBeNull();
     expect(screen.getByText("Connecting…")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Disconnect api-tunnel" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Disconnect api-tunnel…" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Cancel connecting api-tunnel" }));
     expect(onCloseSession).toHaveBeenCalledWith("s-starting");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -217,7 +217,7 @@ describe("PortForwardsView", () => {
       <PortForwardsView {...defaultProps} onCloseSession={onCloseSession} />,
     );
     await user.click(
-      screen.getByRole("button", { name: "Disconnect api-tunnel" }),
+      screen.getByRole("button", { name: "Disconnect api-tunnel…" }),
     );
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(onCloseSession).not.toHaveBeenCalled();
@@ -545,7 +545,7 @@ describe("PortForwardsView", () => {
     expect(screen.getByText(/1 configured/i)).toBeInTheDocument();
   });
 
-  it("offers Connect, Edit…, Clone… and Delete… in a row's menu, from its ⋯ or a right-click", async () => {
+  it("offers Connect, Copy SSH command, Edit…, Clone… and Delete… in a row's menu, from its ⋯ or a right-click", async () => {
     const onEdit = vi.fn();
     const onClone = vi.fn();
     render(<PortForwardsView {...defaultProps} onEdit={onEdit} onClone={onClone} />);
@@ -553,7 +553,14 @@ describe("PortForwardsView", () => {
     expect(onEdit).toHaveBeenCalledWith(portForwardConn);
     fireEvent.contextMenu(screen.getByTestId("forward-main-pf-1"));
     // Not running: Disconnect… is left out.
-    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Connect", "Edit…", "Clone…", "Delete…"]);
+    // As the same forward's menu in Connections, which has Move to folder… besides.
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "Connect",
+      "Copy SSH command",
+      "Edit…",
+      "Clone…",
+      "Delete…",
+    ]);
     fireEvent.click(screen.getByTestId("forward-clone-pf-1"));
     await act(() => Promise.resolve());
     expect(onClone).toHaveBeenCalledWith(portForwardConn);
@@ -622,6 +629,10 @@ describe("PortForwardsView", () => {
     act(() => useDialogsStore.getState().setConfirmTagAction(null));
     // The play button of one of them connects them all, after asking, as in Connections.
     expect(screen.getByTestId("connect-button-pf-1")).toHaveAccessibleName("Connect to the selected connections…");
+    // Its tooltip says what the selection's menu says.
+    fireEvent.pointerMove(screen.getByTestId("connect-button-pf-1"));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(/^Connect…$/);
+    fireEvent.pointerLeave(screen.getByTestId("connect-button-pf-1"));
     fireEvent.click(screen.getByTestId("connect-button-pf-1"));
     expect(useDialogsStore.getState().confirmTagAction?.connections.map((c) => c.id)).toEqual(["pf-1", "df-1"]);
     expect(onConnect).not.toHaveBeenCalled();
@@ -632,6 +643,84 @@ describe("PortForwardsView", () => {
     // Leaving the view lets go of them.
     view.unmount();
     expect(useConnectionSelectionStore.getState().selected.size).toBe(0);
+  });
+
+  it("names its play and stop buttons as its menu and Connections do", async () => {
+    render(<PortForwardsView {...defaultProps} />);
+    expect(screen.getByTestId("connect-button-pf-1")).toHaveAccessibleName("Connect to api-tunnel");
+    act(() =>
+      usePortForwardsStore.setState({ sessions: [{ sessionId: "s1", connectionName: "api-tunnel", connection: portForwardConn }] as never }),
+    );
+    const stop = screen.getByTestId("forward-stop-pf-1");
+    expect(stop).toHaveAccessibleName("Disconnect api-tunnel…");
+    // It asks first, as the menu's Disconnect… does.
+    fireEvent.pointerMove(stop);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(/^Disconnect…$/);
+  });
+
+  describe("right-click and keys, as in Connections", () => {
+    const all = [portForwardConn, dynamicForwardConn as Connection];
+    const row = (id: string) => screen.getByTestId(`forward-row-${id}`);
+    beforeEach(() => {
+      useConnectionsStore.setState({ connections: all });
+      useConnectionSelectionStore.getState().clear();
+    });
+    afterEach(() => {
+      act(() => useConnectionSelectionStore.getState().clear());
+      act(() => useDialogsStore.getState().setConfirmTagAction(null));
+    });
+
+    it("opens the group's menu on one of several picked, and picks another alone before its own", () => {
+      render(<PortForwardsView {...defaultProps} connections={all} />);
+      act(() => useConnectionSelectionStore.getState().set(["pf-1", "df-1"]));
+      fireEvent.contextMenu(screen.getByTestId("forward-main-df-1"));
+      expect(screen.getByRole("menu", { name: "Actions for the selected connections" })).toBeInTheDocument();
+      expect(screen.getByTestId("selection-menu-connect")).toBeInTheDocument();
+      fireEvent.keyDown(document, { key: "Escape" });
+
+      act(() => useConnectionSelectionStore.getState().set(["pf-1"]));
+      fireEvent.contextMenu(screen.getByTestId("forward-main-df-1"));
+      expect([...useConnectionSelectionStore.getState().selected]).toEqual(["df-1"]);
+      expect(screen.getByRole("menu", { name: "Actions for socks" })).toBeInTheDocument();
+    });
+
+    it("is one tab stop: arrows move, Enter connects, Space picks, Delete asks, Shift+F10 opens the menu", async () => {
+      const onConnect = vi.fn();
+      const onDelete = vi.fn();
+      render(<PortForwardsView {...defaultProps} connections={all} onConnect={onConnect} onDelete={onDelete} />);
+      expect(row("pf-1")).toHaveAttribute("tabindex", "0");
+      expect(row("df-1")).toHaveAttribute("tabindex", "-1");
+      act(() => row("pf-1").focus());
+      fireEvent.keyDown(row("pf-1"), { key: "ArrowDown" });
+      await act(() => Promise.resolve());
+      expect(row("df-1")).toHaveFocus();
+
+      fireEvent.keyDown(row("df-1"), { key: "Enter" });
+      expect(onConnect).toHaveBeenCalledExactlyOnceWith(dynamicForwardConn);
+
+      fireEvent.keyDown(row("df-1"), { key: " " });
+      expect([...useConnectionSelectionStore.getState().selected]).toEqual(["df-1"]);
+
+      fireEvent.keyDown(row("df-1"), { key: "Delete" });
+      expect(onDelete).toHaveBeenCalledExactlyOnceWith("df-1");
+
+      fireEvent.keyDown(row("df-1"), { key: "F10", shiftKey: true });
+      expect(screen.getByRole("menu", { name: "Actions for socks" })).toBeInTheDocument();
+      fireEvent.keyDown(document, { key: "Escape" });
+
+      // On one of several picked, for all of them.
+      act(() => useConnectionSelectionStore.getState().set(["pf-1", "df-1"]));
+      fireEvent.keyDown(row("df-1"), { key: "ContextMenu" });
+      expect(screen.getByRole("menu", { name: "Actions for the selected connections" })).toBeInTheDocument();
+      fireEvent.keyDown(document, { key: "Escape" });
+      fireEvent.keyDown(row("df-1"), { key: "Delete" });
+      expect(useDialogsStore.getState().confirmTagAction).toMatchObject({ kind: "delete", selection: true });
+      act(() => useDialogsStore.getState().setConfirmTagAction(null));
+      fireEvent.keyDown(row("df-1"), { key: "Enter" });
+      expect(useDialogsStore.getState().confirmTagAction).toMatchObject({ kind: "connect", selection: true });
+      expect(onDelete).toHaveBeenCalledTimes(1);
+      expect(onConnect).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("adds a forward from its header, only when it can", async () => {

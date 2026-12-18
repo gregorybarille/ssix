@@ -44,8 +44,9 @@ interface GroupActionDef {
 export const GROUP_ACTIONS: readonly GroupActionDef[] = [
   // Port forwards too: those not running start.
   { action: "connect", label: "Connect…", Icon: Play },
-  { action: "broadcast", label: "Open as a broadcast group…", Icon: Radio, needsShell: true },
+  // A tag's two buttons first, in their order: Connect… and Transfer files….
   { action: "scp", label: "Transfer files…", Icon: ArrowUpDown, needsShell: true },
+  { action: "broadcast", label: "Open as a broadcast group…", Icon: Radio, needsShell: true },
   { action: "command", label: "Run…", Icon: SquareTerminal, needsShell: true },
   // Only while one is open. Forwards too: everything the hosts have open closes.
   { action: "disconnect", label: "Disconnect…", Icon: Unplug },

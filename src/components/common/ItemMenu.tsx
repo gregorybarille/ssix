@@ -71,5 +71,6 @@ export function useItemMenu<T extends { name: string }>(
     </Button>
   );
 
-  return { rowProps, moreButton, menu: anchored.menu };
+  // `openAtPointer` and `openUnder` for a list that decides first whose menu it is (`useSelectionMenu`).
+  return { rowProps, moreButton, menu: anchored.menu, openAtPointer: anchored.openAtPointer, openUnder: anchored.openUnder };
 }
