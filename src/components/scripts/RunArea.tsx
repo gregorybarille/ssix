@@ -262,7 +262,7 @@ export function RunArea({
         </div>
       )}
 
-      <div ref={runRow} className="flex scroll-mt-6 flex-wrap items-center gap-2" data-testid="run-row">
+      <div ref={runRow} className="flex scroll-mt-4 flex-wrap items-center gap-2" data-testid="run-row">
         <Button
           className="min-w-28"
           onClick={() => {
