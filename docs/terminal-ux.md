@@ -76,7 +76,12 @@ While the bar is open, moving between matches does not trigger
 | Copy the selection | `Cmd+C` | `Ctrl+Shift+C` |
 | Select all, scrollback included | `Cmd+A` | `Ctrl+Shift+A` |
 | Paste | `Cmd+V` | `Ctrl+Shift+V` |
-| Paste | Right-click | Right-click |
+| The terminal's menu | Right-click, or the menu key | Right-click, or the menu key (`Shift+F10`) |
+
+**A right-click inside a terminal** opens its menu, for that pane: **Copy** (with
+text selected), **Paste**, **Select all**, **Copy last output**, **Copy last
+command** and **Save output…**. The tab's right-click menu has the last four too,
+with the tab's own actions.
 
 A tab's right-click menu has the same **Select all**, and **Save output…**, which
 writes everything the terminal holds (its scrollback, up to 10 000 lines, and the
@@ -99,9 +104,9 @@ the terminal already shows.
 - A pane whose connection dropped keeps its terminal, so its output can still be
   saved.
 
-A right-click only pastes what you copied. It does not select the word under the
-mouse, as macOS terminals usually do: with auto-copy on, that word would replace
-what you copied.
+A right-click leaves the selection as it is. It does not select the word under the
+mouse, as macOS terminals usually do: **Copy** copies what you selected, and with
+auto-copy on, that word would replace what you copied.
 
 **Copy selection to clipboard automatically**, off by default, copies a selection as
 soon as you finish it, in a terminal and anywhere else in the app. Outside a terminal
@@ -527,5 +532,6 @@ keys off screen, a new WebGL renderer after a lost one, marking the pane of an e
 applying the look. It also acts on the clipboard keys, which `clipboardKeyAction` chooses, and calls the `onKey` hook, which is how `terminalSearch` keeps its shortcut
 from xterm: xterm handles a key before the window's shortcut listener sees it.
 
-Copying a selection outside a terminal and right-click paste are app hooks
-(`useCopyOnSelect`, `useRightClickPaste`), since they reach beyond one terminal.
+Copying a selection outside a terminal, and keeping the browser's own menu away from
+a right-click, are app hooks (`useCopyOnSelect`, `useNoBrowserMenu`), since they reach
+beyond one terminal. The terminal's menu is `TerminalMenu.tsx`.

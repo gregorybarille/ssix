@@ -1031,6 +1031,47 @@ describe("Terminal UX", () => {
       rmSync(folder, { recursive: true, force: true });
     });
 
+    it("copies and pastes from a right-click in the terminal, with the real clipboard", async () => {
+      await createConnectionA("conn-20-menu");
+      const id = await openShell("conn-20-menu");
+      await typeIn(id, "echo MENU-$((40+2))\n");
+      await waitForText(id, "\nMENU-42");
+
+      // Nothing selected: no Copy; the rest is there.
+      await rightClick(sel.terminalScreenOf(id));
+      await (await browser.$(sel.terminalMenuPaste)).waitForExist({ timeout: 10_000 });
+      expect(await (await browser.$(sel.terminalMenuCopy)).isExisting()).toBe(false);
+      for (const item of [sel.terminalMenuSelectAll, sel.terminalMenuCopyCommand, sel.terminalMenuSaveOutput]) {
+        expect(await (await browser.$(item)).isExisting()).toBe(true);
+      }
+      await click(sel.terminalMenuCopyOutput);
+      await browser.waitUntil(
+        async () => (await textContentOf(await browser.$(sel.appToast))).includes("echo MENU-"),
+        { timeout: 10_000, timeoutMsg: "no toast said what was copied" },
+      );
+
+      // A click is the user's: WebKitGTK lets the page read the clipboard on it.
+      await press("printf 'PASTED:%s\\n' ");
+      await rightClick(sel.terminalScreenOf(id));
+      await click(sel.terminalMenuPaste);
+      await waitForText(id, "printf 'PASTED:%s\\n' MENU-42");
+      await press("\n");
+      await waitForText(id, "\nPASTED:MENU-42");
+
+      await rightClick(sel.terminalScreenOf(id));
+      await click(sel.terminalMenuSelectAll);
+      await browser.waitUntil(async () => (await stateOf(id)).hasSelection, {
+        timeout: 10_000,
+        timeoutMsg: "Select all in the terminal's menu selected nothing",
+      });
+      await rightClick(sel.terminalScreenOf(id));
+      await click(sel.terminalMenuCopy);
+      await browser.waitUntil(async () => !(await stateOf(id)).hasSelection, {
+        timeout: 10_000,
+        timeoutMsg: "The selection stayed after Copy",
+      });
+    });
+
     it("leaves Ctrl+V to the program", async () => {
       await createConnectionA("conn-20-ctrl-v");
       const id = await openShell("conn-20-ctrl-v");

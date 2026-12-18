@@ -738,6 +738,15 @@ export const sel = {
   // Scoped under a connection row (see connectionRowByName).
   connectionCommandFinished: '[data-testid^="connection-command-finished-"]',
   terminalTabSaveOutput: '[data-testid="terminal-tab-save-output"]',
+  /** A right-click inside a terminal: its menu. */
+  terminalScreenOf: (sessionId: string) =>
+    `[data-testid="terminal-pane"][data-session-id="${sessionId}"] .xterm-screen`,
+  terminalMenuCopy: '[data-testid="terminal-menu-copy"]',
+  terminalMenuPaste: '[data-testid="terminal-menu-paste"]',
+  terminalMenuSelectAll: '[data-testid="terminal-menu-select-all"]',
+  terminalMenuCopyOutput: '[data-testid="terminal-menu-copy-output"]',
+  terminalMenuCopyCommand: '[data-testid="terminal-menu-copy-command"]',
+  terminalMenuSaveOutput: '[data-testid="terminal-menu-save-output"]',
   terminalTabBroadcastAll: '[data-testid="terminal-tab-broadcast-all"]',
   terminalTabBroadcastTag: '[data-testid="terminal-tab-broadcast-tag"]',
   terminalTabBroadcastStop: '[data-testid="terminal-tab-broadcast-stop"]',

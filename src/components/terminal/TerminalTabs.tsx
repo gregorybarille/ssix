@@ -53,6 +53,7 @@ import { shellFolder } from "@/lib/shellMarks";
 import { browseTargets } from "@/lib/browseTargets";
 import { browseFiles } from "@/store/useSftpStore";
 import { tabMovable } from "@/services/windowMove";
+import { useTerminalMenu } from "./TerminalMenu";
 import { Group, Panel, Separator as PanelSeparator } from "react-resizable-panels";
 import {
   broadcastAsks,
@@ -125,6 +126,12 @@ interface TerminalTabsProps {
 }
 
 /** The frame that says broadcast is on, around everything it reaches. */
+/** A pane as its terminal's menu names it. */
+const menuPane = (pane: TerminalSession) => ({
+  sessionId: pane.sessionId,
+  name: pane.connection?.name ?? pane.connectionName,
+});
+
 function BroadcastFrame() {
   return (
     <div
@@ -168,6 +175,7 @@ const TabBody = React.memo(function TabBody({
   onMovePane: (tabId: string, sessionId: string) => void;
 } & PaneActions) {
   const bodyRef = React.useRef<HTMLDivElement>(null);
+  const terminalMenu = useTerminalMenu();
   const slots = React.useRef(new Map<string, HTMLElement>());
   const wrappers = React.useRef(new Map<string, HTMLElement>());
   const focusPane = useTerminalsStore((s) => s.focusPane);
@@ -241,6 +249,7 @@ const TabBody = React.memo(function TabBody({
     >
       {tab.broadcast && <BroadcastFrame />}
       <LayoutSlots node={layout} onSlot={onSlot} />
+      {terminalMenu.menu}
       {tab.panes.map((pane) => (
         <div
           key={pane.sessionId}
@@ -259,6 +268,8 @@ const TabBody = React.memo(function TabBody({
           data-covered={(maximized && maximized !== pane.sessionId) || undefined}
           data-session-id={pane.sessionId}
           onFocus={() => focusPane(pane.sessionId)}
+          onContextMenu={(e) => terminalMenu.onContextMenu(e, menuPane(pane))}
+          onKeyDown={(e) => terminalMenu.onKeyDown(e, menuPane(pane))}
         >
           {/* A split names each pane and closes it on its own, as the tab bar does for tabs. */}
           {tab.panes.length > 1 && (

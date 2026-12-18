@@ -6,7 +6,7 @@ import { AppToast } from "./components/app/AppToast";
 import { ClosePaneConfirm } from "./components/terminal/ClosePaneConfirm";
 import { useApplySettings } from "./hooks/useApplySettings";
 import { useCopyOnSelect } from "./hooks/useCopyOnSelect";
-import { useRightClickPaste } from "./hooks/useRightClickPaste";
+import { useNoBrowserMenu } from "./hooks/useNoBrowserMenu";
 import {
   FIND_COMBO,
   MAXIMIZE_PANE_COMBO,
@@ -48,7 +48,7 @@ export function DetachedApp() {
 
   useApplySettings(settings);
   useCopyOnSelect();
-  useRightClickPaste();
+  useNoBrowserMenu();
 
   useEffect(() => {
     void useSettingsStore.getState().fetchSettings();

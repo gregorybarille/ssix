@@ -184,7 +184,7 @@ changes, because the unsaved-changes baseline follows the fetched values.
 - edit source connection from failure UI
 - a connection edited from a terminal opens in Connections; Cancel goes back to the terminals (not when the pane it closed was the last one), a save stays in Connections. From Port forwards the form opens beside its list instead; a forward saved as another kind goes to Connections, where it is listed
 - GPU-accelerated rendering (xterm WebGL addon) when the WebView supports it, 10 000 lines of scrollback
-- right-click pastes into the terminal under the cursor only
+- a right-click inside a terminal opens its menu: Copy, Paste, Select all, Copy last output, Copy last command and Save output…, for that pane
 - keepalive, auto-reconnect in the same tab and session logs: see [Session resilience](session-resilience.md)
 - one login for the terminals of a connection, and **Open with a new login** in its menu: see [One login per server](session-resilience.md#one-login-per-server)
 - select all of a terminal, or save its output to a text file, from the tab's menu: see [Terminal UX](terminal-ux.md#copy-and-paste)

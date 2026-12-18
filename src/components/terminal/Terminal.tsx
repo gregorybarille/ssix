@@ -194,8 +194,9 @@ export function Terminal({ sessionId, isVisible, settings, connection }: Termina
       fontSize,
       fontFamily,
       theme,
-      // A right-click pastes. On macOS xterm would select the word under the mouse
-      // first, and auto-copy would put that word on the clipboard the paste reads.
+      // A right-click opens the terminal's menu. On macOS xterm would select the word
+      // under the mouse first: its Copy would copy that word, and auto-copy would put
+      // it on the clipboard its Paste reads.
       rightClickSelectsWord: false,
     });
 
@@ -312,8 +313,8 @@ export function Terminal({ sessionId, isVisible, settings, connection }: Termina
     // Before the output is attached below: buffered output replays at once.
     const disposeExtensions = runTerminalCreate(extensionContext);
 
-    // Right-click paste: App.tsx dispatches this with the session id of the
-    // terminal under the cursor. Only that terminal pastes.
+    // Paste from the terminal's menu (`TerminalMenu.tsx`), with the session id of
+    // the pane right-clicked. Only that terminal pastes.
     const pasteHandler = (e: Event) => {
       const { text, sessionId: target } = (e as CustomEvent<TerminalPasteDetail>).detail;
       if (text && target === sessionId) term.paste(text);

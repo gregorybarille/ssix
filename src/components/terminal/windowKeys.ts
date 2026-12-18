@@ -7,6 +7,7 @@ import {
   BROADCAST_GROUP_COMBO,
   SPLIT_RIGHT_COMBO,
 } from "@/hooks/useGlobalShortcuts";
+import { isContextMenuKey } from "@/components/common/ContextMenu";
 import type { TerminalExtension } from "./extensions";
 
 /**
@@ -31,5 +32,7 @@ export const windowKeys: TerminalExtension = {
   id: "window-keys",
   onKey(_ctx, event) {
     if (WINDOW_COMBOS.has(normalizeEvent(event) ?? "")) return false;
+    // It opens the terminal's menu (`TerminalMenu.tsx`), on the way up from xterm.
+    if (isContextMenuKey(event)) return false;
   },
 };
