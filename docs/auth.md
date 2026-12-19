@@ -31,7 +31,9 @@ A key file path may start with `~/`, which stands for your home folder, as in
 A key SSIX generates (in the credential form) is readable only by you: mode 0600
 on macOS and Linux. On Windows, where a file takes its folder's permissions, the
 private key's inherited permissions are removed and only your account keeps access
-(with `icacls`); if that fails, the key is not kept and the error says why.
+(with `icacls`); if that fails, the key is not kept and the error says why. A disk
+without permissions (FAT, exFAT, some USB drives and shares) therefore cannot hold a
+generated key on Windows: pick a folder on the system disk.
 
 ## A connection without a credential
 

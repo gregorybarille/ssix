@@ -236,7 +236,7 @@ new ones finish; failed and cancelled ones stay until you dismiss or clear them.
   OpenSSH, whose rename refuses an existing name). A download does the same: a file
   or folder another download (or program) put at its name meanwhile is never replaced
   or merged into, also after **Keep both**; it asks again. Its whole copy is kept: **Replace**
-  only puts it in place. **Keep both** writes to another name, so it copies again, and the
+  only puts it in place (a read-only one, whose copy is already read-only, is copied again). **Keep both** writes to another name, so it copies again, and the
   kept copy is removed when the app quits, as other temporary files are. On a disk without hard links
   (FAT, exFAT) and on Windows, the name is looked at just before the rename, so a file
   written in that instant can still be replaced.

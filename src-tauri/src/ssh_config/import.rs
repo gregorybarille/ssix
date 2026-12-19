@@ -85,11 +85,13 @@ pub(crate) const NETWORK_KEY_NOTE: &str =
 /// Whether Windows may reach the network to read `path`: two separators first,
 /// of either kind (`\\host\share`, `//host`, `\/host`, `/\host`), which also
 /// covers the device forms `\\?\UNC\…` and `\\.\…` (a local `\\?\C:\…` too:
-/// it only starts unticked). Every import source's keys pass here.
+/// it only starts unticked), and the NT object prefix `\??\` with either
+/// separator (`\??\UNC\…`). Every import source's keys pass here.
 pub(crate) fn on_network(path: &str) -> bool {
-    let mut start = path.chars();
-    let sep = |c: Option<char>| matches!(c, Some('/' | '\\'));
-    sep(start.next()) && sep(start.next())
+    let c: Vec<char> = path.chars().take(4).collect();
+    let sep = |i: usize| matches!(c.get(i), Some('/' | '\\'));
+    // Or the NT object prefix `\??\`, which reaches `\??\UNC\host` as well.
+    (sep(0) && sep(1)) || (sep(0) && c.get(1..3) == Some(&['?', '?'][..]) && sep(3))
 }
 
 pub(crate) const STALE_PREVIEW: &str =
@@ -3486,6 +3488,9 @@ mod tests {
             "\\\\?\\UNC\\h\\s\\k",
             "\\\\.\\pipe\\x",
             "\\\\?\\C:\\k",
+            "\\??\\UNC\\h\\s\\k",
+            "/??/UNC/h/s/k",
+            "\\??/UNC\\h\\s\\k",
         ] {
             assert!(on_network(path), "{path}");
         }
