@@ -88,6 +88,8 @@ every commit since the release before it.
   Permissions…, Delete…, New file… and New folder… say they ask, Enter on a server file
   opens it to edit as a double-click does, a right-click beside the rows opens the
   folder's menu, and a transfer's Retry, Cancel and Dismiss are in its right-click menu.
+- **Build tools updated for security advisories** (Vite, the YAML reader of the Tabby
+  import, the docs site's tools pinned with their hashes).
 
 ### Fixed
 

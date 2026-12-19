@@ -24,7 +24,8 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
-      - run: pip install "mkdocs-material==9.8.*"
+      # Exact versions with their hashes: regenerate as docs/requirements.txt says.
+      - run: pip install --require-hashes -r docs/requirements.txt
       # The changelog lives at the repo root, where GitHub shows it too.
       - run: cp CHANGELOG.md docs/changelog.md
       # Strict: a broken link or a page missing from the nav fails the build.

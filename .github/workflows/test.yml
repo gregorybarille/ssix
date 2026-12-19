@@ -37,7 +37,8 @@ jobs:
           node-version: "26"
           cache: "npm"
       - run: npm ci
-      - run: npm audit --omit=dev --audit-level=high
+      # Build and test tools too: vite's dev server and the Tauri CLI run on the developer's machine.
+      - run: npm audit --audit-level=high
       - run: npm test
       - run: npm run build
 

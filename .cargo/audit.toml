@@ -14,4 +14,9 @@ ignore = [
     # candidate today): drop this entry when that is stable and adopted. Never
     # build releases on nightly while it is here.
     "RUSTSEC-2026-0620",
+    # unsafe-libyaml 0.2.11: unmaintained. Only shuck-linter's build script
+    # runs it (through serde_yaml), on the rule files shipped in that crate;
+    # the app reads YAML with serde_norway (`cargo tree -i unsafe-libyaml -e
+    # normal` prints nothing). Drop this entry when shuck-linter moves off it.
+    "RUSTSEC-2024-0449",
 ]

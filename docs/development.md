@@ -340,6 +340,8 @@ What to look for, from one picture to the next:
 touches the docs; on a pull request it only builds. The build is strict: a
 broken link, or a page not in the `nav` of `mkdocs.yml`, fails it, so a new
 doc goes into the `nav` (or into `exclude_docs`, as `backlog.md` and
-`roadmap.md` do). The changelog is copied in at build time. To preview:
-`pip install mkdocs-material`, `cp CHANGELOG.md docs/changelog.md`, then
-`mkdocs serve`.
+`roadmap.md` do). The changelog is copied in at build time. Its tools are
+pinned with their hashes in `docs/requirements.txt` (how to regenerate it is
+at its top). To preview, in a virtual environment:
+`pip install --require-hashes -r docs/requirements.txt`,
+`cp CHANGELOG.md docs/changelog.md`, then `mkdocs serve`.
