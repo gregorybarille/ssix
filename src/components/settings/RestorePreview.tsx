@@ -158,8 +158,8 @@ export function RestorePreview({
               ) : (
                 <p className="text-sm" data-testid="restore-preview-secrets-unreadable">
                   This backup's passwords and keys cannot be decrypted here: their key is in another
-                  computer's keychain, or the keychain cannot be reached. The restore keeps the ones
-                  saved now.
+                  computer's keychain, the keychain cannot be reached, or their file is damaged. The
+                  restore keeps the ones saved now.
                 </p>
               )}
             </Section>

@@ -17,7 +17,7 @@ Small notes left by the fixes of 2026-12-02:
 
 - Not reproduced, read only: a port forward whose server hangs up without resetting the connection, with a tunnel's packet half sent, may go unnoticed until the keepalive, as a terminal did. A terminal now asks the socket (`wake::hung_up`); tunnels do not.
 - The send queue kept short for typing on a shared login (64 KB) stays short once the other terminals have gone: a paste on a far link is then slower than on a login never shared, until the next login.
-- When a hung log write later fails, the terminal can show two warnings; a failed log open is reported from the log thread, so its warning can land inside shell output; log entries still queued when the app quits are lost.
+- Log entries still queued when the app quits are lost. Left by judgement: on a working disk the queue is empty within milliseconds, so only a slow or hung log folder has any, and waiting for it would hold up every quit by as long as it hangs.
 - A `known_hosts` line another process added between load and save, and that libssh2 refuses, is kept on save and then blocks connections with "unreadable at line N" (only when the cross-instance lock could not be had). Reproduced on 2026-12-03 and left by judgement: such a line can only be a hand edit (another SSIX writes what libssh2 wrote), it blocks the next load whether or not this save runs, and dropping it would throw that edit away. The error names the line.
 - A session's log stops once it falls 8 MB behind its output (a slow but working network share under very fast output), where before the terminal slowed down instead.
 - On Linux, Edit's **Editor** tries `$VISUAL` then `$EDITOR` before the desktop's text editor. A terminal editor that, with no terminal, neither exits nor opens a window within 3 s counts as opened, so nothing shows; vim gives up after about 2 s (each try adds that wait). `commands/sftp/edit.rs` `LAUNCH_WAIT`.
@@ -48,7 +48,6 @@ Notes left by the audit of 2026-12-04:
 
 Notes left by the secret store reviews of 2026-12-07 (not reproduced, traced only):
 
-- A backup whose own secrets do not open (a damaged entry) cannot be restored at all: the preview stops on it (`storage/backup.rs` `preview`), so the page never gets to offer "keep the secrets saved now". Since 2026-12-15 `restore` itself no longer reads the backup's secrets when asked to keep the live ones; what is missing is a preview that reports them as unreadable.
 - On macOS, restoring an unencrypted backup over a damaged live file writes the backup's secrets unencrypted (they were unencrypted in the backup); the next start offers a master password again.
 
 
@@ -93,9 +92,9 @@ Notes left by the audit of 2026-12-07:
 - Not reproduced, traced only: **Edit** on a failed pane in a detached window opens the connection form in the main window before the main window's unsaved-changes question is answered; the form then shows on the next visit to Connections. `App.tsx`.
 - After Cancel on a script run with hosts still waiting for their turn, each of them is still asked of the backend (which answers "cancelled" at once), 32 at a time. `store/useScriptsStore.ts` `runScript`.
 
-Notes left by the review of 2026-12-13 (not reproduced):
+Notes left by the review of 2026-12-13:
 
-- A proxy command whose server stops reading (frozen, not closed) can outlive its session: the thread that ends it is blocked writing to the command's stdin, so it never sees the socket close. The command and its three threads stay until the command exits or the app quits (`stop_all`). Killing the command from the stdout thread, or from a watcher, when the session's side closes would end it; on Windows the blocked write has no portable way out. `ssh/proxy.rs` `pump`.
+- On Windows, a proxy command whose server stops reading (frozen, not closed) can outlive its session: the thread that ends it is blocked writing to the command's stdin, and a blocked pipe write has no portable way out there. The command and its three threads stay until the command exits or the app quits (`stop_all`). Fixed on macOS and Linux (`ssh/proxy.rs` `write_to_command`, `reset_on_close`); not run on Windows.
 
 Notes left by the review of 2026-12-16 (traced, not reproduced):
 

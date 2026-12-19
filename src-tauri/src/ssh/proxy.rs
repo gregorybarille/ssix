@@ -204,8 +204,32 @@ pub(crate) fn connect(
             return Err(e);
         }
     };
+    #[cfg(unix)]
+    reset_on_close(&near);
     pump(child, far, endpoint.addr());
     Ok(near)
+}
+
+/// Make the session's close a reset. A plain close sends its end behind what is
+/// still queued, which a command that stopped reading never lets through; a reset
+/// reaches `pump` at once, behind what it has not read yet, which it still reads.
+#[cfg(unix)]
+fn reset_on_close(near: &TcpStream) {
+    use std::os::fd::AsRawFd;
+    let linger = libc::linger {
+        l_onoff: 1,
+        l_linger: 0,
+    };
+    // SAFETY: `linger` outlives the call, and the length given is its size.
+    unsafe {
+        libc::setsockopt(
+            near.as_raw_fd(),
+            libc::SOL_SOCKET,
+            libc::SO_LINGER,
+            std::ptr::addr_of!(linger).cast(),
+            std::mem::size_of_val(&linger) as libc::socklen_t,
+        );
+    }
 }
 
 fn pump(mut child: Child, far: TcpStream, addr: String) {
@@ -256,7 +280,7 @@ fn pump(mut child: Child, far: TcpStream, addr: String) {
             match from_socket.read(&mut buf) {
                 Ok(0) | Err(_) => break,
                 Ok(n) => {
-                    if stdin.write_all(&buf[..n]).is_err() {
+                    if !write_to_command(&mut stdin, &buf[..n], &from_socket) {
                         break;
                     }
                 }
@@ -270,6 +294,59 @@ fn pump(mut child: Child, far: TcpStream, addr: String) {
             stop_log.wake();
         }
     });
+}
+
+/// How long a command may take no input, once the session has hung up, before
+/// it is ended.
+#[cfg(unix)]
+const STUCK: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// Write `bytes` to the command. `false` once it cannot take them, or has stopped
+/// taking any after the session hung up: a command whose server froze (`nc` to a
+/// host that stopped reading) would otherwise keep the write, and this thread
+/// with the command, until it exits.
+#[cfg(unix)]
+fn write_to_command(
+    stdin: &mut std::process::ChildStdin,
+    mut bytes: &[u8],
+    session: &TcpStream,
+) -> bool {
+    use crate::ssh::wake;
+    use std::os::fd::AsRawFd;
+    let fd = stdin.as_raw_fd();
+    // SAFETY: `fcntl` on a descriptor `stdin` owns; flags only.
+    unsafe {
+        let flags = libc::fcntl(fd, libc::F_GETFL);
+        if flags >= 0 && flags & libc::O_NONBLOCK == 0 {
+            libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK);
+        }
+    }
+    while !bytes.is_empty() {
+        match stdin.write(bytes) {
+            Ok(0) => return false,
+            Ok(n) => bytes = &bytes[n..],
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                wake::wait_writable(fd, STUCK);
+                if !wake::is_writable(fd) && wake::hung_up(wake::fd_of(session)) {
+                    return false;
+                }
+            }
+            Err(_) => return false,
+        }
+    }
+    true
+}
+
+/// shortcut: a blocked pipe write has no portable way out on Windows, so a command
+/// that stops reading outlives its session there until it exits or the app quits.
+#[cfg(windows)]
+fn write_to_command(
+    stdin: &mut std::process::ChildStdin,
+    bytes: &[u8],
+    _session: &TcpStream,
+) -> bool {
+    stdin.write_all(bytes).is_ok()
 }
 
 /// `stderr`, read until the returned waker is woken, once the session is over:
@@ -512,6 +589,59 @@ mod tests {
             thread::sleep(std::time::Duration::from_millis(200));
         }
         assert!(!alive(), "powershell {pid} outlived the session");
+    }
+
+    /// A command that stops reading, as `nc` does when its server freezes: what the
+    /// session sent fills the pipe, and the write to it never comes back.
+    #[cfg(unix)]
+    #[test]
+    fn a_command_that_stops_reading_ends_with_the_session() {
+        let sock = connect(
+            "echo $$; exec sleep 300",
+            &endpoint(),
+            &SshDebug::new(0, "t"),
+        )
+        .unwrap();
+        sock.set_read_timeout(Some(std::time::Duration::from_secs(10)))
+            .unwrap();
+        let mut line = String::new();
+        BufReader::new(&sock).read_line(&mut line).unwrap();
+        let pid: libc::pid_t = line.trim().parse().unwrap();
+        // Until the pipe and both sockets are full.
+        sock.set_nonblocking(true).unwrap();
+        let chunk = [0u8; 64 * 1024];
+        let mut full_since = std::time::Instant::now();
+        while full_since.elapsed() < std::time::Duration::from_millis(500) {
+            match (&sock).write(&chunk) {
+                Ok(n) if n > 0 => full_since = std::time::Instant::now(),
+                _ => thread::sleep(std::time::Duration::from_millis(10)),
+            }
+        }
+        drop(sock);
+        // SAFETY: signal 0 only asks whether the process exists.
+        let alive = || unsafe { libc::kill(pid, 0) } == 0;
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while alive() && std::time::Instant::now() < deadline {
+            thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(!alive(), "the command {pid} outlived the session");
+    }
+
+    /// The session's last words (its disconnect) are still read after the reset.
+    #[cfg(unix)]
+    #[test]
+    fn what_the_session_sent_before_its_reset_is_still_read() {
+        let (near, mut far) = loopback_pair().unwrap();
+        reset_on_close(&near);
+        (&near).write_all(b"goodbye").unwrap();
+        drop(near);
+        thread::sleep(std::time::Duration::from_millis(100));
+        let mut got = [0u8; 16];
+        let n = far.read(&mut got).unwrap();
+        assert_eq!(&got[..n], b"goodbye");
+        assert!(far
+            .read(&mut got)
+            .is_err_and(|e| e.kind() == std::io::ErrorKind::ConnectionReset));
     }
 
     /// If this reached the wrong group, the test run itself would die.

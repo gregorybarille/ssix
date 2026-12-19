@@ -108,6 +108,9 @@ under the backup's:
 - **Keychain:** a backup restores on the computer whose keychain holds the key.
   On another computer, or while the keychain cannot be reached, the restore
   preview says so and the restore keeps the secrets saved now.
+- **A backup whose secrets file is damaged** (the copy taken before a restore
+  keeps a damaged file as it was) restores the rest: the preview says its
+  passwords cannot be decrypted, and the restore keeps the secrets saved now.
 - A sealed backup is never written back unencrypted: restored where the
   secrets are not encrypted yet, it keeps its own key (and its master password).
 - When the secrets saved now cannot be read (their keychain key is gone, or

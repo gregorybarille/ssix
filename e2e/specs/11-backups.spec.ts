@@ -7,9 +7,10 @@
  * "before restore" backup.
  *
  * Restoring rewinds the shared data dir to this spec's own backup, so
- * only what this spec made in between is undone.
+ * only what this spec made in between is undone. A backup taken over a
+ * damaged passwords file still restores, keeping the passwords saved now.
  */
-import { statSync } from "node:fs";
+import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { waitForAppReady } from "../helpers/app.js";
 import { currentTestDataDir } from "../helpers/data-dir.js";
@@ -77,5 +78,37 @@ describe("Backups", () => {
     // The restored connection list is as private as the secrets beside it.
     const dataFile = join(currentTestDataDir()!, "data.json");
     expect(statSync(dataFile).mode & 0o777).toBe(0o600);
+  });
+
+  it("restores a backup whose passwords file is damaged, keeping the passwords saved now", async () => {
+    await waitForAppReady();
+    // As the copy taken before a restore keeps a damaged file.
+    const secretsFile = join(currentTestDataDir()!, "secrets.json");
+    const secrets = readFileSync(secretsFile);
+    writeFileSync(secretsFile, '{"torn":"pw');
+    try {
+      await openBackups();
+      await click(sel.backupCreate);
+      await (await browser.$(sel.backupNotice)).waitForExist({ timeout: 10_000 });
+    } finally {
+      writeFileSync(secretsFile, secrets);
+    }
+
+    // Newest first: the backup just taken, above the one of the test before.
+    const row = (await browser.$$(sel.backupRowByReason("manual")))[0];
+    const restore = await row.$(sel.backupRestoreButton);
+    await restore.scrollIntoView({ block: "center" });
+    await restore.click();
+    await (await browser.$(sel.restorePreviewSecretsUnreadable)).waitForExist({ timeout: 10_000 });
+    await click(sel.restorePreviewRestore);
+    await waitForGone(sel.restorePreview);
+    await click(sel.backupRestoreConfirm);
+    await waitForGone(sel.backupRestoreDialog);
+    await rightClick(sel.backupRowByReason("before_restore"));
+    await click(sel.backupMenuDelete);
+    await click(sel.backupDeleteConfirm);
+    await waitForGone(sel.backupRowByReason("before_restore"));
+    // The backup's damaged file was not written back.
+    expect(readFileSync(secretsFile, "utf8")).not.toContain('"torn"');
   });
 });
