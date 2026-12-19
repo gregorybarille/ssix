@@ -113,15 +113,6 @@ Notes left by the review of 2026-12-16 (traced, not reproduced):
 
 Notes left by the review of the import from other programs (2026-12-18):
 
-- How mRemoteNG itself picks between two connections of one name for `SSHTunnelConnectionName` (case, first or last) is not known; SSIX refuses the ambiguity.
 - PuTTY's folder mode reads every file in the folder, of any extension, up to the 16 MiB limit: PuTTY and KiTTY session files have no extension to tell them by, and a file that is no session becomes a skipped row; a large one can use up the 16 MiB, and the sessions after it are then reported as not read. Left: only a folder picked by mistake does this, and the notice says what was left.
-- Imported mRemoteNG passwords are saved one at a time, each a rewrite of the secrets file, under the data lock: 300 took 3.8 s in a debug build, and other saves wait. Writing them in one `with_secrets_mut` would fix it (and `forget_secrets` on a failed save). Measured, not felt: it takes hundreds of passwords. `ssh_config/import.rs` `CredentialBook::store`.
-- mRemoteNG 2.6+ with no `EncryptionEngine` or `BlockCipherMode` shows "encrypted with  , and SSIX reads only AES GCM". `sources/mremoteng.rs`.
-- A Tabby forward bound to an IPv6 address (`::`) becomes `:::1080` and is skipped as invalid: the address is not bracketed. `sources/tabby.rs`.
-- PuTTY and Tabby jump hosts named by a session or profile are not checked to be SSH themselves, nor to have no proxy of their own (read, not reproduced).
-- The Import panel refuses a registry key of another program with "Enter an absolute path…" rather than the backend's "SSIX reads only … from the registry", and does not take `HKEY_CURRENT_USER\…` for `HKCU\…`.
-- A session name with a tab inside is skipped as holding control characters; a space in its place would be kinder. `ssh_config/import/session.rs` `plan_session`.
-- An OpenSSH `Host` alias, and a folder name from another program, are not checked for text-direction marks as session names are (`folder_path.rs` refuses control characters only). Read, not reproduced.
-- PuTTY's folder mode reads every file in the folder, of any extension, up to the 16 MiB limit; `walk` lists a whole folder before its count check.
 
 41. `update_credential`: a crash between the secrets write and the `data.json` write leaves new secrets under the old row. Reproduced (2026-12-19) with a panic injected into the `data.json` save: the row keeps its old username, the secrets file holds the new password. Left: the fix (write the new secrets beside the old, save `data.json`, then drop the old) needs secrets keyed by something other than the credential id, a new id or a version on every edit, which reaches connections, Git Sync's merge by id and backups; the window is one save, and the user sees the edit did not stick and makes it again.
