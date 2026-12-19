@@ -344,10 +344,22 @@ fn persist(session: &Session, hosts: &ssh2::KnownHosts, path: &Path) -> Result<(
             content.extend_from_slice(&line);
             content.push(b'\n');
         }
-        for entry in entries {
-            let found = (entry.name().map(str::to_string), entry.key().to_string());
-            let slot = slots.get_mut(&found).and_then(VecDeque::pop_front);
-            if slot.and_then(|index| unwritten[index].take()).is_some() {
+        let kept: Vec<bool> = entries
+            .iter()
+            .map(|entry| {
+                let found = (entry.name().map(str::to_string), entry.key().to_string());
+                let slot = slots.get_mut(&found).and_then(VecDeque::pop_front);
+                slot.and_then(|index| unwritten[index].take()).is_some()
+            })
+            .collect();
+        // `a,b ssh-ed25519 KEY` all kept: as it was, not one line each in reverse.
+        if entries.len() > 1 && kept.iter().all(|&kept| kept) {
+            content.extend_from_slice(&line);
+            content.push(b'\n');
+            continue;
+        }
+        for (entry, kept) in entries.into_iter().zip(kept) {
+            if kept {
                 // A hashed line as it was: libssh2 writes every hashed line of
                 // one key as the first, which would lose the names of the others.
                 match entry.name() {
@@ -667,6 +679,23 @@ mod tests {
             "{:?}",
             String::from_utf8_lossy(&saved)
         );
+    }
+
+    /// A line naming several hosts stays one line, in its order, when another
+    /// host is recorded, and still matches each of them.
+    #[test]
+    fn a_line_of_several_hosts_is_kept_as_it_was_on_save() {
+        let path = temp_path("comma");
+        let key = base64::engine::general_purpose::STANDARD.encode(wire_key("ssh-ed25519", b"x"));
+        let line = format!("a.example,b.example ssh-ed25519 {key}\n");
+        fs::write(&path, &line).unwrap();
+        check(&path, "new.example", 22, b"key-one").unwrap();
+        let saved = fs::read_to_string(&path).unwrap();
+        assert!(saved.starts_with(&line), "{saved}");
+        assert_eq!(saved.lines().count(), 2, "{saved}");
+        for host in ["a.example", "b.example"] {
+            check(&path, host, 22, &wire_key("ssh-ed25519", b"x")).unwrap();
+        }
     }
 
     /// Recording a new host wrote the file back looking up every line's entry

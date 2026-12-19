@@ -1,6 +1,6 @@
 use crate::models::{AppData, AppSettings, CredentialKind};
 use crate::storage;
-use crate::storage::backup::sha256_hex;
+use crate::storage::backup::{sha256_hex, MAX_FILE_BYTES};
 use crate::storage::backup_diff::{ChangeKind, ItemChange};
 use crate::storage::keychain;
 use serde::{Deserialize, Serialize};
@@ -233,17 +233,51 @@ pub(crate) fn unexported_files(repo_path: &Path, data: &AppData) -> Vec<String> 
     let last_export = read_last_export(repo_path);
     files
         .into_iter()
-        .filter(|(path, next)| match fs::read(repo_path.join(path)) {
-            Ok(current) => {
+        .filter(|(path, next)| match read_generated(&repo_path.join(path)) {
+            Ok(Some(current)) => {
                 let hand_edited = last_export
                     .get(path)
                     .is_some_and(|written| *written != sha256_hex(&current));
                 current != next.as_bytes() && !hand_edited
             }
-            Err(_) => true,
+            Ok(None) | Err(_) => true,
         })
         .map(|(path, _)| path)
         .collect()
+}
+
+/// A file of the working tree's snapshot folder, which another clone may have
+/// pushed as anything: `None` for what is no regular file (a link, a FIFO that
+/// would never answer, a device) or past the size of a backup's file. Such a
+/// file counts as changed and at risk, never as read.
+pub(crate) fn read_generated(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
+    let meta = fs::symlink_metadata(path)?;
+    if !meta.is_file() || meta.len() > MAX_FILE_BYTES {
+        return Ok(None);
+    }
+    let mut bytes = Vec::new();
+    fs::File::open(path)?
+        .take(MAX_FILE_BYTES + 1)
+        .read_to_end(&mut bytes)?;
+    Ok((bytes.len() as u64 <= MAX_FILE_BYTES).then_some(bytes))
+}
+
+/// A committed file's bytes, `spec` as `commit:path`; `None` when missing or
+/// past the size of a backup's file, which no snapshot of ours reaches.
+pub(crate) fn committed_blob(repo_path: &Path, spec: &str) -> Option<String> {
+    let size: u64 = git(repo_path, &["cat-file", "-s", spec])
+        .ok()?
+        .stdout
+        .trim()
+        .parse()
+        .ok()?;
+    if size > MAX_FILE_BYTES {
+        return None;
+    }
+    // `cat-file blob`: the bytes as committed, whatever a textconv driver says.
+    git(repo_path, &["cat-file", "blob", spec])
+        .ok()
+        .map(|blob| blob.stdout)
 }
 
 pub(crate) fn repo_input(
@@ -883,11 +917,13 @@ pub(crate) fn files_at_risk(
         .filter_map(|entry| Some((entry.get(..2)?, entry.get(3..)?)))
         .filter(|(state, path)| {
             match files.iter().find(|(file, _)| file.as_str() == *path) {
-                Some((_, next)) => match fs::read(repo_path.join(path)) {
-                    Ok(current) => {
+                Some((_, next)) => match read_generated(&repo_path.join(path)) {
+                    Ok(Some(current)) => {
                         current != next.as_bytes()
                             && last_export.get(*path) != Some(&sha256_hex(&current))
                     }
+                    // No regular file, or too big to compare: assume something is lost.
+                    Ok(None) => true,
                     // Already gone, so nothing is left to lose. Unreadable: assume there is.
                     Err(e) => e.kind() != std::io::ErrorKind::NotFound,
                 },
@@ -920,7 +956,7 @@ pub(crate) fn last_export_path(repo_path: &Path) -> Result<PathBuf, String> {
 pub(crate) fn read_last_export(repo_path: &Path) -> HashMap<String, String> {
     last_export_path(repo_path)
         .ok()
-        .and_then(|path| fs::read(path).ok())
+        .and_then(|path| read_generated(&path).ok().flatten())
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
         .unwrap_or_default()
 }
@@ -1126,8 +1162,8 @@ fn export_files(repo_path: &Path, data: &AppData) -> Result<Vec<(String, String)
     let value = |data: &AppData| serde_json::to_value(data).map_err(|e| e.to_string());
     if value(&committed)? == value(&sanitize_app_data(data)?)? {
         for (path, content) in &mut files {
-            if let Ok(blob) = git(repo_path, &["cat-file", "blob", &format!("HEAD:{path}")]) {
-                *content = blob.stdout;
+            if let Some(blob) = committed_blob(repo_path, &format!("HEAD:{path}")) {
+                *content = blob;
             }
         }
     }
@@ -1891,6 +1927,62 @@ pub(crate) mod tests {
         assert_eq!(fs::read_dir(&elsewhere).unwrap().count(), 0);
 
         let _ = fs::remove_dir_all(&root);
+    }
+
+    /// Another clone can push the snapshot as a link to a FIFO: reading it
+    /// followed the link and never came back, at every launch.
+    #[cfg(unix)]
+    #[test]
+    fn a_snapshot_pushed_as_a_link_to_a_fifo_does_not_hang_the_status() {
+        let Some(fx) = Fixture::new(true) else { return };
+        let data = data_with("one", "origin", None);
+        sync_in(&fx.repo, &data, &[]).unwrap();
+        let fifo = fx.root.join("fifo");
+        let c_path = std::ffi::CString::new(fifo.to_str().unwrap()).unwrap();
+        assert_eq!(unsafe { libc::mkfifo(c_path.as_ptr(), 0o600) }, 0);
+        fs::remove_file(fx.repo.join(DATA)).unwrap();
+        std::os::unix::fs::symlink(&fifo, fx.repo.join(DATA)).unwrap();
+
+        let (tx, rx) = std::sync::mpsc::channel();
+        let (repo, sent) = (fx.repo.clone(), data.clone());
+        std::thread::spawn(move || {
+            let status = status_in(&repo, &sent).map(|s| s.has_local_changes);
+            let risk = files_at_risk(&repo, &snapshot_files(&sent).unwrap(), false);
+            let _ = tx.send((status, risk));
+        });
+        let (status, risk) = rx
+            .recv_timeout(Duration::from_secs(30))
+            .expect("the status hung on the FIFO");
+        assert_eq!(status, Ok(true));
+        assert_eq!(risk.unwrap(), vec![DATA.to_string()]);
+        // Unblock a reader left behind by a failure above, so the test process can end.
+        use std::os::unix::fs::OpenOptionsExt;
+        let _ = fs::OpenOptions::new()
+            .write(true)
+            .custom_flags(libc::O_NONBLOCK)
+            .open(&fifo);
+    }
+
+    #[test]
+    fn a_file_or_blob_past_the_size_limit_is_not_read() {
+        let Some(fx) = Fixture::new(true) else { return };
+        let big = fx.root.join("big");
+        fs::File::create(&big)
+            .unwrap()
+            .set_len(MAX_FILE_BYTES + 1)
+            .unwrap();
+        assert!(read_generated(&big).unwrap().is_none());
+        let small = fx.root.join("small");
+        fs::write(&small, "ok").unwrap();
+        assert_eq!(read_generated(&small).unwrap(), Some(b"ok".to_vec()));
+
+        let big_blob = run(&fx.repo, &["hash-object", "-w", big.to_str().unwrap()]);
+        assert_eq!(committed_blob(&fx.repo, big_blob.trim()), None);
+        let small_blob = run(&fx.repo, &["hash-object", "-w", small.to_str().unwrap()]);
+        assert_eq!(
+            committed_blob(&fx.repo, small_blob.trim()).as_deref(),
+            Some("ok")
+        );
     }
 
     fn at_risk(fixture: &Fixture, data: &AppData, discarding: bool) -> Vec<String> {

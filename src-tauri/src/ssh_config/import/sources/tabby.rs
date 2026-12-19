@@ -139,55 +139,98 @@ fn forwards(options: &Value, notes: &mut Vec<String>) -> Vec<Forward> {
 /// Deepest nesting of lists and maps a config may have: Tabby's own stay under 10.
 const MAX_FLOW_DEPTH: usize = 64;
 
-/// Whether `text` nests lists or maps deeper than [`MAX_FLOW_DEPTH`]: serde_norway
-/// takes time quadratic in that depth before it refuses (a 1 MB file, minutes).
-/// Counted from the events of libyaml, the parser serde_norway itself runs, so
-/// nothing a string or a comment holds can hide nesting from it; it stops at
-/// the first level too many, and leaves a broken file to serde_norway's message.
-fn too_deep(text: &str) -> bool {
+/// Most events a config may stand for once its aliases are copied out: serde_norway
+/// copies an anchored node at every alias, so one anchor of 1000 items used 4000
+/// times, a 41 KB file, took 411 MB and half a minute. Tabby's own are far smaller.
+const MAX_EXPANDED_EVENTS: usize = 1_000_000;
+
+/// Why `text` is refused before serde_norway reads it, if it is: lists or maps
+/// nested deeper than [`MAX_FLOW_DEPTH`] (serde_norway takes time quadratic in
+/// that depth before it refuses: a 1 MB file, minutes), or aliases that expand
+/// past [`MAX_EXPANDED_EVENTS`]. Counted from the events of libyaml, the parser
+/// serde_norway itself runs, so nothing a string or a comment holds can hide
+/// from it; it stops at the first level or event too many, and leaves a broken
+/// file to serde_norway's message. Aliases stay allowed: Tabby writes `&ref_0`.
+fn refusal(text: &str) -> Option<String> {
+    use std::collections::HashMap;
+    use std::ffi::CStr;
     use std::mem::MaybeUninit;
     use unsafe_libyaml_norway::*;
+    let deep = format!("its lists and maps nest more than {MAX_FLOW_DEPTH} deep");
+    let wide = format!("its aliases expand past {MAX_EXPANDED_EVENTS} items");
     // SAFETY: the parser and event are initialized by libyaml before use and
-    // deleted once each; `text` outlives the parser that reads it.
+    // deleted once each; an anchor is copied out before its event is deleted;
+    // `text` outlives the parser that reads it.
     unsafe {
         let mut parser = MaybeUninit::<yaml_parser_t>::uninit();
         if !yaml_parser_initialize(parser.as_mut_ptr()).ok {
-            return true;
+            return Some(deep);
         }
         let parser = parser.as_mut_ptr();
         yaml_parser_set_input_string(parser, text.as_ptr(), text.len() as _);
         let mut event = MaybeUninit::<yaml_event_t>::uninit();
-        let mut depth = 0usize;
-        let deep = loop {
+        // The open lists and maps: each one's anchor and the total when it started.
+        let mut open: Vec<(Option<Vec<u8>>, usize)> = Vec::new();
+        // Events each anchor stands for, and all events so far with aliases copied out.
+        let mut sizes: HashMap<Vec<u8>, usize> = HashMap::new();
+        let mut total = 0usize;
+        let anchor = |ptr: *mut u8| {
+            (!ptr.is_null()).then(|| CStr::from_ptr(ptr as *const _).to_bytes().to_vec())
+        };
+        let verdict = loop {
             if !yaml_parser_parse(parser, event.as_mut_ptr()).ok {
-                break false;
+                break None;
             }
-            let kind = (*event.as_ptr()).type_;
+            let e = &*event.as_ptr();
+            let kind = e.type_;
+            let named = match kind {
+                YAML_SEQUENCE_START_EVENT => anchor(e.data.sequence_start.anchor),
+                YAML_MAPPING_START_EVENT => anchor(e.data.mapping_start.anchor),
+                YAML_SCALAR_EVENT => anchor(e.data.scalar.anchor),
+                YAML_ALIAS_EVENT => anchor(e.data.alias.anchor),
+                _ => None,
+            };
             yaml_event_delete(event.as_mut_ptr());
+            total = total.saturating_add(1);
             match kind {
                 YAML_SEQUENCE_START_EVENT | YAML_MAPPING_START_EVENT => {
-                    depth += 1;
-                    if depth > MAX_FLOW_DEPTH {
-                        break true;
+                    if open.len() == MAX_FLOW_DEPTH {
+                        break Some(deep);
+                    }
+                    open.push((named, total - 1));
+                }
+                YAML_SEQUENCE_END_EVENT | YAML_MAPPING_END_EVENT => {
+                    if let Some((Some(name), started)) = open.pop() {
+                        sizes.insert(name, total - started);
                     }
                 }
-                YAML_SEQUENCE_END_EVENT | YAML_MAPPING_END_EVENT => depth -= 1,
-                YAML_STREAM_END_EVENT => break false,
+                YAML_SCALAR_EVENT => {
+                    if let Some(name) = named {
+                        sizes.insert(name, 1);
+                    }
+                }
+                // An unknown anchor is serde_norway's error to give.
+                YAML_ALIAS_EVENT => {
+                    let size = named.and_then(|name| sizes.get(&name).copied());
+                    total = total.saturating_add(size.unwrap_or(1).saturating_sub(1));
+                }
+                YAML_STREAM_END_EVENT => break None,
                 _ => {}
+            }
+            if total > MAX_EXPANDED_EVENTS {
+                break Some(wide);
             }
         };
         yaml_parser_delete(parser);
-        deep
+        verdict
     }
 }
 
 pub(crate) fn read(reader: &mut Reader, path: &Path) -> Result<SessionFile, String> {
     let text_in = reader.text(path)?;
     let shown = reader.shown(path);
-    if too_deep(&text_in) {
-        return Err(format!(
-            "{shown} is not a readable Tabby config: its lists and maps nest more than {MAX_FLOW_DEPTH} deep"
-        ));
+    if let Some(why) = refusal(&text_in) {
+        return Err(format!("{shown} is not a readable Tabby config: {why}"));
     }
     let config: Value = serde_norway::from_str(&text_in)
         .map_err(|e| format!("{shown} is not a readable Tabby config: {e}"))?;
@@ -450,8 +493,47 @@ mod tests {
             ));
         }
         plain.push_str("z: [[a], {b: [c]}]\nprofiles: []\n");
-        assert!(!too_deep(&plain));
+        assert_eq!(refusal(&plain), None);
         // Read past the nesting check, as far as finding no profile.
         assert!(read_text(&plain).unwrap_err().contains("no Tabby profiles"));
+    }
+
+    /// One anchor of 1000 items used 4000 times: a 41 KB file serde_norway
+    /// copied out to 411 MB, in half a minute.
+    #[test]
+    fn aliases_that_expand_past_the_bound_are_refused_at_once() {
+        let mut wide = format!("a: &a [{}x]\n", "x,".repeat(999));
+        for i in 0..4000 {
+            wide.push_str(&format!("b{i}: *a\n"));
+        }
+        wide.push_str("profiles: []\n");
+        let started = std::time::Instant::now();
+        let err = read_text(&wide).unwrap_err();
+        assert!(err.contains("aliases expand past"), "{err}");
+        assert!(started.elapsed() < std::time::Duration::from_secs(1));
+        // A chain, each anchor holding the one before: linear in size, quadratic expanded.
+        let mut chain = String::from("a0: &a0 [x]\n");
+        for i in 1..10_000 {
+            chain.push_str(&format!("a{i}: &a{i} [*a{}]\n", i - 1));
+        }
+        assert!(read_text(&chain)
+            .unwrap_err()
+            .contains("aliases expand past"));
+    }
+
+    /// Tabby itself (js-yaml) writes a shared value once and aliases it after.
+    #[test]
+    fn a_config_with_a_few_aliases_still_imports() {
+        let file = read_text(
+            "profiles:\n  - type: ssh\n    name: one\n    options: &ref_0\n      host: one.example\n      user: me\n  - type: ssh\n    name: two\n    options: *ref_0\n",
+        )
+        .unwrap();
+        let hosts: Vec<_> = file
+            .sessions
+            .iter()
+            .flatten()
+            .map(|s| s.server.host.as_str())
+            .collect();
+        assert_eq!(hosts, ["one.example", "one.example"]);
     }
 }

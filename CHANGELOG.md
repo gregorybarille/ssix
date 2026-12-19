@@ -104,6 +104,23 @@ every commit since the release before it.
   bottom.
 - **A backup just made could vanish from the list** when the list asked for on opening
   answered after it. The newer list now wins.
+- **Git Sync's status hung or ran out of memory** when another computer pushed the
+  snapshot as a link (to a FIFO or `/dev/zero`), at every launch. A snapshot file that is
+  not a plain file, or is past 64 MB, now counts as changed and is never read.
+- **A Tabby config whose aliases expand without end** (one list used thousands of times)
+  took hundreds of MB and half a minute to import. It is now refused at once.
+- **A folder listing of only `.` and `..` over and over** held the copy or the pane forever;
+  it now stops after two such answers, as other repeats do.
+- **A download whose name was taken just as it ended** threw the copy away: Replace then
+  downloaded it all again. It now goes on from the finished copy.
+- **An imported key on a network share** (starting with two slashes or backslashes: `\\host\share`, `//host/share`, `\\?\UNC\…`) starts unticked
+  with a note: on Windows, reading it makes the computer sign in to that host.
+- **Recording a new host split a line of several hosts in `known_hosts`** (`a,b ssh-ed25519
+  …`) into one line each, in reverse order. It now stays as it was.
+- **A key generated to a custom path on Windows** took the folder's permissions, which can
+  let other accounts read it. It is now readable by your account only, or not kept.
+- **Connection import: Replace after Add of the same name** replaced the connection just
+  added instead of the one the preview showed.
 - **Git Sync could hand one credential's secret to another.** A credential pulled in with
   an id such as `<another>:private_key` read that credential's inline key as its password,
   and sent it to its connection's host. An id holding `:` now gets no secrets, and Git Sync

@@ -163,7 +163,8 @@ COMPOSE_PROJECT_NAME=ssix-auth npm run e2e:teardown
 ## Windows OpenSSH server (script tests)
 
 `docker/windows-sshd/` builds a Windows Server Core image with Win32-OpenSSH and a
-local user `ssix` / `Remote-Run-2026!`. It runs only on a Windows host whose kernel
+local user `ssix` / `Remote-Run-2026!`, and `MaxStartups 100` in its sshd config: the
+live tests open many logins at once from one address, past the default 10. It runs only on a Windows host whose kernel
 matches the base image (`ltsc2022`, so Windows Server 2022 or a `windows-2022`
 GitHub runner); Docker on macOS and Linux cannot run it. CI uses it to run the
 script tests in `src-tauri/src/ssh/remote_script.rs` (`remote_script::live`) against a

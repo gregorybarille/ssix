@@ -636,8 +636,8 @@ struct Listing {
     seen: HashSet<PathBuf>,
     /// Empty batches in a row: a server may never say it is at the end.
     empty: usize,
-    /// Batches of names in a row all seen already: a server sending the same
-    /// names again and again. One of only `.` and `..` is neither.
+    /// Batches of names in a row all seen already, `.` and `..` included: a
+    /// server sending the same names again and again.
     stale: usize,
     max: usize,
     end: Option<Result<(), Error>>,
@@ -657,18 +657,20 @@ impl Listing {
         match reply {
             Reply::Names(names) => {
                 self.empty = if names.is_empty() { self.empty + 1 } else { 0 };
-                let (mut named, mut new) = (false, false);
+                let mut new = false;
+                // `.` and `..` go in `seen` too, so a server sending only them
+                // again and again is stale, but never in the entries.
                 for (name, stat) in names {
-                    let itself = ["", ".", ".."].iter().any(|own| name.as_os_str() == *own);
-                    named |= !itself;
-                    if !itself && self.seen.insert(name.clone()) {
-                        self.entries.push((name, stat));
+                    if self.seen.insert(name.clone()) {
                         new = true;
+                        if !["", ".", ".."].iter().any(|own| name.as_os_str() == *own) {
+                            self.entries.push((name, stat));
+                        }
                     }
                 }
                 if new {
                     self.stale = 0;
-                } else if named {
+                } else if self.empty == 0 {
                     self.stale += 1;
                 }
                 if self.entries.len() > self.max {
@@ -695,15 +697,16 @@ pub(super) fn read_dir(
     cancel: Option<&AtomicBool>,
 ) -> Result<(PathBuf, Vec<(PathBuf, FileStat)>), Error> {
     match read_dir_by(sftp, dir, MAX_READDIRS, cancel) {
-        // It may be the asking ahead that this server refuses.
-        Err(e)
-            if matches!(e.code(), ErrorCode::SFTP(_))
-                && ![TOO_MANY, LISTING_CANCELLED].contains(&e.message()) =>
-        {
-            read_dir_by(sftp, dir, 1, cancel)
-        }
+        Err(e) if retried_one_at_a_time(&e) => read_dir_by(sftp, dir, 1, cancel),
         read => read,
     }
+}
+
+/// It may be the asking ahead that this server refuses; not what this side gave up on.
+/// A listing given up as endless is asked again: a server may repeat batches only
+/// when asked ahead, and a hostile one costs only a second wait.
+fn retried_one_at_a_time(e: &Error) -> bool {
+    matches!(e.code(), ErrorCode::SFTP(_)) && ![TOO_MANY, LISTING_CANCELLED].contains(&e.message())
 }
 
 fn read_dir_by(
@@ -964,6 +967,17 @@ mod tests {
         assert!(matches!(one_by_one.end, Some(Ok(()))));
         assert_eq!(one_by_one.entries.len(), 2);
 
+        // Only the folder itself, without end: 10,000 answers once never stopped.
+        let mut itself = Listing::new();
+        for _ in 0..10_000 {
+            itself.take(Reply::Names(vec![name("."), name(".."), name("")]));
+        }
+        match &itself.end {
+            Some(Err(e)) => assert_eq!(e.message(), ENDLESS),
+            _ => panic!("the listing should stop"),
+        }
+        assert!(itself.entries.is_empty());
+
         let mut repeating = Listing::new();
         repeating.take(Reply::Names(vec![name("a"), name("b")]));
         repeating.take(Reply::Names(vec![name("a"), name("b")]));
@@ -986,5 +1000,14 @@ mod tests {
             _ => panic!("the listing should stop"),
         }
         assert_eq!(Listing::new().max, 1_000_000);
+        // What this side gave up on is not asked again one batch at a time.
+        for why in [TOO_MANY, LISTING_CANCELLED] {
+            assert!(!retried_one_at_a_time(&given_up(why)), "{why}");
+        }
+        assert!(retried_one_at_a_time(&given_up(ENDLESS)));
+        assert!(retried_one_at_a_time(&Error::new(
+            ErrorCode::SFTP(4),
+            "Failure"
+        )));
     }
 }

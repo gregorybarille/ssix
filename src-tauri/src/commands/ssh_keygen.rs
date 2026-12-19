@@ -162,6 +162,16 @@ fn create_new_file(path: &Path, content: &[u8], mode: u32) -> Result<(), String>
         }
         _ => format!("create {}: {}", path.display(), e),
     })?;
+    // Windows ignores the mode: the file takes its folder's ACL, which can let
+    // other accounts read a private key. Locked to this account before it is written.
+    #[cfg(windows)]
+    if mode & 0o077 == 0 {
+        if let Err(e) = lock_to_owner(path) {
+            drop(file);
+            let _ = std::fs::remove_file(path);
+            return Err(e);
+        }
+    }
     let written = (|| {
         // The umask only takes bits away: 0644 stays 0644 under a 077 umask.
         #[cfg(unix)]
@@ -176,6 +186,48 @@ fn create_new_file(path: &Path, content: &[u8], mode: u32) -> Result<(), String>
         let _ = std::fs::remove_file(path);
         format!("write {}: {}", path.display(), e)
     })
+}
+
+/// `icacls` with arguments, no shell: inherited entries removed and every
+/// other grant replaced by full control for `account` alone.
+#[cfg(any(windows, test))]
+fn owner_only_command(icacls: &Path, path: &Path, account: &str) -> std::process::Command {
+    let mut command = std::process::Command::new(icacls);
+    command
+        .arg(path)
+        .arg("/inheritance:r")
+        .arg("/grant:r")
+        .arg(format!("{account}:F"));
+    command
+}
+
+#[cfg(windows)]
+fn lock_to_owner(path: &Path) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    let refused = |why: String| {
+        format!(
+            "Could not make {} readable only by you ({why}), so it was not kept",
+            path.display()
+        )
+    };
+    let user = std::env::var("USERNAME").map_err(|_| refused("no USERNAME".to_string()))?;
+    let account = match std::env::var("USERDOMAIN") {
+        Ok(domain) if !domain.is_empty() => format!("{domain}\\{user}"),
+        _ => user,
+    };
+    // By its full path: a search would look in the app's own folder first.
+    let root = std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
+    let icacls = Path::new(&root).join(r"System32\icacls.exe");
+    let output = owner_only_command(&icacls, path, &account)
+        .creation_flags(crate::ssh::proxy::CREATE_NO_WINDOW)
+        .output()
+        .map_err(|e| refused(e.to_string()))?;
+    if output.status.success() {
+        Ok(())
+    } else {
+        let said = [output.stdout, output.stderr].concat();
+        Err(refused(String::from_utf8_lossy(&said).trim().to_string()))
+    }
 }
 
 #[tauri::command]
@@ -583,6 +635,20 @@ fn public_key_from_private_text(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What locks a private key to its owner on Windows: run there only, so
+    /// here the command is checked as built.
+    #[test]
+    fn a_private_key_on_windows_is_locked_to_its_owner_by_icacls() {
+        let command =
+            owner_only_command(Path::new("icacls"), Path::new("C:\\keys\\id x"), "PC\\me");
+        assert_eq!(command.get_program(), "icacls");
+        let args: Vec<_> = command.get_args().collect();
+        assert_eq!(
+            args,
+            ["C:\\keys\\id x", "/inheritance:r", "/grant:r", "PC\\me:F"]
+        );
+    }
 
     #[test]
     fn sanitise_name_strips_unsafe_chars() {

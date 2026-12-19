@@ -296,6 +296,33 @@ mod tests {
         }
     }
 
+    /// A `\\\\host\\share` key from another program's session, as Windows writes it.
+    #[test]
+    fn a_session_key_on_a_network_share_starts_unticked() {
+        with_isolated_data_dir(|| {
+            let f = Fixture::new();
+            let path = f.home.0.join("config.yaml");
+            std::fs::write(
+                &path,
+                "profiles:\n  - type: ssh\n    name: share\n    options:\n      host: a\n      user: u\n      privateKeys: ['\\\\files\\keys\\id']\n  - type: ssh\n    name: local\n    options:\n      host: b\n      user: u\n      privateKeys: ['/home/u/.ssh/id']\n",
+            )
+            .unwrap();
+            let preview = f.preview(&path.to_string_lossy(), ImportSource::Tabby, false);
+            let ticked: Vec<&str> = preview
+                .items
+                .iter()
+                .filter(|i| i.preselected)
+                .map(|i| i.name.as_str())
+                .collect();
+            assert_eq!(ticked, ["local"], "{:#?}", preview);
+            let share = preview.items.iter().find(|i| i.name == "share").unwrap();
+            assert!(share
+                .notes
+                .iter()
+                .any(|n| n == super::super::NETWORK_KEY_NOTE));
+        });
+    }
+
     #[test]
     fn names_with_control_or_direction_characters_are_refused() {
         with_isolated_data_dir(|| {
