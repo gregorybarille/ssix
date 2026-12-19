@@ -96,6 +96,7 @@ const COMMANDS_THAT_DO_NOT_WAIT = new Set([
   "sftp_cancel_sizes",
   "sftp_start_transfer",
   "sftp_cancel_transfer",
+  "sftp_conflict_answered",
   "sftp_edit_open",
   "sftp_edit_status",
   "sftp_edit_launch",

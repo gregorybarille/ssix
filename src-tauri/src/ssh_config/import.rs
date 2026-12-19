@@ -80,8 +80,18 @@ pub(crate) const PROXY_COMMAND_NOTE: &str =
     "This command runs on your computer every time you connect, so this row starts unticked. Read it before ticking it";
 pub(crate) const LOGIN_COMMAND_NOTE: &str =
     "This command runs on the host every time you sign in, so this row starts unticked. Read it before ticking it";
-pub(crate) const NETWORK_KEY_NOTE: &str =
-    "The key is on a network share: Windows signs in to that computer with your account to read it every time you connect, so this row starts unticked. Check it before ticking it";
+/// What a key on a network share does, true on every platform: said by an import
+/// and by Git Sync.
+macro_rules! network_key_risk {
+    () => {
+        "The key is on a network share: on Windows, opening it signs in to that computer and sends your login hash, every time you connect"
+    };
+}
+pub(crate) const NETWORK_KEY_RISK: &str = concat!(network_key_risk!(), ".");
+pub(crate) const NETWORK_KEY_NOTE: &str = concat!(
+    network_key_risk!(),
+    ", so this row starts unticked. Check it before ticking it"
+);
 /// Whether Windows may reach the network to read `path`: two separators first,
 /// of either kind (`\\host\share`, `//host`, `\/host`, `/\host`), which also
 /// covers the device forms `\\?\UNC\…` and `\\.\…` (a local `\\?\C:\…` too:

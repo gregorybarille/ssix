@@ -11,6 +11,7 @@
 use super::*;
 use crate::commands::{connections, credentials, scripts, settings, snippets};
 use crate::models::{Connection, Credential, CURRENT_SCHEMA_VERSION};
+use crate::ssh_config::import::{on_network, NETWORK_KEY_RISK};
 use crate::storage::backup::{self, BackupInfo, BackupReason};
 use crate::storage::backup_diff::{
     field_changes, field_changes_within, list_changes, ChangeKind, FieldChange, ItemChange,
@@ -863,6 +864,19 @@ fn notes(list: &str, id: &str, mine: &AppData, theirs: &AppData, result: &AppDat
             } => Some("key"),
             _ => None,
         };
+        // A key file on a network share: opening it reaches out to another computer.
+        let key_path = |c: &Credential| match &c.kind {
+            CredentialKind::SshKey {
+                private_key_path: Some(path),
+                ..
+            } => Some(path.clone()),
+            _ => None,
+        };
+        let path = find(theirs).as_ref().and_then(key_path);
+        if path.as_deref().is_some_and(on_network) && path != find(mine).as_ref().and_then(key_path)
+        {
+            notes.push(NETWORK_KEY_RISK.to_string());
+        }
         let here = find(mine).as_ref().and_then(secret);
         if let Some(what) = find(theirs).as_ref().and_then(secret) {
             if here != Some(what) {
@@ -1021,6 +1035,34 @@ mod tests {
         let mut credential = Credential::new(id.into(), "root".into(), kind);
         credential.id = id.into();
         credential
+    }
+
+    /// A key file on a network share that comes in is pointed out, once: not when
+    /// it is the path already saved here.
+    #[test]
+    fn a_key_on_a_network_share_is_pointed_out() {
+        let key = |path: &str| {
+            let kind = CredentialKind::SshKey {
+                private_key_path: Some(path.into()),
+                private_key: None,
+                passphrase: None,
+            };
+            let mut credential = Credential::new("k".into(), "root".into(), kind);
+            credential.id = "k".into();
+            AppData {
+                credentials: vec![credential],
+                ..AppData::default()
+            }
+        };
+        let empty = AppData::default();
+        let said = |mine: &AppData, theirs: &AppData| {
+            notes("credentials", "k", mine, theirs, theirs).contains(&NETWORK_KEY_RISK.to_string())
+        };
+        let share = key(r"\\host\share\id_ed25519");
+        assert!(said(&empty, &share));
+        assert!(said(&key("/home/me/.ssh/id_ed25519"), &share));
+        assert!(!said(&share, &share));
+        assert!(!said(&empty, &key("/home/me/.ssh/id_ed25519")));
     }
 
     /// The same data here and in the repository: hosts `a`, `b` and `c`.

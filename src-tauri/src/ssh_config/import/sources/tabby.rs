@@ -142,6 +142,7 @@ const MAX_FLOW_DEPTH: usize = 64;
 /// Most events a config may stand for once its aliases are copied out: serde_norway
 /// copies an anchored node at every alias, so one anchor of 1000 items used 4000
 /// times, a 41 KB file, took 411 MB and half a minute. Tabby's own are far smaller.
+/// A scalar counts one more for every 64 bytes of its text.
 const MAX_EXPANDED_EVENTS: usize = 1_000_000;
 
 /// Why `text` is refused before serde_norway reads it, if it is: lists or maps
@@ -183,6 +184,13 @@ fn refusal(text: &str) -> Option<String> {
             }
             let e = &*event.as_ptr();
             let kind = e.type_;
+            // A scalar weighs by its length too: serde_norway copies its whole
+            // text at each alias, so one long anchored string must not count as 1.
+            let weight = if kind == YAML_SCALAR_EVENT {
+                1 + e.data.scalar.length as usize / 64
+            } else {
+                1
+            };
             let named = match kind {
                 YAML_SEQUENCE_START_EVENT => anchor(e.data.sequence_start.anchor),
                 YAML_MAPPING_START_EVENT => anchor(e.data.mapping_start.anchor),
@@ -191,7 +199,7 @@ fn refusal(text: &str) -> Option<String> {
                 _ => None,
             };
             yaml_event_delete(event.as_mut_ptr());
-            total = total.saturating_add(1);
+            total = total.saturating_add(weight);
             match kind {
                 YAML_SEQUENCE_START_EVENT | YAML_MAPPING_START_EVENT => {
                     if open.len() == MAX_FLOW_DEPTH {
@@ -206,7 +214,7 @@ fn refusal(text: &str) -> Option<String> {
                 }
                 YAML_SCALAR_EVENT => {
                     if let Some(name) = named {
-                        sizes.insert(name, 1);
+                        sizes.insert(name, weight);
                     }
                 }
                 // An unknown anchor is serde_norway's error to give.
@@ -519,6 +527,38 @@ mod tests {
         assert!(read_text(&chain)
             .unwrap_err()
             .contains("aliases expand past"));
+    }
+
+    /// One anchored string of 1 MB used 1001 times: a 1.05 MB file serde_norway
+    /// copied out to 1.07 GB, while each alias counted as one event.
+    #[test]
+    fn a_long_anchored_string_aliased_many_times_is_refused_at_once() {
+        let mut bomb = format!(
+            "a: &a {}
+b: [",
+            "x".repeat(1 << 20)
+        );
+        bomb.push_str(&vec!["*a"; 1001].join(", "));
+        bomb.push_str(
+            "]
+profiles: []
+",
+        );
+        let started = std::time::Instant::now();
+        let err = read_text(&bomb).unwrap_err();
+        assert!(err.contains("aliases expand past"), "{err}");
+        assert!(started.elapsed() < std::time::Duration::from_secs(1));
+    }
+
+    /// A key pasted inline and a long note still import, an anchored one aliased too.
+    #[test]
+    fn a_config_with_long_strings_still_imports() {
+        let key = "A".repeat(16 * 1024);
+        let file = read_text(&format!(
+            "profiles:\n  - type: ssh\n    name: one\n    options: &ref_0\n      host: one.example\n      user: me\n      privateKeys: [&k \"{key}\"]\n  - type: ssh\n    name: two\n    options: *ref_0\n    note: *k\n"
+        ))
+        .unwrap();
+        assert_eq!(file.sessions.iter().flatten().count(), 2);
     }
 
     /// Tabby itself (js-yaml) writes a shared value once and aliases it after.

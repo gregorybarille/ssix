@@ -148,6 +148,9 @@ theirs for all** answer for all of them at once.
   what was saved for the old kind here, which would be used in its place. Apply asks
   for saved passwords to be unlocked first.
 - **A proxy command** that comes in is shown in full, as it runs on this computer.
+- **A key file on a network share** that comes in (a path that starts with two slashes or
+  backslashes) is pointed out: on Windows, opening it signs in to that computer and sends
+  your login hash every time you connect.
 - A credential removed on the other computer stays while a connection here uses it.
 - A name already used here by another item gets a number: `web (2)`.
 - Each item passes the checks of its form. If one is refused, nothing comes in and

@@ -305,9 +305,9 @@ mod tests {
 #[cfg(test)]
 pub(crate) mod test_support {
     use std::io::{Read, Write};
-    use std::net::{SocketAddr, TcpListener, TcpStream};
+    use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
     use std::sync::atomic::{AtomicBool, Ordering};
-    use std::sync::Arc;
+    use std::sync::{Arc, Mutex};
     use std::thread;
     use std::time::Duration;
 
@@ -317,6 +317,10 @@ pub(crate) mod test_support {
         addr: SocketAddr,
         pub(crate) frozen: Arc<AtomicBool>,
         stop: Arc<AtomicBool>,
+        /// Both ends of the relayed connection, to shut down. The relay reads
+        /// without a timeout: on Windows, a blocking read that timed out leaves
+        /// the socket undefined, and bytes were lost mid key exchange.
+        open: Arc<Mutex<Vec<TcpStream>>>,
     }
 
     fn relay(
@@ -325,23 +329,8 @@ pub(crate) mod test_support {
         frozen: Arc<AtomicBool>,
         stop: Arc<AtomicBool>,
     ) {
-        from.set_read_timeout(Some(Duration::from_millis(20)))
-            .unwrap();
         let mut buffer = [0u8; 16 * 1024];
-        while !stop.load(Ordering::SeqCst) {
-            let n = match from.read(&mut buffer) {
-                Ok(0) => break,
-                Ok(n) => n,
-                Err(e)
-                    if matches!(
-                        e.kind(),
-                        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
-                    ) =>
-                {
-                    continue
-                }
-                Err(_) => break,
-            };
+        while let Ok(n @ 1..) = from.read(&mut buffer) {
             // Checked after the read: what arrives once frozen must not get through.
             while frozen.load(Ordering::SeqCst) {
                 if stop.load(Ordering::SeqCst) {
@@ -353,7 +342,15 @@ pub(crate) mod test_support {
                 break;
             }
         }
-        let _ = to.shutdown(std::net::Shutdown::Both);
+        let _ = to.shutdown(Shutdown::Both);
+    }
+
+    /// Stop relaying: a read waiting on either end returns at once.
+    fn shut(stop: &AtomicBool, open: &Mutex<Vec<TcpStream>>) {
+        stop.store(true, Ordering::SeqCst);
+        for stream in open.lock().unwrap_or_else(|e| e.into_inner()).iter() {
+            let _ = stream.shutdown(Shutdown::Both);
+        }
     }
 
     impl FreezingProxy {
@@ -362,37 +359,47 @@ pub(crate) mod test_support {
             let addr = listener.local_addr().unwrap();
             let frozen = Arc::new(AtomicBool::new(false));
             let stop = Arc::new(AtomicBool::new(false));
+            let open = Arc::new(Mutex::new(Vec::new()));
             let (relay_frozen, relay_stop) = (frozen.clone(), stop.clone());
+            let relay_open = open.clone();
             let target = target.to_string();
             thread::spawn(move || {
                 let (client, _) = listener.accept().unwrap();
                 let server = TcpStream::connect(&target).unwrap();
+                relay_open
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .extend([client.try_clone().unwrap(), server.try_clone().unwrap()]);
                 let (client_copy, server_copy) =
                     (client.try_clone().unwrap(), server.try_clone().unwrap());
                 let (frozen, stop) = (relay_frozen.clone(), relay_stop.clone());
                 thread::spawn(move || relay(server_copy, client_copy, frozen, stop));
                 relay(client, server, relay_frozen, relay_stop);
             });
-            Self { addr, frozen, stop }
+            Self {
+                addr,
+                frozen,
+                stop,
+                open,
+            }
         }
 
         pub(crate) fn freeze(&self) {
             self.frozen.store(true, Ordering::SeqCst);
         }
 
-        /// Close both sides, which is what a dropped connection looks like. Returns
-        /// once the relay has stopped, so nothing sent from here on gets through.
+        /// Close both sides, which is what a dropped connection looks like. Once
+        /// it returns, nothing sent gets through.
         pub(crate) fn cut(&self) {
-            self.stop.store(true, Ordering::SeqCst);
-            thread::sleep(Duration::from_millis(200));
+            shut(&self.stop, &self.open);
         }
 
         /// Close both sides after `delay`, while a test waits on a reply.
         pub(crate) fn cut_after(&self, delay: Duration) {
-            let stop = self.stop.clone();
+            let (stop, open) = (self.stop.clone(), self.open.clone());
             thread::spawn(move || {
                 thread::sleep(delay);
-                stop.store(true, Ordering::SeqCst);
+                shut(&stop, &open);
             });
         }
 
@@ -409,7 +416,7 @@ pub(crate) mod test_support {
 
     impl Drop for FreezingProxy {
         fn drop(&mut self) {
-            self.stop.store(true, Ordering::SeqCst);
+            shut(&self.stop, &self.open);
         }
     }
 }

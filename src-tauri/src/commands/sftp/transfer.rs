@@ -103,6 +103,10 @@ static QUEUE: LazyLock<Mutex<WorkQueue<Queued>>> = LazyLock::new(|| Mutex::new(W
 /// of the same file to the same place goes on from where it stopped. For the
 /// app's run only: a download's are removed at exit with the other staged files.
 static PARTIALS: LazyLock<DashMap<PartialKey, Partial>> = LazyLock::new(DashMap::new);
+/// Whole downloads kept after a name conflict, by the transfer that met it, with
+/// their temporary file: only a Replace goes on from them.
+static KEPT_FOR_ANSWER: LazyLock<DashMap<String, Vec<(PartialKey, String)>>> =
+    LazyLock::new(DashMap::new);
 
 /// A source file as it was when a copy of it started. A cut copy is finished
 /// only from a source that still has the same size and modification time.
@@ -355,6 +359,27 @@ pub fn sftp_cancel_transfer(id: String) {
     if let Some(item) = waiting {
         TRANSFERS.remove(&item.id);
         (item.emit)(TransferEvent::Cancelled { id: item.id });
+    }
+}
+
+/// The conflict transfer `id` met was answered. Unless `keep` (a Replace goes on
+/// from them), the whole downloads it kept for that answer are removed now, not
+/// at exit. One another copy has taken over since is left to it.
+#[tauri::command]
+pub fn sftp_conflict_answered(id: String, keep: bool) {
+    let Some((_, kept)) = KEPT_FOR_ANSWER.remove(&id) else {
+        return;
+    };
+    if keep {
+        return;
+    }
+    for (key, staged) in kept {
+        if PARTIALS
+            .remove_if(&key, |_, p| p.staged == staged)
+            .is_some()
+        {
+            forget_staged(&staged);
+        }
     }
 }
 
@@ -1342,23 +1367,18 @@ fn walk_remote(
             None => plan.skip_name(rel, name.as_os_str(), "on this computer"),
         }
     }
-    // A server may describe a link by its target in a listing (as
-    // `size_remote` and `delete_remote_tree` know): a link is skipped. The
-    // folders' `lstat`s go together, one round trip for the folder. A server
-    // refusing `lstat` is taken at its listing's word, as before.
+    // A link is skipped. A server refusing `lstat` is taken at its listing's
+    // word, as before.
     let folders: Vec<String> = named
         .iter()
         .filter(|(_, stat)| stat.is_dir())
         .map(|(name, _)| join_remote(dir, name))
         .collect();
-    let mut pipe = Pipe::new(sftp);
-    let ids: Vec<u32> = folders.iter().map(|path| pipe.lstat(path)).collect();
-    let links: HashSet<String> = pipe
-        .replies(&ids)
+    let links: HashSet<String> = pipeline::folders_themselves(sftp, &folders)
         .map_err(|e| call_error("Could not read", dir, &e))?
         .into_iter()
         .zip(folders)
-        .filter(|(own, _)| matches!(own, Reply::Attrs(own) if !own.is_dir()))
+        .filter(|(own, _)| matches!(own, Ok(false)))
         .map(|(_, path)| path)
         .collect();
     for (name, stat) in named {
@@ -2998,8 +3018,12 @@ fn download_plan(
         }
         if let (Err(Stop::Conflict { .. }), Some((key, from, staging))) = (&copied, &staging) {
             // Whole, only its name was taken meanwhile: Replace goes on from it.
-            // Keep both writes to another name, so it is left to be removed at exit.
+            // Any other answer removes it (`sftp_conflict_answered`).
             remember_partial(key, &staging.path, *from, u64::MAX, forget_staged);
+            KEPT_FOR_ANSWER
+                .entry(run.id.to_string())
+                .or_default()
+                .push((key.clone(), staging.path.clone()));
         }
         copied?;
         written.borrow_mut().record(rel, &destination);
@@ -3984,6 +4008,51 @@ mod tests {
         let fresh = resume_download(&k, cut, &target).unwrap();
         assert_eq!(fresh.offset, 0);
         assert!(!left.exists());
+    }
+
+    /// A whole download kept after a conflict goes once the answer is not Replace;
+    /// for a Replace it stays for the copy to go on from.
+    #[test]
+    fn a_copy_kept_for_a_conflict_goes_unless_the_answer_is_replace() {
+        let dir = std::env::temp_dir().join(format!("ssix-kept-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let keep = |id: &str, name: &str| {
+            let staged = dir.join(name).to_string_lossy().into_owned();
+            fs::write(&staged, "whole").unwrap();
+            let key = PartialKey {
+                connection_id: id.to_string(),
+                upload: false,
+                source: format!("/remote/{name}"),
+                target: format!("/local/{name}"),
+            };
+            let from = Fingerprint { size: 5, mtime: 1 };
+            remember_partial(&key, &staged, from, u64::MAX, forget_staged);
+            KEPT_FOR_ANSWER
+                .entry(id.to_string())
+                .or_default()
+                .push((key.clone(), staged.clone()));
+            (key, staged)
+        };
+        let (skipped, skipped_file) = keep("kept-skip", "a");
+        sftp_conflict_answered("kept-skip".to_string(), false);
+        assert!(!Path::new(&skipped_file).exists());
+        assert!(!PARTIALS.contains_key(&skipped));
+
+        let (replaced, replaced_file) = keep("kept-replace", "b");
+        sftp_conflict_answered("kept-replace".to_string(), true);
+        assert!(Path::new(&replaced_file).exists());
+        assert!(PARTIALS.contains_key(&replaced));
+        forget_staged(&replaced_file);
+        PARTIALS.remove(&replaced);
+
+        // Another copy of the same file took over its place in the list meanwhile.
+        let (taken, taken_file) = keep("kept-taken", "c");
+        let newer = dir.join("c2").to_string_lossy().into_owned();
+        PARTIALS.get_mut(&taken).unwrap().staged = newer.clone();
+        sftp_conflict_answered("kept-taken".to_string(), false);
+        assert!(Path::new(&taken_file).exists());
+        assert_eq!(PARTIALS.remove(&taken).unwrap().1.staged, newer);
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -102,6 +102,20 @@ every commit since the release before it.
 - **Install key's form shows its errors under the fields.** A missing username or
   password is said under its field, and Install is no longer greyed out while the port
   is wrong: pressing it says what to fix.
+- **A Tabby config of one long string repeated through aliases is refused at once.** A
+  1 MB file could make the import use over a gigabyte of memory; strings now count by
+  their length too.
+- **A folder whose names add up to more than 256 MiB stops its listing with an error**, where
+  a server sending one huge new name at a time could fill the memory.
+- **Delete and Calculate size are faster over a slow link.** A server folder's files are
+  removed many at once, and its folders checked for links together, rather than one round
+  trip each: 400 files over a 40 ms link took 47 s to delete, now about a second.
+- **Installing a public key, and the Windows shell check of Run on a server, read at most
+  64 KB of what the server prints**, where a server that never stopped could fill the memory.
+- **A download whose name was taken meanwhile no longer keeps its copy until exit** when the
+  question is answered with anything but Replace.
+- **Git Sync points out a key file on a network share** coming in, as an import does: on
+  Windows, opening it signs in to that computer and sends your login hash.
 - **Bulk edit's changes kept when the connection form closes.** Cancelling Edit… on one
   connection while bulk edit was open let a view switch drop the bulk edit's changes
   without asking. Each open form now asks in turn.

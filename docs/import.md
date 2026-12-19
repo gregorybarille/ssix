@@ -248,9 +248,9 @@ file. A key with a passphrase therefore fails to connect until you edit the
 credential and add the passphrase.
 
 A key path on a network share (one that starts with two slashes or backslashes of either kind: `\\host\share\…`, `//host/share/…`, `\\?\UNC\…`, `\\.\…`) starts its
-row unticked, with a note: on Windows, reading the key makes the computer sign in
-to that host with your account at each Connect, which a file from elsewhere must
-not do by default.
+row unticked, with a note: on Windows, opening the key signs in to that computer
+and sends your login hash at each Connect, which a file from elsewhere must not do
+by default.
 
 A credential is shared when one with the same username and the same path (or,
 for the agent, the same username) already exists. A stored path typed with `~`

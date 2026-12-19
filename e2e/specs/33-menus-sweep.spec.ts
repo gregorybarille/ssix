@@ -15,7 +15,7 @@
  */
 import { waitForAppReady } from "../helpers/app.js";
 import { TARGETS, waitForServers } from "../helpers/docker.js";
-import { panePath } from "../helpers/files.js";
+import { goTo, panePath } from "../helpers/files.js";
 import {
   buttonInRow,
   click,
@@ -142,6 +142,8 @@ const VIEWS: SweptView[] = [
     name: "Files",
     open: async () => {
       await (await browser.$(sel.navFiles)).click();
+      // The root is never empty, whatever other specs left in the home folder.
+      await goTo("remote", "/");
       await firstOf(`${sel.filesPane("remote")} [data-testid="file-row"]`);
     },
     items: '[data-testid="file-row"]',
