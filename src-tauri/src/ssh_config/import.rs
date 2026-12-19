@@ -1706,8 +1706,9 @@ pub(crate) fn build_session_plan(read: &SessionFile, data: &AppData, env: &Impor
             break;
         }
         sessions += 1;
+        let (name, folder) = name_and_folder(session);
         let renamed;
-        let session = match in_other_folder(&mut first_folder, session) {
+        let session = match in_other_folder(&first_folder, &name, &folder) {
             Some(name) => {
                 renamed = Session {
                     name,
@@ -1717,7 +1718,12 @@ pub(crate) fn build_session_plan(read: &SessionFile, data: &AppData, env: &Impor
             }
             None => session,
         };
-        for outcome in plan_session(env, session) {
+        let outcomes = plan_session(env, session);
+        // Only a session that could be planned holds its name for those after it.
+        if outcomes.first().is_some_and(Result::is_ok) {
+            first_folder.entry(name).or_insert(folder);
+        }
+        for outcome in outcomes {
             planner.offer(outcome);
         }
     }
@@ -1727,23 +1733,24 @@ pub(crate) fn build_session_plan(read: &SessionFile, data: &AppData, env: &Impor
 const SESSION_DUPLICATE: &str =
     "Another session in this file has this name: rename one to import both";
 
+/// A session's name and folder as compared: tabs as spaces, trimmed.
+fn name_and_folder(session: &Session) -> (String, Option<String>) {
+    let clean = |text: &str| text.replace('\t', " ").trim().to_string();
+    (clean(&session.name), session.folder.as_deref().map(clean))
+}
+
 /// `web (Staging)` for a session named as an earlier one of another folder,
 /// after its own folder's last part. The same on every import of the file, so
 /// a second one finds it already imported.
 fn in_other_folder(
-    first_folder: &mut HashMap<String, Option<String>>,
-    session: &Session,
+    first_folder: &HashMap<String, Option<String>>,
+    name: &str,
+    folder: &Option<String>,
 ) -> Option<String> {
-    let clean = |text: &str| text.replace('\t', " ").trim().to_string();
-    let name = clean(&session.name);
-    let folder = session.folder.as_deref().map(clean);
-    let first = first_folder
-        .entry(name.clone())
-        .or_insert_with(|| folder.clone());
-    if *first == folder {
+    if first_folder.get(name).is_none_or(|first| first == folder) {
         return None;
     }
-    let last = folder?.rsplit('/').next()?.trim().to_string();
+    let last = folder.as_deref()?.rsplit('/').next()?.trim();
     (!last.is_empty()).then(|| format!("{name} ({last})"))
 }
 

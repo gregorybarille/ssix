@@ -499,6 +499,23 @@ mod tests {
         });
     }
 
+    /// A first session that cannot be planned leaves its name to the next.
+    #[test]
+    fn a_refused_session_leaves_its_name_free() {
+        with_isolated_data_dir(|| {
+            let f = Fixture::new();
+            let path = f.home.0.join("confCons.xml");
+            std::fs::write(
+                &path,
+                r#"<Connections ConfVersion="2.7"><Node Name="Prod" Type="Container"><Node Name="web" Type="Connection" Protocol="SSH2" Hostname="" Username="u"/></Node><Node Name="Staging" Type="Container"><Node Name="web" Type="Connection" Protocol="SSH2" Hostname="s.example" Username="u"/></Node></Connections>"#,
+            )
+            .unwrap();
+            let preview = f.preview(&path.to_string_lossy(), ImportSource::Mremoteng, false);
+            let names: Vec<&str> = preview.items.iter().map(|i| i.name.as_str()).collect();
+            assert_eq!(names, ["web"], "{:#?}", preview.skipped);
+        });
+    }
+
     fn item<'a>(preview: &'a ImportPreview, name: &str) -> &'a ImportItem {
         preview
             .items

@@ -173,7 +173,12 @@ describe("a row's details", () => {
     expect(screen.getByTestId("selection-menu-copy")).toBeInTheDocument();
     expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Copy"]);
     expect(row("web")).not.toHaveAttribute("data-selected");
+    // With nothing selected, a right-click there is the row's, as anywhere in it.
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
     window.getSelection()!.removeAllRanges();
+    fireEvent.contextMenu(value);
+    expect(screen.queryByTestId("selection-menu-copy")).toBeNull();
+    expect(screen.getByRole("menu", { name: "Actions for web" })).toBeInTheDocument();
   });
 
   it("has no triangle in a tile, where Right moves to the next tile", async () => {

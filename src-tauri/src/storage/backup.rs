@@ -503,16 +503,15 @@ fn restore_seal(
     })
 }
 
-/// The secrets of the live `files`. Unreadable (a lost keychain key): what a
-/// restore replaces counts as empty.
-fn live_secrets(files: &Files) -> Result<HashMap<String, String>, String> {
+/// The secrets of the live `files`, `None` when unreadable (a lost keychain key).
+fn live_secrets(files: &Files) -> Result<Option<HashMap<String, String>>, String> {
     let bytes = files
         .iter()
         .find(|(n, _)| n == "secrets.json")
         .map(|(_, b)| b.as_slice());
     match crate::storage::secret_store::open(bytes) {
-        Ok((map, _)) => Ok(map),
-        Err(e) if e.starts_with(crate::storage::secret_store::UNREADABLE) => Ok(HashMap::new()),
+        Ok((map, _)) => Ok(Some(map)),
+        Err(e) if e.starts_with(crate::storage::secret_store::UNREADABLE) => Ok(None),
         Err(e) => Err(e),
     }
 }
@@ -526,7 +525,8 @@ pub fn preview(
     check_name(name)?;
     let restored = read_verified(&backups_dir().join(name))?;
     let live = with_files_locked(read_live_files)?;
-    let now_secrets_raw = live_secrets(&live)?;
+    // Unreadable: what a restore replaces counts as empty.
+    let now_secrets_raw = live_secrets(&live)?.unwrap_or_default();
     let backup_secrets = restored_secrets(&restored, password)?;
     let file = |files: &Files, wanted: &str| {
         files
@@ -628,10 +628,13 @@ pub fn restore(
                 // Read before `restore_seal`, which can take the backup's key.
                 let git =
                     |key: &String| key.starts_with(crate::storage::keychain::GIT_LOGIN_PREFIX);
+                // Unreadable now (a lost keychain key): the backup's are all there is.
                 let now = live_secrets(&live)?;
                 let seal = restore_seal(seal)?;
-                map.retain(|key, _| !git(key));
-                map.extend(now.into_iter().filter(|(key, _)| git(key)));
+                if let Some(now) = now {
+                    map.retain(|key, _| !git(key));
+                    map.extend(now.into_iter().filter(|(key, _)| git(key)));
+                }
                 Some((map, seal))
             }
             None => None,
@@ -1549,6 +1552,11 @@ mod tests {
             use crate::storage::secret_store::StoreKind;
             write_live("data.json", &data_json(15));
             set_live_secret("from-backup");
+            crate::storage::keychain::change_git_logins(
+                &[("git-login:password:https://a@h".into(), "tok".into())],
+                &[],
+            )
+            .unwrap();
             let backup = create(BackupReason::Manual).unwrap();
             crate::storage::keychain::change_store(StoreKind::Keychain, None).unwrap();
             crate::storage::secret_store::os_keychain::delete_key().unwrap();
@@ -1558,6 +1566,11 @@ mod tests {
             restore(&backup.name, None, false).unwrap();
             assert_eq!(live_secret("c1").as_deref(), Some("from-backup"));
             assert!(!live("secrets.json").unwrap().contains("from-backup"));
+            // The Git logins of now cannot be read: the backup's come back.
+            assert_eq!(
+                crate::storage::keychain::git_login("git-login:password:https://a@h").as_deref(),
+                Some("tok")
+            );
         });
     }
 
