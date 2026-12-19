@@ -219,7 +219,7 @@ Backend:
 
 Continuous integration (`.github/workflows/test.yml`, on every push to `main` and every pull request; a new push to a pull request cancels the run for the one before, and every other run goes to the end). The jobs run side by side:
 
-- Frontend: `npm audit --omit=dev --audit-level=high`, `npm test`, `npm run build`
+- Frontend: `npm audit --audit-level=critical` (build and test tools included; only a critical advisory stops CI, as npm cannot skip one that has no fix yet), `npm test`, `npm run build`
 - Frontend on Windows: `npm test` on a `windows-2022` runner
 - Backend: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, and a
   `git diff --exit-code src/types/generated/` check so regenerated ts-rs
