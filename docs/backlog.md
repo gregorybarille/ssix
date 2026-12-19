@@ -130,4 +130,5 @@ Backend:
 
 Tests:
 
+- Flaky, seen once (PR #290, run 50554789610): `live_sftp_queued_transfers_share_their_logins` counted 6 logins for 24 queued uploads, more than `MAX_ACTIVE`; it passes otherwise. Not looked into: it may be a real extra login when many copies start at once (a kept copy login, or one replaced after it died). `commands/sftp/live_tests.rs`.
 - Spec 20's copy toast can fail when WebKitGTK refuses `navigator.clipboard.writeText` (NotAllowedError); the failure now reports `document.hasFocus()`. Copying through the backend would need a new dependency (`tauri-plugin-clipboard-manager` or `arboard`), the owner's choice.
