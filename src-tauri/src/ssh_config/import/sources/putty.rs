@@ -156,13 +156,36 @@ fn sessions(saved: Vec<Saved>, file: &mut SessionFile) {
             "6" => {
                 let (user, host) = split_host(s.get("ProxyHost").unwrap_or_default());
                 // PuTTY takes the proxy host for a saved session's name first.
-                let named = by_name.get(&host).map(|&index| endpoint(&saved[index]));
-                Some(named.unwrap_or(Endpoint {
-                    host,
-                    port: s.get("ProxyPort").and_then(|p| port(p).ok()),
-                    user: user.or_else(|| s.get("ProxyUsername").map(str::to_string)),
-                    key_path: None,
-                }))
+                match by_name.get(&host).map(|&index| &saved[index]) {
+                    Some(named) => {
+                        let protocol = named.get("Protocol").unwrap_or("ssh");
+                        if !protocol.eq_ignore_ascii_case("ssh") {
+                            refuse(
+                                file,
+                                Refusal::unsupported(format!(
+                                    "Its jump host session {host} is not an SSH session ({protocol})"
+                                )),
+                            );
+                            continue;
+                        }
+                        if named.get("ProxyMethod").unwrap_or("0") != "0" {
+                            refuse(
+                                file,
+                                Refusal::unsupported(format!(
+                                    "Its jump host session {host} goes through a proxy: SSIX connects through one jump host"
+                                )),
+                            );
+                            continue;
+                        }
+                        Some(endpoint(named))
+                    }
+                    None => Some(Endpoint {
+                        host,
+                        port: s.get("ProxyPort").and_then(|p| port(p).ok()),
+                        user: user.or_else(|| s.get("ProxyUsername").map(str::to_string)),
+                        key_path: None,
+                    }),
+                }
             }
             method => {
                 let kind = match method {
@@ -418,6 +441,44 @@ mod tests {
         assert_eq!(kit.server.port, Some(2200));
         assert_eq!(kit.server.key_path.as_deref(), Some(r"C:\keys\kit.ppk"));
         assert_eq!(kit.folder.as_deref(), Some("Prod"));
+    }
+
+    #[test]
+    fn a_jump_session_that_is_not_ssh_or_has_a_proxy_is_refused() {
+        let home = TempHome::new();
+        let jump = |name: &str, via: &str| {
+            home.write(
+                &format!("s/{name}"),
+                &format!("HostName=db.internal\nUserName=me\nProxyMethod=6\nProxyHost={via}\n"),
+            );
+        };
+        home.write(
+            "s/telnet",
+            "HostName=t.example.com\nUserName=me\nProtocol=telnet\n",
+        );
+        home.write(
+            "s/socks",
+            "HostName=s.example.com\nUserName=me\nProxyMethod=2\nProxyHost=p\n",
+        );
+        home.write("s/hop", "HostName=hop.example.com\nUserName=me\n");
+        jump("via%20telnet", "telnet");
+        jump("via%20socks", "socks");
+        jump("via%20hop", "hop");
+        let file = read(&mut Reader::new(&home.0), &home.0.join("s")).unwrap();
+        let reason = |name: &str| {
+            file.sessions
+                .iter()
+                .filter_map(|s| s.as_ref().err())
+                .find(|s| s.name == name)
+                .map(|s| s.reason.clone())
+                .unwrap_or_else(|| panic!("{name} was not skipped"))
+        };
+        assert!(reason("via telnet").contains("not an SSH session"));
+        assert!(reason("via socks").contains("goes through"));
+        assert_eq!(
+            found(&file, "via hop").jump.as_ref().unwrap().host,
+            "hop.example.com"
+        );
     }
 
     #[test]

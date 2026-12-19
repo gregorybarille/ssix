@@ -86,13 +86,19 @@ export const IMPORT_SOURCE_ORDER = Object.keys(IMPORT_SOURCES) as ImportSource[]
 
 /**
  * Why the path box cannot be read for `source`: `config_path` in
- * `ssh_config/import.rs`, a source's registry key, and a blank path, which
- * only an SSH config allows (it means `~/.ssh/config`).
+ * `ssh_config/import.rs`, a registry key (`registry::read` in
+ * `import/sources/mod.rs`, which takes `HKEY_CURRENT_USER\` for `HKCU\`), and
+ * a blank path, which only an SSH config allows (it means `~/.ssh/config`).
  */
 export function importPathError(path: string, source: ImportSource): string | undefined {
   const p = trimLikeRust(path);
-  const key = IMPORT_SOURCES[source].registryKey;
-  if (key && p.toLowerCase() === key.toLowerCase()) {
+  const typedKey = /^(HKCU|HKEY_CURRENT_USER)\\/i.exec(p);
+  if (typedKey && source !== "ssh_config") {
+    const key = IMPORT_SOURCES[source].registryKey;
+    if (!key) return "SSIX reads nothing from the registry for this program: choose its file";
+    if (`HKCU\\${p.slice(typedKey[0].length)}`.toLowerCase() !== key.toLowerCase()) {
+      return `SSIX reads only ${key} from the registry for this program`;
+    }
     return detectPlatform() === "windows"
       ? undefined
       : "The registry is read on Windows only: export the key with regedit and choose the .reg file";

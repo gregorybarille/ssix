@@ -119,7 +119,10 @@ impl<'a> Reader<'a> {
                 );
                 continue;
             };
-            let mut entries: Vec<_> = entries.flatten().collect();
+            // Listed no further than the walk can visit: past it, no name
+            // order is kept, and the notice below says the folder was cut.
+            let left = (MAX_FILES * 4 + 1).saturating_sub(visited);
+            let mut entries: Vec<_> = entries.flatten().take(left).collect();
             entries.sort_by_key(|entry| entry.file_name());
             let mut folders = Vec::new();
             for entry in entries {
@@ -413,18 +416,28 @@ mod registry {
             .map(|_| key)
     }
 
-    /// The sessions under the registry key `raw` names, or `None` when `raw` is
-    /// not one of the keys SSIX reads: it is then a path.
+    /// The sessions under the registry key `raw` names (`HKCU\…` or
+    /// `HKEY_CURRENT_USER\…`), or `None` when `raw` is no key: it is then a
+    /// path. `importPathError` in `src/lib/importSources.ts` says the same.
     pub(super) fn read(source: ImportSource, raw: &str) -> Result<Option<SessionFile>, String> {
-        if !raw.to_ascii_uppercase().starts_with(r"HKCU\") {
+        let upper = raw.to_ascii_uppercase();
+        let Some(rest) = upper
+            .strip_prefix(r"HKCU\")
+            .or_else(|| upper.strip_prefix(r"HKEY_CURRENT_USER\"))
+        else {
             return Ok(None);
-        }
-        let Some(key) = key_of(source).filter(|key| key.eq_ignore_ascii_case(raw)) else {
-            return Err(format!(
-                "SSIX reads only {} from the registry for this program",
-                key_of(source).unwrap_or("nothing")
-            ));
         };
+        let Some(key) = key_of(source) else {
+            return Err(
+                "SSIX reads nothing from the registry for this program: choose its file"
+                    .to_string(),
+            );
+        };
+        if !key[r"HKCU\".len()..].eq_ignore_ascii_case(rest) {
+            return Err(format!(
+                "SSIX reads only {key} from the registry for this program"
+            ));
+        }
         let sessions = sessions(key)?;
         let mut file = SessionFile {
             files: vec![key.to_string()],
@@ -487,6 +500,34 @@ mod registry {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_registry_key_is_read_in_either_spelling_and_another_is_named() {
+        let putty = r"HKCU\Software\SimonTatham\PuTTY\Sessions";
+        let long = r"hkey_current_user\Software\SimonTatham\PuTTY\Sessions";
+        let read = |source, raw| registry::read(source, raw).map(|file| file.is_some());
+        // Read as the key, never as a path (off Windows: no registry to read).
+        if cfg!(windows) {
+            assert_eq!(
+                read(ImportSource::Putty, long),
+                read(ImportSource::Putty, putty)
+            );
+        } else {
+            assert!(read(ImportSource::Putty, long)
+                .unwrap_err()
+                .contains("is in the Windows registry"));
+        }
+        let kitty = r"HKEY_CURRENT_USER\Software\9bis.com\KiTTY\Sessions";
+        assert_eq!(
+            read(ImportSource::Putty, kitty).unwrap_err(),
+            format!("SSIX reads only {putty} from the registry for this program")
+        );
+        assert_eq!(
+            read(ImportSource::Mremoteng, r"HKCU\Software\mRemoteNG").unwrap_err(),
+            "SSIX reads nothing from the registry for this program: choose its file"
+        );
+        assert_eq!(read(ImportSource::Putty, "/home/me/putty.reg"), Ok(false));
+    }
 
     #[test]
     fn text_in_any_windows_encoding_is_decoded_without_failing() {

@@ -904,6 +904,47 @@ describe("ImportDialog", () => {
       );
     });
 
+    it("names the key it reads when another program's is typed, under the field", async () => {
+      const user = userEvent.setup();
+      backendFor(null, {});
+      await renderLoaded();
+      await user.click(screen.getByTestId("import-source-putty"));
+      const reads = calls("import_ssh_config_preview").length;
+      await user.type(
+        screen.getByTestId("import-path"),
+        "HKEY_CURRENT_USER\\Software\\9bis.com\\KiTTY\\Sessions",
+      );
+      await user.click(screen.getByTestId("import-load"));
+      expect(screen.getByTestId("import-path")).toHaveAccessibleDescription(
+        "SSIX reads only HKCU\\Software\\SimonTatham\\PuTTY\\Sessions from the registry for this program",
+      );
+      await user.click(screen.getByTestId("import-source-mremoteng"));
+      await user.type(screen.getByTestId("import-path"), "HKCU\\Software\\mRemoteNG");
+      await user.click(screen.getByTestId("import-load"));
+      expect(screen.getByTestId("import-path")).toHaveAccessibleDescription(
+        "SSIX reads nothing from the registry for this program: choose its file",
+      );
+      expect(calls("import_ssh_config_preview")).toHaveLength(reads);
+    });
+
+    it("takes HKEY_CURRENT_USER for HKCU, on Windows", async () => {
+      vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Windows NT 10.0)");
+      const user = userEvent.setup();
+      backendFor(null, {});
+      await renderLoaded();
+      await user.click(screen.getByTestId("import-source-putty"));
+      const path = "HKEY_CURRENT_USER\\Software\\SimonTatham\\PuTTY\\Sessions";
+      await user.type(screen.getByTestId("import-path"), path);
+      await user.click(screen.getByTestId("import-load"));
+      await waitFor(() =>
+        expect(calls("import_ssh_config_preview").at(-1)?.[1]).toEqual({
+          path,
+          source: "putty",
+          importPasswords: false,
+        }),
+      );
+    });
+
     it("offers mRemoteNG passwords unticked, and reads the file again with them", async () => {
       const user = userEvent.setup();
       const path = "/home/me/confCons.xml";

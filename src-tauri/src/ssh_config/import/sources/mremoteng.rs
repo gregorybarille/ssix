@@ -139,6 +139,26 @@ pub(crate) fn encrypt(
     base64::engine::general_purpose::STANDARD.encode(bytes)
 }
 
+/// A default-key file with a node for each of `users`, each with a password,
+/// encrypted with `iterations` rounds.
+#[cfg(test)]
+pub(crate) fn with_passwords(users: &[&str], iterations: u32) -> String {
+    let protected = encrypt(NOT_PROTECTED, DEFAULT_KEY, iterations, [1; 16], [2; 16]);
+    let nodes: String = users
+        .iter()
+        .enumerate()
+        .map(|(i, user)| {
+            let password = encrypt("pw", DEFAULT_KEY, iterations, [i as u8; 16], [3; 16]);
+            format!(
+                r#"<Node Name="n{i}" Type="Connection" Hostname="h{i}" Protocol="SSH2" Port="22" Username="{user}" Password="{password}" />"#
+            )
+        })
+        .collect();
+    format!(
+        r#"<Connections Name="Connections" EncryptionEngine="AES" BlockCipherMode="GCM" KdfIterations="{iterations}" FullFileEncryption="false" Protected="{protected}" ConfVersion="2.6">{nodes}</Connections>"#
+    )
+}
+
 /// What the root element says about the passwords.
 enum Passwords {
     /// The default key: they can be imported, with this many rounds.
@@ -160,13 +180,18 @@ fn passwords_of(root: &HashMap<String, String>) -> Passwords {
             "This file's key is protected by Windows for one user on one computer: its passwords cannot be imported".to_string(),
         );
     }
-    if !attr("EncryptionEngine").eq_ignore_ascii_case("AES")
-        || !attr("BlockCipherMode").eq_ignore_ascii_case("GCM")
-    {
+    // Missing or blank is mRemoteNG's default (GetAttributeAsEnum).
+    let or_default = |name: &str, default: &'static str| match attr(name).trim() {
+        "" => default,
+        _ => attr(name),
+    };
+    let (engine, mode) = (
+        or_default("EncryptionEngine", "AES"),
+        or_default("BlockCipherMode", "GCM"),
+    );
+    if !engine.eq_ignore_ascii_case("AES") || !mode.eq_ignore_ascii_case("GCM") {
         return Passwords::Unreadable(format!(
-            "The passwords are encrypted with {} {}, and SSIX reads only AES GCM, mRemoteNG's default",
-            attr("EncryptionEngine"),
-            attr("BlockCipherMode")
+            "The passwords are encrypted with {engine} {mode}, and SSIX reads only AES GCM, mRemoteNG's default"
         ));
     }
     let iterations = match attr("KdfIterations") {
@@ -549,22 +574,8 @@ mod tests {
             .unwrap_or_else(|| panic!("no session {name}: {:#?}", file.sessions))
     }
 
-    /// A default-key file with `passwords` nodes, each with a user and a password.
     fn with_passwords(users: &[&str]) -> String {
-        let protected = encrypt(NOT_PROTECTED, DEFAULT_KEY, 1000, [1; 16], [2; 16]);
-        let nodes: String = users
-            .iter()
-            .enumerate()
-            .map(|(i, user)| {
-                let password = encrypt("pw", DEFAULT_KEY, 1000, [i as u8; 16], [3; 16]);
-                format!(
-                    r#"<Node Name="n{i}" Type="Connection" Hostname="h{i}" Protocol="SSH2" Port="22" Username="{user}" Password="{password}" />"#
-                )
-            })
-            .collect();
-        format!(
-            r#"<Connections Name="Connections" EncryptionEngine="AES" BlockCipherMode="GCM" KdfIterations="1000" FullFileEncryption="false" Protected="{protected}" ConfVersion="2.6">{nodes}</Connections>"#
-        )
+        super::with_passwords(users, 1000)
     }
 
     #[test]
@@ -696,6 +707,28 @@ mod tests {
             .any(|n| n.contains("password")));
         let with = read_text(FIXTURE, true).unwrap();
         assert_eq!(found(&with, "web").password.as_deref(), Some("hunter2"));
+    }
+
+    /// mRemoteNG reads a missing or blank `EncryptionEngine` and
+    /// `BlockCipherMode` as their defaults, AES and GCM (MR
+    /// XmlExtensions.cs `GetAttributeAsEnum`).
+    #[test]
+    fn a_file_naming_no_cipher_is_read_as_aes_gcm() {
+        let text = with_passwords(&["u"])
+            .replace(r#"EncryptionEngine="AES" "#, "")
+            .replace(r#"BlockCipherMode="GCM""#, r#"BlockCipherMode=" ""#);
+        let file = read_text(&text, true).unwrap();
+        assert!(file.notices.is_empty(), "{:#?}", file.notices);
+        assert_eq!(found(&file, "n0").password.as_deref(), Some("pw"));
+        let twofish = read_text(
+            &with_passwords(&["u"]).replace("\"AES\"", "\"Twofish\""),
+            true,
+        )
+        .unwrap();
+        assert!(twofish
+            .notices
+            .iter()
+            .any(|n| n.message.contains("encrypted with Twofish GCM")));
     }
 
     #[test]

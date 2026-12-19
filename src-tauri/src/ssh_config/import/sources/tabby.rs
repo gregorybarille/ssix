@@ -103,15 +103,21 @@ fn forwards(options: &Value, notes: &mut Vec<String>) -> Vec<Forward> {
         .into_iter()
         .flatten()
     {
-        let listen = format!(
-            "{}:{}",
+        // An IPv6 address goes in brackets, as `ssh -L` takes it.
+        let end = |host: String, port: &str| {
+            let port = field(forward, port).unwrap_or_default();
+            match host.contains(':') && !host.starts_with('[') {
+                true => format!("[{host}]:{port}"),
+                false => format!("{host}:{port}"),
+            }
+        };
+        let listen = end(
             field(forward, "host").unwrap_or_else(|| "127.0.0.1".to_string()),
-            field(forward, "port").unwrap_or_default()
+            "port",
         );
-        let target = format!(
-            "{}:{}",
+        let target = end(
             field(forward, "targetAddress").unwrap_or_default(),
-            field(forward, "targetPort").unwrap_or_default()
+            "targetPort",
         );
         let (flavor, args) = match field(forward, "type").as_deref() {
             Some("Local") => (ForwardFlavor::Local, vec![listen, target]),
@@ -232,6 +238,18 @@ pub(crate) fn read(reader: &mut Reader, path: &Path) -> Result<SessionFile, Stri
     Ok(file)
 }
 
+/// The proxy a profile's options go through, if any.
+fn proxy_of(options: &Value) -> Option<&'static str> {
+    [
+        ("proxyCommand", "proxy command"),
+        ("socksProxyHost", "SOCKS proxy"),
+        ("httpProxyHost", "HTTP proxy"),
+    ]
+    .into_iter()
+    .find(|(key, _)| field(options, key).is_some())
+    .map(|(_, kind)| kind)
+}
+
 fn session(
     profile: &Value,
     name: &str,
@@ -240,16 +258,10 @@ fn session(
     by_id: &HashMap<String, &Value>,
 ) -> Result<Session, Refusal> {
     let options = profile.get("options").unwrap_or(&Value::Null);
-    for (key, kind) in [
-        ("proxyCommand", "proxy command"),
-        ("socksProxyHost", "SOCKS proxy"),
-        ("httpProxyHost", "HTTP proxy"),
-    ] {
-        if field(options, key).is_some() {
-            return Err(Refusal::unsupported(format!(
-                "It goes through a {kind}, which SSIX does not import"
-            )));
-        }
+    if let Some(kind) = proxy_of(options) {
+        return Err(Refusal::unsupported(format!(
+            "It goes through a {kind}, which SSIX does not import"
+        )));
     }
     let mut notes = Vec::new();
     let server = endpoint(options, &mut notes)?;
@@ -261,7 +273,18 @@ fn session(
                     "Its jump host is not a profile of this config",
                 ));
             };
+            let kind = field(jump, "type").unwrap_or_else(|| "unknown".to_string());
+            if kind != "ssh" {
+                return Err(Refusal::unsupported(format!(
+                    "Its jump host is not an SSH profile ({kind})"
+                )));
+            }
             let jump_options = jump.get("options").unwrap_or(&Value::Null);
+            if let Some(kind) = proxy_of(jump_options) {
+                return Err(Refusal::unsupported(format!(
+                    "Its jump host goes through a {kind}, which SSIX does not import"
+                )));
+            }
             if field(jump_options, "jumpHost").is_some() {
                 return Err(Refusal::unsupported(
                     "Its jump host goes through another: SSIX connects through one jump host",
@@ -342,6 +365,43 @@ mod tests {
         assert!(skips
             .iter()
             .any(|s| s.name == "socks" && s.reason.contains("SOCKS")));
+    }
+
+    #[test]
+    fn a_jump_profile_that_is_not_ssh_or_has_a_proxy_is_refused() {
+        let file = read_text(
+            "profiles:
+  - {type: telnet, name: t, id: t, options: {host: t.example.com}}
+  - {type: ssh, name: s, id: s, options: {host: s.example.com, user: me, socksProxyHost: p}}
+  - {type: ssh, name: a, options: {host: a, user: me, jumpHost: t}}
+  - {type: ssh, name: b, options: {host: b, user: me, jumpHost: s}}
+",
+        )
+        .unwrap();
+        let reason = |name: &str| {
+            file.sessions
+                .iter()
+                .filter_map(|s| s.as_ref().err())
+                .find(|s| s.name == name)
+                .map(|s| s.reason.clone())
+                .unwrap_or_else(|| panic!("{name} was not skipped"))
+        };
+        assert!(reason("a").contains("not an SSH"), "{}", reason("a"));
+        assert!(reason("b").contains("goes through"), "{}", reason("b"));
+    }
+
+    #[test]
+    fn an_ipv6_forward_address_is_bracketed() {
+        let file = read_text(
+            "profiles:\n  - type: ssh\n    name: v6\n    options:\n      host: h\n      forwardedPorts:\n        - type: Dynamic\n          host: '::'\n          port: 1080\n        - type: Local\n          host: 127.0.0.1\n          port: 8080\n          targetAddress: '::1'\n          targetPort: 80\n",
+        )
+        .unwrap();
+        let v6 = file.sessions.iter().flatten().next().unwrap();
+        assert_eq!(v6.forwards[0].args, vec!["[::]:1080".to_string()]);
+        assert_eq!(v6.forwards[1].args[1], "[::1]:80");
+        for arg in v6.forwards.iter().flat_map(|f| &f.args) {
+            assert!(crate::ssh_config::parse_forward_end(arg).is_ok(), "{arg}");
+        }
     }
 
     #[test]

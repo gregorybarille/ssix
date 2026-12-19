@@ -331,6 +331,18 @@ pub(crate) fn shown_text(text: &str) -> String {
         .collect()
 }
 
+/// Whether a name from a file holds what would hide what the row is: a line
+/// break, an escape or a direction override. Direction marks alone (U+200E,
+/// U+200F, U+061C) are kept: real Hebrew and Arabic names hold them, and they
+/// reorder nothing around them.
+pub(crate) fn hides_text(text: &str) -> bool {
+    text.chars().any(|c| {
+        c.is_control()
+            || matches!(c, '\u{2028}' | '\u{2029}')
+            || matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
+    })
+}
+
 /// The credential a host needs, before it is known whether one exists.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize)]
 pub(crate) struct CredentialSpec {
@@ -423,9 +435,9 @@ pub(crate) struct CredentialBook {
     taken: HashSet<String>,
     /// Per base name, the number to try next.
     next_number: HashMap<String, usize>,
-    /// Credentials whose password `store` wrote to the secrets store, to take
-    /// back if the import is not saved.
-    written_secrets: Vec<String>,
+    /// Passwords of the credentials `store` made, by credential id: written
+    /// to the secrets store in one go once every row is stored.
+    passwords: Vec<(String, CredentialSecrets)>,
 }
 
 impl CredentialBook {
@@ -499,8 +511,7 @@ impl CredentialBook {
                 password: Some(password.clone()),
                 ..CredentialSecrets::default()
             };
-            keychain::replace_for_credential(&credential.id, &secrets)?;
-            self.written_secrets.push(credential.id.clone());
+            self.passwords.push((credential.id.clone(), secrets));
             let id = credential.id.clone();
             data.credentials.push(credential);
             return Ok(id);
@@ -1268,6 +1279,10 @@ pub(crate) fn plan_alias(
         ));
         return vec![Err(refusal.skip(&format!("{shown}…"), at))];
     }
+    if hides_text(alias) {
+        let refusal = Refusal::invalid("The name holds control or text-direction characters");
+        return vec![Err(refusal.skip(alias, at))];
+    }
     let resolved = config.resolve(alias);
     if !resolved.named {
         let refusal = Refusal::unsupported(
@@ -1763,7 +1778,8 @@ pub(crate) fn preview_sync(
 
 /// Store `items` in `data`, or say why one cannot be. The caller's transaction
 /// is what keeps the rows before a refused one from being saved; the passwords
-/// written to the secrets store are taken back here, or by the undo returned.
+/// go to the secrets store in one write once every row is stored, and the ids
+/// returned are what the undo takes back if `data` is not saved.
 pub(crate) fn store_items<'a>(
     data: &mut AppData,
     items: impl Iterator<Item = &'a PlanItem>,
@@ -1772,19 +1788,24 @@ pub(crate) fn store_items<'a>(
     // Names come from what is really stored, in the order of the rows
     // ticked: a row left unticked reserves nothing.
     let mut book = CredentialBook::of(&data.credentials, home);
-    match store_each(data, items, &mut book) {
-        Ok(result) => Ok((result, book.written_secrets)),
-        Err(why) => {
-            forget_secrets(&book.written_secrets);
-            Err(why)
-        }
+    let result = store_each(data, items, &mut book)?;
+    if !book.passwords.is_empty() {
+        let passwords: Vec<(&str, &CredentialSecrets)> = book
+            .passwords
+            .iter()
+            .map(|(id, secrets)| (id.as_str(), secrets))
+            .collect();
+        keychain::replace_for_credentials(&passwords)?;
     }
+    Ok((
+        result,
+        book.passwords.into_iter().map(|(id, _)| id).collect(),
+    ))
 }
 
 fn forget_secrets(ids: &[String]) {
-    for id in ids {
-        keychain::delete_all_for_credential(id);
-    }
+    let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+    keychain::delete_all_for_credentials(&ids);
 }
 
 fn store_each<'a>(
