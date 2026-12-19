@@ -126,7 +126,11 @@ describe("InstallKeyDialog", () => {
     fireEvent.change(portInput, { target: { value: "99999" } });
     expect(portInput).toHaveAttribute("aria-invalid", "true");
     expect(screen.getByRole("alert")).toHaveTextContent(/between 1 and 65535/i);
-    expect(screen.getByRole("button", { name: /Install/i })).toBeDisabled();
+    // Install stays enabled (the form's Save does too); the submit refuses.
+    const install = screen.getByRole("button", { name: /Install/i });
+    expect(install).not.toBeDisabled();
+    fireEvent.click(install);
+    expect(invoke).not.toHaveBeenCalled();
   });
 
   it("blocks submit when the port field is empty", () => {
@@ -143,7 +147,10 @@ describe("InstallKeyDialog", () => {
     fireEvent.change(portInput, { target: { value: "" } });
     expect(portInput).toHaveAttribute("aria-invalid", "true");
     expect(screen.getByRole("alert")).toHaveTextContent(/required/i);
-    expect(screen.getByRole("button", { name: /Install/i })).toBeDisabled();
+    const install = screen.getByRole("button", { name: /Install/i });
+    expect(install).not.toBeDisabled();
+    fireEvent.click(install);
+    expect(invoke).not.toHaveBeenCalled();
   });
 
   it("does NOT silently coerce non-numeric port input to 22", async () => {
@@ -466,8 +473,7 @@ describe("InstallKeyDialog", () => {
    * submit error, the corresponding empty field flips
    * aria-invalid so AT can locate the offending control.
    */
-  it("marks required text fields with aria-required and flips aria-invalid on blank submit", async () => {
-    vi.mocked(invoke).mockRejectedValueOnce(new Error("Username is required"));
+  it("marks required text fields with aria-required, and says a blank one is required under it", async () => {
     render(
       <InstallKeyDialog
         open={true}
@@ -484,17 +490,24 @@ describe("InstallKeyDialog", () => {
     expect(user).toHaveAttribute("aria-required", "true");
     expect(pw).toHaveAttribute("aria-required", "true");
 
-    // Provide host so the submit doesn't bail on the inline port-only
-    // check, then submit with blank user/password and let the backend
-    // error trigger the per-field aria-invalid.
     fireEvent.change(host, { target: { value: "example.com" } });
     fireEvent.click(screen.getByRole("button", { name: /^Install$/i }));
 
-    await screen.findByRole("alert");
+    // Each message is under its own field, which names it.
     expect(user).toHaveAttribute("aria-invalid", "true");
+    expect(user).toHaveAttribute("aria-describedby", "install-user-error");
+    expect(document.getElementById("install-user-error")).toHaveTextContent("Username is required");
     expect(pw).toHaveAttribute("aria-invalid", "true");
+    expect(pw).toHaveAttribute("aria-describedby", "install-pw-error");
+    expect(document.getElementById("install-pw-error")).toHaveTextContent("Password is required");
+    expect(invoke).not.toHaveBeenCalled();
     // Host was provided so it should NOT be marked invalid.
     expect(host).toHaveAttribute("aria-invalid", "false");
+
+    // Typing in a field takes its message away.
+    fireEvent.change(user, { target: { value: "root" } });
+    expect(document.getElementById("install-user-error")).toBeNull();
+    expect(user).not.toHaveAttribute("aria-invalid");
   });
 
   it("refuses a host the backend would refuse, under the Host field, without calling it", async () => {
@@ -681,8 +694,7 @@ describe("InstallKeyDialog", () => {
     render(<InstallKeyDialog open onOpenChange={() => {}} credentialId="c" defaultHost="h" defaultUsername="u" />);
     fireEvent.change(screen.getByLabelText(/^Port/i), { target: { value: "99999" } });
     fireEvent.change(screen.getByLabelText(/^Host/i), { target: { value: "-x" } });
-    // The port error disables Install; a submit that still gets through checks both fields.
-    fireEvent.submit(screen.getByTestId("install-key-submit").closest("form")!);
+    fireEvent.click(screen.getByTestId("install-key-submit"));
     expect(document.getElementById("install-port-error")).toBeInTheDocument();
     expect(document.getElementById("install-host-error")).toBeInTheDocument();
     expect(invoke).not.toHaveBeenCalled();

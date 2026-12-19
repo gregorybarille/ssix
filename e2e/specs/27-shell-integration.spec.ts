@@ -49,8 +49,9 @@ function documentedBashLine(): string {
 
 const textOf = (id: string) =>
   browser.execute((session: string) => window.__ssixTerminalText?.(session) ?? "", id);
-const viewportOf = async (id: string) =>
-  (await browser.execute((session: string) => window.__ssixTerminalState?.(session) ?? null, id))!.viewportY;
+const stateOf = async (id: string) =>
+  (await browser.execute((session: string) => window.__ssixTerminalState?.(session) ?? null, id))!;
+const viewportOf = async (id: string) => (await stateOf(id)).viewportY;
 
 function sessionIdList(): Promise<string[]> {
   return browser.execute(
@@ -176,6 +177,11 @@ describe("Shell integration", () => {
     await typeLine(second, "seq 41 43");
     await waitForText(second, "\n43\n");
     await browser.waitUntil(async () => (await textOf(second)).trimEnd().endsWith(AT_FOLDER), { timeout: 10_000 });
+    // The app counts the command as ended once the prompt has stayed still a moment.
+    await browser.waitUntil(async () => (await stateOf(second)).lastCommand === "known", {
+      timeout: 10_000,
+      timeoutMsg: "the app never counted seq as ended",
+    });
     await browser.keys(["Control", "Shift", "l"]);
     await browser.waitUntil(
       async () => (await textContentOf(await browser.$(sel.appToast))).includes("Copied 3 lines of: seq 41 43"),

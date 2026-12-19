@@ -100,7 +100,14 @@ async function generateInstallAndConnect(input: {
   // Port input is preset; clear via setValue (which clears first).
   await (await browser.$(sel.installKeyPort)).setValue(String(TARGETS.a.sshPort));
   await (await browser.$(sel.installKeyUsername)).setValue(TARGETS.a.user);
+  // A blank password is said under its field, which names it, and nothing is sent.
+  await (await browser.$(sel.installKeySubmit)).click();
+  const pwError = await browser.$(sel.installKeyPasswordError);
+  await pwError.waitForExist({ timeout: 5_000, timeoutMsg: "no error under the blank password" });
+  expect(await pwError.getText()).toBe("Password is required");
+  expect(await (await browser.$(sel.installKeyPassword)).getAttribute("aria-describedby")).toBe("install-pw-error");
   await (await browser.$(sel.installKeyPassword)).setValue(TARGETS.a.password);
+  await pwError.waitForExist({ reverse: true, timeout: 5_000 });
   await (await browser.$(sel.installKeySubmit)).click();
   // The install dialog deliberately stays open on success so the
   // user can read the confirmation message (P2-A10). Wait for the

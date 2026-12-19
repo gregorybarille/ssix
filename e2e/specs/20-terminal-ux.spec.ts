@@ -1040,6 +1040,11 @@ describe("Terminal UX", () => {
         timeout: 30_000,
         timeoutMsg: "The prompt never came back after the echo",
       });
+      // The app counts the command as ended once the prompt has stayed still a moment.
+      await browser.waitUntil(async () => (await stateOf(id)).lastCommand === "known", {
+        timeout: 10_000,
+        timeoutMsg: "The app never counted the echo as ended",
+      });
 
       // Nothing selected: no Copy; the rest is there.
       await rightClick(sel.terminalScreenOf(id));

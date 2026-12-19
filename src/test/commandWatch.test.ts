@@ -67,6 +67,17 @@ describe("the last command", () => {
     expect(last()).toEqual({ command: "true", output: [] });
   });
 
+  it("is read by lastState without ending a command whose prompt is still settling", async () => {
+    open();
+    await write(PROMPT);
+    await run("ls", "a\r\n");
+    expect(watch().lastState()).toBe("running");
+    expect(onEnd).not.toHaveBeenCalled();
+    await settle();
+    expect(watch().lastState()).toBe("known");
+    expect(onEnd).toHaveBeenCalledOnce();
+  });
+
   it("is still the one before while the next is typed, and after an empty line", async () => {
     open();
     await write(PROMPT);

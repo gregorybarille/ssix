@@ -292,6 +292,11 @@ export class CommandWatch {
     this.parsed.dispose();
   }
 
+  /** What `last()` says, without ending a command whose prompt is still settling. */
+  lastState(): LastCommand["state"] {
+    return this.settling ? "running" : this.last().state;
+  }
+
   last(): LastCommand {
     if (this.settling) this.end();
     if (this.entered.length > 0) return { state: "running" };

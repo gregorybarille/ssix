@@ -26,6 +26,8 @@ import { useDialogsStore } from "@/store/useDialogsStore";
 import { useOpeningCheck, useOpeningError } from "@/hooks/useOpeningError";
 import { useRevealFirstError } from "@/hooks/useRevealFirstError";
 import { connectionTextErrors } from "@/lib/connectionLimits";
+import { showToast } from "@/services/appToast";
+import { INSTALL_BUSY_MESSAGE } from "@/components/credentials/InstallKeyDialog";
 
 /** `ask`: no credential, a user name and password asked in the terminal pane (direct only). */
 export type AuthMethod = "password" | "ssh_key" | "credential" | "ask";
@@ -436,12 +438,22 @@ export function useConnectionFormModel(props: ConnectionFormProps) {
     (currentSnapshot !== baselineRef.current || filledRows.length > 0);
 
   const guard = useUnsavedChangesGuard(dirty);
-  const requestCloseDialog = () => guard.requestClose(() => onOpenChange(false));
+  // A key install under way keeps the form: closed, it would lose that install's result.
+  const [installBusy, setInstallBusy] = useState(false);
+  const installBusyRef = useRef(false);
+  const guardClose = guard.requestClose;
+  const requestClose = useCallback(
+    (close: () => void) => {
+      if (installBusyRef.current) showToast("error", INSTALL_BUSY_MESSAGE);
+      else guardClose(close);
+    },
+    [guardClose],
+  );
+  const requestCloseDialog = () => requestClose(() => onOpenChange(false));
 
   // The list stays visible beside this panel; opening another editor from
   // it asks before replacing unsaved changes.
   const setConnFormGuard = useDialogsStore((s) => s.setConnFormGuard);
-  const { requestClose } = guard;
   useEffect(() => {
     if (!open) return;
     setConnFormGuard((proceed) => requestClose(proceed));
@@ -938,6 +950,8 @@ export function useConnectionFormModel(props: ConnectionFormProps) {
   // with the route's fields, it would hide that install's result.
   const [installKept, setInstallKept] = useState(false);
   const onInstallBusyChange = useCallback((busy: boolean) => {
+    installBusyRef.current = busy;
+    setInstallBusy(busy);
     if (busy) setInstallKept(true);
   }, []);
   // A panel that went with its key or host is over. Kept, it would come back by
@@ -1092,6 +1106,7 @@ export function useConnectionFormModel(props: ConnectionFormProps) {
     dirty,
     guard,
     requestCloseDialog,
+    installBusy,
     setConnFormGuard,
     requestClose,
     isTwoHop,

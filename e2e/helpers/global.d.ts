@@ -12,5 +12,6 @@ interface Window {
     focused: boolean;
     viewportY: number;
     hasSelection: boolean;
+    lastCommand: "known" | "none" | "running" | "unsure" | "gone" | null;
   } | null;
 }
