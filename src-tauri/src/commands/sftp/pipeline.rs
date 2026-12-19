@@ -703,9 +703,11 @@ pub(super) fn read_dir(
 }
 
 /// It may be the asking ahead that this server refuses; not what this side gave up on.
+/// A listing given up as endless is asked again: a server may repeat batches only
+/// when asked ahead, and a hostile one costs only a second wait.
 fn retried_one_at_a_time(e: &Error) -> bool {
     matches!(e.code(), ErrorCode::SFTP(_))
-        && ![TOO_MANY, LISTING_CANCELLED, ENDLESS].contains(&e.message())
+        && ![TOO_MANY, LISTING_CANCELLED].contains(&e.message())
 }
 
 fn read_dir_by(
@@ -1000,9 +1002,10 @@ mod tests {
         }
         assert_eq!(Listing::new().max, 1_000_000);
         // What this side gave up on is not asked again one batch at a time.
-        for why in [ENDLESS, TOO_MANY, LISTING_CANCELLED] {
+        for why in [TOO_MANY, LISTING_CANCELLED] {
             assert!(!retried_one_at_a_time(&given_up(why)), "{why}");
         }
+        assert!(retried_one_at_a_time(&given_up(ENDLESS)));
         assert!(retried_one_at_a_time(&Error::new(
             ErrorCode::SFTP(4),
             "Failure"
