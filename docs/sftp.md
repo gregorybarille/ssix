@@ -184,12 +184,14 @@ new ones finish; failed and cancelled ones stay until you dismiss or clear them.
   that failed before it looked at the target's name, on a refused connection
   say, asks again on a retry if that name is taken. Only the app's
   own run remembers what can be resumed: after a restart a retry starts over. A
-  cancelled copy cannot be resumed, and neither can one whose temporary file
-  is read-only, which cannot be opened again: a new file copied from a
-  read-only one, or a download over a read-only file. It is copied
-  from the start. An upload's kept temporary file stays on the
+  cancelled copy cannot be resumed; it is copied from the start. A copy of a
+  read-only file, or over one, is written with owner write and made read-only
+  once it is whole, so it can be gone on with too. An upload cut after its last
+  byte, while it was being put in place, is put in place by the retry without
+  copying it again, unless it was to be read-only: that one is copied again. An upload's kept temporary file stays on the
   server until a retry finishes it; one never retried has to be deleted by hand
-  (show hidden files to see it). The SCP dialog does not resume.
+  (show hidden files to see it). Uploads from the SCP dialog go on in the same
+  way when the same upload is asked again; its downloads start over.
 - **A downloaded file is flushed to disk before it takes its name**, and each
   folder once the download is complete, so a power cut leaves either the old file
   or the whole new one. On macOS a file is flushed with plain `fsync`, which hands
@@ -384,9 +386,8 @@ off, which the Files view cannot browse. Folders need SFTP.
   but the live SFTP tests run only against POSIX servers, so a Windows server's
   files are untested.
 - **An upload cut by a lost connection** leaves a hidden `.ssix-part-*` file on
-  the server when it is never retried, when the retry finds the file already
-  there, or when the cut came after the copy, while it was being put in place
-  (see "Retry" above). A crash of the app during a download leaves one on
+  the server when it is never retried, or when the retry finds the file already
+  there (see "Retry" above). A crash of the app during a download leaves one on
   this computer.
 - **Keep both after a failed folder copy**: a retry picks the next free name again,
   so it starts a new copy beside the partial one rather than finishing it.
