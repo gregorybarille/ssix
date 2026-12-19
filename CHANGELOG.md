@@ -47,8 +47,7 @@ every commit since the release before it.
   buttons on one line in a narrow window, narrower or as icons where room runs out; the
   Files toolbar shows its buttons as icons, then scrolls. A dialog's footer no longer
   stacks its buttons below 640 px, and a folder's "already exists" question is wider, for
-  its five answers. The login prompt's Cancel has a border, left of Continue. The main
-  window can no longer be made narrower than 640 px.
+  its five answers. The login prompt's Cancel has a border, left of Continue.
 - **The Logs view is more compact**, and its levels are the app's status chips: error in
   the error color, warn in the warning color, info and debug quiet, readable in both themes.
 - **View headers stay on one line** beside a side panel: the buttons with words, such as
