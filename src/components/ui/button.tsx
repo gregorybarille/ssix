@@ -17,6 +17,9 @@ const buttonVariants = cva(
         // a full-strength button background in both themes.
         destructive:
           "bg-destructive text-white hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40",
+        // An action to take with care, as trusting a changed host key: orange, not red, for it destroys nothing.
+        warning:
+          "bg-warning text-warning-foreground hover:bg-warning/90 focus-visible:ring-warning/30",
         outline:
           "border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
         secondary:
@@ -85,4 +88,11 @@ const HEADER_BUTTON = "@min-[40rem]:min-w-32";
 /** A header button's words: said but not shown below 40rem, so the button keeps an `aria-label` and a `title` with them. */
 const HEADER_WORDS = "@max-[40rem]:sr-only";
 
-export { Button, HEADER_BUTTON, HEADER_WORDS };
+/**
+ * Buttons side by side, on one line whatever the width: each 7rem wide (as
+ * `min-w-28` gave) where there is room, narrower down to its own words where
+ * there is not; never a second line.
+ */
+const BUTTON_ROW = "flex flex-nowrap items-center gap-2 [&>button]:shrink [&>button]:basis-28";
+
+export { Button, BUTTON_ROW, HEADER_BUTTON, HEADER_WORDS };

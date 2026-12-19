@@ -7,7 +7,7 @@ import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { isContextMenuKey, type ContextMenuItem } from "@/components/common/ContextMenu";
 import { isDeleteKey } from "@/components/common/ItemMenu";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, BUTTON_ROW } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorBanner } from "@/components/ui/error-banner";
@@ -24,6 +24,8 @@ import { useSnippetsStore } from "@/store/useSnippetsStore";
 import { ScriptResultCard } from "./RunArea";
 
 const WHEN = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+/** A run's buttons' words, hidden where its four buttons with their words no longer fit on one line. */
+const DETAIL_WORDS = "@max-[23.5rem]:sr-only";
 
 const hostStatus = ({ result, error }: RunHost): StepStatus =>
   result ? scriptStatus(result) : error ? "error" : "cancelled";
@@ -354,16 +356,16 @@ function RunDetail({ id, snippetsRead, onBack, onAgain, onDelete }: RunDetailPro
   const savable = !!run && canSave(run, again);
   return (
     <div className="space-y-4" data-testid="run-history-detail">
-      <div className="flex flex-wrap items-center gap-2">
-        <Button variant="outline" size="sm" className="min-w-24" autoFocus onClick={onBack} data-testid="run-history-back">
+      {/* Narrow, the buttons show their icon alone. */}
+      <div className={cn("@container", BUTTON_ROW)}>
+        <Button variant="outline" size="sm" autoFocus onClick={onBack} title="Back" data-testid="run-history-back">
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          Back
+          <span className={DETAIL_WORDS}>Back</span>
         </Button>
         <Button
           ref={againButton}
           variant="outline"
           size="sm"
-          className="min-w-24"
           disabled={again !== "yes"}
           onClick={() => open(false)}
           aria-label={RUN_AGAIN}
@@ -371,34 +373,33 @@ function RunDetail({ id, snippetsRead, onBack, onAgain, onDelete }: RunDetailPro
           data-testid="run-history-again"
         >
           <Play className="h-4 w-4" aria-hidden="true" />
-          Run…
+          <span className={DETAIL_WORDS}>Run…</span>
         </Button>
         {savable && (
           <Button
             ref={saveButton}
             variant="outline"
             size="sm"
-            className="min-w-24"
             onClick={() => open(true)}
             aria-label={SAVE_AS_SNIPPET}
             title={SAVE_AS_SNIPPET}
             data-testid="run-history-save"
           >
             <Bookmark className="h-4 w-4" aria-hidden="true" />
-            Save…
+            <span className={DETAIL_WORDS}>Save…</span>
           </Button>
         )}
         <Button
           ref={deleteButton}
           variant="outline"
           size="sm"
-          className="min-w-24"
           onClick={() => onDelete(deleteButton.current)}
           aria-label="Delete this run…"
+          title="Delete…"
           data-testid="run-history-delete"
         >
           <Trash2 className="h-4 w-4" aria-hidden="true" />
-          Delete…
+          <span className={DETAIL_WORDS}>Delete…</span>
         </Button>
       </div>
       {again === "deleted" && (

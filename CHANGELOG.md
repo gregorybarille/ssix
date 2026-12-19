@@ -34,6 +34,23 @@ every commit since the release before it.
 
 ### Changed
 
+- **A changed host key offers Dismiss and Trust only**, on one line, Trust on the right in
+  orange (a warning, not red): retrying meets the same key again. The failed pane says it
+  in a title and one sentence (and how this refusal differs, when the key changed again or
+  is of a new type), keeps the new key's fingerprint on one line to compare, and puts the
+  whole explanation behind the **?** beside the title. Moving to the pane with the keyboard
+  lands on its main action. A failed connection's
+  other buttons follow the same order: Dismiss, Edit, then Retry on the right; a long
+  error shows in two lines, whole behind its **?**.
+- **Buttons never wrap onto a second line**: dialog footers, the failed pane, the run
+  history, Settings › Security, the edit panel of Files and the login prompt keep their
+  buttons on one line in a narrow window, narrower or as icons where room runs out; the
+  Files toolbar shows its buttons as icons, then scrolls. A dialog's footer no longer
+  stacks its buttons below 640 px, and a folder's "already exists" question is wider, for
+  its five answers. The login prompt's Cancel has a border, left of Continue. The main
+  window can no longer be made narrower than 640 px.
+- **The Logs view is more compact**, and its levels are the app's status chips: error in
+  the error color, warn in the warning color, info and debug quiet, readable in both themes.
 - **View headers stay on one line** beside a side panel: the buttons with words, such as
   Import, **+ Connection** and Clear, show their icon alone when the view is narrow, in
   every view, where Connections and Port forwards went onto two lines.

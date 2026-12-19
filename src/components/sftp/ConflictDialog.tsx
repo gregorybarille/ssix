@@ -41,7 +41,8 @@ export function ConflictDialog({
   return (
     // Escape skips this one only: a stray key must not drop the others too.
     <Dialog modal open onOpenChange={(open) => !open && onAnswer("skip", false)}>
-      <DialogContent kind="confirm" data-testid="files-conflict">
+      {/* Wide enough for a folder's five answers on one line. */}
+      <DialogContent kind="confirm" className={targetIsDir ? "sm:max-w-2xl" : undefined} data-testid="files-conflict">
         <DialogHeader>
           <DialogTitle>{transfer.name} already exists</DialogTitle>
           <DialogDescription>
@@ -60,7 +61,7 @@ export function ConflictDialog({
             Do the same for the others
           </label>
         )}
-        <DialogFooter className="sm:flex-wrap">
+        <DialogFooter>
           <Button
             variant="outline"
             autoFocus

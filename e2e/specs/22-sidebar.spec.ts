@@ -20,13 +20,18 @@ import {
   connectToConnection,
   createDirectConnection,
   createPasswordCredential,
+  ensureConnectionRowsLayout,
   navigateTo,
+  openConnectionEditor,
+  openCredentialEditor,
+  openRunPanel,
   openSettingsTab,
   rightClick,
   textContentOf,
   waitForGone,
   waitForTerminalContains,
 } from "../helpers/flows.js";
+import { brokenButtonRows } from "../helpers/layout.js";
 import { sel } from "../helpers/selectors.js";
 
 const DEFAULT_TOP = ["nav-connections", "nav-files", "nav-forwards"];
@@ -325,6 +330,78 @@ describe("Sidebar order", () => {
 
     await rightClick(sel.navTerminals);
     expect(await (await browser.$(sel.contextMenu)).isExisting()).toBe(false);
+  });
+
+  // Leaves the terminal above open, for the screenshot shortcut below.
+  it("keeps every row of buttons on one line in a narrow window, side panels open", async () => {
+    const usual = await browser.getWindowSize();
+    const found: string[] = [];
+    const check = async (where: string) => {
+      for (const row of await brokenButtonRows()) found.push(`${where} › ${row}`);
+    };
+    const closePanel = async () => {
+      await browser.keys(["Escape"]);
+      await waitForGone(`${sel.appPanelSlot} [role="dialog"]`);
+    };
+    try {
+      // The side panel is half of it: 320 px.
+      await browser.setWindowSize(640, usual.height);
+      for (const nav of [...DEFAULT_TOP, ...DEFAULT_BOTTOM, "nav-terminals"]) {
+        await click(`[data-testid="${nav}"]`);
+        await browser.pause(300);
+        await check(nav);
+      }
+
+      await openConnectionEditor("conn-22-a");
+      await check("connection form");
+      await closePanel();
+      await openCredentialEditor("cred-22-a");
+      await check("credential form");
+      await closePanel();
+      await navigateTo("snippets");
+      await click(sel.addSnippetButton);
+      await (await browser.$(`${sel.appPanelSlot} ${sel.snippetForm}`)).waitForExist({ timeout: 10_000 });
+      await check("snippet form");
+      await closePanel();
+      await openRunPanel("conn-22-a");
+      await check("Run panel");
+      await click(`${sel.runPanel} ${sel.runHistoryButton}`);
+      await (await browser.$(sel.runHistory)).waitForExist({ timeout: 10_000 });
+      await check("run history");
+      await closePanel();
+      for (const tab of ["appearance", "terminal", "sessions", "files", "sync", "security", "shortcuts", "about"] as const) {
+        await openSettingsTab(tab);
+        await check(`settings ${tab}`);
+      }
+
+      // A connection that fails: Dismiss, Edit and Retry on one line.
+      await navigateTo("connections");
+      await createDirectConnection({
+        name: "conn-22-down",
+        host: TARGETS.a.host,
+        port: 1,
+        credentialName: "cred-22-a",
+      });
+      await connectToConnection("conn-22-down");
+      await (await browser.$(`${sel.failedTerminal}[data-error-code]`)).waitForExist({ timeout: 30_000 });
+      await check("failed terminal");
+      await click(sel.failedTerminalDismiss);
+      await waitForGone(sel.failedTerminal);
+
+      await navigateTo("connections");
+      await ensureConnectionRowsLayout();
+      await click(`${sel.connectionRowByName("conn-22-a")} ${sel.connectionBrowse}`);
+      await (await browser.$(sel.filesPane("remote"))).waitForExist({ timeout: 15_000 });
+      await check("Files, remote alone");
+      if (await (await browser.$(sel.filesShowLocal)).isExisting()) await click(sel.filesShowLocal);
+      await (await browser.$(sel.filesPane("local"))).waitForExist({ timeout: 10_000 });
+      await check("Files, both panes");
+
+      expect(found).toEqual([]);
+    } finally {
+      await browser.setWindowSize(usual.width, usual.height);
+      await navigateTo("connections");
+    }
   });
 });
 

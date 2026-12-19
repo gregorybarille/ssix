@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { Button } from "../ui/button";
+import { Button, BUTTON_ROW } from "../ui/button";
 import { ErrorBanner } from "../ui/error-banner";
 import { FieldError, invalidAria } from "@/components/connections/ConnectionFormFields";
 import { Textarea } from "../ui/textarea";
@@ -176,7 +176,7 @@ export function EditPanel() {
             />
           )}
           {edit.saveError && <ErrorBanner message={edit.saveError} testId="files-edit-error" />}
-          <div className="flex flex-wrap gap-2">
+          <div className={BUTTON_ROW}>
             <Button
               disabled={!canUpload}
               onClick={() => void saveEdit(false)}

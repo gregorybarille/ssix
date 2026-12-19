@@ -4,6 +4,7 @@ import { Dialog as DialogPrimitive } from "radix-ui";
 
 import { focusWasTaken } from "@/lib/focus";
 import { cn } from "@/lib/utils";
+import { BUTTON_ROW } from "./button";
 import { usePanelSlot } from "./panel-slot";
 import { overlayHost } from "@/lib/overlayHost";
 
@@ -285,8 +286,9 @@ function DialogFooter({
       data-slot="dialog-footer"
       onKeyDown={moveBetweenButtons}
       className={cn(
-        // Every footer button has the same minimum width, so Cancel and Save line up across forms.
-        "flex flex-col-reverse gap-2 sm:flex-row sm:justify-end sm:[&>button]:min-w-28",
+        // One line, at any width; every footer button as wide where there is room, so Cancel and Save line up across forms.
+        BUTTON_ROW,
+        "justify-end",
         className,
       )}
       {...props}

@@ -182,7 +182,7 @@ describe("AuthPrompt", () => {
     expect(field(0)).toHaveAttribute("autocomplete", "off");
     expect(field(1)).toHaveAttribute("type", "text");
     expect(screen.queryByRole("button", { name: /show password/i })).toBeNull();
-    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Continue", "Cancel"]);
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Cancel", "Continue"]);
   });
 
   it("names a field the server left blank", () => {

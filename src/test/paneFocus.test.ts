@@ -94,6 +94,17 @@ describe("Mod+Alt+Arrow", () => {
     expect(document.activeElement).toBe(retry);
   });
 
+  it("gives a failed pane the keyboard on its main action, past its ? and Dismiss", () => {
+    unregisterTerminal("b");
+    const b = document.querySelector('[data-session-id="b"]')!;
+    b.appendChild(document.createElement("button")); // the ? of the title
+    b.appendChild(document.createElement("button")); // Dismiss
+    const retry = b.appendChild(document.createElement("button"));
+    retry.setAttribute("data-main-action", "");
+    press("a", "ArrowRight");
+    expect(document.activeElement).toBe(retry);
+  });
+
   it("passes over the close button of that pane's header", () => {
     unregisterTerminal("b");
     const b = document.querySelector('[data-session-id="b"]')!;

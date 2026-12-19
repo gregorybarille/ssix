@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Play, Square } from "lucide-react";
 import type { Connection } from "@/types";
-import { Button } from "@/components/ui/button";
+import { Button, BUTTON_ROW } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Label } from "@/components/ui/label";
@@ -167,7 +167,7 @@ export function RunArea({
           </p>
         ) : (
           <>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-2">
               <label className="mr-2 flex items-center gap-2 text-sm cursor-pointer">
                 <Checkbox
                   checked={allPicked}
@@ -262,7 +262,7 @@ export function RunArea({
         </div>
       )}
 
-      <div ref={runRow} className="flex scroll-mt-4 flex-wrap items-center gap-2" data-testid="run-row">
+      <div ref={runRow} className={cn(BUTTON_ROW, "scroll-mt-4")} data-testid="run-row">
         <Button
           className="min-w-28"
           onClick={() => {

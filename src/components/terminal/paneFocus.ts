@@ -36,12 +36,18 @@ export const paneFocus: TerminalExtension = {
     event.preventDefault();
     focusSession(target);
     // A pane with no terminal (a failed connection), or a login prompt over an inert one,
-    // takes it on its first control: its own, not the close button of its header.
+    // takes it on its field, else its main action (last on its row), else its first control:
+    // its own, not the close button of its header.
     const pane = tab.querySelector<HTMLElement>(paneSelector(target));
     if (pane && !pane.contains(document.activeElement)) {
-      [...pane.querySelectorAll<HTMLElement>("input, textarea, button:not([disabled])")]
-        .find((el) => !el.closest('[inert], [data-testid="terminal-pane-header"]'))
-        ?.focus();
+      const controls = [...pane.querySelectorAll<HTMLElement>("input, textarea, button:not([disabled])")].filter(
+        (el) => !el.closest('[inert], [data-testid="terminal-pane-header"]'),
+      );
+      (
+        controls.find((el) => el.matches("input, textarea")) ??
+        controls.find((el) => el.hasAttribute("data-main-action")) ??
+        controls[0]
+      )?.focus();
     }
     return false;
   },

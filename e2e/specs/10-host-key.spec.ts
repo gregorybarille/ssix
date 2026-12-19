@@ -34,6 +34,7 @@ import {
   ensureConnectionRowsLayout,
   fill,
   navigateTo,
+  waitForGone,
   waitForHostKeyRefusal,
   waitForTerminalContains,
   reveal,
@@ -117,6 +118,24 @@ describe("Host-key verification", () => {
 
     const error = await waitForHostKeyRefusal();
     expect(error).toContain(`host=${TARGETS.a.host} port=${TARGETS.a.sshPort}`);
+    // Two ways out, on one row: Dismiss, then Trust on the right, orange; the explanation behind the ?.
+    const view = await browser.execute((selector: string) => {
+      const failed = document.querySelector<HTMLElement>(selector)!;
+      const buttons = [...failed.querySelectorAll<HTMLElement>("button[data-testid]")];
+      const tops = buttons.map((b) => Math.round(b.getBoundingClientRect().top));
+      return {
+        buttons: buttons.map((b) => b.dataset.testid),
+        oneRow: new Set(tops).size === 1,
+        trust: buttons.find((b) => b.dataset.testid === "trust-host-key-button")?.dataset.variant,
+        help: !!failed.querySelector('button[aria-label="About the changed host key"]'),
+      };
+    }, sel.failedTerminal);
+    expect(view).toEqual({
+      buttons: ["failed-terminal-dismiss", "trust-host-key-button"],
+      oneRow: true,
+      trust: "warning",
+      help: true,
+    });
     // The stale keys stay until the user acts.
     const during = readFileSync(knownHosts, "utf8");
     for (const key of BOGUS_KEYS) expect(during).toContain(key);
@@ -262,7 +281,10 @@ describe("Host-key verification", () => {
 
     // The refusal ended the agreement, so the first key has to be trusted anew.
     relayTarget = TARGETS.a;
-    await click(sel.failedTerminalRetry);
+    await click(sel.failedTerminalDismiss);
+    await waitForGone(sel.failedTerminal);
+    await navigateTo("connections");
+    await connectToConnection("conn-10-relay");
     await waitForHostKeyRefusal(`fingerprint=${shown}`);
     expect(readFileSync(knownHosts, "utf8")).toBe(planted);
 
