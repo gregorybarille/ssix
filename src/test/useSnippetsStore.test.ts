@@ -179,3 +179,25 @@ describe("the palette shortcut", () => {
     expect(useSnippetsStore.getState().paletteOpen).toBe(false);
   });
 });
+
+describe("useSnippetsStore — a reload that started before a change", () => {
+  beforeEach(() => {
+    mockInvoke.mockReset();
+    useSnippetsStore.setState({ snippets: [], error: null, isLoading: false });
+  });
+
+  it("reads the list again instead of dropping the snippet just added", async () => {
+    let answerLoad!: (list: Snippet[]) => void;
+    mockInvoke
+      .mockImplementationOnce(() => new Promise((resolve) => (answerLoad = resolve)))
+      .mockResolvedValueOnce(disk)
+      .mockResolvedValueOnce([disk]);
+    const load = store().fetchSnippets();
+    await store().addSnippet(input);
+    // Read before the snippet was saved.
+    answerLoad([]);
+    await load;
+    expect(mockInvoke.mock.calls.map((call) => call[0])).toEqual(["get_snippets", "add_snippet", "get_snippets"]);
+    expect(store().snippets).toEqual([disk]);
+  });
+});

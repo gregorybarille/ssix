@@ -363,7 +363,9 @@ has actions of its own, for all its connections shown.
   and tags to remove (ignoring case), folder, color, login command, remote
   folder. An empty text clears that field. Every connection is checked as its
   form would check it; if one is refused nothing is saved, and the message names
-  it.
+  it. A tag too long, or tags to add that would take a connection past 64, show
+  under Add tags before anything is sent, naming that connection. Closing the
+  panel, Escape or another view with a field ticked asks before dropping it.
 - The rest of the menu: Transfer files…, Open as a broadcast group…,
   Run… and Copy SSH commands, as in
   [the tag's menu](#the-tags-menu).

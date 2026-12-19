@@ -16,6 +16,7 @@ import { useOsFileDrop } from "../sftp/useOsFileDrop";
 import { hostKeyMismatchOf, isSecretsLocked } from "@/lib/errors";
 import { UnlockSecretsButton } from "../secrets/UnlockSecretsButton";
 import { isForwardConnection } from "@/lib/sshTerms";
+import { CONTROL } from "@/lib/settingsValidation";
 import type { CommandError } from "@/types";
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { useSftpStore } from "@/store/useSftpStore";
@@ -133,8 +134,7 @@ export function FilesView() {
   const connections = useConnectionsStore((s) => s.connections);
   const connection = connections.find((c) => c.id === connectionId);
   // The backend refuses these too (`find_shell_connection`): the `cd` it types is one line.
-  // eslint-disable-next-line no-control-regex
-  const unshellable = /[\u0000-\u001f\u007f-\u009f]/.test(remotePath);
+  const unshellable = CONTROL.test(remotePath);
   const browsable = useMemo(
     () => connections.filter((c) => !isForwardConnection(c)),
     [connections],

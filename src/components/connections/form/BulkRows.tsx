@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { connectionTextErrors } from "@/lib/connectionLimits";
 import { nameError } from "@/lib/formRules";
-import { hostError } from "@/lib/host";
+import { hostError, trimLikeRust } from "@/lib/host";
 import { parsePort } from "@/lib/port";
 
 /** One line of the table: what varies from one connection to the next. */
@@ -158,13 +158,14 @@ export function rowsProblem(
   if (filled > MAX_ROWS) {
     return { index: null, field: null, message: `At most ${MAX_ROWS} connections at a time: ${filled} rows are filled.` };
   }
-  const names: string[] = [...takenNames];
+  // Trimmed once each, then looked up: each row against every name was slow on a large table.
+  const names = new Set(takenNames.map(trimLikeRust));
   for (const [index, row] of rows.entries()) {
     if (!isFilled(row)) continue;
     const taken = nameError("Connection", row.name, names);
     const problem = rowError(row, varying, sharedTags) ?? (taken ? { field: "name" as const, message: taken } : null);
     if (problem) return { index, field: problem.field, message: `Row ${index + 1}: ${problem.message}` };
-    names.push(row.name);
+    names.add(trimLikeRust(row.name));
   }
   return null;
 }

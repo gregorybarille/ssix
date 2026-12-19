@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Play, Square } from "lucide-react";
 import type { Connection } from "@/types";
 import { Button, BUTTON_ROW } from "@/components/ui/button";
@@ -10,6 +10,8 @@ import { StatusIcon } from "@/components/ui/status-icon";
 import { ConnectError } from "@/components/terminal/HostKeyChanged";
 import { connectionsInFolder, knownFolderPaths } from "@/lib/folders";
 import { formatDuration, type ScriptRunStep } from "@/lib/scripts";
+import { useFirstScreen } from "@/hooks/useFirstScreen";
+import { useLatestCallback } from "@/hooks/useLatestCallback";
 import { groupConnectionsByTag } from "@/lib/tags";
 import { cn } from "@/lib/utils";
 import type { RunWhere } from "@/services/run";
@@ -95,6 +97,32 @@ function TickGroupMenu({
   );
 }
 
+const NO_STEPS: ScriptRunStep[] = [];
+
+/** One host to tick; redrawn only when its own tick or `disabled` changes. */
+const HostRow = memo(function HostRow({
+  host,
+  picked,
+  disabled,
+  onToggle,
+}: {
+  host: Connection;
+  picked: boolean;
+  disabled: boolean;
+  onToggle: (id: string, on: boolean) => void;
+}) {
+  return (
+    <label
+      className="flex items-center gap-2 text-sm cursor-pointer min-w-0"
+      data-testid="script-host"
+      data-name={host.name}
+    >
+      <Checkbox checked={picked} onCheckedChange={(v) => onToggle(host.id, v === true)} disabled={disabled} />
+      <span className="truncate">{host.name}</span>
+    </label>
+  );
+});
+
 /** The Run panel's hosts, where it runs, Run, and one result per host. */
 export function RunArea({
   children,
@@ -122,13 +150,14 @@ export function RunArea({
   const countId = useId();
   const [picked, setPicked] = useState<Set<string>>(() => new Set(initialHosts));
   const allPicked = hosts.length > 0 && hosts.every((h) => picked.has(h.id));
-  const toggle = (id: string, on: boolean) =>
+  const toggle = useLatestCallback((id: string, on: boolean) =>
     setPicked((prev) => {
       const next = new Set(prev);
       if (on) next.add(id);
       else next.delete(id);
       return next;
-    });
+    }),
+  );
   // In list order.
   const targets = hosts.filter((h) => picked.has(h.id));
   // "typed" stays chosen when it cannot be: falling back would run what was not to run.
@@ -143,6 +172,9 @@ export function RunArea({
       knownFolderPaths(hosts).map((path) => ({ path, ids: connectionsInFolder(hosts, path).map((h) => h.id) })),
     [hosts],
   );
+  // Many hosts: the first screen at once, the rest in steps.
+  const shownHosts = useFirstScreen(hosts);
+  const shownSteps = useFirstScreen(steps ?? NO_STEPS);
   const tick = (ids: readonly string[]) => setPicked((prev) => new Set([...prev, ...ids]));
   // Results start under the fold: a run brings them up once, as it starts, and
   // never again while its output comes in, so a reader who scrolled stays put.
@@ -198,20 +230,8 @@ export function RunArea({
             </div>
             {/* Scrolls by itself, so Run stays in sight with many hosts. */}
             <div className="grid max-h-44 gap-1.5 overflow-y-auto rounded-md border p-2 grid-cols-[repeat(auto-fill,minmax(10rem,1fr))]">
-              {hosts.map((host) => (
-                <label
-                  key={host.id}
-                  className="flex items-center gap-2 text-sm cursor-pointer min-w-0"
-                  data-testid="script-host"
-                  data-name={host.name}
-                >
-                  <Checkbox
-                    checked={picked.has(host.id)}
-                    onCheckedChange={(v) => toggle(host.id, v === true)}
-                    disabled={running}
-                  />
-                  <span className="truncate">{host.name}</span>
-                </label>
+              {shownHosts.map((host) => (
+                <HostRow key={host.id} host={host} picked={picked.has(host.id)} disabled={running} onToggle={toggle} />
               ))}
             </div>
           </>
@@ -313,7 +333,7 @@ export function RunArea({
             aria-live="polite"
             aria-busy={running}
           >
-            {steps.map((step) => (
+            {shownSteps.map((step) => (
               <ScriptResultCard key={step.connectionId} step={step} />
             ))}
           </section>
@@ -323,8 +343,8 @@ export function RunArea({
   );
 }
 
-/** What one host gave: how it ended and what it printed. */
-export function ScriptResultCard({
+/** What one host gave: how it ended and what it printed. Redrawn only when its step changes. */
+export const ScriptResultCard = memo(function ScriptResultCard({
   step,
   cutNote = "Output was cut at 1 MiB per stream.",
 }: {
@@ -392,4 +412,4 @@ export function ScriptResultCard({
       </div>
     </article>
   );
-}
+});

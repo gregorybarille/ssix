@@ -69,7 +69,8 @@ first list picks, and a past command of several lines or of 200 characters or mo
 - **Close the terminal if it succeeds** (off by default, kept until SSIX closes)
   types `command && exit`, so the tab closes when the command ends well. One that
   fails always stays open. It is greyed out for several lines, for Windows, and
-  for a command that ends in `&`, `|`, `;` or `\`.
+  for a command that ends in `&`, `|`, `;` or `\`, or has a `#` comment, which would
+  take the `&& exit` as part of it.
 - A terminal's command is typed once, when its shell is there: after a failed
   login, **Retry** still runs it; after a reconnect it does not run again. If the
   connection drops just as the shell opens, before the command could be typed, a

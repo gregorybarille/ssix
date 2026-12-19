@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { AgentKey, Credential, CredentialSecrets, UpdateCredentialPayload } from "@/types";
 import { invoke } from "@/lib/tauri";
 import { runAsync, runAsyncRethrow } from "@/lib/asyncAction";
+import { freshListGuard } from "@/lib/freshList";
 
 interface CredentialsState {
   credentials: Credential[];
@@ -27,6 +28,10 @@ interface CredentialsState {
   deleteCredential: (id: string) => Promise<void>;
 }
 
+// A reload read before a change was saved does not put it back.
+const list = freshListGuard();
+const getCredentials = () => invoke<Credential[]>("get_credentials");
+
 // Same async-action pattern as useConnectionsStore.
 export const useCredentialsStore = create<CredentialsState>((set) => ({
   credentials: [],
@@ -38,8 +43,9 @@ export const useCredentialsStore = create<CredentialsState>((set) => ({
   // a secret.
   fetchCredentials: () =>
     runAsync(set, async () => {
-      const credentials = await invoke<Credential[]>("get_credentials");
+      const credentials = await list.read(getCredentials, getCredentials);
       set({ credentials });
+      list.changed();
     }).then(() => undefined),
 
   fetchCredentialSecrets: (id) => invoke<CredentialSecrets>("get_credential_secrets", { id }),
@@ -50,6 +56,7 @@ export const useCredentialsStore = create<CredentialsState>((set) => ({
     runAsyncRethrow(set, async () => {
       const cred = await invoke<Credential>("add_credential", { input });
       set((state) => ({ credentials: [...state.credentials, cred] }));
+      list.changed();
       return cred;
     }, { recordError: false }),
 
@@ -64,11 +71,13 @@ export const useCredentialsStore = create<CredentialsState>((set) => ({
       set((state) => ({
         credentials: state.credentials.map((c) => (c.id === cred.id ? cred : c)),
       }));
+      list.changed();
     }, { recordError: false }),
 
   deleteCredential: (id) =>
     runAsyncRethrow(set, async () => {
       await invoke("delete_credential", { id });
       set((state) => ({ credentials: state.credentials.filter((c) => c.id !== id) }));
+      list.changed();
     }, { recordError: false }),
 }));

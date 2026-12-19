@@ -6,6 +6,7 @@ import { useConnectionSelectionStore } from "@/store/useConnectionSelectionStore
 import { useConnectionsStore } from "@/store/useConnectionsStore";
 import { useDialogsStore } from "@/store/useDialogsStore";
 import { useCredentialsStore } from "@/store/useCredentialsStore";
+import { useViewStore } from "@/store/useViewStore";
 import type { Connection } from "@/types";
 import { chooseSelectValue } from "./radixSelect";
 
@@ -143,5 +144,75 @@ describe("BulkEditDialog", () => {
     fireEvent.click(screen.getByTestId("bulk-edit-save"));
     expect(await screen.findByTestId("bulk-edit-error")).toHaveTextContent("db: Host is required");
     expect(useBulkEditStore.getState().ids).toEqual(["a"]);
+  });
+
+  const addTag = (tag: string) => {
+    const input = screen.getByTestId("bulk-field-addTags").querySelector("input:not([type])")!;
+    fireEvent.change(input, { target: { value: tag } });
+    fireEvent.keyDown(input, { key: "Enter" });
+  };
+
+  it("refuses a tag too long under the field, before anything is sent", () => {
+    const updateConnections = vi.fn();
+    useConnectionsStore.setState({ updateConnections });
+    render(<BulkEditDialog />);
+    act(() => useBulkEditStore.getState().open(["a", "b"]));
+    fireEvent.click(screen.getByTestId("bulk-change-addTags"));
+    addTag("x".repeat(70));
+    expect(screen.getByTestId("bulk-edit-save")).toBeDisabled();
+    expect(screen.getByTestId("bulk-field-addTags")).toHaveTextContent(/64 characters or fewer/);
+    fireEvent.click(screen.getByTestId("bulk-edit-save"));
+    expect(updateConnections).not.toHaveBeenCalled();
+  });
+
+  it("names a connection the added tags would take past 64, and counts what is removed", () => {
+    const tags = Array.from({ length: 63 }, (_, i) => `t${i}`);
+    useConnectionsStore.setState({ connections: [{ ...conns[0], tags }, conns[1]] });
+    render(<BulkEditDialog />);
+    act(() => useBulkEditStore.getState().open(["a", "b"]));
+    fireEvent.click(screen.getByTestId("bulk-change-addTags"));
+    addTag("new1");
+    expect(screen.getByTestId("bulk-edit-save")).toBeEnabled();
+    addTag("new2");
+    expect(screen.getByTestId("bulk-field-addTags")).toHaveTextContent("web: A connection can have at most 64 tags");
+    expect(screen.getByTestId("bulk-edit-save")).toBeDisabled();
+    // One it already has, in other case, adds nothing.
+    fireEvent.click(screen.getByTestId("bulk-change-removeTags"));
+    const remove = screen.getByTestId("bulk-field-removeTags").querySelector("input:not([type])")!;
+    fireEvent.change(remove, { target: { value: "T0" } });
+    fireEvent.keyDown(remove, { key: "Enter" });
+    expect(screen.getByTestId("bulk-edit-save")).toBeEnabled();
+  });
+
+  it("asks before Cancel or Escape drops what was ticked, and not when nothing was", async () => {
+    render(<BulkEditDialog />);
+    act(() => useBulkEditStore.getState().open(["a", "b"]));
+    fireEvent.keyDown(screen.getByTestId("bulk-edit-dialog"), { key: "Escape" });
+    expect(useBulkEditStore.getState().ids).toBeNull();
+
+    act(() => useBulkEditStore.getState().open(["a", "b"]));
+    fireEvent.click(screen.getByTestId("bulk-change-port"));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await screen.findByTestId("bulk-edit-discard");
+    expect(useBulkEditStore.getState().ids).toEqual(["a", "b"]);
+    fireEvent.click(screen.getByTestId("bulk-edit-discard-cancel"));
+    await waitFor(() => expect(screen.queryByTestId("bulk-edit-discard")).toBeNull());
+    expect(useBulkEditStore.getState().ids).toEqual(["a", "b"]);
+
+    fireEvent.keyDown(screen.getByTestId("bulk-edit-dialog"), { key: "Escape" });
+    fireEvent.click(await screen.findByTestId("bulk-edit-discard-confirm"));
+    await waitFor(() => expect(useBulkEditStore.getState().ids).toBeNull());
+  });
+
+  it("asks before a change of view drops what was ticked", async () => {
+    useViewStore.setState({ view: "connections", leaveGuard: null });
+    render(<BulkEditDialog />);
+    act(() => useBulkEditStore.getState().open(["a", "b"]));
+    fireEvent.click(screen.getByTestId("bulk-change-port"));
+    act(() => useViewStore.getState().setView("credentials"));
+    expect(useViewStore.getState().view).toBe("connections");
+    fireEvent.click(await screen.findByTestId("bulk-edit-discard-confirm"));
+    await waitFor(() => expect(useViewStore.getState().view).toBe("credentials"));
+    expect(useBulkEditStore.getState().ids).toBeNull();
   });
 });

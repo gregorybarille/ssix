@@ -12,6 +12,10 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
+import { ConfirmDialog } from "@/components/common/ConfirmDialog";
+import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
+import { useLeaveViewGuard } from "@/hooks/useLeaveViewGuard";
+import { connectionTextErrors } from "@/lib/connectionLimits";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { TagInput } from "@/components/ui/tag-input";
@@ -113,6 +117,20 @@ export function BulkEditDialog() {
       return next;
     });
 
+  // The tags each connection would have, as `update_connections` makes them
+  // and `validate_look_and_args` checks them: the error names the first refused.
+  const tagsError = (() => {
+    if (!changed.has("addTags") || addTags.length === 0) return null;
+    const added = connectionTextErrors({ tags: addTags }).tags;
+    if (added) return added;
+    const removed = new Set(changed.has("removeTags") ? removeTags.map((t) => t.trim().toLowerCase()) : []);
+    for (const c of editing) {
+      const kept = (c.tags ?? []).filter((t) => !removed.has(t.trim().toLowerCase()));
+      const error = connectionTextErrors({ tags: [...kept, ...addTags] }).tags;
+      if (error) return `${c.name}: ${error}`;
+    }
+    return null;
+  })();
   const parsedPort = parsePort(port);
   const portValue = parsedPort.value ?? undefined;
   const folderPath = parseFolderPath(folder);
@@ -121,6 +139,8 @@ export function BulkEditDialog() {
       ? "Tick a field to change."
       : changed.has("addTags") && addTags.length === 0
         ? "Type a tag to add, or untick Add tags."
+        : tagsError
+          ? tagsError
         : changed.has("removeTags") && removeTags.length === 0
           ? "Type a tag to remove, or untick Remove tags."
           : changed.has("credential") && !credentialId
@@ -154,98 +174,129 @@ export function BulkEditDialog() {
     }
   };
 
+  // Anything ticked is a change to lose.
+  const guard = useUnsavedChangesGuard(ids !== null && changed.size > 0);
+  const { requestClose } = guard;
+  const requestCloseDialog = () => requestClose(close);
+  useLeaveViewGuard(ids !== null, requestClose, close);
+
   const shown = credentials.filter((c) => !c.is_private);
   const count = `${editing.length} connection${editing.length === 1 ? "" : "s"}`;
   return (
-    <Dialog open={ids !== null} onOpenChange={(open) => !open && !busy && close()}>
-      <DialogContent className="overflow-hidden" data-testid="bulk-edit-dialog">
-        <DialogHeader>
-          <DialogTitle>Edit {count}</DialogTitle>
-          <DialogDescription>
-            Tick what to change: it is set on all of them. Everything else stays as each one has it.
-          </DialogDescription>
-        </DialogHeader>
-        <p className="text-xs text-muted-foreground truncate" data-testid="bulk-edit-names">
-          {editing.map((c) => c.name).join(", ")}
-        </p>
-        <form
-          id="bulk-edit-form"
-          className="min-h-0 flex-1 space-y-3 overflow-y-auto"
-          onSubmit={submitWithoutReset(() => void save())}
-        >
-          <Changed field="credential" label="Credential" on={changed.has("credential")} onToggle={toggle}>
-            <ChoiceSelect
-              id="bulk-credential"
-              label="Signs in with"
-              testId="bulk-credential"
-              value={credentialId}
-              choices={shown.map((c) => ({ value: c.id, label: `${c.name} (${c.username})` }))}
-              onChange={setCredentialId}
-              help="A direct connection's, and a jump host's target. A port forward keeps its own."
-            />
-          </Changed>
-          <Changed field="port" label="Port" on={changed.has("port")} onToggle={toggle}>
-            <Input
-              aria-label="Port"
-              inputMode="numeric"
-              value={port}
-              onChange={(e) => setPort(e.target.value)}
-              data-testid="bulk-port"
-            />
-            <p className="mt-1 text-xs text-muted-foreground">Direct connections only.</p>
-          </Changed>
-          <Changed field="addTags" label="Add tags" on={changed.has("addTags")} onToggle={toggle}>
-            <TagInput value={addTags} onChange={setAddTags} placeholder="Type a tag, then Enter" />
-          </Changed>
-          <Changed field="removeTags" label="Remove tags" on={changed.has("removeTags")} onToggle={toggle}>
-            <TagInput value={removeTags} onChange={setRemoveTags} placeholder="Type a tag, then Enter" />
-          </Changed>
-          <Changed field="folder" label="Folder" on={changed.has("folder")} onToggle={toggle}>
-            <FolderField value={folder} onChange={setFolder} />
-          </Changed>
-          <Changed field="color" label="Color" on={changed.has("color")} onToggle={toggle}>
-            <ColorSwatches value={color} onChange={setColor} aria-label="Color" />
-          </Changed>
-          <Changed field="login" label="Login command" on={changed.has("login")} onToggle={toggle}>
-            <Input
-              aria-label="Login command"
-              value={login}
-              onChange={(e) => setLogin(e.target.value)}
-              placeholder="Empty: none"
-            />
-          </Changed>
-          <Changed field="path" label="Remote folder" on={changed.has("path")} onToggle={toggle}>
-            <Input
-              aria-label="Remote folder"
-              value={path}
-              onChange={(e) => setPath(e.target.value)}
-              placeholder="Empty: the login folder"
-            />
-          </Changed>
-        </form>
-        {/* Why Save is greyed out: a disabled button shows no hint. */}
-        {problem && changed.size > 0 && (
-          <p className="text-xs text-destructive" data-testid="bulk-edit-problem">
-            {problem}
+    <>
+      <Dialog open={ids !== null} onOpenChange={(open) => !open && !busy && requestCloseDialog()}>
+        <DialogContent className="overflow-hidden" data-testid="bulk-edit-dialog">
+          <DialogHeader>
+            <DialogTitle>Edit {count}</DialogTitle>
+            <DialogDescription>
+              Tick what to change: it is set on all of them. Everything else stays as each one has it.
+            </DialogDescription>
+          </DialogHeader>
+          <p className="text-xs text-muted-foreground truncate" data-testid="bulk-edit-names">
+            {editing.map((c) => c.name).join(", ")}
           </p>
-        )}
-        {error && <ErrorBanner message={error} testId="bulk-edit-error" />}
-        <DialogFooter className="shrink-0">
-          <Button type="button" variant="outline" disabled={busy} onClick={close}>
-            Cancel
-          </Button>
-          <Button
-            type="submit"
-            form="bulk-edit-form"
-            disabled={!!problem || busy}
-            aria-busy={busy}
-            data-testid="bulk-edit-save"
+          <form
+            id="bulk-edit-form"
+            className="min-h-0 flex-1 space-y-3 overflow-y-auto"
+            onSubmit={submitWithoutReset(() => void save())}
           >
-            Save
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+            <Changed field="credential" label="Credential" on={changed.has("credential")} onToggle={toggle}>
+              <ChoiceSelect
+                id="bulk-credential"
+                label="Signs in with"
+                testId="bulk-credential"
+                value={credentialId}
+                choices={shown.map((c) => ({ value: c.id, label: `${c.name} (${c.username})` }))}
+                onChange={setCredentialId}
+                help="A direct connection's, and a jump host's target. A port forward keeps its own."
+              />
+            </Changed>
+            <Changed field="port" label="Port" on={changed.has("port")} onToggle={toggle}>
+              <Input
+                aria-label="Port"
+                inputMode="numeric"
+                value={port}
+                onChange={(e) => setPort(e.target.value)}
+                data-testid="bulk-port"
+              />
+              <p className="mt-1 text-xs text-muted-foreground">Direct connections only.</p>
+            </Changed>
+            <Changed field="addTags" label="Add tags" on={changed.has("addTags")} onToggle={toggle}>
+              <TagInput
+                value={addTags}
+                onChange={setAddTags}
+                placeholder="Type a tag, then Enter"
+                aria-invalid={!!tagsError}
+                aria-describedby={tagsError ? "bulk-tags-error" : undefined}
+              />
+              {tagsError && (
+                <p id="bulk-tags-error" className="mt-1 text-xs text-destructive" data-testid="bulk-tags-error">
+                  {tagsError}
+                </p>
+              )}
+            </Changed>
+            <Changed field="removeTags" label="Remove tags" on={changed.has("removeTags")} onToggle={toggle}>
+              <TagInput value={removeTags} onChange={setRemoveTags} placeholder="Type a tag, then Enter" />
+            </Changed>
+            <Changed field="folder" label="Folder" on={changed.has("folder")} onToggle={toggle}>
+              <FolderField value={folder} onChange={setFolder} />
+            </Changed>
+            <Changed field="color" label="Color" on={changed.has("color")} onToggle={toggle}>
+              <ColorSwatches value={color} onChange={setColor} aria-label="Color" />
+            </Changed>
+            <Changed field="login" label="Login command" on={changed.has("login")} onToggle={toggle}>
+              <Input
+                aria-label="Login command"
+                value={login}
+                onChange={(e) => setLogin(e.target.value)}
+                placeholder="Empty: none"
+              />
+            </Changed>
+            <Changed field="path" label="Remote folder" on={changed.has("path")} onToggle={toggle}>
+              <Input
+                aria-label="Remote folder"
+                value={path}
+                onChange={(e) => setPath(e.target.value)}
+                placeholder="Empty: the login folder"
+              />
+            </Changed>
+          </form>
+          {/* Why Save is greyed out: a disabled button shows no hint. */}
+          {problem && changed.size > 0 && problem !== tagsError && (
+            <p className="text-xs text-destructive" data-testid="bulk-edit-problem">
+              {problem}
+            </p>
+          )}
+          {error && <ErrorBanner message={error} testId="bulk-edit-error" />}
+          <DialogFooter className="shrink-0">
+            <Button type="button" variant="outline" disabled={busy} onClick={requestCloseDialog}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form="bulk-edit-form"
+              disabled={!!problem || busy}
+              aria-busy={busy}
+              data-testid="bulk-edit-save"
+            >
+              Save
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <ConfirmDialog
+        open={guard.confirmOpen}
+        onOpenChange={(o) => {
+          if (!o) guard.cancelDiscard();
+        }}
+        title="Discard unsaved changes?"
+        description={`You have unsaved changes to ${count}. Discard them and close the form?`}
+        confirmLabel="Discard"
+        variant="destructive"
+        onConfirm={guard.confirmDiscard}
+        testId="bulk-edit-discard"
+      />
+    </>
   );
 }
 

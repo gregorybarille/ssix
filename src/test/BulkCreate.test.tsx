@@ -84,9 +84,28 @@ describe("rows pasted or typed", () => {
     expect(rowsProblem(rows.slice(0, 2), NONE, [])).toBeNull();
     const many = Array.from({ length: 1001 }, (_, i) => ({ ...EMPTY_ROW, name: `n${i}`, host: "h" }));
     expect(rowsProblem(many, NONE, [])?.message).toMatch(/at most 1000/i);
+    // Trimmed as Rust trims, on both sides; a name too long says so first.
+    expect(rowsProblem([{ ...EMPTY_ROW, name: "\u00a0a ", host: "h" }], NONE, [" a\u2003"])?.message).toBe(
+      "Row 1: A connection named 'a' already exists",
+    );
+    expect(rowsProblem([{ ...EMPTY_ROW, name: "x".repeat(200), host: "h" }], NONE, ["x".repeat(200)])?.message).toMatch(
+      /^Row 1: Connection name must be \d+ characters or fewer$/,
+    );
     // The backend counts only the rows sent.
     expect(tableRowMessage("Row 1: refused", rows)).toBe("Row 2: refused");
     expect(tableRowMessage("Something else", rows)).toBe("Something else");
+  });
+});
+
+describe("rowsProblem on a large table", () => {
+  it("checks 1000 rows against 1000 saved names without a pause on each key", () => {
+    const rows = Array.from({ length: 1000 }, (_, i) => ({ ...EMPTY_ROW, name: `new-${i}`, host: "h" }));
+    const saved = Array.from({ length: 1000 }, (_, i) => `saved-${i}`);
+    rowsProblem(rows, NONE, saved);
+    const start = performance.now();
+    expect(rowsProblem(rows, NONE, saved)).toBeNull();
+    // Each row against every name took about 50 ms on a fast Mac, under 1 ms since.
+    expect(performance.now() - start).toBeLessThan(15);
   });
 });
 

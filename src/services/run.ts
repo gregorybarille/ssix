@@ -52,12 +52,13 @@ export function typingProblem(command: string): string | null {
 
 /**
  * Whether `&& exit` can follow the command to close its shell after a success:
- * one line that is whole (no `&`, `|`, `;` or `\` at its end), in a shell that
- * reads it so (Windows PowerShell 5 does not).
+ * one line that is whole (no `&`, `|`, `;` or `\` at its end) and without a
+ * `#` comment, which would swallow the `&& exit`, in a shell that reads it so
+ * (Windows PowerShell 5 does not).
  */
 export function canCloseOnSuccess(command: string, platform: ScriptPlatform): boolean {
   const lines = linesOf(command);
-  return platform === "posix" && lines.length === 1 && !/[&|;\\]$/.test(lines[0]);
+  return platform === "posix" && lines.length === 1 && !/[&|;\\]$/.test(lines[0]) && !/(^|\s)#/.test(lines[0]);
 }
 
 /** What is typed in the new shell: each line with its Enter. */
