@@ -91,6 +91,25 @@ every commit since the release before it.
 
 ### Fixed
 
+- **Copy last command** keeps a wide (CJK) character that ends a row exactly when the
+  next row starts with one: it lost it after a Tab completion, and gave nothing when typed.
+- **Import from PuTTY** finds a jump host session by its name as written, spaces
+  included (`My Jump`), as PuTTY does, and no longer takes `admin@bastion` for the session
+  `bastion`.
+- **Import from other programs** names a session after its folder (`web (Staging)`)
+  when an earlier one in another folder has its name, where it skipped it: mRemoteNG
+  `Prod/web` and `Staging/web`, Tabby groups.
+- **Git Sync's login questions** can no longer be held up by a local program that
+  connects and says nothing: git's time limit is checked between questions.
+- **A Git Sync push to an SSH push URL** is no longer answered with the login
+  remembered for the HTTPS fetch URL.
+- **Restoring a backup** keeps the Git logins as they are now: one forgotten since the
+  backup is not brought back.
+- **A hashed `known_hosts` line with a form feed in it** makes the file refused with the
+  line named, where SSIX read it otherwise than libssh2 and could record a key it should
+  have refused as changed.
+- **A right-click on text selected in a connection's details** shows Copy, where it
+  opened the row's menu.
 - **A proxy command whose server froze** is ended with its session, on macOS and Linux.
   It stayed, with three threads of SSIX, until it exited or SSIX quit.
 - **A session log that stops** says so once in the terminal, with the shell's next output.

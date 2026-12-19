@@ -385,7 +385,7 @@ told apart.
 | The output has no line break at its end | Copied in zsh and fish. Elsewhere only when it ends in a sign, such as the `}` or `]` of JSON, before a prompt of 6 characters or more: `foo` could be the start of a new prompt | Yes, with such a prompt |
 | A program with a prompt of words and `>` (`mysql>`, `sftp>`, `>>>`, a router's) | It counts as one command, until it ends: what you type in it is not followed | When the program ends |
 | The prompt got longer at its start (`web:~$` to `db-web:~$`, `$` to `box$`) | Nothing, until you press Enter on an empty line. `(venv)` and other names in parentheses are followed at once | Yes, if the old prompt has 6 characters or more |
-| What shows is not what you typed: an abbreviation or `!!` the shell filled in (a `!` in single quotes, as in `awk '!seen[$0]++'`, is left alone and copied) | Nothing | Yes |
+| What shows is not what you typed: an abbreviation or `!!` the shell filled in (a `!` in single quotes, as in `awk '!seen[$0]++'`, is left alone and copied; tcsh fills that one in too, so there the copy can differ from what ran) | Nothing | Yes |
 | The screen was cleared, or the output is longer than the scrollback (10 000 lines) | Its start is gone: nothing. **Save output…** has what is left | Yes |
 | A command longer than the window is wide, in zsh and ash | Nothing: they draw its rows as lines apart | Yes |
 | The prompt has two lines | The first is copied with the output | Yes |

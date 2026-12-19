@@ -195,6 +195,16 @@ describe("ImportDialog", () => {
     expect(screen.getByTestId("import-notice")).toHaveTextContent("Match block skipped");
   });
 
+  it("lists two skips alike, as Tabby profiles of one name give", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const twin = { name: "web", category: "duplicate" as const, reason: "Taken", source: "~/tabby.yaml:0" };
+    backendWith({ ...PREVIEW, skipped: [twin, { ...twin }] });
+    await renderLoaded();
+    expect(screen.getAllByTestId("import-skip")).toHaveLength(2);
+    expect(error.mock.calls.flat().join(" ")).not.toMatch(/same key/);
+    error.mockRestore();
+  });
+
   it("starts with every row ticked and imports only what stays ticked", async () => {
     const user = userEvent.setup();
     backendWith();

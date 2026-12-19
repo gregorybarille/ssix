@@ -221,10 +221,10 @@ or a master password. Where the keychain is not used (macOS, whose default is a
 master password; or a system whose keychain does not work), until you choose a
 master password they are in a file only you can read, unencrypted, and in the
 backups: remembering a login offers a master password then, as saving a
-credential's password does. The next time git asks for that remote they are
+credential's password does. A backup's restore leaves them as they are now. The next time git asks for that remote they are
 answered without asking, but only for a question about the remote that git
-command reaches (same scheme, host and port), never for one a hook or an ssh
-server asks in git's words. When the server turns it down (git tells its
+command reaches (same scheme, host and port), never for one an ssh server
+asks in git's words. When the server turns it down (git tells its
 credential helpers to `erase` it; SSIX is one more of them, for that alone),
 the remembered login is forgotten and the command runs again once, which asks
 you. A 403 (a token without the scope for a push, say) does the same: git

@@ -241,16 +241,21 @@ struct Hashed {
 impl Hashed {
     /// Whether the line's host is a hashed one, readable or not.
     fn is_hashed(line: &[u8]) -> bool {
-        String::from_utf8_lossy(line)
-            .split_ascii_whitespace()
+        Self::fields(&String::from_utf8_lossy(line))
             .next()
             .is_some_and(|host| host.starts_with("|1|"))
+    }
+
+    /// The line's fields as libssh2 splits them: at spaces and tabs only, so a
+    /// form feed stays inside its field (and fails the base64 check).
+    fn fields(line: &str) -> impl Iterator<Item = &str> {
+        line.split([' ', '\t']).filter(|field| !field.is_empty())
     }
 
     /// The line's hashed name and key, if it is a hashed line libssh2 read.
     fn of(line: &[u8]) -> Option<Self> {
         let line = String::from_utf8_lossy(line);
-        let mut fields = line.split_ascii_whitespace();
+        let mut fields = Self::fields(&line);
         let (salt, hash) = fields.next()?.strip_prefix("|1|")?.split_once('|')?;
         let key = fields.nth(1)?.to_string();
         let decode = |text| base64::engine::general_purpose::STANDARD.decode(text).ok();
@@ -820,6 +825,19 @@ mod tests {
         let b64 = |bytes: &[u8]| base64::engine::general_purpose::STANDARD.encode(bytes);
         let hash = mac.finalize().into_bytes();
         format!("|1|{}|{} ssh-ed25519 {}", b64(salt), b64(&hash), b64(key))
+    }
+
+    /// libssh2 splits a line only at spaces and tabs: a form feed inside the
+    /// hash is part of it there, so the line is refused, never read as another.
+    #[test]
+    fn a_form_feed_in_a_hashed_line_is_refused() {
+        let path = temp_path("hashed-form-feed");
+        let line = hashed_line("example.com", &[7; 20], b"key-one");
+        let at = line.find(" ssh-ed25519").unwrap() - 4;
+        fs::write(&path, format!("{}\x0C{}\n", &line[..at], &line[at..])).unwrap();
+        let err = check(&path, "example.com", 22, b"key-two").unwrap_err();
+        assert!(err.contains("at line 1"), "{err}");
+        assert_eq!(fs::read_to_string(&path).unwrap().lines().count(), 1);
     }
 
     /// A copied file of many hashed lines: each name is hashed once per line,

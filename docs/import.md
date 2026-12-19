@@ -279,6 +279,7 @@ offered again.
 | A name and destination | That name, with another destination or key | Skipped: **name clash**. The existing connection is left as it is |
 | Two aliases with one destination | | Both are offered. The first starts ticked and the second unticked, so you can pick either or both. From `~/.ssh/config` each alias is stored as its host, so two aliases are two destinations and both start ticked |
 | Two aliases with one name | | The first is offered and the second skipped as a duplicate. Spaces around a name do not count, because they are not stored: `Host " web"` and `Host web` are one name. From `~/.ssh/config` itself, where the alias is what gets stored, a name with a space is refused: saved without it, it would match no `Host` block |
+| Two sessions of another program with one name, in different folders (`Prod/web`, `Staging/web`) | | The first keeps the name; a later one takes its folder's last part: `web (Staging)`. A later one in the same folder, or at the top (no folder), or whose new name another session of the file has too, is skipped: "Another session in this file has this name: rename one to import both". A connection already in SSIX under the new name is a name clash, or already imported, as above |
 
 Importing the same file again therefore creates nothing. To import a host whose
 name clashes, rename the connection or the `Host`.

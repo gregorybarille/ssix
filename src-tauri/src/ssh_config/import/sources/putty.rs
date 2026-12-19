@@ -154,10 +154,11 @@ fn sessions(saved: Vec<Saved>, file: &mut SessionFile) {
         let jump = match s.get("ProxyMethod").unwrap_or("0") {
             "0" => None,
             "6" => {
-                let (user, host) = split_host(s.get("ProxyHost").unwrap_or_default());
-                // PuTTY takes the proxy host for a saved session's name first.
-                match by_name.get(&host).map(|&index| &saved[index]) {
+                let proxy = s.get("ProxyHost").unwrap_or_default();
+                // PuTTY takes the proxy host, as written, for a saved session's name first.
+                match by_name.get(proxy).map(|&index| &saved[index]) {
                     Some(named) => {
+                        let host = &named.name;
                         let protocol = named.get("Protocol").unwrap_or("ssh");
                         if !protocol.eq_ignore_ascii_case("ssh") {
                             refuse(
@@ -179,12 +180,15 @@ fn sessions(saved: Vec<Saved>, file: &mut SessionFile) {
                         }
                         Some(endpoint(named))
                     }
-                    None => Some(Endpoint {
-                        host,
-                        port: s.get("ProxyPort").and_then(|p| port(p).ok()),
-                        user: user.or_else(|| s.get("ProxyUsername").map(str::to_string)),
-                        key_path: None,
-                    }),
+                    None => {
+                        let (user, host) = split_host(proxy);
+                        Some(Endpoint {
+                            host,
+                            port: s.get("ProxyPort").and_then(|p| port(p).ok()),
+                            user: user.or_else(|| s.get("ProxyUsername").map(str::to_string)),
+                            key_path: None,
+                        })
+                    }
                 }
             }
             method => {
@@ -479,6 +483,29 @@ mod tests {
             found(&file, "via hop").jump.as_ref().unwrap().host,
             "hop.example.com"
         );
+    }
+
+    #[test]
+    fn a_jump_session_is_found_by_its_name_as_written() {
+        let home = TempHome::new();
+        home.write("s/My%20Jump", "HostName=jump.example.com\nUserName=ops\n");
+        home.write("s/MyJump", "HostName=wrong.example.com\nUserName=ops\n");
+        home.write("s/bastion", "HostName=bastion.example.com\nUserName=ops\n");
+        home.write(
+            "s/db",
+            "HostName=db.internal\nUserName=me\nProxyMethod=6\nProxyHost=My Jump\n",
+        );
+        home.write(
+            "s/app",
+            "HostName=app.internal\nUserName=me\nProxyMethod=6\nProxyHost=admin@bastion\n",
+        );
+        let file = read(&mut Reader::new(&home.0), &home.0.join("s")).unwrap();
+        let jump = found(&file, "db").jump.clone().unwrap();
+        assert_eq!(jump.host, "jump.example.com");
+        // `admin@bastion` names no session: it is a host, as PuTTY reads it.
+        let jump = found(&file, "app").jump.clone().unwrap();
+        assert_eq!(jump.host, "bastion");
+        assert_eq!(jump.user.as_deref(), Some("admin"));
     }
 
     #[test]

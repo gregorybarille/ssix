@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ConnectionList } from "@/components/connections/ConnectionList";
 import { connectionDetails } from "@/lib/connectionDetails";
 import { useSettingsStore } from "@/store/useSettingsStore";
+import { useNoBrowserMenu } from "@/hooks/useNoBrowserMenu";
 import type { Connection, Credential } from "@/types";
 
 const credentials = [
@@ -156,6 +157,28 @@ describe("a row's details", () => {
     expect(onConnect).not.toHaveBeenCalled();
     fireEvent.doubleClick(row("web"));
     expect(onConnect).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves a right-click on its text to the app's Copy, and the selection of rows as it was", () => {
+    function NoBrowserMenu() {
+      return useNoBrowserMenu();
+    }
+    render(<NoBrowserMenu />);
+    listOf([web]);
+    fireEvent.click(screen.getByTestId("connection-expand-web"));
+    const value = within(shown("web")!).getByText("10.0.0.1:22");
+    window.getSelection()!.selectAllChildren(value);
+    value.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 2 }));
+    act(() => void value.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 10, clientY: 10 })));
+    expect(screen.getByTestId("selection-menu-copy")).toBeInTheDocument();
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Copy"]);
+    expect(row("web")).not.toHaveAttribute("data-selected");
+    // With nothing selected, a right-click there is the row's, as anywhere in it.
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    window.getSelection()!.removeAllRanges();
+    fireEvent.contextMenu(value);
+    expect(screen.queryByTestId("selection-menu-copy")).toBeNull();
+    expect(screen.getByRole("menu", { name: "Actions for web" })).toBeInTheDocument();
   });
 
   it("has no triangle in a tile, where Right moves to the next tile", async () => {

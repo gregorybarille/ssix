@@ -302,8 +302,9 @@ impl Channel {
         ))
     }
 
-    /// Answer the helpers that connected since the last call; returns how long
-    /// the user took, which does not count against git's deadline.
+    /// Answer one helper that connected, if any; returns how long the user
+    /// took, which does not count against git's deadline. One per call, so a
+    /// local program that connects and says nothing cannot hold off that deadline.
     /// `alive` says whether git still runs: a question it no longer waits for goes.
     pub(crate) fn serve(
         &self,
@@ -311,11 +312,10 @@ impl Channel {
         command: &str,
         alive: &mut dyn FnMut() -> bool,
     ) -> Duration {
-        let mut waited = Duration::ZERO;
-        while let Ok((stream, _)) = self.listener.accept() {
-            waited += self.reply(stream, session, command, alive);
+        match self.listener.accept() {
+            Ok((stream, _)) => self.reply(stream, session, command, alive),
+            Err(_) => Duration::ZERO,
         }
-        waited
     }
 
     fn reply(
@@ -468,13 +468,14 @@ impl Session {
             return known.clone();
         }
         let (dir, args) = self.command.as_ref()?;
-        // As git reaches it: `insteadOf` applied, and a push to its `pushurl`.
+        // As git reaches it: `insteadOf` applied, and a push to its `pushurl`,
+        // whatever its form: an ssh one has no origin, so no remembered login.
         let get_url = |arg: &str| -> Option<String> {
             let ask = |cmd: &[&str]| {
                 super::git_within(dir, cmd, Duration::from_secs(10))
                     .ok()
                     .map(|out| out.stdout.trim().to_string())
-                    .filter(|url| url.contains("://"))
+                    .filter(|url| !url.is_empty())
             };
             let pushes = args.first().is_some_and(|a| a == "push");
             pushes
@@ -557,8 +558,8 @@ impl Session {
             if let Some(typed) = self.typed.get(prompt) {
                 return Some(typed.clone());
             }
-            // Only for the remote this command reaches: a hook, or an ssh server
-            // asking in git's words, gets nothing remembered.
+            // Only for the remote this command reaches: an ssh server asking in
+            // git's words during a push elsewhere gets nothing remembered.
             let saved = key.as_deref().and_then(keychain::git_login);
             if let Some(saved) = saved {
                 let asked = quoted_url(prompt, "Username")
@@ -930,6 +931,38 @@ mod tests {
         });
     }
 
+    /// A push to an ssh `pushurl` is not given the https fetch URL's login.
+    #[test]
+    fn a_push_to_an_ssh_pushurl_gets_no_remembered_https_login() {
+        let Some(fx) = super::super::tests::Fixture::new(true) else {
+            return;
+        };
+        let run = |args: &[&str]| super::super::tests::run(&fx.repo, args);
+        run(&["remote", "set-url", "origin", "https://git.example/r.git"]);
+        run(&[
+            "remote",
+            "set-url",
+            "--push",
+            "origin",
+            "git@git.example:r.git",
+        ]);
+        with_isolated_data_dir(|| {
+            keychain::change_git_logins(
+                &[(
+                    "git-login:password:https://alice@git.example".into(),
+                    "tok".into(),
+                )],
+                &[],
+            )
+            .unwrap();
+            let mut session = Session::new(None);
+            session.start_command(&fx.repo, &["fetch", "origin"]);
+            assert_eq!(ask(&mut session, PASS_Q).as_deref(), Some("tok"));
+            session.start_command(&fx.repo, &["push", "origin", "HEAD:main"]);
+            assert!(ask(&mut session, PASS_Q).is_none());
+        });
+    }
+
     #[test]
     fn the_credential_helper_names_the_login_as_the_questions_do() {
         let erase = "protocol=https\nhost=git.example:8443\nusername=alice\npassword=tok\n";
@@ -1167,6 +1200,26 @@ mod tests {
             assert!(exchange(&channel, &mut session, long.into_bytes()).is_empty());
             assert!(shown.lock().unwrap().is_empty());
         });
+    }
+
+    #[test]
+    fn one_serve_answers_one_connection_so_git_s_deadline_is_looked_at() {
+        let channel = Channel::open().unwrap();
+        let port = channel.listener.local_addr().unwrap().port();
+        let mut session = Session::new(None);
+        // Two local programs that connect and say nothing.
+        let silent: Vec<_> = (0..2)
+            .map(|_| TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap())
+            .collect();
+        std::thread::sleep(Duration::from_millis(50));
+        let started = Instant::now();
+        channel.serve(&mut session, "git fetch", &mut || true);
+        let took = started.elapsed();
+        assert!(
+            took >= REQUEST_TIMEOUT && took < REQUEST_TIMEOUT * 2,
+            "{took:?}"
+        );
+        drop(silent);
     }
 
     #[test]

@@ -144,6 +144,7 @@ function recalls(command: string): boolean {
     const c = command[i];
     if (c === "\\" && quote !== "'") i++;
     else if ((c === "'" || c === '"') && (quote === "" || quote === c)) quote = quote ? "" : c;
+    // Known limit: tcsh expands `!` inside single quotes too, which this reads as left alone.
     else if (c === "!" && quote !== "'" && /[^\s=("']/.test(command[i + 1] ?? " ")) return true;
   }
   return false;
@@ -337,7 +338,9 @@ export class CommandWatch {
     const row = this.row(y);
     const text = row?.translateToString(false) ?? "";
     const pushedOn = this.row(y + 1)?.isWrapped && this.row(y + 1)!.getCell(0)?.getWidth() === 2;
-    return pushedOn && !row!.getCell(this.term.cols - 1)?.getChars() ? text.slice(0, -1) : text;
+    // Only a real empty cell: the right half of a wide character at the end has no chars either.
+    const end = row?.getCell(this.term.cols - 1);
+    return pushedOn && end?.getWidth() === 1 && !end.getChars() ? text.slice(0, -1) : text;
   }
 
   /** What is left of the cursor on its line, from at most `rows` rows up. */

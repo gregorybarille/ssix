@@ -536,6 +536,26 @@ describe("the last command", () => {
     expect(last()).toEqual({ command: "echo 漢字漢字漢字漢字", output: ["x"] });
   });
 
+  it("keeps a wide character that fills a row's end, before a row that starts with one", async () => {
+    open(20);
+    await write(PROMPT);
+    // `cat 漢字漢` ends exactly on the row's last column; `字` starts the next row.
+    await run("cat 漢字漢字", "x\r\n");
+    expect(last()).toEqual({ command: "cat 漢字漢字", output: ["x"] });
+  });
+
+  it("keeps a wide character that fills a row's end, with a Tab completion after it", async () => {
+    open(20);
+    await write(PROMPT);
+    await type("cat 漢字漢");
+    watch().input("\t");
+    await write("字");
+    watch().input("\r");
+    await write(`\r\nx\r\n${PROMPT}`);
+    await settle();
+    expect(last()).toEqual({ command: "cat 漢字漢字", output: ["x"] });
+  });
+
   it("still has a wrapped command once the window is wider", async () => {
     open(20);
     await write(PROMPT);

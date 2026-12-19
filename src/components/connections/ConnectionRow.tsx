@@ -212,7 +212,11 @@ export const ConnectionRow = React.memo(function ConnectionRow({
         if ((e.target as HTMLElement).closest("button, dl")) return;
         if (!e.shiftKey && !e.ctrlKey && !e.metaKey) onActivate(conn);
       }}
-      onContextMenu={(e) => onRowContextMenu(conn, e)}
+      onContextMenu={(e) => {
+        // Text selected in its details keeps the app's Copy (`useNoBrowserMenu`), as a forward's error does.
+        if ((e.target as Element).closest("dl") && !window.getSelection()?.isCollapsed) return;
+        onRowContextMenu(conn, e);
+      }}
       onKeyDown={(e) => onRowKeyDown(conn, e)}
       onPointerDown={onRowPointerDown && ((e) => onRowPointerDown(conn, e))}
     >
