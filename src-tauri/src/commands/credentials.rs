@@ -165,6 +165,12 @@ pub(crate) fn validate_credential_fields(
 /// What a saved credential brought in from elsewhere must pass. Its secrets are
 /// not looked at: they never come with it.
 pub(crate) fn check_import(credential: &Credential) -> Result<(), String> {
+    if keychain::reserved(&credential.id) {
+        return Err(format!(
+            "its id \"{}\" is not one SSIX makes (it holds \":\" or is \"git-login\")",
+            credential.id
+        ));
+    }
     if matches!(credential.kind, CredentialKind::Agent { .. }) {
         split_secrets(&credential.kind)?;
     }

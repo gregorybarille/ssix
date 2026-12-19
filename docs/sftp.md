@@ -108,6 +108,10 @@ UTF-8, for example) is left out of the listing, and the pane counts how many, on
 every system (on Windows this needs the patched `ssh2` in `src-tauri/vendor/ssh2`). An
 empty name, which only a broken server sends, is left out without being counted, and
 does not end the listing early: only the server's word, or two empty answers in a row, do.
+A server that sends the same names again and again (two answers in a row with nothing
+new), or a folder of more than 1,000,000 entries, stops the listing with an error saying
+so, rather than waiting or filling the memory. Cancel stops a copy or a folder size while
+a long folder is still being read.
 A long folder is read with up to 64 requests on their way at once; a server that refuses
 that is asked again one request at a time.
 
@@ -229,7 +233,11 @@ new ones finish; failed and cancelled ones stay until you dismiss or clear them.
   asked. Escape skips only the question on screen, even with that box ticked.
   The question waits for any other dialog to close. An upload whose name something took while it ran,
   another upload to the same name say, asks then rather than replacing it (on
-  OpenSSH, whose rename refuses an existing name).
+  OpenSSH, whose rename refuses an existing name). A download does the same: a file
+  or folder another download (or program) put at its name meanwhile is never replaced
+  or merged into, also after **Keep both**; it asks again. On a disk without hard links
+  (FAT, exFAT) and on Windows, the name is looked at just before the rename, so a file
+  written in that instant can still be replaced.
 - **A replaced file keeps its permission bits, without setuid, setgid or sticky**,
   so new content never runs as the old file's owner. Its owner is kept where the
   server allows it (as root); otherwise its group is, if you belong to it.
@@ -300,7 +308,7 @@ new ones finish; failed and cancelled ones stay until you dismiss or clear them.
 | Situation | Behaviour |
 |---|---|
 | You picked a symlink to copy | Followed, as `scp` does |
-| A symlink inside a folder being copied | Skipped and counted in the result. Following it could leave the tree or go round in a loop |
+| A symlink inside a folder being copied | Skipped and counted in the result. Following it could leave the tree or go round in a loop. A server that lists a link to a folder as the folder is asked about each folder again (`lstat`), so its links are skipped too |
 | A symlink inside a folder being deleted | The link is removed; what it points to is untouched |
 | A server folder holding more than 100 symlinks | Where they lead is not looked up, so they show a plain link icon and sort with the files. Opening one tries it as a folder; on a file that fails and says so. Lookups also stop after 5 s in all, or at the first that times out (a link into a mount that does not answer), and the links left show the same way. After such a timeout the listing shows and the pane opens a new SFTP channel on the same connection before anything else, because the server's late answer would otherwise be taken for the answer to the next action |
 

@@ -91,6 +91,26 @@ every commit since the release before it.
 
 ### Fixed
 
+- **Git Sync could hand one credential's secret to another.** A credential pulled in with
+  an id such as `<another>:private_key` read that credential's inline key as its password,
+  and sent it to its connection's host. An id holding `:` now gets no secrets, and Git Sync
+  refuses to bring one in, saying why.
+- **Two downloads to one name**: the one that ended second replaced the file the first had
+  just written, or merged into its folder. It now asks again.
+- **A folder listing that never ends**: a server sending the same names over and over held
+  the copy or the pane forever, and one sending new names without end filled the memory.
+  The listing now stops with an error after two answers with nothing new, or past 1,000,000
+  entries, and Cancel stops a copy or a folder size while a folder is being read.
+- **A folder download followed links to folders** on a server that lists a link as what it
+  points to. Each folder is now looked at again, and links are skipped as documented.
+- **Recording a new host key was slow with a long `known_hosts`**: 8,000 lines took several
+  seconds, during which no other connection could check its key. It now takes a fraction of
+  a second.
+- **Git Sync's status and Sync slowed with many key credentials**: the saved secrets were
+  decrypted once per key (300 keys took two minutes). They are now read once.
+- **A resumed download ignored the umask**: a file the server marks 0666 came out 0666,
+  where a fresh download gives 0644. It now gets what a fresh download gets.
+
 - **Copy last command** keeps a wide (CJK) character that ends a row exactly when the
   next row starts with one: it lost it after a Tab completion, and gave nothing when typed.
 - **Import from PuTTY** finds a jump host session by its name as written, spaces

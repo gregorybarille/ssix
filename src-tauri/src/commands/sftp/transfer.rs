@@ -1327,7 +1327,12 @@ fn walk_remote(
     depth: usize,
 ) -> Result<(), Stop> {
     enter_folder(dir, cancel, depth)?;
-    let entries = read_remote_dir(sftp, dir).map_err(|e| call_error("Could not read", dir, &e))?;
+    let entries = read_remote_dir(sftp, dir, Some(cancel)).map_err(|e| {
+        match cancel.load(Ordering::SeqCst) {
+            true => Stop::Cancelled,
+            false => Stop::Failed(call_error("Could not read", dir, &e)),
+        }
+    })?;
     for (name, stat) in entries {
         // These names become files on this machine, so one a server made up
         // to reach outside the target folder stops here.
@@ -1336,19 +1341,23 @@ fn walk_remote(
             continue;
         };
         let child = join_rel(rel, name);
-        if stat.is_dir() {
+        let path = join_remote(dir, name);
+        // A server may describe a link by its target in a listing (as
+        // `size_remote` and `delete_remote_tree` know): a link is skipped.
+        // A server refusing `lstat` is taken at its listing's word, as before.
+        let link = |sftp: &Remote| match sftp.lstat(Path::new(&path)) {
+            Ok(own) => Ok(!own.is_dir()),
+            Err(e) if super::transport_failed(&e) => Err(call_error("Could not read", &path, &e)),
+            Err(_) => Ok(false),
+        };
+        if stat.is_dir() && link(sftp)? {
+            plan.skipped += 1;
+        } else if stat.is_dir() {
             plan.items.push(PlanItem::Dir {
                 rel: child.clone(),
                 mode: stat.perm,
             });
-            walk_remote(
-                sftp,
-                &join_remote(dir, name),
-                &child,
-                plan,
-                cancel,
-                depth + 1,
-            )?;
+            walk_remote(sftp, &path, &child, plan, cancel, depth + 1)?;
         } else if stat.is_file() {
             plan.add_file(child, stat.size.unwrap_or(0), stat.perm, stat.mtime);
         } else {
@@ -2035,8 +2044,8 @@ fn listed_exactly(sftp: &Remote, root: &str, rel: &str) -> Result<bool, String> 
         let path = remote_under(root, part);
         let dir = remote_parent(&path).ok_or_else(|| format!("{} has no folder", path))?;
         let name = remote_entry_name(&path)?;
-        let entries =
-            read_remote_dir(sftp, &dir).map_err(|e| call_error("Could not read", &dir, &e))?;
+        let entries = read_remote_dir(sftp, &dir, None)
+            .map_err(|e| call_error("Could not read", &dir, &e))?;
         if !entries.iter().any(|(entry, _)| entry.as_os_str() == name) {
             return Ok(false);
         }
@@ -2894,6 +2903,8 @@ fn download_plan(
     let (plan, small) = plan.split_small();
     // Folders left out, with what they hold.
     let left_out = RefCell::new(Vec::new());
+    // The name was free when the download began; another may take it since.
+    let replace = !matches!(on_conflict, OnConflict::Ask | OnConflict::KeepBoth);
     let copy_one = |run: &mut Run<'_>,
                     rel: &str,
                     mode: Option<u32>,
@@ -2953,6 +2964,7 @@ fn download_plan(
             mode,
             modified,
             staging.as_ref().map(|(_, _, staging)| staging),
+            replace || !rel.is_empty(),
             |file| copy_stream_growing(&mut remote, file, &mut |n| run.on_chunk(n)),
         );
         // Closing `remote` is the tidying here, and the look at the link below.
@@ -2990,6 +3002,12 @@ fn download_plan(
                     path.display()
                 )));
             };
+            if rel.is_empty() && !created && !replace {
+                return Err(Stop::Conflict {
+                    target: local_path_string(&path)?,
+                    target_is_dir: true,
+                });
+            }
             written.borrow_mut().record(rel, &path);
             Ok(Some((path, created)))
         },
@@ -3044,7 +3062,7 @@ fn download_plan(
         let modified = file
             .mtime
             .map(|secs| UNIX_EPOCH + Duration::from_secs(secs));
-        let placed = stage_and_rename(&local, file.mode, modified, None, |to| {
+        let placed = stage_and_rename(&local, file.mode, modified, None, true, |to| {
             to.write_all(&data)
                 .map_err(|e| Stop::Failed(format!("Writing failed: {}", e)))
         });
@@ -3296,7 +3314,7 @@ pub(crate) fn write_partial<F>(target: &Path, mode: Option<u32>, fill: F) -> Res
 where
     F: FnOnce(&mut fs::File) -> Result<(), Stop>,
 {
-    stage_and_rename(target, mode, None, None, fill)?;
+    stage_and_rename(target, mode, None, None, true, fill)?;
     if let Some(dir) = target.parent() {
         sync_folder(dir);
     }
@@ -3343,6 +3361,7 @@ fn stage_and_rename<F>(
     mode: Option<u32>,
     modified: Option<SystemTime>,
     staging: Option<&Staging>,
+    replace: bool,
     fill: F,
 ) -> Result<(), Stop>
 where
@@ -3360,7 +3379,7 @@ where
         options.write(true).create_new(true);
     }
     // Owner write while it is written, so a cut copy can be opened again;
-    // `fill_and_rename` takes it away once the file is whole.
+    // `fill_staged` takes it away once the file is whole.
     #[cfg(unix)]
     if let Some(mode) = mode {
         use std::os::unix::fs::OpenOptionsExt;
@@ -3370,7 +3389,13 @@ where
         .open(&staged)
         .map_err(|e| format!("Could not write in {}: {}", dir.display(), e))?;
     let mut guard = RemoveUnlessKept::new(&staged);
-    let result = fill_and_rename(file, &staged, target, offset, mode, modified, fill);
+    let place = |staged: &Path| match replace {
+        true => fs::rename(staged, target)
+            .map_err(|e| Stop::Failed(format!("Could not write {}: {}", target.display(), e))),
+        false => place_new_local(staged, target),
+    };
+    let result = fill_staged(file, &staged, target, offset, mode, modified, fill)
+        .and_then(|()| place(&staged));
     match &result {
         Ok(()) => guard.keep = true,
         Err(Stop::Failed(_)) => guard.for_resume = staging.is_some(),
@@ -3379,8 +3404,8 @@ where
     result
 }
 
-/// The part of `stage_and_rename` after the temporary file is open.
-fn fill_and_rename<F>(
+/// The part of `stage_and_rename` after the temporary file is open, up to its rename.
+fn fill_staged<F>(
     mut file: fs::File,
     staged: &Path,
     target: &Path,
@@ -3421,8 +3446,13 @@ where
         // file's permissions from the first attempt, and takes the source's.
         #[cfg(unix)]
         if let Some(mode) = mode {
-            use std::os::unix::fs::PermissionsExt;
-            let perm = fs::Permissions::from_mode((mode | 0o200) & 0o777);
+            let perm = as_created(staged, (mode | 0o200) & 0o777).map_err(|e| {
+                format!(
+                    "Could not set the permissions of {}: {}",
+                    target.display(),
+                    e
+                )
+            })?;
             fs::set_permissions(staged, perm).map_err(|e| {
                 format!(
                     "Could not set the permissions of {}: {}",
@@ -3461,9 +3491,53 @@ where
     }
     // Windows cannot rename a file that is open.
     drop(file);
-    fs::rename(staged, target)
-        .map_err(|e| format!("Could not write {}: {}", target.display(), e))?;
     Ok(())
+}
+
+/// The permissions a file created beside `staged` with `mode` gets: what the
+/// umask (and a folder's default ACL) leaves, as a fresh download has. Asked
+/// of the system with a file, as reading the umask would change it for every
+/// thread a moment.
+#[cfg(unix)]
+fn as_created(staged: &Path, mode: u32) -> std::io::Result<fs::Permissions> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let probe = staged.with_file_name(temp_name());
+    let made = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(mode)
+        .open(&probe)
+        .and_then(|file| file.metadata());
+    let _ = fs::remove_file(&probe);
+    Ok(made?.permissions())
+}
+
+/// Put `staged` at `target`, a name that was free when the download began,
+/// without replacing what took it since (another download, say): a hard link
+/// fails on a name that is taken. A disk without hard links (FAT, exFAT), and
+/// Windows, where a read-only twin could not be removed, look just before the
+/// rename instead, which a write in between can still beat.
+fn place_new_local(staged: &Path, target: &Path) -> Result<(), Stop> {
+    let taken = || -> Result<Stop, Stop> {
+        Ok(Stop::Conflict {
+            target: local_path_string(target)?,
+            target_is_dir: target.is_dir(),
+        })
+    };
+    #[cfg(unix)]
+    match fs::hard_link(staged, target) {
+        Ok(()) => {
+            let _ = fs::remove_file(staged);
+            return Ok(());
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => return Err(taken()?),
+        Err(_) => {}
+    }
+    if fs::symlink_metadata(target).is_ok() {
+        return Err(taken()?);
+    }
+    fs::rename(staged, target)
+        .map_err(|e| Stop::Failed(format!("Could not write {}: {}", target.display(), e)))
 }
 
 /// Whether the owner may write to a file with `perm`.
@@ -3554,6 +3628,40 @@ mod tests {
         TRANSFERS.remove("reload-running");
     }
 
+    /// Two downloads to one free name: the one that ends second asks, and the
+    /// first one's file stays as it was.
+    #[test]
+    fn a_new_download_does_not_replace_a_file_written_meanwhile() {
+        let tmp = TempDir::new("no-replace");
+        let target = tmp.0.join("f.txt");
+        stage_and_rename(&target, Some(0o644), None, None, false, |file| {
+            file.write_all(b"first")
+                .map_err(|e| Stop::Failed(e.to_string()))
+        })
+        .unwrap();
+        let second = stage_and_rename(&target, Some(0o644), None, None, false, |file| {
+            file.write_all(b"second")
+                .map_err(|e| Stop::Failed(e.to_string()))
+        });
+        assert!(
+            matches!(
+                &second,
+                Err(Stop::Conflict {
+                    target_is_dir: false,
+                    ..
+                })
+            ),
+            "{:?}",
+            second.err().map(Stop::into_message)
+        );
+        assert_eq!(fs::read(&target).unwrap(), b"first");
+        let names: Vec<_> = fs::read_dir(&tmp.0)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(names, ["f.txt"], "no temporary file left");
+    }
+
     #[test]
     fn a_download_goes_on_from_where_a_failure_left_its_file() {
         let tmp = TempDir::new("resume");
@@ -3564,7 +3672,7 @@ mod tests {
         // The first try fails after five bytes: its file stays, listed for the next.
         let first = resume_download(&k, from, &target).unwrap();
         assert_eq!(first.offset, 0);
-        let failed = stage_and_rename(&target, None, None, Some(&first), |file| {
+        let failed = stage_and_rename(&target, None, None, Some(&first), true, |file| {
             file.write_all(b"01234").unwrap();
             Err(Stop::Failed("link lost".to_string()))
         });
@@ -3586,7 +3694,7 @@ mod tests {
             (second.path.as_str(), second.offset),
             (first.path.as_str(), 5)
         );
-        stage_and_rename(&target, None, None, Some(&second), |file| {
+        stage_and_rename(&target, None, None, Some(&second), true, |file| {
             file.write_all(b"56789")
                 .map_err(|e| Stop::Failed(e.to_string()))
         })
@@ -3595,6 +3703,34 @@ mod tests {
         assert!(!Path::new(&first.path).exists());
         assert!(!super::STAGED.contains(Path::new(&first.path)));
         assert!(!PARTIALS.contains_key(&k));
+    }
+
+    /// A resumed download whose target went takes the source's mode as a fresh
+    /// one does, through the umask: 0666 on the server is 0644 here, not 0666.
+    #[cfg(unix)]
+    #[test]
+    fn a_resumed_download_takes_the_mode_a_fresh_one_gets() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = TempDir::new("resume-umask");
+        let fresh = tmp.0.join("fresh");
+        let write = |file: &mut fs::File| {
+            file.write_all(b"x")
+                .map_err(|e| Stop::Failed(e.to_string()))
+        };
+        stage_and_rename(&fresh, Some(0o666), None, None, true, write).unwrap();
+        let fresh_mode = fs::metadata(&fresh).unwrap().permissions().mode() & 0o777;
+
+        let target = tmp.0.join("resumed");
+        let staged = tmp.0.join(temp_name());
+        fs::write(&staged, b"0").unwrap();
+        fs::set_permissions(&staged, fs::Permissions::from_mode(0o600)).unwrap();
+        let staging = Staging {
+            path: local_path_string(&staged).unwrap(),
+            offset: 1,
+        };
+        stage_and_rename(&target, Some(0o666), None, Some(&staging), true, write).unwrap();
+        let resumed_mode = fs::metadata(&target).unwrap().permissions().mode() & 0o777;
+        assert_eq!(resumed_mode, fresh_mode);
     }
 
     /// A read-only source, or a read-only file being replaced, still gives a
@@ -3615,7 +3751,7 @@ mod tests {
             let k = key(&local_path_string(&target).unwrap());
 
             let first = resume_download(&k, from, &target).unwrap();
-            let failed = stage_and_rename(&target, Some(0o444), None, Some(&first), |file| {
+            let failed = stage_and_rename(&target, Some(0o444), None, Some(&first), true, |file| {
                 file.write_all(b"01234").unwrap();
                 Err(Stop::Failed("link lost".to_string()))
             });
@@ -3634,7 +3770,7 @@ mod tests {
                 (second.path.as_str(), second.offset),
                 (first.path.as_str(), 5)
             );
-            stage_and_rename(&target, Some(0o444), None, Some(&second), |file| {
+            stage_and_rename(&target, Some(0o444), None, Some(&second), true, |file| {
                 file.write_all(b"56789")
                     .map_err(|e| Stop::Failed(e.to_string()))
             })
@@ -3677,7 +3813,7 @@ mod tests {
         let target = tmp.0.join("big");
         let k = key(&local_path_string(&target).unwrap());
         let staging = resume_download(&k, Fingerprint { size: 10, mtime: 7 }, &target).unwrap();
-        let _ = stage_and_rename(&target, None, None, Some(&staging), |file| {
+        let _ = stage_and_rename(&target, None, None, Some(&staging), true, |file| {
             file.write_all(b"01234").unwrap();
             Err(Stop::Cancelled)
         });
@@ -3705,7 +3841,7 @@ mod tests {
         assert_ne!(Path::new(&staging.path), left);
         assert!(!left.exists());
         // And the copy, opening a new file, can be made.
-        stage_and_rename(&target, None, None, Some(&staging), |file| {
+        stage_and_rename(&target, None, None, Some(&staging), true, |file| {
             file.write_all(b"0123456789")
                 .map_err(|e| Stop::Failed(e.to_string()))
         })
@@ -3850,7 +3986,7 @@ mod tests {
         let tmp = TempDir::new("keep-mtime");
         let target = tmp.0.join("f");
         let when = UNIX_EPOCH + Duration::from_secs(1_000_000_000);
-        stage_and_rename(&target, None, Some(when), None, |file| {
+        stage_and_rename(&target, None, Some(when), None, true, |file| {
             file.write_all(b"data")
                 .map_err(|e| Stop::Failed(e.to_string()))
         })
