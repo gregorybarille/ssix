@@ -96,6 +96,11 @@ every commit since the release before it.
 
 ### Fixed
 
+- **A backup made by a newer SSIX is refused before it is restored.** Restored, its data could
+  not be saved by this version, so every change after it failed. The copy kept before a restore
+  still restores, as it only puts back what was there.
+- **Switching the theme from the command palette keeps the other settings.** A setting changed
+  after the palette opened was put back to its old value.
 - **A key path that names a pipe or a device no longer stops Connect.** A pipe froze Connect for
   good, and with saved passwords locked, an endless file such as `/dev/zero` used up memory. Such
   a path now fails at once with "is not a file".

@@ -95,7 +95,6 @@ Notes left by the review of 2026-12-16 (traced, not reproduced):
 - **Copy last output**: on a connection slower than 200 ms, a key typed just before the prompt shows could cost the copied command its first letter (not reproduced). `lib/commandWatch.ts` `end`.
 - **Copy last output** stops following a prompt with no `@` after a bare `#` or `$` (`#` to `/ #`) until Enter on an empty line: `/ # ` reads exactly as output `/ ` with no line break and then the known `# `, and taking it for a prompt would learn such output as one. Reproduced on 2026-12-18 and left by judgement. After output with no line break behind a short prompt or one with a clock, the next command is refused too (reproduced): taking the last line entered behind such a prompt for the command also takes a line typed in a program whose prompt ends like the shell's (`postgres=# ` after `# `, `other:~$ ` after `$ `), which gives a wrong command where "unsure" is right now. Not reproduced: output such as `me@x.com` behind `$ `, or a lone `1` before a clock (`9:59`), learned as part of the prompt. `lib/commandWatch.ts` `canEndWith`.
 - A run history file that cannot be parsed is not listed, though it counts for the limits; with no other run, **Clear…** is greyed out while the file stays on disk. Files are written whole, so it takes a damaged disk or a newer SSIX. `commands/run_history.rs` `list`.
-- Flaky, not reproduced: `live_one_terminal_too_many_for_the_server_logs_in_anew` found 3 logins instead of 2 once on GitHub (release run of 2.2.0, passed on rerun). It opens 12 terminals at once beside the other live tests; an open the server does not answer within 3 s (`SLOW_OPEN`) on a loaded runner makes the next terminal log in anew, as designed. Look again if it recurs.
 
 ## Storage, import, sync and backups
 
@@ -104,3 +103,31 @@ Notes left by the review of the import from other programs (2026-12-18):
 - PuTTY's folder mode reads every file in the folder, of any extension, up to the 16 MiB limit: PuTTY and KiTTY session files have no extension to tell them by, and a file that is no session becomes a skipped row; a large one can use up the 16 MiB, and the sessions after it are then reported as not read. Left: only a folder picked by mistake does this, and the notice says what was left.
 
 41. `update_credential`: a crash between the secrets write and the `data.json` write leaves new secrets under the old row. Reproduced (2026-12-19) with a panic injected into the `data.json` save: the row keeps its old username, the secrets file holds the new password. Left: the fix (write the new secrets beside the old, save `data.json`, then drop the old) needs secrets keyed by something other than the credential id, a new id or a version on every edit, which reaches connections, Git Sync's merge by id and backups; the window is one save, and the user sees the edit did not stick and makes it again.
+
+## Audit rounds 4 and 5 (2026-12-20)
+
+Left by the owner's rule (no confirmed must-fix left); reproduce before changing code.
+
+Frontend:
+
+- **Deleting many connections saves `data.json` once per connection** when the Undo time runs out (`useUndoDeleteStore` `commit`): 1000 connections are 1000 saves and 1001 list updates (reproduced with a mocked `invoke`), several seconds during which saves and closing the window wait. Fix: one `delete_connections(ids)` in a single `with_data_mut`.
+- The Delete buttons of folder rows (`FolderTree.tsx`) and backup rows (`BackupsList.tsx`) are red all the time; the backup row's Delete is a `ghost` beside an outlined Restore…. Read only.
+- `SavedLogins`' disabled button is named "Forget the null remembered Git logins…" while the count is unknown.
+- Copy SSH commands from a group fails without a message.
+- `BulkEditDialog` checks `ids.includes` for every connection on each render (1000 × 1000 at most).
+- The import preview and the transfer list do not draw through `useFirstScreen`.
+- Deleting the only credential while a key is being installed with it; "Install" beside "Install public key…" in wording; the transfer list's Clear is labelled "Clear finished".
+- `cancelRun` does nothing before `begin_script_run` has answered.
+
+Backend:
+
+- **A remote forward's accept loop has no limit per pass** (`forwards.rs` `Incoming::accept_all`, the `Ssh` branch), unlike local and SOCKS forwards (`ACCEPT_BATCH`): a server opening channels faster than one pass handles them keeps Stop from being seen, and each refused channel above the cap sends a status event (`Hub::turn_away`). Read only.
+- A key path is not checked when a credential is saved, and `~\` is not expanded on Windows (`ssh_config.rs` `expand_tilde`): a relative or `~\` path saves, then fails at every connect. Read only.
+- On Windows, a key path naming a named pipe (`\\.\pipe\…`) may read as a file to the round-4 check. Not run.
+- Key install judges its 64 KB cap after lossy UTF-8 decoding (`ssh_keygen.rs`): a rare false error.
+- Bulk edit accepts a private credential's id; `run_short` has no deadline of its own; WinSCP import defaults.
+- Smaller: a `urn:uuid:` run id makes a `:` file name on Windows (the page only sends ids SSIX made); a connection's unknown `color` hides its tag's color; `verbosity` is not bounded at the IPC boundary; `connect_unless_cancelled` leaves a password prompt open after a cancel.
+
+Tests:
+
+- Spec 20's copy toast can fail when WebKitGTK refuses `navigator.clipboard.writeText` (NotAllowedError); the failure now reports `document.hasFocus()`. Copying through the backend would need a new dependency (`tauri-plugin-clipboard-manager` or `arboard`), the owner's choice.

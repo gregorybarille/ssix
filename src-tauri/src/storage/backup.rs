@@ -350,6 +350,18 @@ fn read_verified(path: &Path) -> Result<Files, String> {
         files.push((file.name.clone(), bytes));
     }
 
+    // Restored, data this version cannot save would refuse every save after. The
+    // copy kept before a restore is let through: it puts back what was there.
+    let data = (files.iter()).find(|(name, _)| name == "data.json");
+    let version = data
+        .and_then(|(_, bytes)| serde_json::from_slice::<serde_json::Value>(bytes).ok())
+        .and_then(|data| data.get("schema_version")?.as_u64());
+    if version.is_some_and(|v| v > u64::from(crate::models::CURRENT_SCHEMA_VERSION))
+        && !matches!(manifest.reason, BackupReason::BeforeRestore)
+    {
+        return Err("This backup was made by a newer version of SSIX".to_string());
+    }
+
     for (name, bytes) in &files {
         let parsed = match name.as_str() {
             "data.json" => serde_json::from_slice::<crate::models::AppData>(bytes)
@@ -1119,6 +1131,40 @@ mod tests {
         fs::write(path, out.finish().unwrap().into_inner()).unwrap();
     }
 
+    /// A `data.json` saved by a newer SSIX, as the backup holds it.
+    fn newer_data(m: &mut Manifest, files: &mut Files) {
+        let mut data: serde_json::Value = serde_json::from_slice(&files[0].1).unwrap();
+        data["schema_version"] = (crate::models::CURRENT_SCHEMA_VERSION + 1).into();
+        files[0].1 = serde_json::to_vec(&data).unwrap();
+        m.files[0].size = files[0].1.len() as u64;
+        m.files[0].sha256 = sha256_hex(&files[0].1);
+    }
+
+    /// Restoring an older backup over newer data keeps that data in a copy, which
+    /// must restore: it only puts back what was there.
+    #[test]
+    fn the_copy_of_newer_data_kept_before_a_restore_restores() {
+        with_isolated_data_dir(|| {
+            write_live("data.json", &data_json(15));
+            let backup = create(BackupReason::Manual).unwrap();
+            rewrite(
+                &backups_dir().join(&backup.name),
+                Box::new(|m, files| {
+                    newer_data(m, files);
+                    m.reason = BackupReason::BeforeRestore;
+                }),
+            );
+            restore(&backup.name, None, false).unwrap();
+            let live: serde_json::Value =
+                serde_json::from_slice(&fs::read(crate::storage::get_data_path()).unwrap())
+                    .unwrap();
+            assert_eq!(
+                live["schema_version"],
+                crate::models::CURRENT_SCHEMA_VERSION + 1
+            );
+        });
+    }
+
     #[test]
     fn a_damaged_or_foreign_archive_is_refused_before_anything_changes() {
         with_isolated_data_dir(|| {
@@ -1130,6 +1176,7 @@ mod tests {
                     Box::new(|_, files| files.push(("../evil".into(), b"x".to_vec()))),
                 ),
                 ("newer version", Box::new(|m, _| m.format = FORMAT + 1)),
+                ("newer version", Box::new(newer_data)),
                 (
                     "not usable",
                     Box::new(|m, files| {
