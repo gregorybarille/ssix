@@ -113,7 +113,7 @@ every commit since the release before it.
   it now stops after two such answers, as other repeats do.
 - **A download whose name was taken just as it ended** threw the copy away: Replace then
   downloaded it all again. It now goes on from the finished copy.
-- **An imported key on a network share** (`\\host\share` or `//host/share`) starts unticked
+- **An imported key on a network share** (starting with two slashes or backslashes: `\\host\share`, `//host/share`, `\\?\UNC\…`) starts unticked
   with a note: on Windows, reading it makes the computer sign in to that host.
 - **Recording a new host split a line of several hosts in `known_hosts`** (`a,b ssh-ed25519
   …`) into one line each, in reverse order. It now stays as it was.

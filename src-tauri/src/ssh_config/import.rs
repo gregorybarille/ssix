@@ -82,6 +82,16 @@ pub(crate) const LOGIN_COMMAND_NOTE: &str =
     "This command runs on the host every time you sign in, so this row starts unticked. Read it before ticking it";
 pub(crate) const NETWORK_KEY_NOTE: &str =
     "The key is on a network share: Windows signs in to that computer with your account to read it every time you connect, so this row starts unticked. Check it before ticking it";
+/// Whether Windows may reach the network to read `path`: two separators first,
+/// of either kind (`\\host\share`, `//host`, `\/host`, `/\host`), which also
+/// covers the device forms `\\?\UNC\…` and `\\.\…` (a local `\\?\C:\…` too:
+/// it only starts unticked). Every import source's keys pass here.
+pub(crate) fn on_network(path: &str) -> bool {
+    let mut start = path.chars();
+    let sep = |c: Option<char>| matches!(c, Some('/' | '\\'));
+    sep(start.next()) && sep(start.next())
+}
+
 pub(crate) const STALE_PREVIEW: &str =
     "The config or your connections changed since this preview. Review it again before importing.";
 
@@ -1549,12 +1559,9 @@ impl Plan {
         if planned.login_command.is_some() {
             planned.notes.push(LOGIN_COMMAND_NOTE.to_string());
         }
-        // `\\host\share` or `//host/share`: reading the key opens SMB to `host`.
-        let network_key = credentials.iter().any(|c| {
-            c.private_key_path
-                .as_deref()
-                .is_some_and(|path| path.starts_with("\\\\") || path.starts_with("//"))
-        });
+        let network_key = credentials
+            .iter()
+            .any(|c| c.private_key_path.as_deref().is_some_and(on_network));
         if network_key {
             planned.notes.push(NETWORK_KEY_NOTE.to_string());
         }
@@ -3467,6 +3474,31 @@ mod tests {
     fn preselected(preview: &ImportPreview) -> Vec<&str> {
         let ticked = preview.items.iter().filter(|i| i.preselected);
         ticked.map(|i| i.name.as_str()).collect()
+    }
+
+    #[test]
+    fn a_path_starting_with_two_separators_of_any_kind_is_on_the_network() {
+        for path in [
+            "\\\\h\\s\\k",
+            "//h/s/k",
+            "\\/h\\s\\k",
+            "/\\h/s/k",
+            "\\\\?\\UNC\\h\\s\\k",
+            "\\\\.\\pipe\\x",
+            "\\\\?\\C:\\k",
+        ] {
+            assert!(on_network(path), "{path}");
+        }
+        for path in [
+            "C:\\keys\\id",
+            "/home/me/.ssh/id",
+            "~/.ssh/id",
+            "\\keys\\id",
+            "",
+            "/",
+        ] {
+            assert!(!on_network(path), "{path}");
+        }
     }
 
     /// Windows opens SMB to a key's host on Connect, and sends the login hash.
