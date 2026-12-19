@@ -522,8 +522,8 @@ fn install_public_key(
         .map_err(|e| format!("exec failed: {}", e))?;
 
     let stdout = read_short(&mut channel);
-    // Not at its end after that much: reading on would wait on what is left.
-    if !channel.eof() {
+    // At the cap: reading stderr could wait behind the stdout left unread.
+    if stdout.len() as u64 >= crate::ssh::SHORT_OUTPUT_MAX {
         return Err(
             "The server sent more output than expected; check its authorized_keys by hand"
                 .to_string(),

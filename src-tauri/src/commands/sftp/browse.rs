@@ -885,7 +885,8 @@ fn delete_remote_folder(sftp: &Remote, path: &str, depth: usize) -> Result<(), S
             .filter(|n| validate_name(n).is_ok())
             .ok_or_else(|| format!("{} holds a name that cannot be deleted from here", path))?;
         let child = join_remote(path, name);
-        match stat.is_dir() {
+        // A listing without a mode says nothing of the kind: asked like a folder.
+        match stat.is_dir() || stat.perm.is_none() {
             true => folders.push(child),
             false => files.push(child),
         }
