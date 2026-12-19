@@ -4914,7 +4914,7 @@ dependencies = [
  "serde_json",
  "serde_norway",
  "sha1",
- "sha2 0.10.9",
+ "sha2 0.11.3",
  "shuck-linter",
  "shuck-parser",
  "ssh-key",
