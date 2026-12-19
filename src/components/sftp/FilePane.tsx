@@ -737,7 +737,8 @@ export function FilePane({ side, title, picker, subtitle, placeholder, alone = f
     const onRow = entries[index] !== undefined;
     const modified = event.ctrlKey || event.metaKey || event.altKey;
     // Commander keys, on the selection (or the focused row when nothing is picked); ⌘⌫ deletes too.
-    const action = isDeleteKey(event) ? "delete" : !modified && !event.shiftKey ? COMMANDER_KEYS[event.key] : undefined;
+    const bare = !event.ctrlKey && !event.altKey && !event.shiftKey;
+    const action = bare && isDeleteKey(event) ? "delete" : bare && !event.metaKey ? COMMANDER_KEYS[event.key] : undefined;
     if (action) {
       event.preventDefault();
       // A held key repeats: one copy or dialog per press.

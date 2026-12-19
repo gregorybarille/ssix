@@ -37,4 +37,14 @@ describe("useLeaveViewGuard", () => {
     act(() => useViewStore.getState().setView("settings"));
     expect(useViewStore.getState().view).toBe("settings");
   });
+
+  it("closes no editor when a later one keeps its changes", () => {
+    const closeFirst = vi.fn();
+    // The first is let go (Discard); the second keeps editing.
+    renderHook(() => useLeaveViewGuard(true, (close) => close(), closeFirst));
+    renderHook(() => useLeaveViewGuard(true, () => {}, () => {}));
+    act(() => useViewStore.getState().setView("settings"));
+    expect(closeFirst).not.toHaveBeenCalled();
+    expect(useViewStore.getState().view).toBe("connections");
+  });
 });

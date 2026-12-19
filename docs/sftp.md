@@ -79,7 +79,7 @@ From the keyboard, a pane's list works like a file manager's:
 | F2 | Renames the selected row, or the focused one when nothing is selected, in the row itself |
 | F5 | Copies the selection (or the focused row) to the other pane; with the server's pane alone, it asks for a folder on this computer. Elsewhere in the app F5 does nothing, so it never reloads the window |
 | F7 | New folder |
-| F8 or Delete | Deletes the selection (or the focused row), after asking |
+| F8 or Delete (`Cmd+Backspace` on macOS) | Deletes the selection (or the focused row), after asking |
 
 | Action | How | Notes |
 |---|---|---|

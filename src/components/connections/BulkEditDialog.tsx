@@ -113,13 +113,15 @@ export function BulkEditDialog() {
   }
 
   const editing = connections.filter((c) => ids?.includes(c.id));
-  const toggle = (field: Field, on: boolean) =>
+  const toggle = (field: Field, on: boolean) => {
+    setTriedEmpty(false);
     setChanged((before) => {
       const next = new Set(before);
       if (on) next.add(field);
       else next.delete(field);
       return next;
     });
+  };
 
   // The tags each connection would have, as `update_connections` makes them
   // and `validate_look_and_args` checks them: the error names the first refused.

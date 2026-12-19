@@ -1,6 +1,11 @@
 import { create } from "zustand";
 import type { NavItem } from "@/lib/views";
-import type { FormSwitchGuard } from "@/store/useDialogsStore";
+
+/**
+ * Asks before the view changes; `proceed` goes on, with what closes the
+ * editor once every guard has agreed (none closes if a later one keeps).
+ */
+export type LeaveGuard = (proceed: (close?: () => void) => void) => void;
 
 /**
  * View state was a single `useState` in App.tsx that
@@ -16,11 +21,11 @@ interface ViewState {
    * view goes through every one in turn, so unsaved changes are not
    * dropped silently. Two can be open at once (bulk edit and the form).
    */
-  leaveGuards: FormSwitchGuard[];
+  leaveGuards: LeaveGuard[];
   /** `onChanged` runs once the view has changed: never, if the user keeps editing. */
   setView: (view: NavItem, onChanged?: () => void) => void;
-  addLeaveGuard: (guard: FormSwitchGuard) => void;
-  removeLeaveGuard: (guard: FormSwitchGuard) => void;
+  addLeaveGuard: (guard: LeaveGuard) => void;
+  removeLeaveGuard: (guard: LeaveGuard) => void;
   /** The tab Settings shows: the one it was left on, while the app runs. */
   settingsTab: string;
   /** The id of a field Settings gives the keyboard to once it shows. */
@@ -39,9 +44,19 @@ export const useViewStore = create<ViewState>((set, get) => ({
       onChanged?.();
     };
     if (view === current) return change();
-    // Each guard's proceed asks the next; any guard's Keep stops the switch.
+    // Each guard's proceed asks the next; any guard's Keep stops the switch,
+    // and leaves open the editors whose changes were already let go.
     const guards = [...leaveGuards];
-    const next = (i: number) => (i < guards.length ? guards[i](() => next(i + 1)) : change());
+    const closes: (() => void)[] = [];
+    const next = (i: number) => {
+      if (i < guards.length)
+        return guards[i]((close) => {
+          if (close) closes.push(close);
+          next(i + 1);
+        });
+      for (const close of closes) close();
+      change();
+    };
     next(0);
   },
   addLeaveGuard: (guard) => set((s) => ({ leaveGuards: [...s.leaveGuards, guard] })),

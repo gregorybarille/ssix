@@ -1,6 +1,5 @@
 import { useEffect, useRef } from "react";
-import { useViewStore } from "@/store/useViewStore";
-import type { FormSwitchGuard } from "@/store/useDialogsStore";
+import { useViewStore, type LeaveGuard } from "@/store/useViewStore";
 
 /**
  * While `active`, switching to another view first goes through
@@ -19,11 +18,8 @@ export function useLeaveViewGuard(
   });
   useEffect(() => {
     if (!active) return;
-    const guard: FormSwitchGuard = (proceed) =>
-      requestClose(() => {
-        closeRef.current();
-        proceed();
-      });
+    // Closed only once every open editor agreed to the switch.
+    const guard: LeaveGuard = (proceed) => requestClose(() => proceed(() => closeRef.current()));
     const { addLeaveGuard, removeLeaveGuard } = useViewStore.getState();
     addLeaveGuard(guard);
     return () => removeLeaveGuard(guard);
