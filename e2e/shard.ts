@@ -46,7 +46,7 @@ export const SPEC_SECONDS: Readonly<Record<string, number>> = {
   "28-transfer-resume.spec.ts": 50,
   "29-windows.spec.ts": 40,
   "30-connection-transfer.spec.ts": 8,
-  "31-bulk-edit.spec.ts": 19,
+  "31-bulk-edit.spec.ts": 23,
   "32-bulk-create.spec.ts": 8,
   "33-menus-sweep.spec.ts": 60,
 };

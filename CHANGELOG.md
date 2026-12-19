@@ -111,6 +111,18 @@ every commit since the release before it.
 - **A resumed download ignored the umask**: a file the server marks 0666 came out 0666,
   where a fresh download gives 0644. It now gets what a fresh download gets.
 
+- **Edit connections… checks the tags before sending them**: a tag over 64 characters, or
+  tags to add that would take a connection past 64 tags, show under Add tags, naming
+  that connection, where Save used to be refused with a banner.
+- **Edit connections… asks before dropping what was ticked**: Cancel, Escape, another
+  view or closing the window asked nothing and lost every field ticked and typed.
+- **Run on many hosts stays quick as results come in**: each host's update redrew every
+  host and every result, close to a second each with 1,000 hosts; now only that host's
+  result.
+- **Typing in a large bulk create table is quick again**: each key checked every row's
+  name against every saved name.
+- **Close the terminal if it succeeds is greyed out for a command with a `#` comment**,
+  which took the `&& exit` as part of the comment, so the terminal never closed.
 - **Copy last command** keeps a wide (CJK) character that ends a row exactly when the
   next row starts with one: it lost it after a Tab completion, and gave nothing when typed.
 - **Import from PuTTY** finds a jump host session by its name as written, spaces

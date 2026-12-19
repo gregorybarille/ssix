@@ -61,3 +61,30 @@ describe("useCredentialsStore — fetch-on-edit secrets", () => {
     expect(row).toMatchObject({ type: "password", password: "" });
   });
 });
+
+describe("useCredentialsStore — a reload that started before a change", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useCredentialsStore.setState({ credentials: [redactedPassword], isLoading: false, error: null });
+  });
+
+  it("reads the list again instead of putting the change back", async () => {
+    let answerLoad!: (list: Credential[]) => void;
+    const renamed = { ...redactedPassword, name: "renamed" };
+    vi.mocked(invoke)
+      .mockImplementationOnce(() => new Promise((resolve) => (answerLoad = resolve)))
+      .mockResolvedValueOnce(renamed)
+      .mockResolvedValueOnce([renamed]);
+    const load = useCredentialsStore.getState().fetchCredentials();
+    await useCredentialsStore.getState().updateCredential({ ...renamed } as never);
+    // Read before the rename was saved.
+    answerLoad([redactedPassword]);
+    await load;
+    expect(vi.mocked(invoke).mock.calls.map((call) => call[0])).toEqual([
+      "get_credentials",
+      "update_credential",
+      "get_credentials",
+    ]);
+    expect(useCredentialsStore.getState().credentials.map((c) => c.name)).toEqual(["renamed"]);
+  });
+});

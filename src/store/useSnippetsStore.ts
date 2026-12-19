@@ -2,6 +2,7 @@ import { create } from "zustand";
 import type { Snippet, SnippetInput } from "@/types";
 import { invoke } from "@/lib/tauri";
 import { runAsync, runAsyncRethrow } from "@/lib/asyncAction";
+import { freshListGuard } from "@/lib/freshList";
 import { useTerminalsStore } from "./useTerminalsStore";
 import { useViewStore } from "./useViewStore";
 
@@ -28,6 +29,10 @@ interface SnippetsState {
   closePalette: () => void;
 }
 
+// A reload read before a change was saved does not put it back.
+const list = freshListGuard();
+const getSnippets = () => invoke<Snippet[]>("get_snippets");
+
 export const useSnippetsStore = create<SnippetsState>((set) => ({
   snippets: [],
   isLoading: false,
@@ -38,14 +43,16 @@ export const useSnippetsStore = create<SnippetsState>((set) => ({
 
   fetchSnippets: () =>
     runAsync(set, async () => {
-      const snippets = await invoke<Snippet[]>("get_snippets");
+      const snippets = await list.read(getSnippets, getSnippets);
       set({ snippets });
+      list.changed();
     }).then(() => undefined),
 
   addSnippet: (input) =>
     runAsyncRethrow(set, async () => {
       const snippet = await invoke<Snippet>("add_snippet", { input });
       set((state) => ({ snippets: [...state.snippets, snippet] }));
+      list.changed();
       return snippet;
     }, { recordError: false }),
 
@@ -53,6 +60,7 @@ export const useSnippetsStore = create<SnippetsState>((set) => ({
     runAsyncRethrow(set, async () => {
       const snippet = await invoke<Snippet>("update_snippet", { id, input });
       set((state) => ({ snippets: state.snippets.map((s) => (s.id === id ? snippet : s)) }));
+      list.changed();
       return snippet;
     }, { recordError: false }),
 
@@ -60,6 +68,7 @@ export const useSnippetsStore = create<SnippetsState>((set) => ({
     runAsyncRethrow(set, async () => {
       await invoke("delete_snippet", { id });
       set((state) => ({ snippets: state.snippets.filter((s) => s.id !== id) }));
+      list.changed();
     }, { recordError: false }),
 
   openPalette: (pick) => {

@@ -1,5 +1,7 @@
 import type { Connection } from "@/types";
 import { isForwardConnection } from "./sshTerms";
+import { trimLikeRust } from "./host";
+import { CONTROL } from "./settingsValidation";
 
 /**
  * Folders: a connection's `folder` is a `/`-separated path (`prod/eu`), and a
@@ -21,21 +23,13 @@ type FolderParse =
   | { path: string | null; error?: undefined }
   | { path?: undefined; error: string };
 
-/**
- * Matches what the backend trims: Unicode White_Space. `String.trim` is not
- * the same set: it also takes U+FEFF.
- */
-function trimSegment(segment: string): string {
-  return segment.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "");
-}
-
 function segmentsOf(raw: string): string[] {
-  return raw.split(/[/\\]/).map(trimSegment).filter(Boolean);
+  return raw.split(/[/\\]/).map(trimLikeRust).filter(Boolean);
 }
 
 /** The stored form of a typed path, or why it cannot be used. */
 export function parseFolderPath(raw: string): FolderParse {
-  if (/\p{Cc}/u.test(raw)) {
+  if (CONTROL.test(raw)) {
     return { error: "A folder path cannot contain control characters" };
   }
   const segments = segmentsOf(raw);

@@ -4,6 +4,7 @@
  * so the error shows under the field instead of coming back from the server.
  */
 import { detectPlatform } from "./platform";
+import { CONTROL } from "./settingsValidation";
 import { parseMode } from "./sftp";
 
 /** Which side of the Files view a name is for: Windows rules apply only to this computer. */
@@ -24,9 +25,7 @@ export function requireName(name: string, side: Side): string {
   if (new TextEncoder().encode(name).length > 255) {
     throw new Error("A name must be 255 bytes or shorter");
   }
-  // Rust's `char::is_control`: U+0000-001F and U+007F-009F.
-  const control = (n: number) => n < 0x20 || (n >= 0x7f && n <= 0x9f);
-  if ([...name].some((c) => c === "/" || control(c.codePointAt(0) ?? 0))) {
+  if (name.includes("/") || CONTROL.test(name)) {
     throw new Error("A name cannot contain / or control characters");
   }
   if (side === "local" && detectPlatform() === "windows" && !safeWindowsName(name)) {

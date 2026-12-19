@@ -79,6 +79,32 @@ describe("Editing and deleting several connections", () => {
     await bar.waitForExist({ reverse: true, timeout: 10_000 });
   });
 
+  it("refuses a tag too long under its field, and asks before dropping what was ticked", async () => {
+    await pickTwo("conn-31-a", "conn-31-b");
+    await selectionAction("edit");
+    const dialog = await browser.$(sel.bulkEditDialog);
+    await dialog.waitForExist({ timeout: 10_000 });
+    await click(sel.bulkChange("addTags"));
+    const tags = await browser.$(`${sel.bulkEditDialog} [data-testid="bulk-field-addTags"] input:not([type])`);
+    await tags.click();
+    await tags.setValue("x".repeat(70));
+    await browser.keys(["Enter"]);
+    const tagsError = await browser.$(sel.bulkTagsError);
+    await tagsError.waitForExist({ timeout: 10_000 });
+    expect(await tagsError.getText()).toMatch(/64 characters or fewer/);
+    expect(await (await browser.$(sel.bulkEditSave)).isEnabled()).toBe(false);
+
+    // Escape asks; keeping on leaves it open, Discard closes it.
+    await browser.keys(["Escape"]);
+    await (await browser.$(sel.bulkEditDiscard)).waitForExist({ timeout: 10_000 });
+    await clickDialogFooterButton(sel.bulkEditDiscardCancel);
+    await (await browser.$(sel.bulkEditDiscard)).waitForExist({ reverse: true, timeout: 10_000 });
+    expect(await dialog.isExisting()).toBe(true);
+    await browser.keys(["Escape"]);
+    await clickDialogFooterButton(sel.bulkEditDiscardConfirm);
+    await dialog.waitForExist({ reverse: true, timeout: 10_000 });
+  });
+
   it("adds a tag to the connections picked, and only to them", async () => {
     await pickTwo("conn-31-a", "conn-31-b");
     const bar = await browser.$(sel.selectionBar);

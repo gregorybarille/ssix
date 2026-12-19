@@ -3,6 +3,7 @@ import { Connection, ConnectionInput, type ConnectionsPatch } from "@/types";
 import { invoke } from "@/lib/tauri";
 import { runAsync, runAsyncRethrow } from "@/lib/asyncAction";
 import { pendingDeleteIds } from "@/lib/pendingDeletes";
+import { freshListGuard } from "@/lib/freshList";
 import { usePortForwardsStore } from "./usePortForwardsStore";
 
 interface ConnectionsState {
@@ -35,28 +36,16 @@ interface ConnectionsState {
 const withReplaced = (connections: Connection[], conn: Connection) =>
   connections.map((c) => (c.id === conn.id ? conn : c));
 
-// Changes kept in the list so far. A whole list read before one of them was
-// saved would put it back as it was, so it is read again instead. If that
-// read fails, the first answer is kept, as before there was a check.
-let changes = 0;
+const list = freshListGuard();
 type Set = (fn: (state: ConnectionsState) => Partial<ConnectionsState>) => void;
 
 const changed = (set: Set, fn: (state: ConnectionsState) => Partial<ConnectionsState>) => {
   set(fn);
-  changes += 1;
+  list.changed();
 };
 
 async function replaceAll(set: Set, load: () => Promise<Connection[]>) {
-  let seen = changes;
-  let connections = await load();
-  while (seen !== changes) {
-    seen = changes;
-    try {
-      connections = await invoke<Connection[]>("get_connections");
-    } catch {
-      break;
-    }
-  }
+  const connections = await list.read(load, () => invoke<Connection[]>("get_connections"));
   // Deleted a moment ago, with Undo still offered: not on the lists.
   changed(set, () => ({ connections: connections.filter((c) => !pendingDeleteIds.has(c.id)) }));
 }

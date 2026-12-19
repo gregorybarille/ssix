@@ -1,9 +1,9 @@
 import type { EnvVar } from "@/types";
+import { CONTROL } from "@/lib/settingsValidation";
 
 /** Mirrors `validate` in `src-tauri/src/ssh/env.rs`. */
 export const ENV_MAX = 32;
 const NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
-const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 /** In bytes as typed, where a quote or a backslash takes four. */
 const VALUE_MAX = 900;
 const TOTAL_MAX = 1200;
