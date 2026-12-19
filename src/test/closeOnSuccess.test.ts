@@ -10,6 +10,8 @@ describe("canCloseOnSuccess", () => {
     ["df -h # disks", false],
     ["df -h\t# disks", false],
     ["# only a comment", false],
+    ["ls;# note", false],
+    ["ls&&#x", false],
     ["df -h &", false],
     ["a\nb", false],
   ])("%j: %s", (command, can) => {

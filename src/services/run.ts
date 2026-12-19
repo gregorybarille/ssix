@@ -58,7 +58,7 @@ export function typingProblem(command: string): string | null {
  */
 export function canCloseOnSuccess(command: string, platform: ScriptPlatform): boolean {
   const lines = linesOf(command);
-  return platform === "posix" && lines.length === 1 && !/[&|;\\]$/.test(lines[0]) && !/(^|\s)#/.test(lines[0]);
+  return platform === "posix" && lines.length === 1 && !/[&|;\\]$/.test(lines[0]) && !/(^|[\s;&|()<>])#/.test(lines[0]);
 }
 
 /** What is typed in the new shell: each line with its Enter. */
