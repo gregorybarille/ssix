@@ -1225,7 +1225,7 @@ snippets, in one searched list.
 - Start with `>` for actions only.
 - Actions: go to each page, a new connection, port forward, credential or snippet,
   Run…, the terminal shortcuts (split, find, maximize…) with their
-  keys, Sync and Pull from Git…, and the other theme. One that cannot be done now (a
+  keys, Sync and Pull from Git, and the other theme. One that cannot be done now (a
   split with no terminal open) is not listed.
 - Choosing a snippet opens the [snippet palette](snippets.md#pasting) on it when a
   terminal is on screen, and the Run panel on it otherwise; one with an

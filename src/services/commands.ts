@@ -78,7 +78,7 @@ function actions(): PaletteCommand[] {
     ...(git.status.configured && !git.isLoading
       ? [
           action("git-sync", "Sync with Git", "Receive and send changes", () => setView("git_sync", () => void git.runSync().catch(() => undefined))),
-          action("git-pull", "Pull from Git…", "Review what another computer changed", () => void pullFromGit()),
+          action("git-pull", "Pull from Git", "Review what another computer changed", () => void pullFromGit()),
         ]
       : []),
     action("theme", `Use the ${otherTheme} theme`, "Appearance", () =>

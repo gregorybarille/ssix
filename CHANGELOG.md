@@ -34,9 +34,8 @@ every commit since the release before it.
 
 ### Changed
 
-- **New connection…, New port forward…, New credential…, New snippet… and Pull from
-  Git…** end in "…" in the command palette and on the buttons' hints, as they open a form
-  or a review first.
+- **New connection…, New port forward…, New credential… and New snippet…** end in "…" in
+  the command palette and on the buttons' hints, as they open a form first.
 - **A changed host key offers Dismiss and Trust only**, on one line, Trust on the right in
   orange (a warning, not red): retrying meets the same key again. The failed pane says it
   in a title and one sentence (and how this refusal differs, when the key changed again or

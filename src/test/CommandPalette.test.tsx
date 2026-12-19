@@ -119,7 +119,7 @@ describe("the command palette", () => {
     expect(names()).toEqual(["Split right…"]);
     expect(screen.getByRole("option")).toHaveTextContent(/Ctrl\+Shift\+E|⇧⌘E/);
     type(">git");
-    expect(names()).toEqual(expect.arrayContaining(["Sync with Git", "Pull from Git…", "Go to Git Sync"]));
+    expect(names()).toEqual(expect.arrayContaining(["Sync with Git", "Pull from Git", "Go to Git Sync"]));
   });
 
   it("closes, then does it", () => {
