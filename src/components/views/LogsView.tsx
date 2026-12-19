@@ -1,11 +1,13 @@
 import { memo, useEffect, useState } from "react";
 import { LogEntry } from "@/types";
-import { Button, HEADER_BUTTON } from "@/components/ui/button";
+import { Button, HEADER_BUTTON, HEADER_WORDS } from "@/components/ui/button";
+import { VIEW_TITLE, ViewHeader } from "@/components/ui/view-header";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { invoke } from "@/lib/tauri";
 import { useFrontendLogsStore } from "@/lib/log";
 import { Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { LIST_BOX } from "@/components/ui/item-list";
 
 /**
  * P2-A2: log levels were previously distinguished only by foreground
@@ -66,9 +68,10 @@ const LogRow = memo(function LogRow({ entry: e }: { entry: LogEntry }) {
     <div
       data-testid="log-entry"
       data-level={e.level}
-      className="grid grid-cols-[90px_72px_100px_1fr] gap-2 px-2 py-0.5 hover:bg-accent/30 rounded items-start"
+      // Fixed columns: every row is its own grid, and they line up only so.
+      className="grid grid-cols-[90px_72px_100px_1fr] items-start gap-2 px-3 py-(--item-pad) hover:bg-accent/30"
     >
-      <span className="text-muted-foreground-soft">{fmtTs(e.ts)}</span>
+      <span className="tabular-nums text-muted-foreground-soft">{fmtTs(e.ts)}</span>
       <span
         className={cn(
           "inline-flex items-center justify-center gap-1 rounded border px-1.5 py-0 text-[0.625rem] font-semibold uppercase leading-4",
@@ -79,7 +82,8 @@ const LogRow = memo(function LogRow({ entry: e }: { entry: LogEntry }) {
         {e.level}
       </span>
       <span className="text-muted-foreground truncate">{e.source}</span>
-      <span className="break-words whitespace-pre-wrap">{e.message}</span>
+      {/* min-w-0: a word with no break point wraps instead of running past the box, which clips it. */}
+      <span className="min-w-0 break-words whitespace-pre-wrap">{e.message}</span>
     </div>
   );
 });
@@ -94,10 +98,13 @@ const LogList = memo(function LogList({ entries, empty }: { entries: LogEntry[];
     );
   }
   return (
-    <div className="font-mono text-xs space-y-0.5 px-2 py-2">
-      {entries.map((e) => (
-        <LogRow key={rowKey(e)} entry={e} />
-      ))}
+    <div className="px-6 pb-4">
+      {/* One box, a line between rows, as every list of the app. */}
+      <div className={cn(LIST_BOX, "font-mono text-xs")} data-testid="log-list">
+        {entries.map((e) => (
+          <LogRow key={rowKey(e)} entry={e} />
+        ))}
+      </div>
     </div>
   );
 });
@@ -171,19 +178,21 @@ export function LogsView() {
 
   return (
     <div className="flex flex-col h-full min-h-0">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-6 py-4 border-b border-border">
-        <h1 className="text-lg font-semibold">Logs</h1>
+      <ViewHeader>
+        <h1 className={VIEW_TITLE}>Logs</h1>
         <Button
           size="sm"
           variant="outline"
           className={HEADER_BUTTON}
           disabled={(tab === "frontend" ? frontend : backend).length === 0}
           onClick={tab === "frontend" ? clearFrontend : clearBackend}
+          title="Clear"
+          aria-label="Clear"
         >
           <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
-          Clear
+          <span className={HEADER_WORDS}>Clear</span>
         </Button>
-      </div>
+      </ViewHeader>
       <Tabs
         value={tab}
         onValueChange={(v) => setTab(v as "frontend" | "backend")}
@@ -195,7 +204,7 @@ export function LogsView() {
         </TabsList>
         <TabsContent
           value="backend"
-          className="flex-1 overflow-y-auto mt-2"
+          className="flex-1 overflow-y-auto mt-3"
           forceMount
           hidden={tab !== "backend"}
         >
@@ -203,7 +212,7 @@ export function LogsView() {
         </TabsContent>
         <TabsContent
           value="frontend"
-          className="flex-1 overflow-y-auto mt-2"
+          className="flex-1 overflow-y-auto mt-3"
           forceMount
           hidden={tab !== "frontend"}
         >

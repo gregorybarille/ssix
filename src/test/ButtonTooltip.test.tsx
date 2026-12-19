@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { Button, HEADER_BUTTON, HEADER_BUTTON_WHEN_ROOM } from "@/components/ui/button";
+import { Button, HEADER_BUTTON } from "@/components/ui/button";
 import { LayoutToggle } from "@/components/ui/layout-toggle";
 import { useItemMenu } from "@/components/common/ItemMenu";
 import { ConnectionList } from "@/components/connections/ConnectionList";
@@ -129,7 +129,7 @@ describe("the buttons of a view's header", () => {
     }
   });
 
-  it("holds for Connections, whose buttons show icons alone when the header runs out of room", () => {
+  it("holds for Connections and its Import", () => {
     const noop = vi.fn();
     render(
       <ConnectionsView
@@ -150,8 +150,8 @@ describe("the buttons of a view's header", () => {
     const add = screen.getByTestId("add-connection-button");
     expect(add.textContent).toBe("Connection");
     expect(add).toHaveAccessibleName("New connection");
-    expect(add).toHaveClass(HEADER_BUTTON_WHEN_ROOM);
-    expect(screen.getByTestId("import-config-button")).toHaveClass(HEADER_BUTTON_WHEN_ROOM);
+    expect(add).toHaveClass(HEADER_BUTTON);
+    expect(screen.getByTestId("import-config-button")).toHaveClass(HEADER_BUTTON);
   });
 
   it("includes the Logs view's Clear", () => {

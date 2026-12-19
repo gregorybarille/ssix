@@ -113,7 +113,6 @@ Notes left by the review of 2026-12-16 (traced, not reproduced):
 
 Notes left by the review of the import from other programs (2026-12-18):
 
-- How mRemoteNG itself picks between two connections of one name for `SSHTunnelConnectionName` (case, first or last) is not known; SSIX refuses the ambiguity.
 - PuTTY's folder mode reads every file in the folder, of any extension, up to the 16 MiB limit: PuTTY and KiTTY session files have no extension to tell them by, and a file that is no session becomes a skipped row; a large one can use up the 16 MiB, and the sessions after it are then reported as not read. Left: only a folder picked by mistake does this, and the notice says what was left.
 
 41. `update_credential`: a crash between the secrets write and the `data.json` write leaves new secrets under the old row. Reproduced (2026-12-19) with a panic injected into the `data.json` save: the row keeps its old username, the secrets file holds the new password. Left: the fix (write the new secrets beside the old, save `data.json`, then drop the old) needs secrets keyed by something other than the credential id, a new id or a version on every edit, which reaches connections, Git Sync's merge by id and backups; the window is one save, and the user sees the edit did not stick and makes it again.

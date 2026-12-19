@@ -75,13 +75,14 @@ function Button({
   return <Hint label={title}>{button}</Hint>;
 }
 
-/** A view header's buttons are all this wide, whatever they say: room for "+ Connection" in the app's fixed-width font. */
-const HEADER_BUTTON = "min-w-32";
 /**
- * The same in a header that shows icons alone when it runs out of room. From
- * 33rem the Connections title and its full buttons fit on one line, which is the
- * header's width in the default window with a form open.
+ * A view header's buttons with words are all this wide, room for "+ Connection"
+ * in the app's fixed-width font, while `ViewHeader` has room for every
+ * header's title and full buttons on one line (40rem). Below that they show
+ * their icon alone, `HEADER_WORDS` around their words.
  */
-const HEADER_BUTTON_WHEN_ROOM = "@[33rem]:min-w-32";
+const HEADER_BUTTON = "@min-[40rem]:min-w-32";
+/** A header button's words: said but not shown below 40rem, so the button keeps an `aria-label` and a `title` with them. */
+const HEADER_WORDS = "@max-[40rem]:sr-only";
 
-export { Button, HEADER_BUTTON, HEADER_BUTTON_WHEN_ROOM };
+export { Button, HEADER_BUTTON, HEADER_WORDS };

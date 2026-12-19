@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Play, Square } from "lucide-react";
 import type { Connection } from "@/types";
 import { Button } from "@/components/ui/button";
@@ -144,6 +144,16 @@ export function RunArea({
     [hosts],
   );
   const tick = (ids: readonly string[]) => setPicked((prev) => new Set([...prev, ...ids]));
+  // Results start under the fold: a run brings them up once, as it starts, and
+  // never again while its output comes in, so a reader who scrolled stays put.
+  // The Run row goes to the top, so Cancel stays in sight above them.
+  const runRow = useRef<HTMLDivElement>(null);
+  const showResults = useRef(false);
+  useEffect(() => {
+    if (!showResults.current || !steps?.length) return;
+    showResults.current = false;
+    runRow.current?.scrollIntoView({ block: "start" });
+  }, [steps]);
 
   return (
     <div className="flex-1 min-w-0 min-h-0 overflow-y-auto p-6 space-y-5" data-testid="script-run-area">
@@ -252,10 +262,13 @@ export function RunArea({
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div ref={runRow} className="flex scroll-mt-4 flex-wrap items-center gap-2" data-testid="run-row">
         <Button
           className="min-w-28"
-          onClick={() => onRun(targets, where)}
+          onClick={() => {
+            showResults.current = where === "results";
+            onRun(targets, where);
+          }}
           disabled={!ready || targets.length === 0 || !!cannotType || (where === "results" && (running || otherRunning))}
           aria-busy={running}
           aria-describedby={countId}
@@ -285,23 +298,26 @@ export function RunArea({
         )}
       </div>
 
-      {steps && steps.length > 0 && commandRan !== undefined && (
-        <p className="truncate text-xs text-muted-foreground" data-testid="command-ran">
-          Results of <code className="font-mono text-foreground">{commandRan.trim().split("\n")[0]}</code>
-          {commandRan.trim().includes("\n") && " …"}
-        </p>
-      )}
       {steps && steps.length > 0 && (
-        <section
-          aria-label="Results"
-          className="grid gap-3 grid-cols-[repeat(auto-fill,minmax(min(17.5rem,100%),1fr))]"
-          aria-live="polite"
-          aria-busy={running}
-        >
-          {steps.map((step) => (
-            <ScriptResultCard key={step.connectionId} step={step} />
-          ))}
-        </section>
+        // As tall as the panel at least, so the Run row above can come to the top.
+        <div className="min-h-full space-y-5" data-testid="run-results">
+          {commandRan !== undefined && (
+            <p className="truncate text-xs text-muted-foreground" data-testid="command-ran">
+              Results of <code className="font-mono text-foreground">{commandRan.trim().split("\n")[0]}</code>
+              {commandRan.trim().includes("\n") && " …"}
+            </p>
+          )}
+          <section
+            aria-label="Results"
+            className="grid gap-3 grid-cols-[repeat(auto-fill,minmax(min(17.5rem,100%),1fr))]"
+            aria-live="polite"
+            aria-busy={running}
+          >
+            {steps.map((step) => (
+              <ScriptResultCard key={step.connectionId} step={step} />
+            ))}
+          </section>
+        </div>
       )}
     </div>
   );

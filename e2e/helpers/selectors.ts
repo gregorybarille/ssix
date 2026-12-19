@@ -30,8 +30,12 @@ export const sel = {
   // The right-hand column every editor and SCP panel opens in.
   appPanelSlot: '[data-testid="app-panel-slot"]',
 
-  // Logs view: one row per entry, with `data-level` (info, warn, debug…).
+  // Every view's header: its title (h1) and its buttons, on one line.
+  viewHeader: '[data-slot="view-header"]',
+
+  // Logs view: one row per entry, with `data-level` (info, warn, debug…), in one box per tab.
   logEntry: '[data-testid="log-entry"]',
+  logList: '[data-testid="log-list"]',
 
   // Connection list (renders as either `connection-grid` or
   // `connection-list-rows`; specs use the row testid pattern).
@@ -364,6 +368,8 @@ export const sel = {
   commandSaved: '[data-testid="command-saved"]',
   /** Over the results of a run of the command: the text that run sent. */
   commandRan: '[data-testid="command-ran"]',
+  // The Run panel's Run and Cancel row, which a run brings to the panel's top.
+  runRow: '[data-testid="run-row"]',
   // "Discard unsaved changes?" for the connection form.
   connectionDiscard: '[data-testid="connection-discard"]',
   connectionDiscardConfirm: '[data-testid="connection-discard-confirm"]',

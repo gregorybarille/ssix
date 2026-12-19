@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { Braces, Plus } from "lucide-react";
 import type { AppSettings, ItemSize, LayoutMode } from "@/types";
-import { Button, HEADER_BUTTON } from "../ui/button";
+import { Button, HEADER_BUTTON, HEADER_WORDS } from "../ui/button";
+import { VIEW_TITLE, ViewHeader } from "../ui/view-header";
 import { EmptyState } from "../ui/EmptyState";
 import { ErrorBanner } from "../ui/error-banner";
 import { LayoutToggle } from "../ui/layout-toggle";
@@ -102,8 +103,8 @@ export function SnippetsView({ settings, onLayoutChange, onItemSizeChange }: Sni
 
   return (
     <div className="flex flex-col h-full min-h-0">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-6 py-4 border-b border-border">
-        <h1 className="text-lg font-semibold">Snippets</h1>
+      <ViewHeader>
+        <h1 className={VIEW_TITLE}>Snippets</h1>
         <div className="flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2">
           <LayoutToggle value={settings.snippet_layout} onChange={onLayoutChange} />
           <ViewOptionsMenu onSizeChange={onItemSizeChange} />
@@ -111,14 +112,15 @@ export function SnippetsView({ settings, onLayoutChange, onItemSizeChange }: Sni
             size="sm"
             className={HEADER_BUTTON}
             onClick={() => openEditor(null)}
+            title="New snippet"
             aria-label="New snippet"
             data-testid="add-snippet-button"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
-            Snippet
+            <span className={HEADER_WORDS}>Snippet</span>
           </Button>
         </div>
-      </div>
+      </ViewHeader>
       {loadError && (
         <div className="px-6 pt-3">
           <ErrorBanner
