@@ -66,6 +66,18 @@ pub use shell::*;
 pub(crate) use transport::*;
 pub(crate) use tunnel::*;
 
+/// Most bytes read from each output of a short command on a server: one that
+/// never stops sending must not fill the memory.
+pub(crate) const SHORT_OUTPUT_MAX: u64 = 64 * 1024;
+
+/// Up to [`SHORT_OUTPUT_MAX`] bytes of `from`, as text. Past them the rest is
+/// left unread: the channel has not reached its end then.
+pub(crate) fn read_short(from: impl Read) -> String {
+    let mut bytes = Vec::new();
+    let _ = from.take(SHORT_OUTPUT_MAX).read_to_end(&mut bytes);
+    String::from_utf8_lossy(&bytes).into_owned()
+}
+
 /// TCP connect timeout for every outbound connection (direct host or gateway).
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// libssh2 timeout for blocking calls during setup (handshake, auth, channel open).
@@ -309,6 +321,14 @@ mod tests {
     use super::*;
     use std::net::TcpListener;
     use std::sync::atomic::AtomicU8;
+
+    /// A server that keeps sending is read up to the cap, not to its end.
+    #[test]
+    fn a_short_output_stops_at_its_cap() {
+        let long = read_short(io::repeat(b'x').take(10 << 20));
+        assert_eq!(long.len() as u64, SHORT_OUTPUT_MAX);
+        assert_eq!(read_short(&b"ok\xff"[..]), "ok\u{fffd}");
+    }
 
     #[cfg(unix)]
     mod live_io;

@@ -907,6 +907,8 @@ fn live_a_stop_on_a_login_with_no_channel_left_takes_its_own() {
         assert!(ran.cancelled, "{ran:?}");
         assert_eq!(own_logins.load(Ordering::SeqCst), 1);
         assert_eq!(gate.logins(), 2);
+        // sshd frees the closed channel on its next pass: an open in the same read is refused.
+        answers(&shells[0], 989);
         let check = "ps | grep -q '[s]leep 32' && exit 1\nexit 0\n";
         let check = run_beside(&gate, check, &|| false, &|| None);
         assert_eq!(check.expect("room again").unwrap().exit_code, Some(0));

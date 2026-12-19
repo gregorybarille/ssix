@@ -270,6 +270,7 @@ pub fn run() {
             commands::sftp::browse::sftp_cancel_sizes,
             commands::sftp::transfer::sftp_start_transfer,
             commands::sftp::transfer::sftp_cancel_transfer,
+            commands::sftp::transfer::sftp_conflict_answered,
             commands::sftp::edit::sftp_edit_open,
             commands::sftp::edit::sftp_edit_status,
             commands::sftp::edit::sftp_edit_launch,

@@ -12,11 +12,10 @@
 use crate::commands::blocking;
 use crate::commands::ssh::resolve_endpoint;
 use crate::error::CommandError;
-use crate::ssh::{open_authenticated_session_via, AuthMethod, Endpoint};
+use crate::ssh::{open_authenticated_session_via, read_short, AuthMethod, Endpoint};
 use rand_core::OsRng;
 use serde::{Deserialize, Serialize};
 use ssh_key::{LineEnding, PrivateKey};
-use std::io::Read;
 use std::path::{Path, PathBuf};
 
 /// The form shows this as it is, so the rule has one wording.
@@ -522,10 +521,15 @@ fn install_public_key(
         .exec(&install_command(public_key))
         .map_err(|e| format!("exec failed: {}", e))?;
 
-    let mut stdout = String::new();
-    let _ = channel.read_to_string(&mut stdout);
-    let mut stderr = String::new();
-    let _ = channel.stderr().read_to_string(&mut stderr);
+    let stdout = read_short(&mut channel);
+    // Not at its end after that much: reading on would wait on what is left.
+    if !channel.eof() {
+        return Err(
+            "The server sent more output than expected; check its authorized_keys by hand"
+                .to_string(),
+        );
+    }
+    let stderr = read_short(channel.stderr());
 
     channel
         .wait_close()
@@ -1225,7 +1229,7 @@ mod tests {
             channel
                 .exec("sed -i '/ssix-live-install-via-jump/d' ~/.ssh/authorized_keys")
                 .unwrap();
-            let _ = channel.read_to_string(&mut String::new());
+            let _ = read_short(&mut channel);
             channel.wait_close().unwrap();
             assert_eq!(channel.exit_status().unwrap(), 0);
         });

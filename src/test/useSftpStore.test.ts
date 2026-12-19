@@ -882,6 +882,9 @@ describe("transfers", () => {
       invokeMock.mockClear();
       await useSftpStore.getState().resolveConflict("t1", answer);
       expect(started()[0].input.on_conflict).toBe(answer);
+      // Only a Replace goes on from the download the backend kept.
+      const keep = answer === "replace" || answer === "replace_changed";
+      expect(calls("sftp_conflict_answered")).toEqual([{ id: "t1", keep }]);
     },
   );
 
@@ -915,6 +918,7 @@ describe("transfers", () => {
     invokeMock.mockClear();
     await useSftpStore.getState().resolveConflict("t1", "skip");
     expect(started()).toEqual([]);
+    expect(calls("sftp_conflict_answered")).toEqual([{ id: "t1", keep: false }]);
     expect(row()).toBeUndefined();
   });
 
@@ -953,6 +957,7 @@ describe("transfers", () => {
     await flush();
     expect(started().map((c) => c.input.source)).toEqual(["/work/c"]);
     expect(row("t3")).toBeUndefined();
+    expect(calls("sftp_conflict_answered")).toEqual([{ id: "t3", keep: false }]);
   });
 
   it("forgets the answer for the others once nothing is running or waiting", async () => {

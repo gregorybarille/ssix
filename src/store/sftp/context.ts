@@ -279,8 +279,17 @@ export function createHelpers(set: SftpSet, get: SftpGet) {
     if (!running) set({ conflictAnswer: null });
   };
 
+  /** The backend keeps a whole download that met a conflict, for a Replace to
+   * go on from; any other answer has it removed at once. */
+  const conflictAnswered = (id: string, answer: ConflictAnswer) =>
+    invoke("sftp_conflict_answered", {
+      id,
+      keep: answer === "replace" || answer === "replace_changed",
+    }).catch(() => {});
+
   const answerConflict = async (transfer: Transfer, answer: ConflictAnswer) => {
     get().dismissTransfer(transfer.id);
+    void conflictAnswered(transfer.id, answer);
     if (answer !== "skip") await startTransfer({ ...transfer.input, on_conflict: answer });
   };
 
@@ -321,7 +330,7 @@ export function createHelpers(set: SftpSet, get: SftpGet) {
     }
   };
 
-  return { paneTarget, localDialog, patchPane, settingsOf, keepVisibleSelection, writeDraft, patchEdit, reconnectIfLost, keepSizes, stopMeasuring, mutate, patchTransfer, pruneDone, refreshAfterTransfer, refreshTargetOf, applyEvent, forgetAnswerWhenIdle, answerConflict, startTransfer };
+  return { paneTarget, localDialog, patchPane, settingsOf, keepVisibleSelection, writeDraft, patchEdit, reconnectIfLost, keepSizes, stopMeasuring, mutate, patchTransfer, pruneDone, refreshAfterTransfer, refreshTargetOf, applyEvent, forgetAnswerWhenIdle, conflictAnswered, answerConflict, startTransfer };
 }
 
 export type SftpHelpers = ReturnType<typeof createHelpers>;

@@ -7,7 +7,7 @@ import { SftpGet, SftpHelpers, SftpSet } from "./context";
 export function createTransfersSlice(
   set: SftpSet,
   get: SftpGet,
-  { forgetAnswerWhenIdle, startTransfer }: SftpHelpers,
+  { conflictAnswered, forgetAnswerWhenIdle, startTransfer }: SftpHelpers,
 ): Pick<SftpState, "transfer" | "uploadPaths" | "cancelTransfer" | "dismissTransfer" | "clearFinished" | "resolveConflict" | "retryTransfer"> {
   return {
     transfer: async (side, entries, targetDir) => {
@@ -67,6 +67,7 @@ export function createTransfersSlice(
       // Every answered row goes first: one left waiting while another starts
       // would show its question again, and a click on it would start it twice.
       set((state) => ({ transfers: state.transfers.filter((t) => !answered.includes(t)) }));
+      for (const t of answered) void conflictAnswered(t.id, answer);
       if (answer !== "skip") {
         for (const t of answered) await startTransfer({ ...t.input, on_conflict: answer });
       }

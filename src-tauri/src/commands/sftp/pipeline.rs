@@ -618,9 +618,14 @@ impl Drop for Download<'_> {
 /// names without end would fill the memory.
 const MAX_ENTRIES: usize = 1_000_000;
 
+/// The most bytes of names a folder listing holds: a server may send few names,
+/// each of them huge, without end.
+const MAX_NAME_BYTES: usize = 256 << 20;
+
 /// Why a listing was given up on this side, never retried.
 const ENDLESS: &str = "the server sends the same names over and over";
 const TOO_MANY: &str = "it holds more than 1,000,000 entries, too many to list";
+const TOO_LONG: &str = "its names add up to more than 256 MiB, too many to list";
 const LISTING_CANCELLED: &str = "Cancelled";
 
 fn given_up(why: &'static str) -> Error {
@@ -639,6 +644,8 @@ struct Listing {
     /// Batches of names in a row all seen already, `.` and `..` included: a
     /// server sending the same names again and again.
     stale: usize,
+    /// Bytes of the names in `seen`.
+    bytes: usize,
     max: usize,
     end: Option<Result<(), Error>>,
 }
@@ -663,6 +670,7 @@ impl Listing {
                 for (name, stat) in names {
                     if self.seen.insert(name.clone()) {
                         new = true;
+                        self.bytes += name.as_os_str().len();
                         if !["", ".", ".."].iter().any(|own| name.as_os_str() == *own) {
                             self.entries.push((name, stat));
                         }
@@ -675,6 +683,8 @@ impl Listing {
                 }
                 if self.entries.len() > self.max {
                     self.end = Some(Err(given_up(TOO_MANY)));
+                } else if self.bytes > MAX_NAME_BYTES {
+                    self.end = Some(Err(given_up(TOO_LONG)));
                 } else if self.empty == 2 {
                     self.end.get_or_insert(Ok(()));
                 } else if self.stale == 2 {
@@ -706,7 +716,8 @@ pub(super) fn read_dir(
 /// A listing given up as endless is asked again: a server may repeat batches only
 /// when asked ahead, and a hostile one costs only a second wait.
 fn retried_one_at_a_time(e: &Error) -> bool {
-    matches!(e.code(), ErrorCode::SFTP(_)) && ![TOO_MANY, LISTING_CANCELLED].contains(&e.message())
+    matches!(e.code(), ErrorCode::SFTP(_))
+        && ![TOO_MANY, TOO_LONG, LISTING_CANCELLED].contains(&e.message())
 }
 
 fn read_dir_by(
@@ -751,6 +762,53 @@ fn read_dir_by(
         Reply::Names(mut names) if !names.is_empty() => Ok((names.remove(0).0, listing.entries)),
         other => Err(status_error(&other)),
     }
+}
+
+/// Requests in one round trip of [`ask_all`] at most: they and their answers must
+/// fit the channel's windows, or each side would wait for the other to read.
+const BATCH: usize = 256;
+
+/// The answer to `ask` of each path, in order, a batch per round trip. An error
+/// is the transport's.
+pub(super) fn ask_all(
+    sftp: &Remote,
+    paths: &[String],
+    ask: impl Fn(&mut Pipe<'_>, &str) -> u32,
+) -> Result<Vec<Reply>, Error> {
+    let mut replies = Vec::with_capacity(paths.len());
+    for batch in paths.chunks(BATCH) {
+        let mut pipe = Pipe::new(sftp);
+        let ids: Vec<u32> = batch.iter().map(|path| ask(&mut pipe, path)).collect();
+        replies.extend(pipe.replies(&ids)?);
+    }
+    Ok(replies)
+}
+
+/// Whether each of `folders`, which a listing called folders, is one itself, a
+/// link not followed: a server may describe a link by its target in a listing,
+/// and following one could loop. `Err` where the server refused to say.
+pub(super) fn folders_themselves(
+    sftp: &Remote,
+    folders: &[String],
+) -> Result<Vec<Result<bool, Error>>, Error> {
+    Ok(ask_all(sftp, folders, |pipe, path| pipe.lstat(path))?
+        .into_iter()
+        .map(|own| match own {
+            Reply::Attrs(own) => Ok(own.is_dir()),
+            other => Err(status_error(&other)),
+        })
+        .collect())
+}
+
+/// Remove each of `files`, a batch per round trip; `Err` where the server refused.
+pub(super) fn remove_all(sftp: &Remote, files: &[String]) -> Result<Vec<Result<(), Error>>, Error> {
+    Ok(ask_all(sftp, files, |pipe, path| pipe.remove(path))?
+        .into_iter()
+        .map(|reply| match reply.is_ok() {
+            true => Ok(()),
+            false => Err(status_error(&reply)),
+        })
+        .collect())
 }
 
 /// Say what each path leads to, links followed; `None` for a refusal. Past `limit`
@@ -1000,8 +1058,23 @@ mod tests {
             _ => panic!("the listing should stop"),
         }
         assert_eq!(Listing::new().max, 1_000_000);
+
+        // One new name of 250 KB a batch: 2,000 batches once held 1,000 MB.
+        let mut huge = Listing::new();
+        let stat = name("a").1;
+        for i in 0..2_000 {
+            let long = PathBuf::from(format!("{i:06}{}", "x".repeat(250_000)));
+            huge.take(Reply::Names(vec![(long, stat.clone())]));
+            if huge.end.is_some() {
+                break;
+            }
+        }
+        match &huge.end {
+            Some(Err(e)) => assert_eq!(e.message(), TOO_LONG),
+            _ => panic!("the listing should stop"),
+        }
         // What this side gave up on is not asked again one batch at a time.
-        for why in [TOO_MANY, LISTING_CANCELLED] {
+        for why in [TOO_MANY, TOO_LONG, LISTING_CANCELLED] {
             assert!(!retried_one_at_a_time(&given_up(why)), "{why}");
         }
         assert!(retried_one_at_a_time(&given_up(ENDLESS)));

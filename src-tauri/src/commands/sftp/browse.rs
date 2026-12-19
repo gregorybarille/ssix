@@ -584,26 +584,27 @@ fn size_remote(
             return Ok(());
         }
     };
+    let mut folders = Vec::new();
     for (name, stat) in entries {
         let Some(name) = name.to_str().filter(|n| validate_name(n).is_ok()) else {
             size.unreadable += 1;
             continue;
         };
-        let child = join_remote(dir, name);
         if stat.is_dir() {
-            // As in `delete_remote_tree`: a server may describe a link by its
-            // target in a listing, and following one could loop.
-            match sftp.lstat(Path::new(&child)) {
-                Ok(own) if own.is_dir() => size_remote(sftp, &child, size, cancel, depth + 1)?,
-                Ok(_) => {}
-                Err(e) if transport_failed(&e) => {
-                    return Err(call_error("Could not read", &child, &e))
-                }
-                Err(_) => size.unreadable += 1,
-            }
+            folders.push(join_remote(dir, name));
         } else if stat.is_file() {
             size.bytes += stat.size.unwrap_or(0);
             size.files += 1;
+        }
+    }
+    // A link is not followed, and one the server will not describe is unreadable.
+    let own = pipeline::folders_themselves(sftp, &folders)
+        .map_err(|e| call_error("Could not read", dir, &e))?;
+    for (own, child) in own.into_iter().zip(&folders) {
+        match own {
+            Ok(true) => size_remote(sftp, child, size, cancel, depth + 1)?,
+            Ok(false) => {}
+            Err(_) => size.unreadable += 1,
         }
     }
     Ok(())
@@ -852,13 +853,12 @@ fn above_resolved(sftp: &Remote, target: &str) -> Result<String, String> {
     Ok(join_remote(&real, name))
 }
 
-/// Depth first, with an `lstat` of its own for every entry rather than
-/// trusting the attributes `readdir` sent: a server that reports a symlink's
-/// target there must not get its target's contents deleted.
+/// Depth first. The path given gets an `lstat` of its own; inside, what the
+/// listing calls a folder does too, all of a folder's in one round trip: a server
+/// that reports a symlink's target there must not get its target's contents
+/// deleted. The rest is removed as the listing says, all in one round trip: the
+/// removal of a real folder fails.
 pub(super) fn delete_remote_tree(sftp: &Remote, path: &str, depth: usize) -> Result<(), String> {
-    if depth > MAX_DEPTH {
-        return Err(format!("{} is nested too deeply to delete", path));
-    }
     let stat = sftp
         .lstat(Path::new(path))
         .map_err(|e| call_error("Could not read", path, &e))?;
@@ -868,14 +868,50 @@ pub(super) fn delete_remote_tree(sftp: &Remote, path: &str, depth: usize) -> Res
             .unlink(Path::new(path))
             .map_err(|e| call_error("Could not delete", path, &e));
     }
+    delete_remote_folder(sftp, path, depth)
+}
+
+/// `path`, a folder itself, and everything in it.
+fn delete_remote_folder(sftp: &Remote, path: &str, depth: usize) -> Result<(), String> {
+    if depth > MAX_DEPTH {
+        return Err(format!("{} is nested too deeply to delete", path));
+    }
     let children =
         read_remote_dir(sftp, path, None).map_err(|e| call_error("Could not read", path, &e))?;
-    for (name, _) in children {
+    let (mut folders, mut files) = (Vec::new(), Vec::new());
+    for (name, stat) in children {
         let name = name
             .to_str()
             .filter(|n| validate_name(n).is_ok())
             .ok_or_else(|| format!("{} holds a name that cannot be deleted from here", path))?;
-        delete_remote_tree(sftp, &join_remote(path, name), depth + 1)?;
+        let child = join_remote(path, name);
+        match stat.is_dir() {
+            true => folders.push(child),
+            false => files.push(child),
+        }
+    }
+    let own = pipeline::folders_themselves(sftp, &folders)
+        .map_err(|e| call_error("Could not read", path, &e))?;
+    let mut inner = Vec::new();
+    for (own, child) in own.into_iter().zip(folders) {
+        match own {
+            Ok(true) => inner.push(child),
+            // A link: it goes, and what it points to stays.
+            Ok(false) => files.push(child),
+            Err(e) => return Err(call_error("Could not read", &child, &e)),
+        }
+    }
+    let removed =
+        pipeline::remove_all(sftp, &files).map_err(|e| call_error("Could not delete", path, &e))?;
+    if let Some((e, file)) = removed
+        .into_iter()
+        .zip(&files)
+        .find_map(|(r, f)| Some((r.err()?, f)))
+    {
+        return Err(call_error("Could not delete", file, &e));
+    }
+    for child in inner {
+        delete_remote_folder(sftp, &child, depth + 1)?;
     }
     sftp.rmdir(Path::new(path))
         .map_err(|e| call_error("Could not delete", path, &e))

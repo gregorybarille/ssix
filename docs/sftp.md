@@ -93,7 +93,7 @@ From the keyboard, a pane's list works like a file manager's:
 | Edit | The server pane's **Edit** button, the row menu, a double-click on the file, or Enter on it | See [Edit in place](#edit-in-place) |
 | Sort | Click a column title: Name, Modified or Size; again to reverse | Folders stay first. A row with no size or date goes last either way. Saved, and the same in both panes. The Modified title shows only in a wide pane, or while the rows are sorted by it. |
 | Filter | Type in the pane's **Filter** box | Shows the names that contain the text, in any case. Escape clears it, Down moves into the rows. Each pane has its own. It clears when another folder is opened, and comes back if that folder does not open |
-| Folder size | **Calculate size** in a folder's menu (several folders picked: all of them) | Adds up the files inside, one folder after another; the Size cell shows "…" meanwhile. Links are not followed. A "+" after the total means some folders inside could not be read, so it holds more (the cell's tooltip says how many). Not done for every folder by itself: on a server it walks the whole tree, and the pane waits for it. Opening another folder stops it and forgets the sizes; a refresh keeps them |
+| Folder size | **Calculate size** in a folder's menu (several folders picked: all of them) | Adds up the files inside, one folder after another; the Size cell shows "…" meanwhile. Links are not followed: the folders of each folder are asked about together (`lstat`), in one round trip. A "+" after the total means some folders inside could not be read, so it holds more (the cell's tooltip says how many). Not done for every folder by itself: on a server it walks the whole tree, and the pane waits for it. Opening another folder stops it and forgets the sizes; a refresh keeps them |
 | Size column | Settings › Files › **Show the Size column** | Off hides the sizes and the Size title (which stays while the rows are sorted by size, so the sort can be changed); **Calculate size** goes with them |
 | Hidden files | The eye button | Shows or hides names that start with a dot (on Windows too: its hidden attribute is not read). Each pane has its own choice, and both are saved (`files_show_hidden` for this computer, `files_show_hidden_remote` for the server's pane, whichever server it shows). Data from before the two were separate gives the server's pane the choice both had |
 | Open a shell | **Terminal** in the header | A new terminal tab on the server, at the folder on screen; terminals already open stay as they are. See [Shell integration](terminal-ux.md#shell-integration), which also opens this view at a shell's folder |
@@ -109,8 +109,8 @@ every system (on Windows this needs the patched `ssh2` in `src-tauri/vendor/ssh2
 empty name, which only a broken server sends, is left out without being counted, and
 does not end the listing early: only the server's word, or two empty answers in a row, do.
 A server that sends the same names again and again (two answers in a row with nothing
-new), or a folder of more than 1,000,000 entries, stops the listing with an error saying
-so, rather than waiting or filling the memory. Cancel stops a copy or a folder size while
+new), a folder of more than 1,000,000 entries, or one whose names add up to more than
+256 MiB, stops the listing with an error saying so, rather than waiting or filling the memory. Cancel stops a copy or a folder size while
 a long folder is still being read.
 A long folder is read with up to 64 requests on their way at once; a server that refuses
 that is asked again one request at a time.
@@ -236,8 +236,8 @@ new ones finish; failed and cancelled ones stay until you dismiss or clear them.
   OpenSSH, whose rename refuses an existing name). A download does the same: a file
   or folder another download (or program) put at its name meanwhile is never replaced
   or merged into, also after **Keep both**; it asks again. Its whole copy is kept: **Replace**
-  only puts it in place (a read-only one, whose copy is already read-only, is copied again). **Keep both** writes to another name, so it copies again, and the
-  kept copy is removed when the app quits, as other temporary files are. On a disk without hard links
+  only puts it in place (a read-only one, whose copy is already read-only, is copied again). **Keep both** writes to another name, so it copies again; any answer but
+  **Replace** removes the kept copy at once. On a disk without hard links
   (FAT, exFAT) and on Windows, the name is looked at just before the rename, so a file
   written in that instant can still be replaced.
 - **A replaced file keeps its permission bits, without setuid, setgid or sticky**,
@@ -311,7 +311,7 @@ new ones finish; failed and cancelled ones stay until you dismiss or clear them.
 |---|---|
 | You picked a symlink to copy | Followed, as `scp` does |
 | A symlink inside a folder being copied | Skipped and counted in the result. Following it could leave the tree or go round in a loop. A server that lists a link to a folder as the folder is asked about each folder again (`lstat`), so its links are skipped too |
-| A symlink inside a folder being deleted | The link is removed; what it points to is untouched |
+| A symlink inside a folder being deleted | The link is removed; what it points to is untouched. What the listing calls a folder is asked about again (`lstat`), all of a folder's at once, so a link listed as its target is removed, not followed. The rest is removed as the listing says, many at once: a slow link no longer waits a round trip per file |
 | A server folder holding more than 100 symlinks | Where they lead is not looked up, so they show a plain link icon and sort with the files. Opening one tries it as a folder; on a file that fails and says so. Lookups also stop after 5 s in all, or at the first that times out (a link into a mount that does not answer), and the links left show the same way. After such a timeout the listing shows and the pane opens a new SFTP channel on the same connection before anything else, because the server's late answer would otherwise be taken for the answer to the next action |
 
 Deleting the root, your home or login folder, or any folder that holds it, is

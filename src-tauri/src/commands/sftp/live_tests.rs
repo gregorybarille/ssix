@@ -1600,6 +1600,20 @@ fn live_sftp_a_download_whose_name_was_taken_meanwhile_asks() {
         }));
         assert_eq!(fs::metadata(&target).unwrap().len(), 50331648);
         assert_eq!(names(), ["f.bin"], "no temporary left");
+        // Any other answer removes the kept copy at once.
+        fs::remove_file(&target).unwrap();
+        let written = target.clone();
+        let event = meanwhile(
+            input(dir.child("f.bin")),
+            Box::new(move || fs::write(&written, "first").unwrap()),
+        );
+        let TransferEvent::Conflict { id: answered, .. } = event else {
+            panic!("expected a conflict, got {:?}", event);
+        };
+        assert_eq!(names().len(), 2, "the copy is kept: {:?}", names());
+        super::transfer::sftp_conflict_answered(answered, false);
+        assert_eq!(names(), ["f.bin"], "no temporary left");
+        assert_eq!(fs::read_to_string(&target).unwrap(), "first");
 
         // A folder made meanwhile asks too, rather than taking the files in.
         sh(
@@ -2170,7 +2184,7 @@ pub(crate) fn far_link_to(server: String, delay: Duration) -> String {
 }
 
 /// One after the other, 100 files take 28 s up and 12 s down over this link,
-/// and 10,000 names 4 s to list.
+/// 10,000 names 4 s to list, and a folder of 400 files 47 s to delete.
 #[test]
 #[ignore]
 fn live_sftp_small_files_and_listings_do_not_wait_for_each_answer() {
@@ -2215,6 +2229,19 @@ fn live_sftp_small_files_and_listings_do_not_wait_for_each_answer() {
             let listing = block_on(sftp_list(remote(&session.session_id), long.clone())).unwrap();
             assert_eq!(listing.entries.len(), 10_000);
         });
+        // One round trip per entry took 47 s to delete these over this link.
+        let wide = dir.child("wide");
+        sh(
+            id,
+            &format!(
+                "mkdir {wide} && cd {wide} && seq 400 | xargs touch && mkdir d1 d2 d3 && \
+                 touch d1/x d2/y && ln -s {long} link"
+            ),
+        );
+        timed("the delete", 6, &|| {
+            block_on(sftp_delete(remote(&session.session_id), wide.clone())).unwrap();
+        });
+        assert_eq!(sh(id, &format!("ls {long} | wc -l")).trim(), "10000");
         sftp_disconnect(session.session_id);
     });
 }

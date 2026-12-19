@@ -577,8 +577,8 @@ fn default_shell_is_powershell(session: &Session) -> bool {
         let mut channel = session.channel_session()?;
         channel.exec(SHELL_PROBE)?;
         channel.send_eof()?;
-        let mut out = String::new();
-        let _ = channel.read_to_string(&mut out);
+        // Past the cap the channel is not at its end, and the wait refuses at once.
+        let out = crate::ssh::read_short(&mut channel);
         channel.wait_close()?;
         Ok(out)
     })()
