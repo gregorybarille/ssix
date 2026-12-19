@@ -43,6 +43,7 @@ markdown_extensions:
 exclude_docs: |
   backlog.md
   roadmap.md
+  requirements.txt
 
 nav:
   - Home: index.md

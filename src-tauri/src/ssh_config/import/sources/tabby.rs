@@ -21,7 +21,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use serde_yaml::Value;
+use serde_norway::Value;
 
 use super::{folder_of, place, Reader};
 use crate::ssh_config::import::session::{not_ssh, Endpoint, Forward, Session, SessionFile};
@@ -139,14 +139,14 @@ fn forwards(options: &Value, notes: &mut Vec<String>) -> Vec<Forward> {
 /// Deepest nesting of lists and maps a config may have: Tabby's own stay under 10.
 const MAX_FLOW_DEPTH: usize = 64;
 
-/// Whether `text` nests lists or maps deeper than [`MAX_FLOW_DEPTH`]: serde_yaml
+/// Whether `text` nests lists or maps deeper than [`MAX_FLOW_DEPTH`]: serde_norway
 /// takes time quadratic in that depth before it refuses (a 1 MB file, minutes).
-/// Counted from the events of libyaml, the parser serde_yaml itself runs, so
+/// Counted from the events of libyaml, the parser serde_norway itself runs, so
 /// nothing a string or a comment holds can hide nesting from it; it stops at
-/// the first level too many, and leaves a broken file to serde_yaml's message.
+/// the first level too many, and leaves a broken file to serde_norway's message.
 fn too_deep(text: &str) -> bool {
     use std::mem::MaybeUninit;
-    use unsafe_libyaml::*;
+    use unsafe_libyaml_norway::*;
     // SAFETY: the parser and event are initialized by libyaml before use and
     // deleted once each; `text` outlives the parser that reads it.
     unsafe {
@@ -189,7 +189,7 @@ pub(crate) fn read(reader: &mut Reader, path: &Path) -> Result<SessionFile, Stri
             "{shown} is not a readable Tabby config: its lists and maps nest more than {MAX_FLOW_DEPTH} deep"
         ));
     }
-    let config: Value = serde_yaml::from_str(&text_in)
+    let config: Value = serde_norway::from_str(&text_in)
         .map_err(|e| format!("{shown} is not a readable Tabby config: {e}"))?;
     if config.get("encrypted").and_then(Value::as_bool) == Some(true) {
         return Err(format!(
