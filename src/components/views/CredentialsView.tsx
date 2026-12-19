@@ -45,7 +45,7 @@ export function CredentialsView({
     <>
       <ViewHeader>
         <h1 className={VIEW_TITLE}>Credentials</h1>
-        <div className="flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2">
+        <div className="flex max-w-full shrink-0 items-center justify-end gap-2">
           <LayoutToggle value={settings.credential_layout} onChange={onLayoutChange} />
           <ViewOptionsMenu onSizeChange={onItemSizeChange} />
           <Button

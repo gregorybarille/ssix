@@ -39,10 +39,52 @@ describe("FailedTerminal", () => {
       />,
     );
     const buttons = screen.getAllByRole("button");
-    expect(buttons.map((b) => b.textContent)).toEqual(["Retry", "Edit", "Dismiss"]);
-    expect(buttons[0].parentElement).toHaveClass("[&>button]:min-w-32");
+    // The main action last, on the right, as in a dialog footer.
+    expect(buttons.map((b) => b.textContent)).toEqual(["Dismiss", "Edit…", "Retry"]);
+    // One row that never wraps: narrow, the buttons show their icon alone.
+    const row = buttons[0].parentElement!;
+    expect(row).toHaveClass("@container", "@min-[22.5rem]:[&>button]:min-w-28");
+    expect(row.className).not.toMatch(/flex-wrap/);
+    for (const button of buttons) {
+      expect(button.querySelector("svg")).not.toBeNull();
+      expect(button.querySelector("span")).toHaveClass("@max-[22.5rem]:sr-only");
+    }
     // Dismiss has a border like Edit: it read as plain text.
-    expect(buttons.map((b) => b.dataset.variant)).toEqual(["default", "outline", "outline"]);
+    expect(buttons.map((b) => b.dataset.variant)).toEqual(["outline", "outline", "default"]);
+  });
+
+  it("shows a long reason in two lines, and whole behind the title's ?", async () => {
+    const long = `Authentication failed: ${"the server refused the key offered. ".repeat(4)}`;
+    render(
+      <FailedTerminal
+        connectionName="prod"
+        error={otherError(long)}
+        connection={conn}
+        isVisible
+        onRetry={vi.fn()}
+        onEdit={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    const help = screen.getByRole("button", { name: "About the error" });
+    expect(screen.getByRole("alert").querySelector(".line-clamp-2")!.textContent).toBe(long);
+    await userEvent.click(help);
+    expect((await screen.findAllByText(long.trim(), { normalizer: (t) => t.trim() })).length).toBeGreaterThan(0);
+  });
+
+  it("has no ? for a short reason", () => {
+    render(
+      <FailedTerminal
+        connectionName="prod"
+        error={otherError("connection refused")}
+        connection={conn}
+        isVisible
+        onRetry={vi.fn()}
+        onEdit={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: /^About/ })).toBeNull();
   });
 
   /*
@@ -129,13 +171,61 @@ describe("FailedTerminal", () => {
         />,
       );
       expect(screen.getByRole("alert").textContent).toMatch(/Host key for 10.0.0.1:22 has changed/);
-      expect(screen.getByText("SHA256:abc")).toBeInTheDocument();
+      expect(screen.getByText("SHA256:abc")).toHaveClass("truncate", "font-mono");
+      // One short sentence on screen; the backend's whole explanation behind the ?.
+      expect(screen.getByText(/The server was reinstalled, or someone may be intercepting/)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "About the changed host key" })).toBeInTheDocument();
+      const shown = screen.getByRole("alert").cloneNode(true) as HTMLElement;
+      shown.querySelectorAll(".sr-only").forEach((hidden) => hidden.remove());
+      expect(shown.textContent).not.toMatch(/If you expect this change/);
       // The code and the key are on the container, for E2E and diagnostics.
       const failed = screen.getByTestId("failed-terminal");
       expect(failed).toHaveAttribute("data-error", MISMATCH.message);
       expect(failed).toHaveAttribute("data-error-code", "host_key_mismatch");
       expect(failed).toHaveAttribute("data-host-key", "host=10.0.0.1 port=22 fingerprint=SHA256:abc");
       expect(screen.getByTestId("trust-host-key-button")).toBeEnabled();
+    });
+
+    it("offers only Dismiss, then Trust on the right in the warning color", () => {
+      render(
+        <FailedTerminal
+          connectionName="prod"
+          error={MISMATCH}
+          connection={conn}
+          isVisible
+          onRetry={vi.fn()}
+          onEdit={vi.fn()}
+          onClose={vi.fn()}
+        />,
+      );
+      const row = screen.getByTestId("trust-host-key-button").parentElement!;
+      const buttons = [...row.querySelectorAll("button")];
+      expect(buttons.map((b) => b.dataset.testid)).toEqual(["failed-terminal-dismiss", "trust-host-key-button"]);
+      expect(buttons[1].dataset.variant).toBe("warning");
+      expect(row).toHaveClass("@min-[15rem]:[&>button]:min-w-28");
+    });
+
+    it("says on screen when the key changed again after Trust, and not the plain change twice", () => {
+      const again = hostKeyMismatch(
+        "10.0.0.1",
+        22,
+        "SHA256:def",
+        "The host key for 10.0.0.1:22 changed again, so it is not the key you chose to trust. This happens when…",
+      );
+      const { rerender } = render(
+        <FailedTerminal connectionName="prod" error={MISMATCH} connection={conn} isVisible onRetry={vi.fn()} onEdit={vi.fn()} onClose={vi.fn()} />,
+      );
+      const visible = () => {
+        const shown = screen.getByRole("alert").cloneNode(true) as HTMLElement;
+        shown.querySelectorAll(".sr-only").forEach((hidden) => hidden.remove());
+        return shown.textContent ?? "";
+      };
+      expect(visible()).not.toMatch(/The host key for 10.0.0.1:22 has changed\./);
+      rerender(
+        <FailedTerminal connectionName="prod" error={again} connection={conn} isVisible onRetry={vi.fn()} onEdit={vi.fn()} onClose={vi.fn()} />,
+      );
+      expect(visible()).toContain("changed again, so it is not the key you chose to trust.");
+      expect(visible()).not.toMatch(/This happens when/);
     });
 
     it("trusts the fingerprint shown then retries the connection", async () => {

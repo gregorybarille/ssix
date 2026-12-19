@@ -523,7 +523,8 @@ half-written backup in the list.
 ## Diagnostics
 
 - backend logs
-- frontend logs
+- frontend logs, both in the Logs view: one compact line per entry, its level as a
+  status chip (error and warn in their colors, info and debug quiet)
 - per-connection verbosity, modelled on `ssh -v`. Each level adds
   `debugN: [host:port] …` lines to the backend logs for every hop of the
   connection (jump host, SSH server, target), SCP included:

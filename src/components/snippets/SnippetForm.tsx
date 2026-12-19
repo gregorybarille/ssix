@@ -177,7 +177,7 @@ export function SnippetForm({ saved, takenNames, onSubmit, onClose, onGuardChang
                 {fieldErrors.interpreter}
               </p>
             )}
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex items-center gap-1.5">
               {INTERPRETER_PRESETS[platform].map((preset) => (
                 <Button
                   key={preset}

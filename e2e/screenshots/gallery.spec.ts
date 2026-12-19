@@ -7,12 +7,13 @@
  * A shot that fails is logged and the others go on; the last test fails with
  * the list of those not taken.
  */
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
   buttonInRow,
   click,
   closeAllTabs,
+  connectToConnection,
   fill,
   navigateTo,
   openConnectionEditor,
@@ -22,7 +23,11 @@ import {
   rightClick,
   rowAction,
   waitForGone,
+  waitForHostKeyRefusal,
 } from "../helpers/flows.js";
+import { currentTestDataDir } from "../helpers/data-dir.js";
+import { TARGETS } from "../helpers/docker.js";
+import { plantBogusHostKeys } from "../helpers/known-hosts.js";
 import { sel } from "../helpers/selectors.js";
 import {
   LIVE,
@@ -63,6 +68,45 @@ async function listLayout(): Promise<void> {
   await navigateTo("connections");
   await click(sel.layoutToggleList);
   await waitFor(sel.connectionRowByName("web-01"));
+}
+
+/** What `known_hosts` held before a changed key was planted, put back after the picture. */
+let knownHostsBefore: string | null = null;
+const knownHostsPath = () => join(currentTestDataDir()!, "known_hosts");
+
+/** The live connection refused for a changed host key: stale keys planted, then a connect. */
+async function hostKeyChanged(): Promise<void> {
+  // Nothing left open on it: a new tab would ride an open login and never check the key.
+  await closeAllTabs();
+  await click(sel.navFiles);
+  const disconnect = await browser.$(sel.filesDisconnect);
+  if ((await disconnect.isExisting()) && (await disconnect.isEnabled())) await disconnect.click();
+  knownHostsBefore = existsSync(knownHostsPath()) ? readFileSync(knownHostsPath(), "utf8") : "";
+  plantBogusHostKeys(knownHostsPath(), TARGETS.a.host, TARGETS.a.sshPort);
+  await navigateTo("connections");
+  await connectToConnection(LIVE);
+  await waitForHostKeyRefusal();
+}
+
+async function restoreHostKeys(): Promise<void> {
+  if (knownHostsBefore !== null) writeFileSync(knownHostsPath(), knownHostsBefore);
+  knownHostsBefore = null;
+  await closeAllTabs();
+}
+
+/** The window as narrow as the side panel's smallest (half of 640 px), for `shot`, then back. */
+function narrow(shot: Shot): Shot {
+  return {
+    name: `narrow-${shot.name}`,
+    take: async () => {
+      await browser.setWindowSize(640, 760);
+      await shot.take();
+    },
+    after: async () => {
+      await browser.setWindowSize(1200, 760);
+      await shot.after?.();
+    },
+  };
 }
 
 async function openRunHistory(): Promise<void> {
@@ -218,12 +262,20 @@ const SHOTS: Shot[] = [
       await waitForGone(sel.runHistoryRow);
     },
   },
+  { name: "terminals-host-key-changed", take: hostKeyChanged, after: restoreHostKeys },
   { name: "logs-list", take: () => navigateTo("logs").then(() => waitFor(sel.logEntry)) },
   {
     name: "git-sync-view",
     take: () => navigateTo("git-sync").then(() => waitFor(`${sel.gitSyncConfigure}, ${sel.gitSyncRepoPath}`)),
   },
   ...SETTINGS.map((id) => ({ name: `settings-${id}`, take: () => openSettingsTab(id) })),
+  // Rows of buttons stay on one line in the narrowest window: the panels and views that hold most.
+  narrow({ name: "connections-form", take: () => openConnectionEditor("db-primary") }),
+  narrow({ name: "run-panel", take: () => openRunPanel(LIVE) }),
+  narrow({ name: "files-browser", take: openDemoFiles }),
+  narrow({ name: "terminals-host-key-changed", take: hostKeyChanged, after: restoreHostKeys }),
+  narrow({ name: "logs-list", take: () => navigateTo("logs").then(() => waitFor(sel.logEntry)) }),
+  narrow({ name: "settings-security", take: () => openSettingsTab("security") }),
 ];
 
 const ALL = [...EMPTY, ...SHOTS];

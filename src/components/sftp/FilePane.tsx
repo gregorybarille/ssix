@@ -598,6 +598,8 @@ export function FilePane({ side, title, picker, subtitle, placeholder, alone = f
   const isRemote = side === "remote";
   const usable = !isRemote || connected;
   const copyVerb = alone ? "Download to…" : isRemote ? "Download" : "Upload";
+  // Where the toolbar's words and its filter and icons no longer fit: four word buttons alone, two beside the other pane.
+  const toolbarWords = alone ? "@max-[36rem]:sr-only" : "@max-[26rem]:sr-only";
   const CopyIcon = isRemote ? ArrowDown : ArrowUp;
 
   const selectedPaths = useMemo(() => new Set(selected), [selected]);
@@ -1061,18 +1063,23 @@ export function FilePane({ side, title, picker, subtitle, placeholder, alone = f
           foldersIn={(dir) => folderNames(side, dir)}
         />
       </header>
-      {/* Wraps in a narrow pane rather than squeezing the filter or hiding buttons. */}
-      <div className="flex flex-wrap items-center gap-1 border-b border-border px-2 py-1" data-files-toolbar>
+      {/* One line: in a narrow pane the buttons show their icon alone, then the line scrolls, its bar under the buttons (`own-scrollbar`). */}
+      <div
+        className="own-scrollbar @container flex items-center gap-1 overflow-x-auto overflow-y-hidden border-b border-border px-2 py-1"
+        data-files-toolbar
+      >
         <Button
           variant="ghost"
           size="sm"
           className="h-7 gap-1 text-xs"
           disabled={!canCopy}
           onClick={() => void copy(chosen)}
+          title={copyVerb}
+          aria-label={copyVerb}
           data-testid={`files-transfer-${side}`}
         >
           <CopyIcon className="h-3.5 w-3.5" aria-hidden="true" />
-          {copyVerb}
+          <span className={toolbarWords}>{copyVerb}</span>
         </Button>
         {alone && (
           <Button
@@ -1086,7 +1093,7 @@ export function FilePane({ side, title, picker, subtitle, placeholder, alone = f
             data-testid="files-upload-here"
           >
             <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
-            Upload…
+            <span className={toolbarWords}>Upload…</span>
           </Button>
         )}
         {alone && (
@@ -1101,7 +1108,7 @@ export function FilePane({ side, title, picker, subtitle, placeholder, alone = f
             data-testid="files-upload-folder-here"
           >
             <FolderUp className="h-3.5 w-3.5" aria-hidden="true" />
-            Folder…
+            <span className={toolbarWords}>Folder…</span>
           </Button>
         )}
         {isRemote && (
@@ -1111,19 +1118,21 @@ export function FilePane({ side, title, picker, subtitle, placeholder, alone = f
             className="h-7 gap-1 text-xs"
             disabled={!usable || !single || !editable(single) || editBusy}
             onClick={() => single && void openEdit(single)}
+            title="Edit"
+            aria-label="Edit"
             data-testid="files-edit"
           >
             <SquarePen className="h-3.5 w-3.5" aria-hidden="true" />
-            Edit
+            <span className={toolbarWords}>Edit</span>
           </Button>
         )}
-        {/* Filter and icons wrap as one group, kept on the right; 16rem is a 64 px filter and the six icons (the last three hidden until a row is picked, still taking their place), so the filter shrinks before the row wraps. */}
-        <div className="ml-auto flex grow basis-64 flex-wrap items-center justify-end gap-1">
+        {/* Filter and icons kept on the right; the filter gives way first, down to 4rem. */}
+        <div className="ml-auto flex grow items-center justify-end gap-1">
           <Input
             value={filter}
             disabled={!usable}
             placeholder="Filter"
-            className="h-7 min-w-0 max-w-28 grow basis-16 text-xs placeholder:text-placeholder"
+            className="h-7 min-w-16 max-w-28 grow basis-16 text-xs placeholder:text-placeholder"
             aria-label={`Filter files on ${title}`}
             onChange={(e) => setFilter(side, e.target.value)}
             onKeyDown={(e) => {

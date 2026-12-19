@@ -8,26 +8,21 @@ import { useFrontendLogsStore } from "@/lib/log";
 import { Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { LIST_BOX } from "@/components/ui/item-list";
+import { Badge } from "@/components/ui/badge";
 
 /**
- * P2-A2: log levels were previously distinguished only by foreground
- * color (red / yellow / muted). The text label "ERROR" /
- * "WARN" already carried the meaning, but visual prominence relied on
- * color alone, which is a WCAG 1.4.1 (Use of Color) papercut for
- * colorblind users. We now render each level as a bordered badge with
- * a leading glyph; color is supplementary, never the sole channel.
+ * P2-A2: each level is a badge with a leading glyph and its name, so color is
+ * never the only channel (WCAG 1.4.1). The colors are the app's status chips
+ * (`item-changes.tsx`): a theme tint under the status text color;
+ * `themeContrast.test.ts` checks each against the list's card in both themes.
  */
-function levelBadgeClass(level: string) {
-  switch (level) {
-    case "error":
-      return "border-destructive/60 bg-destructive/10 text-destructive";
-    case "warn":
-      return "border-warning/60 bg-warning/10 text-warning";
-    // Info, the most common level, stays quiet: only what needs a look is colored.
-    default:
-      return "border-border bg-muted text-muted-foreground";
-  }
-}
+export const LEVEL_CLASSES: Record<string, string> = {
+  error: "bg-destructive/10 text-destructive",
+  warn: "bg-warning/10 text-warning",
+  // Info and debug, the common levels, stay quiet: only what needs a look is colored.
+  info: "bg-muted text-muted-foreground",
+  debug: "bg-muted text-muted-foreground",
+};
 
 function levelGlyph(level: string) {
   switch (level) {
@@ -69,18 +64,17 @@ const LogRow = memo(function LogRow({ entry: e }: { entry: LogEntry }) {
       data-testid="log-entry"
       data-level={e.level}
       // Fixed columns: every row is its own grid, and they line up only so.
-      className="grid grid-cols-[90px_72px_100px_1fr] items-start gap-2 px-3 py-(--item-pad) hover:bg-accent/30"
+      // Compact: a log is read line after line, unlike the item lists' rows.
+      className="grid grid-cols-[90px_72px_100px_1fr] items-start gap-2 px-3 py-1 hover:bg-accent/30"
     >
       <span className="tabular-nums text-muted-foreground-soft">{fmtTs(e.ts)}</span>
-      <span
-        className={cn(
-          "inline-flex items-center justify-center gap-1 rounded border px-1.5 py-0 text-[0.625rem] font-semibold uppercase leading-4",
-          levelBadgeClass(e.level),
-        )}
+      <Badge
+        variant="secondary"
+        className={cn("w-full rounded px-1.5 py-0 font-semibold uppercase leading-4", LEVEL_CLASSES[e.level] ?? LEVEL_CLASSES.info)}
       >
         <span aria-hidden="true">{levelGlyph(e.level)}</span>
         {e.level}
-      </span>
+      </Badge>
       <span className="text-muted-foreground truncate">{e.source}</span>
       {/* min-w-0: a word with no break point wraps instead of running past the box, which clips it. */}
       <span className="min-w-0 break-words whitespace-pre-wrap">{e.message}</span>

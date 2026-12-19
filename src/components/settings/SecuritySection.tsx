@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Button } from "../ui/button";
+import { Button, BUTTON_ROW } from "../ui/button";
+import { cn } from "@/lib/utils";
 import { ErrorBanner } from "../ui/error-banner";
 import { SectionHeading } from "../ui/field-help";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
@@ -88,12 +89,12 @@ export function SecuritySection() {
               The system keychain can keep the key instead, so no password is asked.
             </p>
           )}
-          <div className="flex flex-wrap gap-2">
+          {/* Locked, four buttons without icons: past the room, the line scrolls (the padding keeps the focus ring in it). */}
+          <div className={cn(BUTTON_ROW, "own-scrollbar -m-1 overflow-x-auto overflow-y-hidden p-1")}>
             {status.locked && (
               <Button
                 type="button"
                 size="sm"
-                className="min-w-28"
                 onClick={() => openDialog("unlock")}
                 data-testid="secrets-unlock"
               >
@@ -104,7 +105,6 @@ export function SecuritySection() {
               type="button"
               size="sm"
               variant="outline"
-              className="min-w-28"
               disabled={busy || status.locked || status.unreadable}
               onClick={() => openDialog("master-password")}
               title={status.store === "password" ? "Change the master password" : "Use a master password"}
@@ -117,7 +117,6 @@ export function SecuritySection() {
               type="button"
               size="sm"
               variant="outline"
-              className="min-w-28"
               disabled={busy || status.locked || status.unreadable || status.store === "keychain" || !status.keychain_available}
               onClick={() => run(useKeychain)}
               title="Keep the key in the system keychain"
@@ -130,7 +129,6 @@ export function SecuritySection() {
               type="button"
               size="sm"
               variant="outline"
-              className="min-w-28"
               disabled={busy || !status.has_secrets}
               onClick={() => setForgetting(true)}
               aria-label="Forget saved passwords…"

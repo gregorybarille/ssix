@@ -1,6 +1,7 @@
 import { useActionState, useEffect, useRef } from "react";
 import { KeyRound } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button, BUTTON_ROW } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { AuthPromptRequest } from "@/lib/authPrompt";
@@ -147,18 +148,19 @@ export function AuthPrompt({
             {error}
           </p>
         )}
-        <div className="flex gap-2 flex-wrap justify-center">
-          <Button type="submit" size="sm" disabled={isPending} data-testid="auth-prompt-submit">
-            Continue
-          </Button>
+        {/* As a dialog's footer: Cancel, then the main action on the right. */}
+        <div className={cn(BUTTON_ROW, "justify-center")}>
           <Button
             type="button"
             size="sm"
-            variant="ghost"
+            variant="outline"
             onClick={onCancel}
             data-testid="auth-prompt-cancel"
           >
             Cancel
+          </Button>
+          <Button type="submit" size="sm" disabled={isPending} data-testid="auth-prompt-submit">
+            Continue
           </Button>
         </div>
       </form>

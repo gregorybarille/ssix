@@ -208,7 +208,8 @@ export function PortForwardsView({
           Port forwards
           <span className="font-mono text-xs font-normal text-muted-foreground-soft">ssh -L -R -D</span>
         </h1>
-        <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">
+        {/* With a selection it holds the most: past the room, the line scrolls. */}
+        <div className="own-scrollbar -m-1 flex max-w-full min-w-0 shrink-0 items-center gap-2 overflow-x-auto overflow-y-hidden p-1">
           <SelectionBar />
           <span className="text-xs text-muted-foreground">
             {forwardDefs.length} configured

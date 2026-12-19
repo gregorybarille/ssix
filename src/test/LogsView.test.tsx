@@ -54,6 +54,17 @@ describe("LogsView", () => {
     expect(rows[0].lastElementChild).toHaveClass("min-w-0");
   });
 
+  it("keeps its rows compact and shows each level as the app's status chip, in its tokens", async () => {
+    vi.mocked(invoke).mockResolvedValueOnce(mockBackendEntries);
+    render(<LogsView />);
+    await waitFor(() => expect(screen.getAllByTestId("log-entry")).toHaveLength(2));
+    const [info, error] = screen.getAllByTestId("log-entry");
+    expect(info).toHaveClass("py-1");
+    const errorBadge = error.querySelector('[data-slot="badge"]');
+    expect(errorBadge).toHaveClass("text-xs", "bg-destructive/10", "text-destructive");
+    expect(info.querySelector('[data-slot="badge"]')).toHaveClass("bg-muted", "text-muted-foreground");
+  });
+
   it("greys Clear out while the tab has no line", async () => {
     vi.mocked(invoke).mockResolvedValueOnce(mockBackendEntries);
     render(<LogsView />);

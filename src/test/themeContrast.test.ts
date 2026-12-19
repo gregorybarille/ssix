@@ -4,6 +4,7 @@ import { describe, it, expect } from "vitest";
 import { OPEN_COLORS } from "@/types";
 import { DONE_TINT } from "@/lib/colors";
 import { APP_BACKGROUND } from "@/lib/terminalTheme";
+import { LEVEL_CLASSES } from "@/components/views/LogsView";
 
 /**
  * WCAG 2.1 contrast of the theme tokens, read from `src/styles/globals.css`
@@ -121,6 +122,33 @@ describe("Theme color contrast", () => {
         }
       }
       expect(contrast(token("dark", "destructive"), token("dark", "background"))).toBeGreaterThanOrEqual(3);
+    });
+
+    it("each log level's name is readable on its badge, on a row and on a hovered one (>= 4.5:1)", () => {
+      // `text-destructive` and the other status colors read their `-text` twin (globals.css).
+      const textToken = (cls: string) => {
+        const name = cls.replace(/^text-/, "");
+        return ["destructive", "success", "warning"].includes(name) ? `${name}-text` : name;
+      };
+      const card = token(theme, "card");
+      const rows = { row: card, hovered: blend(token(theme, "accent"), 0.3, card) };
+      for (const [level, classes] of Object.entries(LEVEL_CLASSES)) {
+        const text = classes.split(" ").find((c) => c.startsWith("text-"))!;
+        const [, bgName, alpha] = /\bbg-([\w-]+)(?:\/(\d+))?/.exec(classes)!;
+        for (const [where, under] of Object.entries(rows)) {
+          const badge = blend(token(theme, bgName), alpha ? Number(alpha) / 100 : 1, under);
+          expect(contrast(token(theme, textToken(text)), badge), `${level} on a ${where}`).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    });
+
+    it("a warning button's label is readable on its fill, hovered too (>= 4.5:1)", () => {
+      const label = token(theme, "warning-foreground");
+      const fill = token(theme, "warning");
+      expect(contrast(label, fill)).toBeGreaterThanOrEqual(4.5);
+      for (const surface of SURFACES) {
+        expect(contrast(label, blend(fill, 0.9, token(theme, surface))), `hovered on ${surface}`).toBeGreaterThanOrEqual(4.5);
+      }
     });
 
     it("a destructive button's white label is readable (>= 4.5:1)", () => {

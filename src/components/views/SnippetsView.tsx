@@ -105,7 +105,7 @@ export function SnippetsView({ settings, onLayoutChange, onItemSizeChange }: Sni
     <div className="flex flex-col h-full min-h-0">
       <ViewHeader>
         <h1 className={VIEW_TITLE}>Snippets</h1>
-        <div className="flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2">
+        <div className="flex max-w-full shrink-0 items-center justify-end gap-2">
           <LayoutToggle value={settings.snippet_layout} onChange={onLayoutChange} />
           <ViewOptionsMenu onSizeChange={onItemSizeChange} />
           <Button

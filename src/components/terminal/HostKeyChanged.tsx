@@ -45,7 +45,7 @@ export function HostKeyChanged({
       ) : (
         <Button
           type="button"
-          variant="destructive"
+          variant="warning"
           size="sm"
           className="mt-2"
           disabled={trusting}
@@ -53,7 +53,7 @@ export function HostKeyChanged({
           aria-label={trusting ? undefined : "Trust new host key"}
           data-testid={testId}
         >
-          <ShieldAlert className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+          <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
           {trusting ? "Trusting…" : "Trust"}
         </Button>
       )}

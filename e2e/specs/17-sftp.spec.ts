@@ -1007,14 +1007,24 @@ describe("Files view (SFTP)", () => {
     await focusDivider();
     await browser.keys(["Home"]);
     const floor = await settlesAt((w) => w >= 270 && w < before - 20, "Home did not narrow Local");
-    // That narrow, the toolbar wraps: the filter keeps its width and no button is pushed out.
+    // That narrow, the toolbar stays one line: its buttons show their icon alone, the filter keeps
+    // its width, and what does not fit is reached by scrolling the line, not pushed onto a second one.
     const bar = await browser.execute((s: string) => {
       const filter = document.querySelector<HTMLElement>(s)!;
       const row = filter.closest<HTMLElement>("[data-files-toolbar]")!;
-      return { filter: filter.getBoundingClientRect().width, overflow: row.scrollWidth - row.clientWidth };
+      const middles = [...row.querySelectorAll<HTMLElement>("button")].map((b) => {
+        const box = b.getBoundingClientRect();
+        return Math.round(box.top + box.height / 2);
+      });
+      return {
+        filter: filter.getBoundingClientRect().width,
+        lines: new Set(middles).size,
+        scrolls: getComputedStyle(row).overflowX,
+      };
     }, sel.filesFilter("local"));
     expect(bar.filter).toBeGreaterThanOrEqual(60);
-    expect(bar.overflow).toBeLessThanOrEqual(0);
+    expect(bar.lines).toBe(1);
+    expect(bar.scrolls).toBe("auto");
 
     // A drag widens it again.
     await browser

@@ -245,7 +245,7 @@ describe("TerminalTabs", () => {
       screen.getByText(/TCP connect to bad-host:22 failed/),
     ).toBeInTheDocument();
     expect(screen.getByText("Retry")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Edit connection" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Edit connection…" })).toBeInTheDocument();
   });
 
   it("offers Reconnect and Close along the top of a pane whose shell ended, over its terminal", () => {
@@ -268,7 +268,7 @@ describe("TerminalTabs", () => {
     const bar = screen.getByTestId("failed-terminal");
     expect(bar).toHaveAttribute("data-ended", "true");
     expect(bar).toHaveTextContent("Connection to prod-server closed");
-    expect(screen.queryByRole("button", { name: "Edit connection" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edit connection…" })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Reconnect" }));
     expect(onRetry).toHaveBeenCalledWith(mockConn, "sess-1");
@@ -316,7 +316,7 @@ describe("TerminalTabs", () => {
         onEdit={onEdit}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Edit connection" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit connection…" }));
     expect(onEdit).toHaveBeenCalledWith(mockConn, "failed-1");
   });
 
