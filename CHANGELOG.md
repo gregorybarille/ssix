@@ -95,6 +95,12 @@ every commit since the release before it.
 
 ### Fixed
 
+- **Install key keeps its result.** While a key is being installed, the connection form's
+  Cancel and Save are greyed out, and switching view says to wait for the install to end,
+  where it used to drop the install's result with the panel.
+- **Install key's form shows its errors under the fields.** A missing username or
+  password is said under its field, and Install is no longer greyed out while the port
+  is wrong: pressing it says what to fix.
 - **Bulk edit's changes kept when the connection form closes.** Cancelling Edit… on one
   connection while bulk edit was open let a view switch drop the bulk edit's changes
   without asking. Each open form now asks in turn.

@@ -583,7 +583,12 @@ half-written backup in the list.
   shown: a new submit clears the previous install's error. Once an install has
   been sent (a submit refused by these checks does not count), the panel stays
   until it is closed, even if the form's host, jump host or key is cleared
-  meanwhile, so its result is shown
+  meanwhile, so its result is shown. While an install runs, the form, and the
+  view it is in (Credentials too, for **Install public key…** from a row), stay:
+  the form's Cancel and Save are greyed out, and switching view or opening
+  another connection in the form says to wait for the install to end. A missing
+  username or password is said under its field, and Install stays enabled with a
+  port in error: pressing it shows what to fix
 - **Browse for an existing private key** via the native file picker:
   the SSH Key tab in the credential form has a folder icon next to the
   Private Key Path input that opens the OS file dialog (powered by

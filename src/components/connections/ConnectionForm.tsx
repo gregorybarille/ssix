@@ -87,6 +87,7 @@ export function ConnectionForm(props: ConnectionFormProps) {
     isSeveral,
     guard,
     requestCloseDialog,
+    installBusy,
     isTwoHop,
     hasDestination,
     isWindows,
@@ -742,6 +743,7 @@ export function ConnectionForm(props: ConnectionFormProps) {
         testIdPrefix="connection-form"
         onCancel={requestCloseDialog}
         busy={isSubmitting}
+        held={installBusy}
         submitLabel={
           isClone
             ? "Clone"

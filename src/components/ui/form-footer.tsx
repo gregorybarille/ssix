@@ -12,6 +12,7 @@ export function FormFooter({
   onCancel,
   busy,
   waiting = false,
+  held = false,
   submitLabel,
   describedBy,
   children,
@@ -22,6 +23,8 @@ export function FormFooter({
   busy: boolean;
   /** Not ready to save yet (what the form needs is still loading): submit is off. */
   waiting?: boolean;
+  /** Another action under way keeps the form (a key install): both buttons are off. */
+  held?: boolean;
   submitLabel: string;
   /** The id of the form's error, read with the submit button while it shows. */
   describedBy?: string;
@@ -33,7 +36,7 @@ export function FormFooter({
         type="button"
         variant="outline"
         onClick={onCancel}
-        disabled={busy}
+        disabled={busy || held}
         data-testid={`${testIdPrefix}-cancel`}
       >
         Cancel
@@ -41,7 +44,7 @@ export function FormFooter({
       {children}
       <Button
         type="submit"
-        disabled={busy || waiting}
+        disabled={busy || waiting || held}
         aria-busy={busy || waiting}
         data-testid={`${testIdPrefix}-submit`}
         aria-describedby={describedBy}

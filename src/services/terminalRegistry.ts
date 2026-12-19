@@ -3,7 +3,7 @@ import type { TerminalSession } from "@/types/sessions";
 import { useAuthPromptStore } from "@/store/useAuthPromptStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import { useViewStore } from "@/store/useViewStore";
-import { commandWatches } from "@/lib/commandWatch";
+import { commandWatches, type LastCommand } from "@/lib/commandWatch";
 import { errorMessage } from "@/lib/errors";
 import { log as appLog } from "@/lib/log";
 import { invoke } from "@/lib/tauri";
@@ -278,6 +278,8 @@ export interface TerminalState {
   /** The buffer line at the top of the screen. */
   viewportY: number;
   hasSelection: boolean;
+  /** What the last command's watch knows: "known" once a command ended at a prompt (Copy output). */
+  lastCommand: LastCommand["state"] | null;
 }
 
 /** One terminal's state, or null when the session is unknown. */
@@ -295,6 +297,7 @@ export function terminalState(sessionId: string): TerminalState | null {
     focused: document.activeElement === term.textarea,
     viewportY: term.buffer.active.viewportY,
     hasSelection: term.hasSelection(),
+    lastCommand: commandWatches.get(sessionId)?.lastState() ?? null,
   };
 }
 

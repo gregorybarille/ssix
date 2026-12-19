@@ -17,6 +17,7 @@ import { parsePort } from "@/lib/port";
 import { hostError } from "@/lib/host";
 import { proxyCommandError } from "@/lib/formRules";
 import { cn } from "@/lib/utils";
+import { FieldError, invalidAria } from "@/components/connections/ConnectionFormFields";
 import { submitWithoutReset } from "@/lib/formSubmit";
 import { ConnectError } from "@/components/terminal/HostKeyChanged";
 import { otherError, toCommandError } from "@/lib/errors";
@@ -42,6 +43,9 @@ interface InstallKeyDialogProps {
   /** Told while an install is under way, so the caller can keep this dialog. */
   onBusyChange?: (busy: boolean) => void;
 }
+
+/** Why a view or form around an install under way stays. */
+export const INSTALL_BUSY_MESSAGE = "A key is being installed: wait for it to end.";
 
 /** How an install reaches its host. `direct`: another host than the form's, which has a route. */
 type Route = {
@@ -91,6 +95,8 @@ export function InstallKeyDialog({
       : portParsed.error;
   // Field error under Host, set by the check made on submit.
   const [hostProblem, setHostProblem] = useState<string | null>(null);
+  const [userProblem, setUserProblem] = useState<string | null>(null);
+  const [passwordProblem, setPasswordProblem] = useState<string | null>(null);
 
   // The form's alias, jump host and proxy command describe the form's host:
   // another host typed here goes straight to it and is checked under its own name.
@@ -173,9 +179,13 @@ export function InstallKeyDialog({
           (!liveRoute.jumpHost.credentialId && "The form's jump host has no credential: pick one there"))) ||
       (alias && hostError("The form's host key alias", alias)) ||
       (proxyProblem && `The form's proxy command: ${proxyProblem}`) ||
-      (!username.trim() ? "Username is required" : !password ? "Password is required" : null);
+      null;
     setCheckError(formProblem);
-    if (portError || hostCheck || formProblem) return;
+    const userCheck = username.trim() ? null : "Username is required";
+    const passwordCheck = password ? null : "Password is required";
+    setUserProblem(userCheck);
+    setPasswordProblem(passwordCheck);
+    if (portError || hostCheck || userCheck || passwordCheck || formProblem) return;
     setSentRoute(liveRoute);
     sendInstall(event);
   };
@@ -229,10 +239,12 @@ export function InstallKeyDialog({
   const editUsername = (v: string) => {
     clearSuccess();
     setTargetNotice(null);
+    setUserProblem(null);
     setUsername(v);
   };
   const editPassword = (v: string) => {
     setTargetNotice(null);
+    setPasswordProblem(null);
     setPassword(v);
   };
 
@@ -252,6 +264,7 @@ export function InstallKeyDialog({
     setHostProblem(null);
     setPort(String(defaultPort ?? 22));
     setUsername(defaultUsername ?? "");
+    setUserProblem(null);
     setTargetNotice(null);
     // As for an edit made here: another target is no longer "installed".
     setDismissedEpoch(successEpochRef.current);
@@ -274,7 +287,9 @@ export function InstallKeyDialog({
     setHostProblem(null);
     setPort(nextPort);
     setUsername(nextUser);
+    setUserProblem(null);
     setPassword("");
+    setPasswordProblem(null);
     setTargetNotice(
       `The form now points at ${nextUser ? `${nextUser}@` : ""}${nextHost}:${nextPort}. Type the password for it again.`,
     );
@@ -283,6 +298,7 @@ export function InstallKeyDialog({
 
   useEffect(() => {
     setTargetNotice(null);
+    setPasswordProblem(null);
     if (open) {
       setPassword("");
       // Dismiss any stale success from a previous session so the dialog
@@ -385,11 +401,13 @@ export function InstallKeyDialog({
               placeholder="root"
               value={username}
               aria-required="true"
-              aria-invalid={!!shownError && !username.trim()}
+              {...invalidAria(userProblem ?? undefined, "install-user-error")}
               onChange={(e) => editUsername(e.target.value)}
               disabled={isSubmitting}
               data-testid="install-key-username"
+              className={cn(userProblem && "border-destructive")}
             />
+            <FieldError id="install-user-error" message={userProblem ?? undefined} testId="install-key-username-error" />
           </div>
           <div className="space-y-2">
             <Label htmlFor="install-pw">One-time Password *</Label>
@@ -398,11 +416,13 @@ export function InstallKeyDialog({
               placeholder="••••••••"
               value={password}
               aria-required="true"
-              aria-invalid={!!shownError && !password}
+              {...invalidAria(passwordProblem ?? undefined, "install-pw-error")}
               onChange={(e) => editPassword(e.target.value)}
               disabled={isSubmitting}
               data-testid="install-key-password"
+              className={cn(passwordProblem && "border-destructive")}
             />
+            <FieldError id="install-pw-error" message={passwordProblem ?? undefined} testId="install-key-password-error" />
           </div>
 
           {route.direct && (
@@ -447,7 +467,7 @@ export function InstallKeyDialog({
             </Button>
             <Button
               type="submit"
-              disabled={isSubmitting || effectiveSuccess || !!portError}
+              disabled={isSubmitting || effectiveSuccess}
               aria-busy={isSubmitting}
               data-testid="install-key-submit"
             >

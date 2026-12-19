@@ -1,8 +1,10 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { CredentialList } from "@/components/credentials/CredentialList";
 import { Credential } from "@/types";
 import { chooseFromItemMenu } from "./itemMenu";
+import { useViewStore } from "@/store/useViewStore";
+import { useToastStore } from "@/store/useToastStore";
 
 const mockCredentials: Credential[] = [
   { id: "1", name: "prod-key", username: "ubuntu", type: "ssh_key", private_key_path: "/home/user/.ssh/id_rsa" },
@@ -202,5 +204,28 @@ describe("CredentialList", () => {
     await waitFor(async () => expect(await otherInstall()).toBe(false));
     finish(undefined);
     await waitFor(async () => expect(await otherInstall()).toBe(true));
+  });
+
+  it("keeps the view while a key install runs, which leaving would drop with its result", async () => {
+    const { invoke } = await import("@tauri-apps/api/core");
+    let finish: (v: undefined) => void = () => {};
+    vi.mocked(invoke).mockImplementationOnce(() => new Promise<undefined>((res) => { finish = res; }));
+    useViewStore.setState({ view: "credentials" });
+    const keys: Credential[] = [{ id: "k1", name: "key-one", username: "root", type: "ssh_key" }];
+    render(<CredentialList credentials={keys} onEdit={vi.fn()} onDelete={vi.fn()} />);
+    await chooseFromItemMenu(screen.getByRole("button", { name: "More actions for key-one" }), "install-key-k1");
+    fireEvent.change(screen.getByLabelText(/^Host/i), { target: { value: "a.example" } });
+    fireEvent.change(screen.getByLabelText(/One-time Password/i), { target: { value: "p" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Install$/i }));
+    await screen.findByRole("button", { name: /Installing/i });
+
+    act(() => useViewStore.getState().setView("connections"));
+    expect(useViewStore.getState().view).toBe("credentials");
+    expect(useToastStore.getState().toast?.message).toBe("A key is being installed: wait for it to end.");
+
+    await act(async () => finish(undefined));
+    await screen.findByText("Public key installed successfully.");
+    act(() => useViewStore.getState().setView("connections"));
+    expect(useViewStore.getState().view).toBe("connections");
   });
 });

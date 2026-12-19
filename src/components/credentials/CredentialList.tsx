@@ -10,6 +10,13 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { ITEM, ITEM_BUTTON, ITEM_NAME, ITEM_TEXT, ItemIcon, LIST_BOX, TILE, TILE_GRID } from "@/components/ui/item-list";
 import { cn } from "@/lib/utils";
 import { useRovingFocus } from "@/hooks/useRovingFocus";
+import { useLeaveViewGuard } from "@/hooks/useLeaveViewGuard";
+import { showToast } from "@/services/appToast";
+import { INSTALL_BUSY_MESSAGE } from "./InstallKeyDialog";
+
+// Never agrees: the view stays while a key install runs, and says why.
+const stay = () => showToast("error", INSTALL_BUSY_MESSAGE);
+const noop = () => {};
 
 /** How each credential kind reads in the list. */
 const KIND_DISPLAY: Record<CredentialType, { icon: LucideIcon; badge: string; noun: string }> = {
@@ -34,6 +41,8 @@ export function CredentialList({
   const [installCred, setInstallCred] = useState<Credential | null>(null);
   // Opening another row's dialog would drop the one installing, and its result.
   const [installBusy, setInstallBusy] = useState(false);
+  // Leaving the view would unmount the dialog, and the install's result with it.
+  useLeaveViewGuard(installBusy, stay, noop);
   const rowMenu = useItemMenu<Credential>(
     (cred) => [
       ...(cred.type === "ssh_key"

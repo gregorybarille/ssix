@@ -3,6 +3,8 @@ import { render, screen, fireEvent, act, waitFor } from "@testing-library/react"
 import { ConnectionForm } from "@/components/connections/ConnectionForm";
 import type { Connection, Credential } from "@/types";
 import { chooseSelectValue } from "./radixSelect";
+import { useViewStore } from "@/store/useViewStore";
+import { useToastStore } from "@/store/useToastStore";
 
 const k1 = { id: "k1", name: "key-one", username: "alice", type: "ssh_key", private_key_path: "/k1" } as Credential;
 const k2 = { id: "k2", name: "key-two", username: "bob", type: "ssh_key", private_key_path: "/k2" } as Credential;
@@ -165,6 +167,38 @@ describe("the install panel of the connection form", () => {
     expect(screen.getByText(/Host key alias must be at most 255/)).toBeInTheDocument();
     expect(screen.getByTestId("connection-form-proxy-command-error")).toHaveTextContent("%x");
     expect(document.getElementById("gateway_host-error")).toHaveTextContent(/must be at most 255/);
+  });
+
+  it("keeps the form, and its view, while an install runs", async () => {
+    const { invoke } = await import("@tauri-apps/api/core");
+    let finish: (v: undefined) => void = () => {};
+    vi.mocked(invoke).mockImplementation((cmd) =>
+      cmd === "ssh_install_public_key_by_credential"
+        ? new Promise<undefined>((res) => { finish = res; })
+        : Promise.resolve(undefined),
+    );
+    useViewStore.setState({ view: "connections" });
+    const onOpenChange = vi.fn();
+    render(<ConnectionForm open connection={connA} {...props} onOpenChange={onOpenChange} />);
+    await act(async () => {});
+    fireEvent.click(screen.getByLabelText("Install key on remote"));
+    fireEvent.change(screen.getByTestId("install-key-password"), { target: { value: "pw" } });
+    await act(async () => { fireEvent.click(screen.getByTestId("install-key-submit")); });
+
+    act(() => useViewStore.getState().setView("settings"));
+    expect(useViewStore.getState().view).toBe("connections");
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(useToastStore.getState().toast?.message).toBe("A key is being installed: wait for it to end.");
+    // Neither Cancel nor Save can close it meanwhile.
+    expect(screen.getByTestId("connection-form-cancel")).toBeDisabled();
+    expect(screen.getByTestId("connection-form-submit")).toBeDisabled();
+
+    await act(async () => { finish(undefined); });
+    expect(screen.getByTestId("connection-form-cancel")).not.toBeDisabled();
+    act(() => useViewStore.getState().setView("settings"));
+    expect(useViewStore.getState().view).toBe("settings");
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    vi.mocked(invoke).mockReset();
   });
 
   it("keeps the host it started with while an install runs", async () => {
