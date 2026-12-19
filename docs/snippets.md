@@ -71,7 +71,9 @@ first list picks, and a past command of several lines or of 200 characters or mo
   fails always stays open. It is greyed out for several lines, for Windows, and
   for a command that ends in `&`, `|`, `;` or `\`.
 - A terminal's command is typed once, when its shell is there: after a failed
-  login, **Retry** still runs it; after a reconnect it does not run again.
+  login, **Retry** still runs it; after a reconnect it does not run again. If the
+  connection drops just as the shell opens, before the command could be typed, a
+  message says it was not sent.
 - A command with a tab shows its results only: a shell reads a typed tab as a
   request to complete.
 

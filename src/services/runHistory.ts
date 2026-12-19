@@ -1,4 +1,4 @@
-import type { Connection, RunRecord, ScriptPlatform } from "@/types";
+import type { Connection, RunRecord, ScriptPlatform, ScriptResult } from "@/types";
 import { errorMessage } from "@/lib/errors";
 import { log } from "@/lib/log";
 import type { ScriptRunStep } from "@/lib/scripts";
@@ -19,6 +19,26 @@ interface Ran {
   steps?: ScriptRunStep[];
 }
 
+/** What the history keeps of each stream, in UTF-8 bytes (`STREAM_KEPT` in run_history.rs). */
+const STREAM_KEPT = 128 * 1024;
+
+/**
+ * The start of `text` the history may keep, so as not to send it all: as many
+ * UTF-16 units as it keeps bytes, never fewer than it keeps, and no half of a pair.
+ */
+function kept(text: string): string {
+  if (text.length <= STREAM_KEPT) return text;
+  return text.slice(0, /[\uD800-\uDBFF]/.test(text[STREAM_KEPT - 1]) ? STREAM_KEPT - 1 : STREAM_KEPT);
+}
+
+/** A host's result with no more output than the history keeps. */
+function cutForHistory(result: ScriptResult): ScriptResult {
+  const stdout = kept(result.stdout);
+  const stderr = kept(result.stderr);
+  const cut = stdout !== result.stdout || stderr !== result.stderr;
+  return cut ? { ...result, stdout, stderr, truncated: true } : result;
+}
+
 /** Keep a run in the history. A failure is logged: the run itself went well or not on its own. */
 export async function keepRun({ runnable, command, platform, terminals, steps = [] }: Ran): Promise<void> {
   const saved = runnable.kind === "command" ? undefined : runnable.item;
@@ -36,7 +56,7 @@ export async function keepRun({ runnable, command, platform, terminals, steps = 
         : steps.map((s) => ({
             connection_id: s.connectionId,
             connection_name: s.connectionName,
-            result: s.result,
+            result: s.result && cutForHistory(s.result),
             error: s.error?.message,
           })),
     });

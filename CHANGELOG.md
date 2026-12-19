@@ -86,6 +86,20 @@ every commit since the release before it.
 - **Import of an OpenSSH config** skips a `Host` name holding a text-direction override
   (U+202A–U+202E, U+2066–U+2069) or a line or paragraph separator (U+2028, U+2029), as it
   skips control characters: the row could read as something it is not.
+- **Cancel on a run over many hosts** marks the hosts still waiting their turn cancelled at
+  once, where each was still sent to the backend to be told so.
+- **A command run in a new terminal that could not be typed** (the connection dropped as the
+  shell opened) says so in a message, where only the Logs did.
+- **Copy last output and Copy last command** work in more cases: a command with a `!` in
+  single quotes (`awk '!seen[$0]++'`), after a line typed, erased and entered empty, a
+  command wrapped at a wide (CJK) character, a wrapped command after the window was made
+  wider, and a prompt that is a path moving to a folder of the same name elsewhere.
+- **A terminal moved to another window keeps the scroll region** a program set (a status
+  line kept in place, as in irssi or mutt), and the cursor where it was.
+- **An arrow typed while a terminal moves to another window** reaches `vim` or `less` in the
+  form they asked for, and **a paste made then that could not be sent** says so.
+- **A failed pane too small for its message** (many panes stacked, or a long connection
+  name in a narrow pane) scrolls to its top and left edge, where they were cut off.
 
 ## [2.2.0] - 2026-12-18
 

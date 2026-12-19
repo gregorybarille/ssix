@@ -6,6 +6,7 @@ import { OutputSink, disposeOutput, registerOutputSink, releaseOutput } from "@/
 import { registerTerminal, unregisterTerminal, writeToSession } from "@/services/terminalRegistry";
 import { invoke } from "@/lib/tauri";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
+import { useToastStore } from "@/store/useToastStore";
 
 vi.mock("@/lib/tauri", () => ({ invoke: vi.fn(async () => undefined) }));
 
@@ -94,6 +95,7 @@ describe("pasteGuard", () => {
         disposeOutput("moved");
         unregisterTerminal("moved");
         useTerminalsStore.setState({ tabs: [] });
+        useToastStore.setState({ toast: null });
         vi.mocked(invoke).mockReset();
         term.dispose();
         element.remove();
@@ -214,13 +216,32 @@ describe("pasteGuard", () => {
       expect(sent).toEqual(["x"]);
     });
 
-    it("sends the keys and no paste when the scrollback never comes", async () => {
+    it("sends the keys and no paste when the scrollback never comes, and says so", async () => {
       const { term, sent } = moved();
       term.input("l");
       term.paste("a\nb\n");
       releaseOutput("moved");
       await parsed(term);
       expect(sent).toEqual(["l"]);
+      expect(useToastStore.getState().toast).toMatchObject({ kind: "error", message: expect.stringMatching(/paste .* was not sent/) });
+    });
+
+    it("says nothing when only keys were kept", async () => {
+      const { term } = moved();
+      term.input("l");
+      releaseOutput("moved");
+      await parsed(term);
+      expect(useToastStore.getState().toast).toBeNull();
+    });
+
+    it("sends a cursor key typed meanwhile in the form the program asked for", async () => {
+      const { term, sent } = moved();
+      // As xterm sends them without modes: Up, Home, and the wheel's three Downs.
+      for (const key of ["\x1b[A", "\x1b[H", "\x1b[B\x1b[B\x1b[B", "\x1b[1;5C"]) term.input(key);
+      // vim's screen, in application cursor mode.
+      releaseOutput("moved", new TextEncoder().encode("\x1b[?1049h\x1b[?1h"));
+      await parsed(term);
+      expect(sent).toEqual(["\x1bOA", "\x1bOH", "\x1bOB\x1bOB\x1bOB", "\x1b[1;5C"]);
     });
   });
 

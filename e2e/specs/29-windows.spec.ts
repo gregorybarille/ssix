@@ -34,6 +34,8 @@ const CREDENTIAL = "cred-29";
 const CONN = "conn-29";
 /** Refused at once: nothing listens on port 1, and no login is tried. */
 const CONN_REFUSED = "conn-29-refused";
+/** The same, with a name too long for a narrow pane and no place to break it (a hyphen is one). */
+const CONN_REFUSED_LONG = "conn_29_refused_with_a_name_far_too_long_for_a_narrow_pane";
 
 interface Box {
   id: string;
@@ -117,6 +119,7 @@ describe("more panes in a tab", () => {
       credentialName: CREDENTIAL,
     });
     await createDirectConnection({ name: CONN_REFUSED, host: TARGETS.a.host, port: 1, credentialName: CREDENTIAL });
+    await createDirectConnection({ name: CONN_REFUSED_LONG, host: TARGETS.a.host, port: 1, credentialName: CREDENTIAL });
   });
 
   afterEach(async () => {
@@ -299,10 +302,20 @@ describe("more panes in a tab", () => {
       return !!hit && retry.contains(hit);
     }, sel.failedTerminalRetry);
     expect(reachable).toBe(true);
+
+    // And its top, a wheel turn back, which centring would leave above where scrolling reaches.
+    await browser.action("wheel").scroll({ x: at.x, y: at.y, deltaX: 0, deltaY: -800 }).perform();
+    await browser.pause(300);
+    const topReachable = await browser.execute((selector: string) => {
+      const icon = document.querySelector<HTMLElement>(selector)!.querySelector("svg")!.getBoundingClientRect();
+      const hit = document.elementFromPoint(icon.left + icon.width / 2, icon.top + icon.height / 2);
+      return !!hit && !!hit.closest(selector);
+    }, sel.failedTerminal);
+    expect(topReachable).toBe(true);
   });
 
-  it("keeps a failed pane's buttons reachable in a narrow pane", async () => {
-    await connectToConnection(CONN_REFUSED);
+  it("keeps a failed pane's buttons and its title's start reachable in a narrow pane", async () => {
+    await connectToConnection(CONN_REFUSED_LONG);
     await (await browser.$(sel.failedTerminal)).waitForDisplayed({ timeout: 30_000 });
     for (let n = 2; n <= 8; n++) await split(sel.terminalNewSplitRight);
     const buttons = await browser.execute((selector: string) => {
@@ -317,6 +330,15 @@ describe("more panes in a tab", () => {
     }, sel.failedTerminal);
     expect(buttons.length).toBeGreaterThan(1);
     for (const button of buttons) expect(button).toEqual({ name: button.name, reached: true });
+
+    // The long name runs off to the right, where the pane scrolls, not off its left edge.
+    const titleStart = await browser.execute((selector: string) => {
+      const title = document.querySelector<HTMLElement>(selector)!.querySelector("p")!;
+      const box = title.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.left + 2, box.top + box.height / 2);
+      return { text: title.textContent, reached: !!hit && title.contains(hit) };
+    }, sel.failedTerminal);
+    expect(titleStart).toEqual({ text: `Could not connect to ${CONN_REFUSED_LONG}`, reached: true });
   });
 });
 

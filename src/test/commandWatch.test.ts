@@ -108,6 +108,38 @@ describe("the last command", () => {
     expect(last()).toEqual({ command: "ls", output: ["log"] });
   });
 
+  it("follows a prompt that is a path into a folder of the same name elsewhere", async () => {
+    open(80);
+    await write("~/src $ ");
+    await run("cd ~/proj/src", "", "~/proj/src $ ");
+    await run("ls", "a\r\n", "~/proj/src $ ");
+    await settle();
+    expect(last()).toEqual({ command: "ls", output: ["a"] });
+  });
+
+  it.each([
+    // psql in a container's shell, whose prompt ends as the shell's does.
+    ["# ", [["psql -U postgres", "", "postgres=# "], ["select 1;", "1\r\n", "postgres=# "], ["\\q", "", "# "]]],
+    // ssh from a bare prompt to a host with no `@` in its own.
+    ["$ ", [["ssh other", "", "other:~$ "], ["uptime", "up\r\n", "other:~$ "], ["exit", "logout\r\n", "$ "]]],
+  ])("takes no line typed in a program whose prompt ends like the shell's %j for the command", async (shell, lines) => {
+    open(80);
+    await write(shell);
+    await run("ls", "a\r\n", shell);
+    for (const [command, output, prompt] of lines) await run(command, output, prompt);
+    await settle();
+    expect(last()).toBe("unsure");
+  });
+
+  it("learns no output with no line break as part of a path prompt", async () => {
+    open(80);
+    await write("/var/log $ ");
+    await run("cd /var/tmp && printf done", "done", "/var/tmp $ ");
+    await run("ls", "a\r\n", "/var/tmp $ ");
+    await settle();
+    expect(watch()["prompts"]).not.toContain("done/var/tmp $ ");
+  });
+
   it("learns a prompt it could not tell, from the next command on", async () => {
     open();
     await write(PROMPT);
@@ -410,6 +442,35 @@ describe("the last command", () => {
     expect(last()).toBe("unsure");
   });
 
+  it("has a command whose `!` the shell leaves alone, in single quotes or escaped", async () => {
+    open(80);
+    await write(PROMPT);
+    await run("awk '!seen[$0]++' f", "a\r\n");
+    expect(last()).toEqual({ command: "awk '!seen[$0]++' f", output: ["a"] });
+    await run("echo \\!x", "!x\r\n");
+    expect(last()).toEqual({ command: "echo \\!x", output: ["!x"] });
+    // In double quotes the shell still reads it.
+    await run('echo "!x"', "echo \"xyz\"\r\nxyz\r\n");
+    expect(last()).toBe("unsure");
+    await run(`echo "it's" !x`, "echo \"it's\" xyz\r\nit's xyz\r\n");
+    expect(last()).toBe("unsure");
+  });
+
+  it("is still the one before after a line typed, erased and entered empty", async () => {
+    open();
+    await write(PROMPT);
+    await run("ls", "a\r\n");
+    await type("xy");
+    for (const _ of "xy") {
+      watch().input("\x7f");
+      await write("\b \b");
+    }
+    watch().input("\r");
+    await write(`\r\n${PROMPT}`);
+    await settle();
+    expect(last()).toEqual({ command: "ls", output: ["a"] });
+  });
+
   it("learns the prompt of a host whose name ends in a digit", async () => {
     open();
     await write(PROMPT);
@@ -464,6 +525,22 @@ describe("the last command", () => {
     open(20);
     await write(PROMPT);
     await run("echo 0123456789 0123456789", "done\r\n");
+    expect(last()).toEqual({ command: "echo 0123456789 0123456789", output: ["done"] });
+  });
+
+  it("reads a command wrapped at a wide character as typed", async () => {
+    open(20);
+    await write(PROMPT);
+    // The fifth 漢 does not fit in the row's last cell, which stays empty.
+    await run("echo 漢字漢字漢字漢字", "x\r\n");
+    expect(last()).toEqual({ command: "echo 漢字漢字漢字漢字", output: ["x"] });
+  });
+
+  it("still has a wrapped command once the window is wider", async () => {
+    open(20);
+    await write(PROMPT);
+    await run("echo 0123456789 0123456789", "done\r\n");
+    term!.resize(60, 10);
     expect(last()).toEqual({ command: "echo 0123456789 0123456789", output: ["done"] });
   });
 
@@ -581,6 +658,17 @@ describe("the last command", () => {
     await write(`\r\nhi\r\n${PROMPT}`);
     await settle();
     expect(last()).toEqual({ command: "echo hi", output: ["hi"] });
+    // Shortened with backspaces before Enter.
+    expectCommand("s1", "ls -la /tmp");
+    await write("ls -la /tmp");
+    for (let i = 0; i < 5; i++) {
+      watch().input("\x7f");
+      await write("\b \b");
+    }
+    watch().input("\r");
+    await write(`\r\ntotal 0\r\n${PROMPT}`);
+    await settle();
+    expect(last()).toEqual({ command: "ls -la", output: ["total 0"] });
   });
 
   it("gives up on what SSIX typed once something else is typed first", async () => {

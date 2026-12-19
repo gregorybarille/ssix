@@ -88,20 +88,33 @@ function within<T>(wait: Promise<T>, ms: number, message: string): Promise<T> {
 
 /**
  * The modes `SerializeAddon` leaves out and a program on screen relies on: how
- * mouse reports are encoded (tmux, htop and mc ask for SGR) and a hidden
- * cursor. xterm's public API tells neither; `xtermMouseReport.test.ts` runs
- * this against the real xterm, so an upgrade that moves them fails there.
+ * mouse reports are encoded (tmux, htop and mc ask for SGR), a hidden cursor,
+ * and the scroll region (`CSI r`, a status line kept in place). xterm's public
+ * API tells none of them; `xtermMouseReport.test.ts` runs this against the real
+ * xterm, so an upgrade that moves them fails there.
  */
 function modesLeftOut(term: Terminal): string {
   const core = (
     term as unknown as {
-      _core?: { coreMouseService?: { activeEncoding?: string }; coreService?: { isCursorHidden?: boolean } };
+      _core?: {
+        coreMouseService?: { activeEncoding?: string };
+        coreService?: { isCursorHidden?: boolean };
+        buffer?: { scrollTop?: number; scrollBottom?: number };
+      };
     }
   )._core;
   const encoding = core?.coreMouseService?.activeEncoding;
+  const { scrollTop = 0, scrollBottom = term.rows - 1 } = core?.buffer ?? {};
+  const { cursorX, cursorY } = term.buffer.active;
+  // Setting the region moves the cursor home: put it back, counted from the region's top in origin mode.
+  const region =
+    scrollTop === 0 && scrollBottom === term.rows - 1
+      ? ""
+      : `\x1b[${scrollTop + 1};${scrollBottom + 1}r\x1b[${cursorY + 1 - (term.modes.originMode ? scrollTop : 0)};${cursorX + 1}H`;
   return (
     (encoding === "SGR" ? "\x1b[?1006h" : encoding === "SGR_PIXELS" ? "\x1b[?1016h" : "") +
-    (core?.coreService?.isCursorHidden ? "\x1b[?25l" : "")
+    (core?.coreService?.isCursorHidden ? "\x1b[?25l" : "") +
+    region
   );
 }
 

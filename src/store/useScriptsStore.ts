@@ -15,6 +15,22 @@ export const SCRIPT_HOSTS_AT_ONCE = 32;
 /** Stands for the command that is not saved, where a script's id goes. Saved scripts have UUIDs. */
 export const COMMAND_ID = "command";
 
+/** What a host that never started comes back with once its run was cancelled, as the backend answers it. */
+const CANCELLED_BEFORE_START: ScriptResult = {
+  stdout: "",
+  stderr: "",
+  exit_code: null,
+  exit_signal: null,
+  duration_ms: 0,
+  truncated: false,
+  timed_out: false,
+  cancelled: true,
+  end: "cancelled",
+};
+
+/** The run whose cancel the backend took: its hosts still waiting are not sent. One run goes at a time. */
+let cancelledRun: number | null = null;
+
 interface ScriptRun {
   /** A saved script's or snippet's id, or `COMMAND_ID`. */
   scriptId: string;
@@ -149,6 +165,7 @@ export const useScriptsStore = create<ScriptsState>((set, get) => ({
         commandRan: command?.body,
       },
     });
+    cancelledRun = null;
     try {
       const run = await invoke<number>("begin_script_run");
       const current = get().run;
@@ -157,11 +174,14 @@ export const useScriptsStore = create<ScriptsState>((set, get) => ({
       set({ run: { ...current, runNumber: run } });
       // A few workers, each taking the next host: every host at once would
       // take a backend thread each, and past its pool every other command waits.
-      // After a cancel the rest still go out, and come back cancelled at once.
       let next = 0;
       const worker = async () => {
         while (next < steps.length) {
           const { connectionId } = steps[next++];
+          if (cancelledRun === run) {
+            update(connectionId, { status: "cancelled", result: CANCELLED_BEFORE_START });
+            continue;
+          }
           update(connectionId, { status: "running" });
           try {
             const result = await (command
@@ -190,6 +210,7 @@ export const useScriptsStore = create<ScriptsState>((set, get) => ({
     set({ cancelling: true });
     try {
       await invoke("cancel_script_run", { run: runNumber });
+      cancelledRun = runNumber;
     } catch {
       set({ cancelling: false });
     }
