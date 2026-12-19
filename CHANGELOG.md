@@ -34,6 +34,7 @@ every commit since the release before it.
 
 ### Changed
 
+- **The main window is at least 640 px wide**, the width every button row is checked at.
 - **New connection…, New port forward…, New credential… and New snippet…** end in "…" in
   the command palette and on the buttons' hints, as they open a form first.
 - **A changed host key offers Dismiss and Trust only**, on one line, Trust on the right in

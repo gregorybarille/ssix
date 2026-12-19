@@ -14,6 +14,7 @@
       {
         "title": "SSIX - SSH Client",
         "width": 1200,
+        "minWidth": 640,
         "height": 800,
         "resizable": true,
         "fullscreen": false
