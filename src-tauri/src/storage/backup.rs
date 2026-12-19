@@ -503,6 +503,20 @@ fn restore_seal(
     })
 }
 
+/// The secrets of the live `files`. Unreadable (a lost keychain key): what a
+/// restore replaces counts as empty.
+fn live_secrets(files: &Files) -> Result<HashMap<String, String>, String> {
+    let bytes = files
+        .iter()
+        .find(|(n, _)| n == "secrets.json")
+        .map(|(_, b)| b.as_slice());
+    match crate::storage::secret_store::open(bytes) {
+        Ok((map, _)) => Ok(map),
+        Err(e) if e.starts_with(crate::storage::secret_store::UNREADABLE) => Ok(HashMap::new()),
+        Err(e) => Err(e),
+    }
+}
+
 /// What `restore(name)` would change, from the same checked archive, without
 /// changing anything. Secrets are named, never shown (see `backup_diff`).
 pub fn preview(
@@ -512,18 +526,6 @@ pub fn preview(
     check_name(name)?;
     let restored = read_verified(&backups_dir().join(name))?;
     let live = with_files_locked(read_live_files)?;
-    let live_secrets = |files: &Files| -> Result<HashMap<String, String>, String> {
-        let bytes = files
-            .iter()
-            .find(|(n, _)| n == "secrets.json")
-            .map(|(_, b)| b.as_slice());
-        // Unreadable (a lost keychain key): what a restore replaces counts as empty.
-        match crate::storage::secret_store::open(bytes) {
-            Ok((map, _)) => Ok(map),
-            Err(e) if e.starts_with(crate::storage::secret_store::UNREADABLE) => Ok(HashMap::new()),
-            Err(e) => Err(e),
-        }
-    };
     let now_secrets_raw = live_secrets(&live)?;
     let backup_secrets = restored_secrets(&restored, password)?;
     let file = |files: &Files, wanted: &str| {
@@ -620,7 +622,18 @@ pub fn restore(
         let live = read_live_files()?;
         // Chosen before anything is written: a locked store stops the restore here.
         let secrets = match secrets {
-            Some((map, seal)) => Some((map, restore_seal(seal)?)),
+            Some((mut map, seal)) => {
+                // Git logins stay as they are now: one forgotten since the
+                // backup is not brought back (the preview does not list them).
+                // Read before `restore_seal`, which can take the backup's key.
+                let git =
+                    |key: &String| key.starts_with(crate::storage::keychain::GIT_LOGIN_PREFIX);
+                let now = live_secrets(&live)?;
+                let seal = restore_seal(seal)?;
+                map.retain(|key, _| !git(key));
+                map.extend(now.into_iter().filter(|(key, _)| git(key)));
+                Some((map, seal))
+            }
             None => None,
         };
         let safety = if has_data(&live) {
@@ -1474,6 +1487,37 @@ mod tests {
             assert!(!preview(&backup.name, None).unwrap().secrets_unreadable);
             restore(&backup.name, None, false).unwrap();
             assert_eq!(live_secret("c1").as_deref(), Some("saved"));
+        });
+    }
+
+    #[test]
+    fn a_restore_keeps_the_git_logins_of_now() {
+        use crate::storage::keychain::{change_git_logins, forget_git_logins, git_login};
+        with_isolated_data_dir(|| {
+            write_live("data.json", &data_json(15));
+            set_live_secret("from-backup");
+            change_git_logins(
+                &[("git-login:password:https://a@old".into(), "old".into())],
+                &[],
+            )
+            .unwrap();
+            let backup = create(BackupReason::Manual).unwrap();
+            forget_git_logins().unwrap();
+            change_git_logins(
+                &[("git-login:password:https://a@new".into(), "new".into())],
+                &[],
+            )
+            .unwrap();
+            set_live_secret("newer");
+
+            restore(&backup.name, None, false).unwrap();
+            assert_eq!(live_secret("c1").as_deref(), Some("from-backup"));
+            // Forgotten stays forgotten; remembered since stays remembered.
+            assert!(git_login("git-login:password:https://a@old").is_none());
+            assert_eq!(
+                git_login("git-login:password:https://a@new").as_deref(),
+                Some("new")
+            );
         });
     }
 

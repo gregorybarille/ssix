@@ -228,8 +228,9 @@ function PreviewSections({
             Skipped ({skipped.length})
           </h3>
           <ul className="space-y-2">
-            {skipped.map((skip) => (
-              <SkipRow key={`${skip.category}:${skip.name}:${skip.source}`} skip={skip} />
+            {/* Two skips can be alike (Tabby profiles of one name); the list never reorders. */}
+            {skipped.map((skip, index) => (
+              <SkipRow key={index} skip={skip} />
             ))}
           </ul>
         </section>

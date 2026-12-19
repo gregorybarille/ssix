@@ -121,6 +121,8 @@ under the backup's:
   only unreachable (its service not running) stops the restore instead.
 - A typed backup password must be checked before Restore; clear it to restore
   without the backup's secrets.
+- Logins Git Sync remembered are not restored: they stay as they are now, so
+  one you forgot after the backup is not brought back.
 - **Master password:** a backup restores anywhere. One made under another
   master password asks for that password in the restore preview; without it,
   the restore keeps the secrets saved now.

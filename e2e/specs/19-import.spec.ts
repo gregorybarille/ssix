@@ -20,7 +20,7 @@
  *   - unreadable files and hostile lines being reported;
  *   - MobaXterm sessions, with their folder, and an RDP session skipped;
  *   - an mRemoteNG file whose password, imported on request, really signs in;
- *   - a folder of Remmina files.
+ *   - a folder of Remmina files, with a name used in two groups: the second is named after its group.
  */
 import { createCipheriv, pbkdf2Sync, randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -826,10 +826,16 @@ describe("Import from SSH config", () => {
       join(remmina, "1700000000001.remmina"),
       ["[remmina]", "name=e2e19-remmina-rdp", "protocol=RDP", "server=10.19.3.2", ""].join("\n"),
     );
+    // The same name in another group: named after its group, not skipped.
+    writeFileSync(
+      join(remmina, "1700000000002.remmina"),
+      ["[remmina]", "name=e2e19-remmina", "protocol=SSH", "server=10.19.3.3", "username=rem19", "group=Staging", ""].join("\n"),
+    );
 
     await openImportFrom("remmina", remmina);
     await waitForItem("e2e19-remmina");
     await expectSkip("e2e19-remmina-rdp", "unsupported", "Not an SSH session");
+    await waitForItem("e2e19-remmina (Staging)");
     await confirmImport();
     await closeImport();
 
@@ -838,5 +844,8 @@ describe("Import from SSH config", () => {
     expect(imported.port).toBe(2022);
     expect(imported.folder).toBe("Lab");
     expect((await credentialOf(imported.credential_id)).username).toBe("rem19");
+    const staging = await connectionNamed("e2e19-remmina (Staging)");
+    expect(staging.host).toBe("10.19.3.3");
+    expect(staging.folder).toBe("Staging");
   });
 });

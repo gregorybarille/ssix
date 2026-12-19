@@ -55,7 +55,7 @@ use crate::storage::{keychain, load_data, with_data_mut_undoable};
 pub(crate) mod session;
 pub(crate) mod sources;
 
-use session::{plan_session, SessionFile};
+use session::{plan_session, Session, SessionFile};
 
 #[cfg(test)]
 use ts_rs::TS;
@@ -1359,6 +1359,8 @@ pub(crate) struct KnownConnections {
     by_name: HashMap<String, (String, bool)>,
     /// Destination to the first name that has it, and whether that is stored.
     by_destination: HashMap<String, (String, bool)>,
+    /// Why a name an earlier row took is refused, when not in an SSH config's words.
+    duplicate: Option<&'static str>,
 }
 
 impl KnownConnections {
@@ -1397,7 +1399,9 @@ impl KnownConnections {
                 ),
                 (false, _) => refuse(
                     ImportSkipCategory::Duplicate,
-                    "An earlier entry in this config uses the same name".to_string(),
+                    self.duplicate
+                        .unwrap_or("An earlier entry in this config uses the same name")
+                        .to_string(),
                 ),
             };
         }
@@ -1680,6 +1684,9 @@ impl Planner {
 /// `build_plan` for another client's sessions.
 pub(crate) fn build_session_plan(read: &SessionFile, data: &AppData, env: &ImportEnv) -> Plan {
     let mut planner = Planner::new(data, env);
+    planner.known.duplicate = Some(SESSION_DUPLICATE);
+    // The folder of the first session of each name, to tell `Prod/web` from `Staging/web`.
+    let mut first_folder: HashMap<String, Option<String>> = HashMap::new();
     let mut sessions = 0;
     for entry in &read.sessions {
         let session = match entry {
@@ -1699,11 +1706,45 @@ pub(crate) fn build_session_plan(read: &SessionFile, data: &AppData, env: &Impor
             break;
         }
         sessions += 1;
+        let renamed;
+        let session = match in_other_folder(&mut first_folder, session) {
+            Some(name) => {
+                renamed = Session {
+                    name,
+                    ..session.clone()
+                };
+                &renamed
+            }
+            None => session,
+        };
         for outcome in plan_session(env, session) {
             planner.offer(outcome);
         }
     }
     planner.plan
+}
+
+const SESSION_DUPLICATE: &str =
+    "Another session in this file has this name: rename one to import both";
+
+/// `web (Staging)` for a session named as an earlier one of another folder,
+/// after its own folder's last part. The same on every import of the file, so
+/// a second one finds it already imported.
+fn in_other_folder(
+    first_folder: &mut HashMap<String, Option<String>>,
+    session: &Session,
+) -> Option<String> {
+    let clean = |text: &str| text.replace('\t', " ").trim().to_string();
+    let name = clean(&session.name);
+    let folder = session.folder.as_deref().map(clean);
+    let first = first_folder
+        .entry(name.clone())
+        .or_insert_with(|| folder.clone());
+    if *first == folder {
+        return None;
+    }
+    let last = folder?.rsplit('/').next()?.trim().to_string();
+    (!last.is_empty()).then(|| format!("{name} ({last})"))
 }
 
 /// What an import read: an SSH config, or another client's sessions.

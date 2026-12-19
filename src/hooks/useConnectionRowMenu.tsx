@@ -30,6 +30,7 @@ import { useSettingsStore } from "@/store/useSettingsStore";
 import { useTerminalsStore } from "@/store/useTerminalsStore";
 import type { Connection, Credential } from "@/types";
 import { ContextMenu, isContextMenuKey, useContextMenu, type ContextMenuItem } from "@/components/common/ContextMenu";
+import { isDeleteKey } from "@/components/common/ItemMenu";
 import { useAnchoredMenu } from "@/components/common/AnchoredMenu";
 
 /*
@@ -307,7 +308,7 @@ export function useSelectionMenu() {
       }
       // Not on one of its buttons. Both ask first, and can be undone.
       if (e.target !== e.currentTarget) return;
-      if (e.key !== "Delete" && !(e.metaKey && e.key === "Backspace")) return;
+      if (!isDeleteKey(e)) return;
       e.preventDefault();
       e.stopPropagation();
       const { selected } = useConnectionSelectionStore.getState();

@@ -46,6 +46,7 @@ import {
   type ConnectionRowActions,
 } from "@/hooks/useConnectionRowMenu";
 import { ContextMenu, isContextMenuKey, useContextMenu, type ContextMenuItem } from "@/components/common/ContextMenu";
+import { isDeleteKey } from "@/components/common/ItemMenu";
 import { FolderPicker } from "./FolderPicker";
 import { Button } from "@/components/ui/button";
 import { DragChip } from "@/components/ui/drag-chip";
@@ -450,7 +451,7 @@ export const FolderTree = React.memo(function FolderTree({
       const open =
         e.key === "F2"
           ? setRenaming
-          : e.key === "Delete" || (e.metaKey && e.key === "Backspace")
+          : isDeleteKey(e)
             ? setDeleting
             : null;
       if (!open) return;
