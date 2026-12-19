@@ -96,6 +96,14 @@ every commit since the release before it.
 
 ### Fixed
 
+- **A key path that names a pipe or a device no longer stops Connect.** A pipe froze Connect for
+  good, and with saved passwords locked, an endless file such as `/dev/zero` used up memory. Such
+  a path now fails at once with "is not a file".
+- **Git Sync Apply stays busy until it ends.** A status check ending during Apply no longer
+  enabled the buttons before Apply was done.
+- **Opening many terminals at once no longer logs in one time too many.** When the server refused
+  one more terminal on a login, the next one now joins the other open logins instead of starting a
+  new one.
 - **Install key keeps its result.** While a key is being installed, the connection form's
   Cancel and Save are greyed out, and switching view says to wait for the install to end,
   where it used to drop the install's result with the panel.

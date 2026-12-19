@@ -151,9 +151,11 @@ static LOGINS: Mutex<Logins> = Mutex::new(Logins {
 });
 
 impl Logins {
-    /// A place on the open login of `key`, if it has room.
-    fn join(&mut self, key: LoginKey) -> Option<Place> {
-        let entry = (self.open.iter_mut()).find(|e| e.room == Room::Yes && e.key == key)?;
+    /// A place on an open login of `key` with room, other than those that `refused`.
+    fn join(&mut self, key: LoginKey, refused: &[Arc<Login>]) -> Option<Place> {
+        let entry = (self.open.iter_mut()).find(|e| {
+            e.room == Room::Yes && e.key == key && !refused.iter().any(|r| Arc::ptr_eq(r, &e.login))
+        })?;
         entry.terminals += 1;
         Some(Place::new(Arc::clone(&entry.login)))
     }
@@ -168,7 +170,7 @@ pub(super) fn join_open(key: LoginKey) -> Option<Place> {
     if logins.one_channel.contains(&key) {
         return None;
     }
-    logins.join(key)
+    logins.join(key, &[])
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -181,10 +183,11 @@ enum Turn {
     Lead(Leading),
 }
 
-/// Join an open login if `may_join`, wait for one under way, or make it.
-fn turn(key: LoginKey, may_join: bool) -> Turn {
+/// Join an open login other than those that `refused` this terminal, wait for
+/// one under way, or make it.
+fn turn(key: LoginKey, refused: &[Arc<Login>]) -> Turn {
     let mut logins = lock(&LOGINS);
-    if let Some(place) = may_join.then(|| logins.join(key)).flatten() {
+    if let Some(place) = logins.join(key, refused) {
         return Turn::Join(place);
     }
     if let Some((_, attempt)) = logins.under_way.iter().find(|(other, _)| *other == key) {
@@ -621,7 +624,8 @@ pub(super) fn open_shell_on_a_login(
     log_in: impl FnOnce() -> Result<Session, String>,
 ) -> Result<OpenShell, String> {
     let cancelled = opts.cancelled.as_deref();
-    let mut may_join = true;
+    // A login that failed this terminal is not asked again; another one may be.
+    let mut refused: Vec<Arc<Login>> = Vec::new();
     let leading = loop {
         stop_if_cancelled(cancelled)?;
         // Looked up at each turn: it may be found out while this one waits.
@@ -632,7 +636,7 @@ pub(super) fn open_shell_on_a_login(
             };
             return start_shell(log_in()?, target, &alone);
         }
-        match turn(key, may_join) {
+        match turn(key, &refused) {
             Turn::Join(place) => {
                 let login = Arc::clone(&place.login);
                 let heard = login.last_heard().elapsed() < JUST_HEARD;
@@ -644,11 +648,10 @@ pub(super) fn open_shell_on_a_login(
                     // A login of its own works, or says what is wrong.
                     Err(_) => {}
                 }
-                may_join = false;
+                refused.push(login);
             }
             Turn::Wait(attempt) => {
                 attempt.wait(cancelled)?;
-                may_join = true;
             }
             Turn::Lead(leading) => break leading,
         }

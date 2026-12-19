@@ -41,6 +41,7 @@ use tauri::{AppHandle, Manager};
 
 pub(crate) mod agent;
 mod auth;
+pub(crate) use auth::read_key_head;
 pub(crate) mod auth_prompt;
 mod control;
 pub(crate) mod debug;

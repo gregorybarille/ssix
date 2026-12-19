@@ -867,13 +867,14 @@ describe("SettingsPanel", () => {
     await act(async () => void (await save({ ...defaults, theme: "light", sidebar_top: ["scripts"] })));
     await wait(DEBOUNCE_MS + 100);
     fireEvent.click(autoCopy());
-    await wait(DEBOUNCE_MS + 100);
-
-    expect(stored()).toMatchObject({
-      theme: "light",
-      sidebar_top: ["scripts"],
-      auto_copy_selection: false,
-    });
+    // The save lands after the debounce and its 20 ms: waited for, as a loaded run is slower.
+    await waitFor(() =>
+      expect(stored()).toMatchObject({
+        theme: "light",
+        sidebar_top: ["scripts"],
+        auto_copy_selection: false,
+      }),
+    );
     vi.mocked(invoke).mockReset();
   });
 

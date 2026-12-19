@@ -624,8 +624,7 @@ fn is_unencrypted_key_file(cred: &Credential) -> bool {
     else {
         return false;
     };
-    fs::read_to_string(crate::ssh_config::expand_home(path))
-        .ok()
+    crate::ssh::read_key_head(&crate::ssh_config::expand_home(path))
         .and_then(|text| ssh_key::PrivateKey::from_openssh(&text).ok())
         .is_some_and(|key| !key.is_encrypted())
 }
@@ -1128,6 +1127,48 @@ mod tests {
             };
             enrich_credential(&mut cred(key_file(None))).unwrap();
             let err = enrich_credential(&mut cred(key_file(Some("pp")))).unwrap_err();
+            assert!(err.starts_with(secret_store::LOCKED), "{err}");
+        });
+    }
+
+    /// A key path from an import or a pull may name a pipe: opening it would
+    /// block Connect for good while the store is locked.
+    #[cfg(unix)]
+    #[test]
+    fn a_key_path_that_is_a_pipe_waits_for_the_unlock_without_blocking() {
+        with_isolated_data_dir(|| {
+            replace_for_credential("c1", &pw("hunter2")).unwrap();
+            change_store(StoreKind::Password, Some("correct horse")).unwrap();
+            secret_store::forget_unlocked();
+            let fifo = crate::storage::data_dir().join("pipe");
+            let made = std::process::Command::new("mkfifo")
+                .arg(&fifo)
+                .status()
+                .unwrap();
+            assert!(made.success());
+            let mut cred = Credential {
+                id: "k1".into(),
+                name: "k1".into(),
+                username: "u".into(),
+                kind: CredentialKind::SshKey {
+                    private_key_path: Some(fifo.display().to_string()),
+                    private_key: None,
+                    passphrase: None,
+                },
+                is_private: false,
+            };
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || tx.send(enrich_credential(&mut cred)).unwrap());
+            let answer = rx.recv_timeout(std::time::Duration::from_secs(5));
+            // Let a blocked open return, so the test thread does not outlive the folder;
+            // without a reader, a non-blocking open fails at once instead of waiting.
+            {
+                use std::os::unix::fs::OpenOptionsExt;
+                let _ = (std::fs::OpenOptions::new().write(true))
+                    .custom_flags(libc::O_NONBLOCK)
+                    .open(&fifo);
+            }
+            let err = answer.expect("Connect blocked on a pipe").unwrap_err();
             assert!(err.starts_with(secret_store::LOCKED), "{err}");
         });
     }
