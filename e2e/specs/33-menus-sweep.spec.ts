@@ -154,6 +154,12 @@ const VIEWS: SweptView[] = [
     open: async () => {
       await click(sel.navTerminals);
       await firstOf(sel.terminalPaneHeader);
+      // The shown terminal takes the keyboard 50 ms after it shows: a tab focused
+      // before then loses it, and Shift+F10 opens the pane's menu instead.
+      await browser.waitUntil(() => browser.execute(() => !!document.activeElement?.closest(".xterm")), {
+        timeout: 5_000,
+        timeoutMsg: "The terminal never took the keyboard",
+      });
     },
     items: `[role="tab"][aria-label^="Terminal"], ${sel.terminalPaneHeader}`,
     mine: PREFIX,

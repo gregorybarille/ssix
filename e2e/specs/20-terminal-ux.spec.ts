@@ -1066,8 +1066,12 @@ describe("Terminal UX", () => {
           },
           { timeout: 10_000 },
         )
-        .catch(() => {
-          throw new Error(`no toast said what was copied; the last toast: ${JSON.stringify(lastToast)}`);
+        .catch(async () => {
+          // WebKitGTK may refuse a clipboard write it does not count as the user's: say whether the window had focus.
+          const focused = await browser.execute(() => document.hasFocus());
+          throw new Error(
+            `no toast said what was copied; the last toast: ${JSON.stringify(lastToast)}; window focused: ${focused}`,
+          );
         });
 
       // A click is the user's: WebKitGTK lets the page read the clipboard on it.

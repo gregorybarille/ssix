@@ -287,6 +287,15 @@ pub(super) fn authenticate_with_credential(
         AuthMethod::Password(pw) => session
             .userauth_password(username, pw)
             .map_err(|e| CredentialFailure::from_error(&e, format!("Password auth failed: {}", e))),
+        // libssh2 opens the file as it is: a pipe would hold the login up for good.
+        AuthMethod::Key { path, .. }
+            if std::fs::metadata(path).is_ok_and(|meta| !meta.is_file()) =>
+        {
+            Err(CredentialFailure::Local(format!(
+                "Key auth failed: {} is not a file",
+                path
+            )))
+        }
         AuthMethod::Key { path, passphrase } => session
             .userauth_pubkey_file(username, None, Path::new(path), passphrase.as_deref())
             .map_err(|e| key_failure(e, &|| read_key_head(path))),
@@ -303,9 +312,13 @@ pub(super) fn authenticate_with_credential(
 }
 
 /// The start of a key file, enough for its header: a path to a big file or a
-/// pipe must not hold the login up.
-pub(super) fn read_key_head(path: &str) -> Option<String> {
+/// pipe must not hold the login up (opening a pipe blocks, so only a regular
+/// file is opened).
+pub(crate) fn read_key_head(path: &str) -> Option<String> {
     use std::io::Read;
+    if !std::fs::metadata(path).ok()?.is_file() {
+        return None;
+    }
     let mut head = String::new();
     std::fs::File::open(path)
         .ok()?
@@ -358,6 +371,47 @@ mod credential_failure_tests {
     fn failure(code: i32, reason: &'static str) -> CredentialFailure {
         let error = ssh2::Error::new(ssh2::ErrorCode::Session(code), reason);
         CredentialFailure::from_error(&error, reason.to_string())
+    }
+
+    /// libssh2 would open a pipe named as the key and wait on it for good.
+    #[cfg(unix)]
+    #[test]
+    fn a_key_path_that_is_a_pipe_fails_at_once() {
+        let fifo = std::env::temp_dir().join(format!("ssix-pipe-{}", uuid::Uuid::new_v4()));
+        let made = std::process::Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .unwrap();
+        assert!(made.success());
+        let endpoint = crate::ssh::Endpoint {
+            host: "127.0.0.1".into(),
+            port: 22,
+            username: "u".into(),
+            auth: AuthMethod::Key {
+                path: fifo.display().to_string(),
+                passphrase: None,
+            },
+            proxy_command: None,
+            host_key_alias: None,
+        };
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let session = Session::new().unwrap();
+            let debug = crate::ssh::SshDebug::new(0, "test");
+            let _ = tx.send(authenticate_with_credential(&session, &endpoint, &debug).err());
+        });
+        let failure = rx.recv_timeout(std::time::Duration::from_secs(5));
+        // Let a blocked open return; without a reader, this open fails at once.
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            let _ = (std::fs::OpenOptions::new().write(true))
+                .custom_flags(libc::O_NONBLOCK)
+                .open(&fifo);
+        }
+        let _ = std::fs::remove_file(&fifo);
+        let failure = failure.expect("the login waited on the pipe").unwrap();
+        assert!(matches!(failure, CredentialFailure::Local(_)));
+        assert!(failure.into_message().ends_with("is not a file"));
     }
 
     #[test]

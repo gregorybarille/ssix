@@ -245,30 +245,37 @@ export const useGitSyncStore = create<GitSyncState>((set, get) => ({
     const { incoming, goBack, rerunApplied } = get();
     const past = goBack ? pastOf(goBack) : undefined;
     if (!incoming) return false;
-    set({ isLoading: true, incomingError: null });
-    try {
-      const input: GitSyncApplyInput = { past, token: incoming.token, take };
-      const backup = await invoke<BackupInfo>("git_sync_apply", { input });
-      const count = incoming.changes.length;
-      const done = !goBack
-        ? `Reviewed ${count} change${count === 1 ? "" : "s"} from Git.`
-        : goBack.action === "undo"
-          ? `Undid "${goBack.commit.subject}". The next Sync sends it.`
-          : `Everything is back as it was at "${goBack.commit.subject}". The next Sync sends it.`;
-      set({
-        incoming: null,
-        goBack: null,
-        rerunApplied: null,
-        actionOutput: `${done} Your data from before is in the backup ${backup.name}.`,
-      });
-    } catch (err) {
-      set({ incomingError: errorMessage(err) });
-      // Refused when something changed since: the list as it is now, to look at again.
-      await invoke<GitSyncIncoming>("git_sync_incoming", { past }).then((now) => set({ incoming: now }), () => undefined);
-      return false;
-    } finally {
-      set({ isLoading: false });
-    }
+    set({ incomingError: null });
+    // Counted with the other actions, so a status read ending meanwhile keeps it busy.
+    const applied = await runAsyncRethrow(
+      set,
+      async () => {
+        try {
+          const input: GitSyncApplyInput = { past, token: incoming.token, take };
+          const backup = await invoke<BackupInfo>("git_sync_apply", { input });
+          const count = incoming.changes.length;
+          const done = !goBack
+            ? `Reviewed ${count} change${count === 1 ? "" : "s"} from Git.`
+            : goBack.action === "undo"
+              ? `Undid "${goBack.commit.subject}". The next Sync sends it.`
+              : `Everything is back as it was at "${goBack.commit.subject}". The next Sync sends it.`;
+          set({
+            incoming: null,
+            goBack: null,
+            rerunApplied: null,
+            actionOutput: `${done} Your data from before is in the backup ${backup.name}.`,
+          });
+          return true;
+        } catch (err) {
+          set({ incomingError: errorMessage(err) });
+          // Refused when something changed since: the list as it is now, to look at again.
+          await invoke<GitSyncIncoming>("git_sync_incoming", { past }).then((now) => set({ incoming: now }), () => undefined);
+          return false;
+        }
+      },
+      { recordError: false },
+    );
+    if (!applied) return false;
     await reloadSavedData();
     await get().fetchStatus();
     // Its own failure shows as that action's.
