@@ -71,7 +71,7 @@ describe("Button rows", () => {
       });
     const wrapping = files(root)
       .filter((path) => readFileSync(path, "utf8").includes("flex-wrap"))
-      .map((path) => relative(root, path));
+      .map((path) => relative(root, path).replaceAll("\\", "/"));
     expect(wrapping.sort()).toEqual(Object.keys(WRAPS).sort());
   });
 });

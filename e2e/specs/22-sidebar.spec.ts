@@ -26,6 +26,7 @@ import {
   openCredentialEditor,
   openRunPanel,
   openSettingsTab,
+  reveal,
   rightClick,
   textContentOf,
   waitForGone,
@@ -390,6 +391,7 @@ describe("Sidebar order", () => {
 
       await navigateTo("connections");
       await ensureConnectionRowsLayout();
+      await reveal(sel.connectionRowByName("conn-22-a"));
       await click(`${sel.connectionRowByName("conn-22-a")} ${sel.connectionBrowse}`);
       await (await browser.$(sel.filesPane("remote"))).waitForExist({ timeout: 15_000 });
       await check("Files, remote alone");
