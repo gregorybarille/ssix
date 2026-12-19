@@ -98,14 +98,15 @@ describe("rows pasted or typed", () => {
 });
 
 describe("rowsProblem on a large table", () => {
-  it("checks 1000 rows against 1000 saved names without a pause on each key", () => {
+  it("checks 1000 rows against 5000 saved names without a pause on each key", () => {
     const rows = Array.from({ length: 1000 }, (_, i) => ({ ...EMPTY_ROW, name: `new-${i}`, host: "h" }));
-    const saved = Array.from({ length: 1000 }, (_, i) => `saved-${i}`);
+    const saved = Array.from({ length: 5000 }, (_, i) => `saved-${i}`);
     rowsProblem(rows, NONE, saved);
     const start = performance.now();
     expect(rowsProblem(rows, NONE, saved)).toBeNull();
-    // Each row against every name took about 50 ms on a fast Mac, under 1 ms since.
-    expect(performance.now() - start).toBeLessThan(15);
+    // Each row against every name took about 250 ms on a fast Mac, about 1 ms since:
+    // a wide margin for slow CI machines either way.
+    expect(performance.now() - start).toBeLessThan(60);
   });
 });
 
