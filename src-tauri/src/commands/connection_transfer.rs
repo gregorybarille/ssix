@@ -422,13 +422,11 @@ fn place_of(host: &str, port: u16, kind: &ConnectionKind) -> String {
     )
 }
 
-fn find_match(data: &AppData, f: &ConnectionFields) -> Option<ImportMatch> {
+/// `added`: connections this import made, which its preview could not show.
+fn find_match(data: &AppData, f: &ConnectionFields, added: &[String]) -> Option<ImportMatch> {
     let name = f.name.trim().to_lowercase();
-    if let Some(conn) = data
-        .connections
-        .iter()
-        .find(|c| c.name.to_lowercase() == name)
-    {
+    let here = || data.connections.iter().filter(|c| !added.contains(&c.id));
+    if let Some(conn) = here().find(|c| c.name.to_lowercase() == name) {
         return Some(ImportMatch {
             id: conn.id.clone(),
             name: conn.name.clone(),
@@ -436,8 +434,7 @@ fn find_match(data: &AppData, f: &ConnectionFields) -> Option<ImportMatch> {
         });
     }
     let place = place_of(f.host.trim(), f.port, &f.kind);
-    data.connections
-        .iter()
+    here()
         .find(|c| place_of(&c.host, c.port, &c.kind) == place)
         .map(|conn| ImportMatch {
             id: conn.id.clone(),
@@ -521,7 +518,7 @@ fn preview(data: &AppData, text: &str) -> Result<ConnectionsImportPreview, Strin
     for (index, entry) in entries.iter().enumerate() {
         let mut f = fields_of(entry, index)?;
         let (host, port) = address_of(&f.host, f.port, &f.kind);
-        let matches = find_match(data, &f);
+        let matches = find_match(data, &f, &[]);
         let mut warnings = warnings_of(&f);
         if let Some(found) = &matches {
             warnings.extend(moved_credentials(data, &mut f, found));
@@ -652,6 +649,8 @@ fn apply(
     let mut imported_tags: Vec<String> = Vec::new();
     // Two rows of the file must not both write over one connection.
     let mut replaced_ids: Vec<String> = Vec::new();
+    // Added by a row before: a Replace acts on what the preview showed, never on these.
+    let mut added_ids: Vec<String> = Vec::new();
     for choice in &input.choices {
         let Some(entry) = entries.get(choice.index) else {
             return Err("The import names a connection the file does not have".to_string());
@@ -693,14 +692,14 @@ fn apply(
                 match check_connection(data, &mut f, None) {
                     Ok(()) => {
                         imported_tags.extend(f.tags.iter().cloned());
-                        insert_new_connection(data, f);
+                        added_ids.push(insert_new_connection(data, f).id);
                         result.added += 1;
                     }
                     Err(e) => skip(&mut result, e),
                 }
             }
             ImportAction::Replace => {
-                let Some(found) = find_match(data, &f) else {
+                let Some(found) = find_match(data, &f, &added_ids) else {
                     skip(&mut result, "Nothing here matches it any more".to_string());
                     continue;
                 };
@@ -1242,6 +1241,41 @@ mod tests {
         .unwrap();
         assert_eq!(result.added, 0);
         assert!(result.skipped[0].reason.contains("already exists"));
+    }
+
+    /// Row one adds "web"; row two, shown as replacing "renamed" at the same
+    /// address, must not replace the "web" just added instead.
+    #[test]
+    fn a_replace_never_acts_on_a_connection_the_import_just_added() {
+        let mut here = data();
+        here.connections[0].name = "renamed".into();
+        let row = parse_file(&all(&data(), true, true)).unwrap()[0].clone();
+        let mut moved = row.clone();
+        moved.insert("folder".into(), serde_json::json!("moved"));
+        let text = format!(
+            r#"{{"format":"ssix-connections","version":1,"connections":[{},{}]}}"#,
+            serde_json::to_string(&row).unwrap(),
+            serde_json::to_string(&moved).unwrap()
+        );
+        let found = preview(&here, &text).unwrap();
+        assert_eq!(
+            found.connections[1].matches.as_ref().unwrap().name,
+            "renamed"
+        );
+        let (result, _) = apply(
+            &mut here,
+            &choose(
+                &text,
+                &[(0, ImportAction::Add), (1, ImportAction::Replace)],
+                Some("c1"),
+            ),
+        )
+        .unwrap();
+        assert_eq!((result.added, result.replaced), (1, 1), "{result:?}");
+        let renamed = here.connections.iter().find(|c| c.id == "a").unwrap();
+        assert_eq!(renamed.folder.as_deref(), Some("moved"));
+        let added = here.connections.iter().find(|c| c.name == "web").unwrap();
+        assert_eq!(added.folder.as_deref(), Some("eu"));
     }
 
     #[test]

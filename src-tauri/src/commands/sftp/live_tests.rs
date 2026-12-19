@@ -1586,11 +1586,20 @@ fn live_sftp_a_download_whose_name_was_taken_meanwhile_asks() {
             other => panic!("expected a conflict, got {:?}", other),
         }
         assert_eq!(fs::read_to_string(&target).unwrap(), "first");
-        let names: Vec<_> = fs::read_dir(&local.0)
-            .unwrap()
-            .map(|e| e.unwrap().file_name())
-            .collect();
-        assert_eq!(names, ["f.bin"], "no temporary left");
+        // The whole copy stays for a Replace, which goes on from it and leaves nothing.
+        let names = || -> Vec<_> {
+            fs::read_dir(&local.0)
+                .unwrap()
+                .map(|e| e.unwrap().file_name())
+                .collect()
+        };
+        assert_eq!(names().len(), 2, "the copy is kept: {:?}", names());
+        assert_done(transfer(TransferInput {
+            on_conflict: OnConflict::Replace,
+            ..input(dir.child("f.bin"))
+        }));
+        assert_eq!(fs::metadata(&target).unwrap().len(), 50331648);
+        assert_eq!(names(), ["f.bin"], "no temporary left");
 
         // A folder made meanwhile asks too, rather than taking the files in.
         sh(

@@ -198,11 +198,7 @@ impl Pulled {
 }
 
 pub(super) fn snapshot_at(repo_path: &Path, commit: &str) -> Option<String> {
-    let path = format!("{commit}:{EXPORT_DIR}/{DATA_FILE}");
-    // `cat-file blob`: the bytes as committed, whatever a textconv driver says.
-    git(repo_path, &["cat-file", "blob", &path])
-        .ok()
-        .map(|blob| blob.stdout)
+    super::committed_blob(repo_path, &format!("{commit}:{EXPORT_DIR}/{DATA_FILE}"))
 }
 
 /// The snapshot `commit` holds; `commit` comes from the page.

@@ -28,6 +28,11 @@ Set the connection's verbosity to `-v` to see these steps in the Logs view.
 A key file path may start with `~/`, which stands for your home folder, as in
 `ssh -i ~/.ssh/id_ed25519`. The path is stored as typed and expanded at login.
 
+A key SSIX generates (in the credential form) is readable only by you: mode 0600
+on macOS and Linux. On Windows, where a file takes its folder's permissions, the
+private key's inherited permissions are removed and only your account keeps access
+(with `icacls`); if that fails, the key is not kept and the error says why.
+
 ## A connection without a credential
 
 A direct connection can be saved with **Ask when connecting** in place of a

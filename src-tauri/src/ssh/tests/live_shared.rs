@@ -332,9 +332,12 @@ fn live_one_terminal_too_many_for_the_server_logs_in_anew() {
         for (shell, mark) in shells.iter().zip(600..) {
             answers(shell, mark);
         }
-        // Room again on the first login, and some left on the second.
-        shells.truncate(6);
-        thread::sleep(Duration::from_secs(1));
+        // Room again on the first login, and some left on the second: each
+        // closed and seen to end, so the server has let go of it.
+        for shell in shells.drain(6..) {
+            let _ = shell.handle.send(SessionMsg::Disconnect);
+            exit_of(&shell);
+        }
         shells.extend(gate.shells(3));
         for (shell, mark) in shells.iter().zip(700..) {
             answers(shell, mark);

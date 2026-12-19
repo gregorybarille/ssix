@@ -80,6 +80,8 @@ pub(crate) const PROXY_COMMAND_NOTE: &str =
     "This command runs on your computer every time you connect, so this row starts unticked. Read it before ticking it";
 pub(crate) const LOGIN_COMMAND_NOTE: &str =
     "This command runs on the host every time you sign in, so this row starts unticked. Read it before ticking it";
+pub(crate) const NETWORK_KEY_NOTE: &str =
+    "The key is on a network share: Windows signs in to that computer with your account to read it every time you connect, so this row starts unticked. Check it before ticking it";
 pub(crate) const STALE_PREVIEW: &str =
     "The config or your connections changed since this preview. Review it again before importing.";
 
@@ -1547,12 +1549,22 @@ impl Plan {
         if planned.login_command.is_some() {
             planned.notes.push(LOGIN_COMMAND_NOTE.to_string());
         }
+        // `\\host\share` or `//host/share`: reading the key opens SMB to `host`.
+        let network_key = credentials.iter().any(|c| {
+            c.private_key_path
+                .as_deref()
+                .is_some_and(|path| path.starts_with("\\\\") || path.starts_with("//"))
+        });
+        if network_key {
+            planned.notes.push(NETWORK_KEY_NOTE.to_string());
+        }
         known.add(planned.name.trim(), destination, false);
-        // A copied config must not run a command or open a port on the default.
+        // A copied config must not run a command, open a port or reach a share on the default.
         let preselected = twin.is_none()
             && planned.proxy_command.is_none()
             && planned.login_command.is_none()
-            && !planned.open_bind;
+            && !planned.open_bind
+            && !network_key;
         self.items.push(PlanItem {
             key: planned.key(),
             planned,
@@ -3455,6 +3467,23 @@ mod tests {
     fn preselected(preview: &ImportPreview) -> Vec<&str> {
         let ticked = preview.items.iter().filter(|i| i.preselected);
         ticked.map(|i| i.name.as_str()).collect()
+    }
+
+    /// Windows opens SMB to a key's host on Connect, and sends the login hash.
+    #[test]
+    fn a_key_on_a_network_share_starts_unticked_and_says_why() {
+        in_data_dir(|f| {
+            let preview = f.preview(
+                "Host share\n  User u\n  IdentityFile //files/keys/id\nHost local\n  User u\n  IdentityFile /home/u/.ssh/id\n",
+            );
+            assert_eq!(preselected(&preview), ["local"]);
+            let row = item(&preview, "share");
+            assert!(row.notes.iter().any(|n| n == NETWORK_KEY_NOTE), "{row:#?}");
+            assert!(!item(&preview, "local")
+                .notes
+                .iter()
+                .any(|n| n == NETWORK_KEY_NOTE));
+        });
     }
 
     #[test]

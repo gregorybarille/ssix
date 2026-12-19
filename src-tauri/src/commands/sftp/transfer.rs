@@ -1333,24 +1333,38 @@ fn walk_remote(
             false => Stop::Failed(call_error("Could not read", dir, &e)),
         }
     })?;
+    let mut named = Vec::new();
     for (name, stat) in entries {
         // These names become files on this machine, so one a server made up
         // to reach outside the target folder stops here.
-        let Some(name) = name.to_str().filter(|n| safe_local_name(n)) else {
-            plan.skip_name(rel, name.as_os_str(), "on this computer");
-            continue;
-        };
-        let child = join_rel(rel, name);
-        let path = join_remote(dir, name);
-        // A server may describe a link by its target in a listing (as
-        // `size_remote` and `delete_remote_tree` know): a link is skipped.
-        // A server refusing `lstat` is taken at its listing's word, as before.
-        let link = |sftp: &Remote| match sftp.lstat(Path::new(&path)) {
-            Ok(own) => Ok(!own.is_dir()),
-            Err(e) if super::transport_failed(&e) => Err(call_error("Could not read", &path, &e)),
-            Err(_) => Ok(false),
-        };
-        if stat.is_dir() && link(sftp)? {
+        match name.to_str().filter(|n| safe_local_name(n)) {
+            Some(name) => named.push((name.to_string(), stat)),
+            None => plan.skip_name(rel, name.as_os_str(), "on this computer"),
+        }
+    }
+    // A server may describe a link by its target in a listing (as
+    // `size_remote` and `delete_remote_tree` know): a link is skipped. The
+    // folders' `lstat`s go together, one round trip for the folder. A server
+    // refusing `lstat` is taken at its listing's word, as before.
+    let folders: Vec<String> = named
+        .iter()
+        .filter(|(_, stat)| stat.is_dir())
+        .map(|(name, _)| join_remote(dir, name))
+        .collect();
+    let mut pipe = Pipe::new(sftp);
+    let ids: Vec<u32> = folders.iter().map(|path| pipe.lstat(path)).collect();
+    let links: HashSet<String> = pipe
+        .replies(&ids)
+        .map_err(|e| call_error("Could not read", dir, &e))?
+        .into_iter()
+        .zip(folders)
+        .filter(|(own, _)| matches!(own, Reply::Attrs(own) if !own.is_dir()))
+        .map(|(_, path)| path)
+        .collect();
+    for (name, stat) in named {
+        let child = join_rel(rel, &name);
+        let path = join_remote(dir, &name);
+        if stat.is_dir() && links.contains(&path) {
             plan.skipped += 1;
         } else if stat.is_dir() {
             plan.items.push(PlanItem::Dir {
@@ -2982,6 +2996,11 @@ fn download_plan(
                 forget_staged(&staging.path);
             }
         }
+        if let (Err(Stop::Conflict { .. }), Some((key, from, staging))) = (&copied, &staging) {
+            // Whole, only its name was taken meanwhile: Replace goes on from it.
+            // Keep both writes to another name, so it is left to be removed at exit.
+            remember_partial(key, &staging.path, *from, u64::MAX, forget_staged);
+        }
         copied?;
         written.borrow_mut().record(rel, &destination);
         Ok(true)
@@ -3398,7 +3417,8 @@ where
         .and_then(|()| place(&staged));
     match &result {
         Ok(()) => guard.keep = true,
-        Err(Stop::Failed(_)) => guard.for_resume = staging.is_some(),
+        // A name taken meanwhile: the whole copy stays for a Replace to go on from.
+        Err(Stop::Failed(_) | Stop::Conflict { .. }) => guard.for_resume = staging.is_some(),
         Err(_) => {}
     }
     result
@@ -3703,6 +3723,49 @@ mod tests {
         assert!(!Path::new(&first.path).exists());
         assert!(!super::STAGED.contains(Path::new(&first.path)));
         assert!(!PARTIALS.contains_key(&k));
+    }
+
+    /// A name taken just before the rename keeps the whole copy for a Replace,
+    /// which then only renames it; a copy without a retry still leaves nothing.
+    #[test]
+    fn a_download_whose_name_was_taken_keeps_its_copy_for_a_replace() {
+        let tmp = TempDir::new("resume-conflict");
+        let target = tmp.0.join("f");
+        let from = Fingerprint { size: 5, mtime: 7 };
+        let k = key(&local_path_string(&target).unwrap());
+        let first = resume_download(&k, from, &target).unwrap();
+        let taken = stage_and_rename(&target, None, None, Some(&first), false, |file| {
+            file.write_all(b"01234").unwrap();
+            fs::write(&target, "first").unwrap();
+            Ok(())
+        });
+        assert!(matches!(taken, Err(Stop::Conflict { .. })));
+        assert_eq!(fs::read(&first.path).unwrap(), b"01234");
+        assert!(super::STAGED.contains(Path::new(&first.path)));
+        remember_partial(&k, &first.path, from, u64::MAX, forget_staged);
+
+        let second = resume_download(&k, from, &target).unwrap();
+        assert_eq!(
+            (second.path.as_str(), second.offset),
+            (first.path.as_str(), 5)
+        );
+        stage_and_rename(&target, None, None, Some(&second), true, |_| Ok(())).unwrap();
+        assert_eq!(fs::read(&target).unwrap(), b"01234");
+        assert!(!super::STAGED.contains(Path::new(&first.path)));
+
+        let other = tmp.0.join("g");
+        fs::write(&other, "there").unwrap();
+        let taken = stage_and_rename(&other, None, None, None, false, |file| {
+            file.write_all(b"x")
+                .map_err(|e| Stop::Failed(e.to_string()))
+        });
+        assert!(matches!(taken, Err(Stop::Conflict { .. })));
+        let mut names: Vec<_> = fs::read_dir(&tmp.0)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        names.sort();
+        assert_eq!(names, ["f", "g"], "no temporary file left");
     }
 
     /// A resumed download whose target went takes the source's mode as a fresh

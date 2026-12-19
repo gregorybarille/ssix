@@ -320,6 +320,7 @@ the credentials it may hold.
 - Branch override is optional; otherwise the current branch is used. The status and Sync use the same branch.
 - Empty commits are not created.
 - If `.ssix-sync` is a symbolic link, as a commit pulled from the remote can make it, nothing is exported and the action fails with a message.
+- A file of `.ssix-sync` that is not a plain file (a link, a FIFO), or is past 64 MB, as a commit pulled from the remote can make it, is never read: it counts as changed, and as at risk before an action that would overwrite it. A committed snapshot past 64 MB is not read either.
 - Your own git settings do not change what SSIX sees: untracked files are seen even with `status.showUntrackedFiles=no`, and the snapshot is read as committed whatever a textconv driver says.
 - On Windows, git runs without opening a console window.
 

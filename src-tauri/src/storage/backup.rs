@@ -36,7 +36,7 @@ type Files = Vec<(String, Vec<u8>)>;
 
 /// Largest file read back from an archive; the real files are far smaller,
 /// so anything bigger is a damaged or hostile archive.
-const MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
+pub(crate) const MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
 /// First automatic check after launch, then the interval between checks.
 const SCHEDULER_START_DELAY: Duration = Duration::from_secs(60);
 const SCHEDULER_PERIOD: Duration = Duration::from_secs(10 * 60);

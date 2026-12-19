@@ -208,8 +208,8 @@ levels deep, hidden files left out: past that, a notice says what was left. Text
 UTF-16 (with or without a byte order mark), and as Windows-1252 otherwise,
 which is what MobaXterm writes. XML is read without a DTD and expands no entity
 but XML's own, so an export cannot make SSIX fetch or read anything else. A
-Tabby config whose lists and maps nest more than 64 deep is refused before it is
-read. A name skipped shows without control characters or text-direction marks.
+Tabby config whose lists and maps nest more than 64 deep, or whose aliases
+(`*ref_0`) expand past 1,000,000 items, is refused before it is read. A name skipped shows without control characters or text-direction marks.
 
 ## Passwords
 
@@ -246,6 +246,11 @@ A key credential holds a username and an absolute path, with `~` and tokens
 expanded. Import never opens the key file and writes nothing to the secrets
 file. A key with a passphrase therefore fails to connect until you edit the
 credential and add the passphrase.
+
+A key path on a network share (`\\host\share\…` or `//host/share/…`) starts its
+row unticked, with a note: on Windows, reading the key makes the computer sign in
+to that host with your account at each Connect, which a file from elsewhere must
+not do by default.
 
 A credential is shared when one with the same username and the same path (or,
 for the agent, the same username) already exists. A stored path typed with `~`

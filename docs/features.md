@@ -553,7 +553,9 @@ half-written backup in the list.
   folder SSIX has to create gets mode 700; one that exists keeps its mode. Each
   file is created exclusively and written in place, never through a temp file, so
   a crash leaves no hidden copy of the private key; if the `.pub` cannot be
-  written, the private key is removed again. A comment with a control character
+  written, the private key is removed again. The private key is readable only by
+  you: 0600, and on Windows only your account in its permissions (see
+  [Authentication](auth.md)). A comment with a control character
   is refused, since a newline would split the public key
 - a passphrase set while generating fills in the credential's Passphrase field,
   so saving the credential is enough to log in with the encrypted key;
