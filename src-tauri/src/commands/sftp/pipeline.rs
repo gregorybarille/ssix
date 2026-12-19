@@ -706,8 +706,7 @@ pub(super) fn read_dir(
 /// A listing given up as endless is asked again: a server may repeat batches only
 /// when asked ahead, and a hostile one costs only a second wait.
 fn retried_one_at_a_time(e: &Error) -> bool {
-    matches!(e.code(), ErrorCode::SFTP(_))
-        && ![TOO_MANY, LISTING_CANCELLED].contains(&e.message())
+    matches!(e.code(), ErrorCode::SFTP(_)) && ![TOO_MANY, LISTING_CANCELLED].contains(&e.message())
 }
 
 fn read_dir_by(

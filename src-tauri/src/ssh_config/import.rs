@@ -3511,7 +3511,7 @@ mod tests {
     fn a_key_on_a_network_share_starts_unticked_and_says_why() {
         in_data_dir(|f| {
             let preview = f.preview(
-                "Host share\n  User u\n  IdentityFile //files/keys/id\nHost local\n  User u\n  IdentityFile /home/u/.ssh/id\n",
+                "Host share\n  User u\n  IdentityFile //files/keys/id\nHost local\n  User u\n  IdentityFile ~/.ssh/id\n",
             );
             assert_eq!(preselected(&preview), ["local"]);
             let row = item(&preview, "share");
