@@ -221,8 +221,8 @@ export function PortForwardsView({
               size="sm"
               className={HEADER_BUTTON}
               onClick={onNew}
-              title="New port forward"
-              aria-label="New port forward"
+              title="New port forward…"
+              aria-label="New port forward…"
               data-testid="add-forward-button"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />

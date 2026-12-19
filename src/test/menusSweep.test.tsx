@@ -543,6 +543,8 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
+  // ⌘⌫ is a macOS key; jsdom on a Mac is detected as Windows.
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 15_0)");
   spies.clear();
   resetStores();
   invokeMock.mockReset();
@@ -638,10 +640,12 @@ describe("menus sweep", () => {
     const firstItem = items[0];
     if (firstMenu && (view.focus || firstItem.matches("[tabindex], button"))) {
       const labels = firstMenu.map((e) => e.label);
+      // The Delete… set apart at the end, as rule 2 has it.
+      const deleting = [labels.at(-1)!].find((label) => /^Delete\b.*…$/.test(label));
       const keys: [string, Record<string, unknown>, string | undefined][] = [
         ["Enter", { key: "Enter" }, view.enter],
-        // The Delete… set apart at the end, as rule 2 has it.
-        ["Delete", { key: "Delete" }, [labels.at(-1)!].find((label) => /^Delete\b.*…$/.test(label))],
+        ["Delete", { key: "Delete" }, deleting],
+        ["⌘⌫", { key: "Backspace", metaKey: true }, deleting],
         ["F2", { key: "F2" }, labels.find((label) => /^Rename\b/.test(label))],
       ];
       for (const [key, init, label] of keys) {

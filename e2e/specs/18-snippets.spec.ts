@@ -180,7 +180,7 @@ describe("Snippets", () => {
     await browser.execute(() => (document.activeElement as HTMLElement | null)?.blur());
     await browser.keys(["Control", "k"]);
     await fill(sel.connectPickerInput, ">new snippet");
-    await (await browser.$(sel.connectPickerOption("New snippet"))).waitForExist({ timeout: 10_000 });
+    await (await browser.$(sel.connectPickerOption("New snippet…"))).waitForExist({ timeout: 10_000 });
     await browser.keys(["Enter"]);
     await (await browser.$(sel.snippetForm)).waitForExist({ timeout: 10_000 });
 

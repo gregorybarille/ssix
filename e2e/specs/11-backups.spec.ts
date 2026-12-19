@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { waitForAppReady } from "../helpers/app.js";
 import { currentTestDataDir } from "../helpers/data-dir.js";
 import {
+  buttonInRow,
   click,
   createPasswordCredential,
   navigateTo,
@@ -49,9 +50,8 @@ describe("Backups", () => {
     // Newest first: the first manual row is the backup taken above.
     const row = await browser.$(sel.backupRowByReason("manual"));
     await row.waitForExist({ timeout: 10_000 });
-    const restore = await row.$(sel.backupRestoreButton);
-    await restore.scrollIntoView({ block: "center" });
-    await restore.click();
+    await (await buttonInRow(row, sel.backupRestoreButton)).click();
+    await (await browser.$(sel.restorePreview)).waitForExist({ timeout: 10_000 });
     // The preview names what the restore takes away before anything changes.
     await (await browser.$(sel.restorePreviewItem("cred-11-undone", "removed"))).waitForExist({
       timeout: 10_000,
@@ -96,9 +96,8 @@ describe("Backups", () => {
 
     // Newest first: the backup just taken, above the one of the test before.
     const row = (await browser.$$(sel.backupRowByReason("manual")))[0];
-    const restore = await row.$(sel.backupRestoreButton);
-    await restore.scrollIntoView({ block: "center" });
-    await restore.click();
+    await (await buttonInRow(row, sel.backupRestoreButton)).click();
+    await (await browser.$(sel.restorePreview)).waitForExist({ timeout: 10_000 });
     await (await browser.$(sel.restorePreviewSecretsUnreadable)).waitForExist({ timeout: 10_000 });
     await click(sel.restorePreviewRestore);
     await waitForGone(sel.restorePreview);

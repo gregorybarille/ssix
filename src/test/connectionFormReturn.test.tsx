@@ -54,7 +54,7 @@ beforeEach(() => {
   onSubmit.mockClear();
   useConnectionsStore.setState({ connections: [tunnel], error: null, isLoading: false });
   useDialogsStore.getState().setConnFormOpen(false);
-  useViewStore.setState({ view: "forwards", leaveGuard: null });
+  useViewStore.setState({ view: "forwards", leaveGuards: [] });
 });
 
 describe("a connection edited from another view", () => {

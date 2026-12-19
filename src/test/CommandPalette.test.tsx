@@ -44,7 +44,7 @@ beforeEach(() => {
   useSnippetsStore.setState({ snippets, fetchSnippets: idle, paletteOpen: false, palettePick: null, newAsked: false });
   useScriptsStore.setState({ scripts, fetchScripts: idle, panel: null });
   useTerminalsStore.setState({ tabs: [], activeTabId: null });
-  useViewStore.setState({ view: "connections", leaveGuard: null });
+  useViewStore.setState({ view: "connections", leaveGuards: [] });
   useGitSyncStore.setState({ status: { ...useGitSyncStore.getState().status, configured: false } });
 });
 
@@ -74,7 +74,7 @@ describe("the command palette", () => {
     open();
     type(">run");
     expect(names()[0]).toBe("Run…");
-    expect(names()).toContain("New snippet");
+    expect(names()).toContain("New snippet…");
     expect(names()).not.toContain("New script");
   });
 
@@ -119,7 +119,7 @@ describe("the command palette", () => {
     expect(names()).toEqual(["Split right…"]);
     expect(screen.getByRole("option")).toHaveTextContent(/Ctrl\+Shift\+E|⇧⌘E/);
     type(">git");
-    expect(names()).toEqual(expect.arrayContaining(["Sync with Git", "Pull from Git", "Go to Git Sync"]));
+    expect(names()).toEqual(expect.arrayContaining(["Sync with Git", "Pull from Git…", "Go to Git Sync"]));
   });
 
   it("closes, then does it", () => {

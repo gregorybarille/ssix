@@ -112,8 +112,8 @@ export function SnippetsView({ settings, onLayoutChange, onItemSizeChange }: Sni
             size="sm"
             className={HEADER_BUTTON}
             onClick={() => openEditor(null)}
-            title="New snippet"
-            aria-label="New snippet"
+            title="New snippet…"
+            aria-label="New snippet…"
             data-testid="add-snippet-button"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />

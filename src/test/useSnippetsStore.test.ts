@@ -26,7 +26,7 @@ describe("useSnippetsStore", () => {
     mockInvoke.mockReset();
     useSnippetsStore.setState({ snippets: [], error: null, isLoading: false, paletteOpen: false });
     useTerminalsStore.setState({ tabs: [], activeTabId: null });
-    useViewStore.setState({ view: "connections", leaveGuard: null });
+    useViewStore.setState({ view: "connections", leaveGuards: [] });
   });
 
   it("fetches and keeps a load failure in error", async () => {
@@ -104,7 +104,7 @@ describe("useSnippetsStore", () => {
     it("lets an editor with unsaved changes ask first, and opens once it may leave", () => {
       useTerminalsStore.setState(oneTab);
       const guard = vi.fn();
-      useViewStore.setState({ leaveGuard: guard });
+      useViewStore.setState({ leaveGuards: [guard] });
       store().openPalette();
       expect(guard).toHaveBeenCalledOnce();
       expect(useViewStore.getState().view).toBe("connections");
@@ -119,7 +119,7 @@ describe("useSnippetsStore", () => {
     it("does not ask to leave the view it is already on", () => {
       useTerminalsStore.setState(oneTab);
       const guard = vi.fn();
-      useViewStore.setState({ view: "terminals", leaveGuard: guard });
+      useViewStore.setState({ view: "terminals", leaveGuards: [guard] });
       store().openPalette();
       expect(guard).not.toHaveBeenCalled();
       expect(store().paletteOpen).toBe(true);

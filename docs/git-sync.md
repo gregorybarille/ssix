@@ -113,7 +113,7 @@ remembered, which **Sync** asks for). With nothing to pull it says nothing.
 
 It updates the repository only. When another computer's changes came in with it,
 the message has **Review…**, which opens the list below; nothing comes into SSIX
-by itself. **Pull from Git** in the [command palette](features.md#command-palette)
+by itself. **Pull from Git…** in the [command palette](features.md#command-palette)
 does the same at any time, and opens the list at once.
 
 ## Bringing In Another Computer's Changes
@@ -240,7 +240,7 @@ remembered login is keyed by the remote as git names it (`https://alice@github.c
 never with a password in it; a key's passphrase and ssh's questions are not
 remembered.
 
-Only a Sync, a Pull from Git or a **Create it on the remote** you started asks. The
+Only a Sync, a Pull from Git… or a **Create it on the remote** you started asks. The
 pull at start and the check in Settings run with nobody looking: they use a
 remembered login, and otherwise fail with "needs a login" ("needs an answer" for
 ssh's question about a host key), naming the question, and a hint to run a Sync

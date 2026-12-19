@@ -146,8 +146,8 @@ export function ConnectionsView({
             size="sm"
             className={HEADER_BUTTON}
             onClick={() => dialogs.openNewConnection()}
-            title="New connection"
-            aria-label="New connection"
+            title="New connection…"
+            aria-label="New connection…"
             data-testid="add-connection-button"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />

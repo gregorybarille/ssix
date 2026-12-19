@@ -30,7 +30,7 @@ describe("App", () => {
     render(<App />);
     let leave: (() => void) | null = null;
     // "Discard changes?" left unanswered, then "Keep editing": `leave` never runs.
-    act(() => useViewStore.setState({ leaveGuard: (proceed) => { leave = proceed; } }));
+    act(() => useViewStore.setState({ leaveGuards: [(proceed) => { leave = proceed; }] }));
 
     act(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "n", [MOD]: true, bubbles: true })); });
     expect(leave).not.toBeNull();
@@ -39,7 +39,7 @@ describe("App", () => {
     act(() => leave!());
     expect(useViewStore.getState().view).toBe("connections");
     expect(useDialogsStore.getState().connFormOpen).toBe(true);
-    useViewStore.setState({ leaveGuard: null });
+    useViewStore.setState({ leaveGuards: [] });
     useDialogsStore.setState({ connFormOpen: false });
   });
 
@@ -49,7 +49,7 @@ describe("App", () => {
     render(<App />);
     await vi.waitFor(() => expect(listeners.has(EDIT_CONNECTION_EVENT)).toBe(true));
     let leave: (() => void) | null = null;
-    act(() => useViewStore.setState({ leaveGuard: (proceed) => { leave = proceed; } }));
+    act(() => useViewStore.setState({ leaveGuards: [(proceed) => { leave = proceed; }] }));
 
     const connection = { id: "c1", name: "web", host: "web", port: 22, type: "direct", credential_id: "k" };
     act(() => listeners.get(EDIT_CONNECTION_EVENT)!({ payload: { connection } }));
@@ -59,7 +59,7 @@ describe("App", () => {
     act(() => leave!());
     expect(useViewStore.getState().view).toBe("connections");
     expect(useDialogsStore.getState()).toMatchObject({ connFormOpen: true, editingConn: { id: "c1" } });
-    useViewStore.setState({ leaveGuard: null });
+    useViewStore.setState({ leaveGuards: [] });
     useDialogsStore.setState({ connFormOpen: false, editingConn: null });
   });
 });

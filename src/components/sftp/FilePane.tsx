@@ -41,6 +41,7 @@ import {
 import { Button } from "../ui/button";
 import { ErrorBanner } from "../ui/error-banner";
 import { Input } from "../ui/input";
+import { isDeleteKey } from "@/components/common/ItemMenu";
 import { ContextMenu, isContextMenuKey, useContextMenu, type ContextMenuItem } from "@/components/common/ContextMenu";
 import { DragChip } from "../ui/drag-chip";
 import { useBandSelect } from "./useBandSelect";
@@ -735,8 +736,8 @@ export function FilePane({ side, title, picker, subtitle, placeholder, alone = f
     const index = Number((event.target as HTMLElement).dataset.rovingIndex);
     const onRow = entries[index] !== undefined;
     const modified = event.ctrlKey || event.metaKey || event.altKey;
-    // Commander keys, on the selection (or the focused row when nothing is picked).
-    const action = !modified && !event.shiftKey ? COMMANDER_KEYS[event.key] : undefined;
+    // Commander keys, on the selection (or the focused row when nothing is picked); ⌘⌫ deletes too.
+    const action = isDeleteKey(event) ? "delete" : !modified && !event.shiftKey ? COMMANDER_KEYS[event.key] : undefined;
     if (action) {
       event.preventDefault();
       // A held key repeats: one copy or dialog per press.

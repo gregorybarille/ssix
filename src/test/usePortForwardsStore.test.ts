@@ -62,7 +62,7 @@ function emitStatus(sessionId: string, status: Partial<ForwardStatus>) {
 beforeEach(() => {
   conn = { ...baseConnection, id: `fwd-${++nextConnection}` };
   usePortForwardsStore.setState({ sessions: [] });
-  useViewStore.setState({ view: "connections", leaveGuard: null });
+  useViewStore.setState({ view: "connections", leaveGuards: [] });
   handlers = new Map();
   unlisten = vi.fn();
   onConnect = async () => "session-1";

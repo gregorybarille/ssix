@@ -66,4 +66,14 @@ describe("copyLast", () => {
     expect(toast()?.message).toMatch(/still running/);
     expect(writeText).not.toHaveBeenCalled();
   });
+
+  it("says no command has ended when the terminal has no command watch, and nothing when there is no terminal", async () => {
+    close();
+    await copyLast("output", "s1");
+    expect(toast()).toMatchObject({ kind: "error", message: "No command has ended in this terminal yet" });
+    useToastStore.setState({ toast: null });
+    await copyLast("output", "nowhere");
+    expect(toast()).toBeNull();
+    close = openCommandWatch("s1", term, () => {});
+  });
 });

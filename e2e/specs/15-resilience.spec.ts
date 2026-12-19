@@ -385,6 +385,8 @@ describe("Session resilience", () => {
       await typeIntoTerminal(input);
 
       await (await browser.$(sel.endedTerminal)).waitForExist({ timeout: 15_000 });
+      // Queued after the output: once xterm has drawn it, the output is drawn too.
+      await waitForTerminalContains("Connection closed.");
       const text = await readTerminalText();
       expect(text).toContain(shown);
       expect(text).toContain("Connection closed.");

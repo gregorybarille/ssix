@@ -92,7 +92,10 @@ describe("Editing and deleting several connections", () => {
     const tagsError = await browser.$(sel.bulkTagsError);
     await tagsError.waitForExist({ timeout: 10_000 });
     expect(await tagsError.getText()).toMatch(/64 characters or fewer/);
-    expect(await (await browser.$(sel.bulkEditSave)).isEnabled()).toBe(false);
+    // Save stays enabled and refuses: the dialog stays open with the error.
+    await clickDialogFooterButton(sel.bulkEditSave);
+    expect(await dialog.isExisting()).toBe(true);
+    expect(await tagsError.isExisting()).toBe(true);
 
     // Escape asks; keeping on leaves it open, Discard closes it.
     await browser.keys(["Escape"]);

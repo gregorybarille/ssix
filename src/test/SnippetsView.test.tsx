@@ -56,7 +56,7 @@ describe("SnippetsView", () => {
       paletteOpen: false,
     });
     useScriptsStore.setState({ scripts: [], error: null, run: null, running: false, panel: null });
-    useViewStore.setState({ view: "snippets", leaveGuard: null });
+    useViewStore.setState({ view: "snippets", leaveGuards: [] });
   });
 
   it("lists each snippet with its command, its tags and the interpreter that reads it", async () => {
@@ -159,7 +159,7 @@ describe("SnippetsView", () => {
 
   it("has one way to add a snippet, empty list or not: the header button", async () => {
     await renderView([]);
-    expect(screen.getAllByRole("button", { name: "New snippet" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "New snippet…" })).toHaveLength(1);
     fireEvent.click(screen.getByTestId("add-snippet-button"));
     expect(await screen.findByTestId("snippet-form")).toBeInTheDocument();
     expect(screen.getByTestId("snippet-form-name")).toHaveValue("");

@@ -24,6 +24,7 @@ import { waitForAppReady } from "../helpers/app.js";
 import { currentTestDataDir } from "../helpers/data-dir.js";
 import { TARGETS } from "../helpers/docker.js";
 import {
+  buttonInRow,
   navigateTo,
   click,
   clickDialogFooterButton,
@@ -539,12 +540,11 @@ describe("Connections CRUD", () => {
     await (await row.$(sel.connectionDetails)).waitForExist({ timeout: 10_000, reverse: true });
 
     // A row opens on its details, and closes again.
-    const triangle = await row.$(sel.connectionExpand);
-    await triangle.click();
+    await (await buttonInRow(row, sel.connectionExpand)).click();
     const details = await row.$(sel.connectionDetailsOpen);
     await details.waitForExist({ timeout: 10_000 });
     expect(await details.getText()).toContain(`${TARGETS.a.host}:${TARGETS.a.sshPort}`);
-    await triangle.click();
+    await (await buttonInRow(row, sel.connectionExpand)).click();
     await details.waitForExist({ timeout: 10_000, reverse: true });
 
     // A tile has the tooltip instead.

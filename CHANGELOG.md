@@ -34,6 +34,9 @@ every commit since the release before it.
 
 ### Changed
 
+- **New connection…, New port forward…, New credential…, New snippet… and Pull from
+  Git…** end in "…" in the command palette and on the buttons' hints, as they open a form
+  or a review first.
 - **A changed host key offers Dismiss and Trust only**, on one line, Trust on the right in
   orange (a warning, not red): retrying meets the same key again. The failed pane says it
   in a title and one sentence (and how this refusal differs, when the key changed again or
@@ -93,6 +96,17 @@ every commit since the release before it.
 
 ### Fixed
 
+- **Bulk edit's changes kept when the connection form closes.** Cancelling Edit… on one
+  connection while bulk edit was open let a view switch drop the bulk edit's changes
+  without asking. Each open form now asks in turn.
+- **⌘⌫ deletes in Files**, as in the other lists; it did nothing there.
+- **Bulk edit says what is wrong under the field**: a port or folder refused shows under
+  it, and Save stays enabled and refuses, where it was greyed out with the reason at the
+  bottom.
+- **A backup just made could vanish from the list** when the list asked for on opening
+  answered after it. The newer list now wins.
+- **Copy last command or output says why nothing was copied** in a terminal with no
+  command seen yet, where it did nothing.
 - **Git Sync could hand one credential's secret to another.** A credential pulled in with
   an id such as `<another>:private_key` read that credential's inline key as its password,
   and sent it to its connection's host. An id holding `:` now gets no secrets, and Git Sync

@@ -24,10 +24,8 @@ export function useLeaveViewGuard(
         closeRef.current();
         proceed();
       });
-    const { setLeaveGuard } = useViewStore.getState();
-    setLeaveGuard(guard);
-    return () => {
-      if (useViewStore.getState().leaveGuard === guard) setLeaveGuard(null);
-    };
+    const { addLeaveGuard, removeLeaveGuard } = useViewStore.getState();
+    addLeaveGuard(guard);
+    return () => removeLeaveGuard(guard);
   }, [active, requestClose]);
 }
