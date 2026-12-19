@@ -2820,13 +2820,13 @@ describe("a server's files alone", () => {
   });
 
   it("leaves both panes for the sidebar when an unsaved form keeps the user where they were", async () => {
-    useViewStore.setState({ leaveGuard: () => {} });
+    useViewStore.setState({ leaveGuards: [() => {}] });
     try {
       act(() => browseFiles(connections[0]));
       expect(useViewStore.getState().view).toBe("connections");
       expect(useSftpStore.getState().remoteOnly).toBe(false);
     } finally {
-      useViewStore.setState({ leaveGuard: null });
+      useViewStore.setState({ leaveGuards: [] });
     }
   });
 

@@ -89,7 +89,7 @@ function expectChoosingRefused(message: string) {
 describe("SnippetPalette", () => {
   beforeEach(() => {
     mockInvoke.mockReset();
-    useViewStore.setState({ view: "terminals", leaveGuard: null });
+    useViewStore.setState({ view: "terminals", leaveGuards: [] });
     useAuthPromptStore.setState({ prompts: {} });
     useSnippetsStore.setState({ snippets: [], error: null, isLoading: false, paletteOpen: false });
   });

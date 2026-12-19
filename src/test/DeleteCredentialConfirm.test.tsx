@@ -37,7 +37,7 @@ beforeEach(() => {
   deleteCredential.mockClear();
   useConnectionsStore.setState({ connections: [web, jump, free] });
   useCredentialsStore.setState({ credentials: [cred, other], deleteCredential });
-  useViewStore.setState({ view: "credentials", leaveGuard: null });
+  useViewStore.setState({ view: "credentials", leaveGuards: [] });
   useDialogsStore.setState({
     confirmDeleteCred: null,
     connFormOpen: false,
@@ -165,7 +165,7 @@ describe("deleting a credential", () => {
 
   it("leaves a credential form with unsaved changes its say before the view changes", () => {
     const guard = vi.fn();
-    useViewStore.setState({ leaveGuard: guard });
+    useViewStore.setState({ leaveGuards: [guard] });
     render(<DeleteCredentialConfirm />);
     act(() => dialogs().setConfirmDeleteCred(cred));
     fireEvent.click(screen.getByRole("button", { name: "Edit web" }));

@@ -71,7 +71,7 @@ describe("RunPanel", () => {
       command: { body: "", platform: "posix" },
     });
     useConnectionsStore.setState({ connections });
-    useViewStore.setState({ view: "snippets", leaveGuard: null });
+    useViewStore.setState({ view: "snippets", leaveGuards: [] });
   });
 
 

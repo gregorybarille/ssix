@@ -1049,10 +1049,21 @@ describe("Terminal UX", () => {
         expect(await (await browser.$(item)).isExisting()).toBe(true);
       }
       await click(sel.terminalMenuCopyOutput);
-      await browser.waitUntil(
-        async () => (await textContentOf(await browser.$(sel.appToast))).includes("echo MENU-"),
-        { timeout: 10_000, timeoutMsg: "no toast said what was copied" },
-      );
+      // The last toast seen goes in the failure, so it names its cause.
+      let lastToast = "";
+      await browser
+        .waitUntil(
+          async () => {
+            const toast = await browser.$(sel.appToast);
+            // A toast can go between the two reads: keep the one seen before.
+            if (await toast.isExisting()) lastToast = await textContentOf(toast).catch(() => lastToast);
+            return lastToast.includes("echo MENU-");
+          },
+          { timeout: 10_000 },
+        )
+        .catch(() => {
+          throw new Error(`no toast said what was copied; the last toast: ${JSON.stringify(lastToast)}`);
+        });
 
       // A click is the user's: WebKitGTK lets the page read the clipboard on it.
       await press("printf 'PASTED:%s\\n' ");

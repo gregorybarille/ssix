@@ -24,8 +24,9 @@ const textRow = (text: string) => ({
  */
 export async function copyLast(what: "command" | "output", sessionId = activeSessionId()): Promise<void> {
   const term = sessionId ? registeredTerminal(sessionId) : undefined;
-  const last = sessionId ? commandWatches.get(sessionId)?.last() : undefined;
-  if (!term || !last) return;
+  if (!term) return;
+  // No watch yet (the terminal is still being set up): nothing has ended that SSIX saw.
+  const last = commandWatches.get(sessionId!)?.last() ?? { state: "none" as const };
   if (last.state !== "known") {
     showToast("error", WHY_NOT[last.state]);
     return;

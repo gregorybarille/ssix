@@ -47,7 +47,7 @@ const choose = async (name: string) => {
 beforeEach(() => {
   vi.mocked(invoke).mockReset();
   vi.mocked(invoke).mockImplementation(async (cmd: string) => (cmd === "get_scripts" ? scripts : []));
-  useViewStore.setState({ view: "connections", leaveGuard: null });
+  useViewStore.setState({ view: "connections", leaveGuards: [] });
   useScriptsStore.setState({
     scripts,
     run: null,
@@ -102,7 +102,7 @@ describe("a connection's menu", () => {
 describe("the Run panel", () => {
   it("opens on the hosts asked for, without leaving the view", () => {
     const guard = vi.fn();
-    useViewStore.setState({ leaveGuard: guard });
+    useViewStore.setState({ leaveGuards: [guard] });
     act(() => runOn(db));
     expect(useScriptsStore.getState().panel).toMatchObject({ hosts: ["b"] });
     // Asked again on the same host: a new opening, so the last one's choices are not kept.

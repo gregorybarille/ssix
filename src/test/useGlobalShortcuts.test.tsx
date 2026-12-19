@@ -338,7 +338,7 @@ describe("shortcut table", () => {
 
   it("mod+comma opens settings", () => {
     renderHook(() => useGlobalShortcuts(TABLE_SHORTCUTS));
-    useViewStore.setState({ view: "connections", leaveGuard: null });
+    useViewStore.setState({ view: "connections", leaveGuards: [] });
     dispatch({ key: ",", [MOD]: true });
     expect(useViewStore.getState().view).toBe("settings");
     useViewStore.setState({ view: "connections" });
@@ -384,14 +384,14 @@ describe("shortcut table", () => {
     const tab = (id: string) => ({ id, panes: [] });
     useTerminalsStore.setState({ tabs: [tab("t1"), tab("t2")], activeTabId: "t1" });
     let leave: (() => void) | null = null;
-    useViewStore.setState({ view: "settings", leaveGuard: (proceed) => { leave = proceed; } });
+    useViewStore.setState({ view: "settings", leaveGuards: [(proceed) => { leave = proceed; }] });
     useTerminalsStore.getState().selectTabByIndex(1);
     expect(leave).not.toBeNull();
     expect(useTerminalsStore.getState().activeTabId).toBe("t1");
     leave!();
     expect(useViewStore.getState().view).toBe("terminals");
     expect(useTerminalsStore.getState().activeTabId).toBe("t2");
-    useViewStore.setState({ view: "connections", leaveGuard: null });
+    useViewStore.setState({ view: "connections", leaveGuards: [] });
     useTerminalsStore.setState({ tabs: [], activeTabId: null });
   });
 

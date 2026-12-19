@@ -274,11 +274,12 @@ describe("Snippets run on hosts", () => {
     const before = await tabs();
     await openRunPanel("conn-12-a");
     await runInTerminal(COMMAND);
+    // The "Keep this command?" toast lasts 6 s: take it before waiting on the output.
+    await click(sel.appToastAction);
     await waitForTerminalContains("hello-42", 30_000);
     await browser.pause(1_500);
     expect(await tabs()).toBe(before + 1);
 
-    await click(sel.appToastAction);
     await fill(inPanel(sel.commandSaveName), "snippet-12-from-command");
     await click(inPanel(sel.commandSaveSubmit));
     await (await browser.$(inPanel(sel.commandSaved))).waitForExist({ timeout: 10_000 });

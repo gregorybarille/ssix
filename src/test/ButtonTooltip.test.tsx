@@ -108,13 +108,13 @@ describe("the buttons of a view's header", () => {
       [
         <CredentialsView credentials={[]} settings={settings} onLayoutChange={vi.fn()} onItemSizeChange={vi.fn()} onSubmit={vi.fn()} />,
         "add-credential-button",
-        "New credential",
+        "New credential…",
         "Credential",
       ],
       [
         <SnippetsView settings={settings} onLayoutChange={vi.fn()} onItemSizeChange={vi.fn()} />,
         "add-snippet-button",
-        "New snippet",
+        "New snippet…",
         "Snippet",
       ],
     ];
@@ -149,7 +149,7 @@ describe("the buttons of a view's header", () => {
     );
     const add = screen.getByTestId("add-connection-button");
     expect(add.textContent).toBe("Connection");
-    expect(add).toHaveAccessibleName("New connection");
+    expect(add).toHaveAccessibleName("New connection…");
     expect(add).toHaveClass(HEADER_BUTTON);
     expect(screen.getByTestId("import-config-button")).toHaveClass(HEADER_BUTTON);
   });

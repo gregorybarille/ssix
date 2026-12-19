@@ -471,7 +471,7 @@ describe("selectTabByIndex behind a form", () => {
     const tab = (id: string) => ({ id, panes: [] });
     useTerminalsStore.setState({ tabs: [tab("t1"), tab("t2")], activeTabId: "t1" });
     let leave: (() => void) | null = null;
-    useViewStore.setState({ view: "settings", leaveGuard: (proceed) => { leave = proceed; } });
+    useViewStore.setState({ view: "settings", leaveGuards: [(proceed) => { leave = proceed; }] });
     try {
       useTerminalsStore.getState().selectTabByIndex(1);
       useTerminalsStore.setState({ tabs: [tab("t1")] });
@@ -479,7 +479,7 @@ describe("selectTabByIndex behind a form", () => {
       expect(useViewStore.getState().view).toBe("terminals");
       expect(useTerminalsStore.getState().activeTabId).toBe("t1");
     } finally {
-      useViewStore.setState({ view: "connections", leaveGuard: null });
+      useViewStore.setState({ view: "connections", leaveGuards: [] });
       useTerminalsStore.setState({ tabs: [], activeTabId: null });
     }
   });

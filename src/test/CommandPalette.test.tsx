@@ -44,7 +44,7 @@ beforeEach(() => {
   useSnippetsStore.setState({ snippets, fetchSnippets: idle, paletteOpen: false, palettePick: null, newAsked: false });
   useScriptsStore.setState({ scripts, fetchScripts: idle, panel: null });
   useTerminalsStore.setState({ tabs: [], activeTabId: null });
-  useViewStore.setState({ view: "connections", leaveGuard: null });
+  useViewStore.setState({ view: "connections", leaveGuards: [] });
   useGitSyncStore.setState({ status: { ...useGitSyncStore.getState().status, configured: false } });
 });
 
@@ -74,7 +74,7 @@ describe("the command palette", () => {
     open();
     type(">run");
     expect(names()[0]).toBe("Run…");
-    expect(names()).toContain("New snippet");
+    expect(names()).toContain("New snippet…");
     expect(names()).not.toContain("New script");
   });
 

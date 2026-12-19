@@ -29,6 +29,7 @@ import { join } from "node:path";
 import { waitForAppReady } from "../helpers/app.js";
 import { TARGETS, waitForServers } from "../helpers/docker.js";
 import {
+  buttonInRow,
   click,
   closeAllTabs,
   connectToConnection,
@@ -173,7 +174,7 @@ async function isTicked(name: string): Promise<boolean> {
 
 async function toggle(name: string): Promise<void> {
   const row = await waitForItem(name);
-  await (await row.$(sel.importItemCheckbox)).click();
+  await (await buttonInRow(row, sel.importItemCheckbox)).click();
 }
 
 async function toggleOnIfUnticked(name: string): Promise<void> {

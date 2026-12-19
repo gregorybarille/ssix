@@ -16,6 +16,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, sep } from "node:path";
 import { waitForAppReady } from "../helpers/app.js";
 import {
+  buttonInRow,
   click,
   createPasswordCredential,
   createDirectConnection,
@@ -72,7 +73,7 @@ const newestCommit = async () => (await browser.$$(sel.gitSyncHistoryCommit))[0]
 /** Opens a row of the page, or closes it. */
 async function toggle(row: WebdriverIO.Element) {
   // Not `aria-expanded`: a commit's ⋯ has that too.
-  await (await row.$("button[data-roving-index]")).click();
+  await (await buttonInRow(row, "button[data-roving-index]")).click();
 }
 
 async function addConnection(name: string) {
@@ -357,7 +358,7 @@ describe("Git Sync", () => {
     };
 
     const { hash: before, newest } = await openNewest("sync: add conn-gitsync-mine");
-    await (await newest.$(sel.gitSyncCommitMore)).click();
+    await (await buttonInRow(newest, sel.gitSyncCommitMore)).click();
     await click(sel.gitSyncCommitUndo);
     await apply("removed");
     await syncUntil(/pushed 1 commit/i);
@@ -368,7 +369,7 @@ describe("Git Sync", () => {
 
     await openNewest("sync: remove conn-gitsync-mine");
     const older = (await browser.$$(sel.gitSyncHistoryCommit))[1];
-    await (await older.$(sel.gitSyncCommitMore)).click();
+    await (await buttonInRow(older, sel.gitSyncCommitMore)).click();
     await click(sel.gitSyncCommitRestore);
     await apply("added");
     await syncUntil(/pushed 1 commit/i);

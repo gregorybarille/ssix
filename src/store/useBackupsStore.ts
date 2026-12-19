@@ -2,7 +2,12 @@ import { create } from "zustand";
 import { BackupInfo, BackupList, RestoreDiff } from "@/types";
 import { invoke } from "@/lib/tauri";
 import { runAsync, runAsyncRethrow } from "@/lib/asyncAction";
+import { freshListGuard } from "@/lib/freshList";
 import { reloadSavedData } from "./reloadSavedData";
+
+// A list read before a backup was made or deleted would put the list back as it was.
+const list = freshListGuard();
+const listBackups = () => invoke<BackupList>("list_backups");
 
 interface BackupsState {
   dir: string;
@@ -37,13 +42,15 @@ export const useBackupsStore = create<BackupsState>((set, get) => ({
 
   fetchBackups: () =>
     runAsync(set, async () => {
-      const list = await invoke<BackupList>("list_backups");
-      set({ dir: list.dir, backups: list.backups });
+      const { dir, backups } = await list.read(listBackups, listBackups);
+      set({ dir, backups });
+      list.changed();
     }).then(() => undefined),
 
   createBackup: () =>
     runAsyncRethrow(set, async () => {
       const created = await invoke<BackupInfo>("create_backup");
+      list.changed();
       await get().fetchBackups();
       return created;
     }, { recordError: false }),
@@ -55,6 +62,7 @@ export const useBackupsStore = create<BackupsState>((set, get) => ({
         password: options.password ?? null,
         keepSecrets: options.keepSecrets ?? false,
       });
+      list.changed();
       await Promise.all([
         get().fetchBackups(),
         reloadSavedData(),
@@ -69,5 +77,6 @@ export const useBackupsStore = create<BackupsState>((set, get) => ({
     runAsyncRethrow(set, async () => {
       await invoke("delete_backup", { name });
       set((state) => ({ backups: state.backups.filter((b) => b.name !== name) }));
+      list.changed();
     }, { recordError: false }),
 }));

@@ -48,12 +48,12 @@ function actions(): PaletteCommand[] {
   const otherTheme = settings.theme === "light" ? "dark" : "light";
 
   return [
-    action("new-connection", "New connection", "Save a host to connect to", () => setView("connections", dialogs.openNewConnection), "mod+n"),
-    action("new-forward", "New port forward", "Local, remote or dynamic", () =>
+    action("new-connection", "New connection…", "Save a host to connect to", () => setView("connections", dialogs.openNewConnection), "mod+n"),
+    action("new-forward", "New port forward…", "Local, remote or dynamic", () =>
       setView("forwards", () => dialogs.openNewConnection(undefined, "port_forward")),
     ),
-    action("new-credential", "New credential", "A password or an SSH key", () => setView("credentials", dialogs.openNewCredential)),
-    action("new-snippet", "New snippet", "A command to paste or run", () =>
+    action("new-credential", "New credential…", "A password or an SSH key", () => setView("credentials", dialogs.openNewCredential)),
+    action("new-snippet", "New snippet…", "A command to paste or run", () =>
       setView("snippets", () => useSnippetsStore.setState({ newAsked: true })),
     ),
     action("run-command", "Run…", "A command or a snippet, on one host or several", () => openRunPanel([], {})),

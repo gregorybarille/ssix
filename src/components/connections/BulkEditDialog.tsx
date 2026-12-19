@@ -21,6 +21,7 @@ import { Label } from "@/components/ui/label";
 import { TagInput } from "@/components/ui/tag-input";
 import { ChoiceSelect } from "./form/ChoiceSelect";
 import { FolderField } from "./form/FolderField";
+import { FieldError, invalidAria } from "./ConnectionFormFields";
 import { errorMessage } from "@/lib/errors";
 import { parseFolderPath } from "@/lib/folders";
 import { parsePort } from "@/lib/port";
@@ -89,6 +90,8 @@ export function BulkEditDialog() {
   const [path, setPath] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
+  // Save pressed with nothing ticked: say why nothing happens.
+  const [triedEmpty, setTriedEmpty] = React.useState(false);
 
   // Each opening starts with nothing ticked.
   const [openedFor, setOpenedFor] = React.useState(ids);
@@ -105,17 +108,20 @@ export function BulkEditDialog() {
       setLogin("");
       setPath("");
       setError(null);
+      setTriedEmpty(false);
     }
   }
 
   const editing = connections.filter((c) => ids?.includes(c.id));
-  const toggle = (field: Field, on: boolean) =>
+  const toggle = (field: Field, on: boolean) => {
+    setTriedEmpty(false);
     setChanged((before) => {
       const next = new Set(before);
       if (on) next.add(field);
       else next.delete(field);
       return next;
     });
+  };
 
   // The tags each connection would have, as `update_connections` makes them
   // and `validate_look_and_args` checks them: the error names the first refused.
@@ -134,25 +140,25 @@ export function BulkEditDialog() {
   const parsedPort = parsePort(port);
   const portValue = parsedPort.value ?? undefined;
   const folderPath = parseFolderPath(folder);
-  const problem =
-    changed.size === 0
-      ? "Tick a field to change."
-      : changed.has("addTags") && addTags.length === 0
+  // What is wrong with each field ticked, shown under it; Save stays enabled and refuses.
+  const fieldErrors: Partial<Record<Field, string>> = {
+    credential: changed.has("credential") && !credentialId ? "Pick the credential." : undefined,
+    port: changed.has("port") && portValue === undefined ? (parsedPort.error ?? "Type the port.") : undefined,
+    addTags: !changed.has("addTags")
+      ? undefined
+      : addTags.length === 0
         ? "Type a tag to add, or untick Add tags."
-        : tagsError
-          ? tagsError
-        : changed.has("removeTags") && removeTags.length === 0
-          ? "Type a tag to remove, or untick Remove tags."
-          : changed.has("credential") && !credentialId
-        ? "Pick the credential."
-        : changed.has("port") && portValue === undefined
-          ? (parsedPort.error ?? "Type the port.")
-          : changed.has("folder") && folderPath.error
-            ? folderPath.error
-            : null;
+        : (tagsError ?? undefined),
+    removeTags:
+      changed.has("removeTags") && removeTags.length === 0 ? "Type a tag to remove, or untick Remove tags." : undefined,
+    folder: changed.has("folder") ? (folderPath.error ?? undefined) : undefined,
+  };
+  const invalid = Object.values(fieldErrors).some(Boolean);
 
   const save = async () => {
-    if (!ids || problem || busy) return;
+    if (!ids || busy) return;
+    if (changed.size === 0) return setTriedEmpty(true);
+    if (invalid) return;
     const patch: ConnectionsPatch = {};
     if (changed.has("credential")) patch.credential_id = credentialId;
     if (changed.has("port") && portValue !== undefined) patch.port = portValue;
@@ -208,6 +214,7 @@ export function BulkEditDialog() {
                 value={credentialId}
                 choices={shown.map((c) => ({ value: c.id, label: `${c.name} (${c.username})` }))}
                 onChange={setCredentialId}
+                error={fieldErrors.credential}
                 help="A direct connection's, and a jump host's target. A port forward keeps its own."
               />
             </Changed>
@@ -218,7 +225,9 @@ export function BulkEditDialog() {
                 value={port}
                 onChange={(e) => setPort(e.target.value)}
                 data-testid="bulk-port"
+                {...invalidAria(fieldErrors.port, "bulk-port-error")}
               />
+              <FieldError id="bulk-port-error" message={fieldErrors.port} testId="bulk-port-error" />
               <p className="mt-1 text-xs text-muted-foreground">Direct connections only.</p>
             </Changed>
             <Changed field="addTags" label="Add tags" on={changed.has("addTags")} onToggle={toggle}>
@@ -226,20 +235,25 @@ export function BulkEditDialog() {
                 value={addTags}
                 onChange={setAddTags}
                 placeholder="Type a tag, then Enter"
-                aria-invalid={!!tagsError}
-                aria-describedby={tagsError ? "bulk-tags-error" : undefined}
+                {...invalidAria(fieldErrors.addTags, "bulk-tags-error")}
               />
-              {tagsError && (
-                <p id="bulk-tags-error" className="mt-1 text-xs text-destructive" data-testid="bulk-tags-error">
-                  {tagsError}
-                </p>
-              )}
+              <FieldError id="bulk-tags-error" message={fieldErrors.addTags} testId="bulk-tags-error" />
             </Changed>
             <Changed field="removeTags" label="Remove tags" on={changed.has("removeTags")} onToggle={toggle}>
-              <TagInput value={removeTags} onChange={setRemoveTags} placeholder="Type a tag, then Enter" />
+              <TagInput
+                value={removeTags}
+                onChange={setRemoveTags}
+                placeholder="Type a tag, then Enter"
+                {...invalidAria(fieldErrors.removeTags, "bulk-remove-tags-error")}
+              />
+              <FieldError
+                id="bulk-remove-tags-error"
+                message={fieldErrors.removeTags}
+                testId="bulk-remove-tags-error"
+              />
             </Changed>
             <Changed field="folder" label="Folder" on={changed.has("folder")} onToggle={toggle}>
-              <FolderField value={folder} onChange={setFolder} />
+              <FolderField value={folder} onChange={setFolder} error={fieldErrors.folder} />
             </Changed>
             <Changed field="color" label="Color" on={changed.has("color")} onToggle={toggle}>
               <ColorSwatches value={color} onChange={setColor} aria-label="Color" />
@@ -261,10 +275,9 @@ export function BulkEditDialog() {
               />
             </Changed>
           </form>
-          {/* Why Save is greyed out: a disabled button shows no hint. */}
-          {problem && changed.size > 0 && problem !== tagsError && (
+          {triedEmpty && changed.size === 0 && (
             <p className="text-xs text-destructive" data-testid="bulk-edit-problem">
-              {problem}
+              Tick a field to change.
             </p>
           )}
           {error && <ErrorBanner message={error} testId="bulk-edit-error" />}
@@ -275,7 +288,7 @@ export function BulkEditDialog() {
             <Button
               type="submit"
               form="bulk-edit-form"
-              disabled={!!problem || busy}
+              disabled={busy}
               aria-busy={busy}
               data-testid="bulk-edit-save"
             >

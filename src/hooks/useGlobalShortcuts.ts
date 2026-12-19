@@ -351,7 +351,7 @@ export function shortcutHelp(mac: boolean = isMac): ShortcutHelp[] {
   );
   return [
     ...fromTable,
-    { keys: formatCombo("mod+n", mac), description: "New connection", inTerminal: mac },
+    { keys: formatCombo("mod+n", mac), description: "New connection…", inTerminal: mac },
     { keys: formatCombo("mod+shift+p", mac), description: "Screenshot of the window, saved to the desktop", inTerminal: true },
     { keys: formatCombo(mac ? "mod+c" : "mod+shift+c", mac), description: "Copy the terminal's selection", inTerminal: true },
     { keys: formatCombo(mac ? "mod+v" : "mod+shift+v", mac), description: "Paste into the terminal", inTerminal: true },

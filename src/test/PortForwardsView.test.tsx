@@ -360,7 +360,7 @@ describe("PortForwardsView", () => {
     const onNew = vi.fn();
     render(<PortForwardsView {...defaultProps} connections={[]} onNew={onNew} />);
     expect(screen.getByRole("status")).toHaveTextContent("No port forwards yet");
-    fireEvent.click(screen.getByRole("button", { name: "New port forward" }));
+    fireEvent.click(screen.getByRole("button", { name: "New port forward…" }));
     expect(onNew).toHaveBeenCalledOnce();
   });
 

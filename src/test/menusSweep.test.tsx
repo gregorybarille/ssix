@@ -638,12 +638,16 @@ describe("menus sweep", () => {
     const firstItem = items[0];
     if (firstMenu && (view.focus || firstItem.matches("[tabindex], button"))) {
       const labels = firstMenu.map((e) => e.label);
+      // The Delete… set apart at the end, as rule 2 has it.
+      const deleting = [labels.at(-1)!].find((label) => /^Delete\b.*…$/.test(label));
       const keys: [string, Record<string, unknown>, string | undefined][] = [
         ["Enter", { key: "Enter" }, view.enter],
-        // The Delete… set apart at the end, as rule 2 has it.
-        ["Delete", { key: "Delete" }, [labels.at(-1)!].find((label) => /^Delete\b.*…$/.test(label))],
+        ["Delete", { key: "Delete" }, deleting],
+        ["⌘⌫", { key: "Backspace", metaKey: true }, deleting],
         ["F2", { key: "F2" }, labels.find((label) => /^Rename\b/.test(label))],
       ];
+      // ⌘⌫ is a macOS key; jsdom on a Mac is detected as Windows, so the sweep pins macOS here only.
+      const mac = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 15_0)");
       for (const [key, init, label] of keys) {
         if (!label) continue;
         const byKey = await effectOf(view, (item) => {
@@ -656,6 +660,7 @@ describe("menus sweep", () => {
         else if (byKey.join("\n") !== byMenu.join("\n"))
           problems.push(`${view.name}: ${key} did [${byKey.join("; ")}], its menu's ${label} [${byMenu.join("; ")}]`);
       }
+      mac.mockRestore();
     }
     cleanup();
     viewsSwept.add(view.name);
