@@ -1605,6 +1605,54 @@ mod tests {
         });
     }
 
+    /// A pulled credential named `<victim>:private_key` read the victim's inline
+    /// key as its password, and a connection using it sent the key to its host.
+    #[test]
+    fn a_pulled_credential_id_naming_another_ones_secret_is_refused() {
+        with_isolated_data_dir(|| {
+            let Some((fx, mut base)) = start() else {
+                return;
+            };
+            let mut victim = password("victim");
+            victim.kind = CredentialKind::SshKey {
+                private_key_path: None,
+                private_key: None,
+                passphrase: None,
+            };
+            base.credentials.push(victim);
+            store(&base);
+            let secret = crate::models::CredentialSecrets {
+                private_key: Some("SECRET-KEY".into()),
+                ..Default::default()
+            };
+            keychain::replace_for_credential("victim", &secret).unwrap();
+
+            let mut theirs = base.clone();
+            theirs.credentials.push(password("victim:private_key"));
+            theirs.connections[0].credential_id = Some("victim:private_key".into());
+            pull(&fx, &base, &theirs);
+            let token = incoming_in(&fx.repo, &base, None).unwrap().token;
+            let applied = git_sync_apply_sync(GitSyncApplyInput {
+                past: None,
+                token,
+                take: Vec::new(),
+            });
+            let err = applied.unwrap_err();
+            assert!(err.contains("victim:private_key"), "{err}");
+            assert!(storage::load_data().unwrap().credentials.len() == 1);
+
+            // Even if one gets in (a hand edit), it reads no other's secret.
+            let mut thief = password("victim:private_key");
+            keychain::enrich_credential(&mut thief).unwrap();
+            assert_eq!(
+                thief.kind,
+                CredentialKind::Password {
+                    password: String::new()
+                }
+            );
+        });
+    }
+
     #[test]
     fn a_list_out_of_date_is_refused_and_a_backup_comes_first() {
         with_isolated_data_dir(|| {

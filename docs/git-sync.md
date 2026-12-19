@@ -151,7 +151,9 @@ theirs for all** answer for all of them at once.
 - A credential removed on the other computer stays while a connection here uses it.
 - A name already used here by another item gets a number: `web (2)`.
 - Each item passes the checks of its form. If one is refused, nothing comes in and
-  the message names it: fix it on the computer it came from.
+  the message names it: fix it on the computer it came from. A credential whose id
+  holds `:` or is `git-login` is refused too: SSIX never makes one, and it would name
+  another credential's saved secret (see [Saved passwords](secrets.md)).
 - A snapshot made by a newer SSIX, or one that cannot be read, is refused whole.
 - If your data or the repository changed while the panel was open, Apply is refused
   and the list is made again.

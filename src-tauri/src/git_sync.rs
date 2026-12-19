@@ -1230,6 +1230,17 @@ fn forget_this_computer(settings: &mut AppSettings) {
 fn sanitize_app_data(data: &AppData) -> Result<AppData, String> {
     let mut sanitized = data.clone();
     forget_this_computer(&mut sanitized.settings);
+    // The file once for all: once per key took minutes for a few hundred.
+    let keys: Vec<&str> = data
+        .credentials
+        .iter()
+        .filter(|c| matches!(c.kind, CredentialKind::SshKey { .. }))
+        .map(|c| c.id.as_str())
+        .collect();
+    let secrets = match keys.is_empty() {
+        true => HashMap::new(),
+        false => keychain::snapshot_for_credentials(&keys)?,
+    };
     for cred in &mut sanitized.credentials {
         match &cred.kind {
             CredentialKind::Password { .. } => {
@@ -1245,8 +1256,9 @@ fn sanitize_app_data(data: &AppData) -> Result<AppData, String> {
                 cred.kind = CredentialKind::SshKey {
                     private_key_path: private_key_path.clone(),
                     private_key: None,
-                    passphrase: keychain::snapshot_for_credential(&cred.id)?
-                        .passphrase
+                    passphrase: secrets
+                        .get(&cred.id)
+                        .and_then(|found| found.passphrase.as_ref())
                         .map(|_| keychain::REDACTED.to_string()),
                 };
             }
@@ -1501,6 +1513,47 @@ pub(crate) mod tests {
             CredentialKind::SshKey { private_key, .. } => assert!(private_key.is_none()),
             _ => panic!("expected ssh key credential"),
         }
+    }
+
+    /// Each key credential read and decrypted the secrets file again: 300 took
+    /// two minutes, at every status check.
+    #[test]
+    fn the_export_reads_the_secrets_once_for_every_key() {
+        crate::storage::test_support::with_isolated_data_dir(|| {
+            let mut data = AppData::default();
+            for i in 0..3 {
+                let id = format!("key-{i}");
+                data.credentials.push(Credential {
+                    id: id.clone(),
+                    name: id.clone(),
+                    username: "root".into(),
+                    kind: CredentialKind::SshKey {
+                        private_key_path: Some("~/.ssh/id_ed25519".into()),
+                        private_key: None,
+                        passphrase: None,
+                    },
+                    is_private: false,
+                });
+                let secrets = crate::models::CredentialSecrets {
+                    passphrase: (i != 1).then(|| format!("pp-{i}")),
+                    ..Default::default()
+                };
+                keychain::replace_for_credential(&id, &secrets).unwrap();
+            }
+            let before = keychain::READS.with(|reads| reads.get());
+            let sanitized = sanitize_app_data(&data).unwrap();
+            assert_eq!(keychain::READS.with(|reads| reads.get()) - before, 1);
+            let passphrases: Vec<_> = sanitized
+                .credentials
+                .iter()
+                .map(|c| match &c.kind {
+                    CredentialKind::SshKey { passphrase, .. } => passphrase.clone(),
+                    _ => panic!("expected a key"),
+                })
+                .collect();
+            let redacted = Some(keychain::REDACTED.to_string());
+            assert_eq!(passphrases, [redacted.clone(), None, redacted]);
+        });
     }
 
     #[test]

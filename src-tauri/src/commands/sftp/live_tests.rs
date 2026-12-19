@@ -1542,6 +1542,75 @@ fn live_sftp_an_upload_whose_name_was_taken_meanwhile_asks() {
     });
 }
 
+/// Two downloads to one name both find it free when they start; the one that
+/// finishes second must ask rather than replace the first.
+#[test]
+#[ignore]
+fn live_sftp_a_download_whose_name_was_taken_meanwhile_asks() {
+    with_connection(|id| {
+        let dir = RemoteDir::new(id);
+        let local = TempDir::new("live-download-race");
+        sh(
+            id,
+            &format!("head -c 50331648 /dev/zero > {}", dir.child("f.bin")),
+        );
+        let meanwhile = |input: TransferInput, made: Box<dyn Fn() + Send + Sync>| {
+            let called = Arc::new(AtomicBool::new(false));
+            let seen = called.clone();
+            let event = transfer_with(input, move |_, _| {
+                if !seen.swap(true, Ordering::SeqCst) {
+                    made();
+                }
+            });
+            assert!(
+                called.load(Ordering::SeqCst),
+                "the copy ended before its first report"
+            );
+            event
+        };
+        let input = |source: String| TransferInput {
+            connection_id: id.to_string(),
+            direction: TransferDirection::Download,
+            source,
+            target_dir: local.0.to_str().unwrap().to_string(),
+            on_conflict: OnConflict::Ask,
+        };
+        let target = local.0.join("f.bin");
+        let written = target.clone();
+        let event = meanwhile(
+            input(dir.child("f.bin")),
+            Box::new(move || fs::write(&written, "first").unwrap()),
+        );
+        match event {
+            TransferEvent::Conflict { target_is_dir, .. } => assert!(!target_is_dir),
+            other => panic!("expected a conflict, got {:?}", other),
+        }
+        assert_eq!(fs::read_to_string(&target).unwrap(), "first");
+        let names: Vec<_> = fs::read_dir(&local.0)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(names, ["f.bin"], "no temporary left");
+
+        // A folder made meanwhile asks too, rather than taking the files in.
+        sh(
+            id,
+            &format!("mkdir {0} && printf a > {0}/a", dir.child("tree")),
+        );
+        let tree = local.0.join("tree");
+        let made = tree.clone();
+        let event = meanwhile(
+            input(dir.child("tree")),
+            Box::new(move || fs::create_dir(&made).unwrap()),
+        );
+        match event {
+            TransferEvent::Conflict { target_is_dir, .. } => assert!(target_is_dir),
+            other => panic!("expected a conflict, got {:?}", other),
+        }
+        assert_eq!(fs::read_dir(&tree).unwrap().count(), 0);
+    });
+}
+
 /// A link to a folder takes a folder upload's files in, so the question must
 /// say so rather than offer to replace it.
 #[test]

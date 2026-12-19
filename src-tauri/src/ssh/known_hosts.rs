@@ -15,6 +15,7 @@
 //! A server may hold several keys and presents the type the client asks for
 //! first, so [`prefer_recorded_key_types`] asks for the recorded types first.
 
+use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
 
@@ -316,17 +317,22 @@ fn persist(session: &Session, hosts: &ssh2::KnownHosts, path: &Path) -> Result<(
             .hosts()
             .map_err(|e| format!("known_hosts iteration failed: {}", e))
     };
-    let mut unwritten = Vec::new();
+    let write = |hosts: &ssh2::KnownHosts, host: &ssh2::Host| {
+        hosts
+            .write_string(host, KnownHostFileKind::OpenSSH)
+            .map(|line| line.trim_end().to_string())
+            .map_err(|e| format!("known_hosts serialisation failed: {}", e))
+    };
+    // libssh2 finds the entry to write by a pass over its list: each line's
+    // own is written from that line's list, and only the new ones from
+    // `hosts`. Where each (name, key) is in `unwritten`, first first: a lookup
+    // per entry of the file, not a pass over all (8,000 lines took seconds).
+    let mut unwritten: Vec<Option<ssh2::Host>> = Vec::new();
+    let mut slots: HashMap<(Option<String>, String), VecDeque<usize>> = HashMap::new();
     for host in entries_of(hosts)? {
-        let line = hosts
-            .write_string(&host, KnownHostFileKind::OpenSSH)
-            .map_err(|e| format!("known_hosts serialisation failed: {}", e))?;
-        let name = host.name().map(str::to_string);
-        unwritten.push(Some((
-            name,
-            host.key().to_string(),
-            line.trim_end().to_string(),
-        )));
+        let found = (host.name().map(str::to_string), host.key().to_string());
+        slots.entry(found).or_default().push_back(unwritten.len());
+        unwritten.push(Some(host));
     }
     let mut content = Vec::new();
     for line in file_lines(path)? {
@@ -339,23 +345,21 @@ fn persist(session: &Session, hosts: &ssh2::KnownHosts, path: &Path) -> Result<(
             content.push(b'\n');
         }
         for entry in entries {
-            let slot = unwritten.iter_mut().find(|slot| {
-                matches!(slot, Some((name, key, _))
-                    if name.as_deref() == entry.name() && key == entry.key())
-            });
-            if let Some((_, _, written)) = slot.and_then(Option::take) {
+            let found = (entry.name().map(str::to_string), entry.key().to_string());
+            let slot = slots.get_mut(&found).and_then(VecDeque::pop_front);
+            if slot.and_then(|index| unwritten[index].take()).is_some() {
                 // A hashed line as it was: libssh2 writes every hashed line of
                 // one key as the first, which would lose the names of the others.
                 match entry.name() {
                     None => content.extend_from_slice(&line),
-                    Some(_) => content.extend_from_slice(written.as_bytes()),
+                    Some(_) => content.extend_from_slice(write(&on_line, &entry)?.as_bytes()),
                 }
                 content.push(b'\n');
             }
         }
     }
-    for (_, _, written) in unwritten.into_iter().flatten() {
-        content.extend_from_slice(written.as_bytes());
+    for host in unwritten.into_iter().flatten() {
+        content.extend_from_slice(write(hosts, &host)?.as_bytes());
         content.push(b'\n');
     }
     crate::storage::atomic_write(path, &content, Some(0o600))
@@ -663,6 +667,29 @@ mod tests {
             "{:?}",
             String::from_utf8_lossy(&saved)
         );
+    }
+
+    /// Recording a new host wrote the file back looking up every line's entry
+    /// in all the others: 8,000 lines took seconds, with the file locked.
+    #[test]
+    fn recording_a_host_in_a_long_file_is_quick() {
+        let path = temp_path("long");
+        let key = |i: u32| {
+            base64::engine::general_purpose::STANDARD
+                .encode(wire_key("ssh-ed25519", &i.to_be_bytes()))
+        };
+        let mut lines: String = (0..8000)
+            .map(|i| format!("host{i}.example ssh-ed25519 {}\n", key(i)))
+            .collect();
+        lines.insert_str(0, "# kept\n");
+        fs::write(&path, &lines).unwrap();
+        let started = std::time::Instant::now();
+        check(&path, "new.example", 22, b"key-one").unwrap();
+        let took = started.elapsed();
+        let saved = fs::read_to_string(&path).unwrap();
+        assert!(saved.starts_with(&lines), "every line stays where it was");
+        assert_eq!(saved.lines().count(), 8002);
+        assert!(took < std::time::Duration::from_secs(3), "took {took:?}");
     }
 
     #[test]

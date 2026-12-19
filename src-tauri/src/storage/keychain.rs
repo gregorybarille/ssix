@@ -62,7 +62,15 @@ fn load_sealed() -> Result<(HashMap<String, String>, Seal), String> {
 }
 
 fn load_secrets() -> Result<HashMap<String, String>, String> {
+    #[cfg(test)]
+    READS.with(|reads| reads.set(reads.get() + 1));
     load_sealed().map(|(map, _)| map)
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Reads of the secrets file for a lookup on this thread, for tests that count them.
+    pub(crate) static READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 #[cfg(test)]
@@ -147,13 +155,13 @@ fn private_key_key(credential_id: &str) -> String {
     format!("{}:private_key", credential_id)
 }
 
-/// An id SSIX never makes (it makes UUIDs), which would name a Git login's
-/// entry: a credential could then read, overwrite or delete it. One can only
-/// come from a hand edit, a pull or a restore, and has no secrets here.
-fn reserved(credential_id: &str) -> bool {
+/// An id SSIX never makes (it makes UUIDs), which would name another entry:
+/// a Git login's, or with a `:` another credential's (`<id>:private_key` as a
+/// password). A credential could then read, overwrite or delete it. One can
+/// only come from a hand edit, a pull or a restore, and has no secrets here.
+pub(crate) fn reserved(credential_id: &str) -> bool {
     // "git-login" itself too: its entries would be "git-login:password"…
-    credential_id.starts_with(GIT_LOGIN_PREFIX)
-        || credential_id == GIT_LOGIN_PREFIX.trim_end_matches(':')
+    credential_id.contains(':') || credential_id == GIT_LOGIN_PREFIX.trim_end_matches(':')
 }
 
 fn secrets_of(map: &HashMap<String, String>, credential_id: &str) -> CredentialSecrets {
@@ -190,6 +198,18 @@ pub fn snapshot_for_credential(credential_id: &str) -> Result<CredentialSecrets,
     with_secrets(|s| secrets_of(s, credential_id))
 }
 
+/// `snapshot_for_credential` for several credentials, reading the file once.
+pub(crate) fn snapshot_for_credentials(
+    credential_ids: &[&str],
+) -> Result<HashMap<String, CredentialSecrets>, String> {
+    with_secrets(|s| {
+        credential_ids
+            .iter()
+            .map(|id| (id.to_string(), secrets_of(s, id)))
+            .collect()
+    })
+}
+
 /// Replace every secret for a credential in one atomic write: entries not
 /// present in `secrets` are removed. Used for updates (so the old and new
 /// values never coexist on disk) and for rolling back a failed save.
@@ -205,9 +225,10 @@ pub(crate) fn replace_for_credentials(
     credentials: &[(&str, &CredentialSecrets)],
 ) -> Result<(), String> {
     if credentials.iter().any(|(id, _)| reserved(id)) {
-        return Err(format!(
-            "A credential id may not start with \"{GIT_LOGIN_PREFIX}\": recreate this credential"
-        ));
+        return Err(
+            "A credential id may not hold \":\" nor be \"git-login\": recreate this credential"
+                .to_string(),
+        );
     }
     with_secrets_mut(|s| {
         for (credential_id, secrets) in credentials {

@@ -572,8 +572,9 @@ fn size_remote(
         size.unreadable += 1;
         return Ok(());
     }
-    let entries = match read_remote_dir(sftp, dir) {
+    let entries = match read_remote_dir(sftp, dir, Some(cancel)) {
         Ok(entries) => entries,
+        Err(_) if cancel.load(Ordering::SeqCst) => return Err(SIZE_CANCELLED.to_string()),
         // A lost connection is never passed over (see `transport_failed`).
         Err(e) if depth == 0 || transport_failed(&e) => {
             return Err(call_error("Could not read", dir, &e))
@@ -663,8 +664,9 @@ pub(crate) fn absolute_remote(home: &str, path: &str) -> String {
 pub(super) fn read_remote_dir(
     sftp: &Remote,
     dir: &str,
+    cancel: Option<&AtomicBool>,
 ) -> Result<Vec<(PathBuf, FileStat)>, ssh2::Error> {
-    pipeline::read_dir(sftp, dir).map(|(_, entries)| entries)
+    pipeline::read_dir(sftp, dir, cancel).map(|(_, entries)| entries)
 }
 
 fn remote_kind(stat: &FileStat) -> FileKind {
@@ -689,7 +691,7 @@ pub(super) fn list_remote(
     stale_reply: &Cell<bool>,
 ) -> Result<FileListing, String> {
     let requested = absolute_remote(home, path);
-    let (dir, raw) = pipeline::read_dir(sftp, &requested)
+    let (dir, raw) = pipeline::read_dir(sftp, &requested, None)
         .map_err(|e| call_error("Could not open", &requested, &e))?;
     let dir = path_string(dir)?;
 
@@ -801,8 +803,8 @@ fn rename_remote(sftp: &Remote, path: &str, new_name: &str) -> Result<String, St
     let target = join_remote(&dir, new_name);
     if remote_exists(sftp, &target)?
         && !is_the_source(remote_entry_name(path)?, new_name, || {
-            let entries =
-                read_remote_dir(sftp, &dir).map_err(|e| call_error("Could not read", &dir, &e))?;
+            let entries = read_remote_dir(sftp, &dir, None)
+                .map_err(|e| call_error("Could not read", &dir, &e))?;
             Ok(entries
                 .into_iter()
                 .map(|(entry, _)| entry.to_string_lossy().into_owned())
@@ -867,7 +869,7 @@ pub(super) fn delete_remote_tree(sftp: &Remote, path: &str, depth: usize) -> Res
             .map_err(|e| call_error("Could not delete", path, &e));
     }
     let children =
-        read_remote_dir(sftp, path).map_err(|e| call_error("Could not read", path, &e))?;
+        read_remote_dir(sftp, path, None).map_err(|e| call_error("Could not read", path, &e))?;
     for (name, _) in children {
         let name = name
             .to_str()

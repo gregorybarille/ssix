@@ -10,7 +10,7 @@ use ssh2::{Error, ErrorCode, FileStat};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{self, Read, Write};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 const OPEN: u8 = 3;
@@ -614,6 +614,19 @@ impl Drop for Download<'_> {
     }
 }
 
+/// The most entries a folder listing holds: past it, a server sending new
+/// names without end would fill the memory.
+const MAX_ENTRIES: usize = 1_000_000;
+
+/// Why a listing was given up on this side, never retried.
+const ENDLESS: &str = "the server sends the same names over and over";
+const TOO_MANY: &str = "it holds more than 1,000,000 entries, too many to list";
+const LISTING_CANCELLED: &str = "Cancelled";
+
+fn given_up(why: &'static str) -> Error {
+    Error::new(ErrorCode::SFTP(4), why)
+}
+
 /// A folder's entries as its batches come in, up to its end.
 #[derive(Default)]
 struct Listing {
@@ -623,24 +636,47 @@ struct Listing {
     seen: HashSet<PathBuf>,
     /// Empty batches in a row: a server may never say it is at the end.
     empty: usize,
+    /// Batches of names in a row all seen already: a server sending the same
+    /// names again and again. One of only `.` and `..` is neither.
+    stale: usize,
+    max: usize,
     end: Option<Result<(), Error>>,
 }
 
 impl Listing {
+    fn new() -> Self {
+        Self {
+            max: MAX_ENTRIES,
+            ..Self::default()
+        }
+    }
+
     /// Names count after the end too: a server may answer out of order, and what
     /// it leaves out here a copy or a delete of the folder would miss.
     fn take(&mut self, reply: Reply) {
         match reply {
             Reply::Names(names) => {
                 self.empty = if names.is_empty() { self.empty + 1 } else { 0 };
+                let (mut named, mut new) = (false, false);
                 for (name, stat) in names {
                     let itself = ["", ".", ".."].iter().any(|own| name.as_os_str() == *own);
+                    named |= !itself;
                     if !itself && self.seen.insert(name.clone()) {
                         self.entries.push((name, stat));
+                        new = true;
                     }
                 }
-                if self.empty == 2 {
+                if new {
+                    self.stale = 0;
+                } else if named {
+                    self.stale += 1;
+                }
+                if self.entries.len() > self.max {
+                    self.end = Some(Err(given_up(TOO_MANY)));
+                } else if self.empty == 2 {
                     self.end.get_or_insert(Ok(()));
+                } else if self.stale == 2 {
+                    self.end.get_or_insert(Err(given_up(ENDLESS)));
                 }
             }
             _ if self.end.is_some() => {}
@@ -652,13 +688,20 @@ impl Listing {
 
 /// The real path of the folder `dir` and what it holds, without `.` and `..`.
 /// More batches are asked for at once the longer the folder turns out to be.
+/// `cancel`, when set, stops it with an error whose message is "Cancelled".
 pub(super) fn read_dir(
     sftp: &Remote,
     dir: &str,
+    cancel: Option<&AtomicBool>,
 ) -> Result<(PathBuf, Vec<(PathBuf, FileStat)>), Error> {
-    match read_dir_by(sftp, dir, MAX_READDIRS) {
+    match read_dir_by(sftp, dir, MAX_READDIRS, cancel) {
         // It may be the asking ahead that this server refuses.
-        Err(e) if matches!(e.code(), ErrorCode::SFTP(_)) => read_dir_by(sftp, dir, 1),
+        Err(e)
+            if matches!(e.code(), ErrorCode::SFTP(_))
+                && ![TOO_MANY, LISTING_CANCELLED].contains(&e.message()) =>
+        {
+            read_dir_by(sftp, dir, 1, cancel)
+        }
         read => read,
     }
 }
@@ -667,6 +710,7 @@ fn read_dir_by(
     sftp: &Remote,
     dir: &str,
     at_once: usize,
+    cancel: Option<&AtomicBool>,
 ) -> Result<(PathBuf, Vec<(PathBuf, FileStat)>), Error> {
     let mut pipe = Pipe::new(sftp);
     let ids = [
@@ -678,9 +722,12 @@ fn read_dir_by(
     let Reply::Handle(handle) = opened else {
         return Err(status_error(&opened));
     };
-    let mut listing = Listing::default();
+    let mut listing = Listing::new();
     let (mut asked, mut wanted) = (HashSet::new(), at_once.min(2));
     loop {
+        if cancel.is_some_and(|cancel| cancel.load(Ordering::SeqCst)) {
+            listing.end.get_or_insert(Err(given_up(LISTING_CANCELLED)));
+        }
         while listing.end.is_none() && asked.len() < wanted {
             asked.insert(pipe.named(READDIR, &handle));
         }
@@ -881,7 +928,7 @@ mod tests {
 
     #[test]
     fn a_listing_ends_at_the_servers_word_or_at_two_empty_batches() {
-        let mut listing = Listing::default();
+        let mut listing = Listing::new();
         listing.take(Reply::Names(vec![name("."), name("a")]));
         listing.take(Reply::Names(vec![]));
         assert!(listing.end.is_none(), "one empty batch is no end");
@@ -894,13 +941,50 @@ mod tests {
         assert_eq!(names, ["a", "b", "c"].map(PathBuf::from).each_ref());
         assert!(matches!(listing.end, Some(Ok(()))));
 
-        let mut endless = Listing::default();
+        let mut endless = Listing::new();
         endless.take(Reply::Names(vec![]));
         endless.take(Reply::Names(vec![]));
         assert!(matches!(endless.end, Some(Ok(()))));
 
-        let mut refused = Listing::default();
+        let mut refused = Listing::new();
         refused.take(Reply::Status(4));
         assert!(matches!(refused.end, Some(Err(_))));
+    }
+
+    /// A server that sends the same names again and again, or new ones without
+    /// end, stops the listing with a reason instead of holding it forever.
+    #[test]
+    fn a_listing_that_repeats_or_grows_without_end_is_given_up() {
+        // One name a batch, the folder itself first, is no repeat.
+        let mut one_by_one = Listing::new();
+        for one in [".", "..", "a", "b"] {
+            one_by_one.take(Reply::Names(vec![name(one)]));
+        }
+        one_by_one.take(Reply::Status(FX_EOF));
+        assert!(matches!(one_by_one.end, Some(Ok(()))));
+        assert_eq!(one_by_one.entries.len(), 2);
+
+        let mut repeating = Listing::new();
+        repeating.take(Reply::Names(vec![name("a"), name("b")]));
+        repeating.take(Reply::Names(vec![name("a"), name("b")]));
+        assert!(repeating.end.is_none(), "one batch seen already is no end");
+        repeating.take(Reply::Names(vec![name("b"), name("a")]));
+        match &repeating.end {
+            Some(Err(e)) => assert_eq!(e.message(), ENDLESS),
+            _ => panic!("the listing should stop"),
+        }
+
+        let mut growing = Listing {
+            max: 3,
+            ..Listing::new()
+        };
+        growing.take(Reply::Names(vec![name("a"), name("b"), name("c")]));
+        assert!(growing.end.is_none());
+        growing.take(Reply::Names(vec![name("d")]));
+        match &growing.end {
+            Some(Err(e)) => assert_eq!(e.message(), TOO_MANY),
+            _ => panic!("the listing should stop"),
+        }
+        assert_eq!(Listing::new().max, 1_000_000);
     }
 }
