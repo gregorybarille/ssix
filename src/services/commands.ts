@@ -82,7 +82,7 @@ function actions(): PaletteCommand[] {
         ]
       : []),
     action("theme", `Use the ${otherTheme} theme`, "Appearance", () =>
-      void saveSettings({ ...settings, theme: otherTheme }).catch((err) =>
+      void saveSettings({ ...useSettingsStore.getState().settings, theme: otherTheme }).catch((err) =>
         showToast("error", `Could not change the theme: ${errorMessage(err)}`),
       ),
     ),
