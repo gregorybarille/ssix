@@ -4889,7 +4889,7 @@ dependencies = [
 
 [[package]]
 name = "ssix"
-version = "2.2.0"
+version = "2.3.0"
 dependencies = [
  "aes-gcm",
  "argon2",

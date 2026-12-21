@@ -6,6 +6,8 @@ every commit since the release before it.
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-21
+
 ### Added
 
 - **Import from other programs**: the import panel reads the SSH sessions of MobaXterm,
@@ -1303,7 +1305,8 @@ including over an installed beta.
 Pre-releases `v1.0.0-beta.4` to `v1.0.0-beta.18`. See
 [GitHub Releases](https://github.com/gregorybarille/ssix/releases).
 
-[Unreleased]: https://github.com/gregorybarille/ssix/compare/v2.2.0...main
+[Unreleased]: https://github.com/gregorybarille/ssix/compare/v2.3.0...main
+[2.3.0]: https://github.com/gregorybarille/ssix/releases/tag/v2.3.0
 [2.2.0]: https://github.com/gregorybarille/ssix/releases/tag/v2.2.0
 [2.1.0]: https://github.com/gregorybarille/ssix/releases/tag/v2.1.0
 [2.0.0]: https://github.com/gregorybarille/ssix/releases/tag/v2.0.0
