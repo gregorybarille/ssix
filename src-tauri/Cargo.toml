@@ -82,7 +82,7 @@ winreg = "0.56"
 # bindings to `src/types/generated/`, and release builds never pull it in.
 ts-rs = "12"
 # Signs for the stand-in SSH agent of the live tests in src/ssh/agent.rs.
-ed25519-dalek = "2"
+ed25519-dalek = "3"
 
 
 
