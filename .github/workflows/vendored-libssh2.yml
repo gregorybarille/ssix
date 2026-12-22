@@ -15,7 +15,7 @@ jobs:
     name: Newer libssh2-sys release
     runs-on: ubuntu-26.04
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Compare with crates.io
         shell: bash
         env:
