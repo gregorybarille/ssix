@@ -39,7 +39,7 @@
 
 - **Tauri v2** desktop app: React/Vite frontend (`src/`) + Rust backend (`src-tauri/`)
 - **Frontend state**: Zustand stores in `src/store/` call Tauri via `src/lib/tauri.ts` (lazy-loaded for test mocking; rejects with a readable message outside the desktop runtime, see `src/lib/runtime.ts`). A store's `error` is its last load failure, rendered with `<ErrorBanner>`; form-driven mutations pass `{ recordError: false }` and show their own errors
-- **Backend commands**: `src-tauri/src/commands/` → registered in `lib.rs` `invoke_handler![]`. Keep a command file thin: a large domain gets its own module (`git_sync.rs`, `ssh_config/import.rs`) and the command calls it
+- **Backend commands**: `src-tauri/src/commands/` → registered in `lib.rs` `generate_handler![]`. Keep a command file thin: a large domain gets its own module (`git_sync.rs`, `ssh_config/import.rs`) and the command calls it
 - **Frontend layers**: `src/lib/` imports no store, service, component or hook; `src/store/` imports no service, component or hook; work across stores goes in `src/services/`. Components live in their feature's folder under `src/components/` (`common/` when several features use one)
 - **SSH sessions**: `ssh2` crate, one thread per session; the command layer talks to a worker through `SessionHandle` (mpsc + wake pipe). Shell output streams as raw bytes over a Tauri `Channel` (`src/lib/terminalOutput.ts` → `ssh_connect { onOutput }`), with `error`/`closed` notifications as JSON `OutputEvent`s on the same channel; port forwards live in `src-tauri/src/forwards.rs` and emit `ssix:forward:status:{id}` (use helpers there + `src/lib/events.ts`). Every handshake goes through `open_authenticated_session_over_stream` (timeouts + host-key verification in `ssh/known_hosts.rs`) — never call `Session::handshake` elsewhere
 - **Terminal**: xterm.js, stays mounted when hidden; port forwards live in `PortForwardsView`, not the terminal tab bar. New terminal behaviour is a `TerminalExtension` under `src/components/terminal/`, not an edit to `Terminal.tsx`
@@ -64,19 +64,18 @@
 - **Before writing new code**, check `src/lib/`, `src/services/`, `src/hooks/`, `src/components/ui/`, `src/components/common/` — import and reuse existing helpers
 - Extract any logic duplicated >5 lines to `src/lib/` (utilities), `src/hooks/` (React hooks), or `src/components/ui/` (presentational primitives) immediately
 - No copy-paste logic across Rust crates or React components
-- Run a duplication check (`jscpd` or similar) before committing
 
 ## Architecture Rules
 
 - **Backend**: Single IPC handler crate; SSH/session lifecycle uses OS threads + `mpsc`; shared app state is managed centrally (for example `SshState` and other managed globals) with disciplined locking
 - **Frontend**: Feature-sliced by domain; Zustand slices per feature; no prop drilling >2 levels
 - **Separation**: Commands are pure (no UI logic); state is local-first
-- **Scalability**: Lazy-load React routes; keep wasm-bindgen surface minimal
+- **Scalability**: Lazy-load views and heavy parts with `lazyPart` (`src/lib/lazyPart.ts`)
 
 ## Review Checklist (apply to every change)
 
 1. **Logic**: No dead code paths; validate IPC payloads in both directions
-2. **Tests**: 80% coverage on IPC + critical paths; types match (`ts-rs` for Rust/TS sync)
+2. **Tests**: Cover IPC and critical paths; types match (`ts-rs` for Rust/TS sync)
 3. **Consistency**: Error shapes identical across frontend/backend; reference `docs/architecture.md`
 4. **Docs**: Update `docker/README.md` when `docker-compose.yml` changes; update relevant docs for any API/port/command change
 
